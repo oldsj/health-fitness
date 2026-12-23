@@ -107,7 +107,7 @@ Why so little weight: the evidence is weak and points both ways. In the largest 
 
 One number, 1–100, shown on its own every morning with its two parts. It answers "how did last night compare with my normal?" and nothing else.
 
-1. **HRV:** median of the night's RMSSD readings, natural log. If there's no beat-to-beat data, SDNN with its own SDNN baseline. Never mixed.
+1. **HRV:** median of the night's RMSSD readings, natural log. If there's no beat-to-beat data, or fewer than 14 nights of it, SDNN with its own SDNN baseline. Never mixed.
 2. **Sleeping heart rate:** mean of 5-minute averages while asleep; needs at least 12 of them.
 3. **Baseline:** mean and (population) standard deviation of each over the last 60 calendar days, without today. At least 14 nights; "provisional" until 28.
 4. `z_hrv = (ln(today) − mean) ÷ max(sd, 0.05)` and `z_hr = −(today − mean) ÷ max(sd, 1.0 bpm)`. Each kept between −3 and +1.5.
