@@ -127,7 +127,7 @@ New ones to plan for (all from Apple's documentation):
 
 Worth reusing for race predictions and records.
 
-- For each run, find the fastest mile, 5K and 10K from distance samples, interpolating between samples and using elapsed time. If samples are too coarse, use splits.
+- For each run, find the fastest 1 km, mile, 5K, 10K, half and marathon from distance samples, interpolating between samples and using elapsed time. If samples are too coarse, use splits. Shorter distances are only [typed in](records.md#runs).
 - Trust the samples only if they add up to within 3% of the run's distance and no more than 2% of the distance sits in gaps over 100 m. Some older runs have one sample every few minutes and give false records.
 - Predict one distance from another with Riegel (time × (distance ratio)^1.06), only between distances within about 3.2× of each other, and only from the last 84 days.
 - Trend: best per month over about six months, needing at least three months with data.

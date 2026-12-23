@@ -6,7 +6,7 @@ The pictures are in [mockups/index.html](mockups/index.html). Open it in a brows
 
 [mockups/round-2.html](mockups/round-2.html) shows [the wall](#the-wall), with a week you can rearrange, and four more release 1 screens: Change today, a day that's getting worse, "I saw someone" and settings.
 
-[recommendation.md](recommendation.md) owns the rules and [architecture.md](architecture.md) the data. If this page disagrees with them, they win. [food-and-weight.md](food-and-weight.md) says what the food piece of the week means. [plan.md](plan.md) owns the order of work.
+[recommendation.md](recommendation.md) owns the rules and [architecture.md](architecture.md) the data. If this page disagrees with them, they win. [food-and-weight.md](food-and-weight.md) says what the food piece of the week means, and [records.md](records.md#where-it-shows) what the screens about bests and progress say. [plan.md](plan.md) owns the order of work.
 
 **Contents:** [Principles](#principles) · [Navigation](#navigation) · [Releases](#which-release) · [Phone](#phone-screens) · [The wall](#the-wall) · [Sore spots](#sore-spots) · [Something feels wrong](#something-feels-wrong) · [Watch](#watch-screens) · [Watch lift logger](#watch-lift-logger) · [Taps](#taps-for-the-key-jobs) · [Look](#the-look) · [Accessibility](#accessibility) · [Missing data](#empty-missing-and-stale-data) · [Settled during design](#settled-during-design)
 
@@ -52,7 +52,7 @@ The pictures are in [mockups/index.html](mockups/index.html). Open it in a brows
 | Body | Sore spots, then recovery, running and lifting load | 1 |
 | Plan | The week, the month and [the wall](#the-wall), with the goal on top | 2 |
 | Lift | Workouts, exercises, gym setup, import | 3 |
-| History | Runs and lifts, as wall, list and calendar | 3 |
+| History | [Progress](records.md#where-it-shows), then runs and lifts as wall, list and calendar | 2 for Progress, 3 for the rest |
 
 Settings open from the ⋯ button on Today. A running lift takes over the whole phone screen, with no tab bar. Leaving it shows a small bar above the tabs that brings it back.
 
@@ -64,7 +64,7 @@ Settings open from the ⋯ button on Today. A running lift takes over the whole 
 | --- | --- | --- |
 | **1**, first wrist version (step 7) | Today without a score, Change today, sore spots, visits, "Something feels wrong", setup, settings | Pick, steps, Start, feel, sore spot check-in, "Something feels wrong", lift day without sets |
 | **1**, after steps 8 to 10 | Recovery, load, sore spot charts | Score in the reason, complication, Smart Stack |
-| **2** | The week as a row, rearranging it, month, the wall with or without a goal, "too tight", road to race day | "Move to tomorrow", the brick laid after a run, the week's row on a rest day |
+| **2** | The week as a row, rearranging it, month, the wall with or without a goal, "too tight", road to race day, Progress with bests | "Move to tomorrow", the brick laid after a run, the week's row on a rest day |
 | **3** | Workouts, exercise settings, live lift, History with its wall, charts, import | The lift logger, Always On for lifts, the brick laid after a lift |
 
 Only Today and the check-in must follow this page closely in step 7. The other screens may be plain system lists at first.
@@ -227,13 +227,15 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 - The rest bar at the bottom drains, names the next set and has "Go now".
 - When the watch runs the lift, the phone follows it, and taps on either count.
 
-**One exercise over time.** A sentence first ("Your top set went from 155 to 180 lb since mid-December"), then Top weight, Est. max or Volume, then bests and sessions. An estimated max says which set it came from.
+**One exercise over time.** A sentence first ("Your top set went from 155 to 180 lb since mid-December"), then Top weight, Est. max or Volume, then [bests](records.md#lifts) and sessions. An estimated max says which set it came from, and stands apart from what was lifted.
 
 **Import.** What was found, what needs a decision, what will be added, and the starting weights, all editable. Nothing is saved before "Add 46 lifts". It says that short sets aren't marked as missed, because the file can't tell. Undo removes the whole batch.
 
 ### History
 
-Three views, picked at the top. **Wall** opens first: the weeks already done, newest at the top, one row a week with its date.
+**Progress** comes first: a few cards with the best, how it changed and the next mark. [records.md](records.md#where-it-shows) has the content. Its look isn't drawn yet.
+
+Below it, three views, picked at the top. **Wall** is the first: the weeks already done, newest at the top, one row a week with its date.
 
 - **Tap a brick** to open the workout. It grows into the picture Today showed that morning, with what was done below: time, heart rate and the sore spot for a run, sets and weights for a lift. If it was changed, one line says from what and why.
 - **Tap a date** for that week as seven lines. Each opens its workout.
@@ -283,7 +285,7 @@ Each one differs in form, not only in color.
 
 ### What it must not do
 
-- No reward for a full row, no count of rows in a row, no "perfect week".
+- No reward for a full row, no count of rows in a row, no "perfect week". A small mark on a workout with a [new best](records.md#where-it-shows) is a note about that workout, and nothing looks missing without one.
 - No sound, color or word that makes a week look bad. A quiet week is a low row, and planned lighter weeks look exactly the same.
 - No warning on the wall. Sore spots, limits and verdicts have their own words and places.
 - No gap that asks to be filled, and no empty slot after today that isn't planned.
@@ -429,7 +431,7 @@ Apple's Workout app has the screen during a run, so our app can't put a button t
 | Steps | Each part with its effort or heart rate limit. Repeats are one block: "6 times" | None |
 | How do you feel? | Fine, Tired, Ill, Something feels wrong | None |
 | Out on your run | "The Workout app has it." | Something feels wrong |
-| Run done | Distance and time, how the hard parts went. From release 2 the week's row, with [this brick laid](#a-brick-is-laid) | Check the knee, or Done |
+| Run done | Distance and time, how the hard parts went. From release 2 the week's row, with [this brick laid](#a-brick-is-laid), and one line if it was a [new best](records.md#where-it-shows) | Check the knee, or Done |
 | Check-in: number | One question, the number, − and + | Next |
 | Check-in: signs | The sentence of signs, None, Yes | None |
 | Check-in: choices | Four groups, then two or three choices each | None |
@@ -486,7 +488,7 @@ The next set comes back by itself when rest ends.
 
 **Skip or finish.** ⋯ opens: Skip (or Stop) this exercise, Do another first, Something feels wrong, Finish the lift. Skipping takes two taps. A reason can be given afterwards, on a screen that goes away after about 6 seconds. "Sore" opens a check-in. Finish says what it counts as: "8 of 12 sets done. That counts as a full lift. Nothing counts as missed."
 
-**Summary.** Sets, minutes, the week's row with [this brick laid](#a-brick-is-laid), and next time's weight for each exercise.
+**Summary.** Sets, minutes, the week's row with [this brick laid](#a-brick-is-laid), next time's weight for each exercise, and one line if there was a [new best](records.md#where-it-shows).
 
 **Always On.** Same places, thinner and dimmer, no filled areas and no buttons drawn: exercise, weight, reps and plates, or the clock and the next set. The clock is system timer text. Raising the wrist or a tap brings the full screen back, and that tap doesn't log anything.
 
@@ -647,6 +649,7 @@ Rows come first and bricks second, so nobody has to swipe through 80 bricks.
 | No goal | The week, the month and [the wall without a top](#with-a-goal-and-without). They are complete, not waiting for a goal |
 | First week with the app | The workouts found in Health as solid rows, then this week. If nothing was found, this week's row alone |
 | No lifts yet, with lifts in the week | "Build your first workout" and "Bring in StrongLifts history" |
+| No bests yet | "Your first results show up here by themselves." No empty cards, and no list of distances to fill |
 | One point in a chart | The value as text. A chart needs three |
 
 ## Settled during design

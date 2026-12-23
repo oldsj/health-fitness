@@ -11,7 +11,7 @@ Everything is fixed rules. The same inputs always give the same answer, and ever
 
 > The app is a training aid, not medical advice. It doesn't diagnose. Where this document says "stop and see someone", the app says so too and explains why.
 
-Food, and losing or gaining weight, have their own page: [food-and-weight.md](food-and-weight.md). It has no daily rules. The one thing it changes here is how fast running grows during a cut.
+Food, and losing or gaining weight, have their own page: [food-and-weight.md](food-and-weight.md). It has no daily rules. The one thing it changes here is how fast running grows during a cut. Personal bests, and progress without a goal, are in [records.md](records.md). They never change a pick.
 
 Contents: [Daily rules](#daily-rules-in-order) · [Quantities](#quantities) · [Recovery](#recovery-score) · [Caution points](#caution-points) · [Pain](#pain-and-injuries) · [Week](#laying-out-the-week) · [Goals](#goals-and-the-race-plan) · [Lifting](#lifting) · [Missing data](#missing-data-and-the-first-weeks) · [Override](#override) · [Output](#output) · [Config](#config) · [Examples](#worked-examples) · [Evidence](#evidence)
 
@@ -498,7 +498,7 @@ The longest run and biggest week to reach before the taper, in km:
 | Half | 15 / 25 | 18 / 32 | 18 / 32 | 21 / 45 |
 | Marathon | 25 / 40 | 29 / 50 | 29 / 50 | 32 / 65 |
 
-For other distances, interpolate by distance. The half and marathon numbers follow what large runner surveys link to faster times and fewer problems; the exact cut-offs, and all of 5K and 10K, are judgment.
+For other distances, interpolate by distance. A race shorter than 5K uses the 5K row. The half and marathon numbers follow what large runner surveys link to faster times and fewer problems; the exact cut-offs, and all of 5K and 10K, are judgment.
 
 ### Building up
 
@@ -783,12 +783,12 @@ ACWR and `run_cap` use running only.
 | Measure | Definition | Back-off sets | Added-weight bodyweight sets |
 | --- | --- | --- | --- |
 | **Top weight** | Heaviest work set that met its rep target that day | Not counted | The added weight |
-| **Estimated 1-rep max** | Weight × (1 + reps ÷ 30); for 1 rep, the weight itself. Best set of the day. Shown up to 12 reps; over 10 is marked rough and can't set a record | Counted | Body weight + added; needs a body weight from the last 60 days, else hidden |
+| **Estimated 1-rep max** | Weight × (1 + reps ÷ 30); for 1 rep, the weight itself. Best set of the day. Shown up to 12 reps; over 10 is marked rough and can't be the best estimate | Counted | Body weight + added; needs a body weight from the last 60 days, else hidden |
 | **Volume** | Sum of weight × reps over work sets. Two dumbbells count twice | Counted | (Body weight + added) × reps; without a body weight, show reps only |
 | **Reps at a weight** | Most reps ever at that weight | Counted | At that added weight |
 | **Hard sets per week** | Per muscle group, as above | Counted | Counted |
 
-Volume is only compared within one exercise. Light days show as hollow points and are left out of trends. Skips leave no point. The estimate is a floor when the user stopped with reps to spare, and the chart says so.
+Volume is only compared within one exercise. Light days show as hollow points and are left out of trends. The best estimate is shown as an estimate, never as a record: [records](records.md#lifts) are what was really lifted. Skips leave no point. The estimate is a floor when the user stopped with reps to spare, and the chart says so.
 
 ## Missing data and the first weeks
 
@@ -922,6 +922,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `workout_done_share` | 50% of work sets | J |
 | `light_cut` | 10% weight, a third of sets | J |
 | Food and weight | In [food-and-weight.md](food-and-weight.md#settings) | |
+| Records | In [records.md](records.md#settings) | |
 
 ## Worked examples
 

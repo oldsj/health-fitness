@@ -216,7 +216,7 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 | [Start on either device](https://support.stronglifts.com/article/194-apple-watch-start-finish-workout), follow on both | Keep | |
 | [Ends after an hour without a set](https://support.stronglifts.com/article/63-log-workouts), resume later | Keep | |
 | [History list, calendar](https://support.stronglifts.com/article/72-history), [workout notes](https://support.stronglifts.com/article/176-notes) | Keep | We add notes per exercise |
-| [Progress charts and estimated one-rep max](https://support.stronglifts.com/article/89-graphs) | Keep | Total of three lifts: later |
+| [Progress charts and estimated one-rep max](https://support.stronglifts.com/article/89-graphs) | Keep | No total of three lifts ([why](records.md#lifts)) |
 | [Pounds and kilograms](https://support.stronglifts.com/article/172-weight-unit) | Change | Past weights keep the unit they were entered in |
 | [Body weight log](https://support.stronglifts.com/article/175-body-weight) | Change | Read from Apple Health, no second log |
 | Complications, Smart Stack, [widgets](https://support.stronglifts.com/article/186-widget) | Keep | They show today's pick, run or lift |
@@ -344,7 +344,7 @@ workout        (hk_uuid, type, start, end, source_bundle, group_id, counts, km, 
                 effort, effort_source, session_load, run_class, hard_run, heavy_legs,
                 planned_session_id, lift_session_id)
                -- effort_source: user | apple | default
-run_effort     (workout_uuid, distance_m, seconds, trusted)       -- best mile, 5K, 10K
+run_effort     -- best stretches of each run. Release 2, see records.md
 
 -- only the user knows
 day_feel       (id, day, feel, emergency, cleared_at, at)         -- fine | tired | ill
@@ -375,6 +375,7 @@ pick           (id, day, kind, planned_session_id, output_json, inputs_json, inp
 - **A visit** is a recorded check by [someone qualified](recommendation.md#after-seeing-someone). It holds the date, the result, the tissue they named, their limits and the signs they looked at. `limits_json` can hold a pain limit, longest run, runs per week, no speed, no hills and exercises to avoid.
 - **What a visit changes.** It ends a `stop`, or keeps it until `no_run_until`. Their limits replace the app's tissue limits, under the ceilings in the rules. The signs they looked at stay quiet for 28 days unless pain is 2 or more above `pain_at_visit`. New signs always count, and the most serious ones are never quiet. A correction is a new row that points to the old one. Store the kind of professional, never a name.
 - **Food and weight** have four small tables, two of them never synced. See [food-and-weight.md](food-and-weight.md#for-builders).
+- **Records** have two tables: best stretches of runs, and results that were typed in or read from a file. Bests themselves are worked out, never stored. See [records.md](records.md#for-builders).
 - **Answers** are replies to one-off questions, such as "Did you train legs?", "Was this a race?" or "What was your longest run this month?".
 
 ### Where each result lives
@@ -391,7 +392,7 @@ pick           (id, day, kind, planned_session_id, output_json, inputs_json, inp
 | Pain states, visits, quiet signs | `pain_state`, `visit` |
 | Messages shown once | `notice` |
 | Session load, effort, hard run, heavy legs | `workout` |
-| Best mile, 5K and 10K | `run_effort` |
+| Best stretches of a run, such as the mile or 5K | `run_effort` |
 | Light and maintain days | `planned_session.light`, `lift_session.mode`, `session_exercise.mode` |
 | Trims for time | `lift_session.trims_json`, and `trimmed` on each set |
 | Swaps and skips | `session_exercise`: `swapped_from_id`, `state`, `reason` |
@@ -765,7 +766,7 @@ docs/
 [plan.md](plan.md) has the build steps. In short:
 
 1. **Today's pick and runs on the wrist.** Health data, both engine steps, pain check-ins, feel, overrides, the handoff to Workout, the complication, and the file export. The week is the user's mix, without a race. On a lift day the app says "lift", the user logs it in StrongLifts, and it comes back through Health.
-2. **Goals and the week plan.** Race goal, verdicts and offers, accepted risk, build-up and taper, runs scheduled ahead.
+2. **Goals and the week plan.** Race goal, verdicts and offers, accepted risk, build-up and taper, runs scheduled ahead. Personal bests and progress for people without a goal.
 3. **Lifting, with sync and backup.** Watch logger, next weights, history, the phone's live view, StrongLifts import, and the server. A restore is tested before StrongLifts is dropped.
 4. **Later.** Live Activity, web view, more users.
 
