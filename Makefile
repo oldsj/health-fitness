@@ -1,4 +1,4 @@
-# `make setup` once per clone, then `make check` before every push.
+# `make setup` once per clone. AGENTS.md says what to run when.
 
 -include Local.mk
 
@@ -11,17 +11,22 @@ SWIFT_FILES = packages/*/Package.swift packages/*/Sources packages/*/Tests apple
 	apple/Probe/Shared apple/Probe/Phone apple/Probe/Watch tools/apple/stubs
 
 CHECKS = core store run-plan probe-logic apps server types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
+MAC_CHECKS = store run-plan probe-logic apps project
+
+# The Mac is shared, so one part at a time.
+JOBS ?= 1
 
 # Only these need Xcode. The Mac may still point at the command line tools, so name it here.
 XCODE_PARTS = build-apps probe-build probe-phone probe-watch
 DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
 $(XCODE_PARTS): export DEVELOPER_DIR := $(DEVELOPER_DIR)
 
-.PHONY: help setup hooks check $(CHECKS) $(XCODE_PARTS) check-text check-history
+.PHONY: help setup hooks check check-mac $(CHECKS) $(XCODE_PARTS) check-text check-history
 
 help:
 	@echo "make setup          install server packages and the pre-push hook"
-	@echo "make check          everything that works without Xcode, in parallel"
+	@echo "make check          everything that works without Xcode, one part at a time (JOBS=4 for more)"
+	@echo "make check-mac      only what CI skips while the repo is private: $(MAC_CHECKS)"
 	@echo "make check-text     personal-data check of a pull request text: FILE=path, or stdin"
 	@echo "make check-history  personal-data check of every commit on this branch"
 	@echo "make project        make the Xcode project"
@@ -37,7 +42,10 @@ hooks:
 	@tools/privacy/install-hook.sh
 
 check:
-	@$(MAKE) --no-print-directory -k -j 8 $(CHECKS)
+	@$(MAKE) --no-print-directory -k -j $(JOBS) $(CHECKS)
+
+check-mac:
+	@$(MAKE) --no-print-directory -k -j $(JOBS) $(MAC_CHECKS)
 
 core:
 	@$(STEP) $@ swift test --package-path packages/Core
