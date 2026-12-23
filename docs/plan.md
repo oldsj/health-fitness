@@ -6,6 +6,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 
 ## The short version
 
+- **The first version is steps 2 to 10, up to [gate 1](#gate-1-is-the-daily-pick-good-enough-to-rely-on).** Nothing about records, measuring, food logs or an assistant is built before that gate. The one exception is step 27, the record rules: it is already being finished, and then this work stops too.
 - **The first version on the wrist is step 7.** It shows today's workout and why, starts a run in Apple's Workout app, and asks how you feel and how a sore spot is doing.
 - **Four of the six steps before it need no Xcode**, so work can start today.
 - **A tiny test app goes on the watch before the real one.** It answers the four questions that could change how runs work (S1 to S4). The rules are built at the same time, because no answer changes them.
@@ -19,7 +20,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 |---|---|
 | Today's workout with one sentence of why: a run, ride, walk, lift or rest, from the week the user chose | Recovery score and last night's sleep (step 8) |
 | Run distance held to the safe cap, with a heart rate limit | Complication on the watch face (step 10) |
-| Start, which opens a run in Apple's Workout app. A ride or walk is started there by hand | Goals, races and the Plan screen (steps 11 and 12). The phone shows the rest of the week as a simple strip |
+| Start, which opens a run in Apple's Workout app. A ride or walk is started there by hand | Goals, races and the Plan screen (steps 11 and 12). The phone shows this week as one picture |
 | Feel: fine, tired, ill, or an emergency sign | Runs listed ahead of time in the Workout app (step 13) |
 | All the pain rules: opening an issue on the phone, check-ins on the watch, "stop and see someone", visits | Opening a pain issue on the watch. A new sore spot reported there, under "Something feels wrong", takes running off for today until it is described on the phone |
 | Change today: easier, something else, or not today | Sets and weights. On a lift day it says "Lift", names any sore area to avoid, and the owner logs in StrongLifts (step 20) |
@@ -52,11 +53,11 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 11 | Race plan rules | No | 3 | 4 to 10, 14 to 17 | |
 | 12 | Goal and week screens | Yes | 7, 11 | 14 to 18 | |
 | 13 | Runs listed ahead in the Workout app | Yes | 12, S3 passed | 14 to 18 | |
-| 24 | Everyday food rules: the food piece, a few hints, carbs on long runs | No | 3 | 4 to 23 | |
-| 27 | Record rules: best stretches, what counts, how you've changed, the next mark | No | 1 | 2 to 26 | |
-| 28 | Record storage | No | 4 | 5 to 27 | |
-| 29 | Records on the phone: bests from old runs, typed results, the cards | Yes | 6, 27, 28 | 8 to 26 | |
-| 41 | Optional logs: rules, and storage that stays on the phone | No | 4, 24, 40 | 5 to 23 | |
+| 24 | Everyday food rules: a few hints, carbs on long runs | No | 3 | 4 to 23 | |
+| 27 | Record rules: best stretches, what counts, how you've changed, the next mark | No | 1 | | |
+| 28 | Record storage | No | Gate 1, 4 | 11 to 26 | |
+| 29 | Records on the phone: bests from old runs, typed results, the cards | Yes | 6, 27, 28 | 11 to 26 | |
+| 41 | Optional logs: rules, and storage that stays on the phone | No | Gate 1, 4, 24 | 11 to 23 | |
 | 42 | Optional logs on the phone | Yes | 8, 12, 41 | 13 to 23 | |
 | 43 | "Say more": typed words become suggested taps | Yes | 42 | 13 to 26 | 40 sentences |
 | | **Gate 2** | | | | |
@@ -77,8 +78,8 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 26 | Cut and gain on the phone | Yes | 12, 22, 25, 41 | 23 | |
 | 30 | Test days, and jump results from a file | Partly | 3, 12, 23, 29 | 25, 26 | |
 | | **Measuring: beside releases 2 to 4, when there is room** | | | | |
-| 31 | The math: time in the air, bar path, reps, drift, joining watch and camera | No | 1 | 2 to 30 | |
-| 32 | Test pages for jumps and bar speed in the test app | Yes | 5, 31 | 6 to 30 | |
+| 31 | The math: time in the air, bar path, reps, drift, joining watch and camera | No | Gate 1 | 11 to 30 | |
+| 32 | Test pages for jumps and bar speed in the test app | Yes | 5, 31 | 11 to 30 | |
 | 33 | Jump from slow-motion video | Yes | 29, 31, 32 | 12 to 30 | M1 M2 |
 | 34 | Bar speed on the watch | Yes | 20, 31, 32 | 21 to 30 | M3 M7 |
 | 35 | Bar speed with the phone's camera | Yes | 23, 31, 32 | 24 to 30 | M4 |
@@ -118,6 +119,7 @@ Minutes are attention, not waiting. Agents write, review and merge the code.
 | | Three nights: wear the watch. Each morning open the test app on the watch *before* unlocking the phone, then on the phone. Step 7 doesn't wait for this | 1 a day |
 | **Step 7**, first install | In App Store Connect, create the app and add yourself as an internal tester. Install TestFlight on the phone | 15 |
 | | Install the app, allow Health access to **all** recorded data, answer the setup questions, and check the "What I found" page | 15 |
+| | Look through [the last 30 mornings](#6-phone-app) | 5 |
 | **Gate 1** | Use it 7 mornings in a row, and start at least 2 runs from the watch | 1 a day |
 | | Go through the history check on the phone. Save one export somewhere private | 30 |
 | **Gate 2** | Enter a goal, or "none". Use it for 8 days, so that a new week starts, and move or skip one session | 5 |
@@ -161,6 +163,7 @@ Each goes ahead as recommended unless the owner says otherwise.
 | Can it plan hard or long rides? | No, until someone asks. Rides are easy and as long as the user sets. A harder one done by hand counts |
 | Can a wish without a date, such as a faster mile, change the plan? | No. It's only [shown first](records.md#working-on-one-thing). With a date it's a race, which the plan already knows |
 | Does the app suggest testing a best? | No. Someone can ask for a [test day](records.md#safety), and it takes the place of a hard session |
+| **Open.** Without a race date, does the lift logger come before goals and races (steps 11 to 13)? | Yes. Goals come first only because a race date is a deadline |
 | Do jump video and bar speed wait for their tests? | No. They are built, and called "rough" until the [test](measuring.md#the-real-tests) is passed. A rough number sets no record |
 | Can bar speed change a weight? | No. It can only suggest stopping sooner, and only if that is turned on |
 
@@ -222,6 +225,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 | Risk | What limits it |
 |---|---|
 | A rule bug offers a run on an injury | Pain rules come first, with every example as a test, a second agent's review, and a check on the real watch at gate 1 |
+| **The pain rules are built as written, and the page is wrong.** Agents wrote the rules, the code and the tests from the same pages, and most settings are judgment | The owner compares the [last 30 mornings](#6-phone-app) with real life. Before anyone but the owner trains by the app, a sports physio or doctor reads the [pain rules](recommendation.md#pain-and-injuries) |
 | Personal data ends up in the public repo | A check before every push, not after. Real data stays on the owner's devices and server |
 | The phone is lost, or the app deleted, before the server is live | File export from step 6, with a reminder every two weeks. The test copy has its own ID, so deleting it is harmless |
 | Our logger is slower than StrongLifts | Tested on the watch early, in step 18, and again at gate 3. StrongLifts stays until it passes |
@@ -237,7 +241,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 - iPad, Mac, Android or a web view. Sign in with Apple, more users, an App Store release
 - Built-in lifting programs and exercise videos
 - Building up anything but running, sports other than running, riding, walking and lifting, and mobility routines
-- Calorie counting, meal plans, body fat and body photos. [What is planned for food](food-and-weight.md) needs no logging, except during a cut or gain. [The logs](food-and-weight.md#optional-logs) are off until someone turns them on
+- Calorie counting, meal plans, body fat and body photos. [What is planned for food](food-and-weight.md) has nothing to log unless you turn it on
 - iCloud sync, which Apple's rules don't allow for this data
 - Any diagnosis. The app says when to see someone, and stops there
 - Automated tests of the screens, until the design settles
@@ -258,7 +262,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 | Apps | `apple/` | 5, 6, 7, 8 (reading), 9, 10, 12, 13, 18 to 23, 26, 29, 30 (screens), 32 to 37, 42, 43 |
 
 - **Reviewed by a second agent that wrote none of it:** steps 2, 4, 7, 11, 15, 16, 21, 25 and 30. These cover pain stops, data loss, sign-in, deletion and the limits on losing weight.
-- **Build everything in parallel that can be.** The owner chose this over finishing one release at a time. A step starts when the steps it needs are merged, whatever release it is in. Gates still decide what the owner relies on, and every OK point still waits for the owner.
+- **Build in parallel what can be.** The owner chose this over finishing one release at a time. A step starts when what it needs is done, whatever release it is in. Gates still decide what the owner relies on, and every OK point still waits for the owner.
 - **Share the main Mac.** Other projects run there. At most about 5 agents at once, builds at low priority with few jobs, one heavy job at a time, and none while the 1-minute load is 60 or more. [Which checks to run when](../AGENTS.md#commands).
 - **Three copies of the app**, each with its own bundle ID and its own icon color, so a test can never touch real data:
 
@@ -290,7 +294,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 ### 3. Week layout and the finished pick
 
-- **For the wall and Rearrange:** a call that checks one move and returns what else moves, or the rule that stopped it. Also estimated minutes for each planned run, from the user's own recent pace.
+- **For the week and Rearrange:** a call that checks one move and returns what else moves, or the rule that stopped it. Also estimated minutes for each planned run, from the user's own recent pace.
 - **Active rest and six days a week** are tested: a walk or easy ride on a day off never uses up a training day.
 - **Builds:** `derive` and `decide` as in the [contract](recommendation.md#engine-contract), [the mix](recommendation.md#the-mix) with its settings, the plan without a goal, [starting something new](recommendation.md#starting-something-new), the [week layout](recommendation.md#laying-out-the-week), the full output with its reason, and the day snapshot. A small command, `swift run pick <vector file>`, prints a pick as text.
 - **Until step 14,** a lift pick has no exercises. It carries the minutes, normal or light, legs as usual or light, and the areas to avoid or go easy on ([details](recommendation.md#lift-days-before-the-app-logs-lifts)).
@@ -298,7 +302,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 ### 4. Storage, with file export and import
 
-- **For the wall:** each week keeps its plan as first made (kind and minutes of each session), beside the current one, and moves made by hand are kept so a new layout respects them.
+- **For the week and past weeks:** each week keeps its plan as first made (kind and minutes of each session), beside the current one, and moves made by hand are kept so a new layout respects them.
 - **For records:** a workout can say that it was indoors, and how long it was without pauses ([`indoor` and `active_min`](records.md#data)).
 - **Builds:** the database for release 1 tables, the [merge rules](architecture.md#everything-else) for check-ins, feel, answers, overrides and picks, and one export file in the format the server will use. Before each database upgrade, the app keeps a copy of the old file.
 - **Done when:** export, import into an empty database and export again give the same file. An import that is interrupted changes nothing. An import never replaces a newer row with an older one. Two devices' check-ins, in any order, give the same result. A file from every earlier version still opens.
@@ -324,14 +328,15 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
   - [Setup](ui.md#setup): units, one of five starting mixes and its numbers, free days and minutes, training days a week (up to 6), and a walk or easy ride on days off. Then only what the mix needs: long-run day, heart rate limit, length of rides and walks, and whether lift days always train legs. That last answer saves a question after every StrongLifts workout.
   - Health import of runs, rides, walks and lifts, newest month first, safe to stop and resume. [Duplicates](architecture.md#duplicates-and-other-apps) are counted once. Each workout keeps whether it was indoors and its time without pauses.
   - "What I found": how many of each kind. With runs: usual week, longest run in 30 days, today's cap. Runs can be marked as a race or left out.
-  - The Today screen with the week strip and Change today. The sore spots part of Body: opening an issue, check-in, "I saw someone". The Plan, Lift and History tabs stay hidden until their steps.
+  - The Today screen with [the week](ui.md#the-week) and Change today. The sore spots part of Body: opening an issue, check-in, "I saw someone". The Plan, Lift and History tabs stay hidden until their steps.
+  - A page "The last 30 mornings": for each day, what the app would have picked with only what was known that morning, beside what the user did. No recovery score, and past feel and pain are left out. It stays on the phone. The full check is step 9.
   - The settings screen in [ui.md](ui.md).
   - Export and import, and the days left on this build.
   - The database, and the copy kept before an upgrade, with file protection "until first unlock" and left out of device backups ([why](architecture.md#privacy-backup-and-deletion)).
 - **Two things the pain screens must do.** Ask about each sign in the [two lists](recommendation.md#check-in) separately, because limping when walking means `stop` and limping while running means `worse`. And give the emergency signs (R0) a place to be reported.
 - **Keep health data on screen only.** The app switcher shows a plain cover. Sore spots never appear on a lock screen, widget or complication.
 - **Asks Health** only for workouts, heart rate, distance and effort scores. Step 8 asks for the rest.
-- **Done when:** in the simulator, with invented samples, a new user gets from first launch to a pick with each starting mix, and only the Running one mentions a long run. With no permission it says "no data found, check permissions". An export from the simulator imports into a clean install.
+- **Done when:** in the simulator, with invented samples, a new user gets from first launch to a pick with each starting mix, and only the Running one mentions a long run. With no permission it says "no data found, check permissions". An export from the simulator imports into a clean install. "The last 30 mornings" shows 30 days of invented history, each beside what was done.
 
 ### 7. First wrist version
 
@@ -348,7 +353,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 ### 8. Last night
 
-- **Builds:** one [sleep night](learnings.md#sleep-nights) function used everywhere, RMSSD with SDNN as the fallback, sleeping heart rate, baselines, the [recovery score](recommendation.md#recovery-score), the 7-night trend, and "waiting for last night". Recovery and running load on the Body screen. The math needs no Xcode and can start after step 3. Reading on the watch follows what S4 showed.
+- **Builds:** one [sleep night](learnings.md#sleep-nights) function used everywhere, RMSSD with SDNN as the fallback (first look at [Apple's new RMSSD type](learnings.md#hrv)), sleeping heart rate, baselines, the [recovery score](recommendation.md#recovery-score), the 7-night trend, and "waiting for last night". Recovery and running load on the Body screen. The math needs no Xcode and can start after step 3. Reading on the watch follows what S4 showed.
 - **Done when:** all invented nights in [learnings.md](learnings.md#test-data) pass. Worked examples 1 to 3 score 81, 39 and 12. A missing night gives no score, never yesterday's. On three mornings the watch shows a score with the phone still locked, or does what the S4 row above says.
 
 ### 9. Check against real history, on the phone
@@ -363,7 +368,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 ### 40. Several short nights
 
-- **Size:** one small pull request in `Core`. It should be in before step 8 shows sleep on the devices, but nothing waits for it.
+- **Size:** one small pull request in `Core`. It should be in before step 8 shows sleep on the devices, but nothing waits for it. How often the rule may speak up is [open](recommendation.md#several-short-nights).
 - **Builds:** [several short nights](recommendation.md#several-short-nights): naps kept beside the night, usual sleep in the baselines, the rule as a second way into R8 with its own reason, and its 7 days in 28. It adds no caution point.
 - **Done when:** Z1 to Z11 pass. Over thousands of random histories, a pick with the rule is never harder than without it, never becomes rest because of it, and is easier because of it on at most 7 days in any 28. An unknown night is never taken as short. The [split test](recommendation.md#engine-contract) still holds.
 
@@ -377,8 +382,8 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 ### 12. Goal and week screens
 
-- **Builds:** the [wall](ui.md#the-wall) and Rearrange, adding a goal and seeing what it adds to the week, the verdict with its number and offers, accepting the risk with the exact text shown, the week on phone and watch, moving a session, and race week and race day on the watch.
-- **Done when:** invented stories for on track, thin, too tight, on hold and best effort can each be opened on both devices, and so can a week and a wall with no runs in them. Changing the date asks for the risk again. A missed long run moves by at most 2 days, or is dropped with a reason.
+- **Builds:** the [week and past weeks](ui.md#the-honeycomb) and Rearrange, adding a goal and seeing what it adds to the week, the verdict with its number and offers, accepting the risk with the exact text shown, the week on phone and watch, moving a session, and race week and race day on the watch.
+- **Done when:** invented stories for on track, thin, too tight, on hold and best effort can each be opened on both devices, and so can a week and past weeks with no runs in them. Changing the date asks for the risk again. A missed long run moves by at most 2 days, or is dropped with a reason.
 
 ### 13. Runs listed ahead in the Workout app
 
@@ -389,42 +394,45 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 ### 24. Everyday food rules
 
-- **Builds:** [everyday mode](food-and-weight.md#everyday): the size of the food piece, hints F1 to F4 and how they fade, and the carb line on runs of 90 minutes or more. No logging, and no weight until step 26. Step 12 draws the piece if this is merged by then, and ships without it if not.
-- **Done when:** examples N1 to N4 pass, and N5 with weight given as input. No hint shows twice in a day or more than three times in 7 days. An easier day never makes the piece smaller. Food adds no daily rule: the workout in the pick is the same with and without it.
+- **Builds:** [everyday mode](food-and-weight.md#everyday): hints F1 to F4 and how they fade, and the carb line on runs of 90 minutes or more. No logging, and no weight until step 26.
+- **Done when:** examples N1, N3 and N4 pass, and N5 with weight given as input. No hint shows twice in a day or more than three times in 7 days. The workout in the pick is the same with and without food.
 
 ### 27. Record rules
 
-- **Builds:** everything on [the records page](records.md) that is a rule, as pure code: best stretches for 1 km to the marathon, which results count, bests by distance, lift and jump, "lately", the next mark, and when a new best gets its line. Lift bests build on the [progress measures](recommendation.md#progress-measures) that are already in `Core`. Test days come in step 30. One pull request.
-- **Done when:** examples B1 to B7, B9 and B11 pass, and B8 and B10 without the test. Invented runs with one sample every few minutes, a gap, a pause or a jump in position never give a best. A pick is the same with and without any records.
+- **Builds:** the rules on [the records page](records.md), as pure code, except test days (step 30).
+- **Done when:** its worked examples pass as tests. Invented runs with one sample every few minutes, a gap, a pause or a jump in position never give a false best. A pick is the same with and without any records.
 
 ### 28. Record storage
 
-- **Builds:** the kinds `run_effort` and `result` from [the list](records.md#data), in a new migration, with their schemas and merge rules. One small pull request.
+- **Builds:** the kinds `run_effort` and `result` from [the list](records.md#data), in a new migration, with their schemas and merge rules.
 - **Done when:** both are in the export and come back the same. A deleted result stays deleted after a sync or an old import. A run read twice is one row. An export from before this step still opens.
 
 ### 29. Records on the phone
 
-- **Builds:** the History tab with only [Progress](records.md#where-it-shows) in it: the cards, one exercise or distance over time, "Add a result", "Not a record" and the question about a big step. Reading old runs from Health in the background, with no new permission. The one line after a run, on phone and watch. Lift bests are typed in until step 23. Two pull requests.
-- **Done when:** in the simulator, a runner with invented runs from three years sees their bests without typing anything, and someone who has never run sees no running card. The reading can be stopped and goes on later. Adding a result takes two taps and a number. A run made with a sore spot open shows the check-in first.
-- **It doesn't hold up gate 2.** If it isn't finished, release 2 ships without it.
+- **Builds:** the History tab with only [Progress](records.md#where-it-shows) in it, reading old runs from Health in the background, and the one line after a run. Lift bests are typed in until step 23.
+- **Done when:** in the simulator, a runner with three years of invented runs sees their bests without typing anything, and someone who has never run sees no running card. The reading can be stopped and goes on later. A run made with a sore spot open shows the check-in first.
+- **It doesn't hold up gate 2.**
 
 ### 41. Optional logs: rules and storage
 
-- **Size:** two small pull requests, one in `Core` and one in `Store`.
-- **Builds:** which question is on when, the sentence about drinks, the two messages, and [full, thinner or plain](food-and-weight.md#what-holds-up-the-week) for sleep and food. The kinds `day_log`, `week_food` and `log_setting` in a new migration, as the first records that [never leave the phone](food-and-weight.md#for-builders). Step 26 uses the same way for weight.
-- **Done when:** N19 to N23, N25 and N26 pass. Every pick is the same with any log and with none. Sync, the server's schemas and the watch refuse all three kinds, with a guarded test. They come back the same from a saved copy, and are missing from one saved without them. An unanswered question is a missing field everywhere.
+- **Builds:** [which question is on when](food-and-weight.md#optional-logs), the sentence about drinks and the two messages. The kinds `day_log`, `week_food` and `log_setting` in a new migration, as the first records that [never leave the phone](food-and-weight.md#for-builders). Step 26 uses the same way for weight.
+- **Done when:**
+  - Every pick, and the picture of the week, is the same with any log and with none.
+  - Sync, the server's schemas and the watch refuse all three kinds, with a guarded test. They come back the same from a saved copy, and are missing from one saved without them. A new phone paired with the server doesn't have them.
+  - An unanswered question is a missing field everywhere. A changed answer replaces the old one.
+  - The sentence about drinks appears only after "1 or 2" or "3 or more". The drinks message appears once at 8 of 14 days, not at 7, and not again the next evening. Unanswered days don't count.
+  - With a cut and the daily log both on, there is one protein question and no weekly one.
 
 ### 42. Optional logs on the phone
 
-- **Size:** one or two pull requests. In no gate.
-- **Builds:** the card on Today, the Settings page with "Never show this", the answers in History once step 23 has it, the food and sleep under the week, both messages with their help page, and keep or delete when a log is turned off.
+- **Builds:** the card on Today, the Settings page with "Never show this", the answers in History once step 23 has it, both messages with their help page, and keep or delete when a log is turned off. In no gate.
 - **Done when,** in the test copy: with nothing turned on, no screen but Settings mentions a log. The day takes one tap, and all three answers three. A hidden question is on no screen. No answer is in a synced record, a pick, a log file, or on the watch.
 
 ### 43. Say more
 
-- **Size:** one pull request and a test on a real phone. Start it only if the log from step 42 is still used after a month.
+- **Start it only if** the log from step 42 is still used after a month.
 - **Builds:** the text field, Apple's model on the phone with only the open questions, suggestions to confirm, and the note without suggestions where the model isn't there.
-- **Done when:** N24 passes. On a real phone with 40 invented sentences, 36 are right or left open, and no drink is made up. The sentences include "no beer today", someone else's wine, alcohol-free beer, yesterday's drinks, a whole bottle, and other languages. In airplane mode it works the same. With Apple Intelligence off, the note is still saved.
+- **Done when:** a suggestion that wasn't tapped saves only the words, and a question that is off gets no suggestion. On a real phone with 40 invented sentences, 36 are right or left open, and no drink is made up. The sentences include "no beer today", someone else's wine, alcohol-free beer, yesterday's drinks, a whole bottle, and other languages. In airplane mode it works the same. With Apple Intelligence off, the note is still saved.
 - **Owner:** 10 minutes with the 40 sentences.
 
 ## Release 3
@@ -504,6 +512,8 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 ## Release 4: later
 
+**Before anyone but the owner trains by the app,** a sports physio or doctor reads the [pain rules](recommendation.md#pain-and-injuries), and what they find is fixed.
+
 Losing or gaining weight comes first, in steps 25 and 26 below, then step 30. The rest isn't broken into steps. Candidates, in rough order: Live Activity, editing warm-ups, a web view, Sign in with Apple with the second user, and an App Store release. Each starts with the question of whether anyone needs it.
 
 ### 25. Cut and gain rules
@@ -514,12 +524,12 @@ Losing or gaining weight comes first, in steps 25 and 26 below, then step 30. Th
 ### 26. Cut and gain on the phone
 
 - **Builds:** starting and ending one, the evening tap, the weekly look, the check-up, weight from Apple Health, and "Use my weight" for everyday mode. It comes after the first real lifts, so lifting doesn't wait.
-- **Done when,** in the test copy: a cut can be started, paused, ended by hand and ended by each limit. No weight appears in a synced record, a pick, a log, on the watch or on the wall. In everyday mode nothing asks for food or weight.
+- **Done when,** in the test copy: a cut can be started, paused, ended by hand and ended by each limit. No weight appears in a synced record, a pick, a log, on the watch or in the picture of the week. In everyday mode nothing asks for food or weight.
 
 ### 30. Test days and jump files
 
-- **Builds:** [test days](records.md#safety): what each needs first, what it takes the place of, and when it drops out. Then the reader for a [file of jump results](records.md#reading-a-jump-file), but only once the owner has looked at a real one. The two can ship apart. Two small pull requests.
-- **Done when:** examples B8, B10 and B12 pass in full. Over thousands of random weeks, a test never adds a session, never breaks the distance cap or the spacing, and is never offered in any state on the "not offered" list. An invented jump file read twice adds nothing the second time, and no name from it is stored.
+- **Builds:** [test days](records.md#safety): what each needs first, what it takes the place of, and when it drops out. Then the reader for a [file of jump results](records.md#reading-a-jump-file), but only once the owner has looked at a real one. The two can ship apart.
+- **Done when:** a sprint with a sore calf is refused with the reason, a result past the distance cap sets no next mark, and a test on a day made easier is dropped and not moved. Over thousands of random weeks, a test never adds a session, never breaks the distance cap or the spacing, and is never offered in any state on the "not offered" list. An invented jump file read twice adds nothing the second time, and no name from it is stored.
 
 ## Measuring: steps 31 to 37
 

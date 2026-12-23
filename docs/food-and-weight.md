@@ -1,12 +1,12 @@
 # Food and weight
 
-How food fits beside running, lifting and recovery, and the optional logs. The part down to [Settings](#settings) takes about fifteen minutes. After it come details for builders, worked examples and the evidence.
+How food fits beside running, lifting and recovery, and the optional logs. The part down to [Settings](#settings) takes about ten minutes. After it come details for builders, worked examples and the evidence.
 
-1. **Everyday** is the default. Food is always a piece of the week, sized by what training needs. There is nothing to log. On a few days it says one useful thing.
+1. **Everyday** is the default. There is nothing to log unless you turn it on. On a few days it says one useful thing.
 2. **A cut or a gain** is a temporary mode with an end date and a way out at any time. It needs a few weigh-ins a week and one tap a day.
-3. **[Optional logs](#optional-logs)** are off until someone turns them on: one tap a week or a day. They remember and explain. They never change a workout.
+3. **[Optional logs](#optional-logs)** are off until someone turns them on: one tap a week or a day. They remember and explain.
 
-**Training decides the food. Food never picks the workout.** When a cut and training disagree, the cut gives way.
+**Training decides the food. Food never changes a workout.** A cut only slows how fast running grows, and when a cut and training disagree, the cut gives way.
 
 > This is general advice about food for training, not medical or dietary advice. The app doesn't diagnose. Where this page says "see someone", the app says so too.
 
@@ -16,24 +16,9 @@ How food fits beside running, lifting and recovery, and the optional logs. The p
 
 Made for people who don't want to track. Someone who never opens a food screen gets all of it.
 
-### The food piece
+### Food under the week
 
-| Rule | Meaning |
-| --- | --- |
-| **One piece a week** | It spans the week. Not one a day |
-| **Always there and complete** | Like rest, it is in place from the start with nothing to tap. Never missed or empty. Only someone who turned on a food question can see it [get thinner](#what-holds-up-the-week) |
-| **Sized by training** | The sum of seven days, each 1, 2 or 3 (below), so 7 to 21 |
-| **Never sized by the scale or by food eaten** | No weight, calories or tap counts change its size, in any mode |
-| **Never shrinks because of a bad day** | A day made easier for recovery, illness or pain keeps its size. Healing needs food too |
-| **Separate from recovery** | Neither changes the other |
-
-| Day | Size | Which days |
-| --- | --- | --- |
-| Usual | 1 | Rest, a walk, a lift, or a run or ride under 60 minutes |
-| More | 2 | Quality, a run or ride of 60 to 89 minutes, or two sessions |
-| Most | 3 | A run or ride of 90 minutes or more, a race, and the 2 days before a race expected to take 90 minutes or more |
-
-Minutes are the planned ones, or the real ones once the day is over. A week of lifts and walks is a 7, as complete as any other. How the piece looks is up to the design.
+Food and sleep are the base that [the week](ui.md#the-honeycomb) stands on. The base looks the same every week, for everyone. No answer, weight, training or bad day changes it, and there is nothing in it to fill.
 
 ### Hints that earn their place
 
@@ -76,7 +61,7 @@ Part of the workout, like the distance, so it never fades. **Any run, ride or ra
 
 ## Optional logs
 
-For people who want to look back, or to know why a night was bad. All of it is off at first. Setup and Today never mention it. Everything else works the same without it.
+For people who want to look back, or to know why a night was bad. All of it is off at first, and the app never suggests it. Everything else works the same without it.
 
 | Log | Question | When it's there |
 | --- | --- | --- |
@@ -85,74 +70,49 @@ For people who want to look back, or to know why a night was bad. All of it is o
 | With the day: **Protein** | "Protein?" **Enough**, **Not quite** | After the first tap, in the same place |
 | With the day: **Drinks** | "Drinks?" **None**, **1 or 2**, **3 or more** | The same |
 
-- **One card on the phone's Today.** The first tap saves the day, and that is enough. Protein and Drinks are two more switches, off at first. There is no form and no Save button.
-- **Ignoring it is fine.** No answer means unknown, never "no" or "bad". Nothing counts answers, gaps or days in a row. An answer can be changed while the card is there, and later in History.
+> **Open, for the owner: what the week's question asks.** Recommended: "Did you eat enough this week?" with Enough, Not quite and Skip. The app can help with too little food, not with other kinds of poor food. "Not great" doesn't say which it was, and invites people to grade their eating.
+
+- **One card on the phone's Today.** The first tap saves the day, and that is enough. Protein and Drinks are two more switches, off at first.
+- **No answer means unknown,** never "no" or "bad". Nothing counts answers, gaps or days in a row. An answer can be changed while the card is there, and later in History. The later one counts.
 - **Never on the watch, never a notification.** After 14 days without an answer the log turns itself off, with one line in Settings.
+- **Nobody is asked the same thing twice.** "Protein today?" during [a cut or gain](#how-closely-to-track) is this same tap. The week's question isn't asked while Protein is on, or during a cut or gain. "How do you feel?" stays, because it is the only one that can change a workout.
 
-**Nobody is asked the same thing twice:**
-
-| Already asked | With an optional log |
-| --- | --- |
-| "How do you feel?" in the morning | Stays. It is about today's workout, and the only one of these that can change it |
-| "Protein today?" during [a cut or gain](#how-closely-to-track) | The same tap as Protein here. One question, in this card |
-| The week's food question | Not asked while Protein is on, or during a cut or gain |
-
-### What each answer is good for
+### What the answers do
 
 | Answer | Used for | Never used for |
 | --- | --- | --- |
-| The day | Looking back: it sits beside that day in History | A score, an average, a workout |
-| Protein | The one line during a cut, and [the food under the week](#what-holds-up-the-week) | A guess at grams |
+| The day | Looking back, in History | A score, an average, a workout |
+| Protein | Looking back, and the one line during a cut | A guess at grams |
 | Drinks | One sentence that explains a bad night | A workout, or points |
-| The week's food | The food under the week | F4 or the check-up. "Not great" doesn't say whether it was too much or too little |
+| The week's food | Looking back, after a tap on that week | F4, the check-up, or how the week looks |
 
-**Drinks explain, and that is all.** After "1 or 2" or "3 or more", if sleeping heart rate was at least 1 standard deviation over usual, the phone says: "The drinks may be why your heart rate was up last night." It says "may", because it can't know. After "None", or without an answer, it says nothing, and it never asks whether someone drank.
-
-**Drinks never make a day easier by themselves.** What they do to the body is already in the night's heart rate, variability and hours, so counting them again would count them twice. Studies of the next morning's performance are small and mixed. And if honesty cost a run, people would stop being honest. A bad morning has its own tap: Tired or Ill.
-
-### What holds up the week
-
-Sleep and food lie under the week. Each part is **full**, **thinner** or **plain**. Plain means the app doesn't know, and looks neither good nor bad. The workouts on top are never touched. How the three look is up to the design.
-
-| Part | Thinner | Full | Plain |
-| --- | --- | --- | --- |
-| **Sleep** | [Several short nights](recommendation.md#several-short-nights) came together in that week, even if the rule had gone quiet | Otherwise, with 4 known nights | Otherwise |
-| **Food**, no question on | Never | Never | Always. This is the everyday look, and it is complete |
-| **Food**, asked weekly | Not great | Well or Okay | Skip or no answer |
-| **Food**, with Protein on or in a cut or gain | 4 answers, more than half "Not quite" | 4 answers, otherwise | Under 4 answers |
-
-"How was today?" and Drinks never show here. The watch has no food answers, so food is always plain there.
+**Drinks explain, and that is all.** After "1 or 2" or "3 or more", if sleeping heart rate was at least 1 standard deviation over usual, the phone says: "The drinks may be why your heart rate was up last night." After "None", or without an answer, it says nothing, and it never asks whether someone drank. What drinks do to the body is already in the night's numbers, so points would count them twice.
 
 ### In your own words
 
-Under the taps is a line, "Say more". Someone types "burger, two beers, slept badly", or uses the keyboard's microphone. Apple's model on the phone reads it and suggests answers to the questions that are turned on.
+Under the taps is a line, "Say more". Someone types "burger, two beers, slept badly". Apple's model on the phone reads it and suggests answers to the questions that are turned on.
 
-- **A suggestion is not an answer.** "1 or 2" gets a dashed outline and "From your words. Right?". One tap saves it, and another answer corrects it. Without a tap nothing is saved except the words.
-- **What wasn't said stays open.** A burger doesn't say whether protein was enough all day. "Slept badly" fills nothing, because the watch measures sleep.
-- **The words are kept** as that day's note, on the phone only. They can be changed or deleted, and "Keep my words" can be turned off.
-- **The words never leave the phone.** No server, not Apple's either, and no assistant. One exception isn't ours: with some languages and settings, Apple's dictation sends speech to Apple. Settings → Keyboard says which.
-- **The model decides nothing.** It gets the words and the questions, and can only pick from their answers. A wrong guess costs one tap, and even a wrong answer changes no workout.
+- **A suggestion is not an answer.** It gets a dashed outline and "From your words. Right?". One tap saves it. Without a tap nothing is saved except the words.
+- **What wasn't said stays open.** A burger doesn't say whether protein was enough all day.
+- **The words are kept** as that day's note. They can be changed or deleted, and "Keep my words" can be turned off.
+- **The words never leave the phone.** No server, not Apple's either, and no assistant. One exception isn't ours: with some languages and settings, Apple's dictation sends speech to Apple.
+- **The model decides nothing.** It can only pick from the answers to the questions that are on.
 - **Nobody reads along.** Under the field: "Nobody reads this. If something feels wrong, tap here." It opens [Something feels wrong](ui.md#something-feels-wrong).
-
-| Phone | What works |
-| --- | --- |
-| iPhone 15 Pro, and every iPhone since the iPhone 16, with Apple Intelligence on, downloaded, and in one of its languages | Suggestions |
-| Any other, or when the model refuses the words | The same line, kept as a note. The taps work as always |
+- **Without the model** the line is kept as a note, and the taps work as always. It needs an iPhone 15 Pro, or an iPhone 16 or later, with Apple Intelligence on, downloaded, and in one of its languages.
 
 ### If the answers look worrying
 
-Said once, on the phone, in plain words. It is not a diagnosis and changes nothing else in the app.
+Said once, on the phone. It is not a diagnosis and changes nothing else in the app. Unanswered days and weeks never count toward either.
 
 - **"3 or more" on 8 of the last 14 days:** "You've logged three or more drinks on most days lately. If you'd like to cut down or talk to someone, here is where to start. If you drink every day, ask a doctor before you stop all at once. That can be dangerous." Buttons: **Where to find help**, **OK**, **Stop asking about drinks**. Not again for 90 days.
 - **"Not great" four weeks in a row:** "Four weeks that weren't great. Keep this question, or turn it off?" Below it, a link: "Food on your mind a lot?" It opens the same help page as [the check-up](#signs-the-body-is-short-of-food). Not again for 26 weeks.
 
-Unanswered days and weeks never count toward either. The help pages are checked before each release.
+The help pages are checked before each release.
 
 ### Never seeing a question
 
 Some people don't drink, are pregnant, are in recovery, or have had an eating disorder. For them the best question is none.
 
-- Nobody sees one without turning it on, and the app never suggests it.
 - In Settings each question has **Never show this**. It is then gone from Settings too, until "Show hidden questions" at the bottom brings it back. The app never asks why.
 - With Drinks off, the model isn't asked about drinks. A beer in someone's words stays just a word.
 - After a "see someone" answer in [the check-up](#signs-the-body-is-short-of-food), both food questions disappear together with weight.
@@ -202,7 +162,7 @@ Only "Fits" can start. The app says why once: "That's about 1% a week. In one tr
 | **Today's pick** | None on the day. No food rule can add, shorten or block a workout, or add caution points | A hidden second reason would make picks hard to trust, and tired days already count |
 | **Weekly growth** | Week and long run grow by 5%, not 10%, until the cut ends. The same step as with a managed sore spot, and the two don't add up. A [run-walk start](recommendation.md#the-run-walk-start) takes two weeks for each step. For someone who doesn't run, nothing changes | Bone and tendon adapt while food is short. One stress at a time |
 | **Lifting** | None. Same weights, sets and steps | It's what tells the body to keep muscle |
-| **Food size** | None | On "more" and "most" days you eat for the training. The cut belongs to usual days |
+| **Food on long and hard days** | None | On those days you eat for the training. The cut belongs to the other days |
 
 - **The app never suggests exercise to lose weight,** and never offers an extra run because of a cut.
 - **No lifts in [the mix](recommendation.md#the-mix):** before a cut or a gain starts, the app says once that two short lifts a week help keep or build muscle. It doesn't add them, and the cut can start without.
@@ -280,9 +240,10 @@ After an answer on the left, or a second pause in one cut:
 
 - Praise, count or color weight lost, food skipped or days under a number. "Enough" is the only good answer it knows.
 - Show calories, "left to eat", body mass index, or body fat from a scale.
-- Put weight or the word "cut" on the wall, the watch, a complication, a notification or a lock screen.
+- Put weight or the word "cut" in the picture of the week, the watch, a complication, a notification or a lock screen.
 - Say "failed", "cheat", "bad day", "burn", "earn" or "behind".
 - Suggest a cut. Only the user starts one.
+- Change how the week looks because of food, sleep or an answer about them.
 - Count drinks, show a total, a streak or a trend of them, or praise "None".
 - Suggest turning on a log, or ask why one was turned off.
 
@@ -302,16 +263,7 @@ After an answer on the left, or a second pause in one cut:
 
 ## Steps
 
-Nothing here comes before the first wrist version, and lifting doesn't wait for it.
-
-| Step | What | Xcode | Needs | When |
-| --- | --- | --- | --- | --- |
-| **24** | Everyday rules: size, hints, the carb line | No | 3 | Release 2. Step 12 draws the piece with the first wall. If 24 is late, 12 ships without it |
-| **25** | Cut and gain rules: verdicts, limits, trend, ending, the race check | No | 8 (the math), 11, 24 | Any time the Rules lane is free |
-| **26** | Cut and gain on the phone, weight from Health | Yes | 12, 22, 25, 41 | After the first real lifts. In no gate |
-| **41** | Optional logs: rules, and storage that stays on the phone | No | 4, 24, 40 | Any time. In no gate |
-| **42** | Optional logs on the phone | Yes | 8, 12, 41 | Release 2. In no gate |
-| **43** | "Say more", with Apple's model on the phone | Yes | 42 | After 42 has been used for a while |
+They are in [plan.md](plan.md#steps): 24 for everyday, 25 and 26 for a cut or a gain, 41 to 43 for the logs. Lifting doesn't wait for any of them.
 
 ## Settings
 
@@ -319,7 +271,7 @@ Nothing here comes before the first wrist version, and lifting doesn't wait for 
 
 | Setting | Default | |
 | --- | --- | --- |
-| `food_more_min` / `food_most_min` | 60 / 90 minutes | J / E |
+| `food_most_min` | 90 minutes, for hints F1 to F3 and the carb line | E |
 | `fuel_carbs_g_h` | 30 to 60, start at 30 | E |
 | `hint_per_day` / `hint_per_week` / `hint_fade` | 1 / 3 / after 3 | J |
 | `low_food_quiet_days` | 14 | J |
@@ -345,7 +297,6 @@ Nothing here comes before the first wrist version, and lifting doesn't wait for 
 | `drinks_explain_sd` | 1 | J |
 | `drinks_note`, quiet for | "3 or more" on 8 of 14 days, 90 days | J |
 | `week_food_note`, quiet for | 4 weeks in a row, 26 weeks | J |
-| `protein_known_min` | 4 answers in the week | J |
 
 ## For builders
 
@@ -372,7 +323,7 @@ log_setting    (name, value, at)                                  -- phone only.
 - **Unknown stays unknown.** A question without an answer is a missing field, never a default. "Skip" is kept only so the question goes away, and means unknown everywhere else. No table keeps a suggestion that wasn't tapped.
 - **None of the log may reach a synced table.** That rules out `answer`, `notice`, `config`, `profile` and `pick`, which look handy for it. The sentence about drinks and both messages are made when the phone is opened. `derive` and `decide` never get a log.
 - **The model** is `SystemLanguageModel` with guided generation into the same answers plus "not said", and only for the questions that are on. Never Private Cloud Compute. Check availability and language each time. A refusal or an error counts as "not said" and shows no message. Suggestions are never logged.
-- **`derive`** adds the 14 days' food sizes, which hints have faded, and whether a cut is on. **`decide`** returns `food`: today's size, at most one hint, and the carb line. The watch needs nothing else.
+- **`derive`** adds which hints have faded, and whether a cut is on. **`decide`** returns `food`: at most one hint, and the carb line. The watch needs nothing else.
 - **The race check** is the usual build-up with 5% steps for the weeks of the cut, without the 1.5 km minimum. Cutbacks stay as they are. It lives with the planner, on the phone.
 - **The trend and all limits of a cut** run on the phone, from Apple Health. They set the growth step of coming weeks, and add nothing to `decide`.
 - **One reading a day,** the first. One more than 3% from the 7-day average is left out until another within 7 days agrees, because someone else may have stepped on the scale.
@@ -388,33 +339,13 @@ All invented. Each is a test case.
 
 ### Everyday
 
-**N1. An ordinary week.** Rest, quality 42 min, lift, easy 50 min, lift, rest, long run 100 min. → 1 + 2 + 1 + 1 + 1 + 1 + 3 = **10**. Nobody taps anything, and the piece is complete. Saturday shows F2, Sunday the carb line and then F3.
-
-**N2. An easier day.** The quality run in N1 becomes 40 easy minutes because of caution points. → Still 2, and the week is still **10**.
+**N1. An ordinary week.** Rest, quality 42 min, lift, easy 50 min, lift, rest, long run 100 min. → Nobody taps anything. Saturday shows F2, Sunday the carb line and then F3.
 
 **N3. Fading.** Long runs, one a week: 95, 100, 100, 90, 105 min. → F2 for the first three, not the fourth, again for the fifth, the longest in 30 days. The carb line shows all five times.
 
-**N4. Race week.** Half marathon on Sunday, expected 2 h 5 min. Easy runs of 35 min on Tuesday and Thursday, rest otherwise. → 1 + 1 + 1 + 1 + 3 + 3 + 3 = **13**. F1 on Friday and Saturday. F2 also fits on Saturday, and F1 wins.
+**N4. Race week.** Half marathon on Sunday, expected 2 h 5 min. Easy runs of 35 min on Tuesday and Thursday, rest otherwise. → F1 on Friday and Saturday. F2 also fits on Saturday, and F1 wins.
 
 **N5. Weight drops by itself.** Best 7-day average in 8 weeks 64.0 kg, now 62.0. → 3.1% down: **F4**. Later 60.7: 5.2% down: **see a doctor**. If it had gone from 64.0 to 66.5: **nothing**.
-
-### Optional logs
-
-**N19. Nothing turned on.** → No card, ever. Food under the week is plain, and every pick is the same as for someone who logs.
-
-**N20. The week.** Sunday 6:10 PM, "Not great". → Food is thinner for that week, and N1's size is still **10**. Monday's pick doesn't change. With Skip, or no tap: plain.
-
-**N21. One protein question.** A cut is on, and so is the daily log with Protein. → One card: the day, then Protein. No food question on Sunday. Five answers, three of them "Not quite": thinner. Three answers: plain.
-
-**N22. A bad night explained.** Tuesday "3 or more". Wednesday: heart rate 62 against 58 (sd 2.4), HRV 43 against 45 (sd of ln 0.16). → Score 38, low, one point, so the workout stays. The phone adds the sentence about drinks. The same night after "None" or no answer: same score, same workout, no sentence.
-
-**N23. Changed.** "None" at 7 PM, "1 or 2" at 9 AM. → The later one counts.
-
-**N24. In words.** "Burger, two beers, slept badly", with Protein and Drinks on. → "1 or 2" is suggested and Protein stays open. Closed without a tap: only the note is saved. With Drinks off: nothing is suggested.
-
-**N25. Worrying.** "3 or more" on 8 of 14 days, 3 days unanswered. → The message, once. The next evening makes it 9 of 14: nothing. With 7 of 14: nothing. The workouts are the same throughout.
-
-**N26. A new phone.** Paired with the server. → Workouts and check-ins are back, the logs are not. After bringing in a saved copy they are, and an answer already given on the new phone wins. A log record that arrives by sync is refused.
 
 ### Cut or gain
 

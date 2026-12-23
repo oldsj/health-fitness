@@ -11,7 +11,7 @@ Everything is fixed rules. The same inputs always give the same answer, and ever
 
 > The app is a training aid, not medical advice. It doesn't diagnose. Where this document says "stop and see someone", the app says so too and explains why.
 
-Food, and losing or gaining weight, have their own page: [food-and-weight.md](food-and-weight.md). It has no daily rules. The one thing it changes here is how fast running grows during a cut. Personal bests, and progress without a goal, are in [records.md](records.md). They never change a pick.
+Food, and losing or gaining weight, have their own page: [food-and-weight.md](food-and-weight.md). Food never changes a workout. The one thing on that page that changes training is a cut, which slows how fast running grows. Personal bests, and progress without a goal, are in [records.md](records.md). They never change a pick.
 
 Contents: [Daily rules](#daily-rules-in-order) · [Quantities](#quantities) · [Recovery](#recovery-score) · [Caution points](#caution-points) · [Pain](#pain-and-injuries) · [Week](#laying-out-the-week) · [Goals](#goals-and-the-race-plan) · [Lifting](#lifting) · [Missing data](#missing-data-and-the-first-weeks) · [Override](#override) · [Output](#output) · [Config](#config) · [Examples](#worked-examples) · [Evidence](#evidence)
 
@@ -188,6 +188,7 @@ How someone *feels* is an equal input, not a footnote: a review of 56 studies fo
 - **It sets a floor and adds no points.** Everything in the table above counts as before. So a short last night isn't counted twice, and short nights alone never lead to rest.
 - **It ends** with the first night that isn't short.
 - **It speaks up on at most 7 days in any 28.** In a long stretch, as with a new baby, that is the first week. After that the plan goes on, the other signs still count, and Easier is one tap away. The usual also moves toward the new nights within a few weeks.
+- **Open, for the owner: how often short sleep alone may take a hard day away.** Recommended: at most one hard day in any 7, and after three weeks of short nights one offer of a smaller week. A night under `sleep_very_short_h` and all other signs would still count every time. Until that is decided, the 7 days in 28 above hold.
 - **Shift workers** need nothing special. Sleep in the daytime is a night like any other, and what counts is their own usual.
 - **An unknown night** is skipped, never taken as short or as fine. With two unknown among the last 4, the rule says nothing.
 - **It only makes days easier.** Long sleep never adds training, and race day ignores it, as it does all of R8.
@@ -199,6 +200,8 @@ What it says, unless the caution points alone already made the day easy:
 - With no usual yet: "You've slept under 6 hours three nights in a row, so today is easy."
 
 ## Pain and injuries
+
+> These rules come from studies and judgment. Before anyone but the owner trains by them, a sports physio or doctor reads this section. See [the risks](plan.md#top-risks).
 
 A sore spot doesn't mean rest. The app asks what hurts, how much, and whether it settles, and keeps the user training inside clear limits.
 
@@ -638,7 +641,7 @@ It says why, once, and offers the later date. The user can still go, and gets th
 
 ### Race day
 
-A race is its own kind of session. **`run_cap`, the 10% steps, spacing and caution points don't apply to it,** so nothing shortens the race. Recovery is shown but changes nothing: one poor night before a race is normal. Only R0, R1, R2 and R4 speak up, with the advice above.
+A race is its own kind of session. **`run_cap`, the 10% steps, spacing and caution points don't apply to it,** so nothing shortens the race. Recovery changes nothing, and the app doesn't mention a poor night: one before a race is normal, and hearing about it can't help. Only R0, R1, R2 and R4 speak up, with the advice above.
 
 This covers any run the user marks as a race, not only the goal. A race counts as a hard run for spacing and in the 7-day total. It doesn't count in `longest_30` or `base_km`, so one 21 km race doesn't allow 23 km training runs the week after.
 

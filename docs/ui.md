@@ -4,16 +4,16 @@ How the iPhone and Apple Watch apps look, read and behave. "The app" is a placeh
 
 The pictures are in [mockups/index.html](mockups/index.html). Open it in a browser, best on a phone. It needs no server and loads nothing from outside. The runner, dates and numbers there are invented and tell one story, so they agree from screen to screen. The watch lift and the watch run can be tapped through.
 
-[mockups/round-2.html](mockups/round-2.html) shows [the wall](#the-wall), with a week you can rearrange, and four more release 1 screens: Change today, a day that's getting worse, "I saw someone" and settings.
+The look of the week is newer than those pictures. It is a honeycomb, in [mockups/seven/index.html](mockups/seven/index.html) with **Honeycomb** and **Objects** switched on. Where an older mock-up shows bricks, a wall or a color field, [the honeycomb](#the-honeycomb) as described here wins, also over the order of the days in that mock-up. [mockups/round-2.html](mockups/round-2.html) is still right for four release 1 screens: Change today, a day that's getting worse, "I saw someone" and settings.
 
-[recommendation.md](recommendation.md) owns the rules and [architecture.md](architecture.md) the data. If this page disagrees with them, they win. [food-and-weight.md](food-and-weight.md) says what the food piece of the week means, and [records.md](records.md#where-it-shows) what the screens about bests and progress say. Filming a jump and bar speed are in [measuring.md](measuring.md), not drawn yet. [plan.md](plan.md) owns the order of work.
+[recommendation.md](recommendation.md) owns the rules and [architecture.md](architecture.md) the data. If this page disagrees with them, they win. [food-and-weight.md](food-and-weight.md) has the food rules, and [records.md](records.md#where-it-shows) what the screens about bests and progress say. Filming a jump and bar speed are in [measuring.md](measuring.md), not drawn yet. [plan.md](plan.md) owns the order of work.
 
-**Contents:** [Principles](#principles) · [Navigation](#navigation) · [Releases](#which-release) · [Phone](#phone-screens) · [The wall](#the-wall) · [Sore spots](#sore-spots) · [Something feels wrong](#something-feels-wrong) · [Watch](#watch-screens) · [Watch lift logger](#watch-lift-logger) · [Taps](#taps-for-the-key-jobs) · [Look](#the-look) · [Accessibility](#accessibility) · [Missing data](#empty-missing-and-stale-data) · [Settled during design](#settled-during-design)
+**Contents:** [Principles](#principles) · [Navigation](#navigation) · [Releases](#which-release) · [Phone](#phone-screens) · [The honeycomb](#the-honeycomb) · [Sore spots](#sore-spots) · [Something feels wrong](#something-feels-wrong) · [Watch](#watch-screens) · [Watch lift logger](#watch-lift-logger) · [Taps](#taps-for-the-key-jobs) · [Look](#the-look) · [Accessibility](#accessibility) · [Missing data](#empty-missing-and-stale-data) · [Settled during design](#settled-during-design)
 
 ## Principles
 
 1. **One answer, one reason.** The first thing on every surface is today's workout, then one plain sentence. Everything else is below it.
-2. **The picture is the workout.** Every session is drawn from its own data. Nothing is decoration only, except the scenes on easy, long and rest days.
+2. **The picture is the plan.** A planned day is one cell with an icon. Inside a workout, its shape is drawn from its own data. Nothing is decoration only, except a few [scenes](#pictures).
 3. **Color says what kind of day it is, never good or bad.** Red appears only for "stop and see someone" and emergencies.
 4. **In the gym, one tap.** The button for what usually happens next is the biggest thing on the watch, always in the same place.
 5. **Say what counts.** A skip, an early finish and a missed set are different things, and the screen says which one it is.
@@ -48,11 +48,11 @@ The pictures are in [mockups/index.html](mockups/index.html). Open it in a brows
 
 | Tab | Holds | From release |
 | --- | --- | --- |
-| Today | The pick, why, how you feel, change today, this week's strip | 1 |
+| Today | The pick with its piece, why, how you feel, change today, the week once today is done | 1 |
 | Body | Sore spots, then recovery, running and lifting load | 1 |
-| Plan | The week, the month and [the wall](#the-wall), with the goal on top | 2 |
+| Plan | [The week and past weeks](#the-honeycomb), with the goal on top | 2 |
 | Lift | Workouts, exercises, gym setup, import | 3 |
-| History | [Progress](records.md#where-it-shows), then runs and lifts as wall, list and calendar | 2 for Progress, 3 for the rest |
+| History | [Progress](records.md#where-it-shows), then runs and lifts as list and calendar | 2 for Progress, 3 for the rest |
 
 Settings open from the ⋯ button on Today. A running lift takes over the whole phone screen, with no tab bar. Leaving it shows a small bar above the tabs that brings it back.
 
@@ -64,12 +64,12 @@ Settings open from the ⋯ button on Today. A running lift takes over the whole 
 | --- | --- | --- |
 | **1**, first wrist version (step 7) | Today without a score, Change today, sore spots, visits, "Something feels wrong", setup, settings | Pick, steps, Start, feel, sore spot check-in, "Something feels wrong", lift day without sets |
 | **1**, after steps 8 to 10 | Recovery, load, sore spot charts | Score in the reason, complication, Smart Stack |
-| **2** | The week as a row, rearranging it, month, the wall with or without a goal, "too tight", road to race day, Progress with bests | "Move to tomorrow", the brick laid after a run, the week's row on a rest day |
-| **3** | Workouts, exercise settings, live lift, History with its wall, charts, import | The lift logger, Always On for lifts, the brick laid after a lift |
+| **2** | The Plan tab: the week, rearranging it, past weeks, "too tight", road to race day | "Move to tomorrow", the week's cells after a workout and on a rest day |
+| **3** | Workouts, exercise settings, live lift, History, charts, import | The lift logger, Always On for lifts, the piece that goes in after a lift |
 
 Only Today and the check-in must follow this page closely in step 7. The other screens may be plain system lists at first.
 
-There is no wall in release 1. Today's strip of seven small shapes stays as it is in every release.
+Past weeks come in release 2. Release 1 shows this week, on Today.
 
 ## Phone screens
 
@@ -77,7 +77,7 @@ There is no wall in release 1. Today's strip of seven small shapes stays as it i
 
 **Purpose:** get to a week that is the user's own, in a few taps. Nothing assumes that they run.
 
-1. **"What do you want in your week?"** Five [starting mixes](recommendation.md#the-mix), each with its week as small shapes and one line: Get moving, Strength, A bit of both, Riding, Running. None is chosen in advance. A bit of both asks "Runs or rides?"
+1. **"What do you want in your week?"** Five [starting mixes](recommendation.md#the-mix), each with its week as a small honeycomb and one line: Get moving, Strength, A bit of both, Riding, Running. None is chosen in advance. A bit of both asks "Runs or rides?"
 2. **"Your week":** one line for each kind, with − and +. Zero is a normal answer.
 3. **When:** the days and the time on them, days a week, and what to do on days off.
 4. **Only what this week needs.** With runs: the heart rate limit, and "What was your longest run this month?" with "I haven't run". With a long run: its day. With rides or walks: how long. With lifts: "Do your lift days always train legs?" Without lifts, one line: "Two short lifts a week are worth it for anyone. You can add them any time."
@@ -91,36 +91,36 @@ From release 2, the first page also has "Training for a race?".
 
 From top to bottom:
 
-1. **Color field:** date, name of the workout, one or two lines of what, and its shape. The shape of a run marks the easy parts with minutes.
+1. **The day:** name of the workout, weekday and minutes, then [today's open place with the piece that fits](#today-one-place-one-piece). Last night is one small line on it. For a run, one more line of what: "6 times 2 minutes hard".
 2. **The reason,** one sentence from the engine.
 3. **What to do now.** Run: "Ready on your watch. Open the app there and tap Start." The phone can't start a run, so it shows no Start button. Ride or walk: "Start it in the Workout app. It shows up here by itself." Lift from release 3: a Start button.
 4. **How do you feel?** Fine, Tired, Ill. Below it, always: [Something feels wrong](#something-feels-wrong).
 5. **What went into this:** recovery, sleep, the week so far, sore spots. With runs in it, the last 7 days of running. Each row opens its detail.
 6. **What would change it:** up to two lines.
-7. **This week:** seven small shapes, today marked.
+7. **This week:** once today is done, and on a rest day from the morning, the week takes the place of the open place.
 8. **Change today.**
 
 | State | What differs |
 | --- | --- |
-| Quality day | The shape shows each hard part |
+| Quality day | Below the reason, the [shape of the run](#shapes) shows each hard part |
 | Easy, because of caution signs | The reason names them. "What changed" says where the dropped session went. The signs are listed with their values |
 | Long run | Says how it compares with the last one, and shows today's limit |
 | First runs | "Run 1 minute, walk 2, seven times." The reason says which week of the start it is |
 | Ride or walk | The minutes, and for a ride the heart rate limit |
-| Rest | "Nothing to do. A walk is fine.", then tomorrow |
+| Rest | "Nothing to do. A walk is fine.", the week, then tomorrow. Where rest days are cells, today is already in place |
 | Lift, releases 1 and 2 | "Lift", the user's own minutes, "as usual" or "light". If the rules send `avoid` or `go_easy`, that line comes before the reason. "Log it in StrongLifts. It shows up here by itself." Afterwards one question: "Did you train legs?" |
 | Lift, release 3 | Each exercise with its weight and why, and "Time you have" with the cuts shown before the start |
 | Getting worse | No run. The reason says which spot, with the user's own numbers. See [below](#a-day-thats-getting-worse) |
 | Stop | No run anywhere, and no ride unless a visit allows it. A red sign, the reason and "I saw someone" |
 | Emergency | Only the [stop screen](#something-feels-wrong) |
 | Done | "Done for today", what was done, and tomorrow's pick |
-| Race day | The race, its shape and the race plan. A poor night is shown but changes nothing |
+| Race day | The race, its shape and the race plan. Last night is not mentioned, because it changes nothing |
 
-**The log card** is there only for someone who turned on an [optional log](food-and-weight.md#optional-logs). From 6 PM it sits under "What went into this": "How was today?", with Good, Okay and Rough. After a tap it becomes one line, "Today: Good", with Protein and Drinks below it if they are on, and "Say more". Tapping an answer again changes it. An answered card, an unanswered one and no card look equally calm: no color for an answer, no count, no reminder.
+**The log card** comes [after release 1](plan.md#steps), and only for someone who turned on an [optional log](food-and-weight.md#optional-logs). From 6 PM it sits under "What went into this": "How was today?", with Good, Okay and Rough. After a tap it becomes one line, "Today: Good", with Protein and Drinks below it if they are on, and "Say more". Tapping an answer again changes it. An answered card, an unanswered one and no card look equally calm: no color for an answer, no count, no reminder.
 
 **Change today** opens a sheet: Easier, up to two swaps, Something else, Not today. One tap each, no reason asked. With a `stop` there is no run in the list, and none under Something else.
 
-- Each line has the small shape, the name and one line of what: "2.5 mi, about 27 min".
+- Each line has the icon, the name and one line of what: "2.5 mi, about 27 min".
 - After a tap the sheet says what happens to the rest of the week: "The easy run moves to tomorrow and quality to Thursday." It has Undo and Done.
 - **Harder** is under Something else, as "Harder than today's pick". The first tap shows the reason for today's pick. The buttons are "Keep the easy run" and "Do the quality run". It isn't shown again that day.
 - **With a `stop`** the sheet starts with why: "No runs until someone has looked at your knee and you've recorded it here." It names what the user does. Without runs in the week it says "No rides", or "No lifts that load your knee". It ends with "I saw someone". A lift says to skip anything that works the area.
@@ -167,22 +167,22 @@ Rows for a kind that isn't in the week are hidden. A change to the week shows th
 
 ### Plan
 
-Three views, Week, Month and Wall, picked at the top. All three draw the plan as [the wall](#the-wall).
+Two views, Week and Past weeks, picked at the top. Both use [the honeycomb](#the-honeycomb).
 
 **The week.** From top to bottom:
 
 1. "17 miles and two lifts. Easy run today." Or "Three lifts and a walk. Rest today."
-2. **The row,** full width, Monday to Sunday, with today marked. A strip of last week's row shows below it and of next week's above, so it sits in the wall.
-3. **Seven lines,** one per day: date, name, distance or minutes, and Done, Today or Changed. A line opens Move, Skip and Change. If something was dropped or changed, a sentence says what and why.
+2. **[The week's cells](#the-week),** with today open.
+3. **A line for each cell:** date, name, distance or minutes, and Done, Today, Changed or Skipped. A line opens Move, Skip and Change. If something was dropped or changed, a sentence says what and why.
 4. **Rearrange.**
-5. **Goal:** the race, "Row 7 of 16" and the verdict. Without one: "Training for a race? Add it".
+5. **Goal:** the race, "Week 7 of 16" and the verdict. Without one: "Training for a race? Add it".
 
-**Rearrange.** The week's seven pieces as a puzzle. Days that are over don't move.
+**Rearrange.** The week's cells as a puzzle. Days that are over don't move. The rules below hold, but how it looks in the honeycomb isn't drawn yet.
 
-- **Drag** a brick onto another day, and the two days trade places. The sentence at the top answers while the finger is still down.
+- **Drag** a piece onto another cell, and the two days trade places. The sentence at the top answers while the finger is still down.
 - **It fits:** a check and what else moves. "That fits. Rest moves to Thursday."
-- **It doesn't:** a lock and the rule in plain words, with both workouts and the day named. "Lift B would be on Thursday, the day after Lift A. Lifts need a day between them." The day is hatched, and the brick goes back when let go. No red, no shake, no buzz.
-- **Without dragging:** tap a brick. A list shows every day left. Days that fit say what else moves, and the others show the lock and the reason. Tap one.
+- **It doesn't:** a lock and the rule in plain words, with both workouts and the day named. "Lift B would be on Thursday, the day after Lift A. Lifts need a day between them." The cell is hatched, and the piece goes back when let go. No red, no shake, no buzz.
+- **Without dragging,** and to a day that has no cell: tap a piece. A list shows every day left. The cell then takes the name of the new day, and the shape of the week stays. Days that fit say what else moves, and the others show the lock and the reason. Tap one.
 - "Put back" returns to the plan as it was. "Done" keeps the week.
 - A move that is allowed but goes against a wish, such as the long run on a Friday, says so and goes through.
 - Moving a workout never changes how much there is. Skip and Change do that, from the day's line.
@@ -199,9 +199,7 @@ Three views, Week, Month and Wall, picked at the top. All three draw the plan as
 
 In release 2 the app can't see what is in a lift, so every lift counts as leg lifting. Fewer moves fit, and both lifts are called "Lift".
 
-**When a sore day changes the week.** The same row twice, Before and Now, with the reason first: "Your knee was at 3 on Sunday's run. Hard runs wait until it stays at 2 or less." Then "What's different" and "What stays". The changed brick has the cut corner. This opens from the line that says the week changed.
-
-**The month.** Five rows of the wall, with the week that has today framed. A tap on a row shows what was in it below, such as miles, the longest run and lifts.
+**When a sore day changes the week.** The same week twice, Before and Now, with the reason first: "Your knee was at 3 on Sunday's run. Hard runs wait until it stays at 2 or less." Then "What's different" and "What stays". The changed cell has the [two arrows](#states). This opens from the line that says the week changed.
 
 **Setting a goal.** One page: race, date, just finish or a target time, and what it adds to the week, with − and +: "A 5K adds two easy runs. They take the place of two walks until the race." "Check the date" gives the verdict. If the target is quicker than the prediction, the row says so and blocks nothing.
 
@@ -209,13 +207,13 @@ In release 2 the app can't see what is in a lift, so every lift counts as leg li
 
 1. The title says so: "June 27 is too soon for this one".
 2. One sentence with the number behind it.
-3. The wall that a safe build-up needs, with a line at race day. The rows that don't fit stick out above it, dashed. Below it, the longest run by race week and the one that's needed.
+3. Weeks needed and weeks there are: "A safe build-up needs 20 weeks. There's room for 16." Below it, the longest run by race week and the one that's needed.
 4. What holds it back, for example a sore knee slowing growth to 5% a week.
 5. The ways on, each with its own verdict: a shorter race that day, a later date (first "thin", first "on track"), the same day but just finishing, go ahead anyway.
 
 The best option is chosen already, and the button names it: "Use the 10K". "Go ahead anyway" states the risk there, once. Verdicts are a word with an icon: On track (check), Thin, Too tight, Best effort, On hold.
 
-**The road to race day.** The [wall](#the-wall) with the race on top. Its detail screen has miles a week as bars, lighter weeks pale, race week last. Then the target against today's prediction, and when the app checks again.
+**The road to race day.** The column of [past weeks](#past-weeks) with the race on top. Its detail screen has miles a week as bars, lighter weeks pale, race week last. Then the target against today's prediction, and when the app checks again.
 
 ### Lift
 
@@ -238,72 +236,64 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 
 **Progress** comes first: a few cards with the best, how it changed and the next mark. [records.md](records.md#where-it-shows) has the content. Its look isn't drawn yet.
 
-Below it, three views, picked at the top. **Wall** is the first: the weeks already done, newest at the top, one row a week with its date.
+Below it, two views, List and Calendar, picked at the top. [Past weeks](#past-weeks) on Plan are the third way in: tap a week, then a cell.
 
-- **Tap a brick** to open the workout. It grows into the picture Today showed that morning, with what was done below: time, heart rate and the sore spot for a run, sets and weights for a lift. If it was changed, one line says from what and why.
-- **Tap a date** for that week as seven lines. Each opens its workout.
+- **Any of them opens the workout,** with what was done: time, heart rate and the sore spot for a run, sets and weights for a lift. If it was changed, one line says from what and why.
 - **A workout that wasn't done** opens too: "Easy run, not done. Nothing moved, and nothing is owed." It has "I did it, but it isn't here", for a workout that didn't arrive.
 
-**List** groups runs and lifts by week with totals. **Calendar** has one shape a day, and two small ones for two sessions. Filters in both: All, and one for each kind they have done. Planned days are pale.
+**List** groups runs and lifts by week with totals. **Calendar** has one icon a day, and two small ones for two sessions. Filters in both: All, and one for each kind they have done. Planned days are pale.
 
-## The wall
+## The honeycomb
 
-> **Direction chosen after round 3** ([mock-ups](mockups/fit/index.html)). The week is a few big, plain pieces that lock together: soft 3D blocks on the phone, flat pieces on the watch. Last night's recovery shapes today's opening, and [food](food-and-weight.md#the-food-piece) is the base they stand on. The outlines of the pieces are still being refined, and Month and the race view will get simpler. Where this section describes rectangular bricks with a drawing inside, the new pieces win. What the wall means, its states and what it must not do still hold.
->
-> The phone draws the blocks with Apple's own graphics, never a web view. PixiJS and Three.js are for mock-ups only.
+The week as cells that fit together, on Today, Plan and the watch. It shows what the plan and the records already say. It has no rules, points or rewards of its own.
 
-A picture of the training weeks, on Plan and History. Each week is a row, each workout is a brick, and a race is the top of the wall. It shows what the plan and the records already say. It has no rules, points or rewards of its own.
+### The week
 
-### How it's built
-
-| Part | What it means |
-| --- | --- |
-| **Brick** | One workout: a full rectangle in the color of its day, with the workout's shape inside. Today's big picture is the same brick close up |
-| **Width of a brick** | Its share of that week's minutes |
-| **Height of a row** | The week's minutes. So a brick's area is its time, a full week is a tall row, and the longest workout is the widest brick |
-| **Rest** | The mortar: a wide joint. It counts as done from that morning, with nothing to tap |
-| **Lifts** | The cornerstones. On Month, Wall and History they hold the two ends of the row. Lift A is one tall block and two lower ones, Lift B three equal ones |
-| **Race** | A bar across the top, with the name and date. The only part that isn't to scale |
-| **Kinds of day** | Six: strength, easy cardio (an easy run or a ride), hard cardio (quality), long cardio (the long run), a walk, and rest. A ride and an easy run share a shape, and the words say which it is |
-
-- **Two orders.** The week, the puzzle and the watch go Monday to Sunday, because days matter there. Month, Wall and History put the lifts at the ends and lay every second row the other way round, so the upright joints don't line up. That makes it read as a wall and not as a table.
-- **Every row is as wide as every other.** A light week is a lower row, never a shorter one.
-- **Sizes on a phone:** the week's row about 125 pt high. Month about 45 pt a row. A 16-week wall about 25 pt a row, with none under 11 pt, so it fits one screen with its title. A longer wall scrolls and opens at this week.
-- With one lift in a week, that lift has one end. With none, the other workouts fill the row. A week of one kind, such as three lifts, is a full row like any other.
+- **Which days are cells.** A training day is a day with a workout from [the mix](recommendation.md#the-mix). With 5 or more of them, the week shows all seven days, rest days included. With fewer, it shows only the training days, and nothing says "3 of 7".
+- **The days read like text:** left to right, row by row. Seven days are rows of 2, 3 and 2.
+- **Every number of cells has its own finished shape,** and all cells are the same size. So a light week looks as whole as a hard one. Extra workouts never add a cell.
+- **In a cell:** the day, the icon and the minutes. The color says what kind of day it is.
+- **Under the cells is the base,** with a sign for sleep and one for food. It looks the same every week, for everyone, and has no level, number or word. A tap opens last night.
 
 ### States
 
-Each one differs in form, not only in color.
+Each one differs in form or words, not only in color.
 
-| State | Looks like | Rule |
-| --- | --- | --- |
-| Planned | Outline, with a pale shape inside | |
-| Done | Solid | |
-| Changed | One corner cut off | Only when the kind of workout changed, by the app or by the user. Another day or another distance leaves no mark |
-| Not done | A dotted upright joint. No hole | The row closes up and is a little lower. Nothing falls, turns gray or has to be filled later |
-| Rest | Plain mortar when it's over, a thin upright line before that | |
-| Extra | A brick like any other | It makes its row fuller, not taller. Rows are never higher than the week as first planned |
-| This week | A frame around the row, and "Now" | |
-| Doesn't fit | Dashed rows above the race day line | Only on "too tight" |
+| State | Looks like |
+| --- | --- |
+| Planned | Gray, with its icon |
+| Today | Hollow, with a thick ring in the color of what goes in. It says "Today" |
+| Done | In its color, with a check until the week is over |
+| Changed | Two small arrows beside the day, only when the kind of workout changed. Another day or distance leaves no mark |
+| Skipped | A plain cell with only the day. Never a hole, and nothing to fill later |
+| Rest | Gray before, in its color from that morning. Nothing to tap. A day that turns into rest keeps its cell |
+
+### Today: one place, one piece
+
+One open place with the icon that fits, and one piece above it. The piece goes in by itself when the workout is saved, never by a tap that stands in for one. After that Today shows the week.
+
+### Past weeks
+
+A column of small flat honeycombs, the newest on top, each with its date and what was done. Never a tower: weeks don't stand on each other. A tap opens a week, and then a day. Only finished weeks are here.
+
+- **With a race,** its name and date are above the column. On a hold (a sore spot at `stop`), "On hold" takes the place of the date.
+- **Without one,** nothing says that a goal is missing.
+- **Too tight** isn't drawn. [Words and numbers](#plan) say it.
+- **Weeks from before the app** are done days only. None is shown as changed or skipped.
 
 ### What it must not do
 
-- No reward for a full row, no count of rows in a row, no "perfect week". A small mark on a workout with a [new best](records.md#where-it-shows) is a note about that workout, and nothing looks missing without one.
-- No sound, color or word that makes a week look bad. A quiet week is a low row, and planned lighter weeks look exactly the same.
-- No warning on the wall. Sore spots, limits and verdicts have their own words and places.
-- No gap that asks to be filled, and no empty slot after today that isn't planned.
+- No reward for a full week, no count of full weeks, no "perfect week", and nothing for training more than planned.
+- No sound, color, shape or word that makes a week look bad, whatever the sleep or food was.
+- No warning in the picture. Sore spots, limits and verdicts have their own words and places.
+- No gap that asks to be filled.
 
-### With a goal, and without
+### Still open
 
-**With a race:** the whole outline shows from the first day, and fills from the bottom. When the plan is laid out again, the rows above this week are redrawn, and the rows below never change. After the race the top bar fills too, and the wall stays in History.
-
-**Too tight:** the rows that a safe build-up needs are drawn as they are, and the ones past race day stick out above the line: "A safe build-up needs 20 rows. There's room for 16."
-
-**No goal:** the last twelve rows, this week and the next one. No top and no empty space above it. "Your wall", and nothing that says a race is missing.
-
-**A goal on hold** (a sore spot at `stop`): the rows already laid stay, the bar on top says "On hold", and no outlines are drawn until running is back.
-
-**Before the app:** workouts from Health have no plan behind them, so they are solid and nothing is shown as changed or not done.
+- **For the owner: how a week of poor sleep or food is shown.** Four mock-ups, A to D, are in `docs/mockups/foundation`. Recommended: D, a small moon on a day that short sleep made easier, with one sentence that says why, and nothing for food.
+- **Two workouts on one day:** one cell, but how it shows both isn't drawn.
+- **Icons** for rest, the long run and sleep. Rest is a day off training and never means sleep, so its icon has no moon, bed or Z.
+- **Rearranging** in the honeycomb, and the screen for last night.
 
 ## Sore spots
 
@@ -427,14 +417,14 @@ Apple's Workout app has the screen during a run, so our app can't put a button t
 
 | Screen | Content | Main button |
 | --- | --- | --- |
-| Today, run | Name, one line of what, the shape, the reason | Start |
+| Today, run | Name, minutes, the open place with its piece, one line of what, the reason | Start |
 | Today, ride or walk | Name, minutes, heart rate limit for a ride, the reason, "Start it in Workout" | None |
-| Today, rest | "Rest", the reason, tomorrow. From release 2 the week's row, with today's rest in place | None |
+| Today, rest | "Rest", the reason, tomorrow. From release 2 the week's cells | None |
 | Today, lift, releases 1 and 2 | "Lift", minutes, the reason, what to avoid, where to log | None |
 | Steps | Each part with its effort or heart rate limit. Repeats are one block: "6 times" | None |
 | How do you feel? | Fine, Tired, Ill, Something feels wrong | None |
 | Out on your run | "The Workout app has it." | Something feels wrong |
-| Run done | Distance and time, how the hard parts went. From release 2 the week's row, with [this brick laid](#a-brick-is-laid), and one line if it was a [new best](records.md#where-it-shows) | Check the knee, or Done |
+| Run done | Distance and time, how the hard parts went. [The piece goes in](#a-piece-goes-in), and one line if it was a [new best](records.md#where-it-shows) | Check the knee, or Done |
 | Check-in: number | One question, the number, − and + | Next |
 | Check-in: signs | The sentence of signs, None, Yes | None |
 | Check-in: choices | Four groups, then two or three choices each | None |
@@ -443,9 +433,9 @@ Apple's Workout app has the screen during a run, so our app can't put a button t
 
 **The run hand-off.** Start opens the run in Apple's Workout app. Depending on test S1, Apple's app may need a second tap. When the run is saved, our app matches it to the plan and asks about open sore spots. If S1 fails, the pick shows the distance and heart rate limit with "Start an outdoor run in Workout".
 
-### A brick is laid
+### A piece goes in
 
-On the "Run done" screen and the lift summary, the week's row sits across the middle and the new brick drops into its place in about 0.6 seconds, with one short haptic. It adds no screen, no tap and no wait: the button works from the start. It happens once per workout. A workout that arrives later, from the phone or Health, is simply there.
+On the "Run done" screen and the lift summary, the piece drops into today's open place in about half a second, with one short haptic. It adds no screen, no tap and no wait: the button works from the start. It happens once per workout. A workout that arrives later, from the phone or Health, is simply there.
 
 **A rest day has no such moment.** The piece is already in place when the user wakes up, and there is no haptic. A buzz for doing nothing would ask people to look at the watch on the one day they don't need it.
 
@@ -456,12 +446,12 @@ On the "Run done" screen and the lift summary, the week's row sits across the mi
 | **Digital Crown** | Turns pages. It changes a number only on a screen that is about that number (check-in, change weight), or after the reps were tapped. A small bar by the Crown shows when it's live. One click per rep, point or weight step |
 | **Double Tap** | Always the main button: log the set, go now, done. Never used for None or for anything in "Something feels wrong" |
 | **Action button** (Ultra) | Starts today's lift, then logs sets |
-| **Haptics** | One short pattern when a set is logged, one longer one when rest ends, one when the app moves on by itself, one short one when a brick is laid. None for ordinary taps |
+| **Haptics** | One short pattern when a set is logged, one longer one when rest ends, one when the app moves on by itself, one short one when a piece goes in. None for ordinary taps |
 | **Always On** | See below |
 
 ### Complication and Smart Stack
 
-- **Small:** the shape only. **Large:** name, one line of what, and the shape. A stop shows the octagon sign and "No run". A rest day shows the flat bar and "Rest".
+- **Small:** the icon only. **Large:** name, one line of what, and the icon. A stop shows the octagon sign and "No run". A rest day shows its icon and "Rest".
 - Never yesterday's pick. If there is none for today: "Open to see today".
 - The Smart Stack card adds the first part of the reason and moves up in the morning and at the user's usual training time.
 - Tapping either opens the pick.
@@ -491,7 +481,7 @@ The next set comes back by itself when rest ends.
 
 **Skip or finish.** ⋯ opens: Skip (or Stop) this exercise, Do another first, Something feels wrong, Finish the lift. Skipping takes two taps. A reason can be given afterwards, on a screen that goes away after about 6 seconds. "Sore" opens a check-in. Finish says what it counts as: "8 of 12 sets done. That counts as a full lift. Nothing counts as missed."
 
-**Summary.** Sets, minutes, the week's row with [this brick laid](#a-brick-is-laid), next time's weight for each exercise, and one line if there was a [new best](records.md#where-it-shows).
+**Summary.** Sets, minutes, [the piece going in](#a-piece-goes-in), next time's weight for each exercise, and one line if there was a [new best](records.md#where-it-shows).
 
 **Always On.** Same places, thinner and dimmer, no filled areas and no buttons drawn: exercise, weight, reps and plates, or the clock and the next set. The clock is system timer text. Raising the wrist or a tap brings the full screen back, and that tap doesn't log anything.
 
@@ -524,37 +514,43 @@ The next set comes back by itself when rest ends.
 
 | Direction | Idea | Why or why not |
 | --- | --- | --- |
-| **Effort shapes** (chosen) | Each workout is a flat silhouette: width is time, height is effort | The picture carries information, works at every size from a complication to a full screen, joins runs and lifts in one system, and still reads without color |
+| **Effort shapes** (chosen for the inside of a workout) | Each workout is a flat silhouette: width is time, height is effort | The picture carries information, joins runs and lifts in one system, and still reads without color. For whole days and weeks, [the honeycomb](#the-honeycomb) took its place |
 | Trail signs | Signposts, blazes and condensed letters on green | Friendly outdoors but odd in a gym, and the symbols have to be learned |
 | Race number | A big number on a bib | Bold for races and intervals, but the big number says little on easy and rest days |
 
 The last section of the mock-ups shows the two we passed on. The look is our own and takes nothing from StrongLifts' design.
 
+### Icons
+
+Drawn for this app, in one style: objects, as solid dark shapes. Each has to read at 20 pt without its name. Never SF Symbols for a workout, sleep or food. They are fine for tabs, flags and other controls.
+
 ### Shapes
+
+The inside of one workout, in Steps, the lift and its detail.
 
 - **Run:** each step is as wide as its minutes and as high as its effort out of 10. On one screen, all shapes share a scale.
 - **Lift:** one block per set. Height is the weight against that exercise's heaviest set, raised to the power 1.7 so that back-off sets look different. Warm-ups are narrower and paler.
-- **Rest:** a thin flat bar.
-- **Small versions** are fixed drawings, one per kind of day. The five differ in outline, not only color.
-- **Bricks** are these shapes inside a full rectangle. See [the wall](#how-its-built). A lift brick uses a fixed drawing with three blocks, because twelve real sets look like a barcode at that size.
 
 ### Color
 
-One flat color per kind of day. No gradients, no shadows inside the app.
+One color per kind of day, the same in light and dark. Cells and pieces have soft depth on the phone: lighter tops, darker sides, one shadow. The watch is flat. Nothing else in the apps has gradients or shadows.
 
-| | Easy | Quality | Long | Lift | Rest |
-| --- | --- | --- | --- | --- | --- |
-| Field, light | `#7CD3B4` | `#FF9470` | `#8FBCF7` | `#FFCE45` | `#DDE2E6` |
-| Shape on it, light | `#0E5A45` | `#7D260C` | `#173F86` | `#644600` | `#4A545C` |
-| Chart mark, light | `#12876A` | `#D8481F` | `#2F6FD0` | `#D9A000` | `#87939C` |
-| Field, dark | `#0B3B2E` | `#55200C` | `#122E60` | `#463300` | `#23292E` |
-| Shape on it, dark and watch | `#5CCBA6` | `#FF8558` | `#7FB1F5` | `#FFCB3A` | `#A9B4BC` |
-| Chart mark, dark | `#14A07F` | `#D8481F` | `#4C8AE8` | `#C49300` | `#7D8992` |
+| | Lift | Easy run | Hard run | Long run | Ride | Walk | Rest |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Cell | `#FFCA46` | `#60D6AD` | `#FF895D` | `#80B9FF` | `#50CED4` | `#BBA4FF` | `#BBCCE1` |
+| Icon and text on it | `#583800` | `#094934` | `#722407` | `#103C79` | `#06454C` | `#40237A` | `#293F61` |
+| Chart mark, light | `#D9A000` | `#12876A` | `#D8481F` | `#2F6FD0` | open | open | `#87939C` |
+| Chart mark, dark | `#C49300` | `#14A07F` | `#D8481F` | `#4C8AE8` | open | open | `#7D8992` |
+
+| | Planned | Icon and text on it | Skipped | Text on it | Base | Icons on it |
+| --- | --- | --- | --- | --- | --- | --- |
+| Light | `#E0E6EB` | `#526271` | `#CBD3D8` | `#3C4B55` | `#A5B6B1` | `#253F39` |
+| Dark | `#394550` | `#D5DFE7` | `#55636E` | `#F3F6F8` | `#A5B6B1` | `#253F39` |
 
 | | Text | Second text | Background | Quiet fill | Line | Stop |
 | --- | --- | --- | --- | --- | --- | --- |
-| Light | `#14181C` | `#55606A` | `#FFFFFF` | `#F0F2F4` | `#DCE1E5` | `#B3261E` |
-| Dark | `#F2F5F7` | `#A7B2BB` | `#0E1114` | `#1B2025` | `#2C343B` | `#FF8A80` |
+| Light | `#171B20` | `#555F68` | `#FCFCFA` | `#F0F2F4` | `#DCE1E5` | `#B3261E` |
+| Dark | `#F6F7FA` | `#ACB8C3` | `#101316` | `#1B2025` | `#2C343B` | `#FF8A80` |
 
 - Buttons are the text color, not a day's color. On the watch, the main button takes the day's color.
 - The chart marks were checked against each other for color blindness in both modes. The light lift yellow has low contrast on white (2.3 to 1), so a lift mark always has a label or a list beside it.
@@ -587,50 +583,48 @@ Numbers that change use fixed-width digits. Titles may wrap to two lines. Nothin
 - Dots have a thin ring in the background color. Reference lines are dashed and named at their end.
 - Text is in the text colors, never a mark's color.
 - No red and green zones. The only band is a gray one for "Low".
-- Planned is hatched in charts and an outline on [the wall](#states), a lighter week is pale, a missed top set is a × at the weight tried and not joined to the line, a light day is an open circle left out of the line.
+- Planned is hatched in charts, a lighter week is pale, a missed top set is a × at the weight tried and not joined to the line, a light day is an open circle left out of the line.
 - A tap shows the value. The same values are always in a list on the screen.
 
 ### Pictures
 
-Flat scenes on easy, long and rest days, where the shape alone says little. Never on a quality or lift day. They darken in dark mode and are hidden from VoiceOver. Without them the drawn fallback shows, so nothing depends on them. They are bundled with the app, never downloaded. The front squat drawing is a style sample only: exercise pictures aren't in the plan.
+Flat scenes inside an easy or long run and a rest day, where the shape alone says little. Never in a quality run or a lift. They darken in dark mode and are hidden from VoiceOver. Without them the drawn fallback shows, so nothing depends on them. They are bundled with the app, never downloaded. The front squat drawing is a style sample only: exercise pictures aren't in the plan.
 
 ### Motion
 
-The log button settles in 0.2 seconds, and the rest color drains steadily. A [brick is laid](#a-brick-is-laid) after a workout, pieces slide when the week is rearranged, and a brick in History grows into its workout. Nothing else moves. With Reduce Motion the drain goes down in 10 steps, the button only changes color, the brick fades in where it belongs, and pieces and screens change at once.
+The log button settles in 0.2 seconds, and the rest color drains steadily. A [piece goes in](#a-piece-goes-in) after a workout, and pieces slide when the week is rearranged. Nothing else moves, and nothing is drawn again while it stands still. With Reduce Motion the drain goes down in 10 steps, the button only changes color, the piece fades from above its place into it, and pieces and screens change at once.
 
 ## Accessibility
 
-- **Dynamic Type:** everything grows, up to the largest accessibility size. From the first accessibility size, rows with a value on the right stack it below, chips go one per line, and the 0 to 10 scale becomes a stepper. The color field grows with its text and the shape stays the same height.
+- **Dynamic Type:** everything grows, up to the largest accessibility size. From the first accessibility size, rows with a value on the right stack it below, chips go one per line, and the 0 to 10 scale becomes a stepper. The [cells keep their size](#voiceover-and-large-text-in-the-honeycomb).
 - **Watch text size:** the name, the weight and the main button always stay on screen. Plates and last time move below the fold first.
 - **VoiceOver, shapes:** a shape reads as a sentence: "Quality run, 42 minutes: 10 easy, 6 times 2 hard and 2 easy, 10 easy." A lift block reads "Front squat, top set, 185 pounds, 5 reps, not done", with actions for log, one fewer rep and change weight.
-- **VoiceOver, the wall:** see [below](#voiceover-on-the-wall).
+- **The honeycomb:** see [below](#voiceover-and-large-text-in-the-honeycomb).
 - **VoiceOver, watch lift:** focus lands on the main button after each change. The rest clock speaks at 60, 30 and 10 seconds, not every second.
 - **Charts** use Audio Graphs, and the list below holds the same values.
-- **Color is never the only signal.** Kinds of day differ by outline and name, verdicts and states by word and icon, planned and done by hatching in charts and by outline on the wall.
+- **Color is never the only signal.** Kinds of day differ by icon and name, verdicts and states by word and icon, planned and done by a check in the week and hatching in charts.
 - **Contrast** at least 4.5 to 1 for text in both modes. Higher with Increase Contrast.
-- **Touch targets** at least 44 pt on the phone. Two exceptions. In Rearrange the narrowest brick is 40 pt wide and 156 pt high. In History a brick can be smaller, so the date beside each row opens the same workouts as full-height lines. On the watch, 40 pt high, except the small top buttons, which get a larger touch area than their drawing.
+- **Touch targets** at least 44 pt on the phone, cells and past weeks included. On the watch, 40 pt high, except the small top buttons, which get a larger touch area than their drawing.
 - **Timed screens** (changeover, skip reasons) wait for the user when VoiceOver, Switch Control or AssistiveTouch is on.
 - **Haptics and sound:** end of rest is a haptic, a screen change and, if turned on, a sound.
 
-### VoiceOver on the wall
-
-Rows come first and bricks second, so nobody has to swipe through 80 bricks.
+### VoiceOver and large text in the honeycomb
 
 | Where | What it says |
 | --- | --- |
-| The wall | "The wall to the 10K. 16 rows, six laid." |
-| A row | "Week of April 12, lighter week. 12 miles, 2 lifts. All done." |
-| A row with a change | "Week of March 29. 15.25 miles, 2 lifts. All done. One run was changed." |
-| A row with a workout not done | "Week of March 22. … 1 run not done, and the row closed up." |
-| A brick (Week, History) | "Easy run, Tuesday, March 30. 4.5 miles, 50 minutes. Done. It was going to be a quality run." |
-| A planned brick | "Long run, Sunday, April 25. 7.25 miles, 81 minutes. Planned." |
-| Too tight | "A safe build-up to the half marathon has 20 rows. The day comes after 16, so four rows don't fit." |
-| A brick laid, on the watch | "Quality run done. 4.75 miles in 49:50." The row adds "Two of five workouts done this week." |
+| A cell | "Wednesday, hard run, 40 minutes, done" |
+| Planned, and today | "Friday, long run, 70 minutes, planned". "Wednesday, hard run, 40 minutes, today" |
+| Changed | "Wednesday, easy run, 20 minutes, instead of hard run, done" |
+| Skipped | "Monday, walk, skipped" |
+| Rest, from that morning | "Sunday, rest" |
+| Today's place | The day as above, then "Not in place yet" or "In place" |
+| A past week | "Week of June 8. 2 lifts, 1 easy run, 1 skipped." A double-tap opens it, and then it reads each day |
 
-- On Month and Wall each row is one element. Its action "Show days" opens the week as lines.
-- **Rearranging:** each brick has one action per day that fits, "Move to Saturday". Double-tap opens the list, which also has the days that don't fit and why. The answer is spoken after the move: "That fits. Rest moves to Thursday."
-- **Larger text:** at the accessibility sizes the bricks keep their size. The lines below grow, and they hold everything the picture says. Rearrange then opens as the list.
-- Voice Control and Switch Control use the list too.
+- Cells are read in the order of the days, not by where they lie.
+- **Rearranging:** each piece has one action per day that fits, "Move to Saturday". Double-tap opens the list, which also has the days that don't fit and why. The answer is spoken after the move: "That fits. Rest moves to Thursday."
+- **Larger text:** the cells keep their size. At the accessibility sizes a cell shows only the day and the icon, larger, and the days are listed below in words. Rearrange then opens as the list.
+- **Increase Contrast** makes text and icons on the cells darker, or lighter in dark mode, and the edges stronger.
+- Voice Control and Switch Control use the lists too.
 
 ## Empty, missing and stale data
 
@@ -641,7 +635,7 @@ Rows come first and bricks second, so nobody has to swipe through 80 bricks.
 | Last night not in yet | The planned workout, "Waiting for last night's sleep. This may change once." Recovery: "Not here yet" |
 | The pick changed after the wait | One line saying what changed. Never more than once, and never after the workout started |
 | No sleep recorded | "No sleep recorded last night." The pick uses how the user feels. Never yesterday's score |
-| Log question not answered | Nothing. The card goes away at noon, and [food under the week](food-and-weight.md#what-holds-up-the-week) stays plain |
+| Log question not answered | Nothing. The card goes away at noon |
 | Watch missed part of the night | "Your watch didn't record the whole night." No hours asleep. The score shows if there is one |
 | Fewer than 14 nights | "9 of 14 nights" in place of the score |
 | Fewer than 28 days of runs | No weekly comparison. One question, only if the week has a run: "What was your longest run this month?" |
@@ -650,8 +644,8 @@ Rows come first and bricks second, so nobody has to swipe through 80 bricks.
 | More than 7 days | "Open the app on your phone." Only easy, light or rest |
 | Runs or lifts may be missing | "Runs and lifts: yesterday, 6 PM. Did you train since?" |
 | No sore spots | "Nothing sore" and the button. No empty chart |
-| No goal | The week, the month and [the wall without a top](#with-a-goal-and-without). They are complete, not waiting for a goal |
-| First week with the app | The workouts found in Health as solid rows, then this week. If nothing was found, this week's row alone |
+| No goal | The week and [past weeks](#past-weeks). They are complete, not waiting for a goal |
+| First week with the app | This week. Past weeks say "Your first finished week goes here", or show the weeks found in Health |
 | No lifts yet, with lifts in the week | "Build your first workout" and "Bring in StrongLifts history" |
 | No bests yet | "Your first results show up here by themselves." No empty cards, and no list of distances to fill |
 | One point in a chart | The value as text. A chart needs three |
@@ -668,12 +662,10 @@ These came up while drawing the screens. Points 1 to 3 are now in recommendation
 | 4 | A dull spread ache when hopping, in a bone area | Still `worse`. Both hop questions are asked |
 | 5 | A new sore spot on the watch | Inside "Something feels wrong", so there is one place to look |
 | 6 | Double Tap on the rest screen means "Go now", so a second pinch right after logging would skip the rest | Ignored for the same 1.5 seconds |
-| 7 | Shapes with uneven tops don't stack | The brick is the full rectangle, and the shape is drawn inside it |
-| 8 | A minute could have the same width in every week | No. Rows would end in different places, and a light week would look broken off. Minutes set the height instead |
-| 9 | A workout that wasn't done could leave a hole | No. It looks like damage, and it would stay for good |
-| 10 | A tight date could show as rows that grow too fast | No. 6.5% a week looks the same as 5%. Rows that don't fit under the race day line can be seen at once |
-| 11 | Rest days could get a "brick laid" moment | No. The piece is in place from the morning |
-
-**Open: the outlines of the pieces, and their order on Month, Wall and History.** The mock-ups show both, side by side. Lifts at the corners is what this page describes. Monday to Sunday matches the week screen, but the same workouts stack into colored columns, and it reads as a table.
+| 7 | Days a week differ from person to person | A finished shape for every number of cells. [Rest days](#the-week) are cells only with 5 or more training days |
+| 8 | A long day could have a larger cell | No. The cells would no longer fit, and a light week would look small |
+| 9 | A workout that wasn't done could leave a hole | No. It looks like damage, and it would stay for good. It is a plain cell |
+| 10 | Finished weeks could pile up as a tower | No. Only the top week can be read, and it looks as if it could fall. Past weeks are a column of small flat honeycombs |
+| 11 | Rest days could get the moment when a piece goes in | No. The piece is in place from the morning |
 
 **About the mock-up numbers.** Planned minutes for a run use 10.5 to 11.2 minutes a mile, by kind of run. Lift A shows 42 minutes, the invented user's own average. The default formula gives 52. Rest runs 20 times faster in the tap-through. Nothing on the page can place a call.
