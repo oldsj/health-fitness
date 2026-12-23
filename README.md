@@ -25,7 +25,7 @@ make check
 
 `make setup` also installs a pre-push hook that refuses personal data. It needs your own list of private words, one per line, in `~/.config/health-fitness/private-words.txt`.
 
-To build the apps, copy `apple/Config/Local.xcconfig.example` to `Local.xcconfig`, put your team ID and bundle prefix in it, and run `make project`.
+To build the apps, copy `apple/Config/Local.xcconfig.example` to `Local.xcconfig`, put your team ID and bundle prefix in it, and run `make project`. `make build-apps` builds them unsigned for the simulator, which needs no team.
 
 ## Security
 

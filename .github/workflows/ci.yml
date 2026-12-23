@@ -68,3 +68,19 @@ jobs:
         with:
           persist-credentials: false
       - run: make store
+
+  # Unsigned builds of the phone and watch apps. This is the only place where the code is
+  # compiled for iOS and watchOS without the owner's Mac.
+  apps:
+    if: ${{ !github.event.repository.private }}
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tools/ci/install-xcodegen.sh
+      - run: make run-plan probe-logic
+      - run: make build-apps

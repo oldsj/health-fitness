@@ -71,14 +71,14 @@ recommendation = decide(derived, today, config)   watch or phone
 
 | | `derive` | `decide` |
 |---|---|---|
-| Input | 90 days of nights, runs and workouts, all logged lifts, open pain issues, goal, settings | `derived`, last night, today's feel, days and minutes available, overrides, and any run, lift or check-in since `as_of` |
+| Input | 90 days of nights, runs and workouts, all logged lifts, open pain issues, goal, settings with [the mix](recommendation.md#the-mix) | `derived`, last night, today's feel, days and minutes available, overrides, and any run, lift or check-in since `as_of` |
 | Runs | On the phone, after new Health data or an edit, and every evening | On the watch in the morning, on the phone when it opens |
 
 Pain states, the next workout and the next weight are shared helpers that both steps call.
 
 - **The evening run is enough for the morning.** Baselines leave out the day itself, so only last night is missing, and the watch adds that.
 - **Day rows, not ready-made totals.** `decide` moves the windows on by itself when `derived` is a few days old.
-- **Old data.** When `as_of` is more than 3 days back (`derived_ok_days`), confidence drops and the answer says so. Past 7 days (`derived_max_days`), only easy runs, light lifts or rest. Yesterday's pick is never shown as today's.
+- **Old data.** When `as_of` is more than 3 days back (`derived_ok_days`), confidence drops and the answer says so. Past 7 days (`derived_max_days`), only easy runs, easy rides, light lifts, walks or rest. Yesterday's pick is never shown as today's.
 - **Time.** The clock and time zone are inputs, never read inside. A "day" is the user's local day, stored as a date plus a time zone.
 
 The planner (goal verdicts and week targets) runs only on the phone. Laying out the rest of the week is part of `decide`.
@@ -91,10 +91,10 @@ The phone sends `derived` and the config to the watch as the **day snapshot**. S
 |---|---|---|
 | Stamp | `as_of`, time zone, engine version, config and its version, hash | 2 KB |
 | Baselines | Mean, standard deviation and nights for RMSSD, SDNN and sleeping heart rate, the last 7 nights' HRV, the last 2 scores | 1 KB |
-| Running | Km and longest run for each of the last 34 days with race km kept apart, `base_km`, the last run that felt fine | 2 KB |
-| Recent days | 7 days: trained, `hard_run`, `heavy_legs`, muscles lifted. Also the last feel, for the easy day after being ill | 1 KB |
+| Running | Km and longest run for each of the last 34 days with race km kept apart, `base_km`, the last run that felt fine, the week of a run-walk start, whether quality runs are due | 2 KB |
+| Recent days | 7 days: trained, `hard_run`, `heavy_legs`, muscles lifted. 30 days: lifts, and the longest ride. Also the last feel, for the easy day after being ill | 1 KB |
 | Pain | Each open issue: area, tissue, how it was opened, held distances, state and since when, limits, 14 days of check-ins, the average of the state's first 7 days, the last visit | 8 KB |
-| Plan | 14 days as laid out with their steps, sessions still owed, phase, verdict, race date and intent, accepted risk | 15 KB |
+| Plan | 14 days as laid out with their steps, sessions of each kind still owed, phase, verdict, race date and intent, accepted risk | 15 KB |
 | Lifting (from release 3) | Workouts and when each was last done, exercises with loaded areas and substitutes, tracks, last time's sets, usual set times, gyms with bars, plates, dumbbells and pins | 38 KB |
 
 That is about 67 KB, or about 9 KB compressed. Real names and notes compress less well, so plan for 10 to 20 KB. Without lifting it is under 30 KB before compression.
@@ -139,6 +139,7 @@ Releases 1 and 2 need no server. It earns its place in release 3, because logged
 Details for the run adapter:
 
 - Keep runs in our own neutral `RunSpec` type and convert to `CustomWorkout` in one thin adapter. Name steps with `WorkoutStep.displayName`.
+- The adapter is the `RunPlan` package in `apple/RunPlan`. It checks the run first and throws an error, because WorkoutKit stops the whole app when a goal is zero or a block repeats zero times (checked on macOS 27). A plain "stay under" limit becomes a range from 40 up, since there is no alert with only an upper end.
 - Use heart rate **range** alerts with the engine's own limits. Zone alerts use the person's Health zones, which can change over time and may not match the engine's zone 2. The app can [read those zones](https://developer.apple.com/documentation/healthkit/accessing-workout-zone-data) and warn when they differ.
 - WorkoutKit has had no documented additions since June 2024 ([updates](https://developer.apple.com/documentation/updates/workoutkit)).
 
@@ -152,6 +153,10 @@ The snapshot carries 14 days of `RunSpec`, so the watch app can open any planned
 4. `schedule` reports no error. Compare `scheduledWorkouts` with the ledger on each launch and after each change. If they differ, remove all of our plans and add them again.
 5. The watch app always opens the current pick, whatever the scheduler shows.
 6. When a pain issue goes to `stop`, remove every scheduled run at once. If the watch finds out first, its own app stops offering runs, but the Workout app may still list one until the phone is reached.
+
+### Rides and walks
+
+Our app shows the minutes, and for a ride the heart rate limit. The user starts it in the Workout app, as with any workout there, and it is matched by type and day. No plan is sent to WorkoutKit. That can follow the run adapter later, if someone misses it.
 
 ### Lifts
 
@@ -271,7 +276,7 @@ Ask for the needed types first and the helpful ones when a feature uses them.
 | The permission sheet asks for [past 30 days or all data](https://developer.apple.com/documentation/healthkit/authorizing-access-to-health-data) | Ask the user to pick all. Check `getEarliestAuthorizedSampleDate` and treat older days as unknown, not as zero training |
 | Phone data is unreadable while locked | Do nothing and retry on unlock. The watch covers the morning |
 | The watch keeps only recent data, about a week by [forum reports](https://developer.apple.com/forums/thread/732468) **[Not confirmed]**. `earliestPermittedSampleDate()` gives the real limit | Baselines come from the phone's snapshot |
-| Background delivery is limited: hourly at best for many types, shared with app refresh on the watch, and [stops after three missed completions](https://developer.apple.com/documentation/healthkit/hkhealthstore/enablebackgrounddelivery(for:frequency:withcompletion:)) | Treat it as a hint. Always refresh on open |
+| Background delivery is limited: hourly at best for many types, shared with app refresh on the watch, and [stops after three missed completions](https://developer.apple.com/documentation/healthkit/hkhealthstore/enablebackgrounddelivery(for:frequency:withcompletion:)) | Treat it as a hint. Always refresh on open. On the watch, Apple promises up to four wake-ups an hour only to an app with a complication on the current watch face, so expect fewer before step 10 |
 | Resting heart rate is revised during the day | Use sleeping heart rate from samples for the pick. Store the values used with it |
 | Edited workouts arrive as a delete plus a new UUID | Use anchored queries and handle deletions |
 | Steps, distance and energy overlap between phone and watch | Use `HKStatisticsCollectionQuery` for day totals, which merges sources. Developers report gaps in it on iOS 27 **[Not confirmed]**, so the engine's main inputs come from samples and workouts |
@@ -284,7 +289,10 @@ The background delivery entitlement is `com.apple.developer.healthkit.background
 2. Group workouts of matching type when they overlap by at least half of the shorter one.
 3. Choose one to count: our own lift session first, then Apple's Workout app, then others.
 4. Take heart rate from the raw samples in that time window, whichever app recorded the workout.
-5. Count the group once for training load and for the weekly lifting minimum.
+5. Count the group once, for training load and for what the week still owes.
+6. Leave out any workout that has the metadata key `TestWorkout`. The test app puts it on every workout it saves.
+
+An app can delete only the workouts it saved itself. A test run recorded by Apple's Workout app has no such key, so the user deletes it in Fitness, or marks it as left out in our app.
 
 **The engine must work with only a Health strength workout.** Sets make it better, for example by showing that yesterday was heavy on the legs, but a strength workout of at least 20 minutes from another app still counts as one lift. The app asks once whether it trained legs.
 
@@ -342,7 +350,7 @@ notice         (key, subject_id, day)                         -- things to say o
 - **Accepted risk** belongs to the verdict the user saw, with the exact text shown. It turns the plan into a best-effort plan, and `goal_check.best_effort` changes the label from "too tight". The user's own target time stays on `goal`, so it comes back if the risk is withdrawn. If the goal's date, distance or intent changes, the app asks again.
 - **Race day.** The run-walk pattern is in the race session's `spec_json`.
 - **Notices** record what the app must say only once, such as the race-week risk or "still there after 6 weeks", so the phone and watch don't both say it.
-- **Hybrid training.** The layout aims for `lift_min` lifts a week and never goes below the floor of 1, for at most two weeks in a row.
+- **The mix** is in `config`, because it's a setting. A week's sessions come from it and from the race. `lift_min` is the number of lifts in it for that week, and with any lifts at all a crowded week keeps at least 1. While a race is the goal, the week with [what the race adds](recommendation.md#what-a-race-adds) is kept on the goal (`mix_json`, release 2), so the user's own mix comes back untouched.
 - **Two sessions in a day** are two rows with a `day_order`.
 - **Replanning** raises `revision` and replaces only sessions still in `planned` or `issued`. `Store` refuses a plan that changes one that was started, done, missed or dropped, or that uses the ID of a session in another week. A session that moves keeps its ID and notes the old date in `moved_from`.
 
@@ -794,7 +802,8 @@ The main development Mac has only Apple's Command Line Tools and XcodeGen 2.49.1
 |---|---|
 | `swift build` and `swift test` for packages, using Swift Testing. `XCTest` is not available | iOS and watchOS SDKs, simulators, previews |
 | GRDB on macOS | Signing, device installs, archives, TestFlight |
-| Type-checking HealthKit and WorkoutKit code against the macOS SDK, and building a `WorkoutPlan` | Anything that shows a watch or phone screen |
+| Type-checking phone code, with UIKit, HealthKit, WorkoutKit and WatchConnectivity, against the Mac Catalyst half of the macOS SDK (`make apps`). Building a `WorkoutPlan` | Anything that shows a watch or phone screen |
+| Type-checking watch code the same way, with a stub for WatchKit. It can't notice a call that only watchOS lacks | |
 | The whole server, with tests | |
 
 So the engine, planner, lift log, merging, next weights, import parser, database, server and `project.yml` can all be built first.
@@ -824,6 +833,8 @@ apple/
   Config/App.xcconfig     name, bundle ID prefix, app group (placeholders)
   Config/Local.xcconfig   not committed: team, real prefix, server URL
   App/  WatchApp/  Widgets/  Shared/
+  RunPlan/                package: our RunSpec, and its conversion to a WorkoutKit plan
+  Probe/                  the test app of steps 5 and 18
 packages/Core/            Engine, Planner, Lifting, Records. Foundation only
 packages/Store/           GRDB database and queries
 server/                   Worker and Durable Objects
@@ -847,7 +858,7 @@ docs/
 
 [plan.md](plan.md) has the build steps. In short:
 
-1. **Today's pick and runs on the wrist.** Health data, both engine steps, pain check-ins, feel, overrides, the handoff to Workout, the complication, and the file export. The week uses the no-goal rules. On a lift day the app says "lift", the user logs it in StrongLifts, and it comes back through Health.
+1. **Today's pick and runs on the wrist.** Health data, both engine steps, pain check-ins, feel, overrides, the handoff to Workout, the complication, and the file export. The week is the user's mix, without a race. On a lift day the app says "lift", the user logs it in StrongLifts, and it comes back through Health.
 2. **Goals and the week plan.** Race goal, verdicts and offers, accepted risk, build-up and taper, runs scheduled ahead.
 3. **Lifting, with sync and backup.** Watch logger, next weights, history, the phone's live view, StrongLifts import, and the server. A restore is tested before StrongLifts is dropped.
 4. **Later.** Live Activity, web view, more users.
@@ -915,6 +926,8 @@ S1 to S4 run early in release 1, on a small test app. The engine and storage are
 | S7 | Mirroring: delay, order, reconnecting after walking away from the phone, phone locked |
 | S8 | Force-quit and crash during a lift: does the session recover, and is every set there? |
 | S9 | StrongLifts 5.0 export: columns, units, skipped exercises, added weight, more than five sets, and what its Health workouts contain |
+
+[watch-test.md](watch-test.md) is the owner's guide to S1 to S4.
 
 Also check early: how reliable background delivery is, and whether iOS 27 statistics queries miss data.
 
