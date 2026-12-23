@@ -90,7 +90,7 @@ The phone sends `derived` and the config to the watch as the **day snapshot**. S
 | Part | Holds | Size |
 |---|---|---|
 | Stamp | `as_of`, time zone, engine version, config and its version, hash | 2 KB |
-| Baselines | Mean, standard deviation and nights for RMSSD, SDNN and sleeping heart rate, the last 7 nights' HRV, the last 2 scores | 1 KB |
+| Baselines | Mean, standard deviation and nights for RMSSD, SDNN and sleeping heart rate, the last 7 nights' HRV and sleep, usual sleep, the last 2 scores | 1 KB |
 | Running | Km and longest run for each of the last 34 days with race km kept apart, `base_km`, the last run that felt fine, the week of a run-walk start, whether quality runs are due | 2 KB |
 | Recent days | 7 days: trained, `hard_run`, `heavy_legs`, muscles lifted. 30 days: lifts, and the longest ride. Also the last feel, for the easy day after being ill | 1 KB |
 | Pain | Each open issue: area, tissue, how it was opened, held distances, state and since when, limits, 14 days of check-ins, the average of the state's first 7 days, the last visit | 8 KB |
@@ -338,7 +338,7 @@ notice         (id, key, subject_id, day, shown_at)            -- things to say 
 
 ```sql
 -- rebuilt from Health
-daily_metric   (day, tz, hrv_rmssd, hrv_sdnn, sleeping_hr, asleep_min, score,
+daily_metric   (day, tz, hrv_rmssd, hrv_sdnn, sleeping_hr, asleep_min, nap_min, score,
                 score_parts_json, missing_json, method_version)   -- day: local wake-up date
 workout        (hk_uuid, type, start, end, source_bundle, group_id, counts, km, avg_hr,
                 effort, effort_source, session_load, run_class, hard_run, heavy_legs,
@@ -374,7 +374,7 @@ pick           (id, day, kind, planned_session_id, output_json, inputs_json, inp
 - **States** are worked out day by day from check-ins and visits. `pain_state` keeps each change with its date and the rule behind it. Correcting a mis-tap works the states out again from that day. Old picks keep the state they were made with.
 - **A visit** is a recorded check by [someone qualified](recommendation.md#after-seeing-someone). It holds the date, the result, the tissue they named, their limits and the signs they looked at. `limits_json` can hold a pain limit, longest run, runs per week, no speed, no hills and exercises to avoid.
 - **What a visit changes.** It ends a `stop`, or keeps it until `no_run_until`. Their limits replace the app's tissue limits, under the ceilings in the rules. The signs they looked at stay quiet for 28 days unless pain is 2 or more above `pain_at_visit`. New signs always count, and the most serious ones are never quiet. A correction is a new row that points to the old one. Store the kind of professional, never a name.
-- **Food and weight** have four small tables, two of them never synced. See [food-and-weight.md](food-and-weight.md#for-builders).
+- **Food, weight and the optional logs** have six small tables. Only `weight_phase` is synced. The rest are [phone only](food-and-weight.md#for-builders).
 - **Records** have two tables: best stretches of runs, and results that were typed in or read from a file. Bests themselves are worked out, never stored. See [records.md](records.md#for-builders). Jump tries from video and bar speed have three more, and hold numbers only: [measuring.md](measuring.md#for-builders).
 - **Answers** are replies to one-off questions, such as "Did you train legs?", "Was this a race?" or "What was your longest run this month?".
 
@@ -508,6 +508,7 @@ The live workout is an append-only list of events: set logged, set edited, set r
 | Pick | Either | Never edited, only replaced by a newer row. A pick made with last night's data beats one made without. Once started, it is fixed |
 | Goals, accepted risk, plan, settings, routines, exercises, gyms | Phone | One writer. The watch asks for changes, such as "move to tomorrow" |
 | Verdicts | Phone | Only added |
+| Phone-only records: weight goals, food answers, the daily log | Phone | Never synced, and refused if they arrive. From a saved copy they only fill gaps |
 
 ### Between phone and watch
 
@@ -609,7 +610,7 @@ Making a pairing code, backing up now and restoring are done by scripts on the o
 
 ### Privacy, backup and deletion
 
-- **Upload less.** Send daily numbers, workout summaries, pain and feel check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Health. [Video and raw motion](measuring.md#video-and-motion-data) are never uploaded or kept.
+- **Upload less.** Send daily numbers, workout summaries, pain and feel check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Health. Weight, food answers and the daily log [stay on the phone](food-and-weight.md#privacy). [Video and raw motion](measuring.md#video-and-motion-data) are never uploaded or kept.
 - **No iCloud.** Apps may not store personal health information there ([guideline 5.1.3](https://developer.apple.com/app-store/review/guidelines/)). Don't use CloudKit, and exclude our database from device backups. That is a cautious reading of the rule, and it makes our server the only automatic backup.
 - **Encryption.** TLS in transit, and Cloudflare [encrypts Durable Object data at rest](https://developers.cloudflare.com/durable-objects/reference/data-security/) with its own keys. Encrypting on the phone would keep Cloudflare from reading the data but would rule out a web view, and a lost key would mean lost data. Not planned.
 - **On the device,** use file protection "until first unlock". The phone must be able to save sets while locked.

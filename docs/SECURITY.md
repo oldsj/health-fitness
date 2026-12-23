@@ -54,6 +54,8 @@ In this order:
 | Upload daily numbers, summaries, check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Apple Health | Step 16, by a schema for each kind of record |
 | [Video and raw motion](measuring.md#video-and-motion-data) stay on the device that recorded them, or go from the watch to the user's own phone. They are deleted once the result is worked out, unless the user keeps the video in their own Photos, and leftovers go at the next start. Never in sync, a backup, the export or a log. Video has no sound | Steps 33 to 36, with a test |
 | Training a model on one's own clips is a separate choice. It copies them only to the user's own computer. The clips, and any model trained on them, never go into the repo | Step 37, by the file rules and review |
+| Body weight, food answers and the [daily log](food-and-weight.md#optional-logs) stay on the phone. Sync and the server refuse them. Only a copy the user saves by hand has them | Step 41, with a test |
+| Words typed in the daily log are read only by Apple's model on the phone, never by one on a server | Step 43, kept by review |
 | No iCloud, and the database stays out of device backups. Database files use iOS file protection | Step 6 |
 | Never log a request body or a record. Log only IDs, counts and timings | Step 16, with a test |
 | Health data is never sold, used for ads, or sent to anyone else. There is no analytics code | Now: there is none. Kept by review |
