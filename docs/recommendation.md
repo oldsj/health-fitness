@@ -367,6 +367,10 @@ At most 7 days and 7 choices, so a plain search is fast enough.
 | Race, just finish | 3rd lift, 2nd quality, quality, easy, 2nd lift, long, **1st lift** |
 | No goal | 3rd lift, 2nd quality, easy, quality, long, 2nd lift, **1st lift** |
 
+**Active rest.** A user can say what they like to do on days off: nothing, a walk, or an easy bike ride (`rest_activity`). The pick is still **rest**, and the app adds the walk or ride as an option, never as something owed. It counts as rest for W5 and R6, adds nothing to running load, and isn't "not done" when skipped. Two limits: a ride longer than `rest_ride_max_min` or harder than easy effort counts as a training day, and on a day with an emergency sign, illness or a sore spot that hurts when doing it, the option isn't shown.
+
+**Six days a week.** With `max_train_days` at 6 and one weekday not free, the week still has to pass W1 to W4, so the extra day is an easy run or nothing. The first weeks after raising it grow by the usual `week_step`, not by a whole extra run at once.
+
 **Two sessions in one day.** Quality day: run first, lift at least 6 hours later (3 at the very least). Easy day: lift first, then run. The app shows the order.
 
 **Missed sessions are not crammed in.** A missed easy run is gone. A missed quality or long run can move up to 2 days if spacing holds; otherwise it's dropped and the plan carries on from what was done.
@@ -757,7 +761,8 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `runs_per_week` | 3 | J |
 | `free_days`, sessions a day | Every day, 1 | J |
 | `long_run_days` (preferred) | Saturday, Sunday | J |
-| `max_train_days` / `max_days_in_row` | 5 / 6 | J; one rest day a week E |
+| `max_train_days` / `max_days_in_row` | 5 / 6 | J; one rest day a week E. Setup offers up to 6 |
+| `rest_activity`, `rest_ride_max_min` | none, 60 | J |
 | Recovery weights, center, z limits | 0.6 / 0.4, 0.52, −3 to +1.5 | J |
 | Recovery bands | 35, 55 | E/J |
 | Baseline | 60 days, at least 14 nights | J |

@@ -228,7 +228,8 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 | Apps | `apple/` | 5, 6, 7, 8 (reading), 9, 10, 12, 13, 18 to 23 |
 
 - **Reviewed by a second agent that wrote none of it:** steps 2, 4, 7, 11, 15, 16 and 21. These cover pain stops, data loss, sign-in and deletion.
-- **Build ahead only where the rules are settled.** Steps 11 and 14 to 17 may start early. Don't start screens for a later release before its gate.
+- **Build everything in parallel that can be.** The owner chose this over finishing one release at a time. A step starts when the steps it needs are merged, whatever release it is in. Gates still decide what the owner relies on, and every OK point still waits for the owner.
+- **Share the main Mac.** Other projects run there. At most about 5 agents at once, builds at low priority with few jobs, and only one full `make check` at a time.
 - **Three copies of the app**, each with its own bundle ID and its own icon color, so a test can never touch real data:
 
 | Copy | Data | Installed by |
@@ -258,12 +259,15 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 ### 3. Week layout and the finished pick
 
+- **For the wall and Rearrange:** a call that checks one move and returns what else moves, or the rule that stopped it. Also estimated minutes for each planned run, from the user's own recent pace.
+- **Active rest and six days a week** are tested: a walk or easy ride on a day off never uses up a training day.
 - **Builds:** `derive` and `decide` as in the [contract](recommendation.md#engine-contract), the no-goal plan, the [week layout](recommendation.md#laying-out-the-week), the full output with its reason, and the day snapshot. A small command, `swift run pick <vector file>`, prints a pick as text.
 - **Until step 14,** a lift pick has no exercises. It carries the minutes, normal or light, legs as usual or light, and the areas to avoid or go easy on ([details](recommendation.md#lift-days-before-the-app-logs-lifts)).
 - **Done when:** worked examples 1 to 8 and 12 pass, with the week's targets given as input and lift contents left out. The [split test](recommendation.md#engine-contract) holds, including after the snapshot is encoded and decoded, and at 3, 4, 7 and 8 days old. Thousands of random weeks never break any of the seven rules under "Never broken".
 
 ### 4. Storage, with file export and import
 
+- **For the wall:** each week keeps its plan as first made (kind and minutes of each session), beside the current one, and moves made by hand are kept so a new layout respects them.
 - **Builds:** the database for release 1 tables, the [merge rules](architecture.md#everything-else) for check-ins, feel, answers, overrides and picks, and one export file in the format the server will use. Before each database upgrade, the app keeps a copy of the old file.
 - **Done when:** export, import into an empty database and export again give the same file. An import that is interrupted changes nothing. An import never replaces a newer row with an older one. Two devices' check-ins, in any order, give the same result. A file from every earlier version still opens.
 
@@ -285,10 +289,11 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 ### 6. Phone app
 
 - **Builds:**
-  - Setup: units, free days and minutes, runs a week, long-run day, heart rate limit, and whether lift days always train legs. That last answer saves a question after every StrongLifts workout.
+  - Setup: units, free days and minutes, training days a week (up to 6), a walk or easy ride on days off, runs a week, long-run day, heart rate limit, and whether lift days always train legs. That last answer saves a question after every StrongLifts workout.
   - Health import of runs and workouts, newest month first, safe to stop and resume. [Duplicates](architecture.md#duplicates-and-other-apps) are counted once.
   - "What I found": number of runs, usual week, longest run in 30 days, today's cap. Runs can be marked as a race or left out.
   - The Today screen with the week strip and Change today. The sore spots part of Body: opening an issue, check-in, "I saw someone". The Plan, Lift and History tabs stay hidden until their steps.
+  - The settings screen in [ui.md](ui.md).
   - Export and import, and the days left on this build.
 - **Two things the pain screens must do.** Ask about each sign in the [two lists](recommendation.md#check-in) separately, because limping when walking means `stop` and limping while running means `worse`. And give the emergency signs (R0) a place to be reported.
 - **Asks Health** only for workouts, heart rate, distance and effort scores. Step 8 asks for the rest.
@@ -325,12 +330,13 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 ### 11. Race plan rules
 
+- **Rounding:** the forecast uses the same rounded distances as real runs. Extra miles do raise the next week's start, within the caps, because each week starts from what was actually done.
 - **Builds:** race needs, the build-up, cutbacks, taper, verdicts and offers, injuries in the forecast, best-effort plans, race day, R13, best mile, 5K and 10K, predicted times, and falling behind.
 - **Done when:** the [build-weeks table](recommendation.md#is-there-enough-time), worked examples 9 to 11, and the finish-or-target table pass. No rule shortens a race. No training run breaks the cap. Adding an injury never improves a verdict. With a `stop`, no race plan is written.
 
 ### 12. Goal and week screens
 
-- **Builds:** adding a goal, the verdict with its number and offers, accepting the risk with the exact text shown, the week on phone and watch, moving a session, and race week and race day on the watch.
+- **Builds:** the [wall](ui.md#the-wall) and Rearrange, adding a goal, the verdict with its number and offers, accepting the risk with the exact text shown, the week on phone and watch, moving a session, and race week and race day on the watch.
 - **Done when:** invented stories for on track, thin, too tight, on hold and best effort can each be opened on both devices. Changing the date asks for the risk again. A missed long run moves by at most 2 days, or is dropped with a reason.
 
 ### 13. Runs listed ahead in the Workout app
