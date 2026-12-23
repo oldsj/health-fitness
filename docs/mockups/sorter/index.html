@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Today and this week</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="sorter.css">
+<script defer src="vendor/three-0.180.0.min.js"></script>
+<script defer src="plans.js"></script>
+<script defer src="cube.js"></script>
+<script defer src="sorter.js"></script>
+</head>
+<body>
+<header>
+  <label class="plan">
+    <span id="planName"></span>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg>
+    <select aria-label="Example plan"></select>
+  </label>
+  <div class="cuts switches" role="group" aria-label="Cube style">
+    <button data-style="A">A Smooth</button>
+    <button data-style="B">B Cells</button>
+  </div>
+  <button id="theme"></button>
+  <nav aria-label="Preview">
+    <button data-view="today">Today</button>
+    <button data-view="week">Week</button>
+    <button data-view="stack">Stack</button>
+    <button data-view="watch">Watch</button>
+  </nav>
+</header>
+<main>
+  <div class="nights switches" role="group" aria-label="Last night">
+    <button data-night="good"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>Good night</button>
+    <button data-night="short"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 15A9 9 0 0 1 9 3.5 9 9 0 1 0 20.5 15Z"/></svg>Short night</button>
+  </div>
+  <div id="scene"></div>
+  <p role="status" class="sr"></p>
+</main>
+<footer>
+  <details>
+    <summary>How the pieces fit</summary>
+    <div class="notes">
+      <ul></ul>
+      <p>Last night shapes today’s opening. Each piece gets a share of your plan. Longer sessions get more space. Extra time adds nothing.</p>
+      <p>The gray base stands for food. A day off gets a plain insert, so the week stays whole.</p>
+      <p>All plans and dates are invented.</p>
+    </div>
+  </details>
+</footer>
+</body>
+</html>
