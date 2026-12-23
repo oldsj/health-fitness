@@ -1,3 +1,5 @@
+import Foundation
+
 /// Every setting the rules use, with the defaults from the config table in
 /// `docs/recommendation.md`. One value travels to the watch, so both devices decide alike.
 public struct Config: Hashable, Codable, Sendable {
@@ -10,6 +12,32 @@ public struct Config: Hashable, Codable, Sendable {
     public var lifting = LiftConfig()
 
     public init() {}
+
+    /// Settings are added over time. One that the saved config doesn't have yet gets its default,
+    /// and one that this version doesn't know is ignored. A value that can't be read is an error,
+    /// because going on with the default could loosen a limit without a word.
+    ///
+    /// Lists are read as they were saved, so a new field in something in a list needs its own
+    /// default there.
+    public init(from decoder: any Decoder) throws {
+        self.init()
+        let saved = try decoder.container(keyedBy: CodingKeys.self)
+        version = try saved.decodeIfPresent(Int.self, forKey: .version) ?? version
+        training = try saved.settings(.training, or: training)
+        caution = try saved.settings(.caution, or: caution)
+        pain = try saved.settings(.pain, or: pain)
+        recovery = try saved.settings(.recovery, or: recovery)
+        lifting = try saved.settings(.lifting, or: lifting)
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// What was saved, on top of the defaults.
+    fileprivate func settings<Settings: Codable>(_ key: Key, or defaults: Settings) throws -> Settings {
+        guard let saved = try decodeIfPresent(SavedValue.self, forKey: key) else { return defaults }
+        let all = try JSONDecoder().decode(SavedValue.self, from: JSONEncoder().encode(defaults))
+        return try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(all.replaced(by: saved)))
+    }
 }
 
 /// Running load, the distance cap, spacing, breaks and races.
@@ -40,6 +68,9 @@ public struct TrainingConfig: Hashable, Codable, Sendable {
     /// A strength workout from another app counts from this length.
     public var otherAppLiftMinutes = 20.0
 
+    /// `start_runs_per_week`: the most runs in 7 days, with a day between them, for someone
+    /// without a usual week.
+    public var startRunsPerWeek = 3
     /// What is left of the old week after a break, shortest break first.
     public var breaks = [
         Break(daysOff: 7, share: 0.75), Break(daysOff: 14, share: 0.5),
@@ -156,7 +187,8 @@ public struct PainConfig: Hashable, Codable, Sendable {
     public var jointMaxShareOfWeek = 0.4
     public var boneEdgeWeekShare = 0.5
     public var boneEdgeReturnStep = 0.10
-    /// `quality_after_days`
+    /// `quality_after_days`. Also how long a healing bone is `managed` before it closes without
+    /// any running.
     public var boneEdgeQualityAfterDays = 21
     /// After a run over the limit, the next ones are this share of it.
     public var boneEdgeAfterOverShare = 0.8
