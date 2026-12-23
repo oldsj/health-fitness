@@ -4,7 +4,11 @@ import SwiftUI
 struct WatchApp: App {
     var body: some Scene {
         WindowGroup {
-            Text("Nothing here yet")
+            #if DEBUG
+                if let demo = Demo() { DemoToday(demo: demo) } else { NothingYet() }
+            #else
+                NothingYet()
+            #endif
         }
     }
 }

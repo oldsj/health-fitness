@@ -26,6 +26,8 @@ packages:
     path: ../packages/Core
   Store:
     path: ../packages/Store
+  Design:
+    path: Design
   RunPlan:
     path: RunPlan
   ProbeLogic:
@@ -35,7 +37,7 @@ targets:
   App:
     type: application
     platform: iOS
-    sources: [App]
+    sources: [App, Demo]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
@@ -44,13 +46,14 @@ targets:
     dependencies:
       - package: Core
       - package: Store
+      - package: Design
       - target: WatchApp
     scheme: {}
 
   WatchApp:
     type: application
     platform: watchOS
-    sources: [WatchApp]
+    sources: [WatchApp, Demo]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).watchkitapp
@@ -58,6 +61,7 @@ targets:
     dependencies:
       - package: Core
       - package: Store
+      - package: Design
 
   # The test app of steps 5 and 18. Its own bundle ID, so it can never open the real app's data.
   Probe:
