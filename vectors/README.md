@@ -6,7 +6,7 @@ Never make a case from someone's real training, injury or goal, even with the nu
 
 ## pain.json
 
-The pain examples P1 to P28 of [recommendation.md](../docs/recommendation.md#pain-states), one story for each sore spot. `PainStory` in `packages/Core/Sources/Vectors` reads the file, for the tests and for the invented mode of the apps.
+The pain examples P1 to P30 of [recommendation.md](../docs/recommendation.md#pain-states), one story for each sore spot. `PainStory` in `packages/Core/Sources/Vectors` reads the file, for the tests and for the invented mode of the apps.
 
 Days are numbers counted from the day the spot was opened, which is day 0, so a story can start on any date. A field that is left out was not said or not checked. Names of areas, signs, tissues and states are the ones in `packages/Core/Sources/Core/Pain/PainTypes.swift`.
 
@@ -14,10 +14,10 @@ Days are numbers counted from the day the spot was opened, which is day 0, so a 
 | --- | --- |
 | `id`, `title` | The example. `P3a` and `P3b` are the two halves of P3 |
 | `issue` | `area`; `answer` to the tissue question (`yes`, `no`, `fleshy`, or left out for not sure); `signs` at opening; `strained_days_ago` |
-| `issue.had` | Only if they already had it: for how many `days`, `trend`, usual pain `during` and by `morning`, and `session_days`, the days with a run (or a lift, for an arm) last week and the week before |
+| `issue.had` | Only if they already had it: for how many `days`, `trend`, usual pain `during` and by `morning`, and `session_days`, the days with a run (or a lift, for an arm) last week and the week before. `lift_days` is the same for lifts, for a spot in the back, hips or legs |
 | `issue.before` | Running just before: `usual_week_km`, `two_week_average_km`, `longest_km` |
-| `check_ins` | One in the morning of `day`: pain `during` yesterday's `session` (`run` unless it says `lift`), pain this `morning`, and `signs`. With `every` and `until` it repeats every so many days, through `until` |
-| `visits` | At noon of `day`: `result` (`ok`, or `no_running` with or without `until_day`), `pain` that day, `max_pain` they allowed, `tissue` they named, and the `signs` they looked at |
-| `expect` | What must be true on `day`, from what is known by then: `state`, and where it matters `needs_check_in`, `speed` allowed, weekly `growth` allowed, `max_run_km`, `max_week_km`, and how many times it has said "worth having someone look at it" (`suggestions`) |
+| `check_ins` | One in the morning of `day`: pain `during` yesterday's `session` (`run` unless it says `lift` or `ride`), pain this `morning`, and `signs`. With `every` and `until` it repeats every so many days, through `until` |
+| `visits` | At noon of `day`: `result` (`ok`, or `no_running` with or without `until_day` and `riding_ok`), `pain` that day, `max_pain` they allowed, `tissue` they named, and the `signs` they looked at |
+| `expect` | What must be true on `day`, from what is known by then: `state`, and where it matters `needs_check_in`, `speed` allowed, weekly `growth` allowed, `max_run_km`, `max_week_km`, `ride` (`planned`, `optional`, `none`), and how many times it has said "worth having someone look at it" (`suggestions`) |
 
 `format` goes up when a change would break a reader.

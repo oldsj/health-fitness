@@ -103,6 +103,17 @@ func log(
         #expect(isHard(.long) && isHard(.quality) && isHard(.race))
         #expect(isHard(.easy, Effort(7)) && !isHard(.easy, Effort(6)))
         #expect(isHard(nil), "nobody knows, so it may have been")
+        func ride(_ effort: Double?, minutes: Double = 45, isPlanned: Bool = false) -> TrainingDay {
+            let ride = Ride(
+                id: "ride", day: today, minutes: minutes, effort: effort.map { Effort($0) },
+                isPlanned: isPlanned)
+            return DayLog(rides: [ride], from: today, through: today)[today]!
+        }
+        #expect(ride(7).hasHardRun && !ride(6).hasHardRun && !ride(nil, isPlanned: true).hasHardRun)
+        #expect(
+            ride(6).isTraining && ride(nil, minutes: 61).isTraining && ride(3, isPlanned: true).isTraining)
+        #expect(!ride(3, minutes: 60).isTraining && !ride(nil).isTraining)
+        #expect(ride(7).runs == 0 && ride(7).runKm == 0)
 
         func isHeavy(_ lift: Lift) -> Bool { log([], [lift])[lift.day]!.hasHeavyLegs }
         #expect(isHeavy(lift(1, .hardSets(4))) && !isHeavy(lift(1, .hardSets(3))))
@@ -132,6 +143,26 @@ func log(
         // The first week back is still limited, the second isn't.
         #expect(away(16, [run(6, 4)])?.daysOff == 10)
         #expect(away(17, [run(7, 4), run(3, 4)]) == nil)
+    }
+
+    /// A share of no usual week would be a ban, and no answer must not mean no limit.
+    @Test func aBreakWithoutAUsualWeek() {
+        func away(_ runs: [Run], known: Int? = 90, stated: Double? = nil) -> DayLog.RunBreak? {
+            var days = log(runs, known: known)
+            days.statedLongestKm = stated
+            return days.runBreak(on: today)
+        }
+        #expect(away([run(9, 5)]) == .init(daysOff: 8, isRunWalk: true, maxWeekKm: nil))
+        #expect(away([run(20, 5)]) == .init(daysOff: 19, isRunWalk: true, maxWeekKm: nil))
+        #expect(away([]) == .init(daysOff: 90, isRunWalk: true, maxWeekKm: nil))
+        #expect(away([], known: nil) == .init(daysOff: nil, isRunWalk: true, maxWeekKm: nil))
+        // "I haven't run" is not looser than no answer.
+        #expect(away([], known: nil, stated: 0)?.isRunWalk == true)
+        #expect(away([run(1, 3)], known: 2, stated: 0)?.isRunWalk == true)
+        #expect(away([run(1, 3)], known: 2) == away([run(1, 3)], known: 2, stated: 0))
+        #expect(away([], known: nil, stated: 8) == .init(daysOff: nil, isRunWalk: false, maxWeekKm: nil))
+        // With a month of history, the old answer says nothing anymore.
+        #expect(away([run(9, 5)], stated: 8)?.isRunWalk == true)
     }
 
     @Test func daysAfterARace() {

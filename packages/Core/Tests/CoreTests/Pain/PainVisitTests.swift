@@ -78,6 +78,64 @@ import Testing
         #expect(state() == .stop)
     }
 
+    /// "No running, but riding is fine" holds until something new is wrong.
+    @Test func ridingDuringAStop() {
+        func ride(
+            _ ridingOK: Bool?, _ checkIns: [PainCheckIn] = [], _ change: (inout Visit) -> Void = { _ in }
+        )
+            -> RideLimit
+        {
+            var visit = visit
+            visit.result = .noRunning(until: nil)
+            visit.ridingOK = ridingOK
+            change(&visit)
+            let status = PainRecord(issue: shin, checkIns: checkIns, visits: [visit])
+                .status(on: RandomHistory.day(15), log: DayLog(from: nil, through: RandomHistory.day(15)))
+            #expect(status.state == .stop && status.limits.forbidsRuns)
+            return status.limits.ride
+        }
+        #expect(ride(true) == .planned && ride(false) == .none && ride(nil) == .none)
+        #expect(ride(true, [checkIn(15, 1)]) == .planned)
+        #expect(ride(true, [checkIn(14, 1, [.gaveWay: 8])]) == .none, "a new sign")
+        #expect(ride(true, [checkIn(14, 1, [.swelling: 8])]) == .none)
+        #expect(ride(true, [checkIn(13, 1, [.swelling: 8]), checkIn(14, 1)]) == .planned)
+        #expect(ride(true) { $0.signs = [] } == .none, "a sign they didn't look at")
+        #expect(ride(true) { $0.date = RandomHistory.day(16) } == .none, "still to come")
+        var after = checkIn(14, 1)
+        after.moment = .afterSession(id: "ride")
+        after.session = PainSession(id: "ride", day: RandomHistory.day(14), kind: .ride)
+        after.during = PainLevel(5, at: RandomHistory.moment(14, 19))
+        #expect(ride(true, [after]) == .none, "the last ride hurt")
+    }
+
+    /// A ride within limits doesn't bring speed back, and says nothing about the last lift.
+    @Test func aRideIsNoRunAndNoLift() {
+        func status(_ kinds: [PainSession.Kind], lastRide: Int = 1) -> PainStatus {
+            var record = PainRecord(
+                issue: PainIssue(
+                    id: "shin", area: .knee, openedOn: RandomHistory.opened, signs: [:], tissueAnswer: .yes,
+                    before: RunningBefore()))
+            for (index, kind) in kinds.enumerated() {
+                var next = checkIn(index + 1, 0)
+                next.session = PainSession(day: RandomHistory.day(index), kind: kind)
+                next.during = PainLevel(
+                    index == kinds.count - 1 && kind == .ride ? lastRide : 1,
+                    at: RandomHistory.moment(index + 1, 7))
+                record.add(checkIns: [next])
+            }
+            let day = RandomHistory.day(kinds.count)
+            return record.status(on: day, log: DayLog(from: nil, through: day))
+        }
+        func allowsSpeed(_ kinds: [PainSession.Kind]) -> Bool {
+            !status(kinds).limits.blockedRuns.contains(.quality)
+        }
+        let lifts = Array(repeating: PainSession.Kind.lift, count: 5)
+        #expect(allowsSpeed(lifts + [.run, .run, .run]) && !allowsSpeed(lifts + [.ride, .ride, .ride]))
+        #expect(!allowsSpeed(lifts + [.run, .run, .ride]) && allowsSpeed(lifts + [.run, .ride, .run, .run]))
+        #expect(status(lifts + [.lift, .ride, .ride]).allowsWeightIncrease)
+        #expect(!status(lifts + [.ride, .ride], lastRide: 5).allowsWeightIncrease, "over the limit")
+    }
+
     /// Being better, or a doctor's OK tapped on the sign itself, is not a visit.
     @Test func onlyAMistakeTakesASignBack() {
         for reason in Report.Clearing.Reason.allCases {

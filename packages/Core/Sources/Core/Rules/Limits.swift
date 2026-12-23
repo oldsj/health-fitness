@@ -26,6 +26,19 @@ public enum LiftLimit: String, Hashable, Codable, Sendable, CaseIterable, Compar
     }
 }
 
+/// Rides are always easy, so there is no limit on how hard.
+public enum RideLimit: String, Hashable, Codable, Sendable, CaseIterable, Comparable {
+    /// As the week has it.
+    case planned
+    /// None planned. An easy one can still be offered, on a day off or instead of a run.
+    case optional
+    case none
+
+    public static func < (a: RideLimit, b: RideLimit) -> Bool {
+        allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)!
+    }
+}
+
 /// What a rule still allows today. The default allows everything the plan has.
 ///
 /// Rules never loosen each other: `strictest` takes the lower number, the longer list of what
@@ -36,7 +49,7 @@ public struct Limits: Hashable, Codable, Sendable {
     public var forbidsRuns = false
     /// The furthest any run may go today. `nil` is no limit from these rules.
     public var maxRunKm: Double?
-    /// At most this share of the distance the plan had.
+    /// At most this share of what the plan had: the distance of a run, the minutes of a ride.
     public var plannedShare = 1.0
     /// The most that 7 days may add up to, counted from the day the cap began. What it leaves for
     /// today is already in `maxRunKm`.
@@ -53,6 +66,10 @@ public struct Limits: Hashable, Codable, Sendable {
     public var runStep: Double?
     public var weekStep: Double?
 
+    public var ride = RideLimit.planned
+    /// A walk, planned or offered on a day off.
+    public var allowsWalk = true
+
     public var lift = LiftLimit.normal
     public var forbidsLifts = false
     /// What the lift rules get for each sore area. A `managed` one that takes more weight well
@@ -63,14 +80,13 @@ public struct Limits: Hashable, Codable, Sendable {
 
     /// The time the user has.
     public var maxMinutes: Int?
-    /// Whether a walk or an easy ride may be offered on a day off.
-    public var allowsActiveRest = true
 
     public init() {}
 
     static let rest: Limits = {
         var limits = Limits()
         limits.blockedRuns = .training
+        limits.ride = .optional
         limits.lift = .none
         return limits
     }()
@@ -108,12 +124,13 @@ public struct Limits: Hashable, Codable, Sendable {
         qualityPerWeek = Self.lower(qualityPerWeek, other.qualityPerWeek)
         runStep = Self.lower(runStep, other.runStep)
         weekStep = Self.lower(weekStep, other.weekStep)
+        ride = max(ride, other.ride)
+        allowsWalk = allowsWalk && other.allowsWalk
         lift = max(lift, other.lift)
         forbidsLifts = forbidsLifts || other.forbidsLifts
         areas.merge(other.areas, uniquingKeysWith: max)
         avoidExercises.formUnion(other.avoidExercises)
         maxMinutes = Self.lower(maxMinutes, other.maxMinutes)
-        allowsActiveRest = allowsActiveRest && other.allowsActiveRest
     }
 
     /// Whether everything these limits allow is also allowed by `other`. When no run is allowed
@@ -133,14 +150,28 @@ public struct Limits: Hashable, Codable, Sendable {
                 && implies(other.restDayBetweenRuns, restDayBetweenRuns)
                 && tight(runsPerWeek, other.runsPerWeek) && tight(qualityPerWeek, other.qualityPerWeek)
                 && tight(runStep, other.runStep) && tight(weekStep, other.weekStep)
+        let rides = ride >= other.ride && (ride == .none || plannedShare <= other.plannedShare)
         let lifts =
             lift >= other.lift
             && (lift == .none
                 || other.areas.allSatisfy { area, limit in areas[area].map { $0 >= limit } ?? false }
                     && other.avoidExercises.isSubset(of: avoidExercises))
-        return runs && lifts && blockedRuns.isSuperset(of: other.blockedRuns)
+        return runs && rides && lifts && blockedRuns.isSuperset(of: other.blockedRuns)
             && implies(other.forbidsRuns, forbidsRuns) && implies(other.forbidsLifts, forbidsLifts)
-            && tight(maxMinutes, other.maxMinutes) && implies(!other.allowsActiveRest, !allowsActiveRest)
+            && tight(maxMinutes, other.maxMinutes) && implies(!other.allowsWalk, !allowsWalk)
+    }
+
+    /// Rules out a run today when the last 7 days are full, or when a day between runs is due.
+    ///
+    /// - Parameter unknownWasRun: Whether there may have been a run yesterday if nobody knows.
+    mutating func spaceRuns(on day: LocalDate, _ log: DayLog, unknownWasRun: Bool) {
+        if let runsPerWeek, log.runsInWeek(on: day) >= runsPerWeek { blockedRuns.formUnion(.training) }
+        if restDayBetweenRuns,
+            log.hasRun(from: day, through: day)
+                || log[day.adding(days: -1)].map({ $0.runs > 0 }) ?? unknownWasRun
+        {
+            blockedRuns.formUnion(.training)
+        }
     }
 
     /// The part that the lift rules use. Ask `lift` first: with `none` there is no lift to plan.

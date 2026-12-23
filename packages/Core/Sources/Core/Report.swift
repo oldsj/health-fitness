@@ -8,12 +8,16 @@ import Foundation
 /// user wasn't shown.
 public struct Report: Hashable, Codable, Sendable {
     public struct Clearing: Hashable, Codable, Sendable {
-        public enum Reason: String, Hashable, Codable, Sendable, CaseIterable {
+        public enum Reason: String, Hashable, Codable, Sendable, CaseIterable, Comparable {
             /// It was never true, so it counts as never reported.
             case mistake
             case passed
             /// The user confirmed that a doctor says it's OK.
             case doctor
+
+            public static func < (a: Reason, b: Reason) -> Bool {
+                allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)!
+            }
         }
 
         public var reason: Reason
@@ -26,38 +30,37 @@ public struct Report: Hashable, Codable, Sendable {
             self.day = day
             self.at = at
         }
+
+        /// If two devices cleared the same report, a doctor's OK stays before "it has passed", and
+        /// that before a mistake. Of the same kind, the first. Storage does the same.
+        static func stronger(_ a: Clearing?, _ b: Clearing?) -> Clearing? {
+            guard let a, let b else { return a ?? b }
+            return (a.reason, b.at, b.day) < (b.reason, a.at, a.day) ? b : a
+        }
     }
 
     public var at: Date
     public var deviceID: String
-    /// Every clearing there is, because devices can clear it for different reasons. What each
-    /// reason ends depends on what was reported.
-    public var clearings: [Clearing]
+    /// What each reason ends depends on what was reported.
+    public var cleared: Clearing?
 
     public init(at: Date, deviceID: String, cleared: Clearing? = nil) {
         self.at = at
         self.deviceID = deviceID
-        clearings = cleared.map { [$0] } ?? []
+        self.cleared = cleared
     }
 
-    var isMistake: Bool { clearings.contains { $0.reason == .mistake } }
-
-    /// The first day it was cleared for one of these reasons.
-    func clearedOn(_ reasons: Set<Clearing.Reason>) -> LocalDate? {
-        clearings.filter { reasons.contains($0.reason) }.map(\.day).min()
-    }
+    var isMistake: Bool { cleared?.reason == .mistake }
 }
 
 extension [Report] {
-    /// One entry for each report, with the clearings from every copy of it.
+    /// One entry for each report, from every copy of it.
     func merged() -> [Report] {
         // A report with nothing cleared is the same value in every copy.
         let copies = Dictionary(grouping: self) { Report(at: $0.at, deviceID: $0.deviceID) }
         let merged = copies.map { report, copies in
             var report = report
-            report.clearings = Set(copies.flatMap(\.clearings)).sorted {
-                ($0.at, $0.day, $0.reason.rawValue) < ($1.at, $1.day, $1.reason.rawValue)
-            }
+            report.cleared = copies.reduce(nil) { .stronger($0, $1.cleared) }
             return report
         }
         return merged.sorted { ($0.at, $0.deviceID) < ($1.at, $1.deviceID) }

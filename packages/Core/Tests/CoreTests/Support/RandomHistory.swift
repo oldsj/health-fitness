@@ -46,6 +46,7 @@ struct RandomHistory {
     /// From 60 days before it was opened.
     var runs: [Run] = []
     var lifts: [Lift] = []
+    var rides: [Ride] = []
     var log: DayLog
     let last: Int
 
@@ -75,7 +76,12 @@ struct RandomHistory {
         }
 
         for number in -60...last where random.chance(0.45) {
-            if area.affectsRunning || random.chance(0.5) {
+            if area.affectsRunning, random.chance(0.2) {
+                rides.append(
+                    Ride(
+                        id: "ride\(number)", day: Self.day(number), minutes: 45,
+                        effort: random.chance(0.2) ? Effort(7) : nil, isPlanned: random.chance(0.5)))
+            } else if area.affectsRunning || random.chance(0.5) {
                 runs.append(
                     Run(
                         id: "run\(number)", day: Self.day(number), start: Self.moment(number, 17),
@@ -88,7 +94,7 @@ struct RandomHistory {
                         legs: random.pick([.none, .unknown])))
             }
         }
-        log = DayLog(runs: runs, lifts: lifts, from: Self.day(-60), through: Self.day(last))
+        log = DayLog(runs: runs, lifts: lifts, rides: rides, from: Self.day(-60), through: Self.day(last))
 
         issue = PainIssue(
             id: "issue", area: area, openedOn: Self.opened,
@@ -106,14 +112,20 @@ struct RandomHistory {
         for number in 0...last {
             let sessions =
                 runs.filter { $0.day == Self.day(number) }.map { ($0.id, PainSession.Kind.run) }
+                + rides.filter { $0.day == Self.day(number) }.map { ($0.id, .ride) }
                 + lifts.filter { $0.day == Self.day(number) }.map { ($0.id, .lift) }
             if number > 0, random.chance(answers) {
                 let at = Self.moment(number, 7)
-                let before = runs.last { $0.day == Self.day(number - 1) }
+                let yesterday = Self.day(number - 1)
+                let before =
+                    runs.last { $0.day == yesterday }.map { PainSession(id: $0.id, day: $0.day, kind: .run) }
+                    ?? rides.last { $0.day == yesterday }.map {
+                        PainSession(id: $0.id, day: $0.day, kind: .ride)
+                    }
                 checkIns.append(
                     PainCheckIn(
                         issueID: "issue", day: Self.day(number), moment: .morning,
-                        session: before.map { PainSession(id: $0.id, day: $0.day, kind: .run) },
+                        session: before,
                         during: before != nil && random.chance(0.8) ? PainLevel(pain(&random), at: at) : nil,
                         thisMorning: random.chance(0.95) ? PainLevel(pain(&random), at: at) : nil,
                         signsAnswered: random.chance(0.95), signs: signs(&random, at)))
@@ -139,6 +151,7 @@ struct RandomHistory {
             seenBy: .physio, painThatDay: pain,
             result: random.chance(0.8)
                 ? .ok : .noRunning(until: random.chance(0.7) ? day(number + random.int(1...14)) : nil),
+            ridingOK: random.pick([nil, false, true]),
             tissue: random.chance(0.3) ? random.pick(Tissue.allCases) : nil,
             limits: random.chance(0.4)
                 ? .init(

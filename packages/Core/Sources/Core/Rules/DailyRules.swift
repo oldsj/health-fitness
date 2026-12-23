@@ -148,7 +148,8 @@ public struct DailyRules: Hashable, Codable, Sendable {
             limits.blockedRuns = .all
             limits.forbidsRuns = true
             limits.forbidsLifts = true
-            limits.allowsActiveRest = false
+            limits.ride = .none
+            limits.allowsWalk = false
             fire(
                 .emergency, [.emergency(wellbeing.emergencies, isCleared: wellbeing.isCleared)], limits)
         }
@@ -156,7 +157,8 @@ public struct DailyRules: Hashable, Codable, Sendable {
         if wellbeing.isIll {
             var limits = Limits.rest
             limits.blockedRuns = .all
-            limits.allowsActiveRest = false
+            limits.ride = .none
+            limits.allowsWalk = false
             fire(.ill, [.ill], limits)
         } else if wellbeing.needsEasyDay {
             var limits = Limits.easy
@@ -176,7 +178,9 @@ public struct DailyRules: Hashable, Codable, Sendable {
         if input.hasUndescribedSoreSpot {
             undescribed = Limits()
             undescribed!.blockedRuns = .all
-            undescribed!.allowsActiveRest = false
+            // It may hurt when walking or riding.
+            undescribed!.ride = .none
+            undescribed!.allowsWalk = false
         }
         fire(
             .gettingWorse, for: pain.filter { $0.state == .worse }, and: undescribed,
@@ -205,7 +209,11 @@ public struct DailyRules: Hashable, Codable, Sendable {
             // R7 and R8
             let isRunDown = caution.points >= config.caution.rest
             let isCautious = caution.points >= config.caution.easy
-            if isRunDown { fire(.runDown, [.caution(points: caution.points, caution.signs)], .rest) }
+            if isRunDown {
+                var limits = Limits.rest
+                limits.ride = .none
+                fire(.runDown, [.caution(points: caution.points, caution.signs)], limits)
+            }
             var easy = isCautious && !isRunDown ? Limits.easy : Limits()
             var reasons: [RuleReason] = []
             if isCautious, !isRunDown {
@@ -240,9 +248,18 @@ public struct DailyRules: Hashable, Codable, Sendable {
                 var limits = Limits()
                 limits.blockedRuns = .quality
                 limits.isRunWalk = away.isRunWalk
-                limits.maxWeekKm = away.maxWeekKm
-                limits.maxRunKm = away.maxWeekKm.map { log.kmLeft(on: day, of: $0) }
-                if limits.maxRunKm == 0 { limits.blockedRuns.formUnion(.training) }
+                if let week = away.maxWeekKm {
+                    limits.maxWeekKm = week
+                    limits.maxRunKm = log.kmLeft(on: day, of: week)
+                    if limits.maxRunKm == 0 { limits.blockedRuns.formUnion(.training) }
+                } else {
+                    limits.runsPerWeek = training.startRunsPerWeek
+                    limits.restDayBetweenRuns = true
+                    // A day that hasn't synced may have had a run. One from before anything is known
+                    // would rule out running for good.
+                    let isUnsynced = log.from.map { $0 < day } ?? false
+                    limits.spaceRuns(on: day, log, unknownWasRun: isUnsynced)
+                }
                 fire(.backFromBreak, [.backFromBreak(away)], limits)
             }
             // R14

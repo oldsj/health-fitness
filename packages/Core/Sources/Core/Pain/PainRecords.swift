@@ -79,9 +79,9 @@ public struct PainLevel: Hashable, Codable, Sendable {
     }
 }
 
-/// The run or lift that a check-in is about.
+/// The run, ride or lift that a check-in is about.
 public struct PainSession: Hashable, Codable, Sendable {
-    public enum Kind: String, Hashable, Codable, Sendable { case run, lift }
+    public enum Kind: String, Hashable, Codable, Sendable { case run, ride, lift }
 
     public var id: String?
     public var day: LocalDate
@@ -205,6 +205,8 @@ public struct Visit: Hashable, Codable, Sendable {
     public var seenBy: SeenBy
     public var painThatDay: Int
     public var result: Result
+    /// Whether riding is OK while `result` says no running. `nil` means no.
+    public var ridingOK: Bool?
     /// Replaces the app's guess.
     public var tissue: Tissue?
     public var limits: Limits?
@@ -217,7 +219,8 @@ public struct Visit: Hashable, Codable, Sendable {
 
     public init(
         id: String, issueID: String, date: LocalDate, at: Date, seenBy: SeenBy, painThatDay: Int,
-        result: Result, tissue: Tissue? = nil, limits: Limits? = nil, signs: Set<PainSign>,
+        result: Result, ridingOK: Bool? = nil, tissue: Tissue? = nil, limits: Limits? = nil,
+        signs: Set<PainSign>,
         replaces: String? = nil
     ) {
         self.id = id
@@ -227,6 +230,7 @@ public struct Visit: Hashable, Codable, Sendable {
         self.seenBy = seenBy
         self.painThatDay = painThatDay
         self.result = result
+        self.ridingOK = ridingOK
         self.tissue = tissue
         self.limits = limits
         self.signs = signs

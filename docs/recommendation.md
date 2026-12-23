@@ -81,7 +81,7 @@ If `derived` is more than `derived_ok_days` (3) old, confidence drops and the an
 - **Limits on runs are worked out every day, also for someone who never runs.** They change nothing until a run is added or picked by hand, and then they hold at once. They are never the reason given for another kind of workout.
 - **Rides are easy, so R8 and R9 leave them.** R0, R1, R2 and R7 rule out every ride. R3, R4, R6 and the rest days of R5 rule out a planned one, and leave the [optional ride](#placing-the-sessions) of a day off. [Sore spots](#without-running) have more.
 - **A walk** stays, except with R0, R1 and R2, or when walking hurts.
-- **No usual week to go by** (R12 with a `base_km` of 0 or unknown): at most `start_runs_per_week` runs in any 7 days, a day between them, each within `run_cap`, and run-walk unless the user said how long their longest run was. A share of nothing would be a ban, and no history must not mean no limit.
+- **No usual week to go by** (R12 with a `base_km` of 0 or unknown): at most `start_runs_per_week` runs in any 7 days, a day between them, each within `run_cap`, and run-walk unless the user said how long their longest run was. That answer counts only while there are under 30 days of history, as for `longest_30`, and "I haven't run" means run-walk. A share of nothing would be a ban, and no history must not mean no limit.
 
 ## Quantities
 
@@ -268,7 +268,7 @@ The state is worked out day by day from the check-ins, checking `stop` first.
 | **worse** ("getting worse") | A sign from the `worse` list · over the limit in the last session *and* not settled by next morning · over the limit in two sessions running · morning pain over the limit · 7-day average of morning pain up by 1 or more on the week before · a sudden muscle strain in the last 5 days | No run today. Ends after 2 settled mornings in a row, then `watch`. First run at most half the last one that felt fine, or half of a shorter one since then |
 | **managed** ("managed well") | At least 7 days in, at least 3 check-ins in the last 7 days, all within the limit and settled by morning, 7-day average not up by more than 0.5 | Keep training, with the tissue limits. Stays `managed` with at least 1 check-in a week |
 | **watch** | Everything else: new, or too little to tell. An issue the user [already has](#if-they-already-have-it) can open as `managed` instead | Easy runs only, up to 80% of the planned distance |
-| **resolved** | 14 days at 0–1, with at least 3 check-ins. Bone edge: also 21 days in a row `managed`. Healing bone: all at 0, and running back to half the old week | Closed. Normal steps again |
+| **resolved** | 14 days at 0–1, with at least 3 check-ins. Bone edge: also 21 days in a row `managed`. Healing bone: all at 0, and running back to half the old week, or 21 days in a row `managed` if there was [no running before it](#without-running) | Closed. Normal steps again |
 
 "Settled" means 2 or less in the morning, and 0 for a healing bone. A check-in counts toward the 3 only when the morning is known: the evening after a run and the next morning are one check-in, not two. "No better" compares the average pain of the two weeks, during and in the morning: better means one is down by 0.5 or more and the other isn't up by that much.
 
@@ -363,6 +363,8 @@ For someone who lifts, rides or walks, and for a runner who can't run for a whil
 | worse | None planned. An easy one is offered as a swap, but not if walking hurts, the area is swollen or the last ride was over the limit |
 | watch | Up to 80% of the planned minutes |
 | managed | As planned |
+
+A yes to riding doesn't cover what comes after it: a stop sign they didn't look at rules out rides again, and so do the three reasons under `worse`. Without an answer today, the last one about walking and swelling holds.
 
 The pain limit is the same as for a run, and the check-in follows a ride too. A ride never counts as one of the runs within limits that unlock speed.
 

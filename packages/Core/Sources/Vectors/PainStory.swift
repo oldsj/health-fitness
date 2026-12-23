@@ -13,6 +13,8 @@ public struct PainStory: Decodable, Sendable {
             public let morning: Int
             /// Days with a run, or a lift for an arm or shoulder: last week, then the week before.
             public let sessionDays: [Int]
+            /// Days with a lift, for a spot in the back, hips or legs.
+            public let liftDays: [Int]?
         }
 
         public struct Before: Decodable, Sendable {
@@ -50,6 +52,7 @@ public struct PainStory: Decodable, Sendable {
 
         public let day: Int
         public let result: Result
+        public let ridingOk: Bool?
         public let untilDay: Int?
         public let pain: Int
         public let maxPain: Int?
@@ -65,6 +68,7 @@ public struct PainStory: Decodable, Sendable {
         public let growth: Bool?
         public let maxRunKm: Double?
         public let maxWeekKm: Double?
+        public let ride: RideLimit?
         /// How many times "worth having someone look at it" has come up by then.
         public let suggestions: Int?
     }
@@ -105,11 +109,12 @@ public struct PainStory: Decodable, Sendable {
         }
         let days = issue.had?.sessionDays ?? []
         let isLifts = !issue.area.affectsRunning
+        let lifts = isLifts ? days : issue.had?.liftDays ?? []
         let before = RunningBefore(
             usualWeekKm: issue.before?.usualWeekKm, twoWeekAverageKm: issue.before?.twoWeekAverageKm,
             longestKm: issue.before?.longestKm, runDaysLastWeek: isLifts ? nil : days.first,
-            runDaysWeekBefore: isLifts ? nil : days.last, liftDaysLastWeek: isLifts ? days.first : nil,
-            liftDaysWeekBefore: isLifts ? days.last : nil)
+            runDaysWeekBefore: isLifts ? nil : days.last, liftDaysLastWeek: lifts.first,
+            liftDaysWeekBefore: lifts.last)
         let opened = PainIssue(
             id: id, area: issue.area, openedOn: openedOn, signs: reports(issue.signs, at: moment(0, hour: 7)),
             tissueAnswer: issue.answer ?? .notSure,
@@ -144,7 +149,8 @@ public struct PainStory: Decodable, Sendable {
                     at: moment(visit.day, hour: 12), seenBy: .physio, painThatDay: visit.pain,
                     result: visit.result == .ok
                         ? .ok : .noRunning(until: visit.untilDay.map { openedOn.adding(days: $0) }),
-                    tissue: visit.tissue, limits: visit.maxPain.map { Core.Visit.Limits(maxPain: $0) },
+                    ridingOK: visit.ridingOk, tissue: visit.tissue,
+                    limits: visit.maxPain.map { Core.Visit.Limits(maxPain: $0) },
                     signs: visit.signs)
             ])
         }

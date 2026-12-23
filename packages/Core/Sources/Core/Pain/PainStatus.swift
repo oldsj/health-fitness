@@ -129,7 +129,8 @@ extension PainStatus {
         var limits = Limits()
         // Also in `watch`: a state that is more serious never allows a longer step.
         limits.runStep = pain.step
-        limits.allowsActiveRest = fold.state != .stop && !(fold.recent.last?.hurtsWalking ?? false)
+        limits.allowsWalk = fold.state != .stop && !fold.walkingHurts
+        limits.ride = fold.ride
 
         switch fold.state {
         case .stop:
@@ -138,6 +139,7 @@ extension PainStatus {
             return limits
         case .worse:
             limits.blockedRuns = .all
+            limits.plannedShare = pain.watchShare
             return limits
         case .watch:
             limits.blockedRuns = .hard
@@ -182,6 +184,9 @@ extension PainStatus {
         let floor = config.training.runCapFloorKm
         limits.maxRunKm = visit?.longestRunKm
         limits.runsPerWeek = visit?.runsPerWeek
+        if fold.tissue == .boneStress {
+            limits.startSmall(without: issue.before.usualWeekKm, config.training)
+        }
         if fold.isHeld {
             limits.tighten(maxRunKm: issue.before.longestKm ?? floor)
             limits.tighten(maxWeekKm: issue.before.twoWeekAverageKm)
@@ -199,9 +204,11 @@ extension PainStatus {
                 // Held at the distance they were running, not half.
                 limits.tighten(maxWeekKm: issue.before.twoWeekAverageKm)
             case .boneEdge:
-                limits.tightenWeek(to: pain.boneEdgeWeekShare, of: issue.before.usualWeekKm, else: floor)
+                limits.tightenWeek(
+                    to: pain.boneEdgeWeekShare, of: issue.before.usualWeekKm, config.training)
             case .boneStress:
-                limits.tightenWeek(to: pain.boneStressWeekShare, of: issue.before.usualWeekKm, else: floor)
+                limits.tightenWeek(
+                    to: pain.boneStressWeekShare, of: issue.before.usualWeekKm, config.training)
             case .tendon, .joint, .muscle: break
             }
         }
@@ -230,15 +237,7 @@ extension PainStatus {
 
         // Whether to run at all.
         if limits.maxRunKm == 0 { limits.blockedRuns.formUnion(.training) }
-        if let most = limits.runsPerWeek, log.runsInWeek(on: fold.day) >= most {
-            limits.blockedRuns.formUnion(.training)
-        }
-        let hasRunToday = log.hasRun(from: fold.day, through: fold.day)
-        if limits.restDayBetweenRuns,
-            hasRunToday || log[fold.day.adding(days: -1)].map({ $0.runs > 0 }) ?? true
-        {
-            limits.blockedRuns.formUnion(.training)
-        }
+        limits.spaceRuns(on: fold.day, log, unknownWasRun: true)
         if fold.tissue == .boneStress, !fold.walksPainFree { limits.blockedRuns.formUnion(.training) }
         if issue.waitsUntilPainFree, !fold.isPainFreeFortnight(pain) {
             limits.blockedRuns.formUnion(.training)
@@ -258,8 +257,21 @@ extension Limits {
         maxWeekKm = min(km, maxWeekKm ?? km)
     }
 
-    /// Without a known old week there is nothing to take a share of, so runs stay short.
-    fileprivate mutating func tightenWeek(to share: Double, of week: Double?, else floor: Double) {
-        if let week { tighten(maxWeekKm: week * share) } else { tighten(maxRunKm: floor) }
+    /// Without an old week there is nothing to take a share of, so runs stay short and few.
+    fileprivate mutating func tightenWeek(
+        to share: Double, of week: Double?, _ training: TrainingConfig
+    ) {
+        if let week, week > 0 {
+            tighten(maxWeekKm: week * share)
+        } else {
+            tighten(maxRunKm: training.runCapFloorKm)
+            startSmall(without: week, training)
+        }
+    }
+
+    /// Someone without an old week starts running with a few runs a week.
+    fileprivate mutating func startSmall(without week: Double?, _ training: TrainingConfig) {
+        guard week ?? 0 == 0 else { return }
+        runsPerWeek = min(runsPerWeek ?? .max, training.startRunsPerWeek)
     }
 }

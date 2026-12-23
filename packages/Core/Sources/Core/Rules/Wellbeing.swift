@@ -68,7 +68,7 @@ public struct WellbeingLog: Hashable, Codable, Sendable {
             for sign in EmergencySign.allCases {
                 for report in versions.flatMap({ $0.emergencies[sign] ?? [] }).merged()
                 where !report.wasTakenBack(withinMinutes: config.emergencyUndoMinutes) {
-                    let cleared = report.clearedOn([.doctor])
+                    let cleared = report.cleared.flatMap { $0.reason == .doctor ? $0.day : nil }
                     if let cleared, reportedOn < day {
                         easyFrom.append((max(min(cleared, day), reportedOn.adding(days: 1)), true))
                     } else {
@@ -79,8 +79,8 @@ public struct WellbeingLog: Hashable, Codable, Sendable {
                 }
             }
             for report in versions.flatMap(\.ill).merged() where !report.isMistake {
-                if let ended = report.clearedOn([.passed, .doctor]) {
-                    easyFrom.append((min(ended, day), false))
+                if let cleared = report.cleared {
+                    easyFrom.append((min(cleared.day, day), false))
                 } else {
                     status.isIll = true
                 }
@@ -93,7 +93,7 @@ public struct WellbeingLog: Hashable, Codable, Sendable {
             status.feel = answer?.feel
             // The answer counts by itself too, unless that was cleared since.
             if let answer, answer.feel == .ill,
-                !versions.flatMap(\.ill).flatMap(\.clearings).contains(where: { $0.at >= answer.at })
+                !versions.flatMap(\.ill).compactMap(\.cleared).contains(where: { $0.at >= answer.at })
             {
                 status.isIll = true
             }
@@ -112,9 +112,8 @@ public struct WellbeingLog: Hashable, Codable, Sendable {
 
 extension Report {
     fileprivate func wasTakenBack(withinMinutes minutes: Double) -> Bool {
-        clearings.contains {
-            $0.reason == .mistake && (0...minutes * 60).contains($0.at.timeIntervalSince(at))
-        }
+        guard isMistake, let cleared else { return false }
+        return (0...minutes * 60).contains(cleared.at.timeIntervalSince(at))
     }
 }
 

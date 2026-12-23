@@ -119,6 +119,7 @@ public enum PainSign: String, Hashable, Codable, Sendable, CaseIterable, CodingK
     }
 
     var hurtsWalking: Bool { [.cantBearWeight, .limpWalking, .walkingHurts].contains(self) }
+    var isSwelling: Bool { [.swelling, .bigSwelling, .clotSigns].contains(self) }
 }
 
 /// From mildest to most serious.

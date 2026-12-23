@@ -125,8 +125,12 @@ public struct PainRecord: Hashable, Codable, Sendable {
                 // It came in late. An OK from back then says nothing about the check-ins since.
                 guard isStop else { return nil }
                 visit.date = checkpoint.day.adding(days: 1)
+                visit.ridingOK = nil
             }
-            if visit.date > day, isStop { visit.date = day }
+            if visit.date > day, isStop {
+                visit.date = day
+                visit.ridingOK = nil
+            }
             return visit
         }.sorted {
             if $0.date != $1.date { return $0.date < $1.date }

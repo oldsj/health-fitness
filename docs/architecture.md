@@ -330,6 +330,7 @@ notice         (id, key, subject_id, day, shown_at)            -- things to say 
 - **Accepted risk** belongs to the verdict the user saw, with the exact text shown. It turns the plan into a best-effort plan, and `goal_check.best_effort` changes the label from "too tight". The user's own target time stays on `goal`, so it comes back if the risk is withdrawn. If the goal's date, distance or intent changes, the app asks again.
 - **Race day.** The run-walk pattern is in the race session's `spec_json`.
 - **Notices** record what the app must say only once, such as the race-week risk or "still there after 6 weeks", so the phone and watch don't both say it.
+- **A config saved by another version** stays readable: a setting it doesn't have gets its default, and one this version doesn't know is ignored. A value that can't be read is an error, never a silent default.
 - **The mix** is in `config`, because it's a setting. A week's sessions come from it and from the race. `lift_min` is the number of lifts in it for that week, and with any lifts at all a crowded week keeps at least 1. While a race is the goal, the week with [what the race adds](recommendation.md#what-a-race-adds) is kept on the goal (`mix_json`, release 2), so the user's own mix comes back untouched.
 - **Two sessions in a day** are two rows with a `day_order`.
 - **Replanning** raises `revision` and replaces only sessions still in `planned` or `issued`. A session that moves keeps its ID and notes the old date in `moved_from`.

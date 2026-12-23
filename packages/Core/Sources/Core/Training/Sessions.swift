@@ -175,23 +175,38 @@ public struct Lift: Hashable, Codable, Sendable {
     }
 }
 
-/// A bike ride on a day off. Walks never count as training, so they aren't kept.
+/// A bike ride. It never counts as running. Walks never count as training, so they aren't kept.
 public struct Ride: Hashable, Codable, Sendable {
     public var id: String
     public var day: LocalDate
     public var minutes: Double
     /// `nil` counts as easy.
     public var effort: Effort?
+    /// It was one of the week's planned rides, not the option on a day off.
+    public var isPlanned: Bool
 
-    public init(id: String, day: LocalDate, minutes: Double, effort: Effort? = nil) {
+    public init(
+        id: String, day: LocalDate, minutes: Double, effort: Effort? = nil, isPlanned: Bool = false
+    ) {
         self.id = id
         self.day = day
         self.minutes = minutes
         self.effort = effort
+        self.isPlanned = isPlanned
     }
 
-    /// A long or hard ride uses up a training day. A short easy one is rest.
+    /// A planned, long or harder ride uses up a training day. A short easy one on a day off is rest.
     public func isTraining(_ config: TrainingConfig = TrainingConfig()) -> Bool {
-        minutes > config.restRideMaxMinutes || (effort?.value ?? 0) > config.easyEffort
+        isPlanned || minutes > config.restRideMaxMinutes || (effort?.value ?? 0) > config.easyEffort
+    }
+
+    /// Counts as a `hard_run` for the days around it.
+    public func isHard(_ config: TrainingConfig = TrainingConfig()) -> Bool {
+        (effort?.value ?? 0) >= config.hardEffort
+    }
+
+    public func load(_ config: TrainingConfig = TrainingConfig()) -> SessionLoad {
+        SessionLoad(
+            value: (effort?.value ?? config.easyEffort) * minutes, isEstimate: effort?.source != .user)
     }
 }

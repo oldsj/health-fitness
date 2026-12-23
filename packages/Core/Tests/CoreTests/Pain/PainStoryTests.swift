@@ -3,7 +3,7 @@ import Foundation
 import Testing
 import Vectors
 
-/// The pain tables of `docs/recommendation.md`, P1 to P28, from `vectors/pain.json`.
+/// The pain tables of `docs/recommendation.md`, P1 to P30, from `vectors/pain.json`.
 @Test(arguments: try painStories())
 func painStory(_ story: PainStory) {
     let opened = LocalDate("2026-03-02")!
@@ -21,6 +21,7 @@ func painStory(_ story: PainStory) {
         if let wanted = expected.growth { #expect((status.limits.weekStep != 0) == wanted, "\(place)") }
         if let wanted = expected.maxRunKm { #expect(status.limits.maxRunKm == wanted, "\(place)") }
         if let wanted = expected.maxWeekKm { #expect(status.limits.maxWeekKm == wanted, "\(place)") }
+        if let wanted = expected.ride { #expect(status.limits.ride == wanted, "\(place)") }
         if let wanted = expected.suggestions {
             let counts = status.suggestions.map { if case .stillThere(let count) = $0 { count } else { 0 } }
             #expect(counts.max() ?? 0 == wanted, "\(place)")
@@ -34,7 +35,7 @@ func painStory(_ story: PainStory) {
 
 @Test func everyPainExampleHasAStory() throws {
     let ids = try painStories().map { $0.id.trimmingCharacters(in: .lowercaseLetters) }
-    #expect(Set(ids) == Set((1...28).map { "P\($0)" }))
+    #expect(Set(ids) == Set((1...30).map { "P\($0)" }))
 }
 
 func painStories() throws -> [PainStory] {

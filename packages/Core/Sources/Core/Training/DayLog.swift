@@ -8,9 +8,9 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     public internal(set) var raceKm = 0.0
     public internal(set) var runs = 0
     public internal(set) var lifts = 0
-    /// `training_day`: a run, a lift, or a long or hard ride.
+    /// `training_day`: a run, a lift, or a planned, long or harder ride.
     public internal(set) var isTraining = false
-    /// `hard_run`
+    /// `hard_run`, or a ride as hard as one.
     public internal(set) var hasHardRun = false
     /// `heavy_legs`
     public internal(set) var hasHeavyLegs = false
@@ -39,8 +39,8 @@ public struct DayLog: Hashable, Codable, Sendable {
     /// `nil` when no history could be read.
     public var from: LocalDate?
     public var through: LocalDate
-    /// What the user said their longest run of the past month was. Asked for once, and used
-    /// only until there are 30 days of history.
+    /// What the user said their longest run of the past month was. 0 is "I haven't run". Asked for
+    /// once, and used only until there are 30 days of history.
     public var statedLongestKm: Double?
 
     public init(
@@ -80,7 +80,12 @@ public struct DayLog: Hashable, Codable, Sendable {
                 $0.hasHeavyLegs = lift.isHeavyOnLegs(config)
             }
         }
-        for ride in rides where ride.isTraining(config) { add(ride.day) { $0.isTraining = true } }
+        for ride in rides where ride.isTraining(config) {
+            add(ride.day) {
+                $0.isTraining = true
+                $0.hasHardRun = ride.isHard(config)
+            }
+        }
         days = byDay.values.sorted { $0.day < $1.day }
     }
 
@@ -137,11 +142,14 @@ extension DayLog {
     }
 
     private func longest(_ day: LocalDate, from first: Int, to last: Int) -> Double? {
-        // An old answer must not come back when the last days haven't synced.
-        let hasMonth = from.map { day.days(since: $0) >= 29 } ?? false
-        let stated = hasMonth ? nil : statedLongestKm
-        return [window(day, from: first, to: last).map(\.longestRunKm).max(), stated]
+        [window(day, from: first, to: last).map(\.longestRunKm).max(), statedKm(on: day)]
             .compactMap(\.self).filter { $0 > 0 }.max()
+    }
+
+    /// What the user said, while it still counts. An old answer must not come back when the last
+    /// days haven't synced.
+    private func statedKm(on day: LocalDate) -> Double? {
+        from.map { day.days(since: $0) >= 29 } ?? false ? nil : statedLongestKm
     }
 
     /// `run_cap`: the furthest any run but a race may go today.
@@ -284,7 +292,9 @@ extension DayLog {
         /// At least this many full days without a run. `nil` if no earlier run is known.
         public var daysOff: Int?
         public var isRunWalk: Bool
-        /// What the first week back may add up to. `nil` if the week before the break is unknown.
+        /// What the first week back may add up to. `nil` if there was no usual week before the
+        /// break, or nobody knows it. A share of nothing would be a ban, so then the number of
+        /// runs is limited instead (`start_runs_per_week`).
         public var maxWeekKm: Double?
     }
 
@@ -294,22 +304,18 @@ extension DayLog {
         // Each run of the first week back, and today as the next one.
         let recent = runDays.filter { day.days(since: $0) < 7 } + [day]
         for back in Set(recent).sorted() {
-            guard let before = runDays.last(where: { $0 < back }) else {
-                let known = from.map { back.days(since: $0) } ?? 0
-                // Nobody knows of an earlier run. Take what is known, and the start of a run-walk
-                // plan if there was never a run at all.
-                let match = config.breaks.last { $0.daysOff <= known }
-                return RunBreak(
-                    daysOff: match == nil ? nil : known,
-                    isRunWalk: match?.isRunWalk ?? (runDays.isEmpty && statedLongestKm == nil),
-                    maxWeekKm: nil)
-            }
-            let daysOff = back.days(since: before) - 1
-            if let match = config.breaks.last(where: { $0.daysOff <= daysOff }) {
-                return RunBreak(
-                    daysOff: daysOff, isRunWalk: match.isRunWalk,
-                    maxWeekKm: baseKm(on: before).map { $0 * match.share })
-            }
+            let before = runDays.last { $0 < back }
+            // Without an earlier run, as many days as anyone knows about.
+            let daysOff = before.map { back.days(since: $0) - 1 } ?? from.map { back.days(since: $0) } ?? 0
+            let match = config.breaks.last { $0.daysOff <= daysOff }
+            // Nobody knows of an earlier run: there may have been a break.
+            guard match != nil || before == nil else { continue }
+            let usualKm = before.flatMap { baseKm(on: $0) } ?? 0
+            let hasRunLately = (statedKm(on: day) ?? 0) > 0
+            return RunBreak(
+                daysOff: match == nil ? nil : daysOff,
+                isRunWalk: match?.isRunWalk == true || (usualKm == 0 && !hasRunLately),
+                maxWeekKm: match.flatMap { usualKm > 0 ? usualKm * $0.share : nil })
         }
         return nil
     }

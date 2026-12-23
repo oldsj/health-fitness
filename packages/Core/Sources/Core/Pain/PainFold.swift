@@ -30,6 +30,7 @@ struct PainFold: Hashable, Codable, Sendable {
     /// here, so no other visit ends this. A record from every day never has it.
     private var hasLostVisit = false
     private(set) var isToldNotToRun = false
+    private var isRidingOK = false
     private var noRunUntil: LocalDate?
 
     /// The latest visit's.
@@ -63,6 +64,10 @@ struct PainFold: Hashable, Codable, Sendable {
     private(set) var walksPainFree = false
     /// The last lift that loads the area stayed low, and is known to have settled by morning.
     private(set) var lastLiftWentWell = false
+    // From the last answer about it. No answer today doesn't mean it's over.
+    private(set) var walkingHurts = false
+    private var isSwollen = false
+    private var lastRideWasOver = false
 
     struct Facts: Hashable, Codable, Sendable {
         let day: LocalDate
@@ -77,6 +82,7 @@ struct PainFold: Hashable, Codable, Sendable {
         var isAnswered = false
         /// Any sign that walking hurts, quiet or not.
         var hurtsWalking = false
+        var isSwollen = false
 
         var isChecked: Bool { during != nil || morning != nil }
         var worst: Int? { [during, morning].compactMap(\.self).max() }
@@ -93,6 +99,8 @@ struct PainFold: Hashable, Codable, Sendable {
         /// A morning after it is known.
         var isJudged = false
         var isCounted = false
+
+        static func mayBeLift(_ kind: PainSession.Kind?) -> Bool { kind == .lift || kind == nil }
     }
 
     /// Days in a row in `watch` or `worse`. Only days with enough check-ins around them count,
@@ -149,6 +157,7 @@ struct PainFold: Hashable, Codable, Sendable {
             if case .noRunning(let until) = visit.result {
                 isToldNotToRun = true
                 noRunUntil = until
+                isRidingOK = visit.ridingOK ?? false
             } else {
                 isToldNotToRun = false
             }
@@ -167,6 +176,8 @@ struct PainFold: Hashable, Codable, Sendable {
             if sign.suspectsBone(in: issue.area) { tissue = .boneStress }
         }
         if let worst, worst >= config.severe { stopSigns.insert(.severePain) }
+        walkingHurts = issue.signs.on.keys.contains(where: \.hurtsWalking)
+        isSwollen = issue.signs.on.keys.contains(where: \.isSwelling)
 
         if let had {
             let limit = maxPain(on: issue.openedOn, config)
@@ -270,6 +281,21 @@ struct PainFold: Hashable, Codable, Sendable {
         !stopSigns.isEmpty || isToldNotToRun || stoppedByTime != nil || hasLostVisit
     }
 
+    /// Someone said "no running, but riding is fine", and that is the only reason to stop.
+    private var isOnlyRunningOut: Bool {
+        isToldNotToRun && isRidingOK && stopSigns.isEmpty && stoppedByTime == nil && !hasLostVisit
+    }
+
+    /// Whether a ride in this state may be planned, or only offered, or neither.
+    var ride: RideLimit {
+        let isOut = walkingHurts || isSwollen || lastRideWasOver
+        return switch state {
+        case .stop: isOnlyRunningOut && !isOut ? .planned : .none
+        case .worse: isOut ? .none : .optional
+        case .watch, .managed, .resolved: .planned
+        }
+    }
+
     private mutating func enterStop() {
         enter(
             .stop,
@@ -320,7 +346,11 @@ struct PainFold: Hashable, Codable, Sendable {
     private func canClose(_ context: PainContext) -> Bool {
         switch tissue {
         case .boneEdge: managedDays >= context.config.boneEdgeQualityAfterDays
-        case .boneStress: isBackToHalf(context)
+        case .boneStress:
+            // With no running before it there is no week to come back to.
+            isBackToHalf(context)
+                || (context.issue.before.usualWeekKm == 0
+                    && managedDays >= context.config.boneEdgeQualityAfterDays)
         case .tendon, .joint, .muscle: true
         }
     }
@@ -377,6 +407,9 @@ struct PainFold: Hashable, Codable, Sendable {
                 walksPainFree = false
                 recent[now].hurtsWalking = true
             }
+            if !checkIn.isLate, checkIn.signs.keys.contains(where: \.isSwelling) {
+                recent[now].isSwollen = true
+            }
         }
         if !stopSigns.isEmpty { enterStop() }
 
@@ -425,6 +458,19 @@ struct PainFold: Hashable, Codable, Sendable {
                     context)
             }
         }
+
+        // What today's answers say stays until the next day with an answer. The opening is one too.
+        let today = recent[now]
+        let isNews = today.isAnswered && day > context.issue.openedOn
+        walkingHurts = today.hurtsWalking || (walkingHurts && !isNews)
+        isSwollen = today.isSwollen || (isSwollen && !isNews)
+        // A session nobody can name may have been a ride. Two on one day have no known order.
+        let rides = sessions.filter {
+            $0.during != nil && ($0.kind == .ride || ($0.kind == nil && $0.isOver))
+        }
+        if let last = rides.map(\.day).max() {
+            lastRideWasOver = rides.contains { $0.day == last && $0.isOver }
+        }
     }
 
     /// The session a morning check-in is about, if it is known already.
@@ -439,7 +485,7 @@ struct PainFold: Hashable, Codable, Sendable {
 
     private mutating func begin(_ id: String?, on day: LocalDate, _ kind: PainSession.Kind?) -> Int {
         // Not known until the next morning.
-        if kind != .run { lastLiftWentWell = false }
+        if Session.mayBeLift(kind) { lastLiftWentWell = false }
         sessions = sessions.suffix(5) + [Session(id: id, day: day, kind: kind)]
         return sessions.count - 1
     }
@@ -463,7 +509,7 @@ struct PainFold: Hashable, Codable, Sendable {
                 noted.isJudged = false
                 if wasOverBefore(index) { triggers.append(.overLimitTwice) }
                 if tissue == .boneStress { triggers.append(.painOnHealingBone) }
-                if noted.kind != .lift { overLimitRunDays.append(noted.day) }
+                if noted.kind == .run || noted.kind == nil { overLimitRunDays.append(noted.day) }
             }
         }
         if noted.isOver || noted.hasSigns {
@@ -471,7 +517,7 @@ struct PainFold: Hashable, Codable, Sendable {
             painFreeRuns = 0
             if noted.day < context.issue.openedOn { badRunDays.append(noted.day) }
         }
-        if noted.kind != .run, during > context.config.settledMax { lastLiftWentWell = false }
+        if Session.mayBeLift(noted.kind), during > context.config.settledMax { lastLiftWentWell = false }
     }
 
     /// The session before was over the limit too. Two on one day have no known order, so they
@@ -505,7 +551,7 @@ struct PainFold: Hashable, Codable, Sendable {
             let isGood =
                 isSettled && isClear && judged.during != nil && !judged.isOver && !judged.hasSigns
                 && judged.signsAnswered && day.days(since: judged.day) == 1
-            if judged.kind != .run {
+            if Session.mayBeLift(judged.kind) {
                 lastLiftWentWell = isGood && judged.during! <= context.config.settledMax
             }
             guard isGood, !judged.isCounted else { continue }
@@ -561,6 +607,7 @@ struct PainFold: Hashable, Codable, Sendable {
         case .noRunning(let until):
             isToldNotToRun = true
             noRunUntil = until
+            isRidingOK = visit.ridingOK ?? false
             return false
         case .ok, .withdrawn:
             isToldNotToRun = false
@@ -608,6 +655,7 @@ struct PainFold: Hashable, Codable, Sendable {
         painFreeRuns = 0
         overLimitRunDays = []
         lastLiftWentWell = false
+        lastRideWasOver = false
     }
 
     // MARK: Numbers
