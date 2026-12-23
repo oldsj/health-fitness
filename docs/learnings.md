@@ -128,8 +128,10 @@ New ones to plan for (all from Apple's documentation):
 
 Worth reusing for race predictions and records.
 
-- For each run, find the fastest 1 km, mile, 5K, 10K, half and marathon from distance samples, interpolating between samples and using elapsed time. If samples are too coarse, use splits. Shorter distances are only [typed in](records.md#runs).
+- For each run, find the fastest 1 km, mile, 5K, 10K, half and marathon from distance samples, interpolating between samples and using elapsed time. If samples are too coarse, there is no result. Shorter distances are only [typed in](records.md#runs).
 - Trust the samples only if they add up to within 3% of the run's distance and no more than 2% of the distance sits in gaps over 100 m. Some older runs have one sample every few minutes and give false records.
+- The same 2% goes for each stretch by itself. No stretch includes a sample that overlaps another or is faster than 2:10 a km.
+- When in doubt, take the slower time. Interpolate only in samples of up to 10 seconds, and count longer ones whole. After more than 10 seconds without samples, a stretch can't start in the next one, because it may hold distance from before. If the samples add up to more than the run, scale them down. Use one device's samples, never a mix.
 - Predict one distance from another with Riegel (time × (distance ratio)^1.06), only between distances within about 3.2× of each other, and only from the last 84 days.
 - Trend: best per month over about six months, needing at least three months with data.
 

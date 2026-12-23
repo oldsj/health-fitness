@@ -3,7 +3,7 @@ import Testing
 @testable import Core
 
 /// SplitMix64, so a seed always gives the same sessions.
-private struct Seeded: RandomNumberGenerator {
+struct Seeded: RandomNumberGenerator {
     var state: UInt64
     mutating func next() -> UInt64 {
         state &+= 0x9E37_79B9_7F4A_7C15
