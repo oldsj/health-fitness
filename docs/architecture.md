@@ -1,0 +1,837 @@
+# Architecture
+
+Checked against public documentation on December 23, 2026 (iOS and watchOS 27.3, Xcode 27.3). The app requires iOS 27 and watchOS 27 or later. Every example value here is invented. **[Not confirmed]** marks a claim that Apple, Cloudflare or StrongLifts does not document clearly. **[S1]** to **[S9]** always mean the [real-device tests](#real-device-tests). Release numbers are those in [Releases](#releases).
+
+"The app" is a placeholder name. See [Renaming](#repo-config-and-renaming).
+
+Related docs: [recommendation.md](recommendation.md) defines the rules that pick a workout, plan toward a goal and suggest the next weight. [learnings.md](learnings.md) covers how to compute sleep nights, HRV and run efforts, and the pitfalls of the StrongLifts file. This doc defines where those rules run and what they can read and store.
+
+## Recommendations
+
+1. **The recommendation engine runs on the phone and the watch**, from one Swift package, in two steps. The phone turns history into baselines and load (`derive`). The watch or phone adds last night and the check-ins and picks (`decide`). The server does not run it.
+2. **Runs use WorkoutKit and Apple's Workout app.** Our watch app shows today's run and hands it over with `openInWorkoutApp()`.
+3. **Lifts use our own watch session** (`HKWorkoutSession` with `HKLiveWorkoutBuilder`) and our own set logger. Lifting is part of the app and replaces StrongLifts.
+4. **Our store is the source of truth for sets, reps and weight.** HealthKit has no type for them. Apple Health gets the workout, heart rate, energy and effort.
+5. **Every set is saved on the device before the screen confirms it.** Sync comes later and can only add to the log, never lose a set.
+6. **The server only syncs and backs up, and ships in release 3**: one Durable Object per user, plus nightly copies in R2. It has to be running before the app becomes the only record of lifts. Until it ships, a file export on the phone covers what Health can't rebuild.
+7. **The first wrist version is today's pick, a run that starts in Workout, and pain check-ins.** Goals and the week plan come next, then lifting. Until the lift logger is ready, a lift day says so and the user keeps logging in StrongLifts.
+
+## What runs where
+
+```mermaid
+flowchart LR
+  subgraph Watch
+    WH[(Health store<br/>about a week)] --> WE[Decide]
+    WE --> WP[Today's pick]
+    WP -->|run| WA[Apple Workout app]
+    WP -->|lift| WL[Our lift session]
+    WL --> WD[(App database)]
+    WA --> WH
+    WL -->|workout, heart rate| WH
+  end
+  subgraph Phone
+    PH[(Health store<br/>full history)] --> PE[Derive, decide, planner]
+    PE --> PD[(App database)]
+  end
+  WH <-->|Apple syncs| PH
+  PD -->|day snapshot| WE
+  WD <-->|lift log, check-ins, picks| PD
+  PD <-->|sync| S[Worker + Durable Object]
+  S -->|nightly| R[(R2 backup)]
+```
+
+| Part | Phone | Watch | Server |
+|---|---|---|---|
+| Read Apple Health | Yes, full history | Yes, about the last week | Never |
+| Baselines, training load | Computes them | Uses the phone's snapshot | Stores results |
+| Today's pick | Yes | Yes, and usually first | Stores it |
+| Goal plan, week by week | Computes it | Shows it | Stores it |
+| Next lift weights | Yes | Yes | Stores the log they come from |
+| Run a workout | Start and mirror | Primary | No |
+| History, calendar, charts | Computed on the phone, works offline | Last time's numbers only | Later: web view |
+| Backup, restore, export | Local file export | No | Yes |
+
+### Why the engine is on the devices
+
+- **Health data exists only on the devices.** A server engine could only see what the phone last uploaded.
+- **The phone is often locked when the pick is needed.** HealthKit data can't be read while the phone is locked ([Apple Platform Security](https://support.apple.com/guide/security/protecting-access-to-users-health-data-sec88be9900f/web)). The watch is unlocked on the wrist and recorded last night's heart rate variability (HRV) and sleep itself.
+- **It must work with no network.** Early morning, on a trail, or in a gym basement.
+- **The rules are small and deterministic.** They need no server compute.
+
+What this costs: rule changes ship as app updates, not server deploys. With one user on TestFlight that is acceptable. If a server or web page needs the engine later, compile the Swift package to WebAssembly or port it to TypeScript, and check it against the same [test vectors](#testing). Don't keep two versions before there is a need.
+
+### The engine in two steps
+
+The rules and the full contract are in [recommendation.md](recommendation.md#engine-contract). Both steps are pure functions:
+
+```
+derived        = derive(history, config)          phone
+recommendation = decide(derived, today, config)   watch or phone
+```
+
+| | `derive` | `decide` |
+|---|---|---|
+| Input | 90 days of nights, runs and workouts, all logged lifts, open pain issues, goal, settings | `derived`, last night, today's feel, days and minutes available, overrides, and any run, lift or check-in since `as_of` |
+| Runs | On the phone, after new Health data or an edit, and every evening | On the watch in the morning, on the phone when it opens |
+
+Pain states, the next workout and the next weight are shared helpers that both steps call.
+
+- **The evening run is enough for the morning.** Baselines leave out the day itself, so only last night is missing, and the watch adds that.
+- **Day rows, not ready-made totals.** `decide` moves the windows on by itself when `derived` is a few days old.
+- **Old data.** When `as_of` is more than 3 days back (`derived_ok_days`), confidence drops and the answer says so. Past 7 days (`derived_max_days`), only easy runs, light lifts or rest. Yesterday's pick is never shown as today's.
+- **Time.** The clock and time zone are inputs, never read inside. A "day" is the user's local day, stored as a date plus a time zone.
+
+The planner (goal verdicts and week targets) runs only on the phone. Laying out the rest of the week is part of `decide`.
+
+#### What the day snapshot carries
+
+The phone sends `derived` and the config to the watch as the **day snapshot**. Sizes are JSON, measured on invented data with 24 exercises, 4 workouts and 3 open pain issues.
+
+| Part | Holds | Size |
+|---|---|---|
+| Stamp | `as_of`, time zone, engine version, config and its version, hash | 2 KB |
+| Baselines | Mean, standard deviation and nights for RMSSD, SDNN and sleeping heart rate, the last 7 nights' HRV, the last 2 scores | 1 KB |
+| Running | Km and longest run for each of the last 34 days with race km kept apart, `base_km`, the last run that felt fine | 2 KB |
+| Recent days | 7 days: trained, `hard_run`, `heavy_legs`, muscles lifted. Also the last feel, for the easy day after being ill | 1 KB |
+| Pain | Each open issue: area, tissue, how it was opened, held distances, state and since when, limits, 14 days of check-ins, the average of the state's first 7 days, the last visit | 8 KB |
+| Plan | 14 days as laid out with their steps, sessions still owed, phase, verdict, race date and intent, accepted risk | 15 KB |
+| Lifting (from release 3) | Workouts and when each was last done, exercises with loaded areas and substitutes, tracks, last time's sets, usual set times, gyms with bars, plates, dumbbells and pins | 38 KB |
+
+That is about 67 KB, or about 9 KB compressed. Real names and notes compress less well, so plan for 10 to 20 KB. Without lifting it is under 30 KB before compression.
+
+Apple says a payload that is [too large](https://developer.apple.com/documentation/watchconnectivity/wcerror/code/payloadtoolarge) fails, but does not publish the limit **[Not confirmed]** **[S3]**. Send the snapshot compressed in the application context and cap it at 40 KB. Above that, or on that error, send the same bytes with `transferFile`.
+
+### What the server is for
+
+Releases 1 and 2 need no server. It earns its place in release 3, because logged sets then exist nowhere else. Check-ins, goals and overrides can't be rebuilt from Health either, so they get a [file export](#before-the-server-ships) from release 1.
+
+| Release 3 | Later |
+|---|---|
+| Backup and restore to a new phone | Web view of history |
+| Sync log for all app data | More users, with Sign in with Apple |
+| Export and delete | Notifications, coach sharing |
+| Device pairing and revoking | Server-side engine, only if something needs it |
+
+## Running a planned workout on the watch
+
+### Runs
+
+| | WorkoutKit, opened from our watch app | WorkoutKit, scheduled from the phone | Our own session |
+|---|---|---|---|
+| Steps | Warm-up, repeated work and recovery blocks, cool-down. One goal per step: time, distance, energy or open | Same | Anything we build |
+| Alerts | One per step: heart rate zone or range, pace, speed, cadence or power. Tempo by pace *and* heart rate is not possible | Same | Anything we build |
+| Race support | `PacerWorkout` for distance and time, `SwimBikeRunWorkout` | Same | We build it |
+| Live screens, GPS, splits, Always On | Apple's, proven | Apple's | We build and tune all of it |
+| Link back to the plan | `HKWorkout.workoutPlan`, with our plan ID | Same | Our own ID in metadata |
+| How it appears | Our app or complication, then Start | Listed at the top of the Workout app | Our app |
+| Limits | None documented | 50 plans (read `maxAllowedScheduledWorkoutCount` at run time). Shows the previous and next 7 days ([WWDC23](https://developer.apple.com/videos/play/wwdc2023/10016/)) | One session at a time |
+| Reliability | Does not depend on phone sync | Reports of plans not reaching the watch ([thread](https://developer.apple.com/forums/thread/767737)) **[Not confirmed]** for 27.x | Ours to prove |
+| Build effort | Small | Small to medium | Large |
+
+**Use WorkoutKit opened from our watch app, with scheduling as a convenience.** [`openInWorkoutApp()`](https://developer.apple.com/documentation/workoutkit) exists only on watchOS. Apple's docs don't say whether it starts the run or opens a start screen, so a run takes one tap in our app and possibly a second in Workout **[S1]**.
+
+**Building our own lift session does not change this.** It does make a run session cheaper later, because session handling, crash recovery and mirroring would be shared. The expensive parts of a run app are different ones: GPS routes, pace smoothing, step alerts, auto-pause and battery life. Reconsider only if a test shows one of these:
+
+- the plan ID does not come back on the finished workout;
+- interval results can't be read well enough to judge a session;
+- the user wants targets that change during the run.
+
+Details for the run adapter:
+
+- Keep runs in our own neutral `RunSpec` type and convert to `CustomWorkout` in one thin adapter. Name steps with `WorkoutStep.displayName`.
+- Use heart rate **range** alerts with the engine's own limits. Zone alerts use the person's Health zones, which can change over time and may not match the engine's zone 2. The app can [read those zones](https://developer.apple.com/documentation/healthkit/accessing-workout-zone-data) and warn when they differ.
+- WorkoutKit has had no documented additions since June 2024 ([updates](https://developer.apple.com/documentation/updates/workoutkit)).
+
+#### Getting planned runs to the watch early
+
+The snapshot carries 14 days of `RunSpec`, so the watch app can open any planned run with the phone off. The scheduler is a second copy for people who start from the Workout app.
+
+1. Schedule only runs, at most 7 days ahead, from the phone.
+2. Give every issued plan a new UUID and keep a ledger row: plan UUID, planned session, content hash, date, state.
+3. When the daily pick changes, remove the old plan and schedule the new one. The ledger still resolves the old UUID if the user runs it anyway.
+4. `schedule` reports no error. Compare `scheduledWorkouts` with the ledger on each launch and after each change. If they differ, remove all of our plans and add them again.
+5. The watch app always opens the current pick, whatever the scheduler shows.
+6. When a pain issue goes to `stop`, remove every scheduled run at once. If the watch finds out first, its own app stops offering runs, but the Workout app may still list one until the phone is reached.
+
+### Lifts
+
+| | Our own session | WorkoutKit custom strength workout | Keep a separate lifting app |
+|---|---|---|---|
+| Log sets, reps, weight | Yes | No. Steps can be named, for example "Squat 3×5 at 100", but nothing records reps or load | Yes, but the app can't read them |
+| Rest timer after each set | Yes | Only as fixed timed steps | Yes |
+| Change weight mid-workout | Yes | No | Yes |
+| Next weight from our rules | Yes | Only as text | No |
+| Heart rate and energy | Yes, collected live | Yes | Workout only |
+| Build effort | Large | Small | None |
+
+**Use our own session.** WorkoutKit accepts strength workouts with time or open goals (checked by running it on macOS 27), but it can't log a set. Nothing new for strength appeared in the current HealthKit or WorkoutKit docs. Apple Fitness+ added a watch strength logger in 27.3, but [reports](https://9to5mac.com/2026/12/11/apple-fitness-plus-gym-strength-ios-27-3/) mention no developer API.
+
+The watch runs [one workout session at a time](https://developer.apple.com/documentation/healthkit/hkworkoutsession). Starting another app's workout ends ours with `errorAnotherWorkoutSessionStarted`. If that happens, keep logging sets, tell the user heart rate stopped, and save the workout at the end.
+
+## The lift logger
+
+### Speed requirements
+
+StrongLifts is the baseline because it is quick: [one tap logs a set and starts the rest timer](https://support.stronglifts.com/article/196-apple-watch-log-set). Reviews on its [App Store page](https://apps.apple.com/us/app/stronglifts-5x5-workout-plan/id488580022) praise exactly that. Two critical ones describe the watch and phone losing or resetting sets, so not losing sets matters as much as speed.
+
+| Action | Requirement |
+|---|---|
+| Set done as planned | 1 tap, or Double Tap, or the Action button. No scrolling, no confirmation |
+| Missed reps | Quick extra taps, each taking off one rep, or one tap and the Digital Crown |
+| Rest timer | Starts from the logging tap. The next set comes back by itself when rest ends. Going early takes one tap |
+| Change weight | Tap the weight, turn the Crown, tap Done. Applies to this and later open sets of the exercise |
+| Undo | One action, always visible after a log. Any set can be edited until and after the finish |
+| Next set | Shown during rest with weight per side of the bar and last time's numbers |
+| Skip an exercise, or stop it early | 2 taps |
+| Raise the wrist | The current set is already on screen |
+| Response | The set is on disk before the confirming haptic, within 100 ms |
+
+### Compared with StrongLifts
+
+Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came out on December 17, 2026, after most of those pages were written, so details may have moved. Names, look and artwork are our own.
+
+| StrongLifts feature | Ours | Why, if different |
+|---|---|---|
+| [One tap logs a set](https://support.stronglifts.com/article/196-apple-watch-log-set), more taps remove reps | Keep | |
+| [Double Tap](https://support.stronglifts.com/article/196-apple-watch-log-set) to log | Keep | We add the Action button on Ultra |
+| Hold to undo | Change | Add a visible Undo, since a hold is hard to discover |
+| [Rest timer](https://support.stronglifts.com/article/197-apple-watch-rest-timer) starts by itself, per exercise, longer after a miss | Keep | |
+| Rest screen closed by a tap | Change | Return to the set page when rest ends, so a set costs one tap |
+| No rest between warm-up sets or after an exercise's last set | Keep | |
+| [Warm-up sets](https://support.stronglifts.com/article/87-warmup) calculated from the work weight, not editable or kept in history | Change | Same default, but stored with a warm-up role, so workout length is right. Editing them comes later |
+| [Plate calculator](https://support.stronglifts.com/article/210-apple-watch-plates) with own bar and plates | Keep | |
+| [Change weight on the watch](https://support.stronglifts.com/article/195-apple-watch-change-weight) | Keep | |
+| [Straight, top and back-off, and ramp sets](https://support.stronglifts.com/article/77-sets-reps) | Keep | Back-off weights also follow the actual top set |
+| [Weight increases and deloads](https://support.stronglifts.com/article/71-progression) per exercise | Keep | Rules are in `recommendation.md` |
+| Alternating workouts, [switch which is next](https://support.stronglifts.com/article/191-switch-workout) | Keep | Next is the one done longest ago, so a switch evens out by itself |
+| [Fixed training days](https://support.stronglifts.com/article/181-schedule) | Change | The daily pick decides, within the week's protected lifting minimum |
+| [Skip by leaving sets unlogged](https://support.stronglifts.com/article/209-apple-watch-switch-exercise) | Change | Skipped, stopped early and forgotten mean different things to the rules |
+| Exercises in any order | Keep | |
+| [Watch works without the phone](https://support.stronglifts.com/article/198-apple-watch-without-iphone) | Keep | Our watch also works out the workout after this one, so it never waits for the phone |
+| [Start on either device](https://support.stronglifts.com/article/194-apple-watch-start-finish-workout), follow on both | Keep | |
+| [Ends after an hour without a set](https://support.stronglifts.com/article/63-log-workouts), resume later | Keep | |
+| [History list, calendar](https://support.stronglifts.com/article/72-history), [workout notes](https://support.stronglifts.com/article/176-notes) | Keep | We add notes per exercise |
+| [Progress charts and estimated one-rep max](https://support.stronglifts.com/article/89-graphs) | Keep | Total of three lifts: later |
+| [Pounds and kilograms](https://support.stronglifts.com/article/172-weight-unit) | Change | Past weights keep the unit they were entered in |
+| [Body weight log](https://support.stronglifts.com/article/175-body-weight) | Change | Read from Apple Health, no second log |
+| Complications, Smart Stack, [widgets](https://support.stronglifts.com/article/186-widget) | Keep | They show today's pick, run or lift |
+| [Live Activity](https://support.stronglifts.com/article/126-live-activities), log from a notification | Later | The watch is the main logger |
+| [CSV export](https://support.stronglifts.com/article/131-export) | Keep | |
+| Built-in programs, exercise videos | Later | The user brings their own routine |
+| Optional time budget | New | Not described in its help pages. The trimmed workout is shown before the start |
+
+### How it works on the watch
+
+- **Session.** Start `HKWorkoutSession` with `traditionalStrengthTraining`, indoor. Turn on the Workout processing background mode, and the Audio mode, which Apple's [guide](https://developer.apple.com/documentation/healthkit/running-workout-sessions) requires for haptics during a session.
+- **Rest timer.** Store the start time and target length, never a countdown. The time left is then right after a crash or relaunch.
+- **Haptics with the wrist down.** [`WKInterfaceDevice.play`](https://developer.apple.com/documentation/watchkit/wkinterfacedevice/play(_:)) works in the background only during an active workout session. Heart rate collection pauses while the haptic plays, so use one short pattern. Also schedule a local notification for the end of rest and cancel it when the haptic plays **[S5]**.
+- **Always On.** During a session our screen stays up with the wrist down, at a lower refresh rate, and buttons still work ([Apple](https://developer.apple.com/documentation/watchos-apps/designing-your-app-for-the-always-on-state)). Use system timer text, which keeps updating. Watches without Always On show the same screen on wrist raise.
+- **Digital Crown.** [`digitalCrownRotation`](https://developer.apple.com/documentation/swiftui/view/digitalcrownrotation(detent:from:through:by:sensitivity:iscontinuous:ishapticfeedbackenabled:onchange:onidle:)) with one click per weight step or rep. It edits a number only after the user taps that number. Otherwise it changes pages, so a brushed Crown can't change a weight.
+- **Double Tap.** Mark the main button with [`handGestureShortcut(.primaryAction)`](https://developer.apple.com/documentation/watchos-apps/enabling-double-tap). Each screen gets one primary action, and it must be visible. It needs Apple Watch Series 9, Ultra 2 or SE 3, or later.
+- **Action button** (Ultra only). [`StartWorkoutIntent`](https://developer.apple.com/documentation/appintents/actionbuttonarticle) starts today's lift. While the session runs, a donated "Log set" intent becomes the button's next action **[S6]**.
+- **Crash or relaunch.** The set log is already in the database. On launch, `handleActiveWorkoutRecovery()` and [`recoverActiveWorkoutSession`](https://developer.apple.com/documentation/healthkit/hkhealthstore/recoveractiveworkoutsession(completion:)) bring back the session. If that fails, keep logging and save a plain workout with the right start and end times.
+- **No phone.** The watch holds the routine, equipment, next weights and last time's numbers. After workout A it calculates B itself.
+- **Abandoned workout.** After 60 minutes without a set, notify once. At the next launch, offer to finish it as of the last set.
+
+### Phone and watch in the same session
+
+The watch owns the session and [mirrors it to the phone](https://developer.apple.com/documentation/healthkit/hkworkoutsession/startmirroringtocompaniondevice(completion:)). HealthKit launches the phone app in the background and keeps start, pause and end in step. Either side can send data with `sendToRemoteWorkoutSession`. If the connection drops, HealthKit reconnects and hands the phone a new session object.
+
+- **Started on the phone:** `startWatchApp(toHandle:)` launches our watch app, which starts the primary session.
+- **No watch:** the phone runs its own session. There is no heart rate without an external sensor.
+- **Message delivery:** the docs don't promise order or delivery for mirrored data **[S7]**. Treat it as a fast path only. Every event also goes through `transferUserInfo`, which queues, until the other side confirms it.
+
+### What goes to Apple Health
+
+One `HKWorkout` per lift, saved by the device that ran the session:
+
+- type, start, end, heart rate and active energy;
+- `HKMetadataKeySyncIdentifier` and `HKMetadataKeyExternalUUID` set to our lift session ID, so a retry can't create a second workout;
+- an effort score of 1 to 10 if the user gives one, linked with [`relateWorkoutEffortSample`](https://developer.apple.com/documentation/healthkit/hkhealthstore/relateworkouteffortsample(_:with:activity:completion:)).
+
+HealthKit has no type for sets, reps or weight lifted (searched the current docs index and the 27.3 SDK headers). Don't pack them into metadata: any app allowed to read workouts could see them, and our own store would still be needed to query them. Editing a set later doesn't touch Health unless the start or end time changes.
+
+## HealthKit
+
+### Types
+
+| Use | Types |
+|---|---|
+| Read, needed | Workouts, heart rate, heartbeat series (for RMSSD), HRV (SDNN, the fallback), sleep analysis |
+| Read, helpful | Running distance and speed, effort scores, resting heart rate (chart only), VO2 max, body mass, date of birth |
+| Write | Workouts, active energy, effort score |
+
+Ask for the needed types first and the helpful ones when a feature uses them.
+
+### Behavior to design around
+
+| Behavior | What we do |
+|---|---|
+| Read denial is invisible. A denied type looks empty | Show "no data found, check permissions" instead of "not allowed" |
+| The permission sheet asks for [past 30 days or all data](https://developer.apple.com/documentation/healthkit/authorizing-access-to-health-data) | Ask the user to pick all. Check `getEarliestAuthorizedSampleDate` and treat older days as unknown, not as zero training |
+| Phone data is unreadable while locked | Do nothing and retry on unlock. The watch covers the morning |
+| The watch keeps only recent data, about a week by [forum reports](https://developer.apple.com/forums/thread/732468) **[Not confirmed]**. `earliestPermittedSampleDate()` gives the real limit | Baselines come from the phone's snapshot |
+| Background delivery is limited: hourly at best for many types, shared with app refresh on the watch, and [stops after three missed completions](https://developer.apple.com/documentation/healthkit/hkhealthstore/enablebackgrounddelivery(for:frequency:withcompletion:)) | Treat it as a hint. Always refresh on open |
+| Resting heart rate is revised during the day | Use sleeping heart rate from samples for the pick. Store the values used with it |
+| Edited workouts arrive as a delete plus a new UUID | Use anchored queries and handle deletions |
+| Steps, distance and energy overlap between phone and watch | Use `HKStatisticsCollectionQuery` for day totals, which merges sources. Developers report gaps in it on iOS 27 **[Not confirmed]**, so the engine's main inputs come from samples and workouts |
+
+The background delivery entitlement is `com.apple.developer.healthkit.background-delivery`. It does not work in the simulator.
+
+### Duplicates and other apps
+
+1. Keep every source workout with its UUID and the source app's bundle ID. Never store, log or send the source *name*, which often contains the owner's first name.
+2. Group workouts of matching type when they overlap by at least half of the shorter one.
+3. Choose one to count: our own lift session first, then Apple's Workout app, then others.
+4. Take heart rate from the raw samples in that time window, whichever app recorded the workout.
+5. Count the group once for training load and for the weekly lifting minimum.
+
+**The engine must work with only a Health strength workout.** Sets make it better, for example by showing that yesterday was heavy on the legs, but a strength workout of at least 20 minutes from another app still counts as one lift. The app asks once whether it trained legs.
+
+A finished run links to its plan by `workoutPlan` ID. If there is none, match by type and day, and let the user correct it.
+
+## Data model
+
+Both devices use SQLite through [GRDB](https://github.com/groue/GRDB.swift). It gives plain SQL, explicit migrations and tests that run on a Mac without Xcode (checked: 7.12.1 builds and runs). SwiftData would hide the queries that charts and merging depend on.
+
+### Settings, goals and plan
+
+```sql
+profile        (id, units, hr_ceiling, week_pattern_json)
+config         (version, json, changed_at)                    -- a new row per change
+availability   (date, minutes, two_sessions_ok)
+
+goal           (id, kind, distance_m, race_date, intent, target_time_s, state)
+               -- kind: race | none     intent: finish | target
+goal_check     (id, goal_id, at, trigger, verdict, best_effort, long_km, week_km,
+                predicted_time_s, stretch, offers_json, config_version)
+               -- verdict: on_track | thin | too_tight | on_hold
+risk_accepted  (id, goal_id, goal_check_id, shown_text, at, withdrawn_at)
+plan_week      (id, goal_id, week_start, revision, phase, target_km, long_km,
+                quality_count, lift_min)
+               -- phase: steady | build | cutback | taper | race | recover
+planned_session(id, plan_week_id, date, day_order, kind, light, spec_json, state,
+                reason, moved_from, revision)
+               -- kind: run_easy | run_quality | run_long | race | lift | walk | rest
+               -- state: planned | issued | started | done | dropped | missed
+issued_plan    (workout_plan_uuid, planned_session_id, spec_hash, scheduled_for, state)
+notice         (id, key, subject_id, day, shown_at)            -- things to say only once
+```
+
+- **Verdict history.** Each check adds a `goal_check` row and never edits one. The app speaks up only when the verdict differs from the row before. Checks run on the phone when a week rolls over, two key sessions are missed, 7 days pass without a run, a pain issue changes state, or the goal changes.
+- **Accepted risk** belongs to the verdict the user saw, with the exact text shown. It turns the plan into a best-effort plan, and `goal_check.best_effort` changes the label from "too tight". The user's own target time stays on `goal`, so it comes back if the risk is withdrawn. If the goal's date, distance or intent changes, the app asks again.
+- **Race day.** The run-walk pattern is in the race session's `spec_json`.
+- **Notices** record what the app must say only once, such as the race-week risk or "still there after 6 weeks", so the phone and watch don't both say it.
+- **Hybrid training.** The layout aims for `lift_min` lifts a week and never goes below the floor of 1, for at most two weeks in a row.
+- **Two sessions in a day** are two rows with a `day_order`.
+- **Replanning** raises `revision` and replaces only sessions still in `planned` or `issued`. A session that moves keeps its ID and notes the old date in `moved_from`.
+
+### Health, pain and feel
+
+```sql
+-- rebuilt from Health
+daily_metric   (day, tz, hrv_rmssd, hrv_sdnn, sleeping_hr, asleep_min, score,
+                score_parts_json, missing_json, method_version)   -- day: local wake-up date
+workout        (hk_uuid, type, start, end, source_bundle, group_id, counts, km, avg_hr,
+                effort, effort_source, session_load, run_class, hard_run, heavy_legs,
+                planned_session_id, lift_session_id)
+               -- effort_source: user | apple | default
+run_effort     (workout_uuid, distance_m, seconds, trusted)       -- best mile, 5K, 10K
+
+-- only the user knows
+day_feel       (id, day, feel, emergency, cleared_at, at)         -- fine | tired | ill
+pain_issue     (id, area, side, tissue, opened_on, opened_as, had_since, trend,
+                usual_during, usual_morning, opening_json, hold_week_km, hold_longest_km,
+                closed_on, note)
+               -- tissue: tendon | joint | muscle | bone_edge | bone_stress
+               -- opened_as: new | already_had     trend: better | steady | worse
+pain_check     (id, issue_id, day, moment, workout_uuid, during, this_morning,
+                signs_json, at)                                   -- morning | after_session
+pain_state     (id, issue_id, state, from_day, rule, engine_version)
+               -- stop | worse | managed | watch | resolved
+visit          (id, issue_id, date, seen_by, result, no_run_until, tissue, limits_json,
+                limits_until, signs_json, pain_at_visit, replaces_id)
+               -- seen_by: doctor | physio | other
+               -- result: ok | ok_with_limits | no_running
+answer         (id, day, question, workout_uuid, value, at)
+user_override  (id, day, pick_id, kind, from_json, to_json, reason, at)
+               -- easier | swap | something_else | not_today | harder
+pick           (id, day, kind, planned_session_id, output_json, inputs_json, inputs_hash,
+                engine_version, config_version, made_on, made_at, state)
+```
+
+- **Pain belongs to an issue, not a day.** Two sore spots are two issues, each with its own tissue, check-ins and limits. `opening_json` keeps every answer given when it was opened, including the stop and bone questions, and `tissue` is the limit set they led to.
+- **How it was opened** matters later. For an issue the user [already had](recommendation.md#if-they-already-have-it), the row keeps how long, the trend, and the usual pain during runs and the next morning. The `hold_` columns keep the weekly average and longest run of the two weeks before opening, because the first 7 days are held to them. `had_since` counts toward the suggestion to see someone, but never toward speed work, which counts from `opened_on`.
+- **Check-ins** are one per issue in the morning and one after each run or lift that loads the area. The after-session one records pain during it, and the morning one records pain that morning. `signs_json` lists the signs by name, including the bone questions.
+- **States** are worked out day by day from check-ins and visits. `pain_state` keeps each change with its date and the rule behind it. Correcting a mis-tap works the states out again from that day. Old picks keep the state they were made with.
+- **A visit** is a recorded check by [someone qualified](recommendation.md#after-seeing-someone). It holds the date, the result, the tissue they named, their limits and the signs they looked at. `limits_json` can hold a pain limit, longest run, runs per week, no speed, no hills and exercises to avoid.
+- **What a visit changes.** It ends a `stop`, or keeps it until `no_run_until`. Their limits replace the app's tissue limits, under the ceilings in the rules. The signs they looked at stay quiet for 28 days unless pain is 2 or more above `pain_at_visit`. New signs always count, and the most serious ones are never quiet. A correction is a new row that points to the old one. Store the kind of professional, never a name.
+- **Answers** are replies to one-off questions, such as "Did you train legs?", "Was this a race?" or "What was your longest run this month?".
+
+### Where each result lives
+
+| In recommendation.md | Stored in |
+|---|---|
+| The whole output: `pick`, `second`, `reason`, `facts`, `rules_fired`, `would_change`, `alternatives`, `confidence`, `missing`, `week`, `goal` | `pick.output_json`, exactly as shown to the user |
+| `date`, `engine_version`, `config_version`, `inputs_hash` | Columns on `pick`. `inputs_json` holds what `decide` was given, so any answer can be repeated |
+| `derived` | Not stored. Rebuilt from the tables here, and sent to the watch as the snapshot |
+| Moved and dropped sessions | `planned_session`: `moved_from`, `state`, `reason` |
+| Verdict, offers, predicted time | `goal_check` |
+| `risk_accepted`, "best effort" | `risk_accepted`, `goal_check.best_effort` |
+| How an issue was opened, and the answers | `pain_issue` |
+| Pain states, visits, quiet signs | `pain_state`, `visit` |
+| Messages shown once | `notice` |
+| Session load, effort, hard run, heavy legs | `workout` |
+| Best mile, 5K and 10K | `run_effort` |
+| Light and maintain days | `planned_session.light`, `lift_session.mode`, `session_exercise.mode` |
+| Trims for time | `lift_session.trims_json`, and `trimmed` on each set |
+| Swaps and skips | `session_exercise`: `swapped_from_id`, `state`, `reason` |
+| Why the A/B order changed | `lift_session.order_reason` |
+| Current weight, misses in a row and the other counts | `track_state` |
+| Weights the user set | `track_event`, or `lift_set` during a workout |
+| Overrides | `user_override` |
+
+### Lifting
+
+```sql
+gym            (id, name, unit, bars_json, plates_json, dumbbells_json, pins_json)
+exercise       (id, name, equipment, load_kind, one_sided, step_milli, unit,
+                rest_ok_s, rest_miss_s, track_scope, note, archived)
+               -- load_kind: external | per_hand | added
+               -- track_scope: auto | shared | per_workout
+exercise_area  (exercise_id, area, level)                     -- high | low, for pain
+exercise_muscle(exercise_id, muscle_group, share)             -- 1 | 0.5, for hard sets
+exercise_swap  (exercise_id, substitute_id, position)
+
+routine        (id, name, active_version_id)
+routine_version(id, routine_id, number, created_at)           -- never edited
+template       (id, routine_version_id, key, position, time_budget_min)   -- key: A, B, ...
+template_exercise(id, template_id, exercise_id, position, track_id, size, optional,
+                paired_with)
+               -- size: main | smaller     paired_with: done in turns, to save time
+template_set   (id, template_exercise_id, position, role, reps_min, reps_max, seconds,
+                weight_rule_json)
+
+track          (id, exercise_id, style, params_json)          -- one line of progression
+track_event    (id, track_id, kind, value_json, device_id, at)    -- set by the user
+track_state    (track_id, after_session_id, milli, unit, misses, counters_json,
+                last_done_on, rule_version)
+
+lift_session   (id, planned_session_id, template_id, gym_id, state, mode, order_reason,
+                started_at, ended_at, tz, time_budget_min, trims_json, effort, note,
+                hk_uuid, source, import_id)                   -- mode: normal | light | maintain
+session_exercise(id, session_id, exercise_id, track_id, position, state, reason, mode,
+                swapped_from_id, result, note)
+               -- state: active | skipped
+               -- result: success | missed | fewer | skipped | held
+lift_set       (id, session_exercise_id, position, role, state, reason,
+                reps_min, reps_max, target_milli, target_unit, target_seconds,
+                actual_reps, other_side_reps, actual_milli, actual_unit, actual_seconds,
+                effort, weight_rule_json, suggestion_json, logged_at, rest_target_s)
+               -- role: warmup | work | top | backoff | ramp
+               -- state: open | done | dropped | trimmed
+lift_event     (id, session_id, counter, device_id, kind, payload_json, at)
+exercise_alias (source, source_name, exercise_id)
+import_batch   (id, source, file_sha256, parser_version, at, counts_json)
+```
+
+**Versions.** Editing a routine creates a new `routine_version`. A session keeps the version it started from, so history never changes when the routine does.
+
+**Which workout is next.** The one done longest ago, with ties in list order. A session counts as done when at least half of its planned work sets were done (`workout_done_share`), counted after any trimming. Below that, the same workout stays next. This is worked out from past sessions, so there is no counter to get out of sync, and a workout that was passed over comes up next by itself. `order_reason` records why the engine left the order, because two of its reasons can't pass over the same workout twice in a row.
+
+**The same exercise in both A and B.** Progression belongs to a `track`. Shared progression means both templates point to one track. Progression per workout means each has its own. `track_scope` is `auto` by default, which shares when the style and rep target match. Going from shared to separate copies the current state into two tracks. Going back asks which one to keep.
+
+**Top set and back-off sets.** Each set has its own target, role and weight rule. A back-off set stores a rule such as "10% below the top set". The result is rounded to the nearest weight the user can load, ties down, and is always below the top set. For example, the plan is a top set at 200 lb with back-offs at 180. The user does 195, and 10% less is 175.5, so the watch changes the open back-offs to 175. Sets already done, or weights the user changed by hand, stay as they are.
+
+**What happened to a set or exercise.** The rules in `recommendation.md` can treat each of these differently:
+
+| What happened | Stored as |
+|---|---|
+| Done as planned | Set `done`, actual reps at or above target |
+| Missed reps | Set `done`, actual reps below target. 0 is allowed |
+| Fewer sets than planned, on purpose | Remaining sets `dropped`, with an optional reason: time, tired, pain, other |
+| Cut by the app before the start, to fit the time | Sets `trimmed`. They are not part of today's plan, so finishing the rest is a full success |
+| Exercise skipped | Exercise `skipped`, with an optional reason. Its sets stay `open`, and its track does not change |
+| Light day, or stopped for pain | Exercise result `held`. The track does not change |
+| Never logged | Sets still `open` after the finish. The finish screen offers to log, drop or leave them |
+
+**Weights.** Store a whole number of thousandths plus the unit entered: 2.5 lb is `2500, lb` and 1.25 kg is `1250, kg`. Never convert a stored weight. Convert only to display or compare, and mark converted numbers as such. Changing units rounds the *next* target to a weight the user can load and leaves history alone.
+
+**Bodyweight, added weight and assistance.** For `added` exercises the stored weight is one signed number: positive is added, 0 is plain bodyweight, and negative is assistance. A pull-up with 20 kg of help is `-20000, kg`, and one 1.25 kg step of progress makes it `-18750, kg`. Other kinds can't be negative. Charts that need total load use the latest body mass from Health in the last 60 days, or show reps only.
+
+**Time budget.** Optional on a template and changeable for today. `decide` trims the workout to fit, in the order set by the rules, and the start screen shows the trimmed workout with each cut listed. Any cut can be undone there, which puts its sets back to `open`. Once the workout has started, the app only suggests further cuts. If the user agrees, those sets are `dropped` with the reason "time".
+
+**Tracks.** `track_state` is saved after every session. `counters_json` holds the other counts the rules need, such as successes at this weight, back-off misses and the weight to return to after a gap. A weight the user sets between workouts is a `track_event` and is applied in order with the sessions. When the rules change, tracks carry on from their last state, and old sessions are not judged again. Editing an old session recalculates its track from that point.
+
+**Computed on the device, offline:** next workout and weights, workout length, history list and calendar, per-exercise charts (top weight, estimated one-rep max, volume, reps at a weight), hard sets per muscle group, records, and last time's numbers. All can be rebuilt from sessions and track events.
+
+## Sync and conflicts
+
+### Lift log
+
+The live workout is an append-only list of events: set logged, set edited, set reopened, weight changed, exercise skipped, sets dropped, note changed, finished. `lift_session`, `session_exercise` and `lift_set` are built from it.
+
+- Set IDs are fixed when the session starts. Two devices that log set 2 are talking about the same set and can't create two.
+- Each event has a counter that is one higher than any the device has seen. Order is by counter, then device ID, so both devices reach the same result in any arrival order. Wall-clock time is not used for order.
+- Merging means keeping all events from both sides. Applying one twice does nothing.
+
+| Phone and watch disagree | Result |
+|---|---|
+| Both log or edit the same set | One set. The later event wins and the earlier stays in the log |
+| One changes the weight while the other logs | The logged set keeps the weight it was logged with |
+| One skips an exercise, the other logs a set in it | The exercise is not skipped. A logged set is never hidden |
+| One finishes, then a late set arrives | The set is added and the end time moves if needed |
+| One discards, the other has newer sets | Nothing is discarded. Ask the user |
+| Both start the same planned lift while apart | Two sessions. If one has no logged sets it is dropped, otherwise offer to merge |
+
+### Everything else
+
+| Data | Written by | Rule |
+|---|---|---|
+| Health-derived rows | Phone | Rebuilt from Health. Latest calculation replaces |
+| Pain check-in | Either | One per issue, day and moment, and one per workout after a session. The later edit wins for the numbers. Signs from both sides are kept until the user removes one |
+| Pain issue | Either | Latest edit wins. The same area and side opened on both devices on one day is merged into one |
+| Pain state | Whoever runs `decide` | Recalculated from the merged check-ins. If the devices disagree, the more careful state holds until then |
+| Visit | Either | Only added. A correction replaces the old row. It never quiets a sign it doesn't list |
+| Feel | Either | One per day, latest wins. "Ill" stays until the user says it has passed. An emergency stays until they confirm a doctor says it's OK (`cleared_at`) |
+| Answers, overrides, track events, notices | Either | Only added. The latest answer to a question counts |
+| Pick | Either | Never edited, only replaced by a newer row. A pick made with last night's data beats one made without. Once started, it is fixed |
+| Goals, accepted risk, plan, settings, routines, exercises, gyms | Phone | One writer. The watch asks for changes, such as "move to tomorrow" |
+| Verdicts | Phone | Only added |
+
+### Between phone and watch
+
+| Channel | Carries |
+|---|---|
+| `updateApplicationContext` | Day snapshot. Only the latest matters |
+| `transferFile` | A snapshot too big for the context |
+| `transferUserInfo` | Lift events, pain check-ins, feel, answers, overrides, picks. Queued until delivered |
+| `transferCurrentComplicationUserInfo` | A changed pick, so the complication updates soon |
+| Mirrored session data | Live lift events, as a fast path |
+
+The watch ignores a snapshot older than the one it has. Activate `WCSession` at app start on both sides so background launches can receive data. Never put a token in the application context, which stays on disk. Test on real devices, because the simulator doesn't cover all of this.
+
+### Between phone and server
+
+The phone is the only uploader. The watch goes through the phone, so it needs no account and no token.
+
+`POST /v1/sync` sends changes and a cursor, and returns results and anything newer:
+
+```json
+{ "store_id": "…", "cursor": 1042,
+  "changes": [{ "kind": "lift_event", "id": "…", "base_version": 0, "schema": 1, "body": {} }] }
+```
+
+- IDs are made on the device, so a retry is safe.
+- The server gives each accepted change the next number in a per-user sequence. The cursor is the last number seen.
+- If `base_version` is out of date, the server returns its copy. The phone merges by the rules above and sends again.
+- Deletes are tombstones. Kinds marked "only added" above, lift events and picks can't be changed.
+- After a restore the user has a different store, so an old cursor means nothing. If `store_id` is not the current one, the server answers `store_changed`. The phone then starts again from cursor 0 and sends whatever the store lacks or holds in an older version. This also puts back anything logged after the backup.
+- Send at most 500 changes per request.
+
+## Server
+
+One Worker handles routing, authentication and limits. It has two SQLite-backed Durable Object classes:
+
+- **`Directory`**: users, each user's current store, hashed device tokens and pairing codes, and a log of operator actions.
+- **`UserStore`**: everything about one user. It is named with a random store ID, not the user's ID, so a restore can fill a new store beside the old one.
+
+```sql
+record (kind TEXT, id TEXT, version INTEGER, seq INTEGER UNIQUE, deleted INTEGER,
+        schema INTEGER, body TEXT, device_id TEXT, edited_at TEXT, received_at TEXT,
+        PRIMARY KEY (kind, id))
+```
+
+One generic table is enough, because the server stores and returns records without querying inside them. Each kind is checked against a JSON Schema in `schemas/`, which the Swift tests read too. Add typed tables when a web view needs them. Deploy a server that understands a new schema version before the app that sends it.
+
+| Route | Who | Purpose |
+|---|---|---|
+| `POST /v1/pair` | Anyone with a code | Trade a one-time code for a device token |
+| `POST /v1/sync` | Device | Push and pull |
+| `GET /v1/export` | Device | Everything, as JSON |
+| `GET /v1/devices` | Device | List the user's paired devices |
+| `DELETE /v1/devices/{id}` | Device | Revoke one |
+| `DELETE /v1/account` | Device | Delete the user's data |
+| `GET /v1/health` | Anyone | Up, and when the last backup finished. Nothing about users |
+| `/v1/ops/…` | Operator | See [Operator access](#operator-access-and-restore) |
+
+The `/v1` in a path is the API version, not a release.
+
+Conventions:
+
+- `wrangler.jsonc` with separate, fully written environments (bindings are not inherited), `workers_dev: false`, `preview_urls: false`.
+- Declare the classes with the current [`exports` setting](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) and `"storage": "sqlite"`, not the older `migrations` list.
+- Create tables in the constructor, write in `transactionSync`, and keep no per-user data in module variables, because objects can share an isolate.
+- Log IDs, counts and timings. Never log a request body.
+
+### Sign-in
+
+| Option | Release 3 | Notes |
+|---|---|---|
+| Paired device token | **Use** | The owner makes a one-time code with an [operator script](#operator-access-and-restore) and types it into the phone. A code works once, for 10 minutes. The phone gets 32 random bytes and the server stores only a hash. Each device can be revoked |
+| Sign in with Apple | Add with the second user | Needs a paid developer account. Also works on watchOS |
+| Cloudflare Access | Only for a future admin web page | Meant for browser sign-in. In a native app its service token would be one secret shared by every copy |
+
+Keep the token in the Keychain as `AfterFirstUnlockThisDeviceOnly`. Limit wrong pairing codes in `Directory`, because the Workers [rate limiter](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) is approximate and counts per location.
+
+### Operator access and restore
+
+Making a pairing code, backing up now and restoring are done by scripts on the owner's Mac. They use an **operator key** that no device holds, separate from device tokens and from the Cloudflare deploy token.
+
+| Route | Does |
+|---|---|
+| `POST /v1/ops/pairing-codes` | Makes a code for a new or existing user, or for one restored store in a test |
+| `POST /v1/ops/backups` | Backs up now |
+| `POST /v1/ops/restores` | Fills a **new, empty** store from a chosen backup, then compares record counts and a checksum. Refuses a store that holds anything |
+| `PUT /v1/ops/users/{id}/store` | Makes a checked store the current one. The caller also names the store it expects to replace, and a mismatch is refused |
+| `DELETE /v1/ops/stores/{id}` | Deletes a store. Refuses the current one |
+| `DELETE /v1/ops/devices/{id}` | Revokes a device, for when the only phone is lost |
+
+**A restore never overwrites anything.** Restore and switch are separate commands, so the owner can look before switching. The old store is kept for 30 days and then deleted. Only the current store gets nightly backups. Backups hold no tokens, so a new phone is always paired again.
+
+**The key**
+
+- **What it is.** 32 random bytes, one key for lab and another for live. The Worker holds only the SHA-256 hash, as a [Worker secret](https://developers.cloudflare.com/workers/configuration/secrets/), and compares it with [`timingSafeEqual`](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/). Reading the Worker's settings therefore doesn't reveal the key.
+- **Where it is kept.** Only in the owner's password manager. A script asks for it on each run, so the owner approves each use. It is never in the repo, GitHub, CI, a file or a command's arguments.
+- **What it can do.** Operator answers contain no records. Someone with the key could still pair a device and read everything that way, so treat it as the master key.
+- **Rotation.** One script makes a new key, saves it to the password manager, sets the new hash with `wrangler secret put`, and checks that the new key works and the old one fails. Devices stay paired. Rotate once a year, and at once if it may have leaked. After a leak, also check the device list and revoke anything unknown.
+- **Trace.** Each use is logged with time, action and IDs. The app lists paired devices, so a new one is visible there. Wrong keys are limited in `Directory`, like wrong codes.
+
+### Privacy, backup and deletion
+
+- **Upload less.** Send daily numbers, workout summaries, pain and feel check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Health.
+- **No iCloud.** Apps may not store personal health information there ([guideline 5.1.3](https://developer.apple.com/app-store/review/guidelines/)). Don't use CloudKit, and exclude our database from device backups. That is a cautious reading of the rule, and it makes our server the only automatic backup.
+- **Encryption.** TLS in transit, and Cloudflare [encrypts Durable Object data at rest](https://developers.cloudflare.com/durable-objects/reference/data-security/) with its own keys. Encrypting on the phone would keep Cloudflare from reading the data but would rule out a web view, and a lost key would mean lost data. Not planned.
+- **On the device,** use file protection "until first unlock". The phone must be able to save sets while locked.
+- **Backup.** A Durable Object alarm writes a full JSON export to R2 each night, kept for 30 days. A backup is never overwritten. Don't use an R2 bucket lock, because it would also block the user's own delete. Cloudflare can also [restore an object](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) to any point in the last 30 days. Test a restore before StrongLifts is retired.
+- **Export and delete** are in the app. Deleting clears all of the user's stores and tokens at once. The backup copies are deleted too, or expire within 30 days if that fails. Whether Cloudflare's own restore history outlives a delete is **[Not confirmed]**.
+
+For a public App Store release, add a privacy policy, in-app account deletion, an explanation of how picks are made, a reminder to ask a doctor, and no ads or data sale. TestFlight for the owner alone doesn't need all of it, but nothing here blocks it.
+
+#### Before the server ships
+
+Releases 1 and 2 store things Health can't rebuild: pain issues, check-ins and visits, feel, answers, overrides, goals, accepted risks, settings and past picks. The database is not in device backups, so a lost phone would lose them.
+
+From release 1, the phone app can **export everything to one JSON file and import it again**. It is the same format as `GET /v1/export`, so the restore path is tested early. The app shows how old the last export is and reminds the user every two weeks. The user chooses where the file goes, and the app says that it contains health information.
+
+### Cost
+
+| Item | Cost |
+|---|---|
+| Durable Objects and Workers | One user is far below the [free limits](https://developers.cloudflare.com/durable-objects/platform/pricing/). On the paid plan, about $0 above its $5 a month minimum |
+| R2 | $0 under [10 GB a month](https://developers.cloudflare.com/r2/pricing/) |
+| Apple Developer Program | $99 a year |
+| GitHub Actions | $0 for a [public repo](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) on standard runners |
+
+Set a spending limit in Cloudflare anyway.
+
+## Importing StrongLifts history
+
+A one-time import on the phone. The user exports in StrongLifts under [Settings > Export Data](https://support.stronglifts.com/article/131-export), shares the CSV to Files, and picks it in our app. The file is read on the phone and never goes through the repo or CI. Test files are invented.
+
+**Format.** StrongLifts does not publish the columns. An older export had one row per exercise with these, and 5.0 may differ **[S9]**:
+
+`Date (yyyy/mm/dd)`, `Workout`, `Workout Name`, `Program Name`, `Body Weight (LB)`, `Exercise`, `Sets×Reps`, `Sets×Time`, `Top Set (Reps×LB)`, `e1RM (LB)`, `Reps`, `Volume (LB)`, `Workout Volume (LB)`, `Duration (hours)`, `Start Time (h:mm)`, `End Time (h:mm)`, `Notes`, then `Set 1 (Reps)`, `Set 1 (LB)`, `Set 1 (Time)` and so on.
+
+**Parser rules**
+
+- Accept comma or tab, with or without a byte order mark. Find columns by name, and accept any number of set columns.
+- Read the unit from the header, such as `(LB)`. `(KG)` is assumed for kilogram users **[Not confirmed]**. Stop if the unit is unclear.
+- The same exercise can appear twice in one workout. Include its position in the key.
+- Count rows it can't read and list columns it doesn't know. Drop nothing silently.
+- Don't guess. A set with fewer reps may have been the plan, so never import a miss.
+
+[learnings.md](learnings.md#stronglifts-history-a-one-time-import) lists the pitfalls of the file itself.
+
+**Mapping**
+
+| From the file | To our data | If unclear |
+|---|---|---|
+| Exercise name | `exercise_alias`, remembered for next time | The user picks or creates an exercise |
+| Workout name | A or B in the routine | The user picks |
+| Reps, weight or time per set | A `done` set with role `work` and no target | Listed in the preview |
+| Heavier first set, then lighter equal sets | Offered as `top` and `backoff` for that exercise. The user confirms | Stays `work` |
+| Exercise row with no sets | Offered as `skipped`. The user confirms | Left out and listed in the preview |
+| Fewer sets than usual | Only the sets that were done | Not marked as `dropped`, since the file doesn't say why |
+| Bodyweight exercise | Reps plus added weight, 0 if empty | Ask once per exercise **[S9]** |
+| Body weight, `e1RM`, volume | Not imported. Health has body weight, and we compute the rest | |
+| Start and end time | Workout length | Use the duration, or leave empty |
+| Notes | Workout or exercise note, depending on what 5.0 exports **[S9]** | Workout note |
+
+**Preview before saving.** Show counts of new, already imported, changed and duplicate workouts, the date range, name mapping, and everything that couldn't be mapped. Nothing is written until the user confirms, and then it is one transaction.
+
+**Safe to run twice.** The key is source, date and workout number. The same content is skipped. Changed content is shown and replaces only rows the user has not edited in our app. An import can be undone as a batch.
+
+**Duplicates with Apple Health.** StrongLifts already [saves each workout to Health](https://support.stronglifts.com/article/32-apple-health) as traditional strength training. Link the imported session to that workout by overlapping time, and never write imported history to Health.
+
+**After the import,** offer a draft routine built from the latest A and B, and start each track from its last session. The user confirms both on one screen.
+
+**During the changeover,** if both apps record a lift, our session is the one that counts, by the [duplicate rules](#duplicates-and-other-apps). A later import marks an overlapping StrongLifts workout as a duplicate and leaves it out by default. Use one app per workout: only one can hold the watch session.
+
+## Signing and distribution
+
+| | Free account | Paid program |
+|---|---|---|
+| HealthKit | [Yes](https://developer.apple.com/help/account/reference/supported-capabilities-ios) | Yes |
+| WorkoutKit, background delivery | Not listed **[Not confirmed]** | Yes |
+| Sign in with Apple, push | No | Yes |
+| App expires | [After 7 days](https://developer.apple.com/support/compare-memberships/) | TestFlight builds last [90 days](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/) |
+| TestFlight | No | Yes |
+
+**Use the paid program from the start.** Reinstalling a watch app every week is not workable. Use TestFlight internal testing for daily use and direct installs from Xcode for device tests. Upload a new build at least every 90 days.
+
+### Versions
+
+**The app requires iOS 27 and watchOS 27 or later.** This is decided. There are no code paths for older versions. These parts are new in 27, and we use them here:
+
+| New in 27 | Where we use it |
+|---|---|
+| [Preferred workout zones](https://developer.apple.com/documentation/healthkit/accessing-workout-zone-data) | Warn when the person's Health zones differ from the engine's easy limit |
+| Time in zone on finished workouts | Show it on a finished run. The engine still uses the raw heart rate, because zone settings change and older runs have none |
+| [Earliest authorized date](https://developer.apple.com/documentation/healthkit/authorizing-access-to-health-data) | Tell "the user shared only 30 days" from "no training" |
+| `transferCurrentComplicationUserInfo` works with WidgetKit complications (fixed in the [watchOS 27 notes](https://developer.apple.com/documentation/watchos-release-notes/watchos-27-release-notes)) | Update the complication when the phone changes today's pick, up to 50 times a day |
+
+### Before Xcode is installed
+
+The main development Mac has only Apple's Command Line Tools and XcodeGen 2.49.1.
+
+| Works now (checked) | Needs Xcode |
+|---|---|
+| `swift build` and `swift test` for packages, using Swift Testing. `XCTest` is not available | iOS and watchOS SDKs, simulators, previews |
+| GRDB on macOS | Signing, device installs, archives, TestFlight |
+| Type-checking HealthKit and WorkoutKit code against the macOS SDK, and building a `WorkoutPlan` | Anything that shows a watch or phone screen |
+| The whole server, with tests | |
+
+So the engine, planner, lift log, merging, next weights, import parser, database, server and `project.yml` can all be built first.
+
+## Testing
+
+| Layer | How | Runs on |
+|---|---|---|
+| Engine, planner, lift rules | Swift Testing plus JSON vectors in `vectors/`: input, expected output, reason. The worked examples in `recommendation.md` come first | Linux and macOS |
+| Engine split | The last 3 days go through `derive`, or reach `decide` as new events, and give the same answer with baselines held fixed. Also with the snapshot encoded and decoded, and at 3, 4, 7 and 8 days old | Linux and macOS |
+| Pain | The pain state tables in `recommendation.md`, for new and already-had issues, corrected check-ins, visits, and check-ins merged from two devices | Linux and macOS |
+| Lift log | Apply the same events in random order and twice, and expect one result. Stop after every event, reload, and lose nothing | Linux and macOS |
+| Weights | Pounds and kilograms, small steps, back-off rounding, no drift after many sessions | Linux and macOS |
+| Import | Invented files: duplicate exercise, odd columns, missing sets, second run | Linux and macOS |
+| Database | Migrations from every released version. Export, import, and compare | macOS |
+| Server | Vitest with [`@cloudflare/vitest-plugin`](https://developers.cloudflare.com/workers/testing/vitest-integration/), which runs Durable Objects and R2 locally: auth, operator key, sync, a changed store, conflicts, delete, backup and restore | Linux |
+| App builds | Unsigned simulator builds | macOS |
+| Health, sessions, haptics, sync between devices | By hand | Real iPhone and watch |
+
+The simulator is good for screens, navigation and invented Health samples. It can't show background delivery, haptics, real heart rate, Always On timing, mirroring or the Workout handoff. Keep tests light, with no UI tests until the design settles. The tests for lost sets, pain stops, sign-in and deletion always stay.
+
+## Repo, config and renaming
+
+```
+apple/
+  project.yml             XcodeGen source. The .xcodeproj is not committed
+  Config/App.xcconfig     name, bundle ID prefix, app group (placeholders)
+  Config/Local.xcconfig   not committed: team, real prefix, server URL
+  App/  WatchApp/  Widgets/  Shared/
+packages/Core/            Engine, Planner, Lifting, Records. Foundation only
+packages/Store/           GRDB database and queries
+server/                   Worker and Durable Objects
+schemas/  vectors/        shared by Swift and TypeScript tests
+docs/
+```
+
+**Renaming.** The display name, bundle ID prefix and app group come only from `App.xcconfig`, and the Worker name only from `wrangler.jsonc`. Code uses neutral names such as `Core`, `App` and `WatchApp`. Changing the bundle ID after installing creates a new app with an empty database, so choose the ID before real use. The display name can change at any time.
+
+**Nothing personal in the repo.** Use `com.example.app` and `TEAMID` as placeholders. Real identifiers go in `Local.xcconfig`, `.dev.vars` or GitHub secrets. Health files, exports and screenshots of real data are never committed. Ignore `*.csv` outside the invented fixtures. The [personal-data check](plan.md#personal-data-check) runs before every push.
+
+**CI,** on GitHub-hosted runners:
+
+- `ubuntu-24.04`: Swift core tests (the image has Swift 6.4), server type check and tests, lint, secret scan.
+- `xcode-27`: database tests and unsigned builds. The [image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) defaults to Xcode 27.1, so select 27.3.
+- Pin actions by commit. Never use `pull_request_target`.
+- Deploy the Worker from `main` only, after tests, using a token from a protected GitHub environment. Only the deploy step sees it.
+- Upload to TestFlight from the Mac at first, so no signing keys go to GitHub.
+
+## Releases
+
+[plan.md](plan.md) has the build steps. In short:
+
+1. **Today's pick and runs on the wrist.** Health data, both engine steps, pain check-ins, feel, overrides, the handoff to Workout, the complication, and the file export. The week uses the no-goal rules. On a lift day the app says "lift", the user logs it in StrongLifts, and it comes back through Health.
+2. **Goals and the week plan.** Race goal, verdicts and offers, accepted risk, build-up and taper, runs scheduled ahead.
+3. **Lifting, with sync and backup.** Watch logger, next weights, history, the phone's live view, StrongLifts import, and the server. A restore is tested before StrongLifts is dropped.
+4. **Later.** Live Activity, web view, more users.
+
+Goals come before lifting because a race date is a deadline and planning is mostly engine code, while the user already has a working lift log. The data model covers all of this from the start, so later releases add tables but don't reshape them.
+
+## Decisions
+
+| Decision | Alternatives | Why |
+|---|---|---|
+| Engine on phone and watch, in Swift | Server in TypeScript, or both | Works offline and with the phone locked. One version of the rules |
+| Engine in two steps, `derive` and `decide` | Whole engine on both devices | The watch lacks 60 days of history, and the phone may be locked in the morning |
+| Pain as issues with their own check-ins | One pain note per day | Limits depend on the tissue, and states depend on each issue's history |
+| Goals before lifting | Lifting first | A race date is a deadline, and StrongLifts works until ours is ready |
+| WorkoutKit for runs | Own run session | Apple's run screens, GPS and alerts for little work |
+| Own session for lifts | WorkoutKit steps, separate app | Only this can log sets and suggest weights |
+| Sets in our store | Health metadata | No Health type for them |
+| Lift log as events | Last write wins on whole sessions | Two devices can log offline without losing a set |
+| Progression as tracks | A next-weight field on each exercise | Same exercise shared or separate across A and B |
+| Whole-number weights with their unit | Decimals in one unit | No rounding drift |
+| GRDB | SwiftData, Core Data | Clear SQL and migrations, testable without Xcode |
+| Generic server records | Typed tables | Only the devices query the data |
+| Watch syncs through the phone | Watch talks to the server | One uploader, no token on the watch |
+| Paired token | Sign in with Apple now | Smallest safe option for one user |
+| Operator key, stored only as a hash | Cloudflare Access on the operator routes | Works from a script, with nothing more to set up. Access can be added in front later |
+| Restore into a new store, then switch | Restore over the old one | A bad restore can't destroy good data |
+| iOS 27 and watchOS 27 or later (decided by the owner) | None open | New Health features and no old-version branches |
+
+## Risks
+
+| Risk | What limits it |
+|---|---|
+| Phone lost before the server ships | File export from release 1, with a reminder |
+| Phone and watch give different picks | Same code, day rows, an evening `derive`, split tests |
+| The snapshot goes stale | Confidence drops after 3 days, easy only after 7 |
+| Watch learns of a `stop` before the phone | Watch app offers no run. Scheduled runs are removed when the phone is reached |
+| Lost sets | Save first, event log, crash tests, two delivery paths, server backup |
+| Logger slower than StrongLifts | The speed table is an acceptance test on a real watch, before StrongLifts is dropped |
+| Scheduled runs don't reach the watch | Our watch app opens the run directly |
+| Last night's data not ready in the morning | The pick is made with what exists, says what is missing, and updates until started |
+| Export format changed in 5.0 | Columns found by name, preview before saving |
+| Watch keeps too little Health data | Baselines come from the phone |
+| Personal data in a public repo | Placeholders, ignored files, secret scan, invented fixtures |
+
+## Real-device tests
+
+S1 to S4 run early in release 1, on a small test app. The engine and storage are built at the same time, because no answer changes the rules. What each answer holds up:
+
+- **S1:** the first wrist version.
+- **S2:** nothing. If it fails, runs are matched by type and day.
+- **S3:** listing runs ahead, in release 2.
+- **S4:** reading last night on the watch, and so the recovery score.
+- **S5 to S9:** the lift logger and the import, in release 3.
+
+[plan.md](plan.md#if-tests-s1-to-s4-fail) says what happens if one fails.
+
+| | Question |
+|---|---|
+| S1 | Does `openInWorkoutApp()` start the run or show a start screen? How many taps in total? |
+| S2 | Does the finished workout's `workoutPlan` carry our ID? How do interval steps appear in the workout? |
+| S3 | On 27.3, do scheduled runs reach the watch, and do removals? Can the watch schedule them itself? At what size does the application context fail? |
+| S4 | When the user wakes, are last night's heartbeat series, heart rate and sleep on the watch with the phone still locked? How far back does its data go? |
+| S5 | Does the rest haptic play on time with the wrist down for a full hour? In Low Power Mode? |
+| S6 | Do Double Tap and the Action button log a set with the wrist down, or only when the screen is active? |
+| S7 | Mirroring: delay, order, reconnecting after walking away from the phone, phone locked |
+| S8 | Force-quit and crash during a lift: does the session recover, and is every set there? |
+| S9 | StrongLifts 5.0 export: columns, units, skipped exercises, added weight, more than five sets, and what its Health workouts contain |
+
+Also check early: how reliable background delivery is, and whether iOS 27 statistics queries miss data.
+
+## Setup only the owner can do
+
+1. Join or confirm the paid [Apple Developer Program](https://developer.apple.com/programs/).
+2. Install [Xcode 27.3](https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes) from the Mac App Store. It needs an Apple silicon Mac on macOS 26.6 or later. Open it once, accept the license, and add the iOS and watchOS platforms.
+3. Sign in to Xcode with the developer account and put the team ID in `Local.xcconfig`.
+4. Update the iPhone and watch to 27.3 and turn on Developer Mode on both.
+5. Choose the bundle ID prefix before real use. The app's name can wait.
+6. Create the app in App Store Connect for TestFlight.
+7. Choose a hostname for the Worker, create a Cloudflare API token limited to editing Workers, and save it with the account ID in a GitHub environment.
+   Then sign in with `wrangler login` on the Mac and approve the script that makes the [operator keys](#operator-access-and-restore).
+8. At first launch, allow Health access to **all** recorded data, not only the past 30 days.
+9. Export the StrongLifts CSV and keep it on the phone.

@@ -1,0 +1,962 @@
+# What workout should I do today?
+
+The app answers with one workout and one plain sentence of why. It works in two layers:
+
+1. **A plan** lays out the week from the user's goal (a race, or none), their recent running and a small weekly lifting minimum.
+2. **Daily rules** check today against pain, recovery, fatigue and spacing, and can make today easier, shorter or a rest day. They never make it harder. After any change the rest of the week is laid out again.
+
+When they disagree: **safety, then pain, then recovery, then the plan, then preferences.** The user can always pick something else, except that the app won't write a run while a "stop and see someone" flag is open.
+
+Everything is fixed rules. The same inputs always give the same answer, and every answer lists the rules that produced it. No machine learning, no hidden score.
+
+> The app is a training aid, not medical advice. It doesn't diagnose. Where this document says "stop and see someone", the app says so too and explains why.
+
+Contents: [Daily rules](#daily-rules-in-order) · [Quantities](#quantities) · [Recovery](#recovery-score) · [Caution points](#caution-points) · [Pain](#pain-and-injuries) · [Week](#laying-out-the-week) · [Goals](#goals-and-the-race-plan) · [Lifting](#lifting) · [Missing data](#missing-data-and-the-first-weeks) · [Override](#override) · [Output](#output) · [Config](#config) · [Examples](#worked-examples) · [Evidence](#evidence)
+
+## Engine contract
+
+Two pure functions. No clock, network or randomness inside either; dates and times are inputs.
+
+```
+derived        = derive(history, config)
+recommendation = decide(derived, today, config)
+```
+
+**`derive`** turns raw history (90 days of nights, runs and workouts, all logged lifts, open pain issues, goal and settings) into a small set of values. It runs where the history is. **`decide`** needs only that set and what's new, so a watch can run it alone. [architecture.md](architecture.md) says which device runs which.
+
+| `derived` holds | Contents |
+| --- | --- |
+| Stamp | Last day covered (`as_of`), time zone, engine and config versions, hash |
+| Baselines | Mean, standard deviation and number of nights for RMSSD, SDNN and sleeping heart rate; the last 7 nights' HRV; the last 2 scores |
+| Running | Km, longest run and race km for each of the last 34 days, `base_km`, last run that felt fine |
+| Recent days | For the last 7 days: trained or not, `hard_run`, `heavy_legs`, muscles lifted. The last feel (fine, tired, ill) |
+| Pain | Each open issue: area, tissue, how it was opened, state and since when, limits, last 14 days of check-ins, average of the first 7 days (for the 21-day `watch` rule), last visit |
+| Plan | Next 14 days as laid out, sessions still owed, phase, race date and intent, goal verdict, `risk_accepted` |
+| Lifting | Workouts and when each was last done, tracks (weight, misses, last time), each exercise's loaded areas and substitutes, usual set times, plates and dumbbells |
+
+| `today` holds | Contents |
+| --- | --- |
+| Night | Last night's HRV readings, sleeping heart rate, hours asleep |
+| Since `as_of` | Runs, lifts and check-ins the derived set hasn't seen |
+| The user | Feel (fine, tired, ill), days and minutes available, overrides |
+
+Daily values are kept per day, not as ready-made totals, so `decide` can move the windows on when `derived` is a few days old. Pain states, the next workout and the next weight are shared helpers that both steps call.
+
+**Test that must hold:** passing the last 3 days through `derive`, or passing them to `decide` as new events, gives the same answer. Hold the baselines fixed for this test, since a few nights' lag there is accepted.
+
+If `derived` is more than `derived_ok_days` (3) old, confidence drops and the answer says so. Past `derived_max_days` (7), only easy runs, light lifts or rest.
+
+**`decide`, step by step:**
+
+1. Bring the quantities, pain states and lift tracks up to today.
+2. Run all daily rules. Each one that fires returns *limits* (for example "easy running only", "max 8.5 km", "no lower-body lifting"). Combine them by taking the strictest of each.
+3. Lay out the remaining days with today's limits applied. Today's cell is the pick.
+4. If it's a run, fit distance and time to the caps. If it's a lift, choose the workout and build the sets.
+5. The headline reason is the first fired rule, in table order, that ruled out what the plan had for today. If none did, it's the plan's reason ("Quality day: 9 weeks to your 10K").
+
+## Daily rules, in order
+
+| # | Rule | Fires when | Limits |
+| --- | --- | --- | --- |
+| R0 | Emergency | User reports chest pain or pressure, fainting, severe shortness of breath, or the back pain signs under [Check-in](#check-in) | No training. "Stop. Call 911 or your local emergency number." |
+| R1 | Ill | Feel = ill | Rest until the user says it has passed; then one easy day first |
+| R2 | Stop and see someone | A pain issue is in state `stop` | No running. Lifts only without exercises that load the area |
+| R3 | Already trained | Today's planned session is done | "Done for today", and tomorrow's pick. A second session only if the layout had two |
+| R4 | Getting worse | A pain issue is `worse` | No run today. Lift away from the area. Next run at most half the last run that felt fine |
+| R5 | After a race | Within the recovery days for that distance | Rest first, then easy only |
+| R6 | Rest due | `max_days_in_row` training days in a row | Rest |
+| R7 | Run down | Caution points ≥ `caution_rest` | Rest or a walk |
+| R8 | Take it easy | Caution points ≥ `caution_easy` | Easy running at normal easy distance, or a light lift. No quality or long run |
+| R9 | Spacing | Hard run or heavy leg lifting yesterday | No quality or long run today |
+| R10 | Pain limits | A pain issue is `watch` or `managed` | The limits for that tissue |
+| R11 | Distance cap | Every run except a race | Today's run ≤ `run_cap` |
+| R12 | Back from a break | No run for 7 days or more | Volume cut for the gap; no quality in the first week |
+| R13 | Race week | Race within 7 days | Taper distances; light lifting only; no leg lifting in the last 2 days. [Race day](#race-day) has its own rules |
+| R14 | Time | User has less time than the pick needs | Shorten easy or long runs; trim the lift |
+
+## Quantities
+
+A run in two parts less than 15 minutes apart is one run. Runs include treadmill runs. All windows end today (day *d*) in the user's local time.
+
+| Name | Definition |
+| --- | --- |
+| `acute_km` | Running km, days d−6 to d |
+| `chronic_km` | Running km, days d−27 to d−7, divided by 3 |
+| `acwr` | `(acute_km + today's planned km) ÷ chronic_km`. Hidden with less than 28 days of history or `chronic_km` under 8 |
+| `longest_30` | Longest single run in the last 30 days, not counting races |
+| `run_cap` | `longest_30 × (1 + run_step)`. If a new longest run was set in the last 6 days: `longest_30 × 1.0`. Never below `run_cap_floor_km` |
+| `base_km` | Median of the last four 7-day running totals, not counting race days |
+| `session_load` | Effort (1–10) × minutes, for runs and lifts. Effort comes from the user's rating, else Apple's estimate, else a default: easy 3, long 4, quality 7, lift 5. Estimates are marked |
+| `hard_run` | Quality, long or race, or any run with effort ≥ 7 |
+| `heavy_legs` | A lift with at least 4 leg work sets at effort ≥ 7 or not rated, or a lift with unknown content where the user hasn't said "no legs" |
+| `training_day` | A day with a run or a lift. Walks don't count |
+
+The engine works in kilometers. Distances shown or sent to the watch round **down**, to 0.5 km or a quarter mile, so rounding never breaks a cap.
+
+### What the app does with ACWR
+
+The acute:chronic workload ratio (ACWR) compares this week's running with your recent normal. **It never decides a workout alone.** Above `acwr_high` (1.5) it adds one caution point, so it matters only when something else is also off.
+
+Why so little weight: the evidence is weak and points both ways. In the largest study of runners (5,205 people), a higher ratio went with *fewer* injuries, and week-to-week change had no link at all. A trial in youth football found that managing training by ACWR didn't reduce health problems. Critics showed the ratio adds almost nothing to prediction. What did stand out in the runner study was **one run much longer than anything in the past 30 days** ([Frandsen 2025](https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110/)). So `run_cap` is the rule with teeth.
+
+- **Plain rolling averages, not EWMA.** In the runner study that compared them, EWMA (which weights recent days more) showed no clear link, and it's harder to explain.
+- **Uncoupled:** this week is left out of the average it's compared with. Otherwise the week partly gets compared with itself.
+- **Shown beside it, always:** last 7 days in km, usual week in km, longest run in 30 days, and today's cap. Label: "This week vs. your usual". No red or green zones.
+
+## Recovery score
+
+One number, 1–100, shown on its own every morning with its two parts. It answers "how did last night compare with my normal?" and nothing else.
+
+1. **HRV:** median of the night's RMSSD readings, natural log. If there's no beat-to-beat data, SDNN with its own SDNN baseline. Never mixed.
+2. **Sleeping heart rate:** mean of 5-minute averages while asleep; needs at least 12 of them.
+3. **Baseline:** mean and (population) standard deviation of each over the last 60 calendar days, without today. At least 14 nights; "provisional" until 28.
+4. `z_hrv = (ln(today) − mean) ÷ max(sd, 0.05)` and `z_hr = −(today − mean) ÷ max(sd, 1.0 bpm)`. Each kept between −3 and +1.5.
+5. `c = 0.6 × z_hrv + 0.4 × z_hr`. If one is missing, use the other and mark the score "partial".
+6. `score = round(100 × Φ(c + 0.52))`, kept within 1–100. A normal night is 70.
+7. If either z is −2 or lower, the score is at most 54. A partial score is at least 35.
+
+| Band | Score | Caution points |
+| --- | --- | --- |
+| Ready | 55–100 | 0 |
+| Low | 35–54 | 1 |
+| Very low | under 35 | 2 |
+
+By this math about 1 morning in 3 scores under 55, and about 1 in 8 under 35, if the two inputs are loosely related. That's an estimate; check it against real history before launch.
+
+The score belongs to the night that ended today. If that night is missing there is no score; yesterday's is never reused.
+
+**Also shown:** hours asleep, and the 7-night HRV average (at least 4 nights) against baseline. The trend is "low" when it is more than 0.5 standard deviations below. Studies that got results from HRV used multi-day averages, because one night is noisy.
+
+### Changes from the old score
+
+| Old | New | Why |
+| --- | --- | --- |
+| HRV 0.5, heart rate 0.3, sleep 0.2 | HRV 0.6, heart rate 0.4 | Sleep length now has its own rule, so a short night is named as the reason |
+| SDNN, chosen to match another app | Median RMSSD, SDNN as fallback | RMSSD is what the training studies used; the median resists one odd reading |
+| Last 60 nights with data | Last 60 calendar days | Old nights no longer count after a break |
+| Standard deviation of 0 gives z = 0 | Small floors | A very steady baseline can't turn a tiny change into an alarm |
+| z cut at ±3 | Cut at −3 and +1.5, and one very bad input caps the score | A high HRV can't hide a raised heart rate, and an unusually high HRV isn't always good news |
+| Bands at 34 and 67 | Bands at 35 and 55 | "Low" now sits near 0.4 standard deviations, close to the 0.5 used in studies |
+| Two baselines in two places | One | The tile and the score can't disagree |
+| Tuned toward another app | Tuned only on the user's own feel and training | There's nothing to match |
+
+Weights, bands and the 0.52 are still judgment.
+
+## Caution points
+
+| Sign | Points |
+| --- | --- |
+| Recovery low | 1 |
+| Recovery very low | 2 |
+| Recovery very low today and yesterday | +2 |
+| Slept under `sleep_short_h` (6 h) | 1 |
+| Slept under `sleep_very_short_h` (4.5 h) | 2 (instead of 1) |
+| Feels tired | 1 |
+| 7-night HRV trend low | 1 |
+| ACWR above 1.5 with today's planned run | 1 |
+| A pain issue in `watch` | 1 |
+
+A `managed` issue adds nothing. Its own limits already cover it, and counting it twice would cancel key runs for weeks.
+
+- **0–1:** do the plan. One sign alone is common and usually noise.
+- **2–3 (R8):** easy day. A quality or long run moves up to `key_move_days` (2) days if spacing allows; otherwise it's dropped.
+- **4 or more (R7):** rest.
+
+How someone *feels* is an equal input, not a footnote: a review of 56 studies found that people's own ratings tracked training stress better than objective measures.
+
+## Pain and injuries
+
+A sore spot doesn't mean rest. The app asks what hurts, how much, and whether it settles, and keeps the user training inside clear limits.
+
+Running rules apply to the back, hips and legs. An issue in the arm or shoulder only affects lifts.
+
+### Opening an issue
+
+The user picks an area. The app asks up to four plain questions and works out which limits to use. It never says what the injury *is*.
+
+**The four bone questions** are asked for the shin, foot, hip and groin, where stress fractures in runners matter most:
+
+1. Is it **one sore spot on the bone** that a fingertip covers?
+2. Does it hurt **at rest or at night**?
+3. Does **normal walking** hurt, beyond the first few steps?
+4. Does hopping on that leg hurt **sharply or in one spot**? (Skipped if walking hurts.)
+
+**Any yes means suspected bone stress: `stop`.** For other areas only question 1 is asked. If all are no, one more question picks the tissue:
+
+| Area | Question | Yes | No, or "not sure" |
+| --- | --- | --- | --- |
+| Shin | Is it spread along the inner edge of the bone, at least three fingers wide (5 cm)? | Bone edge | Fleshy part: muscle. Otherwise joint limits |
+| Foot | Is it the heel or arch, worst with the first steps? | Tendon | Joint |
+| Back of heel | (none) | Tendon | Tendon |
+| Knee | Is it the tendon just below the kneecap? | Tendon | Joint |
+| Hip | Is it on the outer side? | Tendon | Joint |
+| Groin | Does squeezing the knees together bring it on? | Muscle | Joint |
+| Thigh, calf | (none) | Muscle | Muscle |
+| Anywhere else | (none) | Joint | Joint |
+
+So **"not sure" gets the careful joint limits and starts in `watch`**. It isn't treated as a fracture. For the four bone areas the bone questions are repeated in every check-in, so a change is caught. Groin and deep hip pain that lasts more than 7 days also brings a suggestion to have it looked at, because stress fractures there take longest to heal.
+
+### If they already have it
+
+The first question when opening any issue is "Is this new, or have you had it a while?" Someone who has been running on a sore spot for weeks shouldn't lose half their running for logging it. The same stop questions come first, then:
+
+1. How long have you had it?
+2. Is it getting better, steady or getting worse?
+3. Usual pain during recent runs, 0–10?
+4. Usual pain the next morning, 0–10?
+
+| Opens in | When |
+| --- | --- |
+| `stop` | Any stop sign, or pain of 7 or more. Suspected bone stress always does, unless a [visit](#after-seeing-someone) that cleared it is recorded |
+| `worse` | Getting worse, any sign from the `worse` list, morning pain over the limit, or over the limit and not settled by morning |
+| **`managed`** | Had it at least 14 days, steady or better, within the tissue limit, settled by morning, **and** run history agrees: at least 2 runs in each of the last 2 weeks |
+| `watch` | Everything else, including when answers and history disagree or there is no history to check |
+
+For an arm or shoulder, lifts that load it stand in for runs, at least 1 in each week.
+
+**The first 7 days hold steady** while real check-ins come in: weekly distance up to the average of the last two weeks as actually run, no run longer than the longest in those two weeks, no growth, no speed or hills. The tissue's other rules apply from day one, including the day between runs for bone edge. Any sign or over-limit run moves the state as usual.
+
+On day 7, at least 3 check-ins within limits make it a normal `managed` issue, and growth follows the normal rules. With fewer, it goes to `watch`: easy only, at the held distance, not half.
+
+**Reported time never unlocks speed.** The 3 runs within limits, and the 21 days for bone edge, count only from the day the issue is opened. It does count toward the suggestion to see someone: after 6 weeks or more, that comes at opening.
+
+All of this is judgment.
+
+### Check-in
+
+Asked in the morning while an issue is open, and after each run or lift that loads the area. Three taps:
+
+1. Worst pain **during** the last session, 0–10.
+2. Pain **this morning**, 0–10.
+3. "Any of these?" The signs in the two lists below, in plain words. For bone areas: the four bone questions.
+
+A mis-tap can be corrected, and the state is worked out again.
+
+**Signs that force `stop`, for any issue:**
+
+- can't put weight on it, or limps when walking
+- gave way or locked
+- numbness or tingling
+- a pop with sudden pain
+- large or fast swelling
+- one calf painful and swollen, warm or red (possible clot: "get this checked today")
+- pain of 7 or more
+- in a bone area, any yes to the four bone questions
+
+Back pain with numbness, weakness or tingling in both legs, numbness around the genitals, or new bladder or bowel trouble is an emergency (R0).
+
+**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill. Feeling fine again isn't enough. A mis-tap can be taken back at once.
+
+**Signs that mean `worse`:** limping while running, any swelling, a dull spread ache when hopping, or, outside the bone areas, pain when walking.
+
+### The five states
+
+The state is worked out day by day from the check-ins, checking `stop` first.
+
+| State | How it starts | What happens |
+| --- | --- | --- |
+| **stop** ("stop and see someone") | A sign from the list above · `worse` for 14 days · `watch` for 21 days with the last 7 days no better than the first 7 · someone qualified said not to run | No running until a [visit](#after-seeing-someone) is recorded |
+| **worse** ("getting worse") | A sign from the `worse` list · over the limit in the last session *and* not settled by next morning · over the limit in two sessions running · morning pain over the limit · 7-day average of morning pain up by 1 or more on the week before · a sudden muscle strain in the last 5 days | No run today. Ends after 2 settled mornings in a row, then `watch`. First run at most half the last one that felt fine |
+| **managed** ("managed well") | At least 7 days in, at least 3 check-ins in the last 7 days, all within the limit and settled by morning, 7-day average not up by more than 0.5 | Keep training, with the tissue limits. Stays `managed` with at least 1 check-in a week |
+| **watch** | Everything else: new, or too little to tell. An issue the user [already has](#if-they-already-have-it) can open as `managed` instead | Easy runs only, up to 80% of the planned distance |
+| **resolved** | 14 days at 0–1, with at least 3 check-ins | Closed. Normal steps again |
+
+"Settled" means 2 or less in the morning, and 0 for a healing bone.
+
+**Managed well is not rest.** Easy and long runs stay. Weekly growth slows to 5%. Quality runs return after 3 runs within limits (bone edge: later, below).
+
+**The calendar never stops a `managed` issue.** After 6 weeks, and every 6 weeks after that, the app suggests once: "Still there after 6 weeks. Worth having someone look at it." Nothing is blocked. The time limits for `worse` and `watch` count only while there are at least 3 check-ins in the last 7 days; without them the app asks, and doesn't stop anyone for silence.
+
+### Limits by tissue
+
+| Tissue | OK during a run | Extra rules |
+| --- | --- | --- |
+| **Tendon** | up to 4 | Morning stiffness not rising week to week. No speed or hills while over 2 |
+| **Joint** | up to 2 | No swelling. Shorter and more often: no run over 40% of the week's distance |
+| **Muscle** | up to 2 | After a sudden strain: no running for 5 days, then only if walking and single-leg hops are pain-free. No speed until 3 pain-free runs. If it was a sudden sharp pain, the app also says to get it looked at |
+| **Bone edge** (spread soreness along the inner shin, often called shin splints) | up to 3 | See below |
+| **Suspected bone stress** | none | `stop`. After it's cleared: 0 pain; walk pain-free first, then walk-run every other day at an easy pace; distance before speed; no quality until back to half the old volume. Any pain on a run is `worse` |
+
+The studied tendon rule allows up to 5 out of 10 if it settles by the next morning. The app uses 4 to leave room for error (`tendon_pain_max`).
+
+**Bone edge.** It's one of the most common running problems, and it can be managed while running, but it needs more care than a tendon because it can be an early sign of bone overload.
+
+- **New, or coming back from `worse`:** half the usual week, easy only. One that opens as `managed` holds its current distance instead. A day without running between runs.
+- **Pain:** up to 3 during and after, 2 or less next morning. The graded running trial we follow let people carry on below 4.
+- **One run over the limit that settles by morning:** the next run is 20% shorter, and distance holds until 2 runs are within the limit. Otherwise it's `worse`, as above.
+- **Once `managed`:** back toward the old volume at 10% a week, then 5% steps; cutback every 3rd week. The day between runs stays.
+- **Speed and hills last:** after 21 days in a row `managed`, counted from logged check-ins, one light quality run a week.
+- **Flat and even ground** where there's a choice. Cycling or swimming is offered for a dropped run.
+- **Any yes to the four bone questions is `stop`, at once.** A strip shorter than a hand's width (10 cm) is less clear-cut, so there the app asks for the hop check before every run.
+
+This can take months: in that trial it took about 15 weeks on average to run 18 minutes hard, and about 1 in 5 gave up. Health services are more careful than this rule. The NHS says to stop the exercise that caused it, and the AAOS says to be pain-free for 2 weeks first. The app says so when the issue is opened and offers that path: no running until pain-free.
+
+### After seeing someone
+
+When someone qualified (doctor, physio) has looked at it, the user records:
+
+| Field | Choices |
+| --- | --- |
+| Date | |
+| Who | Doctor, physio or other. Never a name |
+| Pain that day | 0–10, for the "2 or more above" rule below |
+| Result | OK to run · OK with limits · no running, with an optional end date |
+| What it is | Optional: replaces the app's guess at the tissue |
+| Limits | Optional: pain limit, longest run, runs per week, no speed, no hills, exercises to avoid, until when |
+| Signs they looked at | The signs open at that time, ticked by default |
+
+What it changes:
+
+- **OK, with or without limits:** `stop` ends and the issue starts fresh in `watch`, with time limits counted from that day. It can be `managed` a week later. The restart follows the tissue: a cleared bone injury starts at 30% of the old volume, others by the time off.
+- **No running:** stays `stop` until the end date, then `watch`. With no date, until a new visit is recorded.
+- **Their limits win over the app's tissue limits,** looser or tighter. Two ceilings stay: pain never above 5, and 0 for a healing bone. Recovery, spacing and `run_cap` still apply.
+- **Signs they looked at stay quiet** for 28 days, so a sore spot that was checked doesn't stop the user again. They count again if pain is 2 or more above its level at the visit, or after 28 days.
+- **New signs always count,** whatever was recorded. Can't bear weight, limping when walking, giving way, numbness, a pop, big swelling and clot signs are never kept quiet.
+
+The app can't check a visit. It shows it in the reason: "Cleared by your physio on May 3, runs up to 5 km."
+
+### Pain and lifting
+
+Each exercise lists the areas it loads as **high** or **low** (a squat: knee and hip high, lower back low; jumps: shin and foot high; calf raises: shin low). The built-in list can be edited.
+
+| State | Exercises that load the area high | Exercises that load it low |
+| --- | --- | --- |
+| stop | Skip | Skip |
+| worse | Swap, or skip if there's no swap | 20% lighter, stop if over the limit |
+| watch | 10% lighter, no weight increase; swap offered | As planned, no weight increase |
+| managed | As planned. Weight goes up only if last time stayed at 2 or less and settled by morning | As planned |
+
+- **Swap** uses the substitutes the user set for that exercise, in order, taking the first that doesn't load the area high. The substitute has its own weight and history. Without a suitable one, skip.
+- Choosing "sore" as the reason for a skip opens a check-in.
+- An exercise skipped or cut short for pain is **not a miss**. Its weight and "last time" stay as they were.
+- For a `managed` tendon the app keeps the lift for that area, because complete rest can set a tendon back.
+- If pain passes the limit mid-workout: "Stop this one. Carry on with the rest?" and an evening check-in.
+
+## Laying out the week
+
+The week owes a set of sessions: one long run, 0–2 quality runs, easy runs up to `runs_per_week`, and `lift_min_per_week` lifts. A day can be: quality, long, lift, easy, rest, easy + lift, or quality + lift (two sessions only on days the user allows).
+
+**Never broken:**
+
+- W1. No two hard runs (quality, long, race) on consecutive days.
+- W2. No leg lifting the day before a quality or long run. A workout without leg exercises is fine. One exception: if the week's only lift would otherwise be dropped, it may go there with its leg exercises [light](#light-lift).
+- W3. No lifting on consecutive days.
+- W4. No lift on the long run day.
+- W5. No more than `max_days_in_row` training days in a row, and no more than `max_train_days` in a week.
+- W6. No leg lifting within 2 days before a race.
+- W7. Only on days the user has.
+
+W1 to W3 also look back at yesterday, even across weeks. W5 counts the days already trained this week; if that's already at the limit, the days left are rest.
+
+Until the app logs lifts itself, it can't know what a lift contains, so every planned lift counts as leg lifting here. See [Lift days before the app logs lifts](#lift-days-before-the-app-logs-lifts).
+
+Go through every allowed arrangement of the days left and take the lowest cost, comparing these in turn:
+
+1. Sessions dropped, most protected first (table below).
+2. Number of two-session days.
+3. Long runs not on a preferred day.
+4. Tie-break, so the answer is always the same: compare day by day with the order quality, long, lift, easy, rest. On a caution day, easy comes before lift for today.
+
+At most 7 days and 7 choices, so a plain search is fast enough.
+
+**What gives way first when the week is too full:**
+
+| Goal | Dropped first → last |
+| --- | --- |
+| Race with a target time | 3rd lift, 2nd quality, easy, 2nd lift, quality, long, **1st lift** |
+| Race, just finish | 3rd lift, 2nd quality, quality, easy, 2nd lift, long, **1st lift** |
+| No goal | 3rd lift, 2nd quality, easy, quality, long, 2nd lift, **1st lift** |
+
+**Two sessions in one day.** Quality day: run first, lift at least 6 hours later (3 at the very least). Easy day: lift first, then run. The app shows the order.
+
+**Missed sessions are not crammed in.** A missed easy run is gone. A missed quality or long run can move up to 2 days if spacing holds; otherwise it's dropped and the plan carries on from what was done.
+
+## Goals and the race plan
+
+A goal is **none**, or a **distance** (5K to marathon), a **date** and an intent: **just finish** or a **target time**.
+
+With no goal the app holds running at 90–100% of `base_km` with one long run, one light quality run, easy runs and the lifts. It offers to grow only if asked.
+
+### What a race needs
+
+The longest run and biggest week to reach before the taper, in km:
+
+| Race | Just finish: least (long / week) | Just finish: good | Target time: least | Target time: good |
+| --- | --- | --- | --- | --- |
+| 5K | 4 / 8 | 5 / 12 | 6 / 15 | 10 / 30 |
+| 10K | 7.5 / 15 | 9 / 20 | 10 / 20 | 14 / 35 |
+| Half | 15 / 25 | 18 / 32 | 18 / 32 | 21 / 45 |
+| Marathon | 25 / 40 | 29 / 50 | 29 / 50 | 32 / 65 |
+
+For other distances, interpolate by distance. The half and marathon numbers follow what large runner surveys link to faster times and fewer problems; the exact cut-offs, and all of 5K and 10K, are judgment.
+
+### Building up
+
+Work back from race day: taper weeks first, build weeks before them.
+
+- **Week:** last build week × 1.10, or + 1.5 km if that's more, up to "good".
+- **Long run:** × 1.10, no more than 60% of the week, up to "good".
+- **Cutback:** every 4th week (every 3rd with an injury in the last 8 weeks) at 75% of the week and 70% of the long run. The next week builds on the week before the cutback. Skip a cutback that lands on the last build week.
+- **Easy vs. hard:** hard minutes stay under about 20% of the week.
+
+| | Just finish | Target time |
+| --- | --- | --- |
+| Volume | Stops at the "finish" numbers | Keeps growing to the "target" numbers |
+| Quality | None in the first 4 build weeks, then at most one light session a week | One a week from the start. A second only with at least 4 runs a week, 30 km a week and 4 steady weeks |
+| Long run | Easy, run-walk welcome | Easy; in the last 4 build weeks the final quarter may be at goal effort |
+| Cutback week | No quality | One short quality run |
+
+Quality sessions, each with 10–15 easy minutes before and after:
+
+| | Early | Late |
+| --- | --- | --- |
+| 5K, 10K target | 6 × 2 min hard (effort 8), 2 min easy between | 5 × 4 min |
+| Half, marathon target | 3 × 8 min at effort 7, 2 min easy between | 3 × 12 min; marathon: 2 × 20 min at goal effort |
+| Finish, or no goal | 6 × 30 s quick and relaxed | 15–20 min steady at effort 6 |
+
+**Easy** means heart rate under `easy_hr_ceiling` *or* able to speak in full sentences. If they disagree, talking wins. The default ceiling is resting + 70% of (highest − resting), and the user can set it. A fixed percentage of maximum heart rate fits few people, which is why the talk test wins.
+
+**Taper** (share of the biggest week; keep the same number of runs and some quality, cut the distance):
+
+| Race | Weeks before the race |
+| --- | --- |
+| 5K | 70% |
+| 10K | 60% |
+| Half | 70%, 45% |
+| Marathon | 80%, 60%, 40% |
+
+Taper lifts keep the weight and halve the sets.
+
+**After the race:** rest days, then easy only until the total: 5K 1 then 3 days; 10K 1 then 5; half 3 then 10; marathon 7 then 21.
+
+### Is there enough time?
+
+Run the build-up week by week from today's `base_km` and `longest_30`, then compare with the needs table.
+
+| Verdict | Rule |
+| --- | --- |
+| **On track** | Reaches "good" for both long run and week |
+| **Thin** | Reaches "least" for both, not "good" |
+| **Too tight** | Misses "least" on either |
+| **On hold** | A suspected bone injury is open. No date advice until it's cleared |
+
+Build weeks needed to reach least / good, from steady running. Taper weeks come on top. These rows double as tests.
+
+| Week / longest now (km) | 10K finish | 10K target | Half finish | Half target | Marathon finish | Marathon target |
+| --- | --- | --- | --- | --- | --- | --- |
+| 14 / 6 | 3 / 6 | 7 / 12 | 12 / 15 | 15 / 18 | 19 / 22 | 22 / 23 |
+| 20 / 8 | 0 / 2 | 3 / 7 | 8 / 11 | 11 / 14 | 15 / 18 | 18 / 19 |
+| 24 / 10 | 0 / 0 | 0 / 4 | 6 / 8 | 8 / 10 | 12 / 15 | 15 / 16 |
+| 30 / 12 | 0 / 0 | 0 / 2 | 3 / 6 | 6 / 7 | 10 / 12 | 12 / 14 |
+
+**An open injury changes the simulation:**
+
+| Issue | Change |
+| --- | --- |
+| Any, managed | 5% steps, cutback every 3rd week |
+| Any, already had it and opened as managed | Hold 1 week at the last two weeks' actual average, then as managed |
+| Bone edge, watch (new) | Restart at 50%, 10% a week back up, then as managed. No quality for 4 weeks |
+| Any other, watch | Hold 1 week, then 5% steps |
+| Bone edge, worse | Hold 2 weeks, then as for watch |
+| Muscle strain | Hold 2 weeks, restart at 50% |
+| Any other, worse | Hold 2 weeks, restart at 60% |
+| Bone stress, cleared to run | Restart at 30%, no quality until 50% |
+
+Except where the table says otherwise, returning toward an old volume may go up 20% a week until it is reached, then normal steps.
+
+**When it's too tight, say so plainly, with the number behind it:** "Your longest run by race week would be about 9.7 km. The race is more than twice that. Runs that far beyond your recent longest went with about twice the injury rate in a study of 5,205 runners." Then offer:
+
+1. **A later date:** the first date that gives "least", and the first that gives "good".
+2. **A shorter race** on the same day, if that verdict is better. With a target time set, also **the same race, just to finish**, with its own verdict, since it needs less.
+3. **Run-walk, just to finish.** This makes the day easier on the muscles. It doesn't replace the preparation, so the verdict stays.
+4. **Go ahead anyway,** with a [best-effort plan](#going-ahead-on-a-short-build-up).
+
+The user decides, and the app doesn't nag. It checks again when a week rolls over, two key sessions are missed, 7 days pass without a run, a pain issue changes state, or the goal changes. It speaks up only if the verdict changed.
+
+### Going ahead on a short build-up
+
+When the user accepts the risk (`risk_accepted`), they get a real plan for the weeks they have, aimed at finishing comfortably:
+
+| Part | Best-effort plan |
+| --- | --- |
+| Long run | The point of the plan. Steps up to 20% instead of 10%, still at most 60% of the week. Back to 5% or 10% steps while any pain issue is open |
+| Week | Normal steps. No quality runs at all, and any target time becomes "just finish" |
+| Cutback and taper | Kept in full. Late cramming doesn't add fitness by race day |
+| Run-walk | From the first long run, in the pattern planned for race day |
+| Lifting | The weekly minimum stays; light in race week |
+| Daily rules | All still apply, with `run_cap` using the 20% step |
+
+**Race pattern** (race distance ÷ longest run by race week): up to 1.5, run 4 min and walk 1; up to 2, run 2 and walk 1; above that, run 1 and walk 1. Walk breaks start in the first minutes, not when tired. Easy effort for the first half. If pain passes the tissue limit, walk; with any `stop` sign, end the race.
+
+**What the user sees:** the risk, once when accepting and once in race week. It includes the plan's own part: runs 10–30% past the recent longest went with about 1.6 times the injury rate in the same study. The goal is labeled "best effort" instead of "too tight". The daily pick doesn't repeat it. If the build-up goes better than planned and reaches "thin", the label changes.
+
+**When the app advises not to start at all:**
+
+- a `stop` issue, or a bone injury that isn't cleared
+- a `worse` issue in race week
+- ill, or not yet back to an easy run after being ill
+- a half marathon or longer that is more than 2× the longest run (3× for shorter races)
+
+It says why, once, and offers the later date. The user can still go, and gets the run-walk plan, except with a `stop` issue: there the app writes no race plan. If the last point is already clear when the goal is set, the app says it then.
+
+### Race day
+
+A race is its own kind of session. **`run_cap`, the 10% steps, spacing and caution points don't apply to it,** so nothing shortens the race. Recovery is shown but changes nothing: one poor night before a race is normal. Only R0, R1, R2 and R4 speak up, with the advice above.
+
+This covers any run the user marks as a race, not only the goal. A race counts as a hard run for spacing and in the 7-day total. It doesn't count in `longest_30` or `base_km`, so one 21 km race doesn't allow 23 km training runs the week after.
+
+### Keeping the plan current
+
+**Target times.** Predict from the best effort in the last 84 days: time × (distance ratio)^1.06 up to a half, and ^1.12 from half to marathon, since the usual formula is too hopeful there for about half of runners. Allow 0.3% improvement per build week, 5% at most. If the target is faster than that, call it "a stretch" and show the predicted time. It doesn't block anything.
+
+**Falling behind.** Each new week starts from the larger of the last two *actual* weeks (race days left out), not from the plan. After a gap: 7–13 days off → 75% of the old volume; 14–27 → 50%; 28 or more → a run-walk restart at about 30%.
+
+## Lifting
+
+Lifts are planned, run and logged in the app. The user builds their own workouts; no program is built in. Where nothing below says otherwise, behavior follows StrongLifts, which is the baseline for features and speed.
+
+The app protects a **small weekly minimum: 2 lifts of about 30–40 minutes** (`lift_min_per_week`), and never fewer than 1 in a crowded week, for at most 2 weeks in a row. Strength holds for months on one session a week if the weights stay heavy, so the app cuts **sets before weight**. The target is 4 hard sets per muscle group a week. If someone doesn't enjoy lifting, that is the whole ask, and the app never pushes for more.
+
+### Which workout today
+
+The user has an ordered list of workouts (say A and B). **The next workout is the one done longest ago**; ties go to list order. For two workouts that is plain alternation.
+
+| Case | What happens |
+| --- | --- |
+| Lift day missed | Nothing moves. The same workout is still next |
+| Half or more of the planned work sets done | Counts as done. The order moves on; undone exercises are skips |
+| Less than half done | Doesn't count as done. The same workout is next, and can be resumed the same day |
+| User picks another workout | Allowed. The one passed over is now the oldest, so it comes next |
+
+The engine departs from the order only when:
+
+1. **Pain:** open issues would skip more than half of the next workout's sets, and another workout loses fewer.
+2. **Key run tomorrow:** the next workout has leg exercises and another has none, or half as many leg sets. (The week layout avoids this day if it can.)
+3. **Same muscles within 48 hours,** for example after an unplanned lift.
+
+It says why, and the passed-over workout comes next. Reasons 2 and 3 can't pass over the same workout twice in a row. If every workout has heavy leg work and a key run is tomorrow, the order stands and the leg exercises go light.
+
+### Next weight
+
+Each exercise in a workout has: sets, a rep target (fixed, like 5, or a range, like 8–12), a **step** (smallest useful increase), how many successes before a step (default 1), rest times, and an equipment type.
+
+A **track** holds the current weight, misses in a row and last session. How each exercise ended is judged against *today's* plan, after any trimming by the app:
+
+| Result | Meaning | Next time |
+| --- | --- | --- |
+| **Success** | Every planned work set reached its reps | Fixed reps: weight + step. Range: same weight and one more rep per set, until every set hits the top of the range; then weight + step and back to the bottom of the range |
+| **Missed** | A set was tried and fell short of the target (or the bottom of the range) | Same weight. Misses + 1 |
+| **3 misses in a row** | `miss_limit` | 10% lighter, then build again. Misses back to 0 |
+| **Fewer sets** | Every set done was good, but fewer than planned | Same weight. Not a miss; the miss count doesn't change |
+| **Skipped** | No sets done | Nothing changes: weight, count, and "last time" still show the last session actually done |
+| **Light day** or stopped for pain | The app or pain held it back | Nothing changes |
+
+Sets left unlogged at the finish count as not done, so the exercise is a skip or "fewer sets", never a miss. A success sets misses to 0. Skips and "fewer sets" neither add to nor reset the count.
+
+Details:
+
+- **Big steps.** If the next available weight is more than 10% heavier (common with dumbbells), first do 2 reps over the target on every set.
+- **Effort is optional.** If the user rates the last set 9.5 or 10, a success repeats the weight once before going up. Nothing else depends on it, because people misjudge reps left by about one.
+- **During the workout:** rest is longer after a miss. After two missed sets on the same exercise the app offers 10% less for the rest.
+- **Fewer sets three times in a row:** "Make 2 sets the plan?" **Skipped three times in a row:** "Swap or remove it?"
+- **Stuck:** a second 10% cut at about the same weight within 8 weeks brings one suggestion: a smaller step, two successes per step, a rep range, or top and back-off sets. For a range, "stuck" is 4 sessions with no more total reps.
+- **No scheduled deload weeks.** In a trial, a planned week off didn't help size and cost some strength.
+- **User's own weight.** Any weight can be changed. The next suggestion builds on what was actually lifted. If the user went *lighter* than suggested and made it, the next suggestion returns to the planned weight; after two lighter sessions in a row it continues from the lighter one.
+
+**Same exercise in A and B** (`track_scope`): `auto` by default. If both use the same style and rep target they **share** one track, so a success in A raises B. If the style or reps differ (heavy 5s in A, 10s in B), each keeps its own. The user can force `shared` or `per_workout`. "Last time" always shows the last session of that track. With separate tracks a second line shows the other: "In B, 3 days ago: 3 × 10 at 40 kg."
+
+**After a gap** in that exercise (days since its track was last trained):
+
+| Gap | Weight |
+| --- | --- |
+| Up to 20 days | No change |
+| 21–34 days | 10% lighter |
+| 35–55 days | 15% lighter |
+| 56 days or more | 25% lighter, and the first two sessions count as "first time" |
+
+Until the old weight is reached, a success adds two steps. StrongLifts suggests a cut after about a week off. We wait longer because, with two workouts and one or two lifts a week, each exercise normally comes round only every 7–14 days.
+
+**First time on an exercise:** no guess from other lifts. The app says: "Start light and add weight each set until it feels like 7 out of 10. That's your starting weight." If either of the first two sessions was rated 6 or less, the next step is doubled.
+
+### Top set and back-off sets
+
+One heavy top set, then lighter sets of the same exercise.
+
+- **Back-off weight** = the top set's weight × (1 − `backoff_drop`), default 10%, rounded to the nearest loadable weight, ties down, and always below the top set.
+- It follows the **actual** top set. Before the top set the screen shows the figure from the plan; it updates the moment the top set is logged. Back-off sets already done, or changed by hand, stay as they are. `backoff_from: planned` turns that off. No top set logged: use the plan.
+- If the top set missed by 2 or more reps, the drop is 15% that day. After 3 good reps out of 5, sets of 8 at 90% are likely to fail.
+- **Judged apart.** Only the **top set** moves the weight: success, miss, 3-miss cut and gap rules all apply to it. Back-off sets have no weight of their own.
+- **Back-off misses** never hold back the top set. Two sessions in a row with back-off misses → the drop grows by 5 points, up to 20%. After 3 clean sessions the app offers to go back.
+- **Fewer back-off sets** changes nothing.
+- When the top set goes up a little, the back-off weight may stay the same because of rounding. The app says so.
+
+**Ramp sets** (each set heavier than the last) are judged by the last set only.
+
+### Bodyweight, added weight and assistance
+
+One signed number: added weight is positive, assistance is negative, plain bodyweight is 0.
+
+- Default is a rep range (5–8 for pull-ups and dips). **Reps first, then load:** when every set hits the top, add one step (1.25 kg or 2.5 lb) and start again at the bottom of the range. For an assisted exercise the same step means *less* assistance.
+- 3 misses in a row: two steps back, not 10%.
+- Timed holds work the same way, with seconds as reps and 5 seconds as one rep.
+
+### Loadable weights and units
+
+- **Barbell:** bar + 2 × a set of plates the user owns. Plates are set per gym. A step up gives the lightest loadable weight at or above weight + step; everything else rounds to nearest, ties down.
+- **Dumbbells:** weight per hand, from the user's list. **Machines:** pin steps.
+- Weights are stored exactly as entered, with their unit. Changing unit rounds the *next* suggestion and leaves history alone. 1 lb = 0.45359237 kg.
+- One-sided exercises count a set when both sides are done; the weaker side decides success.
+
+**Warm-ups** are worked out, never counted, and can be turned off: empty bar × 5, then 40% × 5, 60% × 3 and 80% × 2 of the first work set. Skip a step less than 10% of the work weight above the one before. Dumbbells and machines: 50% × 5 and 75% × 3. If an earlier exercise already worked those muscles, only the last step.
+
+**Rest:** 3 minutes after a good set, 5 after a miss (StrongLifts' defaults), 2 for smaller exercises, none between warm-ups. All can be changed per exercise.
+
+### Time budget
+
+The user can set minutes per workout, and change it for today. Estimated time is the sum of:
+
+| Part | Seconds |
+| --- | --- |
+| Warm-up sets | 40 each |
+| Work sets (top, back-off, ramp, straight) | 45 each |
+| Rests | One before every work set, at that set's planned rest. Exception: none before the first set of an exercise that has no warm-ups |
+| Changes of exercise | 120 each, one fewer than the number of exercises |
+
+No rest is counted between warm-ups, or after an exercise's last set (the change covers it). Rests are the ones for a good set, not a miss. After 3 sessions the user's own averages replace these numbers. Compare in seconds; show whole minutes.
+
+The first two exercises are "main" and the rest "smaller", unless the user says otherwise. Trim in this order and stop as soon as it fits. Step 1 is one cut; in the other steps each exercise or set is its own cut. [L9](#lifting-1) works one through.
+
+1. Rests: smaller exercises to 90 s, back-off sets to 2 minutes.
+2. Anything the user marked optional, last one first.
+3. Smaller exercises to 2 sets, last one first.
+4. Drop smaller exercises, last one first, but keep one leg, one push and one pull.
+5. Back-off sets, one at a time.
+6. Main straight sets down to 2, last one first.
+
+The trimmed workout is shown before it starts, and any cut can be undone.
+
+**Never trimmed:** main warm-ups, top sets, and the rest before a top set. If it still doesn't fit: "This needs about 30 minutes." The user goes over, or stops early and the rest are skips. An alternative the user can turn on is pairing two smaller exercises that work opposite muscles, which saves time with similar results.
+
+A trimmed plan is today's plan, so finishing it is a full success. A cut accepted *during* the workout counts as "fewer sets" instead, never a miss. The app notes any muscle group under 4 sets for the week and doesn't block anything.
+
+### Light lift
+
+Used on 2–3 caution points, in race week, or for leg exercises only when a key run is tomorrow:
+
+- weights 10% lighter; with a top set and back-off sets, every set is at the back-off weight;
+- a third of each exercise's sets removed (rounded up, at least 1 left);
+- effort 6 at most. No weight goes up and nothing counts as a miss.
+
+In very big running weeks the user can switch to **maintain**: same weights, fewer sets, no increases.
+
+### Lifting load
+
+**Running and lifting are shown side by side, never as one training number.** A hard set and a kilometer don't tax the same thing.
+
+| Measure | Use |
+| --- | --- |
+| Hard sets per muscle group per week | Checks the minimum. 1 for the main muscles, 0.5 for helpers. Back-off sets count in full, warm-ups don't |
+| `heavy_legs` | Spacing against key runs |
+| `session_load` (effort × minutes) | A rough strain for the day. The weekly chart stacks runs and lifts in separate colors, labeled "rough strain". It drives no rule |
+
+ACWR and `run_cap` use running only.
+
+**A strength workout from another app** (duration and heart rate only) counts as one lift if it lasted at least 20 minutes. Load is effort × minutes, with 5 as the default effort; heart rate is a poor guide to lifting effort, so it isn't used. The app asks one question: "Did you train legs?" No answer means yes, for spacing. It adds no sets, moves no weights and doesn't touch the A/B order.
+
+### Progress measures
+
+| Measure | Definition | Back-off sets | Added-weight bodyweight sets |
+| --- | --- | --- | --- |
+| **Top weight** | Heaviest work set that met its rep target that day | Not counted | The added weight |
+| **Estimated 1-rep max** | Weight × (1 + reps ÷ 30); for 1 rep, the weight itself. Best set of the day. Shown up to 12 reps; over 10 is marked rough and can't set a record | Counted | Body weight + added; needs a body weight from the last 60 days, else hidden |
+| **Volume** | Sum of weight × reps over work sets. Two dumbbells count twice | Counted | (Body weight + added) × reps; without a body weight, show reps only |
+| **Reps at a weight** | Most reps ever at that weight | Counted | At that added weight |
+| **Hard sets per week** | Per muscle group, as above | Counted | Counted |
+
+Volume is only compared within one exercise. Light days show as hollow points and are left out of trends. Skips leave no point. The estimate is a floor when the user stopped with reps to spare, and the chart says so.
+
+## Missing data and the first weeks
+
+**Unknown is never zero.** The output lists what was missing and lowers its confidence.
+
+| Missing | What the app does |
+| --- | --- |
+| Last night's data, before about 10 AM | "Waiting for last night". Shows the plan, updates once |
+| Last night's data, all day | No score. Uses sleep and trend if known. Asks "How do you feel?" and offers a quality run only on "fine" |
+| HRV or heart rate only | Partial score |
+| Pain check-in on an open issue | Asks first. No answer: easy running only |
+| Runs older than the last sync | "Last synced yesterday 6 PM. Did you train since?" |
+| Unlogged lift | "Did you lift?" on the next opening. Unknown counts as heavy legs for spacing |
+| Effort rating | Default, marked as an estimate |
+
+**First weeks:**
+
+- Import up to 90 days of runs, workouts and sleep, so most people skip the wait.
+- Under 14 nights: no score. Hours asleep and feel do the job.
+- Under 28 days of runs: ACWR hidden. Ask once for the longest run of the past month, and use it for `run_cap`.
+- No runs at all: a run-walk start (20 minutes of 1 minute running, 2 minutes walking, 3 times a week).
+- No lifts: the user picks or builds a workout. The starter offers a leg press or squat, a push and a pull, 2 sets of 6–12.
+
+## Override
+
+- **Easier**, **swap** (up to 2 alternatives), **something else**, or **not today**. One tap, no reason needed.
+- Harder than suggested is allowed too, with the reason shown once. Only R0 and R2 can't be overridden for running.
+- What the user did replaces the plan, and the week is laid out again.
+- Three overrides the same way in 14 days: suggest a setting ("You've made 3 long runs shorter. Move the long run to Sunday?"). Never change it silently.
+
+## Output
+
+| Field | Content |
+| --- | --- |
+| `date`, `engine_version`, `config_version`, `inputs_hash` | To repeat any answer |
+| `pick` | Kind, title, steps, minutes. Run: km, heart rate ceiling, effort. Lift: below |
+| `second` | Optional second session, with the order and hours between |
+| `reason` | One sentence |
+| `facts` | Recovery with its two parts, sleep, 7-day km, usual week, longest in 30 days, cap |
+| `rules_fired` | Rule IDs with the values that triggered them |
+| `would_change` | Up to 2 lines: "If your knee is swollen tomorrow, no run" |
+| `alternatives` | Up to 2, inside the same limits |
+| `confidence`, `missing` | High, medium or low, and why |
+| `week` | The rest of the week as laid out |
+| `goal` | Verdict and weeks to go |
+
+**A lift pick** has the workout name, estimated minutes, and for each exercise: warm-ups; sets with kind (top, back-off, work), weight, reps and rest; plates per side; last time's date and sets; why this weight ("+2.5 kg: all sets done last time"); and any swap, light or trim note.
+
+### Lift days before the app logs lifts
+
+In releases 1 and 2 the user lifts in another app. The engine doesn't know the exercises, so it can't choose a workout, swap, trim or set a weight. A lift pick then has only:
+
+| Field | Content |
+| --- | --- |
+| `title` | "Lift" |
+| `mode` | `normal`, or `light` when R8, R13 or an old `derived` asks for it. Light in words: "About 10% lighter, a third fewer sets, nothing harder than 6 out of 10" |
+| `legs` | `as usual`, or `light` when it's the week's only lift and a quality or long run is tomorrow (the W2 exception) |
+| `avoid` | Areas with an issue in `stop` or `worse`: "Skip anything that works your knee" |
+| `go_easy` | Areas in `watch`: "Go lighter on your calf, and don't add weight" |
+| `minutes` | The time the user has for lifting today. Not an estimate |
+
+A `managed` area isn't listed; its pain limit shows in the check-in as usual. `reason`, `would_change` and the rest of the output don't change.
+
+**Afterwards** the lift arrives as [a strength workout from another app](#lifting-load). "Did you train legs?" sets `heavy_legs`, unless the user said in setup that lift days always train legs. While an issue is open, the evening check-in follows every lift, because the app can't tell whether it loaded the area.
+
+## Config
+
+Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J** judgment. "E/J" means the idea has evidence but the exact number is ours.
+
+| Setting | Default | |
+| --- | --- | --- |
+| `run_step` | 10% (5% with a managed issue; up to 20% with `risk_accepted`) | E/J |
+| `race_ratio_advise` | 2 for a half or longer, 3 for shorter | E/J |
+| `derived_ok_days` / `derived_max_days` | 3 / 7 | J |
+| `run_cap_floor_km` | 3 | J |
+| `week_step` | 10%, or 1.5 km if more | J |
+| `long_share_max` | 60% of the week | J |
+| `cutback_every`, size | 4 weeks; 75% week, 70% long | J |
+| `acwr_high` | 1.5, one caution point | J |
+| `easy_hr_ceiling` | 70% of heart rate reserve | J |
+| `runs_per_week` | 3 | J |
+| `free_days`, sessions a day | Every day, 1 | J |
+| `long_run_days` (preferred) | Saturday, Sunday | J |
+| `max_train_days` / `max_days_in_row` | 5 / 6 | J; one rest day a week E |
+| Recovery weights, center, z limits | 0.6 / 0.4, 0.52, −3 to +1.5 | J |
+| Recovery bands | 35, 55 | E/J |
+| Baseline | 60 days, at least 14 nights | J |
+| `hrv_trend_sd` | 0.5 below baseline, 7 nights | E |
+| `sleep_short_h` / `sleep_very_short_h` | 6 / 4.5 | E / J |
+| `caution_easy` / `caution_rest` | 2 / 4 | J |
+| `key_move_days` | 2 | J |
+| `tendon_pain_max` | 4 (studied: 5) | E/J |
+| `muscle_pain_max`, `joint_pain_max` | 2 | J; joint E |
+| `muscle_strain_days` | 5 | E/J |
+| `bone_edge_pain_max` | 3 (trial: under 4) | E |
+| Bone edge: first week, way back, rest between runs | 50%, 10% a week, 1 day | E/J; way back J |
+| Bone edge: `quality_after_days` | 21 managed | J |
+| `worse_days_to_stop` / `watch_days_to_stop` | 14 / 21 | J |
+| `managed_suggest_days` | 42, never blocks | J |
+| `settled_mornings` | 2 | J |
+| `known_min_days`, `known_min_runs` | 14 days; 2 runs in each of the last 2 weeks | J |
+| `known_hold_days`, `known_min_checkins` | 7, 3 | J |
+| `review_quiet_days`, extra pain | 28, 2 points | J |
+| Race needs, taper sizes, days after a race | Tables above | E/J |
+| `target_gain` | 0.3% a week, 5% at most | E/J |
+| `lift_min_per_week` / `lift_floor_per_week` | 2 / 1, floor for at most 2 weeks | E/J |
+| `min_sets_per_group` | 4 a week | E |
+| `lift_minutes` | 40 | J |
+| `step` | 2.5 kg or 5 lb barbell; next dumbbell or pin; 1.25 kg or 2.5 lb added to bodyweight | S / J |
+| `successes_per_step` | 1 | S |
+| `miss_limit`, `deload` | 3, 10% | S |
+| `big_step_pct`, extra reps | 10%, 2 | E/J |
+| `backoff_drop` / after a top miss / max | 10% / 15% / 20% | S / J / J |
+| `backoff_from` | actual | J |
+| `track_scope` | auto | J |
+| Lift gap bands | 21, 35, 56 days: 10, 15, 25% | J |
+| Rest after a good set / a miss / smaller exercises | 180 / 300 / 120 s | S / S / J |
+| `workout_done_share` | 50% of work sets | J |
+| `light_cut` | 10% weight, a third of sets | J |
+
+## Worked examples
+
+All people, numbers and injuries are invented. Each is a test case.
+
+Day examples use the [defaults](#config) unless they say otherwise: 3 runs and 2 lifts a week, at most 5 training days, long run on Saturday or Sunday, every day free, one session a day. Weeks start on Monday, and "so far" lists this week's finished days in order.
+
+### Days
+
+**1. Normal quality day.** Wen, target-time 10K. Tuesday; Sunday was the long run, Monday rest. HRV 47 against a baseline of 45 (sd of ln 0.16), sleeping heart rate 57 against 58 (sd 2.2), slept 7 h 20. ACWR 1.09. So far: rest. The week owes 1 quality, 1 long, 1 easy, 2 lifts.
+→ z +0.27 and +0.45, score **81**. No caution. Pick: **quality**, 6 × 2 min. Week: quality, lift, easy, lift, rest, long on Sunday (5 training days). Reason: "You're recovered, and this is your quality day."
+
+**2. Two small signs make an easy day.** Priya, half marathon, just finish. Wednesday, quality planned. So far: lift, rest. HRV 30 against 35 (0.20), heart rate 63.5 against 62 (1.8), slept 5 h 25.
+→ Score **39**, low (1) + short sleep (1) = 2, R8. Pick: **easy run**. Quality moves to Thursday, then lift, rest, long on Sunday. Reason: "Recovery is low and you slept under 6 hours, so today is easy. Quality moves to tomorrow."
+
+**3. Very low two mornings running.** Tomás, no goal. Thursday, quality planned. So far: lift, easy, rest. Yesterday 19, today 12 (HRV 49 against 70 (0.22), heart rate 52.5 against 49 (2.0)). Slept 6 h 40.
+→ 2 + 2 = 4, R7. Pick: **rest or a walk**. Week: lift on Friday, rest, long on Sunday. Quality is dropped: with 5 training days it doesn't fit beside the 2nd lift, which counts for more without a goal. Would change it: "One normal night brings back easy running."
+
+**4. A managed niggle keeps the long run.** Noor, half marathon. Kneecap tendon, `managed` for 3 weeks: 2–3 during runs, 1 by morning. Saturday, long run planned. So far: lift, easy, lift, easy, rest; no quality this week. Longest in 30 days 12 km. Score 63.
+→ No caution points: a managed issue adds none. Cap 12 × 1.05 = 12.6. Pick: **long run, 12.5 km easy**, no hills. Reason: "Your knee tendon has settled by each morning, so the long run stays, growing slowly." Would change it: "Over 4 out of 10 during the run, or sore tomorrow morning."
+
+**5. Getting worse.** Luca, 10K target. Outer knee (joint), 4 during yesterday's run, 4 this morning, slightly swollen. Tuesday, quality planned. So far: easy run.
+→ `worse`, R4. Pick: **lift**, with squats swapped for the first substitute that doesn't load the knee high, or skipped. In releases 1 and 2: lift, normal, avoid the knee. If tomorrow is back to 2 or less and the swelling is gone: easy run at half the last comfortable distance.
+
+**6. Stop and see someone.** Imani, 10K target in 8 weeks. Top of the foot, one sore spot on the bone, aches at night. Wednesday. So far: lift, easy run.
+→ `stop`, R2, goal **on hold**. No run offered, no override. Pick: **upper-body lift** seated, or rest. In releases 1 and 2: lift, normal, avoid the foot. No runs for the rest of the week. Text: "This pattern can be a bone stress injury. Please see a doctor or physio before you run again."
+
+**7. A high ratio alone doesn't block; the single-run cap does.** Kofi, no goal, wants 12 km. Sunday, long run planned. So far: easy, quality, lift, rest, lift, rest. Longest in 30 days 8.0 km, two weeks ago. Last six days 15 km, usual week 15 km. Score 80.
+→ Cap 8.8, rounded down to **8.5 km**. ACWR about 1.6, one caution point, no effect. Reason: "8.5 km today: about 10% past your longest run this month."
+
+**8. Crowded week.** Mei, half marathon target. **Settings: 4 runs a week; free only Tuesday, Thursday (two sessions fine), Saturday and Sunday.** Tuesday; Sunday was the long run. So far: rest. Owes 1 quality, 1 long, 2 easy, 2 lifts.
+→ Tuesday **quality**, Thursday **lift then easy run**, Saturday **long**, Sunday **lift**. One easy run dropped. With "just finish" instead, quality is dropped and both easy runs stay: lift, lift + easy, long, easy. With the default 3 runs nothing is dropped.
+
+**9. Too little time.** Dana runs 14 km a week, longest 6 km, and wants to finish a half marathon in 8 weeks.
+→ 6 build weeks (week/long): 15.5/6.6, 17.1/7.3, 18.8/8.0, cutback 14.1/5.6, 20.6/8.8, 22.7/9.7. Needs 25/15. **Too tight.** The race would be 2.2× the longest run. Offers: a race 14 weeks out (12 build + 2 taper) or 17 for "good"; a 10K the same day, **on track**; or go ahead. **Best-effort plan:** 15.5/7.2, 17.1/8.6, 18.8/10.4, cutback 14.1/7.3, 20.6/12.4, 22.7/13.6, then taper weeks of 16 and 10 km with a 9.5 km long run in the first. The race is 1.55× the longest run, so every long run and the race are run 2 min, walk 1. No quality; 3 runs and 2 lifts a week.
+
+**10. Cold start.** Sam has a new watch, runs 8 km a week, longest 4.5 km, wants to finish a 10K in 10 weeks. First Monday, first workout on every lift.
+→ No score, no ACWR, confidence low. Verdict **thin** (9 build weeks reach 18.8/8.8; least is 15/7.5). Pick: **lift**, finding starting weights (in releases 1 and 2 just: lift, normal). No quality yet. Week: lift, easy, lift, easy, rest, long, rest.
+
+**11. A strain breaks the plan.** Jonas, half marathon, just finish, 12 weeks out, 28 km a week, longest 12 km: was **on track**. Pulled a hamstring on Monday's run; today is Thursday. So far: easy, rest, rest.
+→ `worse`, muscle: hold 2 weeks, restart at 50%, cutback every 3rd week. The long run reaches 13.2 km: now **too tight**. Three more weeks gives **thin** (16.0 km). Pick: **lift** without hamstring exercises (in releases 1 and 2: lift, normal, avoid the back of the thigh). Week: lift, rest, lift, rest. No runs.
+
+**12. Override.** Ravi, 10K target. Wednesday. So far: rest, then a lift yesterday that wasn't planned, done in another app, legs question unanswered. So R9 gives **easy** today, then quality, lift, rest, long on Sunday. Ravi picks quality anyway.
+→ Allowed, with one line: "Legs may still be tired from yesterday." Rest of the week: lift, easy, long, rest.
+
+### Pain states
+
+Short check-in histories and the state they must give. Numbers are pain during the last session / next morning.
+
+| # | Issue and history | State |
+| --- | --- | --- |
+| P1 | Kneecap tendon, 3/1 every other day for 7 days | managed |
+| P2 | The same for 100 days | managed, with a suggestion on days 42 and 84 |
+| P3 | Tendon at 2/1, then one check-in in 7 days | managed; with none, watch |
+| P4 | Knee joint 4/4, swollen | worse |
+| P5 | P4, then mornings of 2 and 1 | watch |
+| P6 | Knee joint, mornings stay at 3 for 14 days | stop |
+| P7 | Knee joint alternating 3/2 and 2/2 for 3 weeks | stop: not improving |
+| P8 | P7, but down to 1/1 in the third week | not stopped |
+| P9 | One `worse` day, then no check-ins | worse, and the app asks |
+| P10 | Strained thigh, day 3 | worse; watch from day 5 if settled |
+| P11 | Foot, one sore spot on the bone | stop, even if the next 2 weeks are calm |
+| P12 | P11, visit on day 40 "OK to run", pain-free check-ins | watch, then managed on day 47 |
+| P13 | P12, then 1/0 on a run | worse |
+| P14 | Tendon 5/2, physio allows 5 | managed a week after the visit |
+| P15 | Knee checked, then gives way | stop |
+| P16 | "No running until day 20" | stop until day 19, then watch |
+| P17 | Calf, hurts to walk, no other sign | worse |
+
+Opened as "had it a while". Unless noted: 3 weeks, steady, 2/1, 3 runs in each of the last 2 weeks.
+
+| # | Answers and history | State |
+| --- | --- | --- |
+| P18 | Kneecap tendon, as above | managed from day 0 |
+| P19 | P18, then 3 check-ins within limits by day 7 | managed, growth allowed |
+| P20 | P18, but 2 check-ins by day 7 | managed to day 6, watch from day 7 |
+| P21 | Had it 13 days | watch |
+| P22 | Says steady, 1 run last week | watch |
+| P23 | Knee joint, getting worse | worse |
+| P24 | Tendon 5/2; tendon 5/3 | watch; worse |
+| P25 | Knee gives way; foot hurts at night | stop; stop |
+| P26 | P18 on a knee joint, then 3/1 on day 3; 3/3 on day 3 | watch; worse |
+| P27 | Had it 60 days: speed allowed? | Not on day 0; after 3 logged runs within limits |
+| P28 | Last two weeks 26 and 22 km, longest run 9 km | First week: up to 24 km, no run over 9 km |
+
+### Just finish vs. target time
+
+Same runner, 24 km a week, longest 10 km, half marathon in 14 weeks (12 build weeks, week/long in km, C = cutback):
+
+| Week | 1 | 2 | 3 | 4 C | 5 | 6 | 7 | 8 C | 9 | 10–12 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Finish | 26.4/11.0 | 29.0/12.1 | 31.9/13.3 | 24.0/9.3 | 32/14.6 | 32/16.1 | 32/17.7 | 24.0/12.4 | 32/18 | 32/18 |
+| Target | 26.4/11.0 | 29.0/12.1 | 31.9/13.3 | 24.0/9.3 | 35.1/14.6 | 38.7/16.1 | 42.5/17.7 | 31.9/12.4 | 45/19.5 | 45/21 |
+
+Finish has no quality until week 5 and then one light session. Target has one quality run a week throughout.
+
+### Lifting
+
+**L1. Straight sets.** Press 3 × 5 at 40 kg: 5, 5, 5 → next **42.5 kg**. With 0.5 kg plates and the step set to 1 kg → **41 kg**.
+
+**L2. Misses.** Squat 3 × 5 at 80 kg: 5, 5, 3 → 80 again, miss 1. 5, 4, 4 → 80, miss 2. 5, 5, 4 → miss 3 → 72 → **72.5 kg**, misses 0.
+
+**L3. Rep range, big step.** Dumbbell press 3 × 8–12 at 16 kg, next pair 18 kg (12.5% heavier). 12, 12, 12 → stay at 16 and aim for **14s**. 14, 14, 14 → **18 kg, aim 8**.
+
+**L4. Top set and back-off.** Front squat, top 1 × 5 at 185 lb, back-off 2 × 8. Planned back-off 166.5 → **165**.
+- Top hits 5 → next top 190, back-off 171 → 170.
+- User loads 195 instead and gets 5 → back-off updates to **175**; next top 200.
+- Top at 190 gets 3 of 5 → drop is 15%: 161.5 → **160**. Next top 190 again, miss 1. Back-off results don't matter.
+
+**L5. Fewer sets.** Same plan, top set hit, one back-off set of two done for lack of time → next top still goes up. For 3 × 5 straight sets, doing 5, 5 and stopping → same weight next time, miss count unchanged.
+
+**L6. Skipped exercise.** Workout A has squat, bench, row. The row station is taken, so row is skipped; the rest is done (6 of 9 sets). → A counts as done, B is next. The next time row shows the same weight as before, and "last time" shows the session before the skip.
+
+**L7. Added weight.** Rosa, body weight 160 lb, pull-ups 3 × 5–8 with +10 lb: 8, 8, 8 → next **+12.5 lb, aim 5 or more**. Then 7, 6, 6 → stay at +12.5, aim 8, 7, 7. For that second session the chart shows +12.5 lb, estimated max 172.5 × (1 + 7 ÷ 30) = 212.8 lb, volume 172.5 × 19 = 3,277.5 lb.
+
+**L8. Same lift in A and B.** Bench 3 × 5 in both: shared, so 60 kg done in A makes B 62.5. If B has 3 × 10, each keeps its own weight, and B's screen says "In A, 4 days ago: 3 × 5 at 60 kg".
+
+**L9. Time budget 40 min (2,400 s).** Five exercises, 3 straight sets each. Default rests, nothing marked optional.
+
+| Exercise | Warm-ups | Work sets | Rests | Seconds |
+| --- | --- | --- | --- | --- |
+| Front squat, 80 kg (main) | 4 × 40 | 3 × 45 | 3 × 180 | 835 |
+| Bench, 70 kg (main) | 4 × 40 | 3 × 45 | 3 × 180 | 835 |
+| Cable row | 2 × 40 | 3 × 45 | 3 × 120 | 575 |
+| Machine calf raise | 2 × 40 | 3 × 45 | 3 × 120 | 575 |
+| Cable curl (the row already warmed it up) | 1 × 40 | 3 × 45 | 3 × 120 | 535 |
+| 4 changes of exercise | | | 4 × 120 | 480 |
+| **Total** | | | | **3,835 = 64 min** |
+
+| Step | Cut | Saves | Left |
+| --- | --- | --- | --- |
+| 1 | Rests of the three smaller exercises to 90 s | 9 × 30 = 270 | 3,565 = 59 min |
+| 3 | Curl to 2 sets | 45 + 90 = 135 | 3,430 = 57 min |
+| 3 | Calf raise to 2 sets | 135 | 3,295 = 55 min |
+| 3 | Row to 2 sets | 135 | 3,160 = 53 min |
+| 4 | Drop curl | 310 + 120 = 430 | 2,730 = 46 min |
+| 4 | Drop calf raise | 350 + 120 = 470 | **2,260 = 38 min**, fits |
+
+The row stays: it's the only pull. With 25 minutes instead, step 6 takes bench to 2 sets (2,035), then squat (1,810), and the app says "This needs about 30 minutes."
+
+**L10. Back after a break.** Row last done 30 days ago at 70 kg → 63 → **62.5 kg**. Next successes add 5 kg until 70, then 2.5.
+
+**L11. Key run tomorrow.** Long run Saturday, only Friday free to lift, both workouts have squats. → Order stands. Squat goes light: 2 sets at the back-off weight instead of a top set and 2 back-off sets. Everything else as planned. The squat's weight and count don't change.
+
+**L12. Partial workout.** Workout B, 10 planned work sets. 4 done → B is still next. 5 done → A is next.
+
+**L13. Leaving the order.** Lower-body and upper-body workouts, Lower is next, long run tomorrow. → **Upper**. Next lift day: **Lower**, even if a key run follows again (then light). With a `worse` knee that blocks 4 of Lower's 7 sets: **Upper**, each time until the knee settles.
+
+**L14. Three workouts.** Last done A, then C, because the user picked C over B. → **B** is next.
+
+## Evidence
+
+Opened and read, as full text or the abstract (many are behind a paywall). Evidence is about groups; the thresholds are starting points for one person.
+
+**Running load.** Runners whose single run was 10–30% longer than any in 30 days had 1.64× the injury rate, over 100% longer 2.28×; ACWR ran the other way ([Frandsen 2025](https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110/)). It is observational and mostly men; steps of 1–10% weren't clearly different from none. Higher ACWR went with fewer injuries, uncoupled told runners apart best, EWMA was not significant ([Nakaoka 2021](https://pubmed.ncbi.nlm.nih.gov/34052983/)). ACWR critiques: [Impellizzeri 2020](https://pubmed.ncbi.nlm.nih.gov/32502973/), [2021](https://pubmed.ncbi.nlm.nih.gov/33332011/). ACWR-managed training didn't reduce problems ([Dalen-Lorentsen 2021](https://pubmed.ncbi.nlm.nih.gov/33036995/)). A 10%-a-week program didn't cut injuries in beginners ([Buist 2008](https://pubmed.ncbi.nlm.nih.gov/17940147/)). Effort × minutes as load: [Foster 2001](https://pubmed.ncbi.nlm.nih.gov/11708692/); it's reliable for lifting too ([Day 2004](https://pubmed.ncbi.nlm.nih.gov/15142026/)). No trial was found for cutback weeks.
+
+**HRV and recovery.** HRV-guided training gives small gains at best in performance ([Manresa-Rocamora 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8507742/), [Düking 2021](https://pubmed.ncbi.nlm.nih.gov/34489178/)) but often with fewer hard sessions ([Vesterinen 2016](https://pubmed.ncbi.nlm.nih.gov/26909534/)). The closest to our design used overnight HRV and how people felt, with ±0.5 SD limits, in recreational runners ([Nuuttila 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9473708/)). Averages beat single days, and very high HRV can also be a bad sign ([Plews 2013](https://pubmed.ncbi.nlm.nih.gov/23852425/), [Buchheit 2014](https://pmc.ncbi.nlm.nih.gov/articles/PMC3936188/)). How people feel tracks load better than measurements ([Saw 2016](https://pubmed.ncbi.nlm.nih.gov/26423706/)). Apple Watch HRV read low by 8.3 ms on average while resting heart rate was accurate ([O'Grady 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11478500/)), which is one more reason to compare only with yourself. Six hours or less was the review's line for sleep loss ([Craven 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9584849/)).
+
+**Pain.** Running on with Achilles pain under a monitoring rule did no harm ([Silbernagel 2007](https://pubmed.ncbi.nlm.nih.gov/17307888/), 38 people); the 0–5 and next-morning wording is in [Sprague 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC7905015/); complete rest can hurt ([Silbernagel 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7249277/)). Exercise into some pain is acceptable for long-lasting pain ([Smith 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5739826/)). Knee: manage load, pain to 2 of 10 ([review](https://pmc.ncbi.nlm.nih.gov/articles/PMC7740062/), [Esculier 2018](https://pubmed.ncbi.nlm.nih.gov/28476901/)). Bone edge (medial tibial stress syndrome): the graded running trial moved people on while pain stayed under 4 during, after and the next day, 3 runs a week with a day between ([Moen 2012](https://pmc.ncbi.nlm.nih.gov/articles/PMC3352296/), 74 athletes). It compared add-ons, **not running against rest**, so it doesn't show that running on is better. Cutting distance, frequency and intensity by half is advice from a narrative review ([Galbraith 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC2848339/)). Reviews found no clearly best treatment ([Winters 2013](https://pubmed.ncbi.nlm.nih.gov/23979968/), [Teles 2026](https://pubmed.ncbi.nlm.nih.gov/42462658/)). Telling it from a stress fracture: tenderness over at least 5 cm defines it ([Moen 2009](https://pubmed.ncbi.nlm.nih.gov/19530750/)); in 429 recruits, stress fractures had tenderness over 10 cm or less and a positive hop test, while pain scores didn't help ([Milgrom 2021](https://pubmed.ncbi.nlm.nih.gov/33298373/), a very wide margin of error); pain in daily walking and one tender spot went with worse bone injury ([Fredericson 1995](https://pubmed.ncbi.nlm.nih.gov/7573660/), 14 runners). Whether the two are stages of one problem is unsettled ([Najim 2026](https://pubmed.ncbi.nlm.nih.gov/42969581/)). Those tests were done by clinicians, not by people at home. More careful advice: [NHS](https://www.nhs.uk/conditions/shin-splints/), [AAOS](https://orthoinfo.aaos.org/en/diseases--conditions/shin-splints/). How common: [Kakouris 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8500811/). Suspected bone stress: [return-to-running review](https://pmc.ncbi.nlm.nih.gov/articles/PMC11393297/), [Warden 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8316280/), [AAOS](https://orthoinfo.aaos.org/en/diseases--conditions/stress-fractures/); hip stress fractures are among the slowest to heal ([Hoenig 2023](https://pubmed.ncbi.nlm.nih.gov/36720584/)). Muscle: [calf strain experts](https://pmc.ncbi.nlm.nih.gov/articles/PMC8761182/), [Hickey 2020](https://pubmed.ncbi.nlm.nih.gov/32005093/). Warning signs: [AHA](https://www.heart.org/en/health-topics/heart-attack/warning-signs-of-a-heart-attack), NHS on [running injuries](https://www.nhs.uk/live-well/exercise/knee-pain-and-other-running-injuries/), [DVT](https://www.nhs.uk/conditions/deep-vein-thrombosis-dvt/), [sprains](https://www.nhs.uk/conditions/sprains-and-strains/) and [back pain](https://www.nhs.uk/conditions/back-pain/). The day limits, the state definitions, the sorting questions outside the shin and the visit rules are ours.
+
+**Race preparation.** Half: over 32 km a week and a longest run over 21 km went with faster times; marathon: under 40 km a week or longest under 25 km went with slower ([Fokkema 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7496388/)). Under 30 km a week before a marathon, about twice the injury risk ([Rasmussen 2013](https://pubmed.ncbi.nlm.nih.gov/23593549/)). First marathons: a longer longest run went with fewer race-day injuries, 4 or more runs a week with more injuries ([Toresdahl 2022](https://pubmed.ncbi.nlm.nih.gov/33750264/)). A week or more off costs time ([Feely 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC9871827/)). Taper: 2 weeks, 41–60% less volume, same intensity ([Bosquet 2007](https://pubmed.ncbi.nlm.nih.gov/17762369/)); a strict 3-week marathon taper went with faster times ([Smyth 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8506252/)). Race predictions: [Vickers 2016](https://pmc.ncbi.nlm.nih.gov/articles/PMC5000509/). Run-walk gave similar marathon times with less muscle pain ([Hottenrott 2016](https://pubmed.ncbi.nlm.nih.gov/25467199/)); our run-walk patterns and the 2× line for not starting are judgment, the latter leaning on the jump in injuries past 100% in Frandsen 2025. Mostly easy running: [Seiler 2010](https://pubmed.ncbi.nlm.nih.gov/20861519/), [Muniz-Pumares 2025](https://pubmed.ncbi.nlm.nih.gov/39616560/). Fixed heart rate percentages fit poorly: [Jamnick 2020](https://pubmed.ncbi.nlm.nih.gov/32729096/).
+
+**Lifting with running.** Doing both doesn't cost size or maximum strength, mostly explosive strength when in the same session ([Schumann 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC8891239/)). Lift before running in one session ([Eddens 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC5752732/)), leave 6 hours ([Robineau 2016](https://pubmed.ncbi.nlm.nih.gov/25546450/)). Lifting hurts running for hours to days ([Doma 2017](https://pubmed.ncbi.nlm.nih.gov/28702901/)). Strength work helps running economy ([Blagrove 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC5889786/)).
+
+**How little lifting is enough.** Strength held up to 32 weeks on one session and one set per exercise if the weight stayed the same; older people may need two sessions ([Spiering 2021](https://pubmed.ncbi.nlm.nih.gov/33629972/)). At least 4 weekly sets per muscle group, one leg, one push, one pull; exercise-specific warm-ups ([Iversen 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8449772/)). WHO: strength work on 2 or more days ([2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7719906/)). Counting helper muscles as half fit the data best ([Pelland 2026](https://pubmed.ncbi.nlm.nih.gov/41343037/)).
+
+**Weight progression.** Add 2–10% once 1–2 reps over the target are possible ([ACSM 2009](https://pubmed.ncbi.nlm.nih.gov/19204579/)). Adding reps works as well as adding weight ([Plotkin 2022](https://pubmed.ncbi.nlm.nih.gov/36199287/)). Strength gains were similar however close to failure sets went ([Robinson 2024](https://pubmed.ncbi.nlm.nih.gov/38970765/)), so repeating a weight costs little. People misjudge reps left by about 1 ([Halperin 2022](https://pubmed.ncbi.nlm.nih.gov/34542869/)). A week off mid-program cost some strength ([Coleman 2024](https://pubmed.ncbi.nlm.nih.gov/38274324/)). Strength lost in a 10-week break came back fast ([Halonen 2024](https://pubmed.ncbi.nlm.nih.gov/39364857/)); across studies about 14.5% was lost in 7 weeks ([McMaster 2013](https://pubmed.ncbi.nlm.nih.gov/23529287/), elite players). Rest over 2 minutes for trained lifters ([Grgic 2018](https://pubmed.ncbi.nlm.nih.gov/28933024/)); little gain beyond 90 s for size ([Singer 2024](https://pubmed.ncbi.nlm.nih.gov/39205815/)). Pairing exercises saves time with similar results ([Zhang 2025](https://pubmed.ncbi.nlm.nih.gov/39903375/)). Estimated max is reliable to about 10 reps ([Reynolds 2006](https://pubmed.ncbi.nlm.nih.gov/16937972/)). No trials were found for the 3-miss rule, the 10% cut or the 10% back-off drop; they come from StrongLifts' [progression](https://support.stronglifts.com/article/71-increments), [rest](https://support.stronglifts.com/article/25-rest-timer) and [back-off](https://stronglifts.com/stronglifts-5x5/top-back-off-sets/) pages.

@@ -1,0 +1,501 @@
+# Build plan
+
+The part down to [Gates](#gates) takes five or six minutes. After it come short details, then notes for builders. "The app" is a placeholder name, and every example here is invented.
+
+Related docs: [recommendation.md](recommendation.md) has the rules, [architecture.md](architecture.md) says how they are built, [learnings.md](learnings.md) has the pitfalls, and [ui.md](ui.md) has the screens.
+
+## The short version
+
+- **The first version on the wrist is step 7.** It shows today's workout and why, starts a run in Apple's Workout app, and asks how you feel and how a sore spot is doing.
+- **Four of the six steps before it need no Xcode**, so work can start today.
+- **A tiny test app goes on the watch before the real one.** It answers the four questions that could change how runs work (S1 to S4). The rules are built at the same time, because no answer changes them.
+- **The first wrist version works even if those tests go badly.** At worst, the owner starts the run in the Workout app by hand.
+- **The wait is on two things only the owner can do:** set up Xcode with the phone and watch, and do one short test run.
+- **StrongLifts stays in use** until ours is as quick, a restore has been tested with real data, and the owner says stop.
+
+## The first wrist version
+
+| In | Left out, and when it comes |
+|---|---|
+| Today's workout with one sentence of why: run, lift or rest | Recovery score and last night's sleep (step 8) |
+| Run distance held to the safe cap, with a heart rate limit | Complication on the watch face (step 10) |
+| Start, which opens the run in Apple's Workout app | Goals, races and the Plan screen (steps 11 and 12). The phone shows the rest of the week as a simple strip |
+| Feel: fine, tired, ill, or an emergency sign | Runs listed ahead of time in the Workout app (step 13) |
+| All the pain rules: opening an issue on the phone, check-ins on the watch, "stop and see someone", visits | Opening a pain issue on the watch. A new sore spot reported there, under "Something feels wrong", takes running off for today until it is described on the phone |
+| Change today: easier, something else, or not today | Sets and weights. On a lift day it says "Lift", names any sore area to avoid, and the owner logs in StrongLifts (step 20) |
+| Works with the phone locked or off, once the phone has synced | Notifications, charts, server backup. A file export covers backup until step 21 |
+
+**Why no recovery score yet.** The rules already say what to do without one: use feel, pain, spacing and distance. The score depends on test S4, which takes three nights, and this way nobody waits for them.
+
+**Why nothing thinner.** A watch screen that only repeats the phone's answer saves little work and is out of date on mornings when the phone hasn't been opened. Pain rules ship whole or not at all.
+
+## Steps
+
+"No" under Xcode means it can be built and tested on the main Mac today. The details of each step are [below](#details-for-builders).
+
+| # | Step | Xcode | Needs | Can run beside | Device tests |
+|---|---|---|---|---|---|
+| | **Release 1: today's pick and runs on the wrist** | | | | |
+| 1 | Repo, personal-data check, CI | No | | | |
+| 2 | Safety rules: pain, distance cap, daily rules | No | 1 | 4, 5 | |
+| 3 | Week layout and the finished pick | No | 2 | 4, 5 | |
+| 4 | Storage, with file export and import | No | 1 | 2, 3, 5 | |
+| 5 | Test app on the real phone and watch | Yes | 1, owner setup | 2, 3, 4 | S1 S2 S3 S4 |
+| 6 | Phone app: setup, Health, Today, sore spots | Yes | 3, 4 | 5, 11 | |
+| 7 | **First wrist version** | Yes | 5 (S1 only), 6 | 8 (the math), 11 | |
+| 8 | Last night: sleep, HRV, recovery score | Partly | 5 (S4), 7 | 11, 14 | |
+| 9 | Check against real history, on the phone | Yes | 8 | 10, 11 | |
+| 10 | Complication and fixes from daily use | Yes | 7 | 9, 11 | |
+| | **Gate 1** | | | | |
+| | **Release 2: goals and the week plan** | | | | |
+| 11 | Race plan rules | No | 3 | 4 to 10, 14 to 17 | |
+| 12 | Goal and week screens | Yes | 7, 11 | 14 to 18 | |
+| 13 | Runs listed ahead in the Workout app | Yes | 12, S3 passed | 14 to 18 | |
+| | **Gate 2** | | | | |
+| | **Release 3: lifting, sync, backup, import** | | | | |
+| 14 | Lift rules: next weight, plates, time | No | 3 | 11, 12, 15 to 17 | |
+| 15 | Lift log that can't lose a set | No | 4 | 14, 16 | |
+| 16 | Server: sync, backup, restore, delete | No | 4 | 14, 15, 17 | |
+| 17 | StrongLifts file reader | No | 15 | 14, 16 | |
+| 18 | Lift test app on the real watch | Yes | 15 | 14, 16, 17, 19 | S5 S6 S7 S8 S9 |
+| 19 | Workouts and gym setup on the phone | Yes | 14, 15 | 16 to 18 | |
+| 20 | Watch lift logger | Yes | 18, 19 | 16, 21 | |
+| 21 | Server live, phone syncing, restore tested | Yes, for the phone part | 6, 15, 16 | 19, 20 | |
+| 22 | Import, then the first real lifts | Yes | 17, 20, 21 | 23 | |
+| 23 | History, charts, phone view of a lift | Yes | 20 | 22 | |
+| | **Gate 3, then StrongLifts stops** | | | | |
+| | **Release 4: later.** Live Activity, web view, more users | | | | |
+
+The shortest path to the wrist:
+
+```mermaid
+flowchart LR
+  O([Owner: Xcode, phone, watch]) --> S5[5 Test app] --> R([Owner: one short run]) --> S7[7 First wrist version]
+  S1[1 Repo] --> S2[2 Safety rules] --> S3[3 The pick] --> S6[6 Phone app] --> S7
+  S1 --> S4[4 Storage] --> S6
+  S1 --> S5
+```
+
+## What the owner does
+
+Minutes are attention, not waiting. Agents write, review and merge the code.
+
+### Now, before the test app: about 40 minutes, plus downloads
+
+1. At developer.apple.com, open Account and check that the membership is paid and active. If it isn't, join. Approval can take a day or two. (5 min)
+2. On the main Mac, install Xcode 27.3 from the App Store. Open it, accept the license, and tick iOS and watchOS. (10 min, plus a long download)
+3. In Xcode, Settings, Accounts, sign in with the developer account. (2 min)
+4. Update the phone and watch to 27.3. (5 min, plus the update)
+5. Connect the phone to the main Mac with a cable, and tap Trust on the phone and watch. Turn on Developer Mode on both, in Settings, Privacy & Security. (10 min)
+6. Choose the bundle ID prefix. Changing it after step 7 means a new, empty app. The app's name can change at any time. (1 min)
+7. Read the private word list the agents drafted, kept outside the repo, and add what is missing. (5 min)
+
+### Later
+
+| Before | What to do | Minutes |
+|---|---|---|
+| **Step 7**, with the test app | Do one test session from the watch, with a few short faster parts. Walking it is fine | 20 |
+| | Find the planned run in the Workout app, tap Remove in the phone's test app, look again | 5 |
+| | Three nights: wear the watch. Each morning open the test app on the watch *before* unlocking the phone, then on the phone. Step 7 doesn't wait for this | 1 a day |
+| **Step 7**, first install | In App Store Connect, create the app and add yourself as an internal tester. Install TestFlight on the phone | 15 |
+| | Install the app, allow Health access to **all** recorded data, answer the setup questions, and check the "What I found" page | 15 |
+| **Gate 1** | Use it 7 mornings in a row, and start at least 2 runs from the watch | 1 a day |
+| | Go through the history check on the phone. Save one export somewhere private | 30 |
+| **Gate 2** | Enter a goal, or "none". Use it for 8 days, so that a new week starts, and move or skip one session | 5 |
+| **First real lift** | Wear the lift test app for an hour, wrist mostly down. Then try Double Tap, the Action button, walking away from the phone, and a crash | 30 |
+| | Export the StrongLifts file and open it in the test app | 5 |
+| | Enter the bar, plates, dumbbells and workouts | 30 |
+| | Cloudflare: choose the hostname, create the limited token, save it in GitHub, run `wrangler login`, and approve the script that makes the operator keys. The agents write the exact clicks | 25 |
+| | Check the import preview and confirm it | 20 |
+| **Gate 3** | Do the speed test, and compare the restored copy with the original | 30 |
+| | Log at least 4 real lifts in our app, two of each workout. At two a week, that is about two weeks | |
+
+## Points that need the owner's explicit OK
+
+Work stops at each one until the owner says yes. An agent's message is never a yes.
+
+| | Point | What is at stake |
+|---|---|---|
+| **OK 1** | The first push to a public repo, in step 1 | Everything in it is public for good |
+| **OK 2** | The test app reads real Health data, in step 5 | It shows counts and times on the devices and stores nothing |
+| **OK 3** | The first wrist version loads real history, in step 7 | It stays on the phone and watch |
+| **OK 4** | The first deploy to Cloudflare, in step 21 | Invented data only |
+| **OK 5** | Real data goes to the server, in step 21 | From here on Cloudflare holds a copy |
+| **OK 6** | Import of the real StrongLifts file, in step 22 | Can be undone as a batch |
+| **OK 7** | StrongLifts stops, at gate 3 | Our app becomes the only lift log |
+
+Every later deploy of the server that holds real data also waits for a tap from the owner, in GitHub.
+
+## Decisions
+
+Each goes ahead as recommended unless the owner says otherwise.
+
+| Question | Recommended |
+|---|---|
+| Can the first wrist version come without a recovery score? | Yes. It arrives one step later, once S4 has its three nights |
+| When does the repo go public? | After step 1, when the personal-data check works. Not before |
+| Must every test deploy with invented data wait for the owner? | Only the first one (OK 4) |
+
+## Gates
+
+A gate is a short talk with the owner: go, fix first, or stop here. Stopping after any release leaves an app that works.
+
+### Gate 1: is the daily pick good enough to rely on?
+
+| Go when | No go if |
+|---|---|
+| On 7 mornings in a row the watch had a pick for the right day | Yesterday's pick was ever shown as today's |
+| The phone and watch agreed each day | |
+| At least 2 runs started from the watch and were matched to their plan | |
+| Every pain example passes. In the test copy of the app, a stop sign removes every run, and nothing can bring it back except a visit | A run is offered in `stop`, in any way at all |
+| The owner has gone through the history check and the numbers look right | A night on the wrong day, a run counted twice, or a wrong longest run |
+| An export was imported into the test copy, and the counts match | A check-in was lost |
+| The owner wants to keep opening it | |
+
+### Gate 2: is the race plan believable?
+
+| Go when | No go if |
+|---|---|
+| All goal examples pass, including the ones where there is too little time | An open injury ever makes a verdict better |
+| The owner has read the verdict for their own goal, on the phone, and agrees with the reasons | |
+| One full week rolled over, with a missed session handled and nothing crammed in | |
+| Runs listed ahead reach the watch and are removed on a stop, or the feature is off | An old run stays listed after a stop, with no warning |
+| An export with goals was imported, and the counts match | |
+
+### Gate 3: can StrongLifts go?
+
+| Go when | No go if |
+|---|---|
+| **Speed:** ours needs no more taps than StrongLifts in any row of the [speed test](#the-speed-test), and is no slower from wrist raise to logged set | The owner says it feels slower |
+| **No lost sets:** 4 real lifts with every set there on phone, watch and server | One set lost or doubled |
+| **Restore:** last night's real backup passed the [restore test](#the-restore-test) | The restore needed a manual fix |
+| Backups ran on each of the last 7 nights, and the app shows it | |
+| Everything marked Keep in the [StrongLifts table](architecture.md#compared-with-stronglifts) works | |
+| The import matches StrongLifts: number of workouts, dates and last weights | |
+| A final StrongLifts export is saved somewhere private | |
+
+After a go, StrongLifts stays installed for a month, unused.
+
+## If tests S1 to S4 fail
+
+None of them stops the first wrist version.
+
+| Test | If it fails | Effect on the plan |
+|---|---|---|
+| **S1**: Start opens the run | Try the run listed ahead by the phone (S3). If that fails too, our app shows distance and heart rate limit, and the owner starts an outdoor run by hand | Step 7 ships anyway. Our own run screen becomes a new step after step 20, because it can share the lift session's code. It is a large piece of work, so ask the owner first |
+| **S2**: the finished run says which plan it was | Match by type and day, and ask when two could fit | None. If interval results can't be read, judge a session by time, distance and effort. If the match is often wrong in daily use, consider our own run screen |
+| **S3**: runs listed ahead arrive and can be removed | Leave it out | Step 13 is dropped. If the size limit is the problem, send the day's data as a file |
+| **S4**: last night's data is on the watch at waking | No beat data: use Apple's HRV value, with its own baseline. Data late: show the pick without a score and update once. No data: the phone works the night out when it is first unlocked | Step 8 changes, step 7 doesn't |
+
+If S1 and S3 both fail, the owner decides between starting runs by hand and paying for our own run screen before goals. Recommended: by hand, until lifting is built.
+
+## Top risks
+
+| Risk | What limits it |
+|---|---|
+| A rule bug offers a run on an injury | Pain rules come first, with every example as a test, a second agent's review, and a check on the real watch at gate 1 |
+| Personal data ends up in the public repo | A check before every push, not after. Real data stays on the owner's devices and server |
+| The phone is lost, or the app deleted, before the server is live | File export from step 6, with a reminder every two weeks. The test copy has its own ID, so deleting it is harmless |
+| Our logger is slower than StrongLifts | Tested on the watch early, in step 18, and again at gate 3. StrongLifts stays until it passes |
+| Steps pile up waiting on the owner | Device tests are grouped, and work without Xcode continues beside them |
+| The app stops opening, because TestFlight builds last 90 days | The app shows the days left. A new build goes out at 60 days even if nothing changed |
+| It grows too big for one user | Each gate can end the project with a working app |
+
+## Deliberately not planned
+
+- Our own run recorder with GPS, unless the tests force it
+- Notifications and nagging. The app answers when it is opened
+- Machine learning, a chat coach, or a pick made on the server
+- iPad, Mac, Android or a web view. Sign in with Apple, more users, an App Store release
+- Built-in lifting programs and exercise videos. Food and body tracking
+- iCloud sync, which Apple's rules don't allow for this data
+- Any diagnosis. The app says when to see someone, and stops there
+- Automated tests of the screens, until the design settles
+
+---
+
+# Details for builders
+
+## How the work is run
+
+- **Coding agents build, a supervisor merges, the owner decides.** Each step is one or a few pull requests. The supervisor reads each diff and merges when the checks pass.
+- **Three lanes**, so agents don't edit the same files:
+
+| Lane | Files | Steps |
+|---|---|---|
+| Rules | `packages/Core`, `vectors/` | 2, 3, 8 (math), 11, 14 |
+| Data | `packages/Store`, `server/`, `schemas/` | 4, 15, 16, 17, 21 (server) |
+| Apps | `apple/` | 5, 6, 7, 8 (reading), 9, 10, 12, 13, 18 to 23 |
+
+- **Reviewed by a second agent that wrote none of it:** steps 2, 4, 7, 11, 15, 16 and 21. These cover pain stops, data loss, sign-in and deletion.
+- **Build ahead only where the rules are settled.** Steps 11 and 14 to 17 may start early. Don't start screens for a later release before its gate.
+- **Three copies of the app**, each with its own bundle ID and its own icon color, so a test can never touch real data:
+
+| Copy | Data | Installed by |
+|---|---|---|
+| Real | The owner's | TestFlight |
+| Test copy (`.dev`) | Invented, except in the [restore test](#the-restore-test) | Xcode |
+| Test app, steps 5 and 18 (`.probe`) | Invented only. Shows counts from real Health data but stores none. Workouts it saves are marked as tests, ignored by the real app, and removed with one button | Xcode |
+
+- **Invented mode.** The test copy can load any story from `vectors/`, so every screen and every stop can be shown without real data. Screenshots come only from here.
+
+## Release 1
+
+### 1. Repo, personal-data check, CI
+
+- **Builds:** the [folder layout](architecture.md#repo-config-and-renaming), with empty `Core`, `Store` and `server` packages that each have one test. `project.yml` with placeholder IDs. `make check` runs everything that works without Xcode. Also the [personal-data check](#personal-data-check), a pre-push hook, [CI](#ci), and an `AGENTS.md` with the rules in this section.
+- **Watch out:** team IDs, device IDs and the real bundle prefix often sit in a Makefile or a config file. Here they go in the ignored `Local.xcconfig` and `Local.mk`, with `.example` files committed.
+- **Done when:** `make check` passes on the main Mac. The hook refuses a push with a planted fake token, a listed word in a file, a listed word in a commit message, a `.csv` outside the fixtures, and a missing word list. CI is green on a pull request.
+- **Owner:** the word list, then **OK 1**.
+
+### 2. Safety rules
+
+- **Builds:** the [quantities](recommendation.md#quantities), `run_cap`, caution points, and rules R0 to R12 and R14. All of [pain](recommendation.md#pain-and-injuries): the opening questions, "already had it", the five states, limits by tissue, visits and quiet signs. Limits combine by taking the strictest.
+- **Includes** marking a run as a race, because an unmarked race in the last 30 days would raise the distance cap.
+- **Done when:** P1 to P28 pass. Every stop sign gives `stop` in every area it applies to. Raising a number or adding a sign in today's check-in never loosens today's limits, unless a visit covers that sign. A mis-tap that is corrected gives the same result as if it never happened. Nothing in `Core` reads a clock.
+
+### 3. Week layout and the finished pick
+
+- **Builds:** `derive` and `decide` as in the [contract](recommendation.md#engine-contract), the no-goal plan, the [week layout](recommendation.md#laying-out-the-week), the full output with its reason, and the day snapshot. A small command, `swift run pick <vector file>`, prints a pick as text.
+- **Until step 14,** a lift pick has no exercises. It carries the minutes, normal or light, legs as usual or light, and the areas to avoid or go easy on ([details](recommendation.md#lift-days-before-the-app-logs-lifts)).
+- **Done when:** worked examples 1 to 8 and 12 pass, with the week's targets given as input and lift contents left out. The [split test](recommendation.md#engine-contract) holds, including after the snapshot is encoded and decoded, and at 3, 4, 7 and 8 days old. Thousands of random weeks never break any of the seven rules under "Never broken".
+
+### 4. Storage, with file export and import
+
+- **Builds:** the database for release 1 tables, the [merge rules](architecture.md#everything-else) for check-ins, feel, answers, overrides and picks, and one export file in the format the server will use. Before each database upgrade, the app keeps a copy of the old file.
+- **Done when:** export, import into an empty database and export again give the same file. An import that is interrupted changes nothing. An import never replaces a newer row with an older one. Two devices' check-ins, in any order, give the same result. A file from every earlier version still opens.
+
+### 5. Test app on the real phone and watch
+
+- **Builds:** a throwaway app with one screen per test and an invented session. The code that turns our run into a WorkoutKit plan is the real one and is reused in step 7. It can be written and type-checked before Xcode arrives.
+
+| Test | What the app does |
+|---|---|
+| S1 | Opens the session in Workout. The owner taps in how many taps it took |
+| S2 | After the run, shows whether the plan ID came back and how many steps have results |
+| S3 | Lists a run from the phone, changes it, removes it. Also tries listing from the watch. Sends test data of growing size until it fails |
+| S4 | Each morning, shows how many beat series, heart rate samples and sleep segments from last night are on the watch, when the last one ended, whether the phone was locked, and how far back data goes |
+
+- **Also counts** how often background delivery woke the app, and whether day totals from statistics queries match the samples.
+- **Done when:** each of S1 to S4 has a yes or no in [architecture.md](architecture.md#real-device-tests), with taps, sizes and delays, but no readings.
+- **Owner:** the setup list, the test list, and **OK 2**. S1 and S2 take one session. S4 takes three nights, and only step 8 waits for it.
+
+### 6. Phone app
+
+- **Builds:**
+  - Setup: units, free days and minutes, runs a week, long-run day, heart rate limit, and whether lift days always train legs. That last answer saves a question after every StrongLifts workout.
+  - Health import of runs and workouts, newest month first, safe to stop and resume. [Duplicates](architecture.md#duplicates-and-other-apps) are counted once.
+  - "What I found": number of runs, usual week, longest run in 30 days, today's cap. Runs can be marked as a race or left out.
+  - The Today screen with the week strip and Change today. The sore spots part of Body: opening an issue, check-in, "I saw someone". The Plan, Lift and History tabs stay hidden until their steps.
+  - Export and import, and the days left on this build.
+- **Two things the pain screens must do.** Ask about each sign in the [two lists](recommendation.md#check-in) separately, because limping when walking means `stop` and limping while running means `worse`. And give the emergency signs (R0) a place to be reported.
+- **Asks Health** only for workouts, heart rate, distance and effort scores. Step 8 asks for the rest.
+- **Done when:** in the simulator, with invented samples, a new user gets from first launch to a pick. With no permission it says "no data found, check permissions". An export from the simulator imports into a clean install.
+
+### 7. First wrist version
+
+- **Builds:** the day snapshot sent to the watch. The watch app: Today, Start, feel, pain check-in, change today, "Something feels wrong", and the lift day screen. Check-ins and picks go back to the phone by the queued channel. Finished runs are matched by plan ID, or else by type and day.
+- **Look:** Today and the check-in follow [ui.md](ui.md). The other screens may be plain system lists for now.
+- **Done when,** on the real devices:
+  - with the phone locked, the watch shows a pick with today's date;
+  - Start opens the run with the right distance and heart rate limit, and afterwards the phone shows it as done;
+  - in the test copy, each stop sign removes the run on both devices, and no override brings it back;
+  - in the test copy, a snapshot 4 days old lowers confidence, and one 8 days old gives only easy, light or rest;
+  - a check-in made with the phone off arrives later, once.
+- **Owner:** the list above, and **OK 3**.
+
+### 8. Last night
+
+- **Builds:** one [sleep night](learnings.md#sleep-nights) function used everywhere, RMSSD with SDNN as the fallback, sleeping heart rate, baselines, the [recovery score](recommendation.md#recovery-score), the 7-night trend, and "waiting for last night". Recovery and running load on the Body screen. The math needs no Xcode and can start after step 3. Reading on the watch follows what S4 showed.
+- **Done when:** all invented nights in [learnings.md](learnings.md#test-data) pass. Worked examples 1 to 3 score 81, 39 and 12. A missing night gives no score, never yesterday's. On three mornings the watch shows a score with the phone still locked, or does what the S4 row above says.
+
+### 9. Check against real history, on the phone
+
+- **Builds:** a page in the real app, described [below](#checking-against-real-history).
+- **Done when:** the owner has gone through it, everything marked wrong is fixed or explained, and each fix has a new invented test.
+
+### 10. Complication and fixes from daily use
+
+- **Builds:** the complication and Smart Stack card with today's pick, a prompt update when the pick changes, a sore spot's history chart, messages shown only once, large text and VoiceOver labels, and the owner's list of annoyances.
+- **Done when:** the watch face shows the new pick shortly after it changes on the phone, and [gate 1](#gate-1-is-the-daily-pick-good-enough-to-rely-on) passes.
+
+## Release 2
+
+### 11. Race plan rules
+
+- **Builds:** race needs, the build-up, cutbacks, taper, verdicts and offers, injuries in the forecast, best-effort plans, race day, R13, best mile, 5K and 10K, predicted times, and falling behind.
+- **Done when:** the [build-weeks table](recommendation.md#is-there-enough-time), worked examples 9 to 11, and the finish-or-target table pass. No rule shortens a race. No training run breaks the cap. Adding an injury never improves a verdict. With a `stop`, no race plan is written.
+
+### 12. Goal and week screens
+
+- **Builds:** adding a goal, the verdict with its number and offers, accepting the risk with the exact text shown, the week on phone and watch, moving a session, and race week and race day on the watch.
+- **Done when:** invented stories for on track, thin, too tight, on hold and best effort can each be opened on both devices. Changing the date asks for the risk again. A missed long run moves by at most 2 days, or is dropped with a reason.
+
+### 13. Runs listed ahead in the Workout app
+
+- **Only if S3 passed.** Builds the [ledger and repair](architecture.md#getting-planned-runs-to-the-watch-early), at most 7 days ahead.
+- **Done when:** after a changed plan, the Workout app lists only the current runs. A `stop` on the phone empties the list. A `stop` on the watch while the phone is away takes runs out of our app at once and says that the Workout app may still list one.
+
+Then [gate 2](#gate-2-is-the-race-plan-believable).
+
+## Release 3
+
+**No real lift goes into our app until step 21 is done**, because sets then exist nowhere else.
+
+### 14. Lift rules
+
+- **Builds:** everything under [Lifting](recommendation.md#lifting): which workout is next, next weight, top and back-off sets, ramp sets, added weight and assistance, loadable weights, warm-ups, rest, time budget, light lifts, gaps, and swaps for pain.
+- **Done when:** L1 to L14 pass, and the lift contents of worked examples 5 and 6. Over hundreds of invented sessions, no weight is ever one the user can't load, and pounds and kilograms don't drift.
+
+### 15. Lift log that can't lose a set
+
+- **Builds:** the [event log](architecture.md#lift-log), sessions built from it, routine versions, tracks, and editing old sessions.
+- **Done when:** the same events in random order, or twice, give one result. Stopping after any single event and reloading loses nothing. Every row of the phone and watch disagreement table is a test. A logged set is never hidden. The export from step 4 now covers lifts.
+
+### 16. Server
+
+- **Builds:** pairing, sync, export, delete, health, nightly backup to R2, and restore, as in [architecture.md](architecture.md#server). Two environments: **lab** for invented data and **live** for real data, with separate buckets.
+- **Operator jobs** need their own way in: make a pairing code, back up now, restore, switch store, delete a store, and revoke a device. They use a separate operator key that no device ever holds, and each use is logged. See [operator access and restore](architecture.md#operator-access-and-restore).
+- **Restore only ever writes into a new, empty store.** It never overwrites. Switching the user over to the restored store is a second, separate command.
+- **Done when,** in local tests: a wrong, used or expired code fails, and guesses are limited. A revoked token fails, and one user can't read another's data. The same change sent twice counts once. A stale change is returned, not applied. Delete removes the rows, tokens and backups. Backup, restore and export give the same file. Restoring into a store that has data is refused. No log line contains a record's contents. One command runs "fill, back up, wipe, restore, compare" on the Mac.
+
+### 17. StrongLifts file reader
+
+- **Builds:** the [parser and preview data](architecture.md#importing-stronglifts-history).
+- **Done when:** the invented files pass: six sets, a repeated exercise, kilograms, a bad date, an empty weight, missing times, unknown columns. A second run adds nothing. Undo removes the whole batch and nothing else. Every row that was not read is counted and shown.
+
+### 18. Lift test app on the real watch
+
+- **Builds:** a bare lift session on top of the real log from step 15, with three invented exercises.
+
+| Test | What the app does |
+|---|---|
+| S5 | Plays rest haptics for an hour and records planned and actual times. Repeats 10 minutes in Low Power Mode |
+| S6 | Counts sets logged by Double Tap and the Action button, wrist up and wrist down |
+| S7 | Shows delay, order and reconnects while the owner walks away from a locked phone |
+| S8 | Has a "crash now" button. Then compares the sets before and after |
+| S9 | Opens the StrongLifts file and shows column names, units and patterns, such as "reps look like 5.0". No names, dates or weights |
+
+- **Done when:** each has an answer in architecture.md. If S5 fails, the rest timer relies on the scheduled notification, and the owner decides whether that is good enough before step 20. If S6 fails with the wrist down, the promise becomes "with the screen awake".
+- **Check speed here too:** with this bare version, time wrist raise to logged set. If it is slower than StrongLifts, fix it before building more.
+
+### 19. Workouts and gym setup on the phone
+
+- **Builds:** exercises, bars, plates and dumbbells, workouts A, B and so on, set styles, substitutes for pain, and time budget.
+- **Done when:** an invented two-workout routine with a top set, back-off sets, a rep range and an assisted exercise can be entered in one sitting, and the start screen shows weights that can be loaded.
+
+### 20. Watch lift logger
+
+- **Builds:** everything in the [speed table](architecture.md#speed-requirements): log, missed reps, rest, weight change, undo, skip, stop early, finish. Also crash recovery, the workout and effort saved to Health, and working out the next workout with no phone.
+- **Done when,** in the test copy: a whole invented workout takes one tap per set done as planned. With the phone off, A then B can be done, and both arrive later. A forced crash loses no set. The workout appears in Health once. Each set is on disk before the haptic, within 100 ms on the owner's watch.
+
+### 21. Server live, phone syncing, restore tested
+
+1. Bucket, hostname and token are set up in the owner's private infrastructure, not in this repo.
+2. **OK 4:** deploy lab. The test copy pairs, syncs an invented story, and is wiped and restored.
+3. Deploy live, empty. Check that `/v1/health` shows a finished backup the next morning.
+4. **OK 5:** the real app pairs and sends its data.
+
+- **The app shows** when it last synced and when the last backup finished, and warns after 2 days without either.
+- **Done when:** a full restore works in lab. On live, counts on the phone and server match, two nightly backups have run, and a revoked token stops working.
+
+### 22. Import, then the first real lifts
+
+- **Order:** import first, so our app has the right starting weights. Then log every lift in one app only. If gate 3 fails, at most a few workouts have to be typed back into StrongLifts.
+- **Done when:** the owner has confirmed the preview, the mapped exercises and the starting weights, and 4 real lifts are in with nothing lost.
+- **Owner:** **OK 6**, on a fresh export.
+
+### 23. History, charts, phone view of a lift
+
+- **Builds:** history list, calendar, workout detail and editing, charts per exercise, notes, CSV export, the live view on the phone, and logging on the phone when there is no watch.
+- **Done when:** every row marked Keep in the StrongLifts table can be shown, and [gate 3](#gate-3-can-stronglifts-go) passes.
+
+## Release 4: later
+
+Not broken into steps. Candidates, in rough order: Live Activity, editing warm-ups, a web view, Sign in with Apple with the second user, and an App Store release. Each starts with the question of whether anyone needs it.
+
+## The speed test
+
+The [speed table](architecture.md#speed-requirements) is the list. The owner does the same short workout in both apps on their own watch: 3 exercises, 3 sets each, in the current StrongLifts version. The StrongLifts part can be a normal real lift, so no fake sets land in its history.
+
+| Measure | Pass |
+|---|---|
+| Taps for each action in the table | No more than StrongLifts |
+| Wrist raise to logged set, middle value of 10 sets | No slower than StrongLifts, from a video of the wrist |
+| Set saved before the haptic | Within 100 ms for every set, from our own log |
+| 20 sets in a row, wrist down between them | None lost, none doubled |
+| Changing a weight and undoing a set | No slower |
+
+## The restore test
+
+Done with invented data in step 21, and again with real data before gate 3.
+
+1. Take last night's backup copy, not a fresh one.
+2. Restore it into a new, empty store on the live server. The owner's current store is not touched.
+3. Pair the test copy of the app with the restored store, on the owner's phone, and let it sync from nothing.
+4. Both apps show the count of each kind of record and a short checksum, up to the backup time. They must be the same. The owner also looks at three lifts in both.
+5. Delete the restored store and the test copy, since it now holds real data.
+
+## Checking against real history
+
+The rules need a check against real data, without that data ever reaching an agent or the repo. So the check is a page in the app, not a script.
+
+- **What it does.** It reads about 150 days from Health and replays the last 90 mornings, each with only what was known that morning. Past feel and pain are unknown and left out.
+- **What it shows:**
+
+| Section | The owner checks |
+|---|---|
+| Nights | Right day, one source, sensible hours |
+| Runs | Each run once, right length, races marked |
+| Scores | The share under 55 and under 35. The rules expect about 1 in 3 and 1 in 8 |
+| Picks beside what was done | Nothing plainly too hard or too soft |
+| Distance cap | Would it have blocked runs that went fine? |
+
+- **How problems come back.** The owner marks a day wrong and picks a reason from a list. "Copy summary" gives counts only, such as "nights: 88 read, 2 marked wrong day". It has no dates, readings, distances or areas.
+- **How they get fixed.** An agent invents a case with the same shape, sees it fail, fixes the rule and keeps the case as a test.
+- **Tuning stays on the phone.** If a setting is changed to suit the owner, it is saved in the app's settings. The repo's defaults change only for a reason that holds for anyone.
+- **Agents never** copy the app's database, exports, logs or screenshots off the owner's devices.
+
+## Tests
+
+Light, because there is one user and the design will change. No tests of screens, and no coverage target. These are never dropped or weakened:
+
+| Guards | Steps |
+|---|---|
+| Pain stops: every sign, no way around it, on both devices | 2, 3, 7, 11, 13 |
+| Distance cap and "unknown is not zero" | 2, 3, 8 |
+| No lost or doubled set, in any order, after any crash | 15, 18, 20 |
+| Export, import, upgrade and restore give back the same data | 4, 15, 16, 21 |
+| Sign-in: wrong, used, expired and revoked | 16, 21 |
+| Delete removes everything, and only that user's data | 16 |
+| Import never guesses and never drops silently | 17 |
+
+A bug that reached the owner gets a test. Everything in architecture.md marked "by hand" is checked on the real devices, in the test copy.
+
+## Personal-data check
+
+For a public repo, CI is too late: by the time it runs, the push is public. So the check runs on the Mac, before the push.
+
+1. **Secret scan** of every commit about to be pushed.
+2. **Private word list**, kept outside the repo: names, places, hostnames, account, team and device IDs, the real bundle prefix, race names. It is compared with files, file names, commit messages and branch names. It holds no common words, such as body parts, which would match invented examples. If the list is missing, the push is refused.
+3. **File rules.** No `.csv`, Health export, route, database or app export outside the invented fixtures. No image with location or author data. No team ID or bundle prefix other than the placeholders.
+4. **A person's eye, or an agent that knows the private brief,** on every new example, fixture and mock-up: could this be the owner's real training, injury or goal? Tools can't catch that.
+5. **Pull request titles, descriptions and screenshots** go through the same check before they are posted.
+
+Commits use a no-reply email address. GitHub's own push protection is on. If something gets through anyway, treat it as public: replace the secret, tell the owner, and only then clean the history.
+
+## CI
+
+GitHub-hosted runners only, which cost nothing for a public repo.
+
+| When | What |
+|---|---|
+| Every pull request, on Linux | Core tests, server type check and tests, lint, secret scan, file rules |
+| Every pull request, on macOS | Storage tests. From step 5, unsigned builds of the phone and watch apps |
+| By hand, from `main` | Deploy to lab or live. The job waits for the owner's approval in GitHub, and only its last step sees the token |
+
+- Outside contributors' workflows need approval before they run. `pull_request_target` is never used. Actions are pinned by commit.
+- Builds go to TestFlight from the Mac, so GitHub has no signing keys.
+- Before each TestFlight build: `make check` passes, and an export from the last version opens in the new one.
+- Before each live deploy: a backup has just finished.
+- If CI can't start, run the same checks on the Mac and say so in the pull request.

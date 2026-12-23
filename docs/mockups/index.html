@@ -1,0 +1,921 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>App mock-ups</title>
+<script>
+  // Follow the device until the reader picks light or dark
+  (function () {
+    var m = matchMedia('(prefers-color-scheme: dark)'), r = document.documentElement;
+    r.dataset.theme = m.matches ? 'dark' : 'light';
+    m.addEventListener('change', function (e) { if (!r.dataset.picked) r.dataset.theme = e.matches ? 'dark' : 'light'; });
+  })();
+</script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="top">
+  <h1>What workout should I do today?</h1>
+  <p>Mock-ups for an iPhone and Apple Watch app. The runner, the dates and every number are invented. Phone screens are close to life size on a phone, and watch screens are enlarged. Each caption says which release a screen belongs to. The tabs arrive the same way: Today and Body first, then Plan, then Lift and History.</p>
+  <ul class="key" aria-label="The shape is the workout">
+    <li data-g="easy">Easy run</li><li data-g="quality">Quality run</li><li data-g="long">Long run</li><li data-g="lift">Lift</li><li data-g="rest">Rest</li>
+  </ul>
+  <p>The shape is the workout. For a run, width is time and height is effort. For a lift, each block is a set and height is weight.</p>
+  <div class="tools"><div class="seg" role="group" aria-label="Appearance"><button data-theme-set="light">Light</button><button data-theme-set="dark">Dark</button></div></div>
+</header>
+
+<nav class="jump" aria-label="Sections"><div>
+  <a href="#today">Today</a><a href="#run">Run on the watch</a><a href="#lift">Lift on the watch</a><a href="#liftphone">Lift on the phone</a><a href="#plan">Plan and goal</a><a href="#body">Body</a><a href="#sore">Sore spots</a><a href="#wrong">Something wrong</a><a href="#history">History</a><a href="#glance">At a glance</a><a href="#gaps">Missing data</a><a href="#looks">The look</a>
+</div></nav>
+
+<main>
+
+<!-- ============ TODAY ============ -->
+<section class="group" id="today">
+  <h2>Today</h2>
+  <p>One answer and one plain reason. The color says what kind of day it is. It never says good or bad.</p>
+  <div class="row">
+
+    <figure>
+      <figcaption>A normal day: quality run <span>Tuesday. Release 1</span></figcaption>
+      <div class="ph" data-tab="today" data-time="6:42">
+        <div class="field" data-kind="quality">
+          <div class="sbslot"></div>
+          <div class="txt">
+            <div class="date">Tuesday, March 9</div>
+            <h3>Quality<br>run</h3>
+            <div class="what">6 × 2 min hard, 2 min easy between<br>42 min, about 4 mi</div>
+          </div>
+          <div class="shape" data-shape="quality"><span class="lab" style="left:0;width:26%">10 min easy</span><span class="lab" style="right:0;width:26%">10 min easy</span></div>
+        </div>
+        <div class="pad">
+          <p class="lead" style="margin-top:20px">You’re recovered, and this is your quality day.</p>
+          <div class="note" style="margin-top:16px"><i data-i="watch"></i><span>Ready on your watch. Open the app there and tap <b>Start</b>.</span></div>
+          <div data-feel="Fine"></div>
+          <h4>What went into this</h4>
+          <ul class="rows">
+            <li><span class="k">Recovery</span><span class="v">81, Ready</span><i data-i="chev"></i></li>
+            <li><span class="k">Sleep</span><span class="v">7 h 20 min</span><i data-i="chev"></i></li>
+            <li><span class="k">Running, last 7 days</span><span class="v">9.5 mi<small>usually 12.5</small></span><i data-i="chev"></i></li>
+            <li><span class="k">Left knee<small>1 of 10 this morning</small></span><span class="v">Managed well</span><i data-i="chev"></i></li>
+          </ul>
+          <h4>What would change it</h4>
+          <p>Knee over 4 out of 10 during the run, or still sore tomorrow morning.</p>
+          <h4>This week</h4>
+          <ul class="strip" data-strip="rest,quality,lift,easy,lift,rest,long" data-now="1"></ul>
+          <button class="btn quiet" style="margin-top:20px">Change today</button>
+        </div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>An easy day, because of two caution signs <span>The next Tuesday. Release 1</span></figcaption>
+      <div class="ph" data-tab="today" data-time="6:38">
+        <div class="field" data-kind="easy">
+          <div class="scene" data-scene="easy"></div>
+          <div class="sbslot"></div>
+          <div class="txt">
+            <div class="date">Tuesday, March 16</div>
+            <h3>Easy run</h3>
+            <div class="what">3.75 mi, about 41 min</div>
+          </div>
+          <div class="shape low" data-shape="easy"><span class="lab" style="left:0;right:0">Under 150 bpm, able to talk</span></div>
+        </div>
+        <div class="pad">
+          <p class="lead" style="margin-top:20px">Recovery is low and you slept under 6 hours, so today is easy. Quality moves to tomorrow.</p>
+          <h4>What changed</h4>
+          <ul class="rows">
+            <li><i data-g="quality"></i><span class="k">Quality run</span><span class="v">Now Wednesday</span></li>
+          </ul>
+          <h4>Two caution signs</h4>
+          <ul class="rows">
+            <li><i data-i="sign"></i><span class="k">Recovery 42, Low<small>Your usual is about 70</small></span></li>
+            <li><i data-i="sign"></i><span class="k">Slept 5 h 25 min<small>Under 6 hours counts as a sign</small></span></li>
+          </ul>
+          <p class="sub" style="margin-top:8px">One sign alone would not change your plan. Two or three make the day easy. Four make it a rest day.</p>
+          <div class="note" style="margin-top:20px"><i data-i="watch"></i><span>Ready on your watch.</span></div>
+          <div data-feel="Fine"></div>
+          <button class="btn quiet" style="margin-top:20px">Change today</button>
+        </div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>A rest day <span>Saturday, before the long run. Release 1</span></figcaption>
+      <div class="ph" data-tab="today" data-time="7:15">
+        <div class="field" data-kind="rest">
+          <div class="scene" data-scene="rest"></div>
+          <div class="sbslot"></div>
+          <div class="txt">
+            <div class="date">Saturday, March 13</div>
+            <h3>Rest</h3>
+            <div class="what">Nothing to do. A walk is fine.</div>
+          </div>
+        </div>
+        <div class="pad">
+          <p class="lead" style="margin-top:20px">You’ve trained four days in a row, and tomorrow is your long run.</p>
+          <h4>Tomorrow</h4>
+          <ul class="rows">
+            <li><i data-g="long"></i><span class="k">Long run<small>6.25 mi, easy, about 1 h 10 min</small></span><i data-i="chev"></i></li>
+          </ul>
+          <h4>Quick question</h4>
+          <button class="note" style="width:100%;text-align:left"><i data-i="spot"></i><span class="k" style="flex:1"><b>How is the left knee this morning?</b><br><span class="dim">Takes a few seconds</span></span><i data-i="chev"></i></button>
+          <div data-feel="Fine"></div>
+          <h4>What went into this</h4>
+          <ul class="rows">
+            <li><span class="k">Recovery</span><span class="v">67, Ready</span><i data-i="chev"></i></li>
+            <li><span class="k">Sleep</span><span class="v">7 h 5 min</span><i data-i="chev"></i></li>
+            <li><span class="k">This week so far</span><span class="v">7.75 mi, 2 lifts</span><i data-i="chev"></i></li>
+          </ul>
+          <button class="btn quiet" style="margin-top:20px">Change today</button>
+        </div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption>The long run <span>Sunday. Release 1</span></figcaption>
+      <div class="ph" data-tab="today" data-time="7:20">
+        <div class="field" data-kind="long">
+          <div class="scene" data-scene="long"></div>
+          <div class="sbslot"></div>
+          <div class="txt">
+            <div class="date">Sunday, March 14</div>
+            <h3>Long run</h3>
+            <div class="what">6.25 mi, about 1 h 10 min</div>
+          </div>
+          <div class="shape low" data-shape="long"><span class="lab" style="left:0;right:0">Under 150 bpm, able to talk</span></div>
+        </div>
+        <div class="pad">
+          <p class="lead" style="margin-top:20px">You’re recovered, and this is your long run day. It’s a quarter mile longer than last week’s.</p>
+          <div class="note" style="margin-top:16px"><i data-i="watch"></i><span>Ready on your watch.</span></div>
+          <div data-feel="Fine"></div>
+          <h4>What went into this</h4>
+          <ul class="rows">
+            <li><span class="k">Recovery</span><span class="v">72, Ready</span><i data-i="chev"></i></li>
+            <li><span class="k">Longest in 30 days</span><span class="v">6 mi</span><i data-i="chev"></i></li>
+            <li><span class="k">Most to run today</span><span class="v">6.25 mi</span><i data-i="chev"></i></li>
+            <li><span class="k">Left knee<small>1 of 10 this morning</small></span><span class="v">Managed well</span><i data-i="chev"></i></li>
+          </ul>
+          <button class="btn quiet" style="margin-top:20px">Change today</button>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ RUN ON THE WATCH ============ -->
+<section class="group" id="run">
+  <h2>Run on the watch</h2>
+  <p>Try it: tap <b>Start</b>. Our app hands the run to Apple’s Workout app, then asks about the knee when you’re back. Answer yes to the last question, or open our app mid-run, to see what changes. Nothing here can place a call. Striped gray screens are Apple’s and only sketched.</p>
+  <div class="row">
+    <figure>
+      <figcaption>Tap through a run <span>Start to finish. Release 1</span></figcaption>
+      <div class="wwrap"><div class="watch"><div class="ws" id="runDemo" data-kind="quality" aria-live="polite"></div><i class="crown"></i><i class="side"></i></div>
+        <div class="ctl" id="runCtl"></div><p class="count" id="runCount"></p></div>
+    </figure>
+    <figure><figcaption>The steps <span>Turn the Crown on today’s pick</span></figcaption><div class="wwrap wsm" data-watch="steps"></div></figure>
+    <figure><figcaption>Today’s pick: easy day <span>The reason fits on the first screen</span></figcaption><div class="wwrap wsm" data-watch="pickEasy"></div></figure>
+    <figure><figcaption>Rest day <span>Says why, and what’s next</span></figcaption><div class="wwrap wsm" data-watch="pickRest"></div></figure>
+    <figure><figcaption>Lift day, before our logger <span>Release 1. Says lift, and what to look after</span></figcaption><div class="wwrap wsm" data-watch="pickLift1"></div></figure>
+  </div>
+</section>
+
+<!-- ============ LIFT ON THE WATCH ============ -->
+<section class="group" id="lift">
+  <h2>Lift on the watch</h2>
+  <p>Try it: tap <b>Start</b>, then the big yellow button after each set. That is one tap per set. Rest runs 20 times faster here.</p>
+  <div class="row">
+    <figure>
+      <figcaption>Log a whole lift <span>Wednesday, Lift A. Release 3</span></figcaption>
+      <div class="wwrap"><div class="watch"><div class="ws" id="liftDemo" data-kind="lift"></div><i class="crown"></i><i class="side"></i></div>
+        <div class="ctl" id="liftCtl"></div><p class="count" id="liftCount" aria-live="polite"></p></div>
+    </figure>
+    <figure><figcaption>The set <span>Weight, plates, last time, one button</span></figcaption><div class="wwrap wsm" data-lift="set"></div></figure>
+    <figure><figcaption>Rest <span>The yellow drains as time runs out</span></figcaption><div class="wwrap wsm" data-lift="rest"></div></figure>
+    <figure><figcaption>Missed reps <span>Tap the reps again: one fewer each time</span></figcaption><div class="wwrap wsm" data-lift="missed"></div></figure>
+    <figure><figcaption>Change the weight <span>Tap the weight, turn the Crown</span></figcaption><div class="wwrap wsm" data-lift="weight"></div></figure>
+    <figure><figcaption>Skip, or finish early <span>The first tap opens this</span></figcaption><div class="wwrap wsm" data-lift="menu"></div></figure>
+    <figure><figcaption>Skipped <span>A reason is optional and goes away</span></figcaption><div class="wwrap wsm" data-lift="skipped"></div></figure>
+    <figure><figcaption>Something feels wrong <span>From the same menu</span></figcaption><div class="wwrap wsm" data-lift="wrong"></div></figure>
+    <figure><figcaption>A sore spot mid-lift <span>Stops the exercise, not the workout</span></figcaption><div class="wwrap wsm" data-lift="sore"></div></figure>
+    <figure><figcaption>Finish early <span>Says what it counts as</span></figcaption><div class="wwrap wsm" data-lift="finish"></div></figure>
+    <figure><figcaption>Summary <span>Next time’s weights, right away</span></figcaption><div class="wwrap wsm" data-lift="summary"></div></figure>
+  </div>
+</section>
+
+<!-- ============ LIFT ON THE PHONE ============ -->
+<section class="group" id="liftphone">
+  <h2>Lift on the phone</h2>
+  <p>Plan the workouts here. The phone can also log a lift, and follows along when the watch does.</p>
+  <div class="row">
+
+    <figure>
+      <figcaption>Before you start: a lift day <span>Wednesday. Release 3</span></figcaption>
+      <div class="ph" data-tab="today" data-time="10:04">
+        <div class="field" data-kind="lift">
+          <div class="sbslot"></div>
+          <div class="txt">
+            <div class="date">Wednesday, March 10</div>
+            <h3>Lift A</h3>
+            <div class="what">4 exercises, 12 sets<br>About 42 min with warm-ups</div>
+          </div>
+          <div class="shape" data-shape="liftA"></div>
+        </div>
+        <div class="pad">
+          <p class="lead" style="margin-top:20px">The first of your two lifts this week. No hard run tomorrow, so legs can work.</p>
+          <button class="btn" style="margin-top:18px">Start</button>
+          <h4>Today’s weights</h4>
+          <ul class="rows">
+            <li><span class="k">Front squat<small>Up 5 lb: top set done last time</small></span><span class="v">185 × 5<small>then 165 × 8, twice</small></span></li>
+            <li><span class="k">Bench<small>Same: missed 1 rep last time</small></span><span class="v">145 lb<small>3 × 5</small></span></li>
+            <li><span class="k">Cable row<small>Same weight, one more rep each</small></span><span class="v">100 lb<small>10, 10, 9 reps</small></span></li>
+            <li><span class="k">Calf raise<small>Up 5 lb: all sets done last time</small></span><span class="v">90 lb<small>3 × 12</small></span></li>
+          </ul>
+          <div data-feel="Fine"></div>
+          <h4>Time you have</h4>
+          <div class="pick3"><span>25 min</span><span>35 min</span><span class="on">All of it</span></div>
+          <p class="sub" style="margin-top:8px">Less time trims rests and smaller exercises first. You see the cuts before you start.</p>
+          <button class="btn quiet" style="margin-top:20px">Change today</button>
+        </div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>A lift in progress <span>The blocks are the buttons. Release 3</span></figcaption>
+      <div class="ph" data-time="10:21">
+        <div class="sbslot"></div>
+        <div class="bar"><span class="ic"><i data-i="more"></i></span><span>Lift A, 17 min</span><button style="min-height:44px;padding:0 8px">Finish</button></div>
+        <div class="pad">
+          <h4 style="margin-top:14px">Front squat</h4>
+          <p class="sub" style="margin-bottom:10px">Last time 180 × 5, then 160 × 8, 8</p>
+          <div class="sets">
+            <span class="w done" style="height:26px">5</span><span class="w done" style="height:34px">5</span><span class="w done" style="height:46px">3</span><span class="w done" style="height:62px">2</span>
+            <button class="done" style="height:84px">5<small>185 lb</small></button><button class="done" style="height:70px">8<small>165 lb</small></button><button class="next" style="height:70px">8<small>165 lb</small></button>
+          </div>
+          <p class="sub" style="margin-top:8px">Load 45 + 10 + 5 a side</p>
+          <h4>Bench</h4>
+          <p class="sub" style="margin-bottom:10px">Last time 145 × 5, 5, 4</p>
+          <div class="sets"><span class="w" style="height:26px">5</span><span class="w" style="height:44px">3</span><span class="w" style="height:62px">2</span><button style="height:80px">5<small>145 lb</small></button><button style="height:80px">5<small>145 lb</small></button><button style="height:80px">5<small>145 lb</small></button></div>
+          <h4>Cable row</h4>
+          <p class="sub" style="margin-bottom:10px">Last time 100 × 9, 9, 8</p>
+          <div class="sets"><span class="w" style="height:34px">5</span><span class="w" style="height:54px">3</span><button style="height:80px">10<small>100 lb</small></button><button style="height:80px">10<small>100 lb</small></button><button style="height:80px">9<small>100 lb</small></button></div>
+          <h4>Calf raise</h4>
+          <p class="sub" style="margin-bottom:10px">Last time 85 × 12, 12, 12</p>
+          <div class="sets"><span class="w" style="height:34px">5</span><span class="w" style="height:54px">3</span><button style="height:80px">12<small>90 lb</small></button><button style="height:80px">12<small>90 lb</small></button><button style="height:80px">12<small>90 lb</small></button></div>
+          <button class="wrong" style="margin-top:14px">Something feels wrong<i data-i="chev"></i></button>
+        </div>
+        <div class="gap"></div>
+        <div class="restbar" style="margin-bottom:16px"><i style="width:58%"></i><b class="num" style="font-size:27px">1:44</b><span style="font-size:15px;line-height:1.25">Rest. Next is<br>165 lb × 8</span><button class="btn">Go now</button></div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>Building a routine <span>Two workouts that take turns. Release 3</span></figcaption>
+      <div class="ph" data-tab="lift" data-time="8:15">
+        <div class="sbslot"></div>
+        <div class="bar"><span></span><button class="ic" aria-label="Add a workout"><i data-i="plus"></i></button></div>
+        <div class="pad">
+          <h3>Workouts</h3>
+          <div class="pick3" style="margin-top:16px"><span class="on">Lift A</span><span>Lift B</span></div>
+          <div data-kind="lift" class="shape" data-shape="liftA" data-h="74" data-pad="0" style="margin-top:22px;--s:var(--lift-mark)"></div>
+          <ul class="rows" style="margin-top:14px">
+            <li><i data-i="grip" class="dim"></i><span class="k">Front squat<small>Top set 1 × 5, then 2 × 8 lighter</small></span><span class="v">185 lb</span><i data-i="chev"></i></li>
+            <li><i data-i="grip" class="dim"></i><span class="k">Bench<small>3 × 5. Lift B has its own, 3 × 10</small></span><span class="v">145 lb</span><i data-i="chev"></i></li>
+            <li><i data-i="grip" class="dim"></i><span class="k">Cable row<small>3 × 8–12, shared with Lift B</small></span><span class="v">100 lb</span><i data-i="chev"></i></li>
+            <li><i data-i="grip" class="dim"></i><span class="k">Calf raise<small>3 × 12</small></span><span class="v">90 lb</span><i data-i="chev"></i></li>
+          </ul>
+          <button class="btn quiet" style="margin-top:12px"><i data-i="plus"></i>Add exercise</button>
+          <h4>Hard sets each time</h4>
+          <p>Legs 6, push 3, pull 3. With Lift B in the same week you pass the aim of 4 for each.</p>
+          <h4>Next up</h4>
+          <p>Lift A. It’s the one you did longest ago.</p>
+        </div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>Top set and back-off sets <span>One heavy set, then lighter ones. Release 3</span></figcaption>
+      <div class="ph" data-time="8:16">
+        <div class="sbslot"></div>
+        <div class="bar"><button class="ic" aria-label="Back"><i data-i="back"></i></button><span>Lift A</span><button style="min-height:44px;padding:0 8px">Done</button></div>
+        <div class="pad">
+          <h3 style="margin-top:8px">Front squat</h3>
+          <div class="pick3" style="margin-top:16px"><span>Straight</span><span class="on">Top set</span><span>Ramp</span></div>
+          <div class="sets" style="height:112px;margin-top:20px;gap:8px">
+            <span style="height:112px;background:#ffce45;color:#14181c">5<small>185 lb</small></span><span style="height:92px;background:var(--lift);color:var(--ink)">8<small>165 lb</small></span><span style="height:92px;background:var(--lift);color:var(--ink)">8<small>165 lb</small></span>
+          </div>
+          <ul class="rows" style="margin-top:14px">
+            <li><span class="k">Top set</span><span class="v">1 × 5 at 185 lb</span></li>
+            <li><span class="k">Back-off sets</span><span class="v">2 × 8</span></li>
+            <li><span class="k">Back-off weight<small>Follows the top set you really do</small></span><span class="v">10% lighter<small>165 lb</small></span></li>
+            <li><span class="k">When the top set is done</span><span class="v">Add 5 lb</span></li>
+            <li><span class="k">After 3 misses in a row</span><span class="v">10% lighter</span></li>
+            <li><span class="k">Rest</span><span class="v">3 min<small>5 after a miss</small></span></li>
+            <li><span class="k">If the knee is sore, swap for</span><span class="v">Hip thrust</span></li>
+          </ul>
+        </div>
+        <div style="height:26px"></div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>An exercise over time <span>Tap a point. Release 3</span></figcaption>
+      <div class="ph" data-time="8:20">
+        <div class="sbslot"></div>
+        <div class="bar"><button class="ic" aria-label="Back"><i data-i="back"></i></button><span></span><button class="ic" aria-label="More"><i data-i="more"></i></button></div>
+        <div class="pad">
+          <h3 style="margin-top:8px">Front squat</h3>
+          <p class="lead" style="margin-top:12px">Your top set went from 155 to 180 lb since mid-December.</p>
+          <div class="pick3" style="margin:20px 0 14px"><span class="on">Top weight</span><span>Est. max</span><span>Volume</span></div>
+          <p class="sub" style="margin-bottom:12px">Top set, lb. Lift A, Dec 16 to Mar 3</p>
+          <div class="chart" data-chart="squat"></div>
+          <div class="legend"><span><svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" fill="var(--lift-mark)"/></svg>Done</span><span><svg viewBox="0 0 14 14"><path d="M3 3l8 8m0-8l-8 8" stroke="var(--ink2)" stroke-width="2.2" stroke-linecap="round"/></svg>Missed</span><span><svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="4.5" fill="none" stroke="var(--ink2)" stroke-width="2"/></svg>Light day, left out</span></div>
+          <h4>Bests</h4>
+          <ul class="rows">
+            <li><span class="k">Heaviest top set</span><span class="v">180 lb × 5<small>Mar 3</small></span></li>
+            <li><span class="k">Estimated max<small>From 5 reps. At least this much</small></span><span class="v">210 lb<small>Mar 3</small></span></li>
+            <li><span class="k">Most reps at 160 lb</span><span class="v">8<small>Mar 3</small></span></li>
+          </ul>
+          <h4>Sessions</h4>
+          <ul class="rows">
+            <li><span class="k">Mar 3</span><span class="v">180 × 5, 160 × 8, 8</span></li>
+            <li><span class="k">Feb 17<small>Light day</small></span><span class="v">160 × 5, 8</span></li>
+            <li><span class="k">Feb 10<small>Missed 1 rep</small></span><span class="v">180 × 4, 160 × 8, 8</span></li>
+          </ul>
+        </div>
+        <div style="height:26px"></div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>Bringing in StrongLifts history <span>Nothing is saved until you say so. Release 3</span></figcaption>
+      <div class="ph" data-time="9:12">
+        <div class="sbslot"></div>
+        <div class="bar"><button style="min-height:44px;padding:0 8px;font-weight:500">Cancel</button><span>Import</span><span style="width:60px"></span></div>
+        <div class="pad">
+          <h3 style="margin-top:8px">48 lifts found</h3>
+          <p class="lead" style="margin-top:12px">Jun 2, 2026 to Jan 6, 2027. The file stays on this phone.</p>
+          <h4>Check these</h4>
+          <ul class="rows">
+            <li><i data-i="sign"></i><span class="k">“Biceps curls” is new here<small>In 24 lifts</small></span><span class="v">Use Curl</span><i data-i="chev"></i></li>
+            <li><i data-i="sign"></i><span class="k">2 rows have no sets<small>Were they skipped?</small></span><span class="v">Skipped</span><i data-i="chev"></i></li>
+            <li><i data-i="sign"></i><span class="k">Row 58 has no readable date<small>It will be left out</small></span><i data-i="chev"></i></li>
+          </ul>
+          <h4>Ready to add</h4>
+          <ul class="rows">
+            <li><span class="k">New lifts</span><span class="v num">46</span></li>
+            <li><span class="k">Already here, left out</span><span class="v num">2</span></li>
+            <li><span class="k">Exercises</span><span class="v num">5</span></li>
+          </ul>
+          <h4>Start from here</h4>
+          <p class="sub">From the last time you did each one. Tap to change.</p>
+          <ul class="rows">
+            <li><span class="k">Front squat<small>One heavy set, then lighter ones?</small></span><span class="v">165 lb</span><i data-i="chev"></i></li>
+            <li><span class="k">Bench, Lift A</span><span class="v">130 lb</span><i data-i="chev"></i></li>
+            <li><span class="k">Cable row</span><span class="v">90 lb</span><i data-i="chev"></i></li>
+          </ul>
+          <p class="sub" style="margin-top:8px">The file can’t say if a short set was a miss, so none are marked as missed.</p>
+          <button class="btn" style="margin-top:20px">Add 46 lifts</button>
+          <p class="sub" style="text-align:center;margin-top:10px">You can undo this later.</p>
+        </div>
+        <div style="height:26px"></div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ PLAN AND GOAL ============ -->
+<section class="group" id="plan">
+  <h2>Plan and goal</h2>
+  <p>The week, the goal behind it, and a straight answer when the date is too soon.</p>
+  <div class="row">
+
+    <figure>
+      <figcaption>The week <span>All seven shapes share one time scale. Release 2</span></figcaption>
+      <div class="ph" data-tab="plan" data-time="6:44">
+        <div class="sbslot"></div>
+        <div class="bar"><span></span><button class="ic" aria-label="Change days"><i data-i="more"></i></button></div>
+        <div class="pad">
+          <h3>This week</h3>
+          <p class="lead" style="margin-top:12px">14 miles and two lifts. Week 1 of 16 to your 10K.</p>
+          <ul class="week" style="margin-top:14px">
+            <li><span class="d dim">Mon<b>8</b></span><span class="n dim">Day off<small>You keep Mondays free</small></span></li>
+            <li class="now"><span class="d">Tue<b>9</b></span><div class="b" data-kind="quality"><span class="n">Quality run<small>4 mi, 42 min</small></span><span data-wk="quality"></span></div></li>
+            <li><span class="d">Wed<b>10</b></span><div class="b" data-kind="lift"><span class="n">Lift A<small>42 min, legs</small></span><span data-wk="liftA"></span></div></li>
+            <li><span class="d">Thu<b>11</b></span><div class="b" data-kind="easy"><span class="n">Easy run<small>3.75 mi, 41 min</small></span><span data-wk="easy"></span></div></li>
+            <li><span class="d">Fri<b>12</b></span><div class="b" data-kind="lift"><span class="n">Lift B<small>30 min, no legs</small></span><span data-wk="liftB"></span></div></li>
+            <li><span class="d">Sat<b>13</b></span><div class="b" data-kind="rest"><span class="n">Rest</span><span data-wk="rest"></span></div></li>
+            <li><span class="d">Sun<b>14</b></span><div class="b" data-kind="long"><span class="n">Long run<small>6.25 mi, 70 min</small></span><span data-wk="long"></span></div></li>
+          </ul>
+          <div class="note" style="margin-top:12px"><i data-i="lock"></i><span>Two lifts a week are protected. Runs give way first, except the long run and quality.</span></div>
+          <h4>Goal</h4>
+          <ul class="rows">
+            <li><span class="k">10K, Sunday, June 27<small>Target 58 minutes</small></span><span class="tag"><i data-i="check"></i>On track</span><i data-i="chev"></i></li>
+          </ul>
+        </div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>Setting a goal <span>Five choices, then the check. Release 2</span></figcaption>
+      <div class="ph" data-time="7:30">
+        <div class="sbslot"></div>
+        <div class="bar"><button style="min-height:44px;padding:0 8px;font-weight:500">Cancel</button><span></span><span style="width:60px"></span></div>
+        <div class="pad">
+          <h3 style="margin-top:8px">Your goal</h3>
+          <h4 style="margin-top:22px">Race</h4>
+          <div class="chips"><span class="chip">None</span><span class="chip">5K</span><span class="chip">10K</span><span class="chip on">Half marathon</span><span class="chip">Marathon</span></div>
+          <h4>Date</h4>
+          <ul class="rows"><li><span class="k">Sunday, June 27, 2027</span><span class="v">16 weeks</span><i data-i="chev"></i></li></ul>
+          <h4>Aim</h4>
+          <div class="pick3"><span>Just finish</span><span class="on">Target time</span></div>
+          <ul class="rows" style="margin-top:6px"><li><span class="k">2:10<small>Your recent 5K, 28:50, points to about 2:13 today</small></span><i data-i="chev"></i></li></ul>
+          <h4>Lifts to protect each week</h4>
+          <div class="pick3"><span>1</span><span class="on">2</span><span>3</span></div>
+          <h4>Days you can train</h4>
+          <div class="scale" style="grid-template-columns:repeat(7,1fr);gap:6px;margin-top:0"><span>M</span><span class="on" style="font-size:16px">T</span><span class="on" style="font-size:16px">W</span><span class="on" style="font-size:16px">T</span><span class="on" style="font-size:16px">F</span><span class="on" style="font-size:16px">S</span><span class="on" style="font-size:16px">S</span></div>
+          <p class="sub" style="margin-top:8px">Long run on Sunday if it can be.</p>
+        </div>
+        <div class="gap"></div>
+        <div class="pad"><button class="btn">Check the date</button></div>
+        <div style="height:26px"></div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>The date is too tight <span>The number behind it, then four ways on. Release 2</span></figcaption>
+      <div class="ph" data-time="7:31">
+        <div class="sbslot"></div>
+        <div class="bar"><button class="ic" aria-label="Back"><i data-i="back"></i></button><span></span><span style="width:44px"></span></div>
+        <div class="pad">
+          <h3 style="margin-top:8px">June 27 is too soon for this one</h3>
+          <p class="lead" style="margin-top:12px">Your longest run by race week would be about 9.8 miles. A half with a target time needs at least 11.2.</p>
+          <div class="hb" style="margin-top:20px">
+            <span>Longest now</span><div><i style="width:36%"></i><b style="left:calc(36% + 8px)">6 mi</b></div>
+            <span>By race week</span><div><i class="o" style="width:59%"></i><b style="left:calc(59% + 8px)">9.8</b></div>
+            <span>Needed</span><div><i style="width:67%;background:var(--rest-mark)"></i><b style="left:calc(67% + 8px)">11.2</b></div>
+            <span>Race</span><div><i style="width:78.5%;background:var(--ink)"></i><b style="left:calc(78.5% + 8px)">13.1</b></div>
+          </div>
+          <p class="sub" style="margin-top:14px">Your knee sets the pace. While it’s being managed, runs grow 5% a week, not 10%.</p>
+          <h4>You choose</h4>
+          <div>
+            <div class="opt on"><span class="r"></span><div><b>Run a 10K that day</b><br><span class="tag"><i data-i="check"></i>On track</span><p>The build-up fits, with room to spare.</p></div></div>
+            <div class="opt"><span class="r"></span><div><b>Pick a later half marathon</b><p>From July 25 it’s possible but thin. From August 29 you’d be on track.</p></div></div>
+            <div class="opt"><span class="r"></span><div><b>Same day, just finish</b><br><span class="tag dim">Thin</span><p>Finishing needs 9.3 miles as your longest. You’d just get there.</p></div></div>
+            <div class="opt"><span class="r"></span><div><b>Go ahead anyway</b><br><span class="tag dim">Best effort</span><p>A plan to finish: run 4 minutes, walk 1, from the start. No hard runs. The knee still holds growth to 5% a week. Going well past your longest run raises the chance of getting hurt.</p></div></div>
+          </div>
+          <button class="btn" style="margin-top:12px">Use the 10K</button>
+        </div>
+        <div style="height:26px"></div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>The road to race day <span>After choosing the 10K. Release 2</span></figcaption>
+      <div class="ph" data-tab="plan" data-time="7:33">
+        <div class="sbslot"></div>
+        <div class="bar"><button class="ic" aria-label="Back"><i data-i="back"></i></button><span></span><button class="ic" aria-label="More"><i data-i="more"></i></button></div>
+        <div class="pad">
+          <h3 style="margin-top:8px">10K on June 27</h3>
+          <p class="lead" style="margin-top:12px">On track. You’d reach 21.75 miles a week and an 8.75 mile long run in time.</p>
+          <p class="sub" style="margin:20px 0 12px">Miles a week. Pale bars are lighter weeks, one in three while the knee is managed, then race week.</p>
+          <div class="chart" data-chart="build"></div>
+          <h4>Target</h4>
+          <ul class="rows">
+            <li><span class="k">58 minutes<small>You’d run about 60 today. This is within reach</small></span><i data-i="chev"></i></li>
+          </ul>
+          <h4>The app checks again when</h4>
+          <p>a week ends, you miss two key runs, a week goes by without running, or the knee changes. It only speaks up if the answer is different.</p>
+          <button class="btn quiet" style="margin-top:20px">Change goal</button>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ BODY ============ -->
+<section class="group" id="body">
+  <h2>Body</h2>
+  <p>Recovery and training load. Numbers are compared only with your own.</p>
+  <div class="row">
+
+    <figure>
+      <figcaption>Recovery and load <span>Never mixed into one score. Release 1</span></figcaption>
+      <div class="ph" data-tab="body" data-time="6:45">
+        <div class="sbslot"></div>
+        <div class="pad" style="padding-top:12px">
+          <div style="display:flex;align-items:flex-end;gap:14px"><span class="big">81</span><span style="padding-bottom:9px"><b style="font-size:20px">Ready</b><br><span class="sub">A usual night is about 70</span></span></div>
+          <p class="lead" style="margin-top:14px">Last night was a little better than your normal.</p>
+          <p class="sub" style="margin:18px 0 10px">Recovery, last 14 nights</p>
+          <div class="chart" data-chart="recovery"></div>
+          <h4>The two parts</h4>
+          <div class="range"><span>Heart rate variability</span><b>47 ms</b><span class="sub">Usually 38 to 53. 7-night average is steady</span><span></span><div class="track"><i style="left:28%;width:44%"></i><b style="left:55%"></b></div></div>
+          <div class="range"><span>Sleeping heart rate</span><b>57 bpm</b><span class="sub">Usually 56 to 60</span><span></span><div class="track"><i style="left:28%;width:44%"></i><b style="left:39%"></b></div></div>
+          <div class="range"><span>Sleep</span><b>7 h 20 min</b><span class="sub">Counted on its own, not in the score</span></div>
+          <h4>Running</h4>
+          <p class="sub" style="margin-bottom:12px">Miles a week. This week is planned</p>
+          <div class="chart" data-chart="weeks"></div>
+          <ul class="rows" style="margin-top:6px">
+            <li><span class="k">Last 7 days</span><span class="v">9.5 mi</span></li>
+            <li><span class="k">Your usual week</span><span class="v">12.5 mi</span></li>
+            <li><span class="k">Longest in 30 days</span><span class="v">6 mi</span></li>
+            <li><span class="k">Most to run today<small>You set a new longest on Sunday, so it holds until next Sunday</small></span><span class="v">6 mi</span></li>
+          </ul>
+          <h4>Lifting</h4>
+          <p class="sub" style="margin-bottom:12px">Hard sets, last 7 days. The dashed line is the aim, 4 each</p>
+          <div class="hb" style="grid-template-columns:52px 1fr">
+            <span>Legs</span><div><i style="width:60%;background:var(--lift-mark)"></i><em style="left:40%"></em><b style="left:calc(60% + 8px)">6</b></div>
+            <span>Push</span><div><i style="width:60%;background:var(--lift-mark)"></i><em style="left:40%"></em><b style="left:calc(60% + 8px)">6</b></div>
+            <span>Pull</span><div><i style="width:60%;background:var(--lift-mark)"></i><em style="left:40%"></em><b style="left:calc(60% + 8px)">6</b></div>
+          </div>
+          <h4>Sore spots</h4>
+          <ul class="rows"><li><i data-i="spot"></i><span class="k">Left knee<small>Managed well for 4 weeks</small></span><i data-i="chev"></i></li></ul>
+          <button class="btn quiet" style="margin-top:8px"><i data-i="plus"></i>Something else is sore</button>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ SORE SPOTS ============ -->
+<section class="group" id="sore">
+  <h2>Sore spots</h2>
+  <p>A sore spot doesn’t mean rest. The app asks how much it hurts and whether it settles, and is firm only about the few signs that matter.</p>
+  <div class="row">
+
+    <figure>
+      <figcaption>Pain check-in <span>Three answers, then Save. Release 1</span></figcaption>
+      <div class="ph" data-time="6:41">
+        <div class="sbslot"></div>
+        <div class="bar"><button class="ic" aria-label="Close"><i data-i="close"></i></button><span></span><span style="width:44px"></span></div>
+        <div class="pad">
+          <h3 style="margin-top:8px">Left knee</h3>
+          <p class="sub" style="margin-top:6px">The tendon just below the kneecap</p>
+          <h4>At its worst during Sunday’s run</h4>
+          <div class="scale" data-scale="2"></div>
+          <div class="ends"><span>Nothing</span><span>As bad as it gets</span></div>
+          <h4>This morning</h4>
+          <div class="scale" data-scale="1"></div>
+          <div class="ends"><span>Nothing</span><span>As bad as it gets</span></div>
+          <h4>Any of these?</h4>
+          <p class="sub">Limping, swelling, a warm or red calf, giving way, locking, numbness, a pop, or sore to walk or hop on.</p>
+          <div class="pick3" style="margin-top:12px"><span class="on">None</span><span>Yes, something</span></div>
+          <div class="note" style="margin-top:26px"><i data-i="check"></i><span><b>Fine to run as planned.</b> It stays under 4 and settles by morning.</span></div>
+        </div>
+        <div class="gap"></div>
+        <div class="pad"><button class="btn">Save</button></div>
+        <div style="height:26px"></div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>Check-in: yes, something <span>Each sign has its own answer. Release 1</span></figcaption>
+      <div class="ph" data-time="6:41">
+        <div class="sbslot"></div>
+        <div class="bar"><button class="ic" aria-label="Back"><i data-i="back"></i></button><span>Left knee</span><span style="width:44px"></span></div>
+        <div class="pad">
+          <h3 style="margin-top:8px">Which of these?</h3>
+          <p class="sub" style="margin-top:8px">Pick every one that’s true.</p>
+          <div data-signs="When I walk too"></div>
+        </div>
+        <div class="gap"></div>
+        <div class="pad"><button class="btn">Done</button></div>
+        <div style="height:26px"></div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>The answer when it’s serious <span>Said once, with a way forward. Release 1</span></figcaption>
+      <div class="ph" data-time="6:42">
+        <div class="sbslot"></div>
+        <div class="bar"><button class="ic" aria-label="Close"><i data-i="close"></i></button><span></span><span style="width:44px"></span></div>
+        <div class="pad">
+          <div class="halt" style="margin-top:10px"><i data-i="stop"></i></div>
+          <h3 style="margin-top:14px">Stop running for now</h3>
+          <p class="lead" style="margin-top:12px">You’re limping when you walk. Have a doctor or physio look at the knee before you run again.</p>
+          <h4>Until then</h4>
+          <ul class="rows">
+            <li><span class="k">Runs</span><span class="v">None offered</span></li>
+            <li><span class="k">Lifts<small>Front squat is skipped, and it’s not a miss</small></span><span class="v">Go ahead</span></li>
+          </ul>
+          <h4>After you’ve been seen</h4>
+          <p>Record what they said, with any limits they gave you. Their limits win over the app’s, and running comes back in steps.</p>
+          <button class="btn quiet" style="margin-top:14px">I saw someone</button>
+          <h4>Tapped the wrong one?</h4>
+          <button class="wrong">Change this check-in<i data-i="chev"></i></button>
+        </div>
+        <div class="gap"></div>
+        <div class="pad"><button class="btn">OK</button></div>
+        <div style="height:26px"></div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>A managed niggle over time <span>Careful, not resting. Release 1</span></figcaption>
+      <div class="ph" data-tab="body" data-time="6:46">
+        <div class="sbslot"></div>
+        <div class="bar"><button class="ic" aria-label="Back"><i data-i="back"></i></button><span></span><button class="ic" aria-label="More"><i data-i="more"></i></button></div>
+        <div class="pad">
+          <h3 style="margin-top:8px">Left knee</h3>
+          <p class="lead" style="margin-top:12px">Managed well for 4 weeks. It settles by each morning, so you keep running.</p>
+          <p class="sub" style="margin:22px 0 10px"><b style="color:var(--ink)">Worst during each run,</b> out of 10</p>
+          <div class="chart" data-chart="kneeRun"></div>
+          <p class="sub" style="margin:16px 0 10px"><b style="color:var(--ink)">The morning after,</b> out of 10</p>
+          <div class="chart" data-chart="kneeMorning"></div>
+          <h4>For now</h4>
+          <ul class="rows">
+            <li><i data-g="easy"></i><span class="k">Easy and long runs</span><span class="v">As planned</span></li>
+            <li><i data-g="quality"></i><span class="k">Quality runs<small>While it stays at 2 or less</small></span><span class="v">Yes</span></li>
+            <li><i data-g="lift"></i><span class="k">Front squat<small>Goes up if the knee stayed at 2 or less</small></span><span class="v">As planned</span></li>
+            <li><span class="k">Weekly growth</span><span class="v">5%, not 10%</span></li>
+          </ul>
+          <h4>What would change it</h4>
+          <p><b>Better:</b> two weeks at 0 or 1 closes it.</p>
+          <p style="margin-top:6px"><b>Worse:</b> over 4 in a run and still sore next morning means no run that day.</p>
+          <h4>So far</h4>
+          <ul class="rows">
+            <li><span class="k">Feb 8</span><span class="v">Managed well</span></li>
+            <li><span class="k">Feb 1</span><span class="v">New, being watched</span></li>
+          </ul>
+          <div class="two" style="margin-top:16px"><button class="btn">Check in</button><button class="btn quiet" style="font-size:16px">I saw someone</button></div>
+          <p class="sub" style="margin-top:14px">This is a training aid. It doesn’t say what the injury is.</p>
+        </div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>Opening a sore spot <span>A what-if with an ankle, not part of this week. Release 1</span></figcaption>
+      <div class="ph" data-time="8:30">
+        <div class="sbslot"></div>
+        <div class="bar"><button class="ic" aria-label="Close"><i data-i="close"></i></button><span>Step 1 of 2</span><span style="width:44px"></span></div>
+        <div class="pad">
+          <h3 style="margin-top:8px">What’s sore?</h3>
+          <div class="chips" style="margin-top:16px"><span class="chip">Knee</span><span class="chip on">Ankle</span><span class="chip">Foot</span><span class="chip">Shin</span><span class="chip">Calf</span><span class="chip">Back of heel</span><span class="chip">Thigh</span><span class="chip">Hip</span><span class="chip">Groin</span><span class="chip">Lower back</span><span class="chip">Shoulder</span><span class="chip">Arm</span><span class="chip">Other</span></div>
+          <div class="pick3" style="margin-top:14px"><span class="on">Left</span><span>Right</span><span>Both</span></div>
+          <h4>Is it new?</h4>
+          <div class="pick3"><span>Yes, new</span><span class="on">Had it a while</span></div>
+          <h4>Any of these?</h4>
+          <p class="sub">Limping, swelling, a warm or red calf, giving way, locking, numbness, a pop, or sore to walk or hop on.</p>
+          <div class="pick3" style="margin-top:12px"><span class="on">None</span><span>Yes, something</span></div>
+          <h4>Is it one sore spot on the bone?</h4>
+          <p class="sub">Small enough to cover with a fingertip.</p>
+          <div class="pick3" style="margin-top:12px"><span>Yes</span><span class="on">No</span></div>
+        </div>
+        <div class="gap"></div>
+        <div class="pad"><button class="btn">Next</button></div>
+        <div style="height:26px"></div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>Had it a while <span>Four questions, so logging it doesn’t cost half your running. Release 1</span></figcaption>
+      <div class="ph" data-time="8:31">
+        <div class="sbslot"></div>
+        <div class="bar"><button class="ic" aria-label="Back"><i data-i="back"></i></button><span>Step 2 of 2</span><span style="width:44px"></span></div>
+        <div class="pad">
+          <h3 style="margin-top:8px">Left ankle</h3>
+          <h4 style="margin-top:20px">How long have you had it?</h4>
+          <ul class="rows"><li><span class="k">3 weeks</span><i data-i="chev"></i></li></ul>
+          <h4 style="margin-top:18px">How is it going?</h4>
+          <div class="pick3"><span>Better</span><span class="on">Steady</span><span>Worse</span></div>
+          <h4>Usual pain on recent runs</h4>
+          <div class="scale" data-scale="2"></div>
+          <h4>Usual pain the next morning</h4>
+          <div class="scale" data-scale="1"></div>
+          <div class="note" style="margin-top:26px"><i data-i="check"></i><span><b>Keep running, held steady for a week.</b> You ran three times in each of the last two weeks, and it settles by morning.</span></div>
+          <h4>For the next 7 days</h4>
+          <ul class="rows">
+            <li><span class="k">All runs together</span><span class="v">Up to 12.5 mi</span></li>
+            <li><span class="k">Longest run</span><span class="v">5 mi</span></li>
+            <li><span class="k">Hard runs and hills</span><span class="v">None</span></li>
+          </ul>
+          <p class="sub" style="margin-top:8px">With three check-ins this week it can grow again. With fewer, runs stay easy and at this distance.</p>
+        </div>
+        <div class="gap"></div>
+        <div class="pad"><button class="btn">Save</button></div>
+        <div style="height:26px"></div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>The bone questions <span>Asked for the foot, shin, hip and groin. Release 1</span></figcaption>
+      <div class="ph" data-time="8:35">
+        <div class="sbslot"></div>
+        <div class="bar"><button class="ic" aria-label="Back"><i data-i="back"></i></button><span>Left foot</span><span style="width:44px"></span></div>
+        <div class="pad">
+          <h3 style="margin-top:8px">Could it be the bone?</h3>
+          <p class="sub" style="margin-top:8px">A sore bone needs rest, so these come first. Any yes means stop and see someone.</p>
+          <ul class="rows bone" data-bone style="margin-top:10px"></ul>
+          <button class="btn quiet" style="margin-top:10px"><i data-i="check"></i>No to all four</button>
+          <h4>Is it the heel or arch, worst with the first steps?</h4>
+          <div class="pick3"><span>Yes</span><span>No</span><span class="on">Not sure</span></div>
+          <p class="sub" style="margin-top:10px">Not sure is a fine answer. You get the careful limits for now.</p>
+        </div>
+        <div class="gap"></div>
+        <div class="pad"><button class="btn">Next</button></div>
+        <div style="height:26px"></div>
+      </div>
+    </figure>
+
+  </div>
+  <div class="row">
+    <figure><figcaption>Morning knee check <span>The Crown changes the number. Release 1</span></figcaption><div class="wwrap wsm" data-watch="knee"></div></figure>
+    <figure><figcaption>The last question <span>None is one tap. Release 1</span></figcaption><div class="wwrap wsm" data-watch="signs"></div></figure>
+    <figure><figcaption>Yes, something <span>Four groups, no scrolling. Release 1</span></figcaption><div class="wwrap wsm" data-watch="groups"></div></figure>
+    <figure><figcaption>Limping <span>Walking and running are kept apart. Release 1</span></figcaption><div class="wwrap wsm" data-watch="limp"></div></figure>
+  </div>
+</section>
+
+<!-- ============ SOMETHING FEELS WRONG ============ -->
+<section class="group" id="wrong">
+  <h2>Something feels wrong</h2>
+  <p>One quiet line under “How do you feel?”, in every lift, and in our app during a run. The emergency screen is two taps away, or three in a lift on the watch.</p>
+  <div class="row">
+
+    <figure>
+      <figcaption>What’s wrong? <span>Emergency signs first. Release 1</span></figcaption>
+      <div class="ph" data-time="6:42">
+        <div class="sbslot"></div>
+        <div class="bar"><button class="ic" aria-label="Close"><i data-i="close"></i></button><span></span><span style="width:44px"></span></div>
+        <div class="pad">
+          <h3 style="margin-top:8px">What’s wrong?</h3>
+          <ul class="rows" style="margin-top:14px">
+            <li><span class="k">Chest pain or pressure</span><i data-i="chev"></i></li>
+            <li><span class="k">Fainted</span><i data-i="chev"></i></li>
+            <li><span class="k">Very short of breath</span><i data-i="chev"></i></li>
+            <li><span class="k">Back pain with numb, weak or tingling legs<small>Or numb between the legs, or new bladder or bowel trouble</small></span><i data-i="chev"></i></li>
+          </ul>
+          <h4>Something else</h4>
+          <ul class="rows">
+            <li><span class="k">A sore spot</span><i data-i="chev"></i></li>
+            <li><span class="k">Just ill<small>Rest until it passes</small></span><i data-i="chev"></i></li>
+          </ul>
+        </div>
+        <div class="gap"></div>
+        <div class="pad"></div>
+        <div style="height:26px"></div>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>An emergency sign <span>No run or lift until a doctor says it’s OK. Release 1</span></figcaption>
+      <div class="ph" data-time="6:42">
+        <div class="sbslot"></div>
+        <div class="bar"><button class="ic" aria-label="Back"><i data-i="back"></i></button><span></span><span style="width:44px"></span></div>
+        <div class="pad">
+          <div class="halt" style="margin-top:10px"><i data-i="stop"></i></div>
+          <h3 style="margin-top:14px;font-size:45px">Stop now</h3>
+          <p class="lead" style="margin-top:14px">Call 911 or your local emergency number. Tell someone near you.</p>
+          <button class="btn alarm" style="margin-top:22px">Call 911</button>
+          <p class="sub" style="margin-top:26px">There is no run or lift today. This screen stays until you say it has passed. After that, talk to a doctor before you train again.</p>
+        </div>
+        <div class="gap"></div>
+        <div class="pad"><button class="btn quiet">It has passed</button></div>
+        <div style="height:26px"></div>
+      </div>
+    </figure>
+
+  </div>
+  <div class="row">
+    <figure><figcaption>How do you feel? <span>Below today’s pick. Release 1</span></figcaption><div class="wwrap wsm" data-watch="feel"></div></figure>
+    <figure><figcaption>What’s wrong? <span>Fits without scrolling. Release 1</span></figcaption><div class="wwrap wsm" data-watch="wrong"></div></figure>
+    <figure><figcaption>An emergency sign <span>The same words as the phone. Release 1</span></figcaption><div class="wwrap wsm" data-watch="sos"></div></figure>
+  </div>
+</section>
+
+<!-- ============ HISTORY ============ -->
+<section class="group" id="history">
+  <h2>History</h2>
+  <p>Runs and lifts together, because they share a week.</p>
+  <div class="row">
+    <figure>
+      <figcaption>As a list <span>Release 3. Runs only need Health</span></figcaption>
+      <div class="ph" data-tab="history" data-time="8:02">
+        <div class="sbslot"></div>
+        <div class="pad" style="padding-top:12px">
+          <h3>History</h3>
+          <div class="pick3" style="margin-top:16px"><span class="on">List</span><span>Calendar</span></div>
+          <div class="chips" style="margin-top:12px"><span class="chip on">All</span><span class="chip">Runs</span><span class="chip">Lifts</span></div>
+          <h4>March 1 to 7 <span class="sub" style="font-weight:400">13.5 mi, 2 lifts</span></h4>
+          <ul class="rows">
+            <li><i data-g="long"></i><span class="k">Long run<small>Sun, Mar 7. 1:07:30</small></span><span class="v">6 mi<small>New longest</small></span></li>
+            <li><i data-g="lift"></i><span class="k">Lift B<small>Fri, Mar 5. 33 min</small></span><span class="v">9 sets</span></li>
+            <li><i data-g="easy"></i><span class="k">Easy run<small>Thu, Mar 4. 38:30</small></span><span class="v">3.5 mi</span></li>
+            <li><i data-g="lift"></i><span class="k">Lift A<small>Wed, Mar 3. 44 min</small></span><span class="v">12 sets<small>Front squat 180</small></span></li>
+            <li><i data-g="quality"></i><span class="k">Quality run<small>Tue, Mar 2. 42:00</small></span><span class="v">4 mi<small>6 × 2 min</small></span></li>
+          </ul>
+          <h4>February 22 to 28 <span class="sub" style="font-weight:400">11.75 mi, 1 lift</span></h4>
+          <ul class="rows">
+            <li><i data-g="long"></i><span class="k">Long run<small>Sun, Feb 28. 1:04:40</small></span><span class="v">5.75 mi</span></li>
+            <li><i data-g="lift"></i><span class="k">Lift B<small>Fri, Feb 26. 31 min</small></span><span class="v">8 of 9 sets</span></li>
+            <li><i data-g="easy"></i><span class="k">Easy run<small>Thu, Feb 25. 33:00</small></span><span class="v">3 mi</span></li>
+            <li><i data-g="easy"></i><span class="k">Easy run<small>Tue, Feb 23. 33:10</small></span><span class="v">3 mi</span></li>
+          </ul>
+        </div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption>As a calendar <span>Shapes stay readable without color. Release 3</span></figcaption>
+      <div class="ph" data-tab="history" data-time="8:03">
+        <div class="sbslot"></div>
+        <div class="pad" style="padding-top:12px">
+          <h3>History</h3>
+          <div class="pick3" style="margin-top:16px"><span>List</span><span class="on">Calendar</span></div>
+          <h4>February</h4>
+          <div class="cal" data-cal="feb"></div>
+          <h4>March</h4>
+          <div class="cal" data-cal="mar"></div>
+          <p class="sub" style="margin-top:12px">Pale shapes are planned.</p>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ AT A GLANCE ============ -->
+<section class="group" id="glance">
+  <h2>At a glance</h2>
+  <p>Today’s answer without opening the app, and the lift with the wrist down. The watch face is only a sketch.</p>
+  <div class="row">
+    <figure><figcaption>Complication <span>Large and small. Release 1</span></figcaption><div class="wwrap wsm" data-watch="face"></div></figure>
+    <figure><figcaption>Smart Stack <span>Today’s pick on top. Release 1</span></figcaption><div class="wwrap wsm" data-watch="stack"></div></figure>
+    <figure><figcaption>Always On: the set <span>Dim, no buttons drawn. Release 3</span></figcaption><div class="wwrap wsm" data-lift="aodSet"></div></figure>
+    <figure><figcaption>Always On: rest <span>The clock keeps going. Release 3</span></figcaption><div class="wwrap wsm" data-lift="aodRest"></div></figure>
+  </div>
+</section>
+
+<!-- ============ MISSING DATA ============ -->
+<section class="group" id="gaps">
+  <h2>When something is missing</h2>
+  <p>Missing is never shown as zero, and yesterday’s number never stands in for today’s.</p>
+  <div class="row">
+    <figure>
+      <figcaption>Waiting for last night <span>Shows the plan, updates once. Release 1</span></figcaption>
+      <div class="ph short" data-tab="today" data-time="6:31">
+        <div class="field" data-kind="quality" style="min-height:400px">
+          <div class="sbslot"></div>
+          <div class="txt"><div class="date">Tuesday, March 9</div><h3>Quality<br>run</h3><div class="what">The plan for today, 42 min</div></div>
+          <div class="shape" data-shape="quality"></div>
+        </div>
+        <div class="pad">
+          <p class="lead" style="margin-top:20px">Waiting for last night’s sleep. This may change once.</p>
+          <div data-feel=""></div>
+          <ul class="rows" style="margin-top:14px">
+            <li><span class="k">Recovery</span><span class="v dim">Not here yet</span></li>
+            <li><span class="k">Runs and lifts<small>Did you train since?</small></span><span class="v">Yesterday, 6 PM</span><i data-i="chev"></i></li>
+          </ul>
+        </div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption>First day <span>Useful before there is any history. Release 1</span></figcaption>
+      <div class="ph short" data-tab="today" data-time="9:41">
+        <div class="sbslot"></div>
+        <div class="pad" style="padding-top:12px">
+          <h3>Hello</h3>
+          <div class="empty" style="margin-top:18px"><img src="img/empty-start.png" alt="" hidden data-opt style="width:100%;border-radius:22px"></div>
+          <p class="lead" style="margin-top:18px">The app learns your normal from Apple Health. Choose <b>all</b> data, not only the last 30 days.</p>
+          <button class="btn" style="margin-top:18px">Connect Apple Health</button>
+          <h4>What to expect</h4>
+          <ul class="rows">
+            <li><span class="k">Today<small>A pick from your runs and how you feel</small></span></li>
+            <li><span class="k">After 14 nights<small>A recovery score</small></span></li>
+            <li><span class="k">After 28 days of running<small>This week compared with your usual</small></span></li>
+          </ul>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ OTHER LOOKS ============ -->
+<section class="group" id="looks">
+  <h2>The look</h2>
+  <p>Two styles we passed on, showing the same Tuesday, and one sample of an exercise picture. The chosen look won because its drawing is the workout itself, and it still reads on a watch.</p>
+  <div class="row">
+    <figure>
+      <figcaption>Trail signs <span>Friendly outdoors, odd in a gym. The symbols have to be learned</span></figcaption>
+      <div class="alt" style="background:#24372b;color:#f3f5ee"><div style="border:3px solid #f3f5ee;border-radius:18px;background:#2f5a3f;padding:18px"><div style="font-weight:600">Tuesday, March 9</div><div style="font:700 38px/1 system-ui;font-stretch:75%;margin:8px 0 12px">Quality run</div><svg viewBox="0 0 300 160" aria-hidden="true"><path d="M14 132C64 132 64 36 104 56s50 86 90 28 50-68 92-40" fill="none" stroke="#f3f5ee" stroke-width="5" stroke-dasharray="1 11" stroke-linecap="round"/><rect x="92" y="42" width="26" height="26" fill="#ffb000" transform="rotate(45 105 55)"/><circle cx="16" cy="132" r="11" fill="#7fd18a"/><rect x="272" y="30" width="26" height="26" fill="#6db1ff"/></svg><div style="font-weight:600;margin-top:10px">6 × 2 min hard. 42 min</div></div><p style="margin-top:18px;font-size:18px">You’re recovered, and this is your quality day.</p></div>
+    </figure>
+    <figure>
+      <figcaption>Race number <span>Bold, but the big number says little on easy and rest days</span></figcaption>
+      <div class="alt" style="background:#c9d6df;color:#14181c"><div style="background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 12px 26px rgba(11,32,48,.16)"><div style="background:#1f5fd0;color:#fff;text-align:center;font-weight:700;padding:13px">Tuesday, March 9</div><div style="font:900 98px/1 system-ui;font-stretch:75%;text-align:center;padding:14px 0 2px">6 × 2</div><div style="text-align:center;font-weight:700;font-size:24px;padding-bottom:16px">Quality run</div><div style="display:grid;grid-template-columns:1fr 1fr;border-top:2px dashed #b9c3cc;font-weight:600;text-align:center"><span style="padding:12px;border-right:2px dashed #b9c3cc">42 min</span><span style="padding:12px">4 mi</span></div></div><p style="margin-top:22px;font-size:18px">You’re recovered, and this is your quality day.</p></div>
+    </figure>
+    <figure>
+      <figcaption>Style sample only <span>Exercise pictures aren’t in the plan yet</span></figcaption>
+      <img src="img/exercise-front-squat.png" alt="A gray figure at the bottom of a front squat, with the thighs in yellow" hidden data-opt style="width:min(368px,calc(100vw - 32px));height:auto;border-radius:22px;margin:0 auto">
+    </figure>
+  </div>
+</section>
+</main>
+
+<script src="data.js"></script>
+<script src="shapes.js"></script>
+<script src="signs.js"></script>
+<script src="watch.js"></script>
+<script src="lift.js"></script>
+<script src="page.js"></script>
+</body>
+</html>
