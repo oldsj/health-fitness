@@ -60,12 +60,17 @@ final class Connection: NSObject {
             withUnsafeBytes(of: random.next()) { data.append(contentsOf: $0) }
         }
         try WCSession.default.updateApplicationContext([
-            "kind": "testData", "id": id, "data": data.prefix(bytes),
+            "kind": "testData", "id": id, "data": Data(data.prefix(bytes)),
         ])
     }
 
     /// Asks the phone whether it is locked. nil when it can't be reached in time.
     nonisolated func isPhoneLocked() async -> Bool? {
+        // Just after launch the connection needs a moment.
+        for _ in 0..<30 {
+            if WCSession.default.activationState == .activated, WCSession.default.isReachable { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
         guard WCSession.default.activationState == .activated, WCSession.default.isReachable else {
             return nil
         }
