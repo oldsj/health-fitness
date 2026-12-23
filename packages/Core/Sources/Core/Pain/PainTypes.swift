@@ -72,7 +72,9 @@ public enum PainSign: String, Hashable, Codable, Sendable, CaseIterable, CodingK
     case bigSwelling = "big_swelling"
     /// One calf painful and swollen, warm or red. Possibly a clot: "get this checked today".
     case clotSigns = "clot_signs"
-    /// Pain of 7 or more. Worked out from the numbers, and listed so a visit can cover it.
+    /// Pain of 7 or more. `Core` adds it to every number that high, so a lower answer from the
+    /// other device doesn't hide it. Whoever merges check-ins before `Core` sees them has to save
+    /// this report beside the number, with the number's time.
     case severePain = "severe_pain"
 
     // The bone questions.
@@ -136,9 +138,6 @@ public enum PainCause: Hashable, Codable, Sendable {
     // stop, and worse for the milder signs
     case sign(PainSign)
     case toldNotToRun
-    /// The visit that ended a stop was corrected or withdrawn, and only the phone can still work
-    /// out what that changes.
-    case visitWithdrawn
     case worseTooLong
     case notImproving
     // worse

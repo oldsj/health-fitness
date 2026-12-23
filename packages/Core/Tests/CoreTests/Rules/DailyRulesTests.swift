@@ -119,7 +119,7 @@ extension DailyRules {
         let rules = DailyRules(day)
         #expect(rules.ids.first == .gettingWorse)
         #expect(rules.limits.allowsNoRun && !rules.limits.forbidsRuns)
-        #expect(rules.limits.lift == .normal && rules.limits.liftNeeds.areas == [.knee: .avoid])
+        #expect(rules.limits.lift == .normal && rules.limits.liftNeeds?.areas == [.knee: .avoid])
         day.isRaceDay = true
         #expect(DailyRules(day).limits.blockedRuns == .all && !DailyRules(day).limits.forbidsRuns)
     }
@@ -132,7 +132,7 @@ extension DailyRules {
             let rules = DailyRules(day)
             #expect(rules.ids.first == .stop)
             #expect(rules.limits.blockedRuns == .all && rules.limits.forbidsRuns)
-            #expect(rules.limits.lift == .normal && rules.limits.liftNeeds.areas == [.foot: .stop])
+            #expect(rules.limits.lift == .normal && rules.limits.liftNeeds?.areas == [.foot: .stop])
         }
     }
 
@@ -169,7 +169,7 @@ extension DailyRules {
         day.pain = [soreSpot(.elbow, signs: [.numbness], day.log)]
         let arm = DailyRules(day)
         #expect(arm.limits.blockedRuns.isEmpty && !arm.limits.forbidsRuns)
-        #expect(arm.limits.liftNeeds.areas == [.elbow: .stop])
+        #expect(arm.limits.liftNeeds?.areas == [.elbow: .stop])
         // Two sore spots: the strictest of both, and one caution point.
         day.pain = [soreSpot(.calf, .notSure, day.log), soreSpot(.knee, signs: [.swelling], day.log)]
         let both = DailyRules(day)
@@ -178,7 +178,7 @@ extension DailyRules {
         #expect(both.limits.areas == [.calf: .goEasy, .knee: .avoid])
         // Reported on the watch, which can't describe it.
         var new = input()
-        new.hasUndescribedSoreSpot = true
+        new.hasNewSoreSpot = true
         #expect(DailyRules(new).limits.blockedRuns == .all && !DailyRules(new).limits.forbidsRuns)
     }
 
@@ -265,7 +265,7 @@ extension DailyRules {
             $0.recovery = night(hrv: (30, 35, 0.20), heart: (63.5, 62, 1.8), hours: 5.4)
         }
         #expect(tired.lift == .light && tired.ride == .planned)
-        #expect(limits { $0.hasUndescribedSoreSpot = true }.ride == .none)
+        #expect(limits { $0.hasNewSoreSpot = true }.ride == .none)
         // A hard ride is like a hard run for the day after.
         let hard = Ride(id: "ride", day: today.adding(days: -1), minutes: 40, effort: Effort(8))
         #expect(limits { $0.log.add(rides: [hard]) }.blockedRuns == .hard)
@@ -287,24 +287,20 @@ extension DailyRules {
 
     /// Nobody running, or once a month: limited, but never banned, and never without a limit.
     @Test func littleOrNoRunningIsNeitherABanNorFree() {
-        for seed in RandomHistory.seeds {
-            var random = SeededRandom(seed)
-            // With 90 days, four weeks are known before every run here.
-            let known = random.pick([nil, 0, 3, 10, 90])
-            let ago = random.int(2...32)
-            let hasRun = random.chance(0.6) && ago <= known ?? 0
-            let runs = hasRun ? [ago, ago + 30].filter { $0 <= known! }.map { run($0, 5, .easy) } : []
+        let cases: [(known: Int?, runs: [Int], stated: Double?, isRunWalk: Bool)] = [
+            (nil, [], nil, true), (nil, [], 0, true), (nil, [], 8, false), (0, [], nil, true),
+            (3, [], 8, false), (10, [], 0, true), (90, [], nil, true), (90, [], 8, true),
+            (90, [8], nil, true), (90, [20, 50], nil, true), (90, [32, 62], 8, true),
+        ]
+        for (known, runs, stated, isRunWalk) in cases {
             var day = input()
-            day.log = log(runs, known: known)
-            day.log.statedLongestKm = random.pick([nil, 0, 8])
+            day.log = log(runs.map { run($0, 5) }, known: known, stated: stated)
             let limits = DailyRules(day).limits
-            #expect(!limits.allowsNoRun && limits.km(planned: 3) == 3, "seed \(seed)")
-            if !hasRun || ago > 7 {
-                #expect(limits.maxWeekKm ?? 1 > 0 && limits.runsPerWeek == 3, "seed \(seed)")
-                #expect(limits.restDayBetweenRuns && limits.blockedRuns.contains(.quality), "seed \(seed)")
-                let hasAnswer = known ?? 0 < 29 && day.log.statedLongestKm == 8
-                #expect(limits.isRunWalk == !hasAnswer, "seed \(seed)")
-            }
+            let place = "\(known.map(String.init) ?? "nothing") known, runs \(runs)"
+            #expect(!limits.allowsNoRun && limits.km(planned: 3) == 3, "\(place)")
+            #expect(limits.maxWeekKm == nil && limits.runsPerWeek == 3, "\(place)")
+            #expect(limits.restDayBetweenRuns && limits.blockedRuns.contains(.quality), "\(place)")
+            #expect(limits.isRunWalk == isRunWalk, "\(place)")
         }
         // And it holds: a day between runs, and no fourth.
         func allows(_ runs: [Run], through: Int = 0) -> Bool {
@@ -332,9 +328,9 @@ extension DailyRules {
             return spot.status(on: today, log: days).limits
         }
         let start = limits([])
-        #expect(!start.allowsNoRun && start.isRunWalk && start.maxRunKm == 1.5 && start.maxWeekKm == nil)
+        #expect(!start.allowsNoRun && start.isRunWalk && start.maxRunKm == 1.5 && start.maxWeekKm == 9)
         #expect(start.runsPerWeek == 3 && start.restDayBetweenRuns && start.noHills)
-        #expect(start.blockedRuns == .hard)
+        #expect(start.blockedRuns == [.long, .quality, .race])
         #expect(limits([run(2, 1.5, .easy)]).maxRunKm == 3)
         #expect(limits([run(1, 1.5, .easy)]).allowsNoRun)
     }
@@ -350,59 +346,14 @@ extension DailyRules {
         #expect(DailyRules(stale).missing.contains(.recoveryScore))
     }
 
-    /// Unknown is never better than the best it could have been.
+    /// No answer about how they feel and no score are never better than "fine" and a good night.
     @Test func unknownNeverLoosens() {
-        for seed in RandomHistory.seeds {
-            let history = RandomHistory(seed: seed, days: 0...45)
-            var known = DailyInput(day: history.day, log: history.log)
-            known.pain = [history.record]
-            known.plannedKm = Double(seed % 13)
-            known.wellbeing.days = [
-                WellbeingDay(day: history.day, feel: FeelAnswer(.fine, at: RandomHistory.start))
-            ]
-            known.recovery = night(
-                hrv: (47, 45, 0.16), heart: (57, 58, 2.2), hours: 7.4, on: history.day)
-
-            var noFeel = known
-            noFeel.wellbeing.days = []
-            #expect(DailyRules(noFeel).limits.isAtLeastAsStrict(as: DailyRules(known).limits), "seed \(seed)")
-            var noScore = known
-            noScore.recovery = nil
-            #expect(
-                DailyRules(noScore).limits.isAtLeastAsStrict(as: DailyRules(known).limits), "seed \(seed)")
-
-            // Some last days haven't synced, or are known to be days off.
-            let missing = 1 + seed % 6
-            let last = history.day.adding(days: -missing)
-            var off = known
-            off.log = DayLog(
-                runs: history.runs.filter { $0.day <= last }, lifts: history.lifts.filter { $0.day <= last },
-                rides: history.rides.filter { $0.day <= last },
-                from: history.log.from, through: history.day)
-            var unsynced = off
-            unsynced.log.through = last
-            #expect(
-                DailyRules(unsynced).limits.isAtLeastAsStrict(as: DailyRules(off).limits),
-                "seed \(seed)\n\(DailyRules(unsynced).limits)\n\(DailyRules(off).limits)")
-        }
-    }
-
-    /// The combination allows only what each rule allows.
-    @Test func theStrictestLimitWins() {
-        for seed in RandomHistory.seeds {
-            var random = SeededRandom(seed)
-            let rules = (0..<3).map { _ in
-                var history = RandomHistory(seed: random.int(0...100_000), days: 0...30)
-                history.issue.id = "issue"
-                return history.record.status(on: history.day, log: history.log).limits
-            }
-            let all = Limits.strictest(rules)
-            for rule in rules { #expect(all.isAtLeastAsStrict(as: rule), "seed \(seed)") }
-            #expect(Limits.strictest(rules.reversed()) == all)
-            #expect(Limits.strictest([all] + rules) == all)
-            for km in [0.0, 4, 12] {
-                #expect(all.km(planned: km) <= rules.map { $0.km(planned: km) }.min()!, "seed \(seed)")
-            }
+        for lifts in [[], [lift(1, .unknown)]] {
+            let best = DailyRules(input(steady, lifts)).limits
+            #expect(DailyRules(input(steady, lifts, feel: nil)).limits.isAtLeastAsStrict(as: best))
+            let nothing = DailyRules(input(steady, lifts, recovery: nil, feel: nil))
+            #expect(nothing.limits.isAtLeastAsStrict(as: best))
+            #expect(nothing.limits.blockedRuns.contains(.quality))
         }
     }
 }

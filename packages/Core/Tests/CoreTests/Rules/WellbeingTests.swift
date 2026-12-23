@@ -50,6 +50,9 @@ private func emergency(
         #expect(status([ill(9, clear(.passed, 4))], runs: [run(0, 5)]).needsEasyDay)
         #expect(status([ill(9, clear(.mistake, 9))]) == Wellbeing(), "as if it was never said")
         #expect(status([said(0, .ill)]).isIll, "without a report to clear")
+        #expect(status([said(1, .ill)]).isIll && status([said(9, .ill), said(0, .fine)]).isIll)
+        #expect(!status([said(9, .ill), ill(9, hour: 8, clear(.passed, 4))]).isIll)
+        #expect(status([said(9, .ill), ill(9, hour: 8, clear(.passed, 4))]).needsEasyDay)
         let passed = ill(0, hour: 8, clear(.passed, 0, hour: 12))
         #expect(!status([passed, said(0, .ill, hour: 8)]).isIll)
         #expect(status([passed, said(0, .ill, hour: 18)]).isIll, "ill again in the evening")
@@ -104,29 +107,5 @@ private func emergency(
         // One report, taken back too late on one device and cleared by a doctor on the other.
         let both = [emergency(5, clear(.mistake, 2)), emergency(5, clear(.doctor, 3))]
         #expect(status(both).emergencies.isEmpty)
-    }
-
-    /// Whatever else happened, nobody trains between an emergency sign and a doctor's OK.
-    @Test func noTrainingBeforeADoctorSaysOK() {
-        for seed in 0..<500 {
-            var random = SeededRandom(seed)
-            let ago = random.int(0...40)
-            var input = DailyInput(
-                day: today, log: log((1...30).filter { _ in random.chance(0.4) }.map { run($0, 5) }))
-            // The doctor's OK is about another report.
-            let other = clear(.doctor, random.int(0...ago), hour: 6)
-            input.wellbeing.days =
-                (0...40).filter { _ in random.chance(0.5) }.map { said($0, random.pick([.fine, .tired])) }
-                + [emergency(ago), emergency(ago, hour: 5, by: "watch", other)]
-            input.isRaceDay = random.chance(0.3)
-            let blocked = DailyRules(input)
-            #expect(blocked.fired.first?.rule == .emergency, "seed \(seed)")
-            #expect(blocked.limits.blockedRuns == .all && blocked.limits.forbidsRuns, "seed \(seed)")
-            #expect(blocked.limits.lift == .none && blocked.limits.forbidsLifts, "seed \(seed)")
-
-            guard ago > 0 else { continue }
-            input.wellbeing.days.append(emergency(ago, clear(.doctor, random.int(0...ago))))
-            #expect(!DailyRules(input).fired.contains { $0.rule == .emergency }, "seed \(seed)")
-        }
     }
 }

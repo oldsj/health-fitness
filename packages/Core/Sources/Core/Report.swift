@@ -51,6 +51,16 @@ public struct Report: Hashable, Codable, Sendable {
     }
 
     var isMistake: Bool { cleared?.reason == .mistake }
+
+    /// Called a mistake on the day it was reported or the next. Later on, a mis-tap and a sore
+    /// spot that feels fine again look the same.
+    ///
+    /// - Parameter day: The day it was reported for. One that was added to an older day counts
+    ///   from when it was added.
+    func wasMistap(reportedOn day: LocalDate) -> Bool {
+        guard isMistake, let cleared else { return false }
+        return cleared.day <= day.adding(days: 1) || cleared.at.timeIntervalSince(at) < 24 * 3_600
+    }
 }
 
 extension [Report] {
@@ -68,9 +78,9 @@ extension [Report] {
 }
 
 extension [PainSign: [Report]] {
-    /// The signs that are on, with the latest report of each. Only a mistake takes a sign back:
+    /// The signs that are on, with the latest report of each. Only a mis-tap takes a sign back:
     /// it doesn't end because it passed, and a doctor's OK is a `Visit`.
-    var on: [PainSign: Date] {
-        compactMapValues { $0.merged().filter { !$0.isMistake }.map(\.at).max() }
+    func on(reportedOn day: LocalDate) -> [PainSign: Date] {
+        compactMapValues { $0.merged().filter { !$0.wasMistap(reportedOn: day) }.map(\.at).max() }
     }
 }

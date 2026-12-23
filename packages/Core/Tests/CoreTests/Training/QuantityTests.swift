@@ -93,6 +93,25 @@ func log(
         // The watch and another app recorded the same run.
         let twice = [run(1, 5, id: "a", minutes: 30), run(1, 5.1, id: "b", minutes: 31, at: -0.5)]
         #expect(log(twice).weekKm(on: today) == 5.1)
+        // A run with a stop, recorded by two apps, in two parts or as a whole.
+        let copy = [run(1, 5, id: "c", minutes: 30, at: 0.2), run(1, 4, id: "d", minutes: 25, at: 44.3)]
+        let whole = run(1, 9, id: "e", minutes: 69, at: 0.2)
+        for more in [copy, [whole], copy + [whole]] {
+            #expect(log(parts + more).longestKm(on: today) == 9)
+            #expect(log(parts + more).weekKm(on: today) == 9)
+        }
+    }
+
+    @Test func addingTwiceChangesNothing() {
+        let (runs, lifts) = ([run(1, 5), run(3, 6)], [lift(1, .hardSets(4))])
+        let ride = Ride(id: "ride", day: today, minutes: 45, isPlanned: true)
+        var days = log()
+        days.add(runs: runs, lifts: lifts, rides: [ride])
+        let once = days
+        days.add(runs: runs, lifts: lifts, rides: [ride])
+        #expect(days == once && days.weekKm(on: today) == 11 && days[today.adding(days: -1)]?.lifts == 1)
+        days.add(runs: runs + [run(0, 2)])
+        #expect(days.weekKm(on: today) == 13)
     }
 
     @Test func hardRunsAndHeavyLegs() {

@@ -83,14 +83,17 @@ public struct Run: Hashable, Codable, Sendable {
     ///
     /// Two records that mostly overlap are the same run recorded twice. Only the longer one
     /// counts, so a doubled run can't raise the distance cap.
-    public static func joined(_ runs: [Run], _ config: TrainingConfig = TrainingConfig()) -> [Run] {
+    public static func joined(_ runs: [Run], _ config: TrainingConfig) -> [Run] {
         var result: [Run] = []
+        // The end of the last run on the clock, with its stops.
+        var end = Date.distantPast
         for run in runs.sorted(by: { ($0.start, $0.id) < ($1.start, $1.id) }) {
+            defer { end = max(end, run.start.addingTimeInterval(run.minutes * 60)) }
             guard var last = result.last else {
                 result.append(run)
                 continue
             }
-            let gap = run.start.timeIntervalSince(last.start) / 60 - last.minutes
+            let gap = run.start.timeIntervalSince(end) / 60
             guard gap < config.joinRunsWithinMinutes else {
                 result.append(run)
                 continue

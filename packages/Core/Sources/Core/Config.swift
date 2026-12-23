@@ -15,7 +15,8 @@ public struct Config: Hashable, Codable, Sendable {
 
     /// Settings are added over time. One that the saved config doesn't have yet gets its default,
     /// and one that this version doesn't know is ignored. A value that can't be read is an error,
-    /// because going on with the default could loosen a limit without a word.
+    /// because going on with the default could loosen a limit without a word. So is one that is
+    /// looser than the rules allow (`looseSettings`).
     ///
     /// Lists are read as they were saved, so a new field in something in a list needs its own
     /// default there.
@@ -28,6 +29,12 @@ public struct Config: Hashable, Codable, Sendable {
         pain = try saved.settings(.pain, or: pain)
         recovery = try saved.settings(.recovery, or: recovery)
         lifting = try saved.settings(.lifting, or: lifting)
+        guard looseSettings.isEmpty else {
+            throw DecodingError.dataCorrupted(
+                .init(
+                    codingPath: decoder.codingPath,
+                    debugDescription: "Too loose: \(looseSettings.joined(separator: ", "))"))
+        }
     }
 }
 
@@ -47,6 +54,8 @@ public struct TrainingConfig: Hashable, Codable, Sendable {
     /// `run_step` when the user accepted the risk of a short build-up.
     public var runStepRiskAccepted = 0.20
     public var runCapFloorKm = 3.0
+    /// Under this there is no usual week to take a share of.
+    public var minUsualWeekKm = 1.0
     /// Two parts closer together than this are one run.
     public var joinRunsWithinMinutes = 15.0
     /// `acwr_high`
@@ -84,6 +93,22 @@ public struct TrainingConfig: Hashable, Codable, Sendable {
     ]
 
     public init() {}
+
+    func breakRule(daysOff: Int) -> Break? { breaks.last { $0.daysOff <= daysOff } }
+
+    /// 5% over still counts as the distance, because a watch rarely measures exactly 10 km.
+    func raceRecovery(km: Double) -> RaceRecovery? {
+        races.first { km <= $0.km * 1.05 } ?? races.last
+    }
+
+    func isUsualWeek(_ km: Double?) -> Bool { km ?? 0 >= minUsualWeekKm }
+
+    /// A share of an old week, but enough for one short run if the old week had that much. `nil`
+    /// without an old week: a share of nothing would be a ban.
+    func weekKm(_ share: Double, of old: Double?) -> Double? {
+        guard let old, isUsualWeek(old) else { return nil }
+        return max(old * share, min(old, runCapFloorKm))
+    }
 
     public struct Break: Hashable, Codable, Sendable {
         public var daysOff: Int
@@ -175,10 +200,12 @@ public struct PainConfig: Hashable, Codable, Sendable {
     // Running
     /// `run_step` and `week_step` with an open issue.
     public var step = 0.05
-    /// Growth back toward the old week after time off.
+    /// Growth back toward the old week after a stop of at least `timeOffDays`.
     public var returnStep = 0.20
+    public var timeOffDays = 7
     public var watchShare = 0.8
-    /// First run after `worse`: this share of the last one that felt fine.
+    /// First run after `worse`: this share of the last one that felt fine. Never under the same
+    /// share of `run_cap_floor_km`, or a few bad first runs would end at 0 km.
     public var afterWorseShare = 0.5
     /// Runs within limits before quality runs return.
     public var runsBeforeQuality = 3
@@ -186,9 +213,10 @@ public struct PainConfig: Hashable, Codable, Sendable {
     public var tendonQuietMax = 2
     public var jointMaxShareOfWeek = 0.4
     public var boneEdgeWeekShare = 0.5
-    public var boneEdgeReturnStep = 0.10
-    /// `quality_after_days`. Also how long a healing bone is `managed` before it closes without
-    /// any running.
+    /// Bone edge and healing bone.
+    public var boneReturnStep = 0.10
+    /// `quality_after_days`. Also how long a healing bone is `managed` before it closes when there
+    /// is no old week to come back to.
     public var boneEdgeQualityAfterDays = 21
     /// After a run over the limit, the next ones are this share of it.
     public var boneEdgeAfterOverShare = 0.8

@@ -14,6 +14,8 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     public internal(set) var hasHardRun = false
     /// `heavy_legs`
     public internal(set) var hasHeavyLegs = false
+    /// The IDs of what is in here, so nothing is added twice.
+    @Sorted var sessions: Set<String> = []
 
     public init(day: LocalDate) { self.day = day }
 
@@ -26,6 +28,7 @@ public struct TrainingDay: Hashable, Codable, Sendable {
         isTraining = isTraining || other.isTraining
         hasHardRun = hasHardRun || other.hasHardRun
         hasHeavyLegs = hasHeavyLegs || other.hasHeavyLegs
+        sessions.formUnion(other.sessions)
     }
 }
 
@@ -45,7 +48,7 @@ public struct DayLog: Hashable, Codable, Sendable {
 
     public init(
         runs: [Run] = [], lifts: [Lift] = [], rides: [Ride] = [], from: LocalDate?, through: LocalDate,
-        statedLongestKm: Double? = nil, config: TrainingConfig = TrainingConfig()
+        statedLongestKm: Double? = nil, config: TrainingConfig
     ) {
         self.from = from
         self.through = through
@@ -53,17 +56,20 @@ public struct DayLog: Hashable, Codable, Sendable {
         add(runs: runs, lifts: lifts, rides: rides, config: config)
     }
 
-    /// Adds sessions that this log hasn't seen. Join the parts of a run first if one part is
-    /// already in here.
+    /// Adds sessions. One whose ID is already in here is skipped, so adding it again changes
+    /// nothing. To correct a session, or to join a part to a run that is in here, make a new log.
     public mutating func add(
-        runs: [Run] = [], lifts: [Lift] = [], rides: [Ride] = [], config: TrainingConfig = TrainingConfig()
+        runs: [Run] = [], lifts: [Lift] = [], rides: [Ride] = [], config: TrainingConfig
     ) {
         var byDay = Dictionary(uniqueKeysWithValues: days.map { ($0.day, $0) })
+        var seen = days.reduce(into: Set()) { $0.formUnion($1.sessions) }
+        let runs = runs.filter { !seen.contains($0.id) }
         func add(_ day: LocalDate, _ change: (inout TrainingDay) -> Void) {
             var new = TrainingDay(day: day)
             change(&new)
             byDay[day, default: TrainingDay(day: day)].add(new)
         }
+        for run in runs { add(run.day) { $0.sessions = [run.id] } }
         for run in Run.joined(runs, config) {
             add(run.day) {
                 $0.runKm = run.km
@@ -73,15 +79,17 @@ public struct DayLog: Hashable, Codable, Sendable {
                 $0.hasHardRun = run.isHard(config)
             }
         }
-        for lift in lifts where lift.counts(config) {
+        for lift in lifts where lift.counts(config) && seen.insert(lift.id).inserted {
             add(lift.day) {
+                $0.sessions = [lift.id]
                 $0.lifts = 1
                 $0.isTraining = true
                 $0.hasHeavyLegs = lift.isHeavyOnLegs(config)
             }
         }
-        for ride in rides where ride.isTraining(config) {
+        for ride in rides where ride.isTraining(config) && seen.insert(ride.id).inserted {
             add(ride.day) {
+                $0.sessions = [ride.id]
                 $0.isTraining = true
                 $0.hasHardRun = ride.isHard(config)
             }
@@ -114,8 +122,17 @@ public struct DayLog: Hashable, Codable, Sendable {
 
 extension DayLog {
     /// `acute_km`: running in the 7 days up to and including `day`. `nil` if one is unknown.
-    public func weekKm(on day: LocalDate) -> Double? {
-        isKnown(day, from: 6, to: 0) ? window(day, from: 6, to: 0).reduce(0) { $0 + $1.runKm } : nil
+    ///
+    /// - Parameter races: Whether a day with a race counts.
+    public func weekKm(on day: LocalDate, races: Bool = true) -> Double? {
+        isKnown(day, from: 6, to: 0) ? km(from: day.adding(days: -6), through: day, races: races) : nil
+    }
+
+    /// Running on the days that are known, at least.
+    func km(from first: LocalDate, through last: LocalDate, races: Bool) -> Double {
+        days.reduce(0) {
+            first <= $1.day && $1.day <= last && (races || $1.raceKm == 0) ? $0 + $1.runKm : $0
+        }
     }
 
     /// `chronic_km`: the usual week, from the 3 weeks before this one. `nil` with less history.
@@ -125,7 +142,7 @@ extension DayLog {
 
     /// This week with today's plan against the usual week. `nil` with too little history.
     public func acwr(
-        on day: LocalDate, plannedKm: Double, config: TrainingConfig = TrainingConfig()
+        on day: LocalDate, plannedKm: Double, config: TrainingConfig
     ) -> Double? {
         weekKm(on: day) == nil ? nil : acwrAtLeast(on: day, plannedKm: plannedKm, config: config)
     }
@@ -156,7 +173,7 @@ extension DayLog {
     ///
     /// - Parameter step: How far past the longest run a run may go. Smaller with a sore spot.
     public func runCapKm(
-        on day: LocalDate, step: Double? = nil, config: TrainingConfig = TrainingConfig()
+        on day: LocalDate, step: Double? = nil, config: TrainingConfig
     ) -> Double {
         guard let longest = longestKm(on: day) else { return config.runCapFloorKm }
         let isNewLongest = longest > self.longest(day, from: 29, to: 7) ?? 0
@@ -169,10 +186,12 @@ extension DayLog {
     }
 
     /// What a cap on 7 days leaves for today. An unknown day counts as an even share of it.
+    /// If no history can be read at all, the cap on one run has to do: nobody would run again.
     ///
     /// - Parameter first: The day the cap began. Running before it was allowed, so it isn't
     ///   held against the user.
     func kmLeft(on day: LocalDate, of weekKm: Double, since first: LocalDate? = nil) -> Double {
+        guard from != nil else { return weekKm }
         let back = first.map { min(6, max(0, day.days(since: $0))) } ?? 6
         let unknown = (0...back).count { self[day.adding(days: -$0)] == nil }
         let done = window(day, from: back, to: 0).reduce(0) { $0 + $1.runKm }
@@ -208,15 +227,19 @@ extension DayLog {
     }
 
     /// What an issue needs to know about the running before it was opened.
-    public func runningBefore(_ day: LocalDate) -> RunningBefore {
+    public func runningBefore(_ day: LocalDate, config: TrainingConfig) -> RunningBefore {
         let weeks = [0, 7].map { first in
             isKnown(day, from: first + 6, to: first)
                 ? Array(window(day, from: first + 6, to: first)) : nil
         }
         let both = weeks.compactMap(\.self)
         let km = both.map { $0.reduce(0) { $0 + $1.runKm } }
+        // Someone who stopped running because it hurt still had an old week.
+        let beforeBreak = lastBreak(on: day, config)?.lastRun
+        let hasRun = window(day, from: 89, to: 0).contains { $0.runs > 0 }
         return RunningBefore(
-            usualWeekKm: baseKm(on: day),
+            usualWeekKm: beforeBreak.flatMap { baseKm(on: $0) } ?? baseKm(on: day),
+            hasRunIn90Days: hasRun ? true : isKnown(day, from: 89, to: 0) ? false : nil,
             twoWeekAverageKm: both.count == 2 ? (km[0] + km[1]) / 2 : nil,
             longestKm: both.count == 2 ? both.joined().map(\.longestRunKm).max() ?? 0 : nil,
             runDaysLastWeek: weeks[0]?.count { $0.runs > 0 },
@@ -229,8 +252,10 @@ extension DayLog {
 /// The running just before a sore spot was logged. Kept with the issue, because later weeks
 /// are held against it and would otherwise shrink with every easy week.
 public struct RunningBefore: Hashable, Codable, Sendable {
-    /// `base_km` that day.
+    /// `base_km` that day, or before a break that was still going on or had just ended.
     public var usualWeekKm: Double?
+    /// `nil` when there was no run in what is known, but not all of it is known.
+    public var hasRunIn90Days: Bool?
     /// Average of the last two weeks as actually run.
     public var twoWeekAverageKm: Double?
     /// Longest run in those two weeks.
@@ -241,11 +266,13 @@ public struct RunningBefore: Hashable, Codable, Sendable {
     public var liftDaysWeekBefore: Int?
 
     public init(
-        usualWeekKm: Double? = nil, twoWeekAverageKm: Double? = nil, longestKm: Double? = nil,
+        usualWeekKm: Double? = nil, hasRunIn90Days: Bool? = nil, twoWeekAverageKm: Double? = nil,
+        longestKm: Double? = nil,
         runDaysLastWeek: Int? = nil, runDaysWeekBefore: Int? = nil, liftDaysLastWeek: Int? = nil,
         liftDaysWeekBefore: Int? = nil
     ) {
         self.usualWeekKm = usualWeekKm
+        self.hasRunIn90Days = hasRunIn90Days
         self.twoWeekAverageKm = twoWeekAverageKm
         self.longestKm = longestKm
         self.runDaysLastWeek = runDaysLastWeek
@@ -299,7 +326,22 @@ extension DayLog {
     }
 
     /// `nil` when there is no break, and in the second week back.
-    public func runBreak(on day: LocalDate, config: TrainingConfig = TrainingConfig()) -> RunBreak? {
+    public func runBreak(on day: LocalDate, config: TrainingConfig) -> RunBreak? {
+        lastBreak(on: day, config).map { last in
+            let usualKm = last.lastRun.flatMap { baseKm(on: $0) }
+            let hasRunLately = (statedKm(on: day) ?? 0) > 0
+            return RunBreak(
+                daysOff: last.match == nil ? nil : last.daysOff,
+                isRunWalk: last.match?.isRunWalk == true || (!config.isUsualWeek(usualKm) && !hasRunLately),
+                maxWeekKm: last.match.flatMap { config.weekKm($0.share, of: usualKm) })
+        }
+    }
+
+    /// The break that is still going on or just ended, and the last run before it. No `match`
+    /// means that nobody knows of an earlier run: there may have been a break.
+    private func lastBreak(
+        on day: LocalDate, _ config: TrainingConfig
+    ) -> (lastRun: LocalDate?, daysOff: Int, match: TrainingConfig.Break?)? {
         let runDays = days.filter { $0.runs > 0 && $0.day <= day }.map(\.day)
         // Each run of the first week back, and today as the next one.
         let recent = runDays.filter { day.days(since: $0) < 7 } + [day]
@@ -307,15 +349,9 @@ extension DayLog {
             let before = runDays.last { $0 < back }
             // Without an earlier run, as many days as anyone knows about.
             let daysOff = before.map { back.days(since: $0) - 1 } ?? from.map { back.days(since: $0) } ?? 0
-            let match = config.breaks.last { $0.daysOff <= daysOff }
-            // Nobody knows of an earlier run: there may have been a break.
+            let match = config.breakRule(daysOff: daysOff)
             guard match != nil || before == nil else { continue }
-            let usualKm = before.flatMap { baseKm(on: $0) } ?? 0
-            let hasRunLately = (statedKm(on: day) ?? 0) > 0
-            return RunBreak(
-                daysOff: match == nil ? nil : daysOff,
-                isRunWalk: match?.isRunWalk == true || (usualKm == 0 && !hasRunLately),
-                maxWeekKm: match.flatMap { usualKm > 0 ? usualKm * $0.share : nil })
+            return (before, daysOff, match)
         }
         return nil
     }
@@ -328,13 +364,10 @@ extension DayLog {
     }
 
     /// The recovery days of a race that still count on `day`. With two, the stricter one.
-    public func afterRace(on day: LocalDate, config: TrainingConfig = TrainingConfig()) -> AfterRace? {
+    public func afterRace(on day: LocalDate, config: TrainingConfig) -> AfterRace? {
         days.compactMap { entry -> AfterRace? in
             let since = day.days(since: entry.day)
-            // 5% over, because a watch rarely measures exactly 10 km.
-            guard entry.raceKm > 0, since >= 0,
-                let recovery = config.races.first(where: { entry.raceKm <= $0.km * 1.05 })
-                    ?? config.races.last,
+            guard entry.raceKm > 0, since >= 0, let recovery = config.raceRecovery(km: entry.raceKm),
                 since <= recovery.easyUntilDay
             else { return nil }
             return AfterRace(daysSince: since, km: entry.raceKm, isRest: since <= recovery.restDays)

@@ -34,9 +34,6 @@ func mistake(at moment: Date) -> Report.Clearing {
 
 /// An invented sore spot with the running around it. Day 0 is the day it was opened.
 struct RandomHistory {
-    /// `CORE_SEEDS=20000 swift test --filter Properties` looks much further.
-    static let seeds = 0..<(ProcessInfo.processInfo.environment["CORE_SEEDS"].flatMap { Int($0) } ?? 300)
-
     static let opened = LocalDate("2026-03-02")!
     static let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
 

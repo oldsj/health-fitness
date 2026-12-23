@@ -7,13 +7,11 @@ struct PainContext {
     let visits: [Visit]
     let log: DayLog
     let config: PainConfig
+    let training: TrainingConfig
 }
 
 /// One issue, worked out day by day from the day it was opened.
-///
-/// It keeps only what later days need, so a watch can start from a copy that is a few weeks
-/// old and get the same answer from the check-ins since then.
-struct PainFold: Hashable, Codable, Sendable {
+struct PainFold: Sendable {
     private(set) var day: LocalDate
     private(set) var state: PainState
     /// The day `state` began.
@@ -24,17 +22,16 @@ struct PainFold: Hashable, Codable, Sendable {
     private(set) var start: LocalDate
 
     // Why it is `stop`. It ends when nothing is left.
-    @Sorted private(set) var stopSigns: Set<PainSign> = []
+    /// With the last time each was reported.
+    private(set) var stopSigns: [PainSign: Date] = [:]
     private var stoppedByTime: PainCause?
-    /// A visit that is already in here doesn't count anymore. What it had cleared isn't known
-    /// here, so no other visit ends this. A record from every day never has it.
-    private var hasLostVisit = false
     private(set) var isToldNotToRun = false
     private var isRidingOK = false
     private var noRunUntil: LocalDate?
 
-    /// The latest visit's.
+    /// From the latest visit that named any.
     private var visitLimits: Visit.Limits?
+    private var visitLimitsFrom: LocalDate?
     /// The last 14 days since `start`, one entry a day.
     private(set) var recent: [Facts] = []
     /// The last few sessions that load the area.
@@ -58,6 +55,8 @@ struct PainFold: Hashable, Codable, Sendable {
     private(set) var hasBeenWorse: Bool
     /// Cleared by a visit, or told not to run for a time that has passed.
     private var hasStartedOver = false
+    /// Back after a stop of a week or more, and not `worse` since.
+    private(set) var isBackFromTimeOff = false
     /// The day `worse` or `stop` ended. The first run after it is a short one.
     private(set) var limitsFirstRunFrom: LocalDate?
     /// The latest answer about walking was "no pain". A healing bone needs it before any run.
@@ -69,7 +68,7 @@ struct PainFold: Hashable, Codable, Sendable {
     private var isSwollen = false
     private var lastRideWasOver = false
 
-    struct Facts: Hashable, Codable, Sendable {
+    struct Facts: Sendable {
         let day: LocalDate
         var during: Int?
         var morning: Int?
@@ -84,11 +83,10 @@ struct PainFold: Hashable, Codable, Sendable {
         var hurtsWalking = false
         var isSwollen = false
 
-        var isChecked: Bool { during != nil || morning != nil }
         var worst: Int? { [during, morning].compactMap(\.self).max() }
     }
 
-    private struct Session: Hashable, Codable, Sendable {
+    private struct Session: Sendable {
         var id: String?
         var day: LocalDate
         var kind: PainSession.Kind?
@@ -105,7 +103,7 @@ struct PainFold: Hashable, Codable, Sendable {
 
     /// Days in a row in `watch` or `worse`. Only days with enough check-ins around them count,
     /// so nobody is stopped for silence.
-    private struct Spell: Hashable, Codable, Sendable {
+    private struct Spell: Sendable {
         let since: LocalDate
         var days = 0
         var firstCounted: LocalDate?
@@ -153,7 +151,7 @@ struct PainFold: Hashable, Codable, Sendable {
         // A visit from before the issue was opened: the user saw someone and logs it now.
         for visit in context.visits where visit.date < issue.openedOn {
             tissue = visit.tissue ?? tissue
-            visitLimits = visit.limits
+            takeLimits(of: visit)
             if case .noRunning(let until) = visit.result {
                 isToldNotToRun = true
                 noRunUntil = until
@@ -166,18 +164,21 @@ struct PainFold: Hashable, Codable, Sendable {
         let had = issue.alreadyHad
         let worst = had.map { max($0.usualDuring, $0.usualMorning) }
         var triggers: [PainCause] = []
-        for sign in issue.signs.on.keys.sorted()
+        let signs = issue.signs.on(reportedOn: issue.openedOn)
+        for (sign, at) in signs.sorted(by: { $0.key < $1.key })
         where !isQuiet(sign, on: issue.openedOn, .distantPast, pain: worst, context) {
             if sign.leads(to: issue.area) == .stop {
-                stopSigns.insert(sign)
+                stopSigns[sign] = at
             } else {
                 triggers.append(.sign(sign))
             }
             if sign.suspectsBone(in: issue.area) { tissue = .boneStress }
         }
-        if let worst, worst >= config.severe { stopSigns.insert(.severePain) }
-        walkingHurts = issue.signs.on.keys.contains(where: \.hurtsWalking)
-        isSwollen = issue.signs.on.keys.contains(where: \.isSwelling)
+        if let worst, worst >= config.severe, stopSigns[.severePain] == nil {
+            stopSigns[.severePain] = .distantPast
+        }
+        walkingHurts = signs.keys.contains(where: \.hurtsWalking)
+        isSwollen = signs.keys.contains(where: \.isSwelling)
 
         if let had {
             let limit = maxPain(on: issue.openedOn, config)
@@ -274,16 +275,16 @@ struct PainFold: Hashable, Codable, Sendable {
             countSpells(context)
         }
         if isStopped { enterStop() }
-        if state >= .worse { hasBeenWorse = true }
+        if state >= .worse { (hasBeenWorse, isBackFromTimeOff) = (true, false) }
     }
 
     private var isStopped: Bool {
-        !stopSigns.isEmpty || isToldNotToRun || stoppedByTime != nil || hasLostVisit
+        !stopSigns.isEmpty || isToldNotToRun || stoppedByTime != nil
     }
 
     /// Someone said "no running, but riding is fine", and that is the only reason to stop.
     private var isOnlyRunningOut: Bool {
-        isToldNotToRun && isRidingOK && stopSigns.isEmpty && stoppedByTime == nil && !hasLostVisit
+        isToldNotToRun && isRidingOK && stopSigns.isEmpty && stoppedByTime == nil
     }
 
     /// Whether a ride in this state may be planned, or only offered, or neither.
@@ -299,8 +300,8 @@ struct PainFold: Hashable, Codable, Sendable {
     private mutating func enterStop() {
         enter(
             .stop,
-            stopSigns.min { Self.order($0) < Self.order($1) }.map { .sign($0) } ?? stoppedByTime
-                ?? (hasLostVisit ? .visitWithdrawn : .toldNotToRun))
+            stopSigns.keys.min { Self.order($0) < Self.order($1) }.map { .sign($0) } ?? stoppedByTime
+                ?? .toldNotToRun)
         unsettledSpell = nil
         worseSpell = nil
     }
@@ -318,7 +319,9 @@ struct PainFold: Hashable, Codable, Sendable {
     private func calmState(_ context: PainContext) -> (state: PainState, cause: PainCause) {
         let config = context.config
         let calmMax = tissue == .boneStress ? 0 : config.resolvedMax
-        if state == .resolved, let now = recent.last, !now.isBad, (now.worst ?? 0) <= calmMax {
+        if state == .resolved, !isLimitedByVisit(config), let now = recent.last, !now.isBad,
+            (now.worst ?? 0) <= calmMax
+        {
             return (.resolved, .calm)
         }
         let daysIn = day.days(since: start)
@@ -344,23 +347,36 @@ struct PainFold: Hashable, Codable, Sendable {
 
     /// Two weeks of calm close an issue, but not before its last limits have run out.
     private func canClose(_ context: PainContext) -> Bool {
+        let config = context.config
+        if isLimitedByVisit(config) { return false }
         switch tissue {
-        case .boneEdge: managedDays >= context.config.boneEdgeQualityAfterDays
+        case .boneEdge: return managedDays >= config.boneEdgeQualityAfterDays
         case .boneStress:
-            // With no running before it there is no week to come back to.
-            isBackToHalf(context)
-                || (context.issue.before.usualWeekKm == 0
-                    && managedDays >= context.config.boneEdgeQualityAfterDays)
-        case .tendon, .joint, .muscle: true
+            let before = context.issue.before
+            if context.training.isUsualWeek(before.usualWeekKm) { return isBackToHalf(context) }
+            // No week to come back to, or nobody knows it. Running has to have gone well then,
+            // unless there was none for a long time.
+            return managedDays >= config.boneEdgeQualityAfterDays
+                && (before.hasRunIn90Days == false || goodRuns >= config.runsBeforeQuality)
+        case .tendon, .joint, .muscle: return true
         }
+    }
+
+    /// Someone qualified set limits that still hold. Without an end date they hold until the
+    /// issue closes, which takes as long after a visit as after a bad day.
+    private func isLimitedByVisit(_ config: PainConfig) -> Bool {
+        guard let limits = limits(on: day), let visitLimitsFrom else { return false }
+        return limits.until != nil || day.days(since: visitLimitsFrom) < config.resolvedAfterDays
     }
 
     /// Days in a row `managed`, up to today.
     var managedDays: Int { state == .managed ? day.days(since: since) : 0 }
 
-    /// A healing bone: this week's running is back to half the old week. Unknown is no.
+    /// A healing bone: this week's running is back to half the old week. A race doesn't count,
+    /// and unknown is no.
     func isBackToHalf(_ context: PainContext) -> Bool {
-        guard let week = context.log.weekKm(on: day), let old = context.issue.before.usualWeekKm, old > 0
+        guard let week = context.log.weekKm(on: day, races: false),
+            let old = context.issue.before.usualWeekKm, context.training.isUsualWeek(old)
         else { return false }
         return week >= old * context.config.boneStressQualityShare
     }
@@ -390,34 +406,27 @@ struct PainFold: Hashable, Codable, Sendable {
             for (sign, reportedAt) in checkIn.signs.sorted(by: { Self.order($0.key) < Self.order($1.key) })
             where !isCovered(sign, reportedAt, checkIn, context) {
                 if sign.leads(to: context.issue.area) == .stop {
-                    stopSigns.insert(sign)
+                    stopSigns[sign] = max(reportedAt, stopSigns[sign] ?? .distantPast)
                     if sign.suspectsBone(in: context.issue.area) { tissue = .boneStress }
-                } else if !checkIn.isLate {
+                } else {
                     triggers.append(.sign(sign))
                 }
                 counted.append(sign)
             }
-            // Each number by itself: a visit may cover the one from this morning only.
-            for level in [checkIn.during, checkIn.thisMorning].compactMap(\.self)
-            where level.value >= config.severe && !isCovered(.severePain, level.at, checkIn, context) {
-                stopSigns.insert(.severePain)
-            }
             hasSigns.append(!counted.isEmpty)
-            if !checkIn.isLate, checkIn.signs.keys.contains(where: \.hurtsWalking) {
+            if checkIn.signs.keys.contains(where: \.hurtsWalking) {
                 walksPainFree = false
                 recent[now].hurtsWalking = true
             }
-            if !checkIn.isLate, checkIn.signs.keys.contains(where: \.isSwelling) {
-                recent[now].isSwollen = true
-            }
+            if checkIn.signs.keys.contains(where: \.isSwelling) { recent[now].isSwollen = true }
         }
         if !stopSigns.isEmpty { enterStop() }
 
-        let timely = zip(checkIns, hasSigns).filter { !$0.0.isLate }
-        if timely.contains(where: \.1) { recent[now].isBad = true }
+        let seen = Array(zip(checkIns, hasSigns))
+        if hasSigns.contains(true) { recent[now].isBad = true }
 
         // This morning, and the session before it.
-        for (checkIn, signs) in timely where checkIn.isMorning {
+        for (checkIn, signs) in seen where checkIn.isMorning {
             guard let during = checkIn.during else { continue }
             let index =
                 find(checkIn.session)
@@ -428,8 +437,8 @@ struct PainFold: Hashable, Codable, Sendable {
                 during.value, limit, at: index, signs: signs, answered: checkIn.signsAnswered, &triggers,
                 context)
         }
-        if let morning = timely.compactMap({ $0.0.thisMorning?.value }).max() {
-            let mornings = timely.filter { $0.0.thisMorning != nil }
+        if let morning = seen.compactMap({ $0.0.thisMorning?.value }).max() {
+            let mornings = seen.filter { $0.0.thisMorning != nil }
             let isClear = !mornings.contains { $0.1 || !$0.0.signsAnswered }
             recent[now].morning = max(morning, recent[now].morning ?? 0)
             recent[now].isAnswered = recent[now].isAnswered || mornings.contains { $0.0.signsAnswered }
@@ -445,8 +454,9 @@ struct PainFold: Hashable, Codable, Sendable {
         }
 
         // Sessions since then.
-        for (checkIn, signs) in timely where !checkIn.isMorning {
-            let index = begin(checkIn.session?.id, on: day, checkIn.session?.kind)
+        for (checkIn, signs) in seen where !checkIn.isMorning {
+            let index = begin(
+                checkIn.session?.id, on: min(checkIn.session?.day ?? day, day), checkIn.session?.kind)
             if signs {
                 sessions[index].hasSigns = true
                 goodRuns = 0
@@ -570,10 +580,8 @@ struct PainFold: Hashable, Codable, Sendable {
     ) -> Bool {
         if isQuiet(sign, on: checkIn.day, reportedAt, pain: checkIn.worst, context) { return true }
         return context.visits.contains { visit in
-            // The visit has been applied already: the check-in arrived late, or was edited later.
-            guard visit.signs.contains(sign), visit.date <= day,
-                checkIn.isLate || (visit.date == day && visit.at < checkIn.at)
-            else { return false }
+            // The visit has been applied already, and the check-in was edited later.
+            guard visit.signs.contains(sign), visit.date == day, visit.at < checkIn.at else { return false }
             return checkIn.day < visit.date || (checkIn.day == visit.date && reportedAt <= visit.at)
         }
     }
@@ -598,10 +606,9 @@ struct PainFold: Hashable, Codable, Sendable {
     private mutating func apply(_ visit: Visit, isBadDay: Bool, _ context: PainContext) -> Bool {
         let isNewBoneInjury = visit.tissue == .boneStress && tissue != .boneStress
         tissue = visit.tissue ?? tissue
-        visitLimits = visit.limits
-        // Not one that was added to the opening after the visit.
-        let opening = context.issue.signs.on
-        stopSigns.subtract(visit.signs.filter { opening[$0].map { $0 <= visit.at } ?? true })
+        takeLimits(of: visit)
+        // Not one that was reported after the visit, for an earlier day or at the opening.
+        stopSigns = stopSigns.filter { sign, at in !visit.signs.contains(sign) || at > visit.at }
         stoppedByTime = nil
         switch visit.result {
         case .noRunning(let until):
@@ -613,29 +620,32 @@ struct PainFold: Hashable, Codable, Sendable {
             isToldNotToRun = false
             noRunUntil = nil
             // A sign they didn't look at still stands.
-            guard stopSigns.isEmpty, !hasLostVisit else { return false }
+            guard stopSigns.isEmpty else { return false }
             // Nothing to clear: it was going well.
             if state <= .managed, !isBadDay, !isNewBoneInjury { return false }
-            startOver()
+            startOver(context.config)
             return true
         }
     }
 
-    mutating func loseVisit() {
-        hasLostVisit = true
-        enterStop()
+    /// Limits from an earlier visit stay when a later one names none.
+    private mutating func takeLimits(of visit: Visit) {
+        guard let limits = visit.limits, !limits.isEmpty else { return }
+        visitLimits = limits
+        visitLimitsFrom = visit.date
     }
 
     private mutating func endNoRunning(_ context: PainContext) {
         guard isToldNotToRun, let noRunUntil, day >= noRunUntil else { return }
         isToldNotToRun = false
         self.noRunUntil = nil
-        if stopSigns.isEmpty, stoppedByTime == nil, !hasLostVisit { startOver() }
+        if stopSigns.isEmpty, stoppedByTime == nil { startOver(context.config) }
     }
 
     /// Fresh in `watch`, with time limits counted from today. The hold on an issue that was
     /// opened as managed stays until its first good week.
-    private mutating func startOver() {
+    private mutating func startOver(_ config: PainConfig) {
+        isBackFromTimeOff = state == .stop && day.days(since: since) >= config.timeOffDays
         enter(.watch, .clearedByVisit)
         since = day
         start = day
@@ -675,7 +685,7 @@ struct PainFold: Hashable, Codable, Sendable {
 
     func settledMax(_ config: PainConfig) -> Int { tissue == .boneStress ? 0 : config.settledMax }
 
-    /// What the latest visit set, while it holds.
+    /// What someone qualified set, while it holds.
     func limits(on day: LocalDate) -> Visit.Limits? {
         visitLimits.flatMap { limits in limits.until.map { day < $0 } ?? true ? limits : nil }
     }
@@ -709,7 +719,7 @@ struct PainFold: Hashable, Codable, Sendable {
         defer { (unsettledSpell, worseSpell) = (unsettled, worse) }
 
         let week = recent.filter { day.days(since: $0.day) < 7 }
-        guard week.count(where: \.isChecked) >= config.minCheckIns else { return }
+        guard week.count(where: \.isAnswered) >= config.minCheckIns else { return }
         unsettled.count(through: day, recent)
         worse?.count(through: day, recent)
         // Today is counted too, so 14 days have passed when the count is 15.
@@ -737,18 +747,33 @@ struct PainFold: Hashable, Codable, Sendable {
 }
 
 /// A merged check-in, on the day it is folded in.
-struct SeenCheckIn {
-    /// As the user recorded it.
+struct SeenCheckIn: Sendable {
+    /// The day it is about: after a session, the session's day, also when it was saved after
+    /// midnight.
     let day: LocalDate
     let isMorning: Bool
     let session: PainSession?
     let during: PainLevel?
     let thisMorning: PainLevel?
     let signsAnswered: Bool
-    /// Without the ones taken back.
+    /// The ones that are on, with the last time each was reported.
     let signs: [PainSign: Date]
-    /// It is older than the days that are still kept. Only a stop in it counts.
-    let isLate: Bool
+
+    init(_ checkIn: PainCheckIn, severeAt: Date?) {
+        var session = checkIn.session
+        if case .afterSession(let id) = checkIn.moment, session?.id == nil {
+            session = session.map { PainSession(id: id, day: $0.day, kind: $0.kind) }
+        }
+        isMorning = checkIn.moment == .morning
+        day = isMorning ? checkIn.day : min(checkIn.day, session?.day ?? checkIn.day)
+        self.session = session
+        during = checkIn.during
+        thisMorning = checkIn.thisMorning
+        signsAnswered = checkIn.signsAnswered
+        var signs = checkIn.signs.on(reportedOn: checkIn.day)
+        if let severeAt { signs[.severePain] = max(severeAt, signs[.severePain] ?? .distantPast) }
+        self.signs = signs
+    }
 
     /// The latest answer in it.
     var at: Date { ([during?.at, thisMorning?.at].compactMap(\.self) + signs.values).max() ?? .distantPast }

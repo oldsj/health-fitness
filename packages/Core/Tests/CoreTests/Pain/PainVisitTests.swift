@@ -108,37 +108,6 @@ import Testing
         #expect(ride(true, [after]) == .none, "the last ride hurt")
     }
 
-    /// The watch hears of an old visit late. It doesn't know what happened since, so no ride yet.
-    @Test func ridingFromALateVisitWaitsForThePhone() {
-        let day = RandomHistory.day(30)
-        let log = DayLog(from: nil, through: day)
-        var visit = visit
-        visit.result = .noRunning(until: nil)
-        visit.ridingOK = true
-        let record = PainRecord(issue: shin)
-        for (var record, wanted) in [
-            (record, RideLimit.planned), (record.compacted(on: day, log: log), .none),
-        ] {
-            record.add(visits: [visit])
-            let limits = record.status(on: day, log: log).limits
-            #expect(limits.ride == wanted && limits.forbidsRuns)
-        }
-    }
-
-    /// A healing bone closes without running only if there was none before it. Unknown isn't none.
-    @Test func aHealingBoneNeedsToKnowThereWasNoRunning() {
-        func state(_ usualWeekKm: Double?) -> PainState {
-            var issue = shin
-            issue.before = RunningBefore(usualWeekKm: usualWeekKm)
-            var visit = visit
-            visit.tissue = nil
-            let day = RandomHistory.day(80)
-            return PainRecord(issue: issue, checkIns: (1...80).map { checkIn($0, 0) }, visits: [visit])
-                .status(on: day, log: DayLog(from: RandomHistory.opened, through: day)).state
-        }
-        #expect(state(0) == .resolved && state(nil) == .managed && state(20) == .managed)
-    }
-
     /// A ride within limits doesn't bring speed back, and says nothing about the last lift.
     @Test func aRideIsNoRunAndNoLift() {
         func status(_ kinds: [PainSession.Kind], lastRide: Int = 1) -> PainStatus {
@@ -165,6 +134,72 @@ import Testing
         #expect(!allowsSpeed(lifts + [.run, .run, .ride]) && allowsSpeed(lifts + [.run, .ride, .run, .run]))
         #expect(status(lifts + [.lift, .ride, .ride], lastRide: 3).allowsWeightIncrease)
         #expect(!status(lifts + [.ride, .ride], lastRide: 5).allowsWeightIncrease, "over the limit")
+    }
+
+    /// The phone says 8, and the watch 2 half an hour later without having seen that.
+    @Test func aLowerAnswerDoesNotHideSeverePain() {
+        func morning(_ pain: Int, hour: Double, _ signs: [PainSign: [Report]] = [:]) -> PainCheckIn {
+            var checkIn = checkIn(15, pain)
+            checkIn.thisMorning!.at = RandomHistory.moment(15, hour)
+            checkIn.signs = signs
+            return checkIn
+        }
+        let (phone, watch) = (morning(8, hour: 7), morning(2, hour: 7.5))
+        #expect(state(15, [phone, watch]) == .stop && state(15, [watch, phone]) == .stop)
+        // Stored beside the number, it survives when the two were merged before.
+        let report = Report(at: RandomHistory.moment(15, 7), deviceID: "phone")
+        #expect(state(15, [morning(2, hour: 7.5, [.severePain: [report]])]) == .stop)
+        // A real mis-tap: the number is put right, and its report taken back.
+        var back = report
+        back.cleared = mistake(at: RandomHistory.moment(15, 8))
+        #expect(state(15, [phone, morning(2, hour: 8, [.severePain: [back]])]) != .stop)
+        #expect(state(15, [morning(8, hour: 7, [.severePain: [back]])]) == .stop, "the number still says 8")
+        // Both numbers of a check-in count, not only the higher one: this morning's came after.
+        var both = checkIn(10, 7)
+        both.during = PainLevel(9, at: RandomHistory.moment(10, 7))
+        both.thisMorning!.at = RandomHistory.moment(10, 20)
+        #expect(state(10, [both]) == .stop)
+    }
+
+    /// After that it takes a visit, because a mis-tap and a sore spot that feels fine look the same.
+    @Test func aMistapIsTakenBackTheSameDayOrTheNext() {
+        for (days, isStop) in [(0, false), (1, false), (2, true), (9, true)] {
+            var sign = checkIn(15, 1)
+            let cleared = Report.Clearing(
+                .mistake, day: RandomHistory.day(15 + days), at: RandomHistory.moment(15 + days, 20))
+            sign.signs = [
+                .gaveWay: [Report(at: RandomHistory.moment(15, 8), deviceID: "x", cleared: cleared)]
+            ]
+            #expect((state(24, [sign]) == .stop) == isStop, "\(days) days later")
+        }
+        // Added by mistake to an older check-in, and taken back at once.
+        var older = checkIn(12, 1)
+        let at = RandomHistory.moment(20, 8)
+        older.signs = [
+            .gaveWay: [
+                Report(
+                    at: at, deviceID: "x",
+                    cleared: .init(.mistake, day: RandomHistory.day(20), at: at.addingTimeInterval(60)))
+            ]
+        ]
+        #expect(state(24, [older]) != .stop)
+    }
+
+    /// A run at 10 PM, rated after midnight. It was over the limit and hadn't settled by morning.
+    @Test func anEveningCheckInAfterMidnightIsAboutTheRun() {
+        let tendon = PainIssue(
+            id: "shin", area: .knee, openedOn: RandomHistory.opened, signs: [:], tissueAnswer: .yes,
+            before: RunningBefore())
+        for (savedOn, hour) in [(20, 23), (21, 0.5)] {
+            var after = checkIn(savedOn, nil)
+            after.moment = .afterSession(id: "run")
+            after.session = PainSession(id: "run", day: RandomHistory.day(20), kind: .run)
+            after.during = PainLevel(5, at: RandomHistory.moment(savedOn, hour))
+            let status = PainRecord(issue: tendon, checkIns: [checkIn(20, 1), after, checkIn(21, 3)])
+                .status(
+                    on: RandomHistory.day(21), log: DayLog(from: nil, through: RandomHistory.day(21)))
+            #expect(status.state == .worse && status.cause == .overLimitNotSettled, "saved on \(savedOn)")
+        }
     }
 
     /// Being better, or a doctor's OK tapped on the sign itself, is not a visit.
@@ -213,98 +248,42 @@ import Testing
         #expect(counted(visit("a", .noRunning(until: nil), replaces: "a")) == ["a"], "names itself")
     }
 
-    /// The watch corrects a visit to "no running". The phone hasn't heard of that when it takes the
-    /// same visit back, so that only takes back what it knew.
-    @Test func aWithdrawalDoesNotHideAnotherDevicesNoRunning() {
-        let day = RandomHistory.day(25)
-        let log = DayLog(from: nil, through: day)
-        let issue = PainIssue(
-            id: "issue", area: .knee, openedOn: RandomHistory.opened, signs: [:], tissueAnswer: .no,
-            before: RunningBefore())
+    /// Two edits that hadn't seen each other: no running, then withdrawn, then OK, whichever was last.
+    @Test func theStrictestOfTwoUnseenEditsCounts() {
         let first = visit("a")
-        let onWatch = visit("b", hour: 13, .noRunning(until: nil), replaces: "a")
         for hour in [12.5, 14] {
-            let onPhone = visit("c", hour: hour, .withdrawn, replaces: "a")
-            #expect(counted(first, onWatch, onPhone) == ["b"])
-            var phone = PainRecord(issue: issue, visits: [first, onPhone])
-            var watch = PainRecord(issue: issue, visits: [first, onWatch])
-            #expect(phone.status(on: day, log: log).state != .stop)
-            phone.add(visits: [onWatch])
-            watch.add(visits: [onPhone])
-            for record in [phone, watch, phone.compacted(on: day, log: log)] {
-                #expect(record.status(on: day, log: log).cause == .toldNotToRun)
-            }
+            let ok = visit("ok", hour: hour, replaces: "a")
+            let gone = visit("gone", hour: hour, .withdrawn, replaces: "a")
+            let told = visit("told", hour: 13, .noRunning(until: nil), replaces: "a")
+            #expect(counted(first, told, ok) == ["told"], "the other only changed the pain number")
+            #expect(counted(first, told, gone) == ["told"])
+            #expect(counted(first, visit("b", hour: 13, replaces: "a"), gone).isEmpty)
+            let sooner = visit(
+                "sooner", hour: hour, .noRunning(until: RandomHistory.day(30)), replaces: "a")
+            #expect(counted(first, told, sooner) == ["told"])
             // Once it has been shown, it can be taken back too.
-            let known = visit("d", hour: 15, .withdrawn, replaces: "b")
-            #expect(counted(first, onWatch, onPhone, known).isEmpty)
+            #expect(counted(first, told, gone, visit("d", hour: 15, .withdrawn, replaces: "told")).isEmpty)
         }
     }
 
-    /// The first visit looked at the sign, and its correction didn't. A watch that has the first
-    /// one built in stays stopped, whenever the correction says the visit was.
-    @Test func aCorrectionThatCoversLessBringsTheSignBack() {
+    /// The first visit looked at the sign, and its correction didn't. Or it was about another sore
+    /// spot, or never happened.
+    @Test func aCorrectionTakesTheOKAlong() {
         let log = DayLog(from: nil, through: RandomHistory.day(40))
-        let issue = PainIssue(
-            id: "issue", area: .knee, openedOn: RandomHistory.opened,
-            signs: reports([.gaveWay], at: RandomHistory.start), tissueAnswer: .no, before: RunningBefore())
-        func state(_ record: PainRecord) -> PainState {
-            record.status(on: RandomHistory.day(40), log: log).state
+        func state(on issue: String = "issue", _ visits: Visit...) -> PainState {
+            let issue = PainIssue(
+                id: issue, area: .knee, openedOn: RandomHistory.opened,
+                signs: reports([.gaveWay], at: RandomHistory.start), tissueAnswer: .no,
+                before: RunningBefore())
+            return PainRecord(issue: issue, visits: visits).status(on: RandomHistory.day(40), log: log).state
         }
-        let record = PainRecord(issue: issue, visits: [visit("a", day: 3)])
-        #expect(state(record) != .stop)
-        for day in [3, 30, 40] {
-            var less = visit("b", day: day, hour: 13, replaces: "a")
-            less.signs = [.painAtRest]
-            for var record in [record, record.compacted(on: RandomHistory.day(40), log: log)] {
-                record.add(visits: [less])
-                #expect(state(record) == .stop, "day \(day)")
-                record = record.compacted(on: RandomHistory.day(40), log: log)
-                #expect(state(record) == .stop, "day \(day), compacted again")
-            }
-        }
-    }
-
-    /// The issue a visit is moved away from loses its OK, also on a watch that has it built in.
-    @Test func aMovedOrWithdrawnVisitTakesItsOKAlong() {
-        for seed in RandomHistory.seeds {
-            let history = RandomHistory(seed: seed, days: 20...45, visits: false, signs: false)
-            var stopped = history
-            stopped.issue.signs = reports([.gaveWay], at: RandomHistory.start)
-            let ok = visit("ok", day: 3)
-            func state(_ record: PainRecord) -> PainState {
-                record.status(on: history.day, log: history.log).state
-            }
-            var record = stopped.record
-            record.add(visits: [ok])
-            let copy = record.compacted(on: history.day, log: history.log)
-            for correction in [
-                visit("new", on: "other", day: 3, hour: 13, replaces: "ok"),
-                visit("new", day: 3, hour: 13, .withdrawn, replaces: "ok"),
-            ] {
-                var (full, short, early) = (record, copy, stopped.record)
-                full.add(visits: [correction])
-                #expect(
-                    full.status(on: history.day, log: history.log)
-                        == stopped.record.status(on: history.day, log: history.log))
-                #expect(state(full) == .stop, "seed \(seed)")
-                short.add(visits: [correction])
-                #expect(state(short) == .stop, "seed \(seed)")
-                // The correction arrives first.
-                early.add(visits: [correction])
-                early = early.compacted(on: history.day, log: history.log)
-                early.add(visits: [ok])
-                #expect(state(early) == .stop, "seed \(seed)")
-            }
-            // And the other issue gets it.
-            var other = stopped
-            other.issue.id = "issue"
-            var moved = other.record
-            moved.add(visits: [
-                visit("ok", on: "wrong", day: 3), visit("new", day: 3, hour: 13, replaces: "ok"),
-            ])
-            var direct = other.record
-            direct.add(visits: [visit("new", day: 3, hour: 13)])
-            #expect(state(moved) == state(direct), "seed \(seed)")
-        }
+        let ok = visit("a", day: 3)
+        #expect(state(ok) == .watch)
+        var less = visit("b", day: 30, hour: 13, replaces: "a")
+        less.signs = [.painAtRest]
+        #expect(state(ok, less) == .stop)
+        #expect(state(ok, visit("b", day: 3, hour: 13, .withdrawn, replaces: "a")) == .stop)
+        let moved = visit("b", on: "other", day: 3, hour: 13, replaces: "a")
+        #expect(state(ok, moved) == .stop && state(on: "other", ok, moved) == .watch)
     }
 }

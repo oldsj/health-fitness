@@ -93,11 +93,13 @@ The phone sends `derived` and the config to the watch as the **day snapshot**. S
 | Baselines | Mean, standard deviation and nights for RMSSD, SDNN and sleeping heart rate, the last 7 nights' HRV, the last 2 scores | 1 KB |
 | Running | Km and longest run for each of the last 34 days with race km kept apart, `base_km`, the last run that felt fine, the week of a run-walk start, whether quality runs are due | 2 KB |
 | Recent days | 7 days: trained, `hard_run`, `heavy_legs`, muscles lifted. 30 days: lifts, and the longest ride. Also the last feel, for the easy day after being ill | 1 KB |
-| Pain | Each open issue: area, tissue, how it was opened, held distances, state and since when, limits, 14 days of check-ins, the average of the state's first 7 days, the last visit | 8 KB |
+| Pain | Each open issue as it was opened, with all its check-ins and visits. 90 days are about 21 KB for one issue, or 2 KB compressed | 62 KB |
 | Plan | 14 days as laid out with their steps, sessions of each kind still owed, phase, verdict, race date and intent, accepted risk | 15 KB |
 | Lifting (from release 3) | Workouts and when each was last done, exercises with loaded areas and substitutes, tracks, last time's sets, usual set times, gyms with bars, plates, dumbbells and pins | 38 KB |
 
-That is about 67 KB, or about 9 KB compressed. Real names and notes compress less well, so plan for 10 to 20 KB. Without lifting it is under 30 KB before compression.
+That is about 121 KB, or about 15 KB compressed. Real names and notes compress less well, so plan for 15 to 25 KB. Without lifting it is about 83 KB before compression.
+
+The check-ins are sent whole, not shortened to the last weeks. A shortened copy was smaller, but it needed its own rules for what arrives late, and each of those was a way to lose a `stop`. Three issues that stay open for a year come to about 27 KB compressed by themselves.
 
 Apple says a payload that is [too large](https://developer.apple.com/documentation/watchconnectivity/wcerror/code/payloadtoolarge) fails, but does not publish the limit **[Not confirmed]** **[S3]**. Send the snapshot compressed in the application context and cap it at 40 KB. Above that, or on that error, send the same bytes with `transferFile`.
 
@@ -369,10 +371,10 @@ pick           (id, day, kind, planned_session_id, output_json, inputs_json, inp
                 engine_version, config_version, made_on, made_at, state)
 ```
 
-- **Pain belongs to an issue, not a day.** Two sore spots are two issues, each with its own tissue, check-ins and limits. `opening_json` keeps every answer given when it was opened, including the stop and bone questions, and `tissue` is the limit set they led to. It also keeps the running and lifting just before that day: the usual week (`base_km`), and the days with a run and with a lift in each of the last two weeks. Limits such as "half the usual week" are held against that, not against the smaller weeks since.
+- **Pain belongs to an issue, not a day.** Two sore spots are two issues, each with its own tissue, check-ins and limits. `opening_json` keeps every answer given when it was opened, including the stop and bone questions, and `tissue` is the limit set they led to. It also keeps the running and lifting just before that day: the usual week (`base_km`, from before a break if they had just stopped running), whether there was any run in the 90 days before, and the days with a run and with a lift in each of the last two weeks. Limits such as "half the usual week" are held against that, not against the smaller weeks since.
 - **How it was opened** matters later. For an issue the user [already had](recommendation.md#if-they-already-have-it), the row keeps how long, the trend, and the usual pain during runs and the next morning. The `hold_` columns keep the weekly average and longest run of the two weeks before opening, because the first 7 days are held to them. `had_since` counts toward the suggestion to see someone, but never toward speed work, which counts from `opened_on`.
 - **Check-ins** are one per issue in the morning and one after each run or lift that loads the area. The after-session one records pain during it, and the morning one records pain that morning. `signs_json` lists the signs by name, including the bone questions.
-- **States** are worked out day by day from check-ins and visits. `pain_state` keeps each change with its date and the rule behind it. Correcting a mis-tap works the states out again from that day. Old picks keep the state they were made with. On the watch, a check-in that arrives late and is older than the 14 days in its snapshot can still cause a `stop`, and so can a late visit that said "no running". Their other answers count once the phone sends a new snapshot.
+- **States** are worked out day by day from check-ins and visits. `pain_state` keeps each change with its date and the rule behind it. Correcting a mis-tap works the states out again from that day. Old picks keep the state they were made with. The watch has every check-in and visit of the open issues, so one that arrives late counts there just as on the phone.
 - **A visit** is a recorded check by [someone qualified](recommendation.md#after-seeing-someone). It holds the date, the result, the tissue they named, their limits and the signs they looked at. `limits_json` can hold a pain limit, longest run, runs per week, no speed, no hills and exercises to avoid.
 - **What a visit changes.** It ends a `stop`, or keeps it until `no_run_until`. Their limits replace the app's tissue limits, under the ceilings in the rules. The signs they looked at stay quiet for 28 days unless pain is 2 or more above `pain_at_visit`. New signs always count, and the most serious ones are never quiet. A correction is a new row that points to the old one, and it can name another issue or withdraw the visit. Which rows count is decided in one place, `Visit.counted` in `Core`, from the visits of every issue. Store the kind of professional, never a name.
 - **Food and weight** have four small tables, two of them never synced. See [food-and-weight.md](food-and-weight.md#for-builders).
@@ -499,7 +501,7 @@ The live workout is an append-only list of events: set logged, set edited, set r
 | Data | Written by | Rule |
 |---|---|---|
 | Health-derived rows | Phone | Rebuilt from Health. Latest calculation replaces |
-| Pain check-in | Either | One per issue, day and moment, and one per workout after a session. The later edit wins for the numbers. Signs from both sides are kept until the user removes one |
+| Pain check-in | Either | One per issue, day and moment, and one per workout after a session. The later edit wins for the numbers. Signs from both sides are kept until the user removes one. Pain of 7 or more is saved as the sign `severe_pain` too, because the later number can be lower |
 | Pain issue | Either | Latest edit wins. The same area and side opened on both devices on one day is merged into one |
 | Pain state | Whoever runs `decide` | Recalculated from the merged check-ins. If the devices disagree, the more careful state holds until then |
 | Visit | Either | Only added. A correction replaces the old row. It never quiets a sign it doesn't list |

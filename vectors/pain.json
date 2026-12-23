@@ -387,7 +387,7 @@
     {
       "id": "P29",
       "title": "One sore spot on the bone in someone who has never run, and a visit on day 40 says OK to run",
-      "issue": {"area": "foot", "answer": "no", "signs": ["one_spot_on_bone"], "before": {"usual_week_km": 0, "two_week_average_km": 0, "longest_km": 0}},
+      "issue": {"area": "foot", "answer": "no", "signs": ["one_spot_on_bone"], "before": {"usual_week_km": 0, "has_run_in_90_days": false, "two_week_average_km": 0, "longest_km": 0}},
       "check_ins": [
         {"day": 1, "every": 1, "until": 68, "morning": 0}
       ],
@@ -405,7 +405,7 @@
     {
       "id": "P30",
       "title": "Kneecap tendon for 3 weeks, steady at 2/1, lifting 3 times a week and never running",
-      "issue": {"area": "knee", "answer": "yes", "had": {"days": 21, "trend": "steady", "during": 2, "morning": 1, "session_days": [0, 0], "lift_days": [3, 3]}, "before": {"usual_week_km": 0, "two_week_average_km": 0, "longest_km": 0}},
+      "issue": {"area": "knee", "answer": "yes", "had": {"days": 21, "trend": "steady", "during": 2, "morning": 1, "session_days": [0, 0], "lift_days": [3, 3]}, "before": {"usual_week_km": 0, "has_run_in_90_days": false, "two_week_average_km": 0, "longest_km": 0}},
       "expect": [
         {"day": 0, "state": "watch", "speed": false, "ride": "planned"}
       ]

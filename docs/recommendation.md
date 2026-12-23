@@ -61,10 +61,10 @@ If `derived` is more than `derived_ok_days` (3) old, confidence drops and the an
 | # | Rule | Fires when | Limits |
 | --- | --- | --- | --- |
 | R0 | Emergency | User reports chest pain or pressure, fainting, severe shortness of breath, or the back pain signs under [Check-in](#check-in) | No training. "Stop. Call 911 or your local emergency number." |
-| R1 | Ill | Feel = ill | Rest until the user says it has passed; then one easy day first. Answering "fine" or "tired" on a later day doesn't end it by itself, so the app asks |
+| R1 | Ill | Feel = ill, today or on a day before | Rest until the user says it has passed; then one easy day first. Answering "fine" or "tired" on a later day doesn't end it by itself, so the app asks |
 | R2 | Stop and see someone | A pain issue is in state `stop` | No running. Lifts only without exercises that load the area |
 | R3 | Already trained | Today's planned session is done | "Done for today", and tomorrow's pick. A second session only if the layout had two |
-| R4 | Getting worse | A pain issue is `worse` | No run today. Lift away from the area. Next run at most half the last run that felt fine, or half of a shorter one since then |
+| R4 | Getting worse | A pain issue is `worse` | No run today. Lift away from the area. Next run at most half the last run that felt fine, or half of a shorter one since then, but never under 1.5 km |
 | R5 | After a race | Within the recovery days for that distance | Rest first, then easy only |
 | R6 | Rest due | `max_days_in_row` training days in a row | Rest |
 | R7 | Run down | Caution points ≥ `caution_rest` | Rest or a walk |
@@ -82,6 +82,9 @@ If `derived` is more than `derived_ok_days` (3) old, confidence drops and the an
 - **Rides are easy, so R8 and R9 leave them.** R0, R1, R2 and R7 rule out every ride. R3, R4, R6 and the rest days of R5 rule out a planned one, and leave the [optional ride](#placing-the-sessions) of a day off. [Sore spots](#without-running) have more.
 - **A walk** stays, except with R0, R1 and R2, or when walking hurts.
 - **No usual week to go by** (R12 with a `base_km` of 0 or unknown): at most `start_runs_per_week` runs in any 7 days, a day between them, each within `run_cap`, and run-walk unless the user said how long their longest run was. That answer counts only while there are under 30 days of history, as for `longest_30`, and "I haven't run" means run-walk. A share of nothing would be a ban, and no history must not mean no limit.
+- **A share of a small old week** (R12, bone edge and healing bone) is never less than one short run, `run_cap_floor_km`, and never more than the old week itself. An old week under 1 km counts as none. (Judgment.)
+- **What nobody knows yet** counts as the careful answer: a day that hasn't synced may have had a run. If no history can be read at all, that would rule out running for good, so then only the cap on each run holds. (Judgment.)
+- **A new sore spot reported on the watch** (`new_sore_spot`) rules out a run that day, until it is described on the phone.
 
 ## Quantities
 
@@ -239,7 +242,11 @@ Asked in the morning while an issue is open, and after each run, ride or lift th
 2. Pain **this morning**, 0–10.
 3. "Any of these?" The signs in the two lists below, in plain words. For bone areas: the four bone questions.
 
-A mis-tap can be corrected, and the state is worked out again. If both devices reported the same sign, each report is taken back by itself: a correction never clears a report the user wasn't shown. Being ill and emergency signs work the same way.
+A sign can be called a mis-tap on the day it was reported or the next, and the state is worked out again. After that it takes a [visit](#after-seeing-someone), because a mis-tap and a sore spot that feels fine again look the same. (Judgment.) If both devices reported the same sign, each report is taken back by itself: a correction never clears a report the user wasn't shown. Being ill and emergency signs work the same way.
+
+**Pain of 7 or more is kept as a sign beside the number** (`severe_pain`, with the number's time). For the number the later answer wins, so without it a lower answer on the other device would hide the stop. Correcting such a number takes the sign back too.
+
+A check-in after a session belongs to the day of the session, also when it is saved after midnight.
 
 **Signs that force `stop`, for any issue:**
 
@@ -265,16 +272,18 @@ The state is worked out day by day from the check-ins, checking `stop` first.
 | State | How it starts | What happens |
 | --- | --- | --- |
 | **stop** ("stop and see someone") | A sign from the list above · `worse` for 14 days · `watch` for 21 days with the last 7 days no better than the first 7 · someone qualified said not to run | No running until a [visit](#after-seeing-someone) is recorded |
-| **worse** ("getting worse") | A sign from the `worse` list · over the limit in the last session *and* not settled by next morning · over the limit in two sessions running · morning pain over the limit · 7-day average of morning pain up by 1 or more on the week before · a sudden muscle strain in the last 5 days | No run today. Ends after 2 settled mornings in a row, then `watch`. First run at most half the last one that felt fine, or half of a shorter one since then |
+| **worse** ("getting worse") | A sign from the `worse` list · over the limit in the last session *and* not settled by next morning · over the limit in two sessions running · morning pain over the limit · 7-day average of morning pain up by 1 or more on the week before · a sudden muscle strain in the last 5 days | No run today. Ends after 2 settled mornings in a row, then `watch`. First run at most half the last one that felt fine, or half of a shorter one since then. Never under half of `run_cap_floor_km` (1.5 km), or a few bad first runs would end at 0 km |
 | **managed** ("managed well") | At least 7 days in, at least 3 check-ins in the last 7 days, all within the limit and settled by morning, 7-day average not up by more than 0.5 | Keep training, with the tissue limits. Stays `managed` with at least 1 check-in a week |
 | **watch** | Everything else: new, or too little to tell. An issue the user [already has](#if-they-already-have-it) can open as `managed` instead | Easy runs only, up to 80% of the planned distance |
-| **resolved** | 14 days at 0–1, with at least 3 check-ins. Bone edge: also 21 days in a row `managed`. Healing bone: all at 0, and running back to half the old week, or 21 days in a row `managed` if there was [no running before it](#without-running) | Closed. Normal steps again |
+| **resolved** | 14 days at 0–1, with at least 3 check-ins, and no [limits from a visit](#after-seeing-someone) that still hold. Bone edge: also 21 days in a row `managed`. Healing bone: all at 0, and running back to half the old week, not counting races. Without an old week, or if nobody knows it: 21 days in a row `managed` and 3 runs within limits, or [no run in the 90 days before it](#without-running) | Closed. Normal steps again |
 
 "Settled" means 2 or less in the morning, and 0 for a healing bone. A check-in counts toward the 3 only when the morning is known: the evening after a run and the next morning are one check-in, not two. "No better" compares the average pain of the two weeks, during and in the morning: better means one is down by 0.5 or more and the other isn't up by that much.
 
 **Managed well is not rest.** Easy and long runs stay. Weekly growth slows to 5%. Quality runs return after 3 runs within limits (bone edge: later, below).
 
-**The calendar never stops a `managed` issue.** After 6 weeks, and every 6 weeks after that, the app suggests once: "Still there after 6 weeks. Worth having someone look at it." Nothing is blocked. The time limits for `worse` and `watch` count only while there are at least 3 check-ins in the last 7 days; without them the app asks, and doesn't stop anyone for silence.
+**The calendar never stops a `managed` issue.** After 6 weeks, and every 6 weeks after that, the app suggests once: "Still there after 6 weeks. Worth having someone look at it." Nothing is blocked. The time limits for `worse` and `watch` count only while there are at least 3 morning check-ins in the last 7 days; without them the app asks, and doesn't stop anyone for silence.
+
+**The old week** is `base_km` on the day the issue was opened. If they had stopped running by then for 7 days or more, or had just started again, it is `base_km` on the last run before that break, as in R12.
 
 ### Limits by tissue
 
@@ -284,9 +293,13 @@ The state is worked out day by day from the check-ins, checking `stop` first.
 | **Joint** | up to 2 | No swelling. Shorter and more often: no run over 40% of the week's distance |
 | **Muscle** | up to 2 | After a sudden strain: no running for 5 days, then only if walking and single-leg hops are pain-free. No speed until 3 pain-free runs. If it was a sudden sharp pain, the app also says to get it looked at |
 | **Bone edge** (spread soreness along the inner shin, often called shin splints) | up to 3 | See below |
-| **Suspected bone stress** | none | `stop`. After it's cleared: 0 pain; walk pain-free first, then walk-run every other day at an easy pace; distance before speed; no quality until back to half the old volume. Any pain on a run is `worse` |
+| **Suspected bone stress** | none | `stop`. After it's cleared: 0 pain; walk pain-free first, then walk-run every other day at an easy pace; distance before speed, at 10% a week; no quality until back to half the old volume, and no race until it has closed. Any pain on a run is `worse` |
 
 The studied tendon rule allows up to 5 out of 10 if it settles by the next morning. The app uses 4 to leave room for error (`tendon_pain_max`).
+
+**Growth with an open issue** is 5% a week. After a stop of 7 days or more it is up to 20% until the old week is reached, and 10% for bone edge and a healing bone. A few days of `worse` don't count as such a stop. (Judgment.)
+
+**Bone edge and a healing bone always have a limit on the week,** also when `managed`: the starting share (50% or 30% of the old week), or the last real week plus 10%, whichever is more. The last real week is the 7 days before the last 7. After 3 weeks in a row `managed` it is the larger of the two weeks before this one, so a lighter week doesn't hold them back. Races and running from before the limit don't count. Without an old week, 9 km (3 short runs) takes the place of the share. (Judgment.)
 
 A weekly limit, such as "half the usual week", counts from the day it begins. Running from before that day isn't held against the user, or logging a new sore spot after a normal week would mean days of no running. After the first week it covers any 7 days in a row. A visit's "runs per week" also covers any 7 days in a row.
 
@@ -294,8 +307,8 @@ A weekly limit, such as "half the usual week", counts from the day it begins. Ru
 
 - **New, or coming back from `worse`:** half the usual week, easy only. One that opens as `managed` holds its current distance instead. A day without running between runs.
 - **Pain:** up to 3 during and after, 2 or less next morning. The graded running trial we follow let people carry on below 4.
-- **One run over the limit that settles by morning:** the next run is 20% shorter, and distance holds until 2 runs are within the limit. Otherwise it's `worse`, as above.
-- **Once `managed`:** back toward the old volume at 10% a week, then 5% steps; cutback every 3rd week. The day between runs stays.
+- **One run over the limit that settles by morning:** the next run is 20% shorter (never under 1.5 km), and distance holds until 2 runs are within the limit. Otherwise it's `worse`, as above.
+- **Once `managed`:** back toward the old volume at 10% a week, then 5% steps, as a limit on every 7 days; cutback every 3rd week. The day between runs stays.
 - **Speed and hills last:** after 21 days in a row `managed`, counted from logged check-ins, one light quality run a week.
 - **Flat and even ground** where there's a choice. Cycling or swimming is offered for a dropped run.
 - **Any yes to the four bone questions is `stop`, at once.** A strip shorter than a hand's width (10 cm) is less clear-cut, so there the app asks for the hop check before every run.
@@ -320,12 +333,15 @@ When someone qualified (doctor, physio) has looked at it, the user records:
 What it changes:
 
 - **OK, with or without limits:** `stop` ends and the issue starts fresh in `watch`, with time limits counted from that day. It can be `managed` a week later. An issue that is `managed` and going well stays `managed`. The restart follows the tissue: a cleared bone injury starts at 30% of the old volume, others by the time off.
-- **No running:** stays `stop` until the end date, then `watch`. With no date, until a new visit is recorded.
-- **Their limits win over the app's tissue limits,** looser or tighter. Two ceilings stay: pain never above 5, and 0 for a healing bone. Recovery, spacing and `run_cap` still apply.
+- **No running:** stays `stop` until the end date, then `watch`. With no date, until a new visit is recorded. If the end date isn't after the visit, there is nothing left to hold, so the visit changes nothing and clears nothing.
+- **Their limits win over the app's tissue limits,** looser or tighter. Two ceilings stay: pain never above 5, and 0 for a healing bone. Recovery, spacing, `run_cap` and the short first run after `worse` still apply.
+- **Their limits hold until their end date,** and the issue doesn't close before that. Without a date they hold until it closes, at least 14 days after the visit. A later visit that names no limits leaves them. To end them early, correct the visit that set them. (Judgment.)
+- **They hold on race day too:** the longest run, the runs per week, and "no speed" means no race.
+- **A visit only covers what came before it.** A sign reported after it, also for an earlier day, still counts, however late the visit is recorded.
 - **Signs they looked at stay quiet** for 28 days, so a sore spot that was checked doesn't stop the user again. They count again if pain is 2 or more above its level at the visit, or after 28 days.
 - **New signs always count,** whatever was recorded. Can't bear weight, limping when walking, giving way, numbness, a pop, big swelling, clot signs and pain of 7 or more are never kept quiet.
 
-A visit can be corrected, moved to another issue or withdrawn. It and its corrections count as one visit, and the issue it was moved away from loses the OK. Withdrawing it on one device doesn't take back a correction from the other that the user hadn't seen.
+A visit can be corrected, moved to another issue or withdrawn. It and its corrections count as one visit, and the issue it was moved away from loses the OK. If both devices correct it without having seen the other's edit, the strictest counts: "no running", then withdrawn, then OK. So a small edit of the pain number never beats "no running".
 
 The app can't check a visit. It shows it in the reason: "Cleared by your physio on May 3, runs up to 5 km."
 
@@ -353,7 +369,7 @@ For someone who lifts, rides or walks, and for a runner who can't run for a whil
 - **What the user reads** names what they do: "No lifts that load your knee, and no rides, until someone has looked at it", not "No runs".
 - **"Had it a while"** in the back, hips or legs needs run history to open as `managed`. Without it the issue opens in `watch`, so lifts that load the area are 10% lighter for the first week.
 - **A joint with one or two runs a week:** 40% of the week for each run makes the week smaller, and the next one smaller again. So these weeks are planned from the usual week when the issue was opened, and the 40% is taken of that plan.
-- **A healing bone with no running before it:** there is no old volume to take 30% or half of. If running starts, it's a [run-walk start](#the-run-walk-start) under the healing-bone limits. The issue closes after 14 days at 0 and `quality_after_days` (21) in a row `managed`.
+- **A healing bone with no running before it:** there is no old volume to take 30% or half of. If running starts, it's a [run-walk start](#the-run-walk-start) under the healing-bone limits. The issue closes after 14 days at 0 and `quality_after_days` (21) in a row `managed`. That is only for someone without a single run in the 90 days before it. Anyone who ran now and then, or whose history isn't known, also needs 3 runs within limits.
 
 **Rides with a sore spot in the back, hips or legs:**
 
@@ -619,7 +635,7 @@ It says why, once, and offers the later date. The user can still go, and gets th
 
 ### Race day
 
-A race is its own kind of session. **`run_cap`, the 10% steps, spacing and caution points don't apply to it,** so nothing shortens the race. Recovery is shown but changes nothing: one poor night before a race is normal. Only R0, R1, R2 and R4 speak up, with the advice above.
+A race is its own kind of session. **`run_cap`, the 10% steps, spacing and caution points don't apply to it,** so nothing shortens the race. Recovery is shown but changes nothing: one poor night before a race is normal. Only R0, R1, R2 and R4 speak up, with the advice above. A healing bone rules out a race the way `worse` does, also when it is `managed`, and [limits from a visit](#after-seeing-someone) hold.
 
 This covers any run the user marks as a race, not only the goal. A race counts as a hard run for spacing and in the 7-day total. It doesn't count in `longest_30` or `base_km`, so one 21 km race doesn't allow 23 km training runs the week after.
 
@@ -865,12 +881,17 @@ A `managed` area isn't listed; its pain limit shows in the check-in as usual. `r
 
 Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J** judgment. "E/J" means the idea has evidence but the exact number is ours.
 
+**The settings behind the pain rules, the caution points, `run_step`, `run_cap`, breaks and races can only be made stricter than their default.** A saved config with a looser one is refused with an error. The one exception is `tendon_pain_max`, which can go up to the studied 5. Loosening another takes a change of the code. (Judgment.)
+
 | Setting | Default | |
 | --- | --- | --- |
 | `run_step` | 10% (5% with a managed issue; up to 20% with `risk_accepted`) | E/J |
 | `race_ratio_advise` | 2 for a half or longer, 3 for shorter | E/J |
 | `derived_ok_days` / `derived_max_days` | 3 / 7 | J |
 | `run_cap_floor_km` | 3 | J |
+| Smallest old week to take a share of | 1 km | J |
+| First run after `worse` | 50% of the last fine one, at least 1.5 km | J |
+| Growth back after a stop of 7 days or more | 20% a week. Bone edge and healing bone: 10% | J |
 | `week_step` | 10%, or 1.5 km if more | J |
 | `long_share_max` | 60% of the week | J |
 | `cutback_every`, size | 4 weeks; 75% week, 70% long | J |

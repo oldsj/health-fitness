@@ -4,17 +4,13 @@ import Foundation
 /// a correction or a check-in that arrives late gives the same result as if it had been there
 /// all along.
 ///
-/// The phone keeps the full record. The watch gets a `compacted` one, adds what it saw since,
-/// and asks the same question.
+/// The watch gets the whole record of every open issue, adds what it saw since, and asks the
+/// same question.
 public struct PainRecord: Hashable, Codable, Sendable {
     public let issue: PainIssue
     /// In any order, with every edit there is.
     public private(set) var checkIns: [PainCheckIn] = []
     public private(set) var visits: [Visit] = []
-    /// Where a compacted record starts. Everything up to its day is already in it.
-    private var checkpoint: PainFold?
-    /// The visits in it, by ID.
-    @Sorted private var visitsInCheckpoint: Set<String> = []
 
     /// - Parameter visits: Of every issue, because a correction can move a visit from one to
     ///   another. `Visit.counted` decides which of them count.
@@ -35,45 +31,20 @@ public struct PainRecord: Hashable, Codable, Sendable {
         }
     }
 
-    /// The same record with check-ins from the last 14 days only, for the day snapshot.
-    ///
-    /// A check-in that arrives later but is older than those days can still cause a `stop`, and
-    /// so can a visit that said "no running", or losing a visit that is in here. Everything else
-    /// counts once the phone has it, so until then this record is the stricter one.
-    public func compacted(
-        on day: LocalDate, log: DayLog, config: PainConfig = PainConfig()
-    ) -> PainRecord {
-        let last = day.adding(days: -14)
-        guard last >= checkpoint?.day ?? issue.openedOn else { return self }
-        var result = self
-        // Through today, because what is still to come on `last` isn't in the future anymore.
-        result.checkpoint = fold(through: day, log: log, config: config).first { $0.day == last }
-        result.visitsInCheckpoint = Set(counted.filter { $0.date <= last }.map(\.id))
-        result.checkIns.removeAll { $0.day <= last }
-        return result
-    }
-
     /// The visits that count for this issue.
     var counted: [Visit] { Visit.counted(visits).filter { $0.issueID == issue.id } }
 
-    /// Every day from the start of the record through `day`.
-    func fold(through day: LocalDate, log: DayLog, config: PainConfig) -> [PainFold] {
-        let first = checkpoint?.day.adding(days: 1) ?? issue.openedOn
-        let day = max(day, checkpoint?.day ?? issue.openedOn)
+    /// Every day from the opening through `day`.
+    func fold(through day: LocalDate, log: DayLog, config: Config) -> [PainFold] {
+        let day = max(day, issue.openedOn)
         let context = PainContext(
-            issue: issue, visits: visits(knownOn: day), log: log, config: config)
-        let byDay = Dictionary(grouping: merged()) { min(max($0.day, first), day) }
-            .mapValues { $0.map { seen($0) } }
-
-        var days: [PainFold] = []
-        var current: PainFold
-        if let checkpoint {
-            current = checkpoint
-            if !visitsInCheckpoint.isSubset(of: counted.map(\.id)) { current.loseVisit() }
-        } else {
-            current = PainFold(opening: context, checkIns: byDay[issue.openedOn] ?? [])
+            issue: issue, visits: visits(knownOn: day), log: log, config: config.pain,
+            training: config.training)
+        let byDay = Dictionary(grouping: merged(severe: config.pain.severe)) {
+            min(max($0.day, issue.openedOn), day)
         }
-        days.append(current)
+        var current = PainFold(opening: context, checkIns: byDay[issue.openedOn] ?? [])
+        var days = [current]
         while current.day < day {
             let next = current.day.adding(days: 1)
             current.advance(to: next, byDay[next] ?? [], context)
@@ -83,16 +54,14 @@ public struct PainRecord: Hashable, Codable, Sendable {
     }
 
     /// One check-in for each moment, mornings first.
-    private func merged() -> [PainCheckIn] {
+    private func merged(severe: Int) -> [SeenCheckIn] {
         struct Key: Hashable {
             var day: LocalDate?
             var moment: PainCheckIn.Moment
         }
-        var byKey: [Key: PainCheckIn] = [:]
-        for checkIn in checkIns {
-            // A workout has one check-in, even if a time zone change moved it to another day.
-            let key = Key(day: checkIn.moment == .morning ? checkIn.day : nil, moment: checkIn.moment)
-            byKey[key] = byKey[key]?.merged(with: checkIn) ?? checkIn
+        // A workout has one check-in, even if a time zone change moved it to another day.
+        let versions = Dictionary(grouping: checkIns) {
+            Key(day: $0.moment == .morning ? $0.day : nil, moment: $0.moment)
         }
         func order(_ checkIn: PainCheckIn) -> (LocalDate, Int, String) {
             switch checkIn.moment {
@@ -100,19 +69,25 @@ public struct PainRecord: Hashable, Codable, Sendable {
             case .afterSession(let id): (checkIn.day, 1, id)
             }
         }
-        return byKey.values.sorted { order($0) < order($1) }
+        return versions.values.map { versions in
+            let merged = versions.dropFirst().reduce(versions[0]) { $0.merged(with: $1) }
+            return (merged, SeenCheckIn(merged, severeAt: Self.severeAt(versions, merged, severe)))
+        }
+        .sorted { order($0.0) < order($1.0) }.map(\.1)
     }
 
-    private func seen(_ checkIn: PainCheckIn) -> SeenCheckIn {
-        var session = checkIn.session
-        if case .afterSession(let id) = checkIn.moment, session?.id == nil {
-            session = session.map { PainSession(id: id, day: $0.day, kind: $0.kind) }
+    /// When pain of 7 or more was last reported. A lower answer from the other device wins as a
+    /// number, but doesn't take this back. Like any sign, that takes a correction of the report.
+    private static func severeAt(
+        _ versions: [PainCheckIn], _ merged: PainCheckIn, _ severe: Int
+    ) -> Date? {
+        func times(_ checkIn: PainCheckIn) -> [Date] {
+            [checkIn.during, checkIn.thisMorning].compactMap(\.self).filter { $0.value >= severe }.map(\.at)
         }
-        return SeenCheckIn(
-            day: checkIn.day, isMorning: checkIn.moment == .morning, session: session, during: checkIn.during,
-            thisMorning: checkIn.thisMorning, signsAnswered: checkIn.signsAnswered,
-            signs: checkIn.signs.on,
-            isLate: checkpoint.map { checkIn.day <= $0.day } ?? false)
+        // The report stored beside a number has its time, and then speaks for it.
+        let reported = Set((merged.signs[.severePain] ?? []).map(\.at))
+        let unreported = versions.flatMap(times).filter { !reported.contains($0) }
+        return (unreported + times(merged)).max()
     }
 
     /// The ones that count, oldest first. A visit dated in the future clears nothing yet, but
@@ -120,16 +95,13 @@ public struct PainRecord: Hashable, Codable, Sendable {
     private func visits(knownOn day: LocalDate) -> [Visit] {
         counted.compactMap { visit in
             var visit = visit
-            let isStop = visit.result != .ok
-            if let checkpoint, visit.date <= checkpoint.day, !visitsInCheckpoint.contains(visit.id) {
-                // It came in late. An OK from back then says nothing about the check-ins since.
-                guard isStop else { return nil }
-                visit.date = checkpoint.day.adding(days: 1)
-                visit.ridingOK = nil
-            }
-            if visit.date > day, isStop {
-                visit.date = day
-                visit.ridingOK = nil
+            if case .noRunning(let until) = visit.result {
+                // It was over before it began, so it says nothing, and clears nothing.
+                if let until, until <= visit.date, visit.date >= issue.openedOn { return nil }
+                if visit.date > day {
+                    visit.date = day
+                    visit.ridingOK = nil
+                }
             }
             return visit
         }.sorted {

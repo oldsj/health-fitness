@@ -96,7 +96,8 @@ public struct PainSession: Hashable, Codable, Sendable {
 
 /// One check-in, or one edit of it. Pass every version there is, from both devices and in any
 /// order. They are merged here: the later answer wins for each number, and a sign stays until
-/// the user takes it back.
+/// the user takes it back. Pain of 7 or more is such a sign too (`PainSign.severePain`), so
+/// correcting the number also has to take back its report.
 public struct PainCheckIn: Hashable, Codable, Sendable {
     /// There is one check-in per issue, day and moment, and one per workout after a session.
     public enum Moment: Hashable, Codable, Sendable {
@@ -195,6 +196,12 @@ public struct Visit: Hashable, Codable, Sendable {
             self.avoidExercises = avoidExercises
             self.until = until
         }
+
+        /// Nothing in here limits anything.
+        var isEmpty: Bool {
+            maxPain == nil && longestRunKm == nil && runsPerWeek == nil && !noSpeed && !noHills
+                && avoidExercises.isEmpty
+        }
     }
 
     public var id: String
@@ -209,6 +216,7 @@ public struct Visit: Hashable, Codable, Sendable {
     public var ridingOK: Bool?
     /// Replaces the app's guess.
     public var tissue: Tissue?
+    /// Without any, those of an earlier visit stay for as long as they were meant to.
     public var limits: Limits?
     /// The signs they looked at. A sign that isn't listed is not covered, and a `stop` it
     /// caused stays.
@@ -242,10 +250,11 @@ extension Visit {
     /// The visits that count, out of all there are for every issue. This is the only place that
     /// decides it.
     ///
-    /// A visit and its corrections count as one: the correction that nobody corrected again, or
-    /// the latest of several. It counts for the issue it names, so the issue that the visit was
-    /// moved away from loses it. Withdrawing one takes back only the row it names, not a
-    /// correction from another device that the user hadn't seen.
+    /// A visit and its corrections count as one: the correction that nobody corrected again. It
+    /// counts for the issue it names, so the issue that the visit was moved away from loses it.
+    ///
+    /// Two devices can correct the same visit without knowing of each other. Then the strictest
+    /// counts: "no running" before a withdrawal, and that before an OK.
     public static func counted(_ visits: [Visit]) -> [Visit] {
         let unique = Set(visits)
         let replaced = Dictionary(
@@ -259,8 +268,24 @@ extension Visit {
         return Dictionary(grouping: unique) { first($0.id) }.values.compactMap { versions in
             // Rows that correct each other in a circle are broken. They still count.
             let last = versions.filter { !corrected.contains($0.id) }
-            return (last.isEmpty ? versions : last).filter { $0.result != .withdrawn }
-                .max { ($0.at, $0.id) < ($1.at, $1.id) }
+            return strictest(last.isEmpty ? versions : last)
         }
+    }
+
+    private static func strictest(_ versions: [Visit]) -> Visit? {
+        let byTime = versions.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
+        let told = byTime.compactMap { visit -> (visit: Visit, until: LocalDate?)? in
+            if case .noRunning(let until) = visit.result { (visit, until) } else { nil }
+        }
+        // Without an end date first, then the one that ends last.
+        if let open = told.first(where: { $0.until == nil }) { return open.visit }
+        if let last = told.compactMap(\.until).max() { return told.first { $0.until == last }?.visit }
+        if byTime.contains(where: { $0.result == .withdrawn }) { return nil }
+        guard var latest = byTime.first else { return nil }
+        // Limits that one of them names aren't lost to the other.
+        if latest.limits?.isEmpty ?? true {
+            latest.limits = byTime.compactMap(\.limits).first { !$0.isEmpty }
+        }
+        return latest
     }
 }

@@ -19,6 +19,7 @@ public struct PainStory: Decodable, Sendable {
 
         public struct Before: Decodable, Sendable {
             public let usualWeekKm: Double?
+            public let hasRunIn90Days: Bool?
             public let twoWeekAverageKm: Double?
             public let longestKm: Double?
         }
@@ -111,7 +112,8 @@ public struct PainStory: Decodable, Sendable {
         let isLifts = !issue.area.affectsRunning
         let lifts = isLifts ? days : issue.had?.liftDays ?? []
         let before = RunningBefore(
-            usualWeekKm: issue.before?.usualWeekKm, twoWeekAverageKm: issue.before?.twoWeekAverageKm,
+            usualWeekKm: issue.before?.usualWeekKm, hasRunIn90Days: issue.before?.hasRunIn90Days,
+            twoWeekAverageKm: issue.before?.twoWeekAverageKm,
             longestKm: issue.before?.longestKm, runDaysLastWeek: isLifts ? nil : days.first,
             runDaysWeekBefore: isLifts ? nil : days.last, liftDaysLastWeek: lifts.first,
             liftDaysWeekBefore: lifts.last)

@@ -165,7 +165,7 @@ public struct Limits: Hashable, Codable, Sendable {
     ///
     /// - Parameter unknownWasRun: Whether there may have been a run yesterday if nobody knows.
     mutating func spaceRuns(on day: LocalDate, _ log: DayLog, unknownWasRun: Bool) {
-        if let runsPerWeek, log.runsInWeek(on: day) >= runsPerWeek { blockedRuns.formUnion(.training) }
+        if isWeekFull(on: day, log) { blockedRuns.formUnion(.training) }
         if restDayBetweenRuns,
             log.hasRun(from: day, through: day)
                 || log[day.adding(days: -1)].map({ $0.runs > 0 }) ?? unknownWasRun
@@ -174,11 +174,20 @@ public struct Limits: Hashable, Codable, Sendable {
         }
     }
 
-    /// The part that the lift rules use. Ask `lift` first: with `none` there is no lift to plan.
-    public var liftNeeds: LiftNeeds {
-        LiftNeeds(
-            mode: lift == .normal ? .normal : .light,
-            areas: areas, avoidExercises: avoidExercises, minutes: maxMinutes)
+    /// The part that the lift rules use. `nil` when no lift is allowed today.
+    public var liftNeeds: LiftNeeds? {
+        switch lift {
+        case .none: nil
+        case .normal, .light:
+            LiftNeeds(
+                mode: lift == .normal ? .normal : .light,
+                areas: areas, avoidExercises: avoidExercises, minutes: maxMinutes)
+        }
+    }
+
+    /// The runs of the last 7 days are used up.
+    func isWeekFull(on day: LocalDate, _ log: DayLog) -> Bool {
+        runsPerWeek.map { log.runsInWeek(on: day) >= $0 } ?? false
     }
 
     /// Only what is about sore areas in a lift.

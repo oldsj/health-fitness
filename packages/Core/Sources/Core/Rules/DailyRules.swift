@@ -73,31 +73,42 @@ public enum MissingInput: Hashable, Codable, Sendable {
     case longestRun
 }
 
-/// What the daily rules look at.
+/// What the daily rules look at. Everything that can rule out training has to be passed in,
+/// because leaving it out would look like "nothing wrong".
 public struct DailyInput: Hashable, Sendable {
     public var day: LocalDate
     /// Through now, with today's sessions.
     public var log: DayLog
-    public var wellbeing = WellbeingLog()
-    public var pain: [PainRecord] = []
+    public var wellbeing: WellbeingLog
+    /// Every open issue.
+    public var pain: [PainRecord]
+    /// A new sore spot was reported today on the watch, which can't describe it (the answer
+    /// `new_sore_spot`). No run today.
+    public var hasNewSoreSpot: Bool
+    /// The distance planned for today, for the ratio of this week to the usual week. 0 without a
+    /// run in the plan.
+    public var plannedKm: Double
     /// `nil` when nothing could be read. A report for another day is not used.
     public var recovery: RecoveryReport?
-    /// The distance planned for today, for the ratio of this week to the usual week.
-    public var plannedKm: Double?
     /// The user marked today's run as a race. Nothing may shorten it.
     public var isRaceDay = false
     /// Today's planned sessions are all done.
     public var isDone = false
-    /// A new sore spot was reported today on the watch, which can't describe it.
-    public var hasUndescribedSoreSpot = false
     /// The user accepted the risk of a short build-up.
     public var riskAccepted = false
     public var minutesAvailable: Int?
     public var minutesNeeded: Int?
 
-    public init(day: LocalDate, log: DayLog) {
+    public init(
+        day: LocalDate, log: DayLog, wellbeing: WellbeingLog, pain: [PainRecord], hasNewSoreSpot: Bool,
+        plannedKm: Double
+    ) {
         self.day = day
         self.log = log
+        self.wellbeing = wellbeing
+        self.pain = pain
+        self.hasNewSoreSpot = hasNewSoreSpot
+        self.plannedKm = plannedKm
     }
 }
 
@@ -115,18 +126,18 @@ public struct DailyRules: Hashable, Codable, Sendable {
     public let acwr: Double?
     public let missing: [MissingInput]
 
-    public init(_ input: DailyInput, config: Config = Config()) {
+    public init(_ input: DailyInput, config: Config) {
         let day = input.day
         let log = input.log
         let training = config.training
         let recovery = input.recovery.flatMap { $0.day == day ? $0 : nil }
         let wellbeing = input.wellbeing.status(on: day, training: log, config: config.pain)
         let pain = input.pain.map { $0.status(on: day, log: log, config: config) }
-        let ratio = log.acwr(on: day, plannedKm: input.plannedKm ?? 0, config: training)
+        let ratio = log.acwr(on: day, plannedKm: input.plannedKm, config: training)
         let caution = Caution(
             recovery: recovery, feel: wellbeing.feel,
             // Days that haven't synced can only make it higher.
-            acwr: log.acwrAtLeast(on: day, plannedKm: input.plannedKm ?? 0, config: training),
+            acwr: log.acwrAtLeast(on: day, plannedKm: input.plannedKm, config: training),
             pain: pain, config)
 
         var fired: [FiredRule] = []
@@ -175,7 +186,7 @@ public struct DailyRules: Hashable, Codable, Sendable {
         }
         // R4
         var undescribed: Limits?
-        if input.hasUndescribedSoreSpot {
+        if input.hasNewSoreSpot {
             undescribed = Limits()
             undescribed!.blockedRuns = .all
             // It may hurt when walking or riding.
@@ -192,12 +203,12 @@ public struct DailyRules: Hashable, Codable, Sendable {
             input.riskAccepted ? training.runStepRiskAccepted : training.runStep, painStep ?? .infinity)
         let cap = log.runCapKm(on: day, step: step, config: training)
 
-        // A race is not shortened by anything below.
+        // A race is not shortened by anything below, but for a healing bone and what someone
+        // qualified said.
         let mild = pain.filter { $0.state == .watch || $0.state == .managed }
         if input.isRaceDay {
-            // A lift that day still goes easy on the sore spot.
-            let lifts = Limits.strictest(mild.map(\.limits)).liftPart
-            if lifts != Limits() { fire(.painLimits, for: [], and: lifts, mild.map(RuleReason.soreSpot)) }
+            let held = Limits.strictest(mild.map(\.raceLimits))
+            if held != Limits() { fire(.painLimits, for: [], and: held, mild.map(RuleReason.soreSpot)) }
         } else {
             // R5
             if let after = log.afterRace(on: day, config: training) {

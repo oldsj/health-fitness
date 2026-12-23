@@ -48,20 +48,21 @@ public struct WellbeingDay: Hashable, Codable, Sendable {
 
 /// How the user feels, being ill, and emergency signs.
 public struct WellbeingLog: Hashable, Codable, Sendable {
-    /// Today, and every day with a report that isn't a `mistake` and hasn't had its easy day yet.
-    /// Older ones do no harm.
+    /// Today, and every day with "ill" as its answer or a report that isn't a `mistake`, until it
+    /// has had its easy day. Older ones do no harm.
     public var days: [WellbeingDay]
 
     public init(days: [WellbeingDay] = []) { self.days = days }
 
     /// Everything in the log counts as known on `day`.
     public func status(
-        on day: LocalDate, training: DayLog, config: PainConfig = PainConfig()
+        on day: LocalDate, training: DayLog, config: PainConfig
     ) -> Wellbeing {
         var status = Wellbeing()
         var signs: Set<EmergencySign> = []
         // The first day that training is allowed again. The easy day comes then.
         var easyFrom: [(day: LocalDate, isEmergency: Bool)] = []
+        let passed = days.flatMap(\.ill).compactMap(\.cleared).filter { $0.reason != .mistake }
 
         for (entryDay, versions) in Dictionary(grouping: days, by: \.day) {
             let reportedOn = min(entryDay, day)
@@ -85,15 +86,16 @@ public struct WellbeingLog: Hashable, Codable, Sendable {
                     status.isIll = true
                 }
             }
-            guard entryDay == day else { continue }
             // At the same moment, the more careful answer.
             let answer = versions.compactMap(\.feel).max {
                 $0.at == $1.at ? $0.feel.rank < $1.feel.rank : $0.at < $1.at
             }
-            status.feel = answer?.feel
-            // The answer counts by itself too, unless that was cleared since.
+            if entryDay == day { status.feel = answer?.feel }
+            // The answer counts by itself too, also on the days after, unless that was cleared since.
             if let answer, answer.feel == .ill,
-                !versions.flatMap(\.ill).compactMap(\.cleared).contains(where: { $0.at >= answer.at })
+                !(passed + versions.flatMap(\.ill).compactMap(\.cleared)).contains(where: {
+                    $0.at >= answer.at
+                })
             {
                 status.isIll = true
             }

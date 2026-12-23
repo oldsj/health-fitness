@@ -11,7 +11,7 @@ import Testing
         var config = Config()
         config.version = 7
         config.training.runStep = 0.05
-        config.training.breaks = [.init(daysOff: 10, share: 0.4, isRunWalk: true)]
+        config.training.breaks = [.init(daysOff: 5, share: 0.3, isRunWalk: true)]
         config.pain.jointMax = 1
         config.lifting.barbellStep = .init(kg: 1000, lb: 2500)
         var all = try #require(
@@ -73,6 +73,38 @@ import Testing
                 edit(&$0, "pain") { $0["moonPhase"] = [1, "x", ["a": true]] }
             })
         #expect(newer == full)
+    }
+
+    /// Settings can make the pain and distance rules stricter, never looser.
+    @Test func aSettingThatIsTooLooseIsRefused() throws {
+        func isRead(_ change: (inout Config) -> Void) throws -> Bool {
+            var config = Config()
+            change(&config)
+            let saved = try JSONEncoder().encode(config)
+            return (try? JSONDecoder().decode(Config.self, from: saved)) == config
+        }
+        #expect(try isRead { $0.pain.tendonMax = 5 } && isRead { $0.pain.severe = 6 })
+        #expect(try isRead { $0.training.startRunsPerWeek = 2 })
+        let loose: [(String, (inout Config) -> Void)] = [
+            ("severe", { $0.pain.severe = 8 }), ("tendonMax", { $0.pain.tendonMax = 6 }),
+            ("jointMax", { $0.pain.jointMax = 3 }), ("ceiling", { $0.pain.ceiling = 6 }),
+            ("settledMornings", { $0.pain.settledMornings = 1 }),
+            ("minCheckIns", { $0.pain.minCheckIns = 0 }),
+            ("reviewQuietDays", { $0.pain.reviewQuietDays = 60 }),
+            ("boneStressWeekShare", { $0.pain.boneStressWeekShare = 0.5 }),
+            ("emergencyUndoMinutes", { $0.pain.emergencyUndoMinutes = 60 }),
+            ("runStep", { $0.training.runStep = 0.3 }), ("runCapFloorKm", { $0.training.runCapFloorKm = 50 }),
+            ("caution.rest", { $0.caution.rest = 9 }), ("breaks", { $0.training.breaks = [] }),
+            ("breaks", { $0.training.breaks[2].isRunWalk = false }),
+            ("races", { $0.training.races = [] }), ("races", { $0.training.races[3].restDays = 1 }),
+        ]
+        for (name, change) in loose {
+            var config = Config()
+            change(&config)
+            #expect(config.looseSettings == [name])
+            #expect(try !isRead(change), "\(name)")
+        }
+        #expect(Config().looseSettings.isEmpty)
     }
 
     /// Going on with the default could allow more than the user or their doctor chose.
