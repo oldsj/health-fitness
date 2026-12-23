@@ -236,7 +236,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 |---|---|---|
 | Real | The owner's | TestFlight |
 | Test copy (`.dev`) | Invented, except in the [restore test](#the-restore-test) | Xcode |
-| Test app, steps 5 and 18 (`.probe`) | Invented only. Shows counts from real Health data but stores none. Workouts it saves are marked as tests, ignored by the real app, and removed with one button | Xcode |
+| Test app, steps 5 and 18 (`.probe`) | Invented only. Shows counts from real Health data but stores none. Workouts it saves are marked as tests, ignored by the real app, and removed with one button. The test run itself is saved by Apple's Workout app, so only the owner can delete it, in Fitness | Xcode |
 
 - **Invented mode.** The test copy can load any story from `vectors/`, so every screen and every stop can be shown without real data. Screenshots come only from here.
 
@@ -284,7 +284,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 - **Also counts** how often background delivery woke the app, and whether day totals from statistics queries match the samples.
 - **Done when:** each of S1 to S4 has a yes or no in [architecture.md](architecture.md#real-device-tests), with taps, sizes and delays, but no readings.
-- **Owner:** the setup list, the test list, and **OK 2**. S1 and S2 take one session. S4 takes three nights, and only step 8 waits for it.
+- **Owner:** the setup list, the test list with its [guide](watch-test.md), and **OK 2**. S1 and S2 take one session. S4 takes three nights, and only step 8 waits for it.
 
 ### 6. Phone app
 
@@ -499,7 +499,7 @@ GitHub-hosted runners only, which cost nothing for a public repo.
 | When | What |
 |---|---|
 | Every pull request, on Linux | Core tests, server type check and tests, lint, secret scan, file rules |
-| Every pull request, on macOS | Storage tests. From step 5, unsigned builds of the phone and watch apps |
+| Every pull request, on macOS | Storage tests. From step 5, tests of the run plan code and unsigned builds of the phone and watch apps |
 | By hand, from `main` | Deploy to lab or live. The job waits for the owner's approval in GitHub, and only its last step sees the token |
 
 - While the repo is private, macOS minutes cost extra, so the macOS job is skipped and `make check` on the Mac covers it. It starts by itself once the repo is public.

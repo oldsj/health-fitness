@@ -139,6 +139,7 @@ Releases 1 and 2 need no server. It earns its place in release 3, because logged
 Details for the run adapter:
 
 - Keep runs in our own neutral `RunSpec` type and convert to `CustomWorkout` in one thin adapter. Name steps with `WorkoutStep.displayName`.
+- The adapter is the `RunPlan` package in `apple/RunPlan`. It checks the run first and throws an error, because WorkoutKit stops the whole app when a goal is zero or a block repeats zero times (checked on macOS 27). A plain "stay under" limit becomes a range from 40 up, since there is no alert with only an upper end.
 - Use heart rate **range** alerts with the engine's own limits. Zone alerts use the person's Health zones, which can change over time and may not match the engine's zone 2. The app can [read those zones](https://developer.apple.com/documentation/healthkit/accessing-workout-zone-data) and warn when they differ.
 - WorkoutKit has had no documented additions since June 2024 ([updates](https://developer.apple.com/documentation/updates/workoutkit)).
 
@@ -271,7 +272,7 @@ Ask for the needed types first and the helpful ones when a feature uses them.
 | The permission sheet asks for [past 30 days or all data](https://developer.apple.com/documentation/healthkit/authorizing-access-to-health-data) | Ask the user to pick all. Check `getEarliestAuthorizedSampleDate` and treat older days as unknown, not as zero training |
 | Phone data is unreadable while locked | Do nothing and retry on unlock. The watch covers the morning |
 | The watch keeps only recent data, about a week by [forum reports](https://developer.apple.com/forums/thread/732468) **[Not confirmed]**. `earliestPermittedSampleDate()` gives the real limit | Baselines come from the phone's snapshot |
-| Background delivery is limited: hourly at best for many types, shared with app refresh on the watch, and [stops after three missed completions](https://developer.apple.com/documentation/healthkit/hkhealthstore/enablebackgrounddelivery(for:frequency:withcompletion:)) | Treat it as a hint. Always refresh on open |
+| Background delivery is limited: hourly at best for many types, shared with app refresh on the watch, and [stops after three missed completions](https://developer.apple.com/documentation/healthkit/hkhealthstore/enablebackgrounddelivery(for:frequency:withcompletion:)) | Treat it as a hint. Always refresh on open. On the watch, Apple promises up to four wake-ups an hour only to an app with a complication on the current watch face, so expect fewer before step 10 |
 | Resting heart rate is revised during the day | Use sleeping heart rate from samples for the pick. Store the values used with it |
 | Edited workouts arrive as a delete plus a new UUID | Use anchored queries and handle deletions |
 | Steps, distance and energy overlap between phone and watch | Use `HKStatisticsCollectionQuery` for day totals, which merges sources. Developers report gaps in it on iOS 27 **[Not confirmed]**, so the engine's main inputs come from samples and workouts |
@@ -285,6 +286,9 @@ The background delivery entitlement is `com.apple.developer.healthkit.background
 3. Choose one to count: our own lift session first, then Apple's Workout app, then others.
 4. Take heart rate from the raw samples in that time window, whichever app recorded the workout.
 5. Count the group once for training load and for the weekly lifting minimum.
+6. Leave out any workout that has the metadata key `TestWorkout`. The test app puts it on every workout it saves.
+
+An app can delete only the workouts it saved itself. A test run recorded by Apple's Workout app has no such key, so the user deletes it in Fitness, or marks it as left out in our app.
 
 **The engine must work with only a Health strength workout.** Sets make it better, for example by showing that yesterday was heavy on the legs, but a strength workout of at least 20 minutes from another app still counts as one lift. The app asks once whether it trained legs.
 
@@ -699,7 +703,8 @@ The main development Mac has only Apple's Command Line Tools and XcodeGen 2.49.1
 |---|---|
 | `swift build` and `swift test` for packages, using Swift Testing. `XCTest` is not available | iOS and watchOS SDKs, simulators, previews |
 | GRDB on macOS | Signing, device installs, archives, TestFlight |
-| Type-checking HealthKit and WorkoutKit code against the macOS SDK, and building a `WorkoutPlan` | Anything that shows a watch or phone screen |
+| Type-checking phone code, with UIKit, HealthKit, WorkoutKit and WatchConnectivity, against the Mac Catalyst half of the macOS SDK (`make apps`). Building a `WorkoutPlan` | Anything that shows a watch or phone screen |
+| Type-checking watch code the same way, with a stub for WatchKit. It can't notice a call that only watchOS lacks | |
 | The whole server, with tests | |
 
 So the engine, planner, lift log, merging, next weights, import parser, database, server and `project.yml` can all be built first.
@@ -729,6 +734,8 @@ apple/
   Config/App.xcconfig     name, bundle ID prefix, app group (placeholders)
   Config/Local.xcconfig   not committed: team, real prefix, server URL
   App/  WatchApp/  Widgets/  Shared/
+  RunPlan/                package: our RunSpec, and its conversion to a WorkoutKit plan
+  Probe/                  the test app of steps 5 and 18
 packages/Core/            Engine, Planner, Lifting, Records. Foundation only
 packages/Store/           GRDB database and queries
 server/                   Worker and Durable Objects
@@ -820,6 +827,8 @@ S1 to S4 run early in release 1, on a small test app. The engine and storage are
 | S7 | Mirroring: delay, order, reconnecting after walking away from the phone, phone locked |
 | S8 | Force-quit and crash during a lift: does the session recover, and is every set there? |
 | S9 | StrongLifts 5.0 export: columns, units, skipped exercises, added weight, more than five sets, and what its Health workouts contain |
+
+[watch-test.md](watch-test.md) is the owner's guide to S1 to S4.
 
 Also check early: how reliable background delivery is, and whether iOS 27 statistics queries miss data.
 
