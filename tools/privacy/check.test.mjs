@@ -239,7 +239,9 @@ test("refuses the app's own export outside vectors, whole or in part", () => {
   const file = join(repo, "../store.sqlite");
   // SQLite before 3.50, as on GitHub's runners, doesn't know unistr().
   const older = sql.replace(/unistr\(('(?:[^']|'')*')\)/g, (_, quoted) =>
-    quoted.replace(/\\u([0-9a-f]{4})/g, (_, code) => String.fromCharCode(Number.parseInt(code, 16))),
+    quoted.replace(/\\u([0-9a-f]{4})/g, (_, code) =>
+      String.fromCharCode(Number.parseInt(code, 16)),
+    ),
   );
   const loaded = run("sqlite3", [file], { input: older });
   assert.equal(loaded.status, 0, loaded.output);
