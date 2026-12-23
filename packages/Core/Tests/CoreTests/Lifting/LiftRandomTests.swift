@@ -67,7 +67,7 @@ func randomSessionsKeepTheRules(seed: UInt64) throws {
     var book = LiftBook(exercises: lifts, workouts: workouts, gym: randomGym(.kg, &random))
     var past: [PastLift] = []
     var today = 0
-    let areas = ["knee", "hip", "shoulder", "lower back", "foot"]
+    let areas: [BodyArea] = [.knee, .hip, .shoulder, .lowerBack, .foot]
 
     for _ in 0..<60 {
         today += chance(5) ? Int.random(in: 20...70, using: &random) : Int.random(in: 1...6, using: &random)

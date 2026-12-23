@@ -27,8 +27,8 @@ public struct LiftNeeds: Hashable, Codable, Sendable {
     public var mode: LiftMode
     /// Leg exercises go light because a key run is tomorrow.
     public var lightLegs: Bool
-    /// By area, with the same names as `LiftExercise.areas`.
-    public var areas: [String: AreaLimit]
+    /// By sore area.
+    public var areas: [BodyArea: AreaLimit]
     /// Exercises a doctor or physio said to avoid.
     public var avoidExercises: Set<String>
     /// Minutes the user has today. `nil` takes the workout's own, then the default.
@@ -37,7 +37,7 @@ public struct LiftNeeds: Hashable, Codable, Sendable {
     public var keptCuts: Set<TimeCut>
 
     public init(
-        mode: LiftMode = .normal, lightLegs: Bool = false, areas: [String: AreaLimit] = [:],
+        mode: LiftMode = .normal, lightLegs: Bool = false, areas: [BodyArea: AreaLimit] = [:],
         avoidExercises: Set<String> = [], minutes: Int? = nil, keptCuts: Set<TimeCut> = []
     ) {
         self.mode = mode

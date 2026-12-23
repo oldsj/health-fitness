@@ -147,8 +147,7 @@ public struct Limits: Hashable, Codable, Sendable {
     public var liftNeeds: LiftNeeds {
         LiftNeeds(
             mode: lift == .normal ? .normal : .light,
-            areas: Dictionary(uniqueKeysWithValues: areas.map { ($0.rawValue, $1) }),
-            avoidExercises: avoidExercises, minutes: maxMinutes)
+            areas: areas, avoidExercises: avoidExercises, minutes: maxMinutes)
     }
 
     /// Only what is about sore areas in a lift.

@@ -36,8 +36,8 @@ public struct LiftExercise: Hashable, Codable, Sendable {
     public var equipment: LiftEquipment
     public var mainMuscles: Set<Muscle>
     public var helperMuscles: Set<Muscle>
-    /// Body areas this loads. The keys are the pain rules' area names.
-    public var areas: [String: AreaLoad]
+    /// Body areas this loads.
+    public var areas: [BodyArea: AreaLoad]
     /// What to do instead when it hurts, in order.
     public var substitutes: [Substitute]
     /// `nil` takes the default, which for dumbbells and machines is the next one there is.
@@ -51,7 +51,7 @@ public struct LiftExercise: Hashable, Codable, Sendable {
 
     public init(
         id: String, equipment: LiftEquipment, mainMuscles: Set<Muscle>, helperMuscles: Set<Muscle> = [],
-        areas: [String: AreaLoad] = [:], substitutes: [Substitute] = [], step: Weight? = nil,
+        areas: [BodyArea: AreaLoad] = [:], substitutes: [Substitute] = [], step: Weight? = nil,
         successesPerStep: Int? = nil, rest: Int? = nil, restAfterMiss: Int? = nil, oneSided: Bool = false,
         warmsUp: Bool = true
     ) {

@@ -28,31 +28,31 @@ func pinSteps(_ step: Int, to end: Int) -> [Int] { Array(stride(from: step, thro
 let lifts: [LiftExercise] = [
     LiftExercise(
         id: "squat", equipment: .barbell, mainMuscles: [.quads, .glutes], helperMuscles: [.core],
-        areas: ["knee": .high, "hip": .high, "lower back": .low, "foot": .low],
+        areas: [.knee: .high, .hip: .high, .lowerBack: .low, .foot: .low],
         substitutes: [
             .init(exerciseID: "leg press", trackID: "leg press"),
             .init(exerciseID: "hip thrust", trackID: "hip thrust"),
         ]),
     LiftExercise(
-        id: "leg press", equipment: .machine, mainMuscles: [.quads], areas: ["knee": .high, "foot": .low]),
+        id: "leg press", equipment: .machine, mainMuscles: [.quads], areas: [.knee: .high, .foot: .low]),
     LiftExercise(
-        id: "hip thrust", equipment: .barbell, mainMuscles: [.glutes], areas: ["hip": .high, "foot": .low]),
+        id: "hip thrust", equipment: .barbell, mainMuscles: [.glutes], areas: [.hip: .high, .foot: .low]),
     LiftExercise(
         id: "bench", equipment: .barbell, mainMuscles: [.chest], helperMuscles: [.triceps, .shoulders],
-        areas: ["shoulder": .high]),
+        areas: [.shoulder: .high]),
     LiftExercise(
         id: "press", equipment: .barbell, mainMuscles: [.shoulders], helperMuscles: [.triceps],
-        areas: ["shoulder": .high, "lower back": .low, "foot": .low]),
+        areas: [.shoulder: .high, .lowerBack: .low, .foot: .low]),
     LiftExercise(
         id: "row", equipment: .machine, mainMuscles: [.back], helperMuscles: [.biceps],
-        areas: ["shoulder": .low]),
+        areas: [.shoulder: .low]),
     LiftExercise(id: "barbell row", equipment: .barbell, mainMuscles: [.back], helperMuscles: [.biceps]),
     LiftExercise(
-        id: "calf", equipment: .machine, mainMuscles: [.calves], areas: ["calf": .high, "shin": .low]),
+        id: "calf", equipment: .machine, mainMuscles: [.calves], areas: [.calf: .high, .shin: .low]),
     LiftExercise(id: "curl", equipment: .machine, mainMuscles: [.biceps]),
     LiftExercise(id: "pull-up", equipment: .added, mainMuscles: [.back], helperMuscles: [.biceps]),
     LiftExercise(
-        id: "dumbbell press", equipment: .dumbbells, mainMuscles: [.chest], areas: ["shoulder": .high]),
+        id: "dumbbell press", equipment: .dumbbells, mainMuscles: [.chest], areas: [.shoulder: .high]),
 ]
 
 func lift(_ id: String) -> LiftExercise { lifts.first { $0.id == id }! }
