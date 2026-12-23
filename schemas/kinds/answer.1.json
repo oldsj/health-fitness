@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/answer.1.json",
+  "description": "The reply to a one-off question.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "day",
+    "question",
+    "value"
+  ],
+  "properties": {
+    "day": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "question": {
+      "$ref": "../common.json#/$defs/name"
+    },
+    "value": {
+      "$ref": "../common.json#/$defs/any"
+    },
+    "workout_uuid": {
+      "$ref": "../common.json#/$defs/id"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/notice.1.json",
+  "description": "Something the app says only once.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "key",
+    "day"
+  ],
+  "properties": {
+    "key": {
+      "$ref": "../common.json#/$defs/name"
+    },
+    "day": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "subject_id": {
+      "$ref": "../common.json#/$defs/id"
+    }
+  }
+}

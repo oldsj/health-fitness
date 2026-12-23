@@ -163,10 +163,10 @@ function checkMetadata(bytes, where) {
       findings.push(`${where}: the ${role}'s email is not a GitHub no-reply address`);
     }
   }
-  checkBytes(Buffer.from(message), "message.txt", `${where} message`);
+  checkMessage(Buffer.from(message), `${where} message`);
   // A merged signed tag brings its own message along as a header.
   const tag = /^mergetag [\s\S]*/m.exec(headers);
-  if (tag) checkBytes(Buffer.from(tag[0]), "message.txt", `${where} merged tag`);
+  if (tag) checkMessage(Buffer.from(tag[0]), `${where} merged tag`);
 }
 
 function checkFiles() {
@@ -182,8 +182,15 @@ function checkFiles() {
 }
 
 function checkText(path) {
-  if (path && path !== "-") checkFile(basename(path), readFileSync(path), "");
-  else checkBytes(readFileSync(0), "text.txt", "text");
+  if (path && path !== "-") return checkFile(basename(path), readFileSync(path), "");
+  const bytes = readFileSync(0);
+  checkMessage(bytes, "text");
+}
+
+/** Checks text that isn't a file. */
+function checkMessage(bytes, where) {
+  for (const what of fileProblems("text.txt", bytes)) findings.push(`${where}: ${what}`);
+  checkBytes(bytes, "text.txt", where);
 }
 
 function checkFile(path, bytes, prefix) {
