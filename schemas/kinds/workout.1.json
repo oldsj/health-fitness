@@ -38,9 +38,19 @@
     "group_id": {
       "$ref": "../common.json#/$defs/id"
     },
+    "indoor": {
+      "description": "Left out if Health doesn't say.",
+      "type": "boolean"
+    },
     "km": {
       "type": "number",
       "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "active_min": {
+      "description": "Without the pauses.",
+      "type": "number",
+      "exclusiveMinimum": 0,
       "maximum": 9007199254740991
     },
     "avg_hr": {

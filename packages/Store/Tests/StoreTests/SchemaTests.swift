@@ -52,6 +52,7 @@ struct SchemaChecker {
         case ("const", _, _): return rule == value
         case ("format", .string("date"), .string(let text)): return Day(text) != nil
         case ("format", .string("date-time"), .string(let text)): return Moment(text) != nil
+        case ("exclusiveMinimum", .number(let limit), .number(let number)): return number > limit
         case ("minimum", .number(let limit), .number(let number)): return number >= limit
         case ("maximum", .number(let limit), .number(let number)): return number <= limit
         case ("pattern", .string(let pattern), .string(let text)): return try text.contains(Regex(pattern))
@@ -77,7 +78,8 @@ struct SchemaChecker {
             return try object.keys.allSatisfy { try accepts(.string($0), rule, in: file) }
         case ("oneOf", .array(let options), _):
             return try options.filter { try accepts(value, $0, in: file) }.count == 1
-        case ("format", .string("date"), _), ("format", .string("date-time"), _), ("minimum", _, _),
+        case ("format", .string("date"), _), ("format", .string("date-time"), _), ("exclusiveMinimum", _, _),
+            ("minimum", _, _),
             ("maximum", _, _), ("pattern", _, _), ("items", _, _), ("required", _, _),
             ("minItems", _, _),
             ("dependentRequired", _, _), ("properties", _, _), ("additionalProperties", _, _),

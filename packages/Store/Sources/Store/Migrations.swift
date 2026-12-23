@@ -69,7 +69,7 @@ enum Migrations {
             id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
             type TEXT NOT NULL, started_at TEXT NOT NULL, ended_at TEXT NOT NULL, day TEXT NOT NULL,
             tz TEXT NOT NULL, source_bundle TEXT NOT NULL, group_id TEXT, counts INTEGER NOT NULL,
-            km REAL, avg_hr REAL, effort REAL, effort_source TEXT, session_load REAL, run_class TEXT,
+            indoor INTEGER, km REAL, active_min REAL, avg_hr REAL, effort REAL, effort_source TEXT, session_load REAL, run_class TEXT,
             hard_run INTEGER, heavy_legs INTEGER, planned_session_id TEXT, lift_session_id TEXT
         ) STRICT;
         CREATE INDEX workout_day ON workout (day);
