@@ -4,8 +4,6 @@ Invented cases, as JSON, that the Swift and TypeScript tests both read. This is 
 
 Never make a case from someone's real training, injury or goal, even with the numbers changed.
 
-`store/` has a pair for each version of the phone's database: the database as SQL, and the export the app must read from it. Never change a pair whose version has shipped. `NEW_FIXTURES=1 make store` adds the pair for a new version.
-
 ## pain.json
 
 The pain examples P1 to P30 of [recommendation.md](../docs/recommendation.md#pain-states), one story for each sore spot. `PainStory` in `packages/Core/Sources/Vectors` reads the file, for the tests and for the invented mode of the apps.
@@ -23,3 +21,7 @@ Days are numbers counted from the day the spot was opened, which is day 0, so a 
 | `expect` | What must be true on `day`, from what is known by then: `state`, and where it matters `needs_check_in`, `speed` allowed, weekly `growth` allowed, `max_run_km`, `max_week_km`, `ride` (`planned`, `optional`, `none`), and how many times it has said "worth having someone look at it" (`suggestions`) |
 
 `format` goes up when a change would break a reader.
+
+## store/
+
+`store/` has a pair for each version of the phone's database: the database as SQL, and the export the app must read from it. Never change a pair whose version has shipped. `NEW_FIXTURES=1 make store` adds the pair for a new version.

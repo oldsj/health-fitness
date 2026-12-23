@@ -38,9 +38,10 @@ A reader accepts any order and spacing.
 - **A sign is a list of reports,** sorted by `at` and then `device_id`, each once. It is on while any report has no `cleared`. Two versions merge by keeping every report.
 - **Days and times have a `format`,** so a validator that checks formats refuses February 30. Many don't unless asked to.
 - **IDs that a schema can't check,** such as a morning check-in's ID that must match its issue and day, are checked by the app. So is the order in a list of reports or of session IDs.
+- **The server refuses a record that would make a whole file unreadable:** a date that doesn't exist, a leap second, a time before 1970, a whole number past that limit, more than 100 levels, half of a surrogate pair in a text, or a key that is there twice in two spellings. It also refuses a body over 1 MB. It takes the other records of the same sync.
 
 ## Changing a format
 
-Add `kinds/<kind>.<next number>.json` and leave the old file. Raise `Kind.schema` in `packages/Store`, and bring older bodies up to date in `Record.init(json:)`. Deploy a server that knows the new schema before the app that sends it. A new kind needs a schema, a table and a merge rule, but no new `version` of the file.
+Add `kinds/<kind>.<next number>.json` and leave the old file. Raise `Kind.schema` in `packages/Store`, and bring older bodies up to date in `Record.init(json:)`. Add the file to `server/src/records.ts` too, and deploy that server before the app that sends it. A new kind needs a schema, a table, and a merge rule in both places, but no new `version` of the file.
 
-`make store` checks that the schemas and the Swift code accept and refuse the same bodies.
+`make store` checks that the schemas and the Swift code accept and refuse the same bodies. `make server` checks that the server has every schema and the same merge rules, and gives back the export in `vectors/store/` byte for byte.

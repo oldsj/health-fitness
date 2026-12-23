@@ -147,7 +147,8 @@ private func visit(
                 let limits = DailyRules(DailyInput(day: on(number), log: log, pain: [record])).limits
                 #expect(!limits.allowsNoRun && limits.maxRunKm! <= 3 && limits.maxRunKm! > 0)
             }
-            // But a day that hasn't synced may have had a run.
+            // Runs that are known count, and a day that hasn't synced may have had one.
+            #expect(DayLog(runs: runs([17], 10), from: nil, through: on(20)).kmLeft(on: on(20), of: 12) == 2)
             let late = known([], through: 18)
             #expect(record.status(on: on(20), log: late).limits.allowsNoRun)
         }
@@ -266,6 +267,9 @@ private func visit(
         open.until = nil
         #expect(status([visit(25, limits: open)], on: 38).limits.maxRunKm == 5)
         #expect(status([visit(25, limits: open)], on: 39).state == .resolved)
+        // A date that isn't after the visit is a typing mistake, and counts as none.
+        open.until = on(5)
+        #expect(status([visit(5, limits: open)], on: 10).limits.maxRunKm == 5)
     }
 
     @Test func aLaterVisitWithoutLimitsLeavesThem() {
@@ -326,7 +330,8 @@ private func visit(
         #expect(state(old) == .watch, "it looked at the first one, and its time has passed")
         #expect(state(old, [again]) == .stop)
         #expect(state(visit(3, signs: [.gaveWay]), [again]) == .stop)
-        #expect(state(visit(3, .noRunning(until: on(3)), signs: [.gaveWay])) == .stop, "over at once")
+        #expect(state(visit(3, .noRunning(until: on(3))), opened: []) == .stop, "a typing mistake")
+        #expect(state(visit(-5, .noRunning(until: on(-6))), opened: []) == .stop, "before it was opened")
         #expect(state(visit(3, .noRunning(until: nil)), opened: []) == .stop)
         // Added on day 6 to the check-in of day 2, so nobody could look at it on day 3.
         let added = morning(2, 1, signs: reports([.gaveWay], at: moment(6, 7)))

@@ -11,7 +11,7 @@ Everything is fixed rules. The same inputs always give the same answer, and ever
 
 > The app is a training aid, not medical advice. It doesn't diagnose. Where this document says "stop and see someone", the app says so too and explains why.
 
-Food, and losing or gaining weight, have their own page: [food-and-weight.md](food-and-weight.md). It has no daily rules. The one thing it changes here is how fast running grows during a cut.
+Food, and losing or gaining weight, have their own page: [food-and-weight.md](food-and-weight.md). Food never changes a workout. The one thing on that page that changes training is a cut, which slows how fast running grows. Personal bests, and progress without a goal, are in [records.md](records.md). They never change a pick.
 
 Contents: [Daily rules](#daily-rules-in-order) · [Quantities](#quantities) · [Recovery](#recovery-score) · [Caution points](#caution-points) · [Pain](#pain-and-injuries) · [Week](#laying-out-the-week) · [Goals](#goals-and-the-race-plan) · [Lifting](#lifting) · [Missing data](#missing-data-and-the-first-weeks) · [Override](#override) · [Output](#output) · [Config](#config) · [Examples](#worked-examples) · [Evidence](#evidence)
 
@@ -29,7 +29,7 @@ recommendation = decide(derived, today, config)
 | `derived` holds | Contents |
 | --- | --- |
 | Stamp | Last day covered (`as_of`), time zone, engine and config versions, hash |
-| Baselines | Mean, standard deviation and number of nights for RMSSD, SDNN and sleeping heart rate; the last 7 nights' HRV; the last 2 scores |
+| Baselines | Mean, standard deviation and number of nights for RMSSD, SDNN and sleeping heart rate; the last 7 nights' HRV; the last 2 scores. Usual hours asleep, the last 7 nights' sleep, and on which of the last 28 days [several short nights](#several-short-nights) was true |
 | Running | Km, longest run and race km for each of the last 34 days, `base_km`, last run that felt fine, the week of a [run-walk start](#the-run-walk-start), whether quality runs are due |
 | Recent days | For the last 7 days: trained or not, `hard_run`, `heavy_legs`, muscles lifted. For the last 30: lifts, and minutes of the longest ride. The last feel (fine, tired, ill) |
 | Pain | Each open issue: area, tissue, how it was opened, state and since when, limits, last 14 days of check-ins, average of the first 7 days (for the 21-day `watch` rule), last visit |
@@ -38,7 +38,7 @@ recommendation = decide(derived, today, config)
 
 | `today` holds | Contents |
 | --- | --- |
-| Night | Last night's HRV readings, sleeping heart rate, hours asleep |
+| Night | Last night's HRV readings, sleeping heart rate, hours asleep, naps so far today |
 | Since `as_of` | Runs, lifts and check-ins the derived set hasn't seen |
 | The user | Feel (fine, tired, ill), days and minutes available, overrides |
 
@@ -68,7 +68,7 @@ If `derived` is more than `derived_ok_days` (3) old, confidence drops and the an
 | R5 | After a race | Within the recovery days for that distance | Rest first, then easy only |
 | R6 | Rest due | `max_days_in_row` training days in a row | Rest |
 | R7 | Run down | Caution points ≥ `caution_rest` | Rest or a walk |
-| R8 | Take it easy | Caution points ≥ `caution_easy` | Easy running at normal easy distance, or a light lift. No quality or long run |
+| R8 | Take it easy | Caution points ≥ `caution_easy`, or [several short nights](#several-short-nights) | Easy running at normal easy distance, or a light lift. No quality or long run |
 | R9 | Spacing | Hard run or heavy leg lifting yesterday | No quality or long run today |
 | R10 | Pain limits | A pain issue is `watch` or `managed` | The limits for that tissue |
 | R11 | Distance cap | Every run except a race | Today's run ≤ `run_cap` |
@@ -176,7 +176,35 @@ Weights, bands and the 0.52 are still judgment.
 
 How someone *feels* is an equal input, not a footnote: a review of 56 studies found that people's own ratings tracked training stress better than objective measures.
 
+### Several short nights
+
+**Three short nights together make today at least an easy day (R8).** Lost sleep adds up, and people notice it less than it slows them down.
+
+| Word | Meaning |
+| --- | --- |
+| **A night's sleep** | Hours asleep, plus naps recorded on the day it ended. A nap can turn a short night into a normal one |
+| **Usual** | The mean of that over the last 60 days, without today's. Needs 14 known nights |
+| **Short** | At least 30 minutes under usual, **and** under 7 hours |
+| **Several** | The last 3 known nights are all short, all within the last 4 nights, and together at least 3 hours under usual |
+| **No usual yet** | 3 such nights under `sleep_short_h` (6 h) |
+
+- **It sets a floor and adds no points.** Everything in the table above counts as before. So a short last night isn't counted twice, and short nights alone never lead to rest.
+- **It ends** with the first night that isn't short.
+- **It speaks up on at most 7 days in any 28.** In a long stretch, as with a new baby, that is the first week. After that the plan goes on, the other signs still count, and Easier is one tap away. The usual also moves toward the new nights within a few weeks.
+- **Open, for the owner: how often short sleep alone may take a hard day away.** Recommended: at most one hard day in any 7, and after three weeks of short nights one offer of a smaller week. A night under `sleep_very_short_h` and all other signs would still count every time. Until that is decided, the 7 days in 28 above hold.
+- **Shift workers** need nothing special. Sleep in the daytime is a night like any other, and what counts is their own usual.
+- **An unknown night** is skipped, never taken as short or as fine. With two unknown among the last 4, the rule says nothing.
+- **It only makes days easier.** Long sleep never adds training, and race day ignores it, as it does all of R8.
+
+What it says, unless the caution points alone already made the day easy:
+
+- "You've slept about an hour less than usual for three nights, so today is easy. Quality moves to tomorrow." The time is rounded to half hours.
+- On a lift day: "…so today's lift is light."
+- With no usual yet: "You've slept under 6 hours three nights in a row, so today is easy."
+
 ## Pain and injuries
+
+> These rules come from studies and judgment. Before anyone but the owner trains by them, a sports physio or doctor reads this section. See [the risks](plan.md#top-risks).
 
 A sore spot doesn't mean rest. The app asks what hurts, how much, and whether it settles, and keeps the user training inside clear limits.
 
@@ -333,9 +361,9 @@ When someone qualified (doctor, physio) has looked at it, the user records:
 What it changes:
 
 - **OK, with or without limits:** `stop` ends and the issue starts fresh in `watch`, with time limits counted from that day. It can be `managed` a week later. An issue that is `managed` and going well stays `managed`. The restart follows the tissue: a cleared bone injury starts at 30% of the old volume, others by the time off.
-- **No running:** stays `stop` until the end date, then `watch`. With no date, until a new visit is recorded. If the end date isn't after the visit, there is nothing left to hold, so the visit changes nothing and clears nothing.
+- **No running:** stays `stop` until the end date, then `watch`. With no date, until a new visit is recorded. An end date on or before the visit is a typing mistake and counts as no date.
 - **Their limits win over the app's tissue limits,** looser or tighter. Two ceilings stay: pain never above 5, and 0 for a healing bone. Recovery, spacing, `run_cap` and the short first run after `worse` still apply.
-- **Their limits hold until their end date,** and the issue doesn't close before that. Without a date they hold until it closes, at least 14 days after the visit. A later visit that names no limits leaves them. To end them early, correct the visit that set them. (Judgment.)
+- **Their limits hold until their end date,** and the issue doesn't close before that. Without a date, or with one on or before the visit, they hold until it closes, at least 14 days after the visit. A later visit that names no limits leaves them. To end them early, correct the visit that set them. (Judgment.)
 - **They hold on race day too:** the longest run, the runs per week, and "no speed" means no race.
 - **A visit only covers what came before it.** A sign reported after it, also for an earlier day, still counts, however late the visit is recorded.
 - **Signs they looked at stay quiet** for 28 days, so a sore spot that was checked doesn't stop the user again. They count again if pain is 2 or more above its level at the visit, or after 28 days.
@@ -520,7 +548,7 @@ The longest run and biggest week to reach before the taper, in km:
 | Half | 15 / 25 | 18 / 32 | 18 / 32 | 21 / 45 |
 | Marathon | 25 / 40 | 29 / 50 | 29 / 50 | 32 / 65 |
 
-For other distances, interpolate by distance. The half and marathon numbers follow what large runner surveys link to faster times and fewer problems; the exact cut-offs, and all of 5K and 10K, are judgment.
+For other distances, interpolate by distance. A race shorter than 5K uses the 5K row. The half and marathon numbers follow what large runner surveys link to faster times and fewer problems; the exact cut-offs, and all of 5K and 10K, are judgment.
 
 ### Building up
 
@@ -635,7 +663,7 @@ It says why, once, and offers the later date. The user can still go, and gets th
 
 ### Race day
 
-A race is its own kind of session. **`run_cap`, the 10% steps, spacing and caution points don't apply to it,** so nothing shortens the race. Recovery is shown but changes nothing: one poor night before a race is normal. Only R0, R1, R2 and R4 speak up, with the advice above. A healing bone rules out a race the way `worse` does, also when it is `managed`, and [limits from a visit](#after-seeing-someone) hold.
+A race is its own kind of session. **`run_cap`, the 10% steps, spacing and caution points don't apply to it,** so nothing shortens the race. Recovery changes nothing, and the app doesn't mention a poor night: one before a race is normal, and hearing about it can't help. Only R0, R1, R2 and R4 speak up, with the advice above. A healing bone rules out a race the way `worse` does, also when it is `managed`, and [limits from a visit](#after-seeing-someone) hold.
 
 This covers any run the user marks as a race, not only the goal. A race counts as a hard run for spacing and in the 7-day total. It doesn't count in `longest_30` or `base_km`, so one 21 km race doesn't allow 23 km training runs the week after.
 
@@ -805,12 +833,12 @@ ACWR and `run_cap` use running only.
 | Measure | Definition | Back-off sets | Added-weight bodyweight sets |
 | --- | --- | --- | --- |
 | **Top weight** | Heaviest work set that met its rep target that day | Not counted | The added weight |
-| **Estimated 1-rep max** | Weight × (1 + reps ÷ 30); for 1 rep, the weight itself. Best set of the day. Shown up to 12 reps; over 10 is marked rough and can't set a record | Counted | Body weight + added; needs a body weight from the last 60 days, else hidden |
+| **Estimated 1-rep max** | Weight × (1 + reps ÷ 30); for 1 rep, the weight itself. Best set of the day. Shown up to 12 reps; over 10 is marked rough and can't be the best estimate | Counted | Body weight + added; needs a body weight from the last 60 days, else hidden |
 | **Volume** | Sum of weight × reps over work sets. Two dumbbells count twice | Counted | (Body weight + added) × reps; without a body weight, show reps only |
 | **Reps at a weight** | Most reps ever at that weight | Counted | At that added weight |
 | **Hard sets per week** | Per muscle group, as above | Counted | Counted |
 
-Volume is only compared within one exercise. Light days show as hollow points and are left out of trends. Skips leave no point. The estimate is a floor when the user stopped with reps to spare, and the chart says so.
+Volume is only compared within one exercise. Light days show as hollow points and are left out of trends. The best estimate is shown as an estimate, never as a record: [records](records.md#lifts) are what was really lifted. Skips leave no point. The estimate is a floor when the user stopped with reps to spare, and the chart says so.
 
 ## Missing data and the first weeks
 
@@ -822,6 +850,7 @@ Volume is only compared within one exercise. Light days show as hollow points an
 | Last night's data, all day | No score. Uses sleep and trend if known. Asks "How do you feel?" and offers a quality run only on "fine" |
 | HRV or heart rate only | Partial score |
 | Part of the night, because the watch stopped recording | Score from the readings there are. Hours asleep unknown, no caution point |
+| Hours asleep on one of the last 4 nights | [Several short nights](#several-short-nights) looks at the other three. With two missing it says nothing |
 | Pain check-in on an open issue | Asks first. No answer: easy running only |
 | Runs older than the last sync | "Last synced yesterday 6 PM. Did you train since?" |
 | Unlogged lift | "Did you lift?" on the next opening. Unknown counts as heavy legs for spacing |
@@ -915,6 +944,10 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | Baseline | 60 days, at least 14 nights | J |
 | `hrv_trend_sd` | 0.5 below baseline, 7 nights | E |
 | `sleep_short_h` / `sleep_very_short_h` | 6 / 4.5 | E / J |
+| `short_nights` | 3 known nights of the last 4 | J |
+| `short_night_under` / `short_nights_total` | 30 minutes each / 3 hours together | J |
+| `short_night_max_h` | 7: a longer night is never short | E/J |
+| `short_nights_quiet` | After 7 days in any 28 | J |
 | `min_night_h`, `short_night_ends_before` | 3 hours, or ended before 12 noon: [what counts as a night](learnings.md#sleep-nights) | J |
 | `missed_sleep_h` | 2 hours more from another source | J |
 | `caution_easy` / `caution_rest` | 2 / 4 | J |
@@ -951,6 +984,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `workout_done_share` | 50% of work sets | J |
 | `light_cut` | 10% weight, a third of sets | J |
 | Food and weight | In [food-and-weight.md](food-and-weight.md#settings) | |
+| Records | In [records.md](records.md#settings) | |
 
 ## Worked examples
 
@@ -1004,6 +1038,24 @@ Day examples use the [defaults](#config) and the Running mix (1 long, 1 quality 
 
 **15. A first 5K, without a long run.** Farah walks, "get moving" mix (2 lifts, 3 walks), has never run or lifted, and wants to finish a 5K in 12 weeks. Monday.
 → A 5K adds 2 easy runs, which replace 2 walks. 11 build weeks and 1 taper week. Four weeks of run-walk, then (week/longest) 6.0/3.0, 6.6/3.3, 7.3/3.6, cutback 5.4/2.5, 8.0/4.0, 8.8/4.4, 9.7/4.8. Needs 8/4: **thin**. "Good" is 12/5, which takes a third run and one more week, and the app says so. Pick: **lift**, finding starting weights (in releases 1 and 2: lift, light). Week: run-walk (7 rounds of 1 minute run, 2 walk), lift, run-walk, walk, rest, rest. No quality and no long run.
+
+### Several short nights
+
+Usual sleep is 7 h 30 unless it says otherwise, and nothing else is wrong. Nights are listed oldest first.
+
+| # | Nights | Result |
+| --- | --- | --- |
+| **Z1** | 6:18, 6:12, 6:24. Tuesday, quality planned | 3 h 36 under usual. **Easy run**, quality moves to Wednesday |
+| **Z2** | 6:18, 7:06, 6:12 | The middle night isn't short. **As planned** |
+| **Z3** | 6:48, 6:42, 6:48 | All short, but only 2 h 12 together. **As planned** |
+| **Z4** | 7:54, 7:36, 7:48, usual 9:00 | None is under 7 hours. **As planned** |
+| **Z5** | Usual 5:36. First 5:24, 5:30, 5:18, another week 4:30, 4:36, 4:24 | First: normal for them, **as planned**. Then: 3 h 18 under, **easy** |
+| **Z6** | 6:12, unknown, 6:18, 6:06. Or the unknown night is the last one | **Easy** both times. With two unknown nights: **as planned** |
+| **Z7** | 6:18, 5:54, 6:12 | **Easy**. With a nap of 1 h 30 after the second night it counts as 7:24: **as planned** |
+| **Z8** | First week with the app: 5:48, 5:30, 5:54 | **Easy**. With 6:06 in the middle: **as planned** |
+| **Z9** | Z1, and then 7:12 | Over at once. **As planned** |
+| **Z10** | A new baby: usual 7:24, then 5:00 every night | On from the 3rd to the 9th morning, then quiet. Each night under 6 hours still gives its one point, so a tired morning is still easy |
+| **Z11** | Z1 with 5:48 as the last night | One point and the floor: **easy**, not rest. With recovery very low two mornings running: rest, just as without this rule |
 
 ### Pain states
 
@@ -1124,6 +1176,8 @@ Opened and read, as full text or the abstract (many are behind a paywall). Evide
 **Running load.** Runners whose single run was 10–30% longer than any in 30 days had 1.64× the injury rate, over 100% longer 2.28×; ACWR ran the other way ([Frandsen 2025](https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110/)). It is observational and mostly men; steps of 1–10% weren't clearly different from none. Higher ACWR went with fewer injuries, uncoupled told runners apart best, EWMA was not significant ([Nakaoka 2021](https://pubmed.ncbi.nlm.nih.gov/34052983/)). ACWR critiques: [Impellizzeri 2020](https://pubmed.ncbi.nlm.nih.gov/32502973/), [2021](https://pubmed.ncbi.nlm.nih.gov/33332011/). ACWR-managed training didn't reduce problems ([Dalen-Lorentsen 2021](https://pubmed.ncbi.nlm.nih.gov/33036995/)). A 10%-a-week program didn't cut injuries in beginners ([Buist 2008](https://pubmed.ncbi.nlm.nih.gov/17940147/)). Effort × minutes as load: [Foster 2001](https://pubmed.ncbi.nlm.nih.gov/11708692/); it's reliable for lifting too ([Day 2004](https://pubmed.ncbi.nlm.nih.gov/15142026/)). No trial was found for cutback weeks.
 
 **HRV and recovery.** HRV-guided training gives small gains at best in performance ([Manresa-Rocamora 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8507742/), [Düking 2021](https://pubmed.ncbi.nlm.nih.gov/34489178/)) but often with fewer hard sessions ([Vesterinen 2016](https://pubmed.ncbi.nlm.nih.gov/26909534/)). The closest to our design used overnight HRV and how people felt, with ±0.5 SD limits, in recreational runners ([Nuuttila 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9473708/)). Averages beat single days, and very high HRV can also be a bad sign ([Plews 2013](https://pubmed.ncbi.nlm.nih.gov/23852425/), [Buchheit 2014](https://pmc.ncbi.nlm.nih.gov/articles/PMC3936188/)). How people feel tracks load better than measurements ([Saw 2016](https://pubmed.ncbi.nlm.nih.gov/26423706/)). Apple Watch HRV read low by 8.3 ms on average while resting heart rate was accurate ([O'Grady 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11478500/)), which is one more reason to compare only with yourself. Six hours or less was the review's line for sleep loss ([Craven 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9584849/)).
+
+**Several short nights.** Read as abstracts. *It adds up:* with 4 or 6 hours in bed, attention got worse day after day for two weeks, and people hardly noticed ([Van Dongen 2003](https://pubmed.ncbi.nlm.nih.gov/12683469/), 48 adults). Three nights of 8 hours didn't undo a week of 7 or less ([Belenky 2003](https://pubmed.ncbi.nlm.nih.gov/12603781/), 66 adults). *Training:* after 3 nights of about 4.8 hours, 9 endurance athletes were slower in a one-hour time trial ([Roberts 2019](https://pubmed.ncbi.nlm.nih.gov/31246714/)). Lifts were worse from the second night of 3 hours ([Reilly 1994](https://pubmed.ncbi.nlm.nih.gov/8112265/), 8 men), and a review found the same for big lifts, from weak to moderate studies ([Knowles 2018](https://pubmed.ncbi.nlm.nih.gov/29422383/)). *Injury:* in 95 endurance athletes, under 7 hours went with 1.5 times the new injuries two weeks later ([Johnston 2020](https://pubmed.ncbi.nlm.nih.gov/31862338/)). In 339 runners, sleep quality went with injuries and hours didn't ([Goldberg 2025](https://pubmed.ncbi.nlm.nih.gov/41239840/)). *Naps* of 30 to 60 minutes help ([Mesas 2023](https://pubmed.ncbi.nlm.nih.gov/36690376/)), and split sleep worked as well as one block in a lab ([Jackson 2014](https://pubmed.ncbi.nlm.nih.gov/25222346/)). *Parents* sleep less for up to six years ([Richter 2019](https://pubmed.ncbi.nlm.nih.gov/30649536/)), so a rule without a limit would rule their lives. Seven hours is also the [CDC's](https://www.cdc.gov/sleep/about/index.html) lower line for adults. **The other side:** most of these nights were far shorter than ours, and hard intervals during 5 nights of 4 hours kept up muscle building ([Saner 2020](https://pubmed.ncbi.nlm.nih.gov/32078168/)). We found no trial showing that easier days after short nights prevent injuries or lead to more progress. So the three nights, the 30 minutes, the 3 hours and the 7 days are judgment. *How often it fires:* healthy sleepers vary by 67 to 86 minutes from night to night ([Messman 2022](https://pubmed.ncbi.nlm.nih.gov/35811092/)). In a simulation with 78 minutes, the rule was on for about 13 days in an ordinary year, and caught a week of 6 h 15 a night in 3 of 4 cases. With 48 minutes it was 5 days, and 9 of 10. Whether Apple Watch records every nap isn't confirmed. A missed nap can only make a day easier.
 
 **Pain.** Running on with Achilles pain under a monitoring rule did no harm ([Silbernagel 2007](https://pubmed.ncbi.nlm.nih.gov/17307888/), 38 people); the 0–5 and next-morning wording is in [Sprague 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC7905015/); complete rest can hurt ([Silbernagel 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7249277/)). Exercise into some pain is acceptable for long-lasting pain ([Smith 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5739826/)). Knee: manage load, pain to 2 of 10 ([review](https://pmc.ncbi.nlm.nih.gov/articles/PMC7740062/), [Esculier 2018](https://pubmed.ncbi.nlm.nih.gov/28476901/)). Bone edge (medial tibial stress syndrome): the graded running trial moved people on while pain stayed under 4 during, after and the next day, 3 runs a week with a day between ([Moen 2012](https://pmc.ncbi.nlm.nih.gov/articles/PMC3352296/), 74 athletes). It compared add-ons, **not running against rest**, so it doesn't show that running on is better. Cutting distance, frequency and intensity by half is advice from a narrative review ([Galbraith 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC2848339/)). Reviews found no clearly best treatment ([Winters 2013](https://pubmed.ncbi.nlm.nih.gov/23979968/), [Teles 2026](https://pubmed.ncbi.nlm.nih.gov/42462658/)). Telling it from a stress fracture: tenderness over at least 5 cm defines it ([Moen 2009](https://pubmed.ncbi.nlm.nih.gov/19530750/)); in 429 recruits, stress fractures had tenderness over 10 cm or less and a positive hop test, while pain scores didn't help ([Milgrom 2021](https://pubmed.ncbi.nlm.nih.gov/33298373/), a very wide margin of error); pain in daily walking and one tender spot went with worse bone injury ([Fredericson 1995](https://pubmed.ncbi.nlm.nih.gov/7573660/), 14 runners). Whether the two are stages of one problem is unsettled ([Najim 2026](https://pubmed.ncbi.nlm.nih.gov/42969581/)). Those tests were done by clinicians, not by people at home. More careful advice: [NHS](https://www.nhs.uk/conditions/shin-splints/), [AAOS](https://orthoinfo.aaos.org/en/diseases--conditions/shin-splints/). How common: [Kakouris 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8500811/). Suspected bone stress: [return-to-running review](https://pmc.ncbi.nlm.nih.gov/articles/PMC11393297/), [Warden 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8316280/), [AAOS](https://orthoinfo.aaos.org/en/diseases--conditions/stress-fractures/); hip stress fractures are among the slowest to heal ([Hoenig 2023](https://pubmed.ncbi.nlm.nih.gov/36720584/)). Muscle: [calf strain experts](https://pmc.ncbi.nlm.nih.gov/articles/PMC8761182/), [Hickey 2020](https://pubmed.ncbi.nlm.nih.gov/32005093/). Warning signs: [AHA](https://www.heart.org/en/health-topics/heart-attack/warning-signs-of-a-heart-attack), NHS on [running injuries](https://www.nhs.uk/live-well/exercise/knee-pain-and-other-running-injuries/), [DVT](https://www.nhs.uk/conditions/deep-vein-thrombosis-dvt/), [sprains](https://www.nhs.uk/conditions/sprains-and-strains/) and [back pain](https://www.nhs.uk/conditions/back-pain/). The day limits, the state definitions, the sorting questions outside the shin and the visit rules are ours.
 

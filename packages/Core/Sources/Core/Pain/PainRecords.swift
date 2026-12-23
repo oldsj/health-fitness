@@ -207,7 +207,8 @@ public struct Visit: Hashable, Codable, Sendable {
     public var id: String
     public var issueID: String
     public var date: LocalDate
-    /// When it was entered. Check-ins from the same day but entered later come after it.
+    /// When it was entered. Check-ins from the same day but entered later come after it. A
+    /// correction keeps the time of the visit it corrects, or it would cover signs from in between.
     public var at: Date
     public var seenBy: SeenBy
     public var painThatDay: Int
@@ -256,7 +257,7 @@ extension Visit {
     /// Two devices can correct the same visit without knowing of each other. Then the strictest
     /// counts: "no running" before a withdrawal, and that before an OK.
     public static func counted(_ visits: [Visit]) -> [Visit] {
-        let unique = Set(visits)
+        let unique = Set(visits.map(\.withoutImpossibleEnds))
         let replaced = Dictionary(
             unique.compactMap { visit in visit.replaces.map { (visit.id, $0) } }, uniquingKeysWith: min)
         func first(_ id: String) -> String {
@@ -270,6 +271,15 @@ extension Visit {
             let last = versions.filter { !corrected.contains($0.id) }
             return strictest(last.isEmpty ? versions : last)
         }
+    }
+
+    /// An end date on or before the visit is a typing mistake. It counts as no end date, because
+    /// ending what a doctor said at once would be the loosest way to read it.
+    private var withoutImpossibleEnds: Visit {
+        var visit = self
+        if case .noRunning(let until?) = result, until <= date { visit.result = .noRunning(until: nil) }
+        if let until = limits?.until, until <= date { visit.limits?.until = nil }
+        return visit
     }
 
     private static func strictest(_ versions: [Visit]) -> Visit? {

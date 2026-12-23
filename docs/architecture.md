@@ -90,7 +90,7 @@ The phone sends `derived` and the config to the watch as the **day snapshot**. S
 | Part | Holds | Size |
 |---|---|---|
 | Stamp | `as_of`, time zone, engine version, config and its version, hash | 2 KB |
-| Baselines | Mean, standard deviation and nights for RMSSD, SDNN and sleeping heart rate, the last 7 nights' HRV, the last 2 scores | 1 KB |
+| Baselines | Mean, standard deviation and nights for RMSSD, SDNN and sleeping heart rate, the last 7 nights' HRV and sleep, usual sleep, the last 2 scores | 1 KB |
 | Running | Km and longest run for each of the last 34 days with race km kept apart, `base_km`, the last run that felt fine, the week of a run-walk start, whether quality runs are due | 2 KB |
 | Recent days | 7 days: trained, `hard_run`, `heavy_legs`, muscles lifted. 30 days: lifts, and the longest ride. Also the last feel, for the easy day after being ill | 1 KB |
 | Pain | Each open issue as it was opened, with all its check-ins and visits. 90 days are about 21 KB for one issue, or 2 KB compressed | 62 KB |
@@ -218,7 +218,7 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 | [Start on either device](https://support.stronglifts.com/article/194-apple-watch-start-finish-workout), follow on both | Keep | |
 | [Ends after an hour without a set](https://support.stronglifts.com/article/63-log-workouts), resume later | Keep | |
 | [History list, calendar](https://support.stronglifts.com/article/72-history), [workout notes](https://support.stronglifts.com/article/176-notes) | Keep | We add notes per exercise |
-| [Progress charts and estimated one-rep max](https://support.stronglifts.com/article/89-graphs) | Keep | Total of three lifts: later |
+| [Progress charts and estimated one-rep max](https://support.stronglifts.com/article/89-graphs) | Keep | No total of three lifts ([why](records.md#lifts)) |
 | [Pounds and kilograms](https://support.stronglifts.com/article/172-weight-unit) | Change | Past weights keep the unit they were entered in |
 | [Body weight log](https://support.stronglifts.com/article/175-body-weight) | Change | Read from Apple Health, no second log |
 | Complications, Smart Stack, [widgets](https://support.stronglifts.com/article/186-widget) | Keep | They show today's pick, run or lift |
@@ -361,7 +361,7 @@ notice         (key, subject_id, day)                         -- things to say o
 
 ```sql
 -- rebuilt from Health
-daily_metric   (day, tz, hrv_rmssd, hrv_sdnn, sleeping_hr, asleep_min, score,
+daily_metric   (day, tz, hrv_rmssd, hrv_sdnn, sleeping_hr, asleep_min, nap_min, score,
                 score_parts_json, missing_json, method_version)   -- day: local wake-up date
 workout        (type, started_at, ended_at, day, tz, source_bundle, group_id, counts,
                 indoor, km, active_min, avg_hr, effort, effort_source, session_load,
@@ -369,7 +369,7 @@ workout        (type, started_at, ended_at, day, tz, source_bundle, group_id, co
                 planned_session_id, lift_session_id)              -- id: the UUID in Health
                -- effort_source: user | apple | default
                -- indoor: missing if Health doesn't say     active_min: without pauses
-run_effort     (workout_uuid, distance_m, seconds, trusted)       -- release 2: best mile, 5K, 10K
+run_effort     -- best stretches of each run. Release 2, see records.md
 
 -- only the user knows
 day_feel       (day, feel_json, ill_json, emergency_json)         -- fine | tired | ill
@@ -412,7 +412,8 @@ unsent         (peer_id, kind, id, number)                        -- not confirm
 - **States** are worked out day by day from check-ins and visits. `pain_state` keeps each change with its date and the rule behind it. When an issue, check-in or visit changes, `Store` lists the issue in `pain_state_due` in the same transaction, so a crash can't leave an old state in place unnoticed. The entry has a mark that is new after every change, and saving states removes it only if the mark is still the one from when they were worked out. Correcting a mis-tap works the states out again from that day. Old picks keep the state they were made with. The watch has every check-in and visit of the open issues, so one that arrives late counts there just as on the phone.
 - **A visit** is a recorded check by [someone qualified](recommendation.md#after-seeing-someone). It holds the date, the result, the tissue they named, their limits and the signs they looked at. `limits_json` can hold a pain limit, longest run, runs per week, no speed, no hills and exercises to avoid.
 - **What a visit changes.** It ends a `stop`, or keeps it until `no_run_until`. `riding_ok` says whether they allowed riding a bike. Missing means no. Their limits replace the app's tissue limits, under the ceilings in the rules. The signs they looked at stay quiet for 28 days unless pain is 2 or more above `pain_at_visit`. New signs always count, and the most serious ones are never quiet. A correction is a new row that points to the old one, also when the visit was saved with the wrong issue. `withdrawn` takes a visit back. Both issues are then due. `Store` returns every visit with its links, and `Visit.counted` in `Core` is the only place that decides which count. Store the kind of professional, never a name.
-- **Food and weight** have four small tables, two of them never synced. See [food-and-weight.md](food-and-weight.md#for-builders).
+- **Food, weight and the optional logs** have six small tables. Only `weight_phase` is synced. The rest are [phone only](food-and-weight.md#for-builders).
+- **Records** have two tables: best stretches of runs, and results that were typed in or read from a file. Bests themselves are worked out, never stored. See [records.md](records.md#for-builders). Jump tries from video and bar speed have three more, and hold numbers only: [measuring.md](measuring.md#for-builders).
 - **Answers** are replies to one-off questions, such as "Did you train legs?", "Was this a race?" or "What was your longest run this month?". Anything the user says about a run, "leave this one out" included, is an answer and not a change to `workout`, because reading Health again replaces that row.
 - **The leading pick** of a day is one the user started. Otherwise it is the one with the highest `input_counter`, then one made with last night's data, then the newest. Every device with the same records agrees on it.
 - **`input_counter`** says how much of what the user said a pick knew. Each device has a counter. Whenever it learns something from the user, typed or merged, the counter goes to the highest of the time in milliseconds, its last value + 1, and 1 more than any pick the device has. A pick keeps the value from when its inputs were read.
@@ -439,7 +440,7 @@ unsent         (peer_id, kind, id, number)                        -- not confirm
 | Pain states, visits, quiet signs | `pain_state`, `visit` |
 | Messages shown once | `notice` |
 | Session load, effort, hard run, heavy legs | `workout` |
-| Best mile, 5K and 10K | `run_effort` |
+| Best stretches of a run, such as the mile or 5K | `run_effort` |
 | Light and maintain days | `planned_session.light`, `lift_session.mode`, `session_exercise.mode` |
 | Trims for time | `lift_session.trims_json`, and `trimmed` on each set |
 | Swaps and skips | `session_exercise`: `swapped_from_id`, `state`, `reason` |
@@ -556,6 +557,7 @@ The live workout is an append-only list of events: set logged, set edited, set r
 | First plan of a week | Phone | Only added |
 | Goals, accepted risk, plan, moves by hand, settings, routines, exercises, gyms | Phone | One writer. The watch asks for changes, such as "move to tomorrow" |
 | Verdicts | Phone | Only added |
+| Phone-only records: weight goals, food answers, the daily log | Phone | Never synced, and refused if they arrive. From a saved copy they only fill gaps |
 
 Each rule gives the same result in any order and any number of times. After a merge that brings something the user said, the app works out the pain states that are due and makes a new pick.
 
@@ -594,41 +596,56 @@ The phone is the only uploader. The watch goes through the phone, so it needs no
                 "edited_at": "…", "device_id": "…", "body": {} } }] }
 ```
 
-A `record` is the same as in the [export file](../schemas/README.md). A deleted one has `"deleted": true` and no body.
+A `record` is the same as in the [export file](../schemas/README.md). A deleted one has `"deleted": true` and no body. The answer has one result for each change, in the same order:
 
-- IDs are made on the device, so a retry is safe.
-- The server gives each accepted change the next number in a per-user sequence. The cursor is the last number seen.
-- If `base_version` is out of date, the server returns its copy. The phone merges by the rules above and sends again.
-- Deletes are tombstones. Kinds marked "only added" above, lift events and picks can't be changed.
-- After a restore the user has a different store, so an old cursor means nothing. If `store_id` is not the current one, the server answers `store_changed`. The phone then starts again from cursor 0 and sends whatever the store lacks or holds in an older version. This also puts back anything logged after the backup.
-- Send at most 500 changes per request.
+```json
+{ "store_id": "…", "cursor": 1051, "more": false,
+  "results": [{ "status": "saved", "version": 1051 },
+              { "status": "stale", "version": 1031, "record": {} },
+              { "status": "refused", "reason": "invalid", "at": "#/body/day" }],
+  "changes": [{ "version": 1043, "record": {} }],
+  "last_backup_at": "…",
+  "notices": [{ "id": "…", "at": "…", "kind": "device_paired", "device_id": "…" }] }
+```
+
+- IDs are made on the device, so a retry is safe. A change that the server already has is `saved`, whatever its `base_version`.
+- The server gives each accepted change the next number in the store. That number is the record's version, and the cursor is the last one seen. `base_version` is the version the phone last saw, or 0.
+- If `base_version` is out of date, the change is `stale` and the server returns its copy. The phone merges by the rules above and sends again.
+- The server checks two of those rules itself, in case of a mistake on the phone. An edit never replaces a later one. A kind marked "only added" keeps the first version, so only one made earlier can replace it, as when both devices made the same row. Everything else is `stale`.
+- Deletes are tombstones, and only work for kinds where the latest edit wins. A pain issue, a check-in or a pick can't be deleted.
+- `refused` is about one record, and the others are still taken. `reason` is `invalid`, `too_large` or `newer_app`, which means that the server must be updated first. The phone keeps the record, tells the user, and doesn't send it again until the app or the server has changed.
+- While `more` is true, the phone asks again with the new cursor.
+- The copies for `stale` changes take up to about 4 MB of an answer. After that, the result is only `{ "status": "stale" }`. The phone then sends that change again, with `base_version` as it was, because it hasn't seen the server's copy. Each answer holds at least one copy, so this ends.
+- After a restore the user has a different store, so an old cursor means nothing. If `store_id` is not the current one, or the cursor is one that this store never gave, the server answers 409 with `store_changed` and the current `store_id`. The phone then starts again from cursor 0 and sends whatever the store lacks or holds in an older version. This also puts back anything logged after the backup.
+- One request holds at most 500 changes and 4 MB, and one record at most 1 MB.
+- `notices` are the last 30 days of "a device was paired" and "a backup had fewer records than the one before" (`records_dropped`, with `from` and `to`). The app shows each once, and remembers it as a `notice` record with that ID as its `subject_id`. Deleted records count, so the number only drops if some were lost or an older copy is in use.
 
 ## Server
 
-One Worker handles routing, authentication and limits. It has two SQLite-backed Durable Object classes:
+One Worker handles routing, sign-in and limits. It has two SQLite-backed Durable Object classes:
 
-- **`Directory`**: users, each user's current store, hashed device tokens and pairing codes, and a log of operator actions.
-- **`UserStore`**: everything about one user. It is named with a random store ID, not the user's ID, so a restore can fill a new store beside the old one.
+- **`Directory`**, one for the whole server: users, each user's stores and which one is current, hashed device tokens and pairing codes, notices, and a log of operator actions. No health data. Its alarm runs every hour for whatever is due: nightly backups, stores and copies whose time is up, restores that were cut off, and deletes that failed. So a failure is tried again an hour later.
+- **`UserStore`**: everything about one user. It is named with a random store ID, not the user's ID, so a restore can fill a new store beside the old one. Each user has one store in use. Any other store has a date when it is deleted. Only `Directory` makes one, and it keeps a deleted one on its list for as long as a restore may still write to it, at most an hour, so that what comes late is deleted too. After a delete it takes nothing in, so a sync that was under way can't leave data behind.
 
 ```sql
-record (kind TEXT, id TEXT, version INTEGER, seq INTEGER UNIQUE, deleted INTEGER,
-        schema INTEGER, body TEXT, device_id TEXT, edited_at TEXT, received_at TEXT,
+record (kind TEXT, id TEXT, version INTEGER UNIQUE, schema INTEGER,
+        edited_at TEXT, device_id TEXT, body TEXT,       -- no body: deleted
         PRIMARY KEY (kind, id))
 ```
 
-`device_id` and `edited_at` come from the record: the device where it was edited, which can be the watch. The table doesn't say which device sent it.
+`device_id` and `edited_at` come from the record: the device where it was edited, which can be the watch. The table doesn't say which device sent it. `body` is kept as the exact text of the export file, so an export needs no conversion.
 
-One generic table is enough, because the server stores and returns records without querying inside them. Each kind is checked against a JSON Schema in `schemas/`, which the Swift tests read too. Add typed tables when a web view needs them. Deploy a server that understands a new schema version before the app that sends it.
+One generic table is enough, because the server stores and returns records without querying inside them. Each kind is checked against a JSON Schema in `schemas/`, which the Swift tests read too. `server/src/records.ts` lists the kinds with their schemas and merge rule. Add typed tables when a web view needs them. Deploy a server that understands a new schema version before the app that sends it.
 
 | Route | Who | Purpose |
 |---|---|---|
 | `POST /v1/pair` | Anyone with a code | Trade a one-time code for a device token |
 | `POST /v1/sync` | Device | Push and pull |
-| `GET /v1/export` | Device | Everything, as JSON |
+| `GET /v1/export` | Device | Everything, as JSON. If a sync changes something meanwhile, the download breaks off, and the app asks again |
 | `GET /v1/devices` | Device | List the user's paired devices |
 | `DELETE /v1/devices/{id}` | Device | Revoke one |
 | `DELETE /v1/account` | Device | Delete the user's data |
-| `GET /v1/health` | Anyone | Up, and when the last backup finished. Nothing about users |
+| `GET /v1/health` | Anyone | Up, and when all stores were last backed up. Nothing about users |
 | `/v1/ops/…` | Operator | See [Operator access](#operator-access-and-restore) |
 
 The `/v1` in a path is the API version, not a release.
@@ -637,18 +654,24 @@ Conventions:
 
 - `wrangler.jsonc` with separate, fully written environments (bindings are not inherited), `workers_dev: false`, `preview_urls: false`.
 - Declare the classes with the current [`exports` setting](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) and `"storage": "sqlite"`, not the older `migrations` list.
-- Create tables in the constructor, write in `transactionSync`, and keep no per-user data in module variables, because objects can share an isolate.
-- Log store and device IDs, counts and timings. Never log a request body or a record's ID.
+- Write in `transactionSync`, and keep no per-user data in module variables, because objects can share an isolate. `Directory` creates its tables in the constructor. A `UserStore` does so only once it was opened, so that a deleted one stays empty.
+- Log store, user and device IDs, counts and timings. Never log a request body, a record's ID or a sender's address. The runtime logs the message of an error that leaves an object, so `quiet` in `server/src/log.ts` takes the message off. Cloudflare's own line for each request is off, because it holds the address, and so are its traces, which hold the city.
+- Always end a stream that is written, also after an error. The reader waits for the rest otherwise.
+- An answer that leaves an object can hold 32 MiB at most, so everything in it has a limit.
+- Hash with `createHash` from `node:crypto`. It is synchronous, so checking a code and using it up is one step.
+- The main file may export only its handler and classes. With anything else the Worker doesn't start, even if the tests pass.
 
 ### Sign-in
 
 | Option | Release 3 | Notes |
 |---|---|---|
-| Paired device token | **Use** | The owner makes a one-time code with an [operator script](#operator-access-and-restore) and types it into the phone. A code works once, for 10 minutes. The phone gets 32 random bytes and the server stores only a hash. Each device can be revoked |
+| Paired device token | **Use** | The owner makes a one-time code with an [operator script](#operator-access-and-restore) and types it into the phone. A code works once, for 10 minutes. The code is 10 letters and digits (50 random bits), of which the server stores only a hash. The phone gets 32 random bytes, and the server stores only a hash of those too. Each device can be revoked |
 | Sign in with Apple | Add with the second user | Needs a paid developer account. Also works on watchOS |
 | Cloudflare Access | Only for a future admin web page | Meant for browser sign-in. In a native app its service token would be one secret shared by every copy |
 
-Keep the token in the Keychain as `AfterFirstUnlockThisDeviceOnly`. Limit wrong pairing codes in `Directory`, because the Workers [rate limiter](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) is approximate and counts per location.
+Keep the token in the Keychain as `AfterFirstUnlockThisDeviceOnly`. A wrong, used or expired code all get the same answer.
+
+**Wrong guesses.** After 10 wrong codes or operator keys from one address in 10 minutes, the answer is 429. A right one always works, even from that address, so nobody can lock the owner out. What stops guessing is the size of the code: at 1,000 guesses a second for 10 minutes, the chance to hit one is about 1 in 2 billion. `Directory` counts them, because the Workers [rate limiter](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) is approximate and counts per location. The hourly alarm deletes old addresses.
 
 ### Operator access and restore
 
@@ -656,14 +679,21 @@ Making a pairing code, backing up now and restoring are done by scripts on the o
 
 | Route | Does |
 |---|---|
-| `POST /v1/ops/pairing-codes` | Makes a code for a new or existing user, or for one restored store in a test |
-| `POST /v1/ops/backups` | Backs up now |
-| `POST /v1/ops/restores` | Fills a **new, empty** store from a chosen backup, then compares record counts and a checksum. Refuses a store that holds anything |
-| `PUT /v1/ops/users/{id}/store` | Makes a checked store the current one. The caller also names the store it expects to replace, and a mismatch is refused |
-| `DELETE /v1/ops/stores/{id}` | Deletes a store. Refuses the current one |
+| `GET /v1/ops/status` | Lists users with their stores, devices and backups, and the last 50 operator actions. The other routes need these IDs. Someone who deleted their account is listed for as long as it can be undone |
+| `POST /v1/ops/pairing-codes` | Makes a code for a new user, or an existing one (`user_id`) |
+| `POST /v1/ops/backups` | Backs up every current store now |
+| `POST /v1/ops/restores` | Fills a **new, empty** store from a chosen `backup`, then compares record counts and a checksum. The caller makes up the new `store_id`. Refuses a store that holds anything. With `as_copy`, the store gets a new user of its own |
+| `PUT /v1/ops/users/{id}/store` | Makes a checked store (`store_id`) the current one. The caller also names the store it expects to replace (`replaces`), and a mismatch is refused |
+| `DELETE /v1/ops/stores/{id}` | Deletes a store, or a copy with its user and devices. Refuses the store that a real user has in use |
 | `DELETE /v1/ops/devices/{id}` | Revokes a device, for when the only phone is lost |
 
-**A restore never overwrites anything.** Restore and switch are separate commands, so the owner can look before switching. The old store is kept for 30 days and then deleted. Only the current store gets nightly backups. Backups hold no tokens, so a new phone is always paired again.
+A misspelled or unknown field is refused. A failed restore leaves nothing behind. `bad_backup` means that the file is damaged, so take another. `restore_failed` means that something went wrong on the way, so try again.
+
+**A restore never overwrites anything.** Restore and switch are separate commands. The old store is kept for 30 days and then deleted, and so is a restored one that was never switched to. Until then the owner can switch back. Only the store in use gets nightly backups. Backups hold no tokens, so a new phone is always paired again. Phones that are already paired follow the switch.
+
+**To look at a backup on a phone,** restore it with `as_copy`, make a code for the `user_id` in the answer, and pair the test copy of the app with that. The copy is a separate user from then on. Nothing done on that phone reaches the real user, and neither user's store can be switched to the other's. A copy gets no backups. It goes when the operator deletes its store, when the phone deletes the account, when the real user deletes theirs, or after 30 days.
+
+**To undo a delete** while the backups are still there: find the user and the newest backup in the status, restore it, switch to the new store with `"replaces": null`, and pair the phone again.
 
 **The key**
 
@@ -671,16 +701,17 @@ Making a pairing code, backing up now and restoring are done by scripts on the o
 - **Where it is kept.** Only in the owner's password manager. A script asks for it on each run, so the owner approves each use. It is never in the repo, GitHub, CI, a file or a command's arguments.
 - **What it can do.** Operator answers contain no records. Someone with the key could still pair a device and read everything that way, so treat it as the master key.
 - **Rotation.** One script makes a new key, saves it to the password manager, sets the new hash with `wrangler secret put`, and checks that the new key works and the old one fails. Devices stay paired. Rotate once a year, and at once if it may have leaked. After a leak, also check the device list and revoke anything unknown.
-- **Trace.** Each use is logged with time, action and IDs. The app lists paired devices, so a new one is visible there. Wrong keys are limited in `Directory`, like wrong codes.
+- **Trace.** Each use is logged with time, action and IDs. The app lists paired devices, so a new one is visible there. Wrong keys are counted like [wrong codes](#sign-in).
 
 ### Privacy, backup and deletion
 
-- **Upload less.** Send daily numbers, workout summaries, pain and feel check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Health.
+- **Upload less.** Send daily numbers, workout summaries, pain and feel check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Health. Weight, food answers and the daily log [stay on the phone](food-and-weight.md#privacy). [Video and raw motion](measuring.md#video-and-motion-data) are never uploaded or kept.
 - **No iCloud.** Apps may not store personal health information there ([guideline 5.1.3](https://developer.apple.com/app-store/review/guidelines/)). Don't use CloudKit, and exclude our database from device backups. That is a cautious reading of the rule, and it makes our server the only automatic backup.
 - **Encryption.** TLS in transit, and Cloudflare [encrypts Durable Object data at rest](https://developers.cloudflare.com/durable-objects/reference/data-security/) with its own keys. Encrypting on the phone would keep Cloudflare from reading the data but would rule out a web view, and a lost key would mean lost data. Not planned.
 - **On the device,** use file protection "until first unlock". The phone must be able to save sets while locked.
-- **Backup.** A Durable Object alarm writes a full JSON export to R2 each night, kept for 30 days. A backup is never overwritten. Don't use an R2 bucket lock, because it would also block the user's own delete. Cloudflare can also [restore an object](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) to any point in the last 30 days. Test a restore before StrongLifts is retired.
-- **Export and delete** are in the app. Deleting clears all of the user's stores and tokens at once. The backup copies are deleted too, or expire within 30 days if that fails. Whether Cloudflare's own restore history outlives a delete is **[Not confirmed]**.
+- **Backup.** The hourly alarm in `Directory` writes a full JSON export to R2 once a night, after 08:00 UTC, as `<user ID>/<time>.json`. A backup is never overwritten. R2 checks its SHA-256, so a copy that changed while it was written is not kept. Copies older than 30 days are deleted, but only after a new one was saved, so if backups stop, the last ones stay. Don't let the bucket expire them by age, for the same reason. Don't use an R2 bucket lock, because it would also block the user's own delete. Cloudflare can also [restore an object](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) to any point in the last 30 days. Test a restore before StrongLifts is retired.
+- **Export and delete** are in the app. Deleting clears all of the user's stores, copies and tokens at once, and then the backups. If something fails, the tokens are already gone and the rest is tried again every hour. The answer says what is left. Whether Cloudflare's own restore history outlives a delete is **[Not confirmed]**.
+- **How long backups stay after a delete** is `BACKUP_DAYS_AFTER_DELETE` in `server/wrangler.jsonc`, for each environment. It is 0, so they go at once. The owner hasn't decided yet. With more days, the operator can [undo a delete](#operator-access-and-restore), but the backups of whoever deletes also stay that long. Whatever was restored meanwhile and never switched to goes with them.
 
 For a public App Store release, add a privacy policy, in-app account deletion, an explanation of how picks are made, a reminder to ask a doctor, and no ads or data sale. TestFlight for the owner alone doesn't need all of it, but nothing here blocks it.
 
@@ -811,6 +842,7 @@ apple/
   RunPlan/                package: our RunSpec, and its conversion to a WorkoutKit plan
   Probe/                  the test app of steps 5 and 18
 packages/Core/            Engine, Planner, Lifting, Records. Foundation only
+packages/Measure/         from step 31: the math for jump video and bar speed. Foundation only
 packages/Store/           GRDB database and queries
 server/                   Worker and Durable Objects
 schemas/  vectors/        shared by Swift and TypeScript tests
@@ -834,7 +866,7 @@ docs/
 [plan.md](plan.md) has the build steps. In short:
 
 1. **Today's pick and runs on the wrist.** Health data, both engine steps, pain check-ins, feel, overrides, the handoff to Workout, the complication, and the file export. The week is the user's mix, without a race. On a lift day the app says "lift", the user logs it in StrongLifts, and it comes back through Health.
-2. **Goals and the week plan.** Race goal, verdicts and offers, accepted risk, build-up and taper, runs scheduled ahead.
+2. **Goals and the week plan.** Race goal, verdicts and offers, accepted risk, build-up and taper, runs scheduled ahead. Personal bests and progress for people without a goal.
 3. **Lifting, with sync and backup.** Watch logger, next weights, history, the phone's live view, StrongLifts import, and the server. A restore is tested before StrongLifts is dropped.
 4. **Later.** Live Activity, web view, more users.
 

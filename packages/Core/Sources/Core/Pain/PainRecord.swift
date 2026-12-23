@@ -93,15 +93,11 @@ public struct PainRecord: Hashable, Codable, Sendable {
     /// The ones that count, oldest first. A visit dated in the future clears nothing yet, but
     /// "no running" holds from now on.
     private func visits(knownOn day: LocalDate) -> [Visit] {
-        counted.compactMap { visit in
+        counted.map { visit in
             var visit = visit
-            if case .noRunning(let until) = visit.result {
-                // It was over before it began, so it says nothing, and clears nothing.
-                if let until, until <= visit.date, visit.date >= issue.openedOn { return nil }
-                if visit.date > day {
-                    visit.date = day
-                    visit.ridingOK = nil
-                }
+            if case .noRunning = visit.result, visit.date > day {
+                visit.date = day
+                visit.ridingOK = nil
             }
             return visit
         }.sorted {
