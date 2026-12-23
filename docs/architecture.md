@@ -420,7 +420,7 @@ track_state    (track_id, after_session_id, milli, unit, misses, counters_json,
 
 lift_session   (id, planned_session_id, template_id, gym_id, state, mode, order_reason,
                 started_at, ended_at, tz, time_budget_min, trims_json, effort, note,
-                hk_uuid, source, import_id)                   -- mode: normal | light | maintain
+                hk_uuid, source, import_id)                   -- mode: normal | light | maintain | taper
 session_exercise(id, session_id, exercise_id, track_id, position, state, reason, mode,
                 swapped_from_id, result, note)
                -- state: active | skipped
