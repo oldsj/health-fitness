@@ -107,7 +107,7 @@ Why so little weight: the evidence is weak and points both ways. In the largest 
 
 One number, 1–100, shown on its own every morning with its two parts. It answers "how did last night compare with my normal?" and nothing else.
 
-1. **HRV:** median of the night's RMSSD readings, natural log. If there's no beat-to-beat data, SDNN with its own SDNN baseline. Never mixed.
+1. **HRV:** median of the night's RMSSD readings, natural log. If there's no beat-to-beat data, or fewer than 14 nights of it, SDNN with its own SDNN baseline. Never mixed.
 2. **Sleeping heart rate:** mean of 5-minute averages while asleep; needs at least 12 of them.
 3. **Baseline:** mean and (population) standard deviation of each over the last 60 calendar days, without today. At least 14 nights; "provisional" until 28.
 4. `z_hrv = (ln(today) − mean) ÷ max(sd, 0.05)` and `z_hr = −(today − mean) ÷ max(sd, 1.0 bpm)`. Each kept between −3 and +1.5.
@@ -688,6 +688,7 @@ Volume is only compared within one exercise. Light days show as hollow points an
 | Last night's data, before about 10 AM | "Waiting for last night". Shows the plan, updates once |
 | Last night's data, all day | No score. Uses sleep and trend if known. Asks "How do you feel?" and offers a quality run only on "fine" |
 | HRV or heart rate only | Partial score |
+| Part of the night, because the watch stopped recording | Score from the readings there are. Hours asleep unknown, no caution point |
 | Pain check-in on an open issue | Asks first. No answer: easy running only |
 | Runs older than the last sync | "Last synced yesterday 6 PM. Did you train since?" |
 | Unlogged lift | "Did you lift?" on the next opening. Unknown counts as heavy legs for spacing |
@@ -768,6 +769,8 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | Baseline | 60 days, at least 14 nights | J |
 | `hrv_trend_sd` | 0.5 below baseline, 7 nights | E |
 | `sleep_short_h` / `sleep_very_short_h` | 6 / 4.5 | E / J |
+| `min_night_h`, `short_night_ends_before` | 3 hours, or ended before 12 noon: [what counts as a night](learnings.md#sleep-nights) | J |
+| `missed_sleep_h` | 2 hours more from another source | J |
 | `caution_easy` / `caution_rest` | 2 / 4 | J |
 | `key_move_days` | 2 | J |
 | `tendon_pain_max` | 4 (studied: 5) | E/J |
