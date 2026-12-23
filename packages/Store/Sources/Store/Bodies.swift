@@ -20,7 +20,7 @@ public enum SessionKind: String, FieldValue, CaseIterable {
     case runEasy = "run_easy"
     case runQuality = "run_quality"
     case runLong = "run_long"
-    case race, lift, walk, rest
+    case race, ride, lift, walk, rest
 }
 
 public enum Tissue: String, FieldValue, CaseIterable {
@@ -983,6 +983,8 @@ public struct Visit: RecordBody {
     public var seenBy: SeenBy
     public var result: Result
     public var noRunUntil: Day?
+    /// Whether they said that riding a bike is fine. `nil` means no.
+    public var ridingOK: Bool?
     public var tissue: Tissue?
     public var limits: Limits?
     public var limitsUntil: Day?
@@ -993,7 +995,8 @@ public struct Visit: RecordBody {
 
     public init(
         issueID: RecordID, date: Day, seenBy: SeenBy, result: Result, noRunUntil: Day? = nil,
-        tissue: Tissue? = nil, limits: Limits? = nil, limitsUntil: Day? = nil, signs: [String] = [],
+        ridingOK: Bool? = nil, tissue: Tissue? = nil, limits: Limits? = nil, limitsUntil: Day? = nil,
+        signs: [String] = [],
         painAtVisit: Int? = nil, replacesID: RecordID? = nil
     ) {
         self.issueID = issueID
@@ -1001,6 +1004,7 @@ public struct Visit: RecordBody {
         self.seenBy = seenBy
         self.result = result
         self.noRunUntil = noRunUntil
+        self.ridingOK = ridingOK
         self.tissue = tissue
         self.limits = limits
         self.limitsUntil = limitsUntil
@@ -1014,6 +1018,7 @@ public struct Visit: RecordBody {
     public static let dayField: String? = "date"
     public static let columns: [Column] = [
         .text("issue_id"), .text("date"), .text("seen_by"), .text("result"), .text("no_run_until"),
+        .bool("riding_ok"),
         .text("tissue"), .json("limits"), .text("limits_until"), .json("signs"),
         .integer("pain_at_visit"), .text("replaces_id"),
     ]
@@ -1023,6 +1028,7 @@ public struct Visit: RecordBody {
         seenBy = try fields.need("seen_by")
         result = try fields.need("result")
         noRunUntil = try fields.maybe("no_run_until")
+        ridingOK = try fields.maybe("riding_ok")
         tissue = try fields.maybe("tissue")
         limits = try fields.maybe("limits")
         limitsUntil = try fields.maybe("limits_until")
@@ -1033,7 +1039,8 @@ public struct Visit: RecordBody {
     public var json: JSON {
         .fields([
             "issue_id": issueID.json, "date": date.json, "seen_by": seenBy.json, "result": result.json,
-            "no_run_until": noRunUntil?.json, "tissue": tissue?.json, "limits": limits?.json,
+            "no_run_until": noRunUntil?.json, "riding_ok": ridingOK?.json, "tissue": tissue?.json,
+            "limits": limits?.json,
             "limits_until": limitsUntil?.json, "signs": signs.json, "pain_at_visit": painAtVisit?.json,
             "replaces_id": replacesID?.json,
         ])

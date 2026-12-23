@@ -324,7 +324,7 @@ plan_week      (goal_id, week_start, revision, phase, target_km, long_km,
                -- phase: steady | build | cutback | taper | race | recover
 planned_session(week_start, date, day_order, kind, light, minutes, spec_json, state,
                 reason, moved_from, revision)
-               -- kind: run_easy | run_quality | run_long | race | lift | walk | rest
+               -- kind: run_easy | run_quality | run_long | race | ride | lift | walk | rest
                -- state: planned | issued | started | done | dropped | missed
 first_plan     (week_start, sessions_json)                    -- one per week, never changed
                -- each session: id, date, day_order, kind, minutes
@@ -368,7 +368,7 @@ pain_issue     (area, side, tissue, opened_on, opened_as, had_since, trend,
                -- closed_as: resolved | mistake
 pain_check     (issue_id, day, moment, workout_uuid, during_json, this_morning_json,
                 signs_json)                                       -- morning | after_session
-visit          (issue_id, date, seen_by, result, no_run_until, tissue, limits_json,
+visit          (issue_id, date, seen_by, result, no_run_until, riding_ok, tissue, limits_json,
                 limits_until, signs_json, pain_at_visit, replaces_id)
                -- seen_by: doctor | physio | other
                -- result: ok | ok_with_limits | no_running | withdrawn
@@ -398,7 +398,7 @@ unsent         (peer_id, kind, id, number)                        -- not confirm
 - **Check-ins** are one per issue in the morning and one after each run or lift that loads the area. The after-session one records pain during it, and the morning one records pain that morning. `signs_json` lists the signs by name, including the bone questions. It is empty if the answer was "none", and missing if the question wasn't answered. If Health doesn't have the workout yet, `workout_uuid` is missing too, and is filled in later on the same row.
 - **States** are worked out day by day from check-ins and visits. `pain_state` keeps each change with its date and the rule behind it. When an issue, check-in or visit changes, `Store` lists the issue in `pain_state_due` in the same transaction, so a crash can't leave an old state in place unnoticed. The entry has a mark that is new after every change, and saving states removes it only if the mark is still the one from when they were worked out. Correcting a mis-tap works the states out again from that day. Old picks keep the state they were made with.
 - **A visit** is a recorded check by [someone qualified](recommendation.md#after-seeing-someone). It holds the date, the result, the tissue they named, their limits and the signs they looked at. `limits_json` can hold a pain limit, longest run, runs per week, no speed, no hills and exercises to avoid.
-- **What a visit changes.** It ends a `stop`, or keeps it until `no_run_until`. Their limits replace the app's tissue limits, under the ceilings in the rules. The signs they looked at stay quiet for 28 days unless pain is 2 or more above `pain_at_visit`. New signs always count, and the most serious ones are never quiet. A correction is a new row that points to the old one, also when the visit was saved with the wrong issue. `withdrawn` takes a visit back. Both issues are then due. `Store` returns every visit with its links, and `Visit.counted` in `Core` is the only place that decides which count. Store the kind of professional, never a name.
+- **What a visit changes.** It ends a `stop`, or keeps it until `no_run_until`. `riding_ok` says whether they allowed riding a bike. Missing means no. Their limits replace the app's tissue limits, under the ceilings in the rules. The signs they looked at stay quiet for 28 days unless pain is 2 or more above `pain_at_visit`. New signs always count, and the most serious ones are never quiet. A correction is a new row that points to the old one, also when the visit was saved with the wrong issue. `withdrawn` takes a visit back. Both issues are then due. `Store` returns every visit with its links, and `Visit.counted` in `Core` is the only place that decides which count. Store the kind of professional, never a name.
 - **Food and weight** have four small tables, two of them never synced. See [food-and-weight.md](food-and-weight.md#for-builders).
 - **Answers** are replies to one-off questions, such as "Did you train legs?", "Was this a race?" or "What was your longest run this month?". Anything the user says about a run, "leave this one out" included, is an answer and not a change to `workout`, because reading Health again replaces that row.
 - **The pick that counts** for a day is one the user started. Otherwise it is the one with the highest `input_counter`, then one made with last night's data, then the newest.

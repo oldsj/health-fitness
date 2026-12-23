@@ -127,6 +127,7 @@ enum Samples {
             PlanWeek(weekStart: day("2026-03-09"), revision: 0, phase: .steady),
             session,
             PlannedSession(weekStart: day("2026-03-02"), date: day("2026-03-03"), kind: .rest),
+            PlannedSession(weekStart: day("2026-03-02"), date: day("2026-03-04"), kind: .ride, minutes: 40),
             FirstPlan(weekStart: day("2026-03-02"), sessions: [other: session]),
             HandMove(
                 plannedSessionID: other, weekStart: day("2026-03-02"), kind: .runQuality,
@@ -156,7 +157,7 @@ enum Samples {
             check, PainCheck(issueID: self.issue, day: day("2026-03-03"), moment: .morning), none,
             Visit(
                 issueID: self.issue, date: day("2026-03-04"), seenBy: .physio, result: .okWithLimits,
-                noRunUntil: day("2026-03-06"), tissue: .joint,
+                noRunUntil: day("2026-03-06"), ridingOK: true, tissue: .joint,
                 limits: .init(
                     painMax: 2, longestKm: 5.5, runsPerWeek: 3, noSpeed: true, noHills: false,
                     avoid: ["Jumps"]),
