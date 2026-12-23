@@ -2,7 +2,7 @@
 
 The part down to [Gates](#gates) takes five or six minutes. After it come short details, then notes for builders. "The app" is a placeholder name, and every example here is invented.
 
-Related docs: [recommendation.md](recommendation.md) has the rules, [architecture.md](architecture.md) says how they are built, [learnings.md](learnings.md) has the pitfalls, and [ui.md](ui.md) has the screens. [food-and-weight.md](food-and-weight.md) covers food, and losing or gaining weight.
+Related docs: [recommendation.md](recommendation.md) has the rules, [architecture.md](architecture.md) says how they are built, [learnings.md](learnings.md) has the pitfalls, and [ui.md](ui.md) has the screens. [food-and-weight.md](food-and-weight.md) covers food, the optional logs, and losing or gaining weight.
 
 ## The short version
 
@@ -46,12 +46,16 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 8 | Last night: sleep, HRV, recovery score | Partly | 5 (S4), 7 | 11, 14 | |
 | 9 | Check against real history, on the phone | Yes | 8 | 10, 11 | |
 | 10 | Complication and fixes from daily use | Yes | 7 | 9, 11 | |
+| 40 | Several short nights make a day easier | No | 2, 8 (the math) | 3 to 26 | |
 | | **Gate 1** | | | | |
 | | **Release 2: goals and the week plan** | | | | |
 | 11 | Race plan rules | No | 3 | 4 to 10, 14 to 17 | |
 | 12 | Goal and week screens | Yes | 7, 11 | 14 to 18 | |
 | 13 | Runs listed ahead in the Workout app | Yes | 12, S3 passed | 14 to 18 | |
 | 24 | Everyday food rules: the food piece, a few hints, carbs on long runs | No | 3 | 4 to 23 | |
+| 41 | Optional logs: rules, and storage that stays on the phone | No | 4, 24, 40 | 5 to 23 | |
+| 42 | Optional logs on the phone | Yes | 8, 12, 41 | 13 to 23 | |
+| 43 | "Say more": typed words become suggested taps | Yes | 42 | 13 to 26 | 40 sentences |
 | | **Gate 2** | | | | |
 | | **Release 3: lifting, sync, backup, import** | | | | |
 | 14 | Lift rules: next weight, plates, time | No | 3 | 11, 12, 15 to 17 | |
@@ -67,7 +71,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | | **Gate 3, then StrongLifts stops** | | | | |
 | | **Release 4: later.** Live Activity, web view, more users, and first: | | | | |
 | 25 | Cut and gain rules | No | 8 (the math), 11, 24 | 12 to 23 | |
-| 26 | Cut and gain on the phone | Yes | 12, 22, 25 | 23 | |
+| 26 | Cut and gain on the phone | Yes | 12, 22, 25, 41 | 23 | |
 
 The shortest path to the wrist:
 
@@ -210,11 +214,11 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 - Our own run recorder with GPS, unless the tests force it
 - Notifications and nagging. The app answers when it is opened
-- Machine learning, a chat coach, or a pick made on the server
+- Machine learning in the rules, a chat coach, or a pick made on the server. The one use of a model is [turning typed words into suggested taps](food-and-weight.md#in-your-own-words), on the phone
 - iPad, Mac, Android or a web view. Sign in with Apple, more users, an App Store release
 - Built-in lifting programs and exercise videos
 - Building up anything but running, sports other than running, riding, walking and lifting, and mobility routines
-- Calorie counting, meal plans, body fat and body photos. [What is planned for food](food-and-weight.md) needs no logging, except during a cut or gain
+- Calorie counting, meal plans, body fat and body photos. [What is planned for food](food-and-weight.md) needs no logging, except during a cut or gain. [The logs](food-and-weight.md#optional-logs) are off until someone turns them on
 - iCloud sync, which Apple's rules don't allow for this data
 - Any diagnosis. The app says when to see someone, and stops there
 - Automated tests of the screens, until the design settles
@@ -230,9 +234,9 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 | Lane | Files | Steps |
 |---|---|---|
-| Rules | `packages/Core`, `vectors/` | 2, 3, 8 (math), 11, 14, 24, 25 |
-| Data | `packages/Store`, `server/`, `schemas/` | 4, 15, 16, 17, 21 (server) |
-| Apps | `apple/` | 5, 6, 7, 8 (reading), 9, 10, 12, 13, 18 to 23, 26 |
+| Rules | `packages/Core`, `vectors/` | 2, 3, 8 (math), 11, 14, 24, 25, 40, 41 (rules) |
+| Data | `packages/Store`, `server/`, `schemas/` | 4, 15, 16, 17, 21 (server), 41 (storage) |
+| Apps | `apple/` | 5, 6, 7, 8 (reading), 9, 10, 12, 13, 18 to 23, 26, 42, 43 |
 
 - **Reviewed by a second agent that wrote none of it:** steps 2, 4, 7, 11, 15, 16, 21 and 25. These cover pain stops, data loss, sign-in, deletion and the limits on losing weight.
 - **Build everything in parallel that can be.** The owner chose this over finishing one release at a time. A step starts when the steps it needs are merged, whatever release it is in. Gates still decide what the owner relies on, and every OK point still waits for the owner.
@@ -337,6 +341,12 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 - **Builds:** the complication and Smart Stack card with today's pick, a prompt update when the pick changes, a sore spot's history chart, messages shown only once, large text and VoiceOver labels, and the owner's list of annoyances.
 - **Done when:** the watch face shows the new pick shortly after it changes on the phone, and [gate 1](#gate-1-is-the-daily-pick-good-enough-to-rely-on) passes.
 
+### 40. Several short nights
+
+- **Size:** one small pull request in `Core`. It should be in before step 8 shows sleep on the devices, but nothing waits for it.
+- **Builds:** [several short nights](recommendation.md#several-short-nights): naps kept beside the night, usual sleep in the baselines, the rule as a second way into R8 with its own reason, and its 7 days in 28. It adds no caution point.
+- **Done when:** Z1 to Z11 pass. Over thousands of random histories, a pick with the rule is never harder than without it, never becomes rest because of it, and is easier because of it on at most 7 days in any 28. An unknown night is never taken as short. The [split test](recommendation.md#engine-contract) still holds.
+
 ## Release 2
 
 ### 11. Race plan rules
@@ -361,6 +371,25 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 - **Builds:** [everyday mode](food-and-weight.md#everyday): the size of the food piece, hints F1 to F4 and how they fade, and the carb line on runs of 90 minutes or more. No logging, and no weight until step 26. Step 12 draws the piece if this is merged by then, and ships without it if not.
 - **Done when:** examples N1 to N4 pass, and N5 with weight given as input. No hint shows twice in a day or more than three times in 7 days. An easier day never makes the piece smaller. Food adds no daily rule: the workout in the pick is the same with and without it.
+
+### 41. Optional logs: rules and storage
+
+- **Size:** two small pull requests, one in `Core` and one in `Store`.
+- **Builds:** which question is on when, the sentence about drinks, the two messages, and [full, thinner or plain](food-and-weight.md#what-holds-up-the-week) for sleep and food. The kinds `day_log`, `week_food` and `log_setting` in a new migration, as the first records that [never leave the phone](food-and-weight.md#for-builders). Step 26 uses the same way for weight.
+- **Done when:** N19 to N23, N25 and N26 pass. Every pick is the same with any log and with none. Sync, the server's schemas and the watch refuse all three kinds, with a guarded test. They come back the same from a saved copy, and are missing from one saved without them. An unanswered question is a missing field everywhere.
+
+### 42. Optional logs on the phone
+
+- **Size:** one or two pull requests. In no gate.
+- **Builds:** the card on Today, the Settings page with "Never show this", the answers in History once step 23 has it, the food and sleep under the week, both messages with their help page, and keep or delete when a log is turned off.
+- **Done when,** in the test copy: with nothing turned on, no screen but Settings mentions a log. The day takes one tap, and all three answers three. A hidden question is on no screen. No answer is in a synced record, a pick, a log file, or on the watch.
+
+### 43. Say more
+
+- **Size:** one pull request and a test on a real phone. Start it only if the log from step 42 is still used after a month.
+- **Builds:** the text field, Apple's model on the phone with only the open questions, suggestions to confirm, and the note without suggestions where the model isn't there.
+- **Done when:** N24 passes. On a real phone with 40 invented sentences, 36 are right or left open, and no drink is made up. The sentences include "no beer today", someone else's wine, alcohol-free beer, yesterday's drinks, a whole bottle, and other languages. In airplane mode it works the same. With Apple Intelligence off, the note is still saved.
+- **Owner:** 10 minutes with the 40 sentences.
 
 ## Release 3
 
@@ -506,7 +535,7 @@ Light, because there is one user and the design will change. No tests of screens
 | Sign-in: wrong, used, expired and revoked | 16, 21 |
 | Delete removes everything, and only that user's data | 16 |
 | Import never guesses and never drops silently | 17 |
-| The limits on losing weight, and weight staying on the phone | 25, 26 |
+| The limits on losing weight, and weight and the logs staying on the phone | 25, 26, 41, 42 |
 
 A bug that reached the owner gets a test. Everything in architecture.md marked "by hand" is checked on the real devices, in the test copy.
 

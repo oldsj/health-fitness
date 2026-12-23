@@ -116,6 +116,8 @@ From top to bottom:
 | Done | "Done for today", what was done, and tomorrow's pick |
 | Race day | The race, its shape and the race plan. A poor night is shown but changes nothing |
 
+**The log card** is there only for someone who turned on an [optional log](food-and-weight.md#optional-logs). From 6 PM it sits under "What went into this": "How was today?", with Good, Okay and Rough. After a tap it becomes one line, "Today: Good", with Protein and Drinks below it if they are on, and "Say more". Tapping an answer again changes it. An answered card, an unanswered one and no card look equally calm: no color for an answer, no count, no reminder.
+
 **Change today** opens a sheet: Easier, up to two swaps, Something else, Not today. One tap each, no reason asked. With a `stop` there is no run in the list, and none under Something else.
 
 - Each line has the small shape, the name and one line of what: "2.5 mi, about 27 min".
@@ -146,6 +148,7 @@ From ⋯ on Today. It holds what setup asked, the user's data, and nothing the a
 | Your week | How many runs, rides, lifts and walks, days you can train, time on those days, long run day, two workouts in a day, "Ride instead of running for now" |
 | Lifting | Time for a lift, "Lift days always train legs" |
 | Easy runs and rides | Heart rate limit, with where it comes from. Length of a ride or walk. Units |
+| Optional logs | The day, with Protein and Drinks. The week's food question. Keep my words. All off at first, each with "Never show this" |
 | Your data | What the app found, Apple Health access, save a copy, bring in a copy |
 | About | How today's workout is picked, days left on this test version |
 
@@ -636,6 +639,7 @@ Rows come first and bricks second, so nobody has to swipe through 80 bricks.
 | Last night not in yet | The planned workout, "Waiting for last night's sleep. This may change once." Recovery: "Not here yet" |
 | The pick changed after the wait | One line saying what changed. Never more than once, and never after the workout started |
 | No sleep recorded | "No sleep recorded last night." The pick uses how the user feels. Never yesterday's score |
+| Log question not answered | Nothing. The card goes away at noon, and [food under the week](food-and-weight.md#what-holds-up-the-week) stays plain |
 | Watch missed part of the night | "Your watch didn't record the whole night." No hours asleep. The score shows if there is one |
 | Fewer than 14 nights | "9 of 14 nights" in place of the score |
 | Fewer than 28 days of runs | No weekly comparison. One question, only if the week has a run: "What was your longest run this month?" |
