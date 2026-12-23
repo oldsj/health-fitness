@@ -95,7 +95,7 @@ enum Migrations {
         CREATE TABLE visit (
             id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
             issue_id TEXT NOT NULL, date TEXT NOT NULL, seen_by TEXT NOT NULL, result TEXT NOT NULL,
-            no_run_until TEXT, tissue TEXT, limits_json TEXT, limits_until TEXT,
+            no_run_until TEXT, riding_ok INTEGER, tissue TEXT, limits_json TEXT, limits_until TEXT,
             signs_json TEXT NOT NULL, pain_at_visit INTEGER, replaces_id TEXT
         ) STRICT;
         CREATE INDEX visit_issue ON visit (issue_id, date);

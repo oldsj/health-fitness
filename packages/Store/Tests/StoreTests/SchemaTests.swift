@@ -92,6 +92,7 @@ private func changed(_ value: JSON) -> [JSON] {
             "null", "true", "-1", "0", "1.5", "11", "1000", #""""#, #""Not a name!""#, #""2026-03-09""#, "[]",
             "{}",
             "[1]", #"{"zz":1}"#, #""a\u0000""#, #""mistake""#, #""passed""#, #""doctor""#, #""withdrawn""#,
+            #""ride""#,
         ].map(json) + [.number(1e20)]
     switch value {
     case .object(let object):

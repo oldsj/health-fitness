@@ -41,6 +41,7 @@
               "run_quality",
               "run_long",
               "race",
+              "ride",
               "lift",
               "walk",
               "rest"

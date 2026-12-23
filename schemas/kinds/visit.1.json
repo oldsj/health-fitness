@@ -42,6 +42,10 @@
     "no_run_until": {
       "$ref": "../common.json#/$defs/day"
     },
+    "riding_ok": {
+      "description": "Whether they allowed riding a bike. Left out means no.",
+      "type": "boolean"
+    },
     "tissue": {
       "enum": [
         "tendon",
