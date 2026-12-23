@@ -36,7 +36,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | # | Step | Xcode | Needs | Can run beside | Device tests |
 |---|---|---|---|---|---|
 | | **Release 1: today's pick and runs on the wrist** | | | | |
-| 1 | Repo, personal-data check, CI | No | | | |
+| 1 | Repo, personal-data check, CI, verify skill, threat model | No | | | |
 | 2 | Safety rules: pain, distance cap, daily rules | No | 1 | 4, 5 | |
 | 3 | Week layout and the finished pick | No | 2 | 4, 5 | |
 | 4 | Storage, with file export and import | No | 1 | 2, 3, 5 | |
@@ -244,8 +244,10 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 ### 1. Repo, personal-data check, CI
 
 - **Builds:** the [folder layout](architecture.md#repo-config-and-renaming), with empty `Core`, `Store` and `server` packages that each have one test. `project.yml` with placeholder IDs. `make check` runs everything that works without Xcode. Also the [personal-data check](#personal-data-check), a pre-push hook, [CI](#ci), and an `AGENTS.md` with the rules in this section.
+- **A verify skill,** `.claude/skills/verify/SKILL.md`: how an agent proves that a change works end to end, not only that its tests pass. It starts with the Worker running locally on invented data. Step 6 adds the iPhone simulator and step 7 the watch simulator. It also lists what only a real watch can prove, such as the hand-off to the Workout app, haptics, Double Tap and last night's data at waking.
+- **A short threat model,** `docs/SECURITY.md`: what we protect, health data first, who we protect it from, what we accept, and the rules that follow. It is public, so it holds no private details, hostnames or live weaknesses. Steps 16 and 21 are checked against it, and update it if the design changes.
 - **Watch out:** team IDs, device IDs and the real bundle prefix often sit in a Makefile or a config file. Here they go in the ignored `Local.xcconfig` and `Local.mk`, with `.example` files committed.
-- **Done when:** `make check` passes on the main Mac. The hook refuses a push with a planted fake token, a listed word in a file, a listed word in a commit message, a `.csv` outside the fixtures, and a missing word list. CI is green on a pull request.
+- **Done when:** `make check` passes on the main Mac. The hook refuses a push with a planted fake token, a listed word in a file, a listed word in a commit message, a `.csv` outside the fixtures, and a missing word list. CI is green on a pull request. An agent that did not write the verify skill follows it from a clean clone and gets the local Worker to answer. `AGENTS.md` points to both new files.
 - **Owner:** the word list, then **OK 1**.
 
 ### 2. Safety rules
@@ -478,7 +480,7 @@ For a public repo, CI is too late: by the time it runs, the push is public. So t
 
 1. **Secret scan** of every commit about to be pushed.
 2. **Private word list**, kept outside the repo: names, places, hostnames, account, team and device IDs, the real bundle prefix, race names. It is compared with files, file names, commit messages and branch names. It holds no common words, such as body parts, which would match invented examples. If the list is missing, the push is refused.
-3. **File rules.** No `.csv`, Health export, route, database or app export outside the invented fixtures. No image with location or author data. No team ID or bundle prefix other than the placeholders.
+3. **File rules.** No `.csv`, Health export, route, database or app export outside the invented fixtures in `vectors/`. No image with location or author data. No team ID or bundle prefix other than the placeholders.
 4. **A person's eye, or an agent that knows the private brief,** on every new example, fixture and mock-up: could this be the owner's real training, injury or goal? Tools can't catch that.
 5. **Pull request titles, descriptions and screenshots** go through the same check before they are posted.
 
@@ -494,6 +496,8 @@ GitHub-hosted runners only, which cost nothing for a public repo.
 | Every pull request, on macOS | Storage tests. From step 5, unsigned builds of the phone and watch apps |
 | By hand, from `main` | Deploy to lab or live. The job waits for the owner's approval in GitHub, and only its last step sees the token |
 
+- While the repo is private, macOS minutes cost extra, so the macOS job is skipped and `make check` on the Mac covers it. It starts by itself once the repo is public.
+- GitHub doesn't have the private word list, so CI checks everything but the words.
 - Outside contributors' workflows need approval before they run. `pull_request_target` is never used. Actions are pinned by commit.
 - Builds go to TestFlight from the Mac, so GitHub has no signing keys.
 - Before each TestFlight build: `make check` passes, and an export from the last version opens in the new one.

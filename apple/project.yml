@@ -1,0 +1,55 @@
+# XcodeGen makes the .xcodeproj from this file: `make project`.
+# Names and IDs come from Config/App.xcconfig. Don't write them here.
+name: App
+
+options:
+  xcodeVersion: "27.3"
+  deploymentTarget:
+    iOS: "27.0"
+    watchOS: "27.0"
+  createIntermediateGroups: true
+
+configFiles:
+  Debug: Config/App.xcconfig
+  Release: Config/App.xcconfig
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_CFBundleDisplayName: $(APP_DISPLAY_NAME)
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+
+packages:
+  Core:
+    path: ../packages/Core
+  Store:
+    path: ../packages/Store
+
+targets:
+  App:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    dependencies:
+      - package: Core
+      - package: Store
+      - target: WatchApp
+
+  WatchApp:
+    type: application
+    platform: watchOS
+    sources: [WatchApp]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).watchkitapp
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: $(APP_BUNDLE_ID)
+    dependencies:
+      - package: Core
+      - package: Store

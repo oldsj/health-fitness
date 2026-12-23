@@ -1,0 +1,37 @@
+# Real IDs, secrets and signing files. Only the .example files are committed.
+Local.xcconfig
+Local.mk
+.dev.vars*
+.env*
+!*.example
+*.p8
+*.p12
+*.mobileprovision
+*.ipa
+*.xcarchive
+
+# Health data, routes, databases and exports. Invented ones live in vectors/.
+*.csv
+*.tsv
+*.gpx
+*.tcx
+*.fit
+*.zip
+*.sqlite*
+*.db
+export.xml
+export_cda.xml
+!vectors/**/*.csv
+!vectors/**/*.gpx
+!vectors/**/*.xml
+
+# Built or generated
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj
+xcuserdata/
+node_modules/
+.wrangler/
+/server/worker-configuration.d.ts
+.DS_Store
