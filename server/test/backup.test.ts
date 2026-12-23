@@ -1,6 +1,7 @@
 import { evictAllDurableObjects, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, expect, it, vi } from "vitest";
+import { UserStore } from "../src/store";
 import { OPERATOR_KEY } from "./invented";
 import {
   call,
@@ -122,6 +123,59 @@ it("cleans up a restore that was cut off halfway", async () => {
   await runDurableObjectAlarm(directory());
   expect(await isEmpty(cutOff)).toBe(true);
   expect((await userOf(phone)).stores.map((s: Loose) => s.id)).not.toContain(cutOff);
+});
+
+it("leaves nothing of a restore whose store is deleted before its records arrive", async () => {
+  const { fill } = UserStore.prototype;
+  for (const how of ["account", "copy", "store", "restart"]) {
+    const phone = await Phone.pair();
+    await phone.fill();
+    const { backup } = await backUp(phone);
+    vi.spyOn(UserStore.prototype, "fill").mockImplementationOnce(async function (this: Loose, key) {
+      await scheduler.wait(800);
+      return fill.call(this, key);
+    });
+    const store_id = crypto.randomUUID();
+    const restoring = restore(backup, store_id, how === "copy");
+    await scheduler.wait(300);
+    if (how === "store") await operate(`DELETE /v1/ops/stores/${store_id}`);
+    else await phone.call("DELETE /v1/account");
+    if (how === "restart") {
+      // Nobody waits for the records any more, but they still arrive.
+      await runInDurableObject(directory(), (_, state) => state.abort("restart")).catch(() => {});
+      expect((await restoring).status).toBe(500);
+      await vi.waitFor(async () => expect(await isFilled(store_id)).toBe(true), 30_000);
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61 * 60_000 });
+      await runDurableObjectAlarm(directory());
+    } else {
+      const { status, body } = await restoring;
+      expect([status, body], how).toEqual([404, { error: "no_such_store" }]);
+    }
+    expect(await isEmpty(store_id), how).toBe(true);
+    const { users } = await operate("GET /v1/ops/status");
+    expect(JSON.stringify(users), how).not.toContain(store_id);
+    const user_id = backup.split("/")[0];
+    expect((await listed(user_id)).length, how).toBe(how === "store" ? 1 : 0);
+  }
+});
+
+it("leaves nothing of a restore that took more than an hour", async () => {
+  const phone = await Phone.pair();
+  await phone.fill();
+  const { backup } = await backUp(phone);
+  const { fill } = UserStore.prototype;
+  vi.spyOn(UserStore.prototype, "fill").mockImplementationOnce(async function (this: Loose, key) {
+    await scheduler.wait(800);
+    return fill.call(this, key);
+  });
+  const store_id = crypto.randomUUID();
+  const restoring = restore(backup, store_id);
+  await scheduler.wait(300);
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61 * 60_000 });
+  await runDurableObjectAlarm(directory());
+  expect((await restoring).status).toBe(404);
+  expect(await isEmpty(store_id)).toBe(true);
+  expect((await userOf(phone)).stores).toHaveLength(1);
 });
 
 it("refuses a damaged backup, and leaves nothing of it", async () => {

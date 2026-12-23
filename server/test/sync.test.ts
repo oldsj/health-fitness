@@ -99,8 +99,12 @@ it("answers many stale changes in parts, because one answer can't hold every cop
   for (let left = edits.map((record) => change(record)); left.length; ) {
     const { status, body } = await phone.sync(left);
     expect(status).toBe(200);
-    for (const { status, version } of body.results) {
-      expect([status, version]).toEqual(["stale", expect.any(Number)]);
+    for (const result of body.results) {
+      // Without the copy it has no version either: the phone could use it to write over a record
+      // that it never saw.
+      const { record } = result;
+      const withCopy = { status: "stale", version: expect.any(Number), record };
+      expect(result).toEqual(record ? withCopy : { status: "stale" });
     }
     const unanswered = left.filter((_, i) => !body.results[i].record);
     expect(unanswered.length).toBeLessThan(left.length);

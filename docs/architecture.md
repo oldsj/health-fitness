@@ -592,7 +592,7 @@ A `record` is the same as in the [export file](../schemas/README.md). A deleted 
 - Deletes are tombstones, and only work for kinds where the latest edit wins. A pain issue, a check-in or a pick can't be deleted.
 - `refused` is about one record, and the others are still taken. `reason` is `invalid`, `too_large` or `newer_app`, which means that the server must be updated first. The phone keeps the record, tells the user, and doesn't send it again until the app or the server has changed.
 - While `more` is true, the phone asks again with the new cursor.
-- The copies for `stale` changes take up to about 4 MB of an answer. After that, a `stale` result has no `record`, and the phone sends that change again. Each answer holds at least one copy, so this ends.
+- The copies for `stale` changes take up to about 4 MB of an answer. After that, the result is only `{ "status": "stale" }`. The phone then sends that change again, with `base_version` as it was, because it hasn't seen the server's copy. Each answer holds at least one copy, so this ends.
 - After a restore the user has a different store, so an old cursor means nothing. If `store_id` is not the current one, or the cursor is one that this store never gave, the server answers 409 with `store_changed` and the current `store_id`. The phone then starts again from cursor 0 and sends whatever the store lacks or holds in an older version. This also puts back anything logged after the backup.
 - One request holds at most 500 changes and 4 MB, and one record at most 1 MB.
 - `notices` are the last 30 days of "a device was paired" and "a backup had fewer records than the one before" (`records_dropped`, with `from` and `to`). The app shows each once, and remembers it as a `notice` record with that ID as its `subject_id`. Deleted records count, so the number only drops if some were lost or an older copy is in use.
@@ -602,7 +602,7 @@ A `record` is the same as in the [export file](../schemas/README.md). A deleted 
 One Worker handles routing, sign-in and limits. It has two SQLite-backed Durable Object classes:
 
 - **`Directory`**, one for the whole server: users, each user's stores and which one is current, hashed device tokens and pairing codes, notices, and a log of operator actions. No health data. Its alarm runs every hour for whatever is due: nightly backups, stores and copies whose time is up, restores that were cut off, and deletes that failed. So a failure is tried again an hour later.
-- **`UserStore`**: everything about one user. It is named with a random store ID, not the user's ID, so a restore can fill a new store beside the old one. Each user has one store in use. Any other store has a date when it is deleted. Only `Directory` makes one. After a delete it takes nothing in, so a sync that was under way can't leave data behind.
+- **`UserStore`**: everything about one user. It is named with a random store ID, not the user's ID, so a restore can fill a new store beside the old one. Each user has one store in use. Any other store has a date when it is deleted. Only `Directory` makes one, and it keeps a deleted one on its list for as long as a restore may still write to it, at most an hour, so that what comes late is deleted too. After a delete it takes nothing in, so a sync that was under way can't leave data behind.
 
 ```sql
 record (kind TEXT, id TEXT, version INTEGER UNIQUE, schema INTEGER,

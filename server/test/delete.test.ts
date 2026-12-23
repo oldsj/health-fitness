@@ -170,6 +170,69 @@ it("can keep the backups for some days, to undo a delete", async () => {
   }
 });
 
+it("deletes the copies of a user whose last day ends while the hourly job runs", async () => {
+  env.BACKUP_DAYS_AFTER_DELETE = 7;
+  try {
+    const [phone, other] = [await Phone.pair(), await Phone.pair()];
+    await phone.fill();
+    await other.fill();
+    const { user_id } = await userOf(phone);
+    const { backups } = await operate("POST /v1/ops/backups");
+    const backupOf = (p: Phone) => backups.find((b: Loose) => b.store_id === p.store_id).backup;
+    const [slow, copy] = [crypto.randomUUID(), crypto.randomUUID()];
+    await operate("POST /v1/ops/restores", { backup: backupOf(other), store_id: slow });
+    const { backups_delete_at } = (await phone.call("DELETE /v1/account")).body;
+    const body = { backup: backupOf(phone), store_id: copy, as_copy: true };
+    const { user_id: copyUser } = await operate("POST /v1/ops/restores", body);
+    const guest = await Phone.pair({ user_id: copyUser });
+
+    // Someone else's old store is due just before, and takes a while.
+    const end = Date.parse(backups_delete_at);
+    await runInDurableObject(directory(), (_, { storage }) => {
+      const due = new Date(end - 1000).toISOString();
+      storage.sql.exec("UPDATE store SET delete_at = ? WHERE id = ?", due, slow);
+    });
+    slowWipe(slow);
+    vi.useFakeTimers({ toFake: ["Date"], now: end - 500 });
+    const hourly = runDurableObjectAlarm(directory());
+    await scheduler.wait(300);
+    vi.setSystemTime(end + 500);
+    await hourly;
+    vi.setSystemTime(end + 60 * 60_000);
+    await runDurableObjectAlarm(directory());
+    expect(await backupsOf(user_id)).toBe(0);
+    expect((await guest.sync()).status).toBe(401);
+    expect(await isEmpty(copy)).toBe(true);
+    expect(await rowsAbout(user_id)).toEqual([]);
+  } finally {
+    env.BACKUP_DAYS_AFTER_DELETE = 0;
+  }
+});
+
+it("never says that backups of a copy stay, also if two phones delete it at once", async () => {
+  env.BACKUP_DAYS_AFTER_DELETE = 7;
+  try {
+    const phone = await Phone.pair();
+    await phone.fill();
+    const { backups } = await operate("POST /v1/ops/backups");
+    const { backup } = backups.find((b: Loose) => b.store_id === phone.store_id);
+    const store_id = crypto.randomUUID();
+    const body = { backup, store_id, as_copy: true };
+    const { user_id } = await operate("POST /v1/ops/restores", body);
+    const guests = [await Phone.pair({ user_id }), await Phone.pair({ user_id })];
+    slowWipe(store_id);
+    const answers = await Promise.all(guests.map((guest) => guest.call("DELETE /v1/account")));
+    const gone = { records_deleted: true, backups_deleted: true, backups_delete_at: null };
+    expect(answers.map((answer) => answer.body)).toEqual([gone, gone]);
+    // One whose token was still good when it was checked, but that comes in after the delete.
+    expect(await directory().deleteAccount(user_id)).toEqual(gone);
+    expect(await rowsAbout(user_id)).toEqual([]);
+    expect(await phone.export()).toBe(exportFile);
+  } finally {
+    env.BACKUP_DAYS_AFTER_DELETE = 0;
+  }
+});
+
 it("leaves nothing of a restore that starts while the account is deleted", async () => {
   const phone = await Phone.pair();
   await phone.fill();

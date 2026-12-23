@@ -200,9 +200,11 @@ export class UserStore extends DurableObject<Env> {
     );
     if (old && !isSame(old, next) && (old.version !== base_version || !mayReplace(next, old))) {
       counts.stale += 1;
-      const copy = copies.chars > PAGE_CHARS ? "" : `,"record":${recordText(old)}`;
+      // No version either. With it the phone could write over a record that it never saw.
+      if (copies.chars > PAGE_CHARS) return `{"status":"stale"}`;
+      const copy = recordText(old);
       copies.chars += copy.length;
-      return `{"status":"stale","version":${old.version}${copy}}`;
+      return `{"status":"stale","version":${old.version},"record":${copy}}`;
     }
     counts.saved += 1;
     if (old && isSame(old, next)) return `{"status":"saved","version":${old.version}}`;

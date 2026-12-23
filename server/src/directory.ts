@@ -49,9 +49,11 @@ const TABLES = `
     backup_records INTEGER);
   -- ready: 0 while a restore fills it, and from the moment it is to be deleted.
   -- delete_at: always set, unless the store is in use.
+  -- fill_until: set while a restore may still write to it. Until then the row stays, even if the
+  -- store was deleted, so that what comes late is deleted too.
   CREATE TABLE IF NOT EXISTS store (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, made_at TEXT NOT NULL, ready INTEGER NOT NULL,
-    delete_at TEXT);
+    delete_at TEXT, fill_until TEXT);
   CREATE TABLE IF NOT EXISTS device (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL, paired_at TEXT NOT NULL, used_at TEXT NOT NULL);
@@ -183,12 +185,15 @@ export class Directory extends DurableObject<Env> {
    * tried again every hour.
    */
   async deleteAccount(user_id: string) {
-    // A copy has no backups.
-    const days = this.#user(user_id)?.copy_of ? 0 : this.env.BACKUP_DAYS_AFTER_DELETE;
-    this.ctx.storage.transactionSync(() => {
-      this.#forget(user_id);
-      this.#deleteUserAt(user_id, Date.now() + days * DAY);
-    });
+    const user = this.#user(user_id);
+    // Without one, another of their devices was faster, and the date is set.
+    if (user) {
+      const days = user.copy_of ? 0 : this.env.BACKUP_DAYS_AFTER_DELETE; // A copy has no backups.
+      this.ctx.storage.transactionSync(() => {
+        this.#forget(user_id);
+        this.#deleteUserAt(user_id, Date.now() + days * DAY);
+      });
+    }
     await this.#deleteWhatIsDue();
     const [backups] = this.#sql.exec<{ delete_at: string }>(
       "SELECT delete_at FROM user_deletion WHERE user_id = ?",
@@ -245,23 +250,34 @@ export class Directory extends DurableObject<Env> {
         logError("restore_failed", error);
         return refuse("restore_failed");
       });
-    if ("error" in result) {
+    if ("error" in result && result.error === "store_not_empty") {
       // This store has data that we didn't put there, so only forget it.
-      if (result.error === "store_not_empty") {
-        this.#sql.exec("DELETE FROM store WHERE id = ?", store_id);
-      } else await this.#dropStore(store_id);
+      this.#sql.exec("DELETE FROM store WHERE id = ?", store_id);
       return result;
     }
+    // Nothing writes to it any more. After more than an hour its row is gone, and comes back here to
+    // be deleted with what was written since.
+    const now = Date.now();
+    const { delete_at } = this.#sql
+      .exec<{ delete_at: string }>(
+        `INSERT INTO store (id, user_id, made_at, ready, delete_at) VALUES (?1, ?2, ?3, 0, ?3)
+         ON CONFLICT (id) DO UPDATE SET fill_until = NULL RETURNING delete_at`,
+        store_id,
+        user_id,
+        time(now),
+      )
+      .one();
+    if ("error" in result || delete_at <= time(now)) {
+      await this.#dropStore(store_id);
+      return "error" in result ? result : refuse("no_such_store");
+    }
     return this.ctx.storage.transactionSync(() => {
-      const now = Date.now();
       const spareUntil = now + SPARE_DAYS * DAY;
-      const isStillThere = this.#some(
-        "UPDATE store SET ready = 1, delete_at = ? WHERE id = ? AND delete_at > ? RETURNING id",
+      this.#sql.exec(
+        "UPDATE store SET ready = 1, delete_at = ? WHERE id = ?",
         time(spareUntil),
         store_id,
-        time(now),
       );
-      if (!isStillThere) return refuse("no_such_store");
       if (!as_copy) return { user_id, store_id, ...result };
 
       const copy = crypto.randomUUID();
@@ -448,15 +464,12 @@ export class Directory extends DurableObject<Env> {
         logError(`${event}_failed`, error);
       }
     };
-    const dueUsers = () =>
-      this.#sql
-        .exec<{ id: string }>(
-          "SELECT user_id AS id FROM user_deletion WHERE delete_at <= ?",
-          time(),
-        )
-        .toArray();
+    // Read once. Who is due only a moment later waits for the next run, because the stores go first.
+    const users = this.#sql
+      .exec<{ id: string }>("SELECT user_id AS id FROM user_deletion WHERE delete_at <= ?", time())
+      .toArray();
     // An operator may have restored something since the user deleted everything. It goes too.
-    for (const { id } of dueUsers()) this.#forget(id);
+    for (const { id } of users) this.#forget(id);
 
     const stores = this.#sql.exec<{ id: string }>(
       "SELECT id FROM store WHERE delete_at <= ?",
@@ -472,11 +485,15 @@ export class Directory extends DurableObject<Env> {
       if (!isDue) continue;
       await attempt("store_deleted", { store_id }, async () => {
         await this.#store(store_id).wipe();
-        this.#sql.exec("DELETE FROM store WHERE id = ?", store_id);
+        this.#sql.exec(
+          "DELETE FROM store WHERE id = ? AND coalesce(fill_until, '') <= ?",
+          store_id,
+          time(),
+        );
       });
     }
-    for (const { id: user_id } of dueUsers()) {
-      // One of their stores could still be writing a backup.
+    for (const { id: user_id } of users) {
+      // One of their stores could still be writing a backup, or a restore be filling it.
       if (this.#some("SELECT id FROM store WHERE user_id = ?", user_id)) continue;
       await attempt("user_deleted", { user_id }, async () => {
         const keys = (await this.#backupsOf(user_id)).map(({ key }) => key);
@@ -519,14 +536,15 @@ export class Directory extends DurableObject<Env> {
   }
 
   /** With a date it is still to be filled, and goes then if that doesn't work out. */
-  #addStore(id: string, user_id: string, delete_at: number | null): void {
+  #addStore(id: string, user_id: string, fill_until: number | null): void {
     this.#sql.exec(
-      "INSERT INTO store (id, user_id, made_at, ready, delete_at) VALUES (?, ?, ?, ?, ?)",
+      `INSERT INTO store (id, user_id, made_at, ready, delete_at, fill_until)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?5)`,
       id,
       user_id,
       time(),
-      delete_at ? 0 : 1,
-      delete_at && time(delete_at),
+      fill_until ? 0 : 1,
+      fill_until && time(fill_until),
     );
   }
 
