@@ -79,11 +79,14 @@ const ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const MOMENT = String.raw`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z`;
 /** What can stand between two values in the output of `sqlite3`, in any of its usual modes. */
 const GAP = String.raw`[\s"'|,│]{1,40}`;
-/** A row of any table starts with the ID, the time and the device. */
-const DATABASE_ROW = new RegExp(ID + GAP + MOMENT + GAP + ID, "i");
-/** The same row with one value per line, as `.mode line` writes it. */
+/** A row with an ID and then a time, as in any table of records, or an ID, a day and a pain state. */
+const DATABASE_ROW = new RegExp(
+  `${ID}${GAP}(${MOMENT}|${String.raw`\d{4}-\d\d-\d\d`}${GAP}(stop|worse|managed|watch|resolved)\\b)`,
+  "i",
+);
+/** The same rows with one value per line, as `.mode line` writes them. */
 const DATABASE_LINES = new RegExp(
-  String.raw`^\s*edited_at ?[=:] ${MOMENT}\s+device_id ?[=:] ${ID}`,
+  String.raw`^\s*\w*id ?[=:] ${ID}\s+(edited_at|saved_at|from_day) ?[=:] \d{4}-\d\d-\d\d`,
   "im",
 );
 
@@ -105,6 +108,8 @@ const BODIES = [
   ["day", "kind", "from"],
   ["day", "inputs_hash"],
   ["day", "pick_id"],
+  ["saved_at", "pick_id"],
+  ["from_day", "issue_id"],
 ].map(([date, ...others]) => [
   new RegExp(String.raw`\\*"${date}\\*"\s*:\s*\\*"\d{4}-\d\d-\d\d`),
   ...others.map((name) => new RegExp(String.raw`\\*"${name}\\*"\s*:`)),

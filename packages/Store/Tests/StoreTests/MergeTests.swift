@@ -107,7 +107,7 @@ struct Pair {
 
     // Two days later, on another day's screen.
     try pair.phone.write(now: at("06T07:00")) {
-        try $0.takeBack(open, because: .passed, today: day("2026-03-06"))
+        try $0.takeBack(open, because: .passed, undoMinutes: 10, today: day("2026-03-06"))
     }
     try pair.sync()
     #expect(try pair.watch.read { try $0.openReports() }.isEmpty)
@@ -120,9 +120,13 @@ struct Pair {
     let shown = try pair.phone.read { try $0.openReports() }
     try pair.watch.write(now: at("04T07:50")) { try $0.reportEmergency("chest_pain", on: today) }
     #expect(throws: StoreError.self) {
-        try pair.phone.write(now: at("04T08:00")) { try $0.takeBack(shown, because: .passed, today: today) }
+        try pair.phone.write(now: at("04T08:00")) {
+            try $0.takeBack(shown, because: .passed, undoMinutes: 10, today: today)
+        }
     }
-    try pair.phone.write(now: at("04T08:00")) { try $0.takeBack(shown, because: .doctor, today: today) }
+    try pair.phone.write(now: at("04T08:00")) {
+        try $0.takeBack(shown, because: .doctor, undoMinutes: 10, today: today)
+    }
     #expect(try pair.phone.read { try $0.openReports() }.isEmpty)
     try pair.sync()
     #expect(try pair.phone.read { try $0.openReports() }.map(\.what) == [.emergency("chest_pain")])
@@ -136,7 +140,7 @@ struct Pair {
     let id = try pair.watch.make("04T07:00") { try $0.openIssue(knee, signs: ["gave_way"]) }
     #expect(try pair.phone.make("04T07:10") { try $0.openIssue(tendon, signs: []) } == id)
     try pair.sync()
-    let issues = try pair.phone.read { try $0.all(PainIssue.self) }
+    let issues = try pair.phone.read { try $0.saved(PainIssue.self) }
     #expect(issues.count == 1)
     #expect(issues[0].body.tissue == .tendon)
     #expect(issues[0].body.signs.on == ["gave_way"])
@@ -147,7 +151,7 @@ struct Pair {
         return try writer.openIssue(knee, signs: [])
     }
     #expect(second != id)
-    #expect(try pair.phone.read { try $0.all(PainIssue.self) }.count == 2)
+    #expect(try pair.phone.read { try $0.saved(PainIssue.self) }.count == 2)
 }
 
 @Test func visitsAnswersAndNoticesAreOnlyAdded() throws {
@@ -285,6 +289,87 @@ private func pick(
     #expect(try pair.phone.read { try $0.find(Pick.self, first) } != nil)
 }
 
+/// The watch made a run without knowing the stop sign, and its pick leads by its counter.
+@Test func onlyAPickThatKnowsTheStopIsOffered() throws {
+    let pair = try Pair()
+    let knee = PainIssue(area: "knee", tissue: .joint, openedOn: today)
+    let id = try pair.phone.make("04T06:00") { try $0.openIssue(knee, signs: []) }
+    func offer(_ store: Store) throws -> SessionKind? {
+        try store.read { try $0.pickToOffer(on: today)?.body.kind }
+    }
+    func work(_ store: Store, _ time: String, _ state: PainState) throws {
+        try store.write(now: at(time)) {
+            for due in try $0.reader.painStatesDue() {
+                let change = PainStateChange(fromDay: today, state: state, rule: "r", engineVersion: "1")
+                try $0.savePainStates([change], due: due)
+            }
+        }
+    }
+    try pair.phone.write(now: at("04T07:00")) { try $0.saveFeel(.fine, on: today) }
+    try pair.sync()
+    try work(pair.watch, "04T07:00", .managed)
+    try pair.phone.write(now: at("04T07:01")) {
+        try $0.savePainCheck(issue: id, day: today, moment: .morning, signs: ["pop"], today: today)
+    }
+    _ = try pair.watch.make("04T07:02") { try pick(.runQuality, night: true, $0) }
+    #expect(try offer(pair.watch) == .runQuality)
+    let picks = try pair.watch.read { try $0.records() }.filter { $0.kind == .pick }
+    try pair.phone.merge(picks, now: at("04T07:03"))
+
+    #expect(try offer(pair.phone) == nil)  // The states are due.
+    let early = try pair.phone.make("04T07:03") { try pick(.runEasy, $0) }
+    try work(pair.phone, "04T07:03", .stop)
+    #expect(try offer(pair.phone) == nil)  // This run was made before the states were.
+    _ = try pair.phone.make("04T07:04") { try pick(.rest, $0) }
+    #expect(try offer(pair.phone) == .rest)
+    #expect(try pair.phone.read { try $0.find(Pick.self, early) } != nil)
+
+    // The watch hears of the sign. The phone's rest doesn't count there until it made its own, and
+    // that one doesn't send the phone back to work.
+    try pair.sync()
+    #expect(try offer(pair.watch) == nil)
+    try work(pair.watch, "04T07:06", .stop)
+    _ = try pair.watch.make("04T07:06") { try pick(.rest, $0) }
+    try pair.sync()
+    #expect(try offer(pair.watch) == .rest)
+    #expect(try offer(pair.phone) == .rest)
+
+    // What was started stays.
+    try pair.watch.write(now: at("04T07:07")) { try $0.start(pick: early) }
+    #expect(try offer(pair.watch) == .runEasy)
+}
+
+@Test(arguments: ["emergency", "ended", "ill", "new spot"])
+func aRunMadeWithoutKnowingIsNotOffered(what: String) throws {
+    let store = try TestFolder().store()
+    let old = try store.read { try $0.inputCounter() }
+    func offer(_ time: String, _ kind: SessionKind, _ counter: Int) throws -> SessionKind? {
+        try store.write(now: at(time)) {
+            try $0.savePick(
+                Pick(
+                    day: today, kind: kind, output: .null, engineVersion: "1", configVersion: 1,
+                    madeOn: .phone, hasLastNight: true, inputCounter: counter), inputs: .null)
+        }
+        return try store.read { try $0.pickToOffer(on: today)?.body.kind }
+    }
+    #expect(try offer("04T06:00", .runEasy, old) == .runEasy)
+    try store.write(now: at("04T07:00")) {
+        switch what {
+        case "ill": try $0.saveFeel(.ill, on: today)
+        case "new spot":
+            try $0.save(Answer(day: today, question: Answer.newSoreSpot, value: .bool(true)))
+        default: try $0.reportEmergency("fainted", on: today)
+        }
+        if what == "ended" {
+            try $0.takeBack(
+                $0.reader.openReports(), because: .doctor, undoMinutes: 10, today: today)
+        }
+    }
+    #expect(try store.read { try $0.pickToOffer(on: today) } == nil)
+    #expect(try offer("04T07:01", .runEasy, old) == nil)
+    #expect(try offer("04T07:02", .rest, store.read { try $0.inputCounter() }) == .rest)
+}
+
 /// Two devices with clocks that disagree do random things and only sometimes hear from each other.
 /// Whatever order the records arrive in, and however often, everyone ends with the same bytes.
 @Test(arguments: 0..<25) func anyOrderGivesOneResult(seed: Int) throws {
@@ -309,7 +394,7 @@ private func pick(
         let date = days.randomElement(using: &random)!
         let sign = signs.randomElement(using: &random)!
         let level = Int.random(in: 0...10, using: &random)
-        let issues = try store.read { try $0.all(PainIssue.self) }
+        let issues = try store.read { try $0.saved(PainIssue.self) }
         let picks = try store.read { try $0.all(Pick.self) }
         let action = Int.random(in: 0...10, using: &random)
         let chosen = Set(signs.filter { _ in random.chance(0.4) })
@@ -323,7 +408,8 @@ private func pick(
             case 1: try writer.reportEmergency(sign, on: date)
             case 2:
                 try writer.takeBack(
-                    writer.reader.openReports().filter { _ in flip }, because: .mistake, today: date)
+                    writer.reader.openReports().filter { _ in flip }, because: .mistake, undoMinutes: 1e9,
+                    today: date)
             case 3:
                 try writer.openIssue(
                     PainIssue(area: flip ? "knee" : "calf", tissue: .joint, openedOn: date), signs: chosen)
@@ -339,7 +425,7 @@ private func pick(
                 let id = try writer.savePainCheck(
                     issue: Samples.issue, day: day, moment: moment, during: flip ? level : nil,
                     thisMorning: flip ? nil : level, signs: chosen, shown: shown, today: day)
-                if let saved = try writer.reader.find(PainCheck.self, id) { stale.append(saved) }
+                if let saved = try writer.reader.saved(PainCheck.self, id) { stale.append(saved) }
             case 8:
                 try writer.save(
                     Answer(

@@ -14,7 +14,7 @@ struct SchemaChecker {
     }
 
     private func accepts(_ value: JSON, _ schema: JSON, in file: URL) throws -> Bool {
-        if schema == .bool(true) { return true }
+        if case .bool(let accepts) = schema { return accepts }
         guard case .object(let rules) = schema else { throw StoreError.damaged("schema") }
         for (keyword, rule) in rules {
             guard try passes(value, keyword, rule, rules, in: file) else { return false }
@@ -50,6 +50,8 @@ struct SchemaChecker {
             }
         case ("enum", .array(let values), _): return values.contains(value)
         case ("const", _, _): return rule == value
+        case ("format", .string("date"), .string(let text)): return Day(text) != nil
+        case ("format", .string("date-time"), .string(let text)): return Moment(text) != nil
         case ("minimum", .number(let limit), .number(let number)): return number >= limit
         case ("maximum", .number(let limit), .number(let number)): return number <= limit
         case ("pattern", .string(let pattern), .string(let text)): return try text.contains(Regex(pattern))
@@ -75,7 +77,8 @@ struct SchemaChecker {
             return try object.keys.allSatisfy { try accepts(.string($0), rule, in: file) }
         case ("oneOf", .array(let options), _):
             return try options.filter { try accepts(value, $0, in: file) }.count == 1
-        case ("minimum", _, _), ("maximum", _, _), ("pattern", _, _), ("items", _, _), ("required", _, _),
+        case ("format", .string("date"), _), ("format", .string("date-time"), _), ("minimum", _, _),
+            ("maximum", _, _), ("pattern", _, _), ("items", _, _), ("required", _, _),
             ("minItems", _, _),
             ("dependentRequired", _, _), ("properties", _, _), ("additionalProperties", _, _),
             ("propertyNames", _, _):
@@ -92,7 +95,8 @@ private func changed(_ value: JSON) -> [JSON] {
             "null", "true", "-1", "0", "1.5", "11", "1000", #""""#, #""Not a name!""#, #""2026-03-09""#, "[]",
             "{}",
             "[1]", #"{"zz":1}"#, #""a\u0000""#, #""mistake""#, #""passed""#, #""doctor""#, #""withdrawn""#,
-            #""ride""#,
+            #""ride""#, #""issue_closed""#, #""2026-02-30""#,
+            #""2026-03-02T25:00:00.000Z""#,
         ].map(json) + [.number(1e20)]
     switch value {
     case .object(let object):
@@ -156,4 +160,12 @@ private func changed(_ value: JSON) -> [JSON] {
     let codeAccepts = (try? Record(json: gone.json)) != nil
     #expect(codeAccepts == (kind.body.rule == .latest))
     #expect(try SchemaChecker().accepts(gone.json, "record.json") == codeAccepts)
+
+    // Nothing is deleted and there at once.
+    guard case .object(var both) = gone.json else { return }
+    both["body"] = Samples.all.first { type(of: $0).kind == kind }!.json
+    #expect(throws: StoreError.self) { try Record(json: .object(both)) }
+    #expect(try !SchemaChecker().accepts(.object(both), "record.json"))
+    both["deleted"] = nil
+    #expect(try SchemaChecker().accepts(.object(both), "record.json"))
 }

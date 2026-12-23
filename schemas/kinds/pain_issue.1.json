@@ -73,23 +73,35 @@
       "maximum": 9007199254740991
     },
     "closed_on": {
+      "description": "The day the user said it was never there.",
       "$ref": "../common.json#/$defs/day"
     },
-    "closed_as": {
-      "enum": [
-        "resolved",
-        "mistake"
-      ]
+    "closed_pain": {
+      "description": "The high pain answers the user saw when closing it, by when and where they were given.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "at",
+          "device_id"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "../common.json#/$defs/moment"
+          },
+          "device_id": {
+            "$ref": "../common.json#/$defs/id"
+          }
+        }
+      }
     },
     "note": {
       "$ref": "../common.json#/$defs/text"
     }
   },
   "dependentRequired": {
-    "closed_on": [
-      "closed_as"
-    ],
-    "closed_as": [
+    "closed_pain": [
       "closed_on"
     ]
   }

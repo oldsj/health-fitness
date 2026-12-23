@@ -74,7 +74,7 @@ public struct Store: Sendable {
         try Self.excludeFromDeviceBackup(url)
     }
 
-    private static func deviceID(_ db: Database) throws -> RecordID? {
+    static func deviceID(_ db: Database) throws -> RecordID? {
         try String.fetchOne(db, sql: "SELECT id FROM device").flatMap(RecordID.init)
     }
 

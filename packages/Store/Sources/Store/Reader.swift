@@ -37,23 +37,49 @@ public struct PainStatesDue: Hashable, Sendable {
     let mark: String
 }
 
+/// A kind that can be read directly. Sore spots, check-ins and planned sessions can't: what is saved
+/// isn't all there is to them, so they have readers of their own.
+public protocol PlainBody: RecordBody {}
+extension Profile: PlainBody {}
+extension Config: PlainBody {}
+extension Availability: PlainBody {}
+extension PlanWeek: PlainBody {}
+extension FirstPlan: PlainBody {}
+extension HandMove: PlainBody {}
+extension IssuedPlan: PlainBody {}
+extension Notice: PlainBody {}
+extension DailyMetric: PlainBody {}
+extension Workout: PlainBody {}
+extension DayFeel: PlainBody {}
+extension Visit: PlainBody {}
+extension Answer: PlainBody {}
+extension UserOverride: PlainBody {}
+extension Pick: PlainBody {}
+extension PickStart: PlainBody {}
+
 /// Reads the database. Valid only inside `Store.read` or `Store.write`.
 public struct Reader {
     let db: Database
 
     /// All records of a kind, by day if it has one and then in the order they were made.
-    public func all<Body: RecordBody>(_ type: Body.Type) throws -> [Saved<Body>] {
-        try fetch(type, where: "1", [])
-    }
+    public func all<Body: PlainBody>(_ type: Body.Type) throws -> [Saved<Body>] { try saved(type) }
 
     /// The records of a range of days. Only for a kind with a `dayField`.
-    public func all<Body: RecordBody>(_ type: Body.Type, days: ClosedRange<Day>) throws -> [Saved<Body>] {
+    public func all<Body: PlainBody>(_ type: Body.Type, days: ClosedRange<Day>) throws -> [Saved<Body>] {
         guard let day = Body.dayField else { throw StoreError.refused("\(Body.kind) has no day") }
         return try fetch(
             type, where: "\(day) BETWEEN ? AND ?", [days.lowerBound.text, days.upperBound.text])
     }
 
-    public func find<Body: RecordBody>(_ type: Body.Type, _ id: RecordID) throws -> Saved<Body>? {
+    public func find<Body: PlainBody>(_ type: Body.Type, _ id: RecordID) throws -> Saved<Body>? {
+        try saved(type, id)
+    }
+
+    /// As it is saved, for any kind.
+    func saved<Body: RecordBody>(_ type: Body.Type) throws -> [Saved<Body>] {
+        try fetch(type, where: "1", [])
+    }
+    func saved<Body: RecordBody>(_ type: Body.Type, _ id: RecordID) throws -> Saved<Body>? {
         try record(Body.kind, id).flatMap(Saved.init)
     }
 
@@ -75,6 +101,12 @@ public struct Reader {
         return sessions.filter {
             planned.contains($0.id) || $0.body.state == .started || $0.body.state == .done
         }
+    }
+
+    /// One session, if it is in its week's plan or was started or done.
+    public func session(_ id: RecordID) throws -> Saved<PlannedSession>? {
+        guard let weekStart = try saved(PlannedSession.self, id)?.body.weekStart else { return nil }
+        return try sessions(weekStart: weekStart).first { $0.id == id }
     }
 
     /// The week as it was first planned. For a week that hasn't changed since, that is the plan
@@ -112,26 +144,42 @@ public struct Reader {
 
     public func feel(on day: Day) throws -> DayFeel? { try find(DayFeel.self, DayFeel.id(day: day))?.body }
 
-    /// Every sore spot, closed ones included. Read them here and not with `all`: a sign that is
-    /// still on in a check-in also keeps an issue from being closed as a mistake.
-    public func issues() throws -> [Saved<PainIssue>] {
-        try all(PainIssue.self).map(withClosing)
+    /// Every sore spot, closed ones included.
+    ///
+    /// One that the user closed as a mistake is open again (`closedOn` is `nil`) if there is something
+    /// they didn't see when they closed it: a sign that is on, or pain of `stopPain` or more.
+    public func issues(stopPain: Int) throws -> [Saved<PainIssue>] {
+        try saved(PainIssue.self).map { try asItCounts($0, stopPain) }
     }
-    public func issue(_ id: RecordID) throws -> Saved<PainIssue>? {
-        try find(PainIssue.self, id).map(withClosing)
+    public func issue(_ id: RecordID, stopPain: Int) throws -> Saved<PainIssue>? {
+        try saved(PainIssue.self, id).map { try asItCounts($0, stopPain) }
     }
 
-    private func withClosing(_ issue: Saved<PainIssue>) throws -> Saved<PainIssue> {
-        guard issue.body.closed?.reason == .mistake,
-            try painChecks(issue: issue.id).contains(where: { $0.body.signs?.on.isEmpty == false })
-        else { return issue }
+    private func asItCounts(_ issue: Saved<PainIssue>, _ stopPain: Int) throws -> Saved<PainIssue> {
         var body = issue.body
-        body.closing = nil
+        guard body.closedOn != nil else {
+            body.signs = body.signs.mapValues(\.reopened)
+            return issue.with(body)
+        }
+        let seen = Set(body.closedPain ?? [])
+        let checks = try painChecks(issue: issue.id).map(\.body)
+        if !body.signs.on.isEmpty || checks.contains(where: { $0.signs?.on.isEmpty == false })
+            || !checks.flatMap({ $0.highPain(from: stopPain) }).allSatisfy(seen.contains)
+        {
+            body.closedOn = nil
+        }
         return issue.with(body)
     }
 
+    /// The check-ins of a sore spot, oldest first.
     public func painChecks(issue: RecordID) throws -> [Saved<PainCheck>] {
-        try fetch(PainCheck.self, where: "issue_id = ?", [issue.text])
+        let checks = try fetch(PainCheck.self, where: "issue_id = ?", [issue.text])
+        if try saved(PainIssue.self, issue)?.body.closedOn != nil { return checks }
+        return checks.map { check in
+            var body = check.body
+            body.signs = body.signs?.mapValues(\.reopened)
+            return check.with(body)
+        }
     }
 
     /// Every visit for every issue, corrected and withdrawn ones included, oldest first. Give all of
@@ -157,13 +205,53 @@ public struct Reader {
 
     // MARK: What the app said
 
-    /// The pick that counts for a day, the same on every device with the same records:
+    /// The pick to show for a day. `nil` means that there is none this device may offer: work out the
+    /// pain states that are due, make a pick, and ask again.
+    ///
+    /// Another device's pick can be made without knowing a stop sign and still lead, because one
+    /// number can't tell what a pick knew. So while something stops the user from training, only a
+    /// pick counts that this device made knowing all it knows now. A pick that was started stays.
+    public func pickToOffer(on day: Day) throws -> Saved<Pick>? {
+        if let pick = try currentPick(on: day), try wasStarted(pick: pick.id) { return pick }
+        guard try painStatesDue().isEmpty else { return nil }
+        guard try isBlocked(on: day) else { return try currentPick(on: day) }
+        let me = try Store.deviceID(db)
+        let counter = try inputCounter()
+        return try all(Pick.self, days: day...day)
+            .filter { $0.deviceID == me && $0.body.inputCounter == counter }
+            .max { Saved.isLater($1, $0) }
+    }
+
+    /// Whether something can stop the user from training on this day. What it means for the pick is
+    /// up to `Core`.
+    private func isBlocked(on day: Day) throws -> Bool {
+        if try !openReports().isEmpty { return true }
+        // There is no training on the day that a doctor's OK comes for that day's emergency.
+        let hasEnded = try all(DayFeel.self).contains { feel in
+            feel.body.emergency.values.flatMap(\.reports).contains {
+                guard let cleared = $0.cleared, cleared.reason == .doctor else { return false }
+                return max(cleared.on, feel.body.day) >= day
+            }
+        }
+        if hasEnded { return true }
+        let spots = try all(Answer.self, days: day...day).filter { $0.body.question == Answer.newSoreSpot }
+        if !spots.isEmpty { return true }
+        return try Bool.fetchOne(
+            db,
+            sql: """
+                SELECT EXISTS (SELECT 1 FROM pain_state s WHERE state IN ('stop', 'worse') AND from_day =
+                (SELECT MAX(from_day) FROM pain_state WHERE issue_id = s.issue_id))
+                """)!
+    }
+
+    /// The leading pick of a day, the same on every device with the same records. It may not know
+    /// what this device knows, so the app only gets `pickToOffer`:
     ///
     /// 1. one the user started, the first if there are two
     /// 2. the one that knows most of what the user said, by its `inputCounter`
     /// 3. one made with last night's data
     /// 4. the newest
-    public func currentPick(on day: Day) throws -> Saved<Pick>? {
+    func currentPick(on day: Day) throws -> Saved<Pick>? {
         let picks = try all(Pick.self, days: day...day)
         let starts = try all(PickStart.self, days: day...day).sorted { Saved.isLater($1, $0) }
         for start in starts {
@@ -203,7 +291,7 @@ public struct Reader {
 
     /// Issues whose states must be worked out again, because the issue, a check-in or a visit
     /// changed since. Until then, keep to the more careful of the old state and the new input. Read
-    /// it together with what the states are worked out from.
+    /// it together with what the states are worked out from. An issue that hasn't arrived yet stays due.
     public func painStatesDue() throws -> [PainStatesDue] {
         try Row.fetchAll(db, sql: "SELECT * FROM pain_state_due ORDER BY issue_id").compactMap { row in
             RecordID(row["issue_id"]).map { PainStatesDue(issueID: $0, mark: row["mark"]) }

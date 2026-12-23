@@ -68,21 +68,12 @@ export type StoredRecord = {
 /** Why a record wasn't taken. `at` says where, for the device that sent it. Never log it. */
 export type Refused = { reason: "invalid" | "newer_app" | "too_large"; at: string };
 
-// The patterns in the schemas can't tell a date that doesn't exist, such as February 30, and the app
-// refuses a whole file over one. The years are the ones that packages/Store takes.
+// As strict as `Day` and `Moment` in packages/Store, because the app refuses a whole file over one
+// date it can't read. The validator's own check allows leap seconds and any year.
 const exists = (moment: string): boolean =>
   !Number.isNaN(Date.parse(moment)) && new Date(moment).toISOString() === moment;
-format.day = (text: string) => text >= "0001" && exists(`${text}T00:00:00.000Z`);
-format.moment = (text: string) => text >= "1970" && exists(text);
-const { day, moment } = common.$defs;
-const definitions = {
-  ...common,
-  $defs: {
-    ...common.$defs,
-    day: { ...day, format: "day" },
-    moment: { ...moment, format: "moment" },
-  },
-};
+format.date = (text: string) => text >= "0001" && exists(`${text}T00:00:00.000Z`);
+format["date-time"] = (text: string) => text >= "1970" && exists(text);
 
 const record = validator(recordSchema);
 const bodies = Object.fromEntries(
@@ -98,12 +89,9 @@ const bodies = Object.fromEntries(
 export function readRecord(value: unknown): StoredRecord | Refused {
   const problem = check(record, value);
   if (problem) return problem;
-  const { kind, id, schema, edited_at, device_id, body, deleted } = value as Omit<
-    StoredRecord,
-    "body"
-  > & { body?: unknown; deleted?: true };
-  // record.json lets this through for a kind that can't be deleted.
-  if (deleted && body !== undefined) return { reason: "invalid", at: "#/deleted" };
+  const { kind, id, schema, edited_at, device_id, body } = value as Omit<StoredRecord, "body"> & {
+    body?: unknown;
+  };
   if (!Object.hasOwn(bodies, kind)) return { reason: "newer_app", at: "#/kind" };
   const known = bodies[kind]?.[schema];
   if (!known) return { reason: "newer_app", at: "#/schema" };
@@ -167,7 +155,7 @@ function write(value: unknown, depth: number): string {
 
 function validator(schema: object): Validator {
   const result = new Validator(schema as Schema, "2020-12");
-  result.addSchema(definitions as Schema);
+  result.addSchema(common as Schema);
   return result;
 }
 

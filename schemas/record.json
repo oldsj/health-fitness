@@ -40,13 +40,17 @@
     {
       "required": [
         "body"
-      ]
+      ],
+      "properties": {
+        "deleted": false
+      }
     },
     {
       "required": [
         "deleted"
       ],
       "properties": {
+        "body": false,
         "kind": {
           "enum": [
             "availability",

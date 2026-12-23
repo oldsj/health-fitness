@@ -52,7 +52,7 @@ private func tables(_ database: DatabaseQueue) throws -> [String] {
     try makeDatabase(version: version, at: folder.file())
     let store = try folder.store()
     #expect(try store.export() == Data(contentsOf: fixture("export-\(version).json")))
-    #expect(try store.read { try $0.painStates(issue: Samples.issue) }.map(\.state) == [.managed])
+    #expect(try store.read { try $0.painStates(issue: $0.knee!.id) }.map(\.state) == [.managed])
     #expect(try Store.copies(beside: folder.file()).count == (version == versions.last ? 0 : 1))
 }
 

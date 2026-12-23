@@ -719,15 +719,6 @@ public struct PainIssue: RecordBody {
         case alreadyHad = "already_had"
     }
     public enum Trend: String, FieldValue, CaseIterable { case better, steady, worse }
-    public struct Closing: Hashable, Sendable {
-        public enum Reason: String, FieldValue, CaseIterable {
-            case resolved
-            /// It was never there, so nothing in it counts.
-            case mistake
-        }
-        public let on: Day
-        public let reason: Reason
-    }
 
     public var area: String
     public var side: Side?
@@ -746,11 +737,11 @@ public struct PainIssue: RecordBody {
     public internal(set) var signs: Signs
     public var holdWeekKm: Double?
     public var holdLongestKm: Double?
-    /// As saved. Written with `Writer.closeIssue`.
-    var closing: Closing?
-    /// `nil` while it is open. An issue with a sign still on can't be a mistake, for example when
-    /// another phone reported that sign and this one didn't know, so then it is open.
-    public var closed: Closing? { closing?.reason == .mistake && !signs.on.isEmpty ? nil : closing }
+    /// The day the user said that it was never there, so nothing in it counts. Written with
+    /// `Writer.closeIssue`. A sore spot that got better isn't closed: `Core` works that out.
+    public internal(set) var closedOn: Day?
+    /// The high pain numbers the user saw when they closed it. Any other one keeps it open.
+    var closedPain: [PainAnswer]?
     public var note: String?
 
     public init(
@@ -780,7 +771,7 @@ public struct PainIssue: RecordBody {
         .text("area"), .text("side"), .text("tissue"), .text("opened_on"), .text("opened_as"),
         .text("had_since"), .text("trend"), .integer("usual_during"), .integer("usual_morning"),
         .json("opening"), .json("signs"), .real("hold_week_km"), .real("hold_longest_km"),
-        .text("closed_on"), .text("closed_as"), .text("note"),
+        .text("closed_on"), .json("closed_pain"), .text("note"),
     ]
     public init(_ fields: Fields) throws {
         area = try fields.need("area")
@@ -796,10 +787,8 @@ public struct PainIssue: RecordBody {
         signs = try fields.need("signs")
         holdWeekKm = try fields.maybe("hold_week_km")
         holdLongestKm = try fields.maybe("hold_longest_km")
-        let closedOn: Day? = try fields.maybe("closed_on")
-        let closedAs: Closing.Reason? = try fields.maybe("closed_as")
-        try require((closedOn == nil) == (closedAs == nil), "closed_as")
-        if let closedOn, let closedAs { closing = Closing(on: closedOn, reason: closedAs) }
+        closedOn = try fields.maybe("closed_on")
+        closedPain = try fields.maybe("closed_pain")
         note = try fields.maybe("note")
     }
     public var json: JSON {
@@ -808,8 +797,8 @@ public struct PainIssue: RecordBody {
             "opened_as": openedAs.json, "had_since": hadSince?.json, "trend": trend?.json,
             "usual_during": usualDuring?.json, "usual_morning": usualMorning?.json, "opening": opening,
             "signs": signs.json, "hold_week_km": holdWeekKm?.json,
-            "hold_longest_km": holdLongestKm?.json, "closed_on": closing?.on.json,
-            "closed_as": closing?.reason.json, "note": note?.json,
+            "hold_longest_km": holdLongestKm?.json, "closed_on": closedOn?.json,
+            "closed_pain": closedPain?.json, "note": note?.json,
         ])
     }
     /// The first issue in this place on this day. The ID stays if the area is corrected later, so
@@ -825,13 +814,31 @@ public struct PainIssue: RecordBody {
         try require(signs.keys.allSatisfy(\.isName), "signs")
         try requirePositive(holdWeekKm, "hold_week_km")
         try requirePositive(holdLongestKm, "hold_longest_km")
-        try require(signs.values.allSatisfy { $0.isCleared(onlyFor: [.mistake]) }, "signs")
+        try require(closedPain == nil || closedOn != nil, "closed_pain")
+        try require(signs.values.allSatisfy { $0.isCleared(onlyFor: [.mistake, .issueClosed]) }, "signs")
     }
     public func merged(withEarlier other: PainIssue) -> PainIssue {
         var merged = self
         merged.signs = signs.merged(with: other.signs)
         return merged
     }
+}
+
+/// Names one answer about pain by when and where it was given.
+struct PainAnswer: Hashable, FieldGroup {
+    let at: Moment
+    let deviceID: RecordID
+
+    init(at: Moment, deviceID: RecordID) {
+        self.at = at
+        self.deviceID = deviceID
+    }
+    static let keys: Set = ["at", "device_id"]
+    init(_ fields: Fields) throws {
+        at = try fields.need("at")
+        deviceID = try fields.need("device_id")
+    }
+    var json: JSON { .object(["at": at.json, "device_id": deviceID.json]) }
 }
 
 /// One check-in: one per issue in the morning, and one after each workout. Written with
@@ -893,9 +900,16 @@ public struct PainCheck: RecordBody {
     static func afterSessionID(issueID: RecordID, workout: RecordID) -> RecordID {
         .made(from: "pain_check", issueID.text, Occasion.afterSession.rawValue, workout.text)
     }
-    /// For a session that isn't known. The day's first one has number 1.
-    static func afterSessionID(issueID: RecordID, day: Day, number: Int) -> RecordID {
-        .made(from: "pain_check", issueID.text, Occasion.afterSession.rawValue, day.text, String(number))
+    /// For a session that isn't known. Two devices can mean two sessions, so they never share one.
+    static func afterSessionID(issueID: RecordID, day: Day, device: RecordID, number: Int) -> RecordID {
+        .made(
+            from: "pain_check", issueID.text, Occasion.afterSession.rawValue, day.text, device.text,
+            String(number))
+    }
+    /// The answers about pain of `limit` or more.
+    func highPain(from limit: Int) -> [PainAnswer] {
+        [during, thisMorning].compactMap(\.self).filter { $0.value >= limit }
+            .map { PainAnswer(at: $0.at, deviceID: $0.deviceID) }
     }
     public var lastEdit: Moment? {
         ([during?.at, thisMorning?.at] + (signs ?? [:]).values.map(\.last)).compactMap(\.self).max()
@@ -905,7 +919,8 @@ public struct PainCheck: RecordBody {
         try requirePain(thisMorning?.value, "this_morning")
         try require((signs ?? [:]).keys.allSatisfy(\.isName), "signs")
         // A sign doesn't end because it passed, and a doctor's OK is a visit.
-        try require((signs ?? [:]).values.allSatisfy { $0.isCleared(onlyFor: [.mistake]) }, "signs")
+        try require(
+            (signs ?? [:]).values.allSatisfy { $0.isCleared(onlyFor: [.mistake, .issueClosed]) }, "signs")
     }
     public func merged(withEarlier other: PainCheck) -> PainCheck {
         func both<Value>(_ mine: Value?, _ theirs: Value?, _ merge: (Value, Value) -> Value) -> Value? {
@@ -1054,6 +1069,10 @@ public struct Visit: RecordBody {
 
 /// The reply to a one-off question, such as "Did you train legs?". The latest reply counts.
 public struct Answer: RecordBody {
+    /// The question that a new sore spot reported on the watch answers with `true`. No run that was
+    /// made without knowing it is offered that day.
+    public static let newSoreSpot = "new_sore_spot"
+
     public var day: Day
     public var question: String
     public var workoutUUID: RecordID?

@@ -90,7 +90,8 @@ public final class Writer {
 
     /// Replaces the plan of one week. Sessions that are done, missed or dropped stay whatever the
     /// new plan says, and it may not contain them in another form. Open sessions that the new plan
-    /// leaves out are deleted. To show that one was dropped, include it with that state.
+    /// leaves out are no longer in the week. They aren't deleted, because the other device may have
+    /// done one meanwhile. To show that one was dropped, include it with that state.
     ///
     /// If the week has begun, the plan it had before is kept as its first plan.
     public func savePlan(_ week: PlanWeek, sessions: [RecordID: PlannedSession], today: Day) throws {
@@ -99,7 +100,7 @@ public final class Writer {
         }
         let old = try reader.sessions(weekStart: week.weekStart).byID
         for id in sessions.keys {
-            guard let other = try reader.find(PlannedSession.self, id)?.body else { continue }
+            guard let other = try reader.saved(PlannedSession.self, id)?.body else { continue }
             guard other.weekStart == week.weekStart, other.state.isOpen || other == sessions[id] else {
                 throw StoreError.refused("session is over or in another week")
             }
@@ -109,15 +110,11 @@ public final class Writer {
         week.sessionIDs = Set(sessions.keys).union(old.filter { !$0.value.state.isOpen }.keys).sorted()
         try put(week, id: PlanWeek.id(weekStart: week.weekStart))
         for (id, session) in sessions.sorted(by: { $0.key < $1.key }) { try put(session, id: id) }
-        for (id, session) in old.sorted(by: { $0.key < $1.key })
-        where session.state.isOpen && sessions[id] == nil {
-            try remove(.plannedSession, id)
-        }
     }
 
     /// Changes one session, for example to `done`.
     public func editSession(_ id: RecordID, today: Day, _ change: (inout PlannedSession) -> Void) throws {
-        guard var session = try reader.find(PlannedSession.self, id)?.body else {
+        guard var session = try reader.saved(PlannedSession.self, id)?.body else {
             throw StoreError.refused("no such session")
         }
         let weekStart = session.weekStart
@@ -130,7 +127,7 @@ public final class Writer {
     /// Keeps the user's wish to have a session on another day. Doesn't move it: lay the week out
     /// again and save that with `savePlan`.
     public func keepHandMove(session id: RecordID, to date: Day) throws {
-        guard let session = try reader.find(PlannedSession.self, id)?.body else {
+        guard let session = try reader.saved(PlannedSession.self, id)?.body else {
             throw StoreError.refused("no such session")
         }
         let earlier = try reader.find(HandMove.self, HandMove.id(session: id))?.body
@@ -174,8 +171,13 @@ public final class Writer {
     }
 
     /// Ends reports that the user was shown (`Reader.openReports`): a mistake, or being ill has
-    /// passed, or a doctor said it's OK. An emergency can't just pass.
-    public func takeBack(_ reports: [OpenReport], because reason: Report.Reason, today: Day) throws {
+    /// passed, or a doctor said it's OK. An emergency can't just pass, and it can be a mistake only
+    /// within `undoMinutes` (`emergencyUndoMinutes` in `Core`): after that, a mis-tap and feeling fine
+    /// again look the same.
+    public func takeBack(
+        _ reports: [OpenReport], because reason: Report.Reason, undoMinutes: Double, today: Day
+    ) throws {
+        guard reason != .issueClosed else { throw StoreError.refused("reason") }
         for report in reports {
             try editFeel(report.day) { body, at in
                 func cleared(_ flag: Flag?) -> Flag? {
@@ -187,6 +189,13 @@ public final class Writer {
                     body.ill = cleared(body.ill)
                 case .emergency(let sign):
                     guard reason != .passed else { throw StoreError.refused("reason") }
+                    let open = report.flag.reports.filter { $0.cleared == nil }
+                    guard
+                        reason != .mistake
+                            || open.allSatisfy({
+                                Double(at.milliseconds - $0.at.milliseconds) <= undoMinutes * 60_000
+                            })
+                    else { throw StoreError.refused("too late for a mistake") }
                     body.emergency[sign] = cleared(body.emergency[sign])
                 }
             }
@@ -213,7 +222,7 @@ public final class Writer {
         while true {
             let id = PainIssue.id(
                 openedOn: issue.openedOn, area: issue.area, side: issue.side, number: number)
-            let old = try reader.find(PainIssue.self, id)?.body
+            let old = try reader.saved(PainIssue.self, id)?.body
             // Its area was corrected since, so it is another sore spot.
             if let old, old.area != issue.area || old.side != issue.side {
                 number += 1
@@ -244,28 +253,40 @@ public final class Writer {
         }
     }
 
-    /// Closes a sore spot. As a `mistake` it also takes back the signs that were `shown`, in the
-    /// issue and in its check-ins, and is refused if another sign is on that the user hasn't seen.
+    /// Closes a sore spot that was never there. That takes back the signs that were `shown`, in the
+    /// issue and in `checks`. It is refused if there is something the user hasn't seen: a sign that is
+    /// on, or pain of `stopPain` or more.
+    ///
+    /// A sore spot that got better isn't closed. `Core` works that out from the check-ins.
     public func closeIssue(
-        _ id: RecordID, as reason: PainIssue.Closing.Reason, shown: PainIssue,
-        checks: [Saved<PainCheck>] = [], today: Day
+        _ id: RecordID, shown: PainIssue, checks: [Saved<PainCheck>], stopPain: Int, today: Day
     ) throws {
+        let checks = checks.filter { $0.body.issueID == id }
         try changeIssue(id) { body, at in
-            body.closing = PainIssue.Closing(on: today, reason: reason)
-            guard reason == .mistake else { return }
-            body.signs.edit(to: [], shown: shown.signs, Report(at: at, deviceID: deviceID), today: today)
+            body.closedOn = today
+            let seen = Set(checks.flatMap { $0.body.highPain(from: stopPain) })
+            body.closedPain = seen.isEmpty ? nil : seen.sorted { ($0.at, $0.deviceID) < ($1.at, $1.deviceID) }
+            body.signs.clear(shown.signs, .init(at: at, on: today, reason: .issueClosed))
         }
-        guard reason == .mistake else { return }
-        for check in checks where check.body.issueID == id && check.body.signs?.on.isEmpty == false {
-            try savePainCheck(
-                issue: id, day: check.body.day, moment: check.body.moment, signs: [], shown: check,
-                today: today)
+        for check in checks {
+            let old = try reader.record(.painCheck, check.id)
+            guard var body = try reader.saved(PainCheck.self, check.id)?.body, let signs = check.body.signs
+            else { continue }
+            let at = stamp(after: old)
+            body.signs?.clear(signs, .init(at: at, on: today, reason: .issueClosed))
+            try put(body, id: check.id, at: at)
         }
-        guard try reader.issue(id)?.body.closed != nil else { throw StoreError.refused("a sign is still on") }
+        guard try reader.issue(id, stopPain: stopPain)?.body.closedOn != nil else {
+            throw StoreError.refused("there is a sign or pain that wasn't shown")
+        }
     }
 
+    /// Opens a closed sore spot again. Everything that closing it took back counts again.
     public func reopenIssue(_ id: RecordID) throws {
-        try changeIssue(id) { body, _ in body.closing = nil }
+        try changeIssue(id) { body, _ in
+            body.closedOn = nil
+            body.closedPain = nil
+        }
     }
 
     private func changeIssue(_ id: RecordID, _ change: (inout PainIssue, Moment) -> Void) throws {
@@ -301,7 +322,7 @@ public final class Writer {
         let id = try painCheckID(issue: issue, day: day, moment: moment, workout: workout, shown: shown)
         let at = stamp(after: try reader.record(.painCheck, id))
         var body =
-            try reader.find(PainCheck.self, id)?.body
+            try reader.saved(PainCheck.self, id)?.body
             ?? PainCheck(issueID: issue, day: day, moment: moment)
         body.workoutUUID = body.workoutUUID ?? workout
         if let during, during != shown?.body.during?.value {
@@ -340,17 +361,22 @@ public final class Writer {
         }
         var number = 1
         while try reader.record(
-            .painCheck, PainCheck.afterSessionID(issueID: issue, day: day, number: number)) != nil
+            .painCheck,
+            PainCheck.afterSessionID(issueID: issue, day: day, device: deviceID, number: number)) != nil
         { number += 1 }
-        return PainCheck.afterSessionID(issueID: issue, day: day, number: number)
+        return PainCheck.afterSessionID(issueID: issue, day: day, device: deviceID, number: number)
     }
 
     /// Replaces the states of an issue with newly worked out ones. `due` is the issue's entry in
     /// `Reader.painStatesDue` from when they were worked out. If something changed since, the issue
     /// stays due.
-    public func savePainStates(
-        _ changes: [PainStateChange], issue: RecordID, due: PainStatesDue? = nil
-    ) throws {
+    public func savePainStates(_ changes: [PainStateChange], due: PainStatesDue) throws {
+        let issue = due.issueID
+        // Without it nobody knows the area or the tissue. It is on its way from the other device.
+        guard try reader.saved(PainIssue.self, issue) != nil else {
+            throw StoreError.refused("no such issue")
+        }
+        let old = try reader.painStates(issue: issue)
         try db.execute(sql: "DELETE FROM pain_state WHERE issue_id = ?", arguments: [issue.text])
         for change in changes {
             try db.execute(
@@ -359,11 +385,16 @@ public final class Writer {
                     issue.text, change.fromDay.text, change.state.rawValue, change.rule, change.engineVersion,
                 ])
         }
-        if let due {
-            try db.execute(
-                sql: "DELETE FROM pain_state_due WHERE issue_id = ? AND mark = ?",
-                arguments: [issue.text, due.mark])
-        }
+        try db.execute(
+            sql: "DELETE FROM pain_state_due WHERE issue_id = ? AND mark = ?",
+            arguments: [issue.text, due.mark])
+        // A pick made with the old states knows less than this device does now.
+        if try reader.painStates(issue: issue) != old { try raiseInputCounter() }
+    }
+
+    /// Has every issue's states worked out again, for example after the rules changed.
+    public func markPainStatesDue() throws {
+        for issue in try reader.saved(PainIssue.self) { try markDue(issue.id.text) }
     }
 
     // MARK: Picks

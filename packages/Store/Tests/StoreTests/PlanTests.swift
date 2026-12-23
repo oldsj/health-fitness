@@ -124,6 +124,8 @@ private func kinds(_ plan: FirstPlan?) -> [String] {
     // And it stays in the next plan. The open session of the other plan never comes back.
     try store.write(now: at("04T08:00")) { try $0.savePlan(week(1), sessions: [:], today: day("2026-03-04")) }
     #expect(try ids() == [old[0]])
+    #expect(try store.read { try $0.session(new[0]) } == nil)
+    #expect(try store.read { try $0.session(old[0])?.body.state } == .done)
 }
 
 @Test func aNewPlanLeavesOtherWeeksAlone() throws {
@@ -143,4 +145,22 @@ private func kinds(_ plan: FirstPlan?) -> [String] {
         }
     }
     #expect(try store.export() == before)
+}
+
+/// The watch did the run while the phone, which didn't know, planned the week again without it.
+@Test(arguments: ["04T08:00", "04T09:30"]) func aRunThatWasDoneOutlivesANewPlan(done: String) throws {
+    let pair = try Pair()
+    try pair.phone.write(now: at("02T07:00")) {
+        try $0.savePlan(week(0), sessions: [quality: session("2026-03-04", .runEasy, 30)], today: monday)
+    }
+    try pair.sync()
+    try pair.watch.write(now: at(done)) {
+        try $0.editSession(quality, today: day("2026-03-04")) { $0.state = .done }
+    }
+    try pair.phone.write(now: at("04T09:00")) {
+        try $0.savePlan(week(1), sessions: [:], today: day("2026-03-04"))
+    }
+    #expect(try pair.phone.read { try $0.sessions(weekStart: monday) }.isEmpty)
+    try pair.sync()
+    #expect(try pair.phone.read { try $0.sessions(weekStart: monday) }.map(\.body.state) == [.done])
 }
