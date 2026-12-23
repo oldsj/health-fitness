@@ -9,6 +9,7 @@ import {
   cpSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -207,6 +208,43 @@ test("refuses data exports outside vectors, by name or by content", () => {
   for (const name of ["data/lifts\\.csv", "route\\.txt", "store\\.bin"]) {
     assertRefused(result, new RegExp(`${name}: a data export`));
   }
+});
+
+test("refuses the app's own export outside vectors, whole or in part", () => {
+  // The real format, as the app writes it. If it changes, this test has to follow.
+  const fixtures = join(here, "../../vectors/store");
+  const text = readFileSync(join(fixtures, "export-1.json"), "utf8");
+  const sql = readFileSync(join(fixtures, "database-1.sql"), "utf8");
+  const lines = text.split("\n");
+  const check = lines.find((line) => line.includes('"kind":"pain_check"'));
+  assert.ok(check);
+
+  write("vectors/store/export-1.json", text);
+  write("vectors/store/database-1.sql", sql);
+  commit();
+  assert.equal(push("HEAD:refs/heads/fixtures").status, 0);
+
+  const cases = {
+    "backup.json": text,
+    "docs/notes.md": `${"A long page.\n".repeat(1000)}${lines[0]}\n`,
+    "one-record.txt": check.replace(/,$/, ""),
+    "pretty.txt": JSON.stringify(JSON.parse(text), null, 2),
+    "sync.txt": JSON.stringify(JSON.parse(text).records.slice(0, 2), null, "\t"),
+    "app.log": JSON.stringify({ request: check }),
+    "wide.txt": Buffer.from(`\ufeff${text}`, "utf16le"),
+    "dump.txt": sql,
+    "training-app-export-2026-03-01.json": "{}",
+  };
+  for (const [name, content] of Object.entries(cases)) write(name, content);
+  commit();
+  const result = push();
+  for (const name of Object.keys(cases)) {
+    assertRefused(result, new RegExp(`${name}: a data export`));
+  }
+
+  const pasted = run("node", ["tools/privacy/check.mjs", "text"], { input: `Look:\n${check}\n` });
+  assert.equal(pasted.status, 1);
+  assert.match(pasted.output, /text: a data export/);
 });
 
 test("refuses images with metadata", () => {

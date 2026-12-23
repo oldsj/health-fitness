@@ -182,8 +182,10 @@ function checkFiles() {
 }
 
 function checkText(path) {
-  if (path && path !== "-") checkFile(basename(path), readFileSync(path), "");
-  else checkBytes(readFileSync(0), "text.txt", "text");
+  if (path && path !== "-") return checkFile(basename(path), readFileSync(path), "");
+  const bytes = readFileSync(0);
+  for (const what of fileProblems("text.txt", bytes)) findings.push(`text: ${what}`);
+  checkBytes(bytes, "text.txt", "text");
 }
 
 function checkFile(path, bytes, prefix) {

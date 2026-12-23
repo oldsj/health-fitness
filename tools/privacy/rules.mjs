@@ -75,6 +75,21 @@ export function decode(bytes) {
   }
 }
 
+/**
+ * The app's own export (see schemas/README.md), or part of one: its first line, a record, or a row
+ * of the database as SQL. The backslashes find it inside another JSON string, such as a log line.
+ */
+function isAppExport(name, bytes) {
+  if (/^training-app-export.*\.json$/.test(name)) return true;
+  const text = decode(bytes);
+  return (
+    /\\*"format\\*"\s*:\s*\\*"training-app-export/.test(text) ||
+    (/\\*"edited_at\\*"\s*:\s*\\*"\d{4}-/.test(text) &&
+      /\\*"device_id\\*"\s*:\s*\\*"[0-9a-f]{8}-/.test(text)) ||
+    /INSERT INTO \S+ VALUES\s*\('[0-9a-f]{8}-[0-9a-f-]{27}','\d{4}-\d\d-\d\dT/.test(text)
+  );
+}
+
 /** Files that must not be in the repo at all. Returns reasons. */
 export function fileProblems(path, bytes) {
   const name = path.split("/").at(-1).toLowerCase();
@@ -92,13 +107,14 @@ export function fileProblems(path, bytes) {
     const head = decode(bytes.subarray(0, 4096));
     if (
       /\.(csv|tsv|xlsx?|numbers|gpx|tcx|fit|kml|kmz|zip|gz|tgz|7z|tar)$/.test(name) ||
-      /\.(sqlite3?|db)(-wal|-shm|-journal)?$/.test(name) ||
+      /\.(sqlite3?|db)(-wal|-shm|-journal|\.part)?$/.test(name) ||
       /^export(_cda)?\.xml$/.test(name) ||
       /^(SQLite format 3\0|PK\x03\x04|\x1f\x8b)/.test(bytes.toString("latin1", 0, 16)) ||
       /<!DOCTYPE\s+HealthData|<(HealthData|ClinicalDocument|gpx|TrainingCenterDatabase)[\s>]/.test(
         head,
       ) ||
-      /^\uFEFF?"?Date \(yyyy\/mm\/dd\)/.test(head)
+      /^\uFEFF?"?Date \(yyyy\/mm\/dd\)/.test(head) ||
+      isAppExport(name, bytes)
     ) {
       problems.push(`a data export, route, database or archive outside ${FIXTURES}`);
     }
