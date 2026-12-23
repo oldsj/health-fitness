@@ -2,7 +2,7 @@
 
 An iPhone and Apple Watch app that picks today's workout, with a small sync server. "App" is a placeholder name.
 
-Read your step in [docs/plan.md](docs/plan.md) before you start. The rules of the app are in [docs/recommendation.md](docs/recommendation.md), how it is built in [docs/architecture.md](docs/architecture.md), the pitfalls in [docs/learnings.md](docs/learnings.md) and the screens in [docs/ui.md](docs/ui.md). If a doc turns out to be wrong, fix it in the same pull request.
+Read your step in [docs/plan.md](docs/plan.md) before you start. The rules of the app are in [docs/recommendation.md](docs/recommendation.md), how it is built in [docs/architecture.md](docs/architecture.md), the pitfalls in [docs/learnings.md](docs/learnings.md) and the screens in [docs/ui.md](docs/ui.md). What we protect, and the rules for it, are in [docs/SECURITY.md](docs/SECURITY.md). If a doc turns out to be wrong, fix it in the same pull request.
 
 ## Commands
 
@@ -10,6 +10,8 @@ Read your step in [docs/plan.md](docs/plan.md) before you start. The rules of th
 - `make check` before every push. It runs everything that works without Xcode. `make help` lists the parts.
 - `make check-text FILE=path` before posting a pull request title, description or screenshot. Without `FILE` it reads stdin.
 - `make check-history` checks every commit on the branch.
+
+Passing checks are not proof that a change works. Before you call it done, follow the [verify skill](.claude/skills/verify/SKILL.md) and put its proof report in the pull request.
 
 ## Nothing private, ever
 
