@@ -272,7 +272,8 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 - **Builds:** `derive` and `decide` as in the [contract](recommendation.md#engine-contract), [the mix](recommendation.md#the-mix) with its settings, the plan without a goal, [starting something new](recommendation.md#starting-something-new), the [week layout](recommendation.md#laying-out-the-week), the full output with its reason, and the day snapshot. A small command, `swift run pick <vector file>`, prints a pick as text.
 - **Left over from step 2,** because each needs the week or the pick:
   - the first weeks of a run-walk start, in minutes. Step 2 only says that it is run-walk;
-  - `maxWeekKm` and `weekStep` across the whole week, not only what is left for today;
+  - `maxWeekKm` and `weekStep` across the whole week, not only what is left for today. Until then a bone edge after a long layoff can jump to 50% of the old week;
+  - without a usual week, three runs at the full `run_cap` are still allowed in 7 days;
   - R6 when nothing has synced for 7 days or more. A day that hasn't synced counts as a training day, so it would say rest every day;
   - one last check that every pick has to pass, and every run chosen by hand: nothing outside today's `Limits` gets out.
 - **Until step 14,** a lift pick has no exercises. It carries the minutes, normal or light, legs as usual or light, and the areas to avoid or go easy on ([details](recommendation.md#lift-days-before-the-app-logs-lifts)).
@@ -310,6 +311,10 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
   - Export and import, and the days left on this build.
   - The database, and the copy kept before an upgrade, with file protection "until first unlock" and left out of device backups ([why](architecture.md#privacy-backup-and-deletion)).
 - **Two things the pain screens must do.** Ask about each sign in the [two lists](recommendation.md#check-in) separately, because limping when walking means `stop` and limping while running means `worse`. And give the emergency signs (R0) a place to be reported.
+- **Corrections on the pain screens:**
+  - the visit form refuses an end date on or before the visit, for "no running" and for limits;
+  - correcting a mistyped 7 or more also takes back its `severe_pain` sign;
+  - correcting a visit keeps its original entry time, so it doesn't cover signs reported in between.
 - **Keep health data on screen only.** The app switcher shows a plain cover. Sore spots never appear on a lock screen, widget or complication.
 - **Asks Health** only for workouts, heart rate, distance and effort scores. Step 8 asks for the rest.
 - **Done when:** in the simulator, with invented samples, a new user gets from first launch to a pick with each starting mix, and only the Running one mentions a long run. With no permission it says "no data found, check permissions". An export from the simulator imports into a clean install.
@@ -319,6 +324,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 - **Builds:** the day snapshot sent to the watch. The watch app: Today, Start, feel, pain check-in, change today, "Something feels wrong", and the lift day screen. Check-ins and picks go back to the phone by the queued channel. Finished runs are matched by plan ID, or else by type and day.
 - **Look:** Today and the check-in follow [ui.md](ui.md). The other screens may be plain system lists for now.
 - **A ride or walk day** has a screen as simple as a lift day: minutes, reason, and to start it in the Workout app.
+- **Corrections on the watch** follow the same three rules as [on the phone](#6-phone-app): no visit end date on or before the visit, a corrected 7 or more takes back its `severe_pain` sign, and a corrected visit keeps its entry time.
 - **Done when,** on the real devices:
   - with the phone locked, the watch shows a pick with today's date;
   - Start opens the run with the right distance and heart rate limit, and afterwards the phone shows it as done;

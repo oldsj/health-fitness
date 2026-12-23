@@ -186,14 +186,14 @@ extension DayLog {
     }
 
     /// What a cap on 7 days leaves for today. An unknown day counts as an even share of it.
-    /// If no history can be read at all, the cap on one run has to do: nobody would run again.
+    /// If no history can be read at all, only the runs that are in here count: with a share for
+    /// each unknown day nobody would run again.
     ///
     /// - Parameter first: The day the cap began. Running before it was allowed, so it isn't
     ///   held against the user.
     func kmLeft(on day: LocalDate, of weekKm: Double, since first: LocalDate? = nil) -> Double {
-        guard from != nil else { return weekKm }
         let back = first.map { min(6, max(0, day.days(since: $0))) } ?? 6
-        let unknown = (0...back).count { self[day.adding(days: -$0)] == nil }
+        let unknown = from == nil ? 0 : (0...back).count { self[day.adding(days: -$0)] == nil }
         let done = window(day, from: back, to: 0).reduce(0) { $0 + $1.runKm }
         return max(0, weekKm - done - Double(unknown) * weekKm / 7)
     }

@@ -182,6 +182,28 @@ extension DailyRules {
         #expect(DailyRules(new).limits.blockedRuns == .all && !DailyRules(new).limits.forbidsRuns)
     }
 
+    /// One doctor allows shorter runs, the other fewer.
+    @Test func theStrictestLimitWins() {
+        var day = input()
+        func spot(_ area: BodyArea, _ limits: Visit.Limits) -> PainRecord {
+            var spot = soreSpot(area, .yes, openedAgo: 10, day.log)
+            spot.add(visits: [
+                Visit(
+                    id: "\(area)", issueID: "\(area)", date: today.adding(days: -8),
+                    at: at("2026-02-12 12:00"), seenBy: .physio, painThatDay: 1, result: .ok, limits: limits,
+                    signs: [])
+            ])
+            return spot
+        }
+        let knee = spot(.knee, .init(longestRunKm: 5, runsPerWeek: 4))
+        let calf = spot(.calf, .init(longestRunKm: 8, runsPerWeek: 3))
+        for spots in [[knee, calf], [calf, knee]] {
+            day.pain = spots
+            let limits = DailyRules(day).limits
+            #expect(limits.maxRunKm == 5 && limits.runsPerWeek == 3 && limits.km(planned: 12) == 5)
+        }
+    }
+
     @Test func aRaceIsOnlyStoppedByWhatMatters() {
         let bad = night(hrv: (49, 70, 0.22), heart: (52.5, 49, 2), hours: 4, yesterday: (52.2, 52))
         var day = input((1...7).map { run($0, 5, .quality) }, recovery: bad, feel: .tired)

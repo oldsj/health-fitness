@@ -333,9 +333,9 @@ When someone qualified (doctor, physio) has looked at it, the user records:
 What it changes:
 
 - **OK, with or without limits:** `stop` ends and the issue starts fresh in `watch`, with time limits counted from that day. It can be `managed` a week later. An issue that is `managed` and going well stays `managed`. The restart follows the tissue: a cleared bone injury starts at 30% of the old volume, others by the time off.
-- **No running:** stays `stop` until the end date, then `watch`. With no date, until a new visit is recorded. If the end date isn't after the visit, there is nothing left to hold, so the visit changes nothing and clears nothing.
+- **No running:** stays `stop` until the end date, then `watch`. With no date, until a new visit is recorded. An end date on or before the visit is a typing mistake and counts as no date.
 - **Their limits win over the app's tissue limits,** looser or tighter. Two ceilings stay: pain never above 5, and 0 for a healing bone. Recovery, spacing, `run_cap` and the short first run after `worse` still apply.
-- **Their limits hold until their end date,** and the issue doesn't close before that. Without a date they hold until it closes, at least 14 days after the visit. A later visit that names no limits leaves them. To end them early, correct the visit that set them. (Judgment.)
+- **Their limits hold until their end date,** and the issue doesn't close before that. Without a date, or with one on or before the visit, they hold until it closes, at least 14 days after the visit. A later visit that names no limits leaves them. To end them early, correct the visit that set them. (Judgment.)
 - **They hold on race day too:** the longest run, the runs per week, and "no speed" means no race.
 - **A visit only covers what came before it.** A sign reported after it, also for an earlier day, still counts, however late the visit is recorded.
 - **Signs they looked at stay quiet** for 28 days, so a sore spot that was checked doesn't stop the user again. They count again if pain is 2 or more above its level at the visit, or after 28 days.
