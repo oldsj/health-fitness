@@ -41,6 +41,29 @@ public struct LocalDate: Hashable, Sendable {
         dayNumber - other.dayNumber
     }
 
+    /// The date this many calendar days later, or earlier if negative.
+    ///
+    /// Stops at the first and last date there is, years 1 and 9999.
+    public func adding(days: Int) -> LocalDate {
+        LocalDate(dayNumber: dayNumber + days)
+            ?? (days < 0
+                ? LocalDate(year: 1, month: 1, day: 1)! : LocalDate(year: 9999, month: 12, day: 31)!)
+    }
+
+    /// The inverse of `dayNumber`. Returns `nil` outside the years 1 to 9999.
+    init?(dayNumber: Int) {
+        // 146_097 is the days in 400 years. Round down, so days before the start work too.
+        let era = (dayNumber >= 0 ? dayNumber : dayNumber - 146_096) / 146_097
+        let dayOfEra = dayNumber - era * 146_097
+        let yearOfEra = (dayOfEra - dayOfEra / 1_460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
+        let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
+        let marchMonth = (5 * dayOfYear + 2) / 153
+        let month = marchMonth < 10 ? marchMonth + 3 : marchMonth - 9
+        self.init(
+            year: era * 400 + yearOfEra + (month <= 2 ? 1 : 0), month: month,
+            day: dayOfYear - (153 * marchMonth + 2) / 5 + 1)
+    }
+
     /// Days since 0000-03-01. Counting years from March puts the leap day last.
     private var dayNumber: Int {
         let y = month > 2 ? year : year - 1

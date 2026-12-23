@@ -143,25 +143,25 @@ func gapBands(days: Int, weight: Double) {
     let book = LiftBook(
         exercises: [squat], workouts: [LiftWorkout(id: "A", slots: [slot("squat")])],
         tracks: ["squat": track], gym: kgGym)
-    func weight(_ areas: [String: AreaLimit]) -> Weight? {
+    func weight(_ areas: [BodyArea: AreaLimit]) -> Weight? {
         let exercise = book.plan("A", on: day(0), needs: LiftNeeds(areas: areas))?.exercises.first
         #expect(exercise?.isHeld ?? true)
         return exercise?.sets.first?.weight
     }
-    #expect(weight(["knee": .stop]) == nil && weight(["lower back": .stop]) == nil)
-    #expect(weight(["knee": .avoid]) == nil)
-    #expect(weight(["lower back": .avoid]) == .kg(65), "20% off 80 is 64")
-    #expect(weight(["knee": .goEasy]) == .kg(72.5))
-    #expect(weight(["lower back": .goEasy]) == .kg(80), "no increase")
-    #expect(weight(["knee": .noIncrease]) == .kg(80))
-    #expect(weight(["knee": .noIncrease, "lower back": .avoid]) == .kg(65), "the strictest wins")
+    #expect(weight([.knee: .stop]) == nil && weight([.lowerBack: .stop]) == nil)
+    #expect(weight([.knee: .avoid]) == nil)
+    #expect(weight([.lowerBack: .avoid]) == .kg(65), "20% off 80 is 64")
+    #expect(weight([.knee: .goEasy]) == .kg(72.5))
+    #expect(weight([.lowerBack: .goEasy]) == .kg(80), "no increase")
+    #expect(weight([.knee: .noIncrease]) == .kg(80))
+    #expect(weight([.knee: .noIncrease, .lowerBack: .avoid]) == .kg(65), "the strictest wins")
 }
 
 @Test func aWorseAreaIsNeverLoadedWhenNothingIsLighter() throws {
     let book = LiftBook(
         exercises: lifts, workouts: [LiftWorkout(id: "A", slots: [slot("press"), slot("bench")])],
         tracks: ["press": LiftTrack(weight: .kg(20)), "bench": LiftTrack(weight: .kg(60))], gym: kgGym)
-    let plan = try #require(book.plan("A", on: day(0), needs: LiftNeeds(areas: ["lower back": .avoid])))
+    let plan = try #require(book.plan("A", on: day(0), needs: LiftNeeds(areas: [.lowerBack: .avoid])))
     #expect(plan.exercises.map(\.exerciseID) == ["bench"])
 }
 
