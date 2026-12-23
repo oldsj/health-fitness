@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>A week in pieces</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="pieces.css">
+  <script defer src="vendor/three-0.180.0.min.js"></script>
+  <script defer src="week.js"></script>
+  <script defer src="models.js"></script>
+  <script defer src="page.js"></script>
+</head>
+<body>
+  <header>
+    <div class="heading">
+      <h1>A week in pieces</h1>
+      <button id="theme" aria-label="Use dark mode"></button>
+    </div>
+    <p>Width shows time. Height shows effort.</p>
+  </header>
+  <div class="controls">
+    <div class="choices">
+      <div class="nights" role="group" aria-label="Last night">
+        <button data-night="good" aria-pressed="true">Good night</button>
+        <button data-night="short" aria-pressed="false">Short night</button>
+      </div>
+      <nav aria-label="View">
+        <button data-view="today" aria-pressed="true">Today</button>
+        <button data-view="finished" aria-pressed="false">Finished week</button>
+        <button data-view="watch" aria-pressed="false">Watch</button>
+      </nav>
+    </div>
+    <p id="pick" aria-live="polite"></p>
+  </div>
+  <main></main>
+  <footer>
+    <ul id="key" aria-label="Workout marks"></ul>
+    <details>
+      <summary>Silhouettes</summary>
+      <div id="outlines"></div>
+    </details>
+    <p>All data is invented.</p>
+  </footer>
+</body>
+</html>

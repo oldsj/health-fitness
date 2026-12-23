@@ -1,22 +1,39 @@
-# `make setup` once per clone, then `make check` before every push.
+# `make setup` once per clone. AGENTS.md says what to run when.
 
 -include Local.mk
 
 export WRANGLER_SEND_METRICS = false
 
 STEP = tools/run-step.sh
-SWIFT_FILES = packages/*/Package.swift packages/*/Sources packages/*/Tests apple/App apple/WatchApp
+SWIFT_FILES = packages/*/Package.swift packages/*/Sources packages/*/Tests apple/App apple/WatchApp \
+	apple/RunPlan/Package.swift apple/RunPlan/Sources apple/RunPlan/Tests \
+	apple/Probe/Logic/Package.swift apple/Probe/Logic/Sources apple/Probe/Logic/Tests \
+	apple/Probe/Shared apple/Probe/Phone apple/Probe/Watch tools/apple/stubs
 
-CHECKS = core store server types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
+CHECKS = core store run-plan probe-logic apps server types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
+MAC_CHECKS = store run-plan probe-logic apps project
 
-.PHONY: help setup hooks check $(CHECKS) check-text check-history
+# The Mac is shared, so one part at a time.
+JOBS ?= 1
+
+# Only these need Xcode. The Mac may still point at the command line tools, so name it here.
+XCODE_PARTS = build-apps probe-build probe-phone probe-watch
+DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
+$(XCODE_PARTS): export DEVELOPER_DIR := $(DEVELOPER_DIR)
+
+.PHONY: help setup hooks check check-mac $(CHECKS) $(XCODE_PARTS) check-text check-history
 
 help:
 	@echo "make setup          install server packages and the pre-push hook"
-	@echo "make check          everything that works without Xcode, in parallel"
+	@echo "make check          everything that works without Xcode, one part at a time (JOBS=4 for more)"
+	@echo "make check-mac      only what CI skips while the repo is private: $(MAC_CHECKS)"
 	@echo "make check-text     personal-data check of a pull request text: FILE=path, or stdin"
 	@echo "make check-history  personal-data check of every commit on this branch"
 	@echo "make project        make the Xcode project"
+	@echo "make build-apps     needs Xcode: build every app, unsigned, for the simulator"
+	@echo "make probe-build    needs Xcode: build the test app, signed with your team"
+	@echo "make probe-phone    install the built test app on the phone in Local.mk"
+	@echo "make probe-watch    install the built test app on the watch in Local.mk"
 	@echo "One part of check:  make $(CHECKS)"
 
 setup: server/node_modules/.package-lock.json hooks
@@ -25,13 +42,27 @@ hooks:
 	@tools/privacy/install-hook.sh
 
 check:
-	@$(MAKE) --no-print-directory -k -j 8 $(CHECKS)
+	@$(MAKE) --no-print-directory -k -j $(JOBS) $(CHECKS)
+
+check-mac:
+	@$(MAKE) --no-print-directory -k -j $(JOBS) $(MAC_CHECKS)
 
 core:
 	@$(STEP) $@ swift test --package-path packages/Core
 
 store:
 	@$(STEP) $@ swift test --package-path packages/Store
+
+# The code that turns our run into a WorkoutKit plan.
+run-plan:
+	@$(STEP) $@ swift test --package-path apple/RunPlan
+
+probe-logic:
+	@$(STEP) $@ swift test --package-path apple/Probe/Logic
+
+# Type-checks the test app with the macOS SDK. Not a build: see the script.
+apps:
+	@$(STEP) $@ tools/apple/typecheck.sh
 
 server: server/node_modules/.package-lock.json
 	@$(STEP) $@ npm --prefix server test
@@ -60,6 +91,23 @@ privacy-tests:
 
 project:
 	@$(STEP) $@ xcodegen generate --quiet --spec apple/project.yml
+
+build-apps: project
+	@for scheme in App Probe; do \
+		xcodebuild build -quiet -project apple/App.xcodeproj -scheme $$scheme -configuration Debug \
+			-destination 'generic/platform=iOS Simulator' -derivedDataPath apple/DerivedData \
+			CODE_SIGNING_ALLOWED=NO || exit 1; \
+		echo "ok    built $$scheme"; \
+	done
+
+probe-build: project
+	@tools/apple/probe.sh build
+
+probe-phone:
+	@PHONE_ID="$(PHONE_ID)" tools/apple/probe.sh phone
+
+probe-watch:
+	@WATCH_ID="$(WATCH_ID)" tools/apple/probe.sh watch
 
 check-text:
 	@node tools/privacy/check.mjs text $(if $(FILE),"$(FILE)")
