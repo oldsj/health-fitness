@@ -4,12 +4,60 @@
   "name": "app-server",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-17",
+  // For `createHash`, which hashes in one go. `crypto.subtle` would let other requests in between.
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,
-  // Bindings are not inherited, so each environment is written out in full.
-  // Neither has a route yet, and nothing deploys before step 21.
+  // Only our own log lines. Cloudflare's line for each request would keep the sender's address.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+  // Declares the two classes, so there is no `migrations` list.
+  "exports": {
+    "Directory": { "type": "durable-object", "storage": "sqlite" },
+    "UserStore": { "type": "durable-object", "storage": "sqlite" }
+  },
+
+  // Bindings are not inherited, so each environment is written out in full. This first one is for
+  // tests and `wrangler dev`. None has a route yet, and nothing deploys before step 21.
+  "durable_objects": {
+    "bindings": [
+      { "name": "DIRECTORY", "class_name": "Directory" },
+      { "name": "STORES", "class_name": "UserStore" }
+    ]
+  },
+  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "app-server-local" }],
+  // SHA-256 of the operator key, in hex. The key itself is never here.
+  "secrets": { "required": ["OPERATOR_KEY_HASH"] },
+  // How many days backups stay after a user deletes everything. 0 deletes them at once.
+  "vars": { "BACKUP_DAYS_AFTER_DELETE": 0 },
+
   "env": {
-    "lab": { "name": "app-server-lab", "workers_dev": false, "preview_urls": false },
-    "live": { "name": "app-server-live", "workers_dev": false, "preview_urls": false }
+    "lab": {
+      "name": "app-server-lab",
+      "workers_dev": false,
+      "preview_urls": false,
+      "durable_objects": {
+        "bindings": [
+          { "name": "DIRECTORY", "class_name": "Directory" },
+          { "name": "STORES", "class_name": "UserStore" }
+        ]
+      },
+      "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "app-server-lab" }],
+      "secrets": { "required": ["OPERATOR_KEY_HASH"] },
+      "vars": { "BACKUP_DAYS_AFTER_DELETE": 0 }
+    },
+    "live": {
+      "name": "app-server-live",
+      "workers_dev": false,
+      "preview_urls": false,
+      "durable_objects": {
+        "bindings": [
+          { "name": "DIRECTORY", "class_name": "Directory" },
+          { "name": "STORES", "class_name": "UserStore" }
+        ]
+      },
+      "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "app-server-live" }],
+      "secrets": { "required": ["OPERATOR_KEY_HASH"] },
+      "vars": { "BACKUP_DAYS_AFTER_DELETE": 0 }
+    }
   }
 }

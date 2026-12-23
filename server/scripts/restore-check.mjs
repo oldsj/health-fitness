@@ -1,0 +1,278 @@
+#!/usr/bin/env node
+// Fill, back up, wipe, restore, compare: against the real Worker on this Mac, with invented records.
+//
+//   npm --prefix server run restore-check
+//   npm --prefix server run restore-check -- --days 1000 --pick-kb 70
+//
+// --days     also fill in this many days of made-up history (default 60)
+// --pick-kb  how big the inputs of each day's pick are (default 5)
+//
+// It starts its own Worker, on free ports and in a folder of its own, and removes both at the end.
+// Nothing here can reach Cloudflare.
+
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+
+const { values: options } = parseArgs({
+  options: {
+    days: { type: "string", default: "60" },
+    "pick-kb": { type: "string", default: "5" },
+  },
+});
+const server = new URL("..", import.meta.url).pathname;
+const invented = readFileSync(join(server, "../vectors/store/export-1.json"), "utf8");
+const folder = mkdtempSync(join(tmpdir(), "restore-check-"));
+const operatorKey = randomBytes(32).toString("base64url");
+const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+
+let worker;
+let url;
+let output = "";
+
+async function main() {
+  const records = [...JSON.parse(invented).records, ...history(Number(options.days))];
+  await start();
+
+  // Fill
+  const { code } = await operate("POST", "pairing-codes", {});
+  const phone = await call("POST", "pair", null, { code, name: "Invented phone" });
+  const filled = await timed(() => push(phone, records));
+  const before = await timed(() => call("GET", "export", phone.token));
+  assert.equal(JSON.parse(before.result).records.length, records.length);
+  step("fill", `${records.length} records, ${size(before.result)}`, filled.ms);
+
+  // Back up
+  const saved = await timed(() => operate("POST", "backups"));
+  const [{ backup, user_id, sha256: checksum }] = saved.result.backups;
+  assert.equal(checksum, sha256(before.result));
+  step("back up", `sha256 ${checksum.slice(0, 12)}…`, saved.ms);
+
+  // Wipe: the files of every store are gone, and only the backups are left.
+  await stop();
+  const stores = findFolder(folder, /UserStore$/);
+  assert.ok(stores, "the stores' files are not where they were expected");
+  rmSync(stores, { recursive: true });
+  await start();
+  assert.equal((await send("GET", "export", phone.token)).status, 401);
+  step("wipe", "deleted the stores' files, and the phone gets nothing");
+
+  // Restore, look, and only then switch
+  const store_id = randomUUID();
+  const restored = await timed(() => operate("POST", "restores", { backup, store_id }));
+  assert.equal(restored.result.sha256, checksum);
+  const twice = await send("POST", "ops/restores", operatorKey, { backup, store_id });
+  assert.equal(twice.status, 409);
+  await operate("PUT", `users/${user_id}/store`, { store_id, replaces: phone.store_id });
+  step("restore", "into a new store, and a second restore into it was refused", restored.ms);
+
+  // Compare
+  const after = await timed(() => call("GET", "export", phone.token));
+  assert.equal(after.result, before.result, "the restored export differs");
+  const pulled = await timed(() => pull(phone));
+  assert.deepEqual(sorted(pulled.result), JSON.parse(before.result).records);
+  step("compare", "export before = backup = export after = what a phone gets", pulled.ms);
+
+  await stop();
+  checkLog(phone, code, records);
+}
+
+/** The Worker's whole output, which has lines from the runtime too. */
+function checkLog(phone, code, records) {
+  assert.ok(output.includes('"route":"POST /v1/sync"'), "there is no log to check");
+  const secrets = [phone.token, code, operatorKey, "Invented phone", "Só depois de correr"];
+  for (const { id, edited_at } of records) secrets.push(id, edited_at);
+  const found = secrets.filter((secret) => output.includes(secret)).length;
+  assert.equal(found, 0, `${found} things in the log that must not be there`);
+  const lines = output.split("\n").filter((line) => line.includes('{"event"')).length;
+  step("log", `${lines} lines, none with a record, its ID, a token or a code`);
+}
+
+// The phone
+
+async function push({ token, store_id }, records) {
+  let cursor = 0;
+  for (const batch of batches(records)) {
+    const changes = batch.map((record) => ({ base_version: 0, record }));
+    const answer = await call("POST", "sync", token, { store_id, cursor, changes });
+    for (const { status, ...more } of answer.results) assert.equal(status, "saved", more.reason);
+    cursor = answer.cursor;
+  }
+}
+
+/** Starts over from nothing, as after a restore. */
+async function pull({ token, store_id: old }) {
+  const changed = await send("POST", "sync", token, { store_id: old, cursor: 0, changes: [] });
+  assert.equal(changed.status, 409);
+  const { error, store_id } = JSON.parse(changed.text);
+  assert.equal(error, "store_changed");
+  const records = [];
+  for (let cursor = 0, more = true; more; ) {
+    const answer = await call("POST", "sync", token, { store_id, cursor, changes: [] });
+    records.push(...answer.changes.map(({ record }) => record));
+    ({ cursor, more } = answer);
+  }
+  return records;
+}
+
+/** At most 500 changes and 4 MB in one request. */
+function batches(records) {
+  const result = [[]];
+  let bytes = 0;
+  for (const record of records) {
+    const length = JSON.stringify(record).length + 50;
+    if (result.at(-1).length === 500 || bytes + length > 3_900_000) {
+      result.push([]);
+      bytes = 0;
+    }
+    result.at(-1).push(record);
+    bytes += length;
+  }
+  return result;
+}
+
+function sorted(records) {
+  const key = ({ kind, id }) => `${kind} ${id}`;
+  return records.toSorted((a, b) => (key(a) < key(b) ? -1 : 1));
+}
+
+/** Days of made-up records. The numbers mean nothing. */
+function history(days) {
+  const device_id = randomUUID();
+  const filler = "x".repeat(Number(options["pick-kb"]) * 1000);
+  return Array.from({ length: days }, (_, index) => {
+    const date = new Date(Date.UTC(2020, 0, 1 + index));
+    const day = date.toISOString().slice(0, 10);
+    const record = (kind, body) => ({
+      body,
+      device_id,
+      edited_at: date.toISOString(),
+      id: randomUUID(),
+      kind,
+      schema: 1,
+    });
+    const pick = record("pick", {
+      day,
+      kind: "rest",
+      output: { reason: ["invented"] },
+      inputs: { filler },
+      inputs_hash: "0",
+      engine_version: "0",
+      config_version: 0,
+      made_on: "watch",
+      has_last_night: true,
+    });
+    return [
+      record("daily_metric", { day, tz: "UTC", missing: [], method_version: 1, score: 50 }),
+      record("day_feel", { day, emergency: {} }),
+      pick,
+      record("pick_start", { day, pick_id: pick.id }),
+      record("answer", { day, question: "trained_legs", value: index % 2 === 0 }),
+    ];
+  }).flat();
+}
+
+// The Worker
+
+async function start() {
+  const vars = join(folder, "vars");
+  writeFileSync(vars, `OPERATOR_KEY_HASH=${sha256(operatorKey)}\n`);
+  const from = output.length;
+  worker = spawn(
+    join(server, "node_modules/.bin/wrangler"),
+    [
+      ...["dev", "--local", "--ip", "127.0.0.1", "--port", "0", "--inspector-port", "0"],
+      ...["--env-file", vars, "--persist-to", join(folder, "state")],
+      "--show-interactive-dev-session=false",
+    ],
+    {
+      cwd: server,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...process.env,
+        WRANGLER_SEND_METRICS: "false",
+        WRANGLER_HIDE_BANNER: "true",
+        WRANGLER_LOG_PATH: join(folder, "wrangler.log"),
+        WRANGLER_REGISTRY_PATH: join(folder, "registry"),
+      },
+    },
+  );
+  for (const stream of [worker.stdout, worker.stderr]) {
+    stream.setEncoding("utf8").on("data", (text) => {
+      output += text;
+    });
+  }
+  for (let tries = 0; tries < 240; tries++) {
+    url = /Ready on (http\S+)/.exec(output.slice(from))?.[1];
+    if (url || worker.exitCode !== null) break;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  assert.ok(url, "the Worker didn't start");
+}
+
+async function stop() {
+  if (!worker || worker.exitCode !== null) return;
+  const gone = new Promise((resolve) => worker.once("exit", resolve));
+  worker.kill();
+  await gone;
+}
+
+async function send(method, path, key, body) {
+  const response = await fetch(`${url}/v1/${path}`, {
+    method,
+    headers: key ? { authorization: `Bearer ${key}` } : {},
+    ...(body && { body: JSON.stringify(body) }),
+  });
+  return { status: response.status, text: await response.text() };
+}
+
+/** The answer to a request that has to work. An export stays text, to compare every byte. */
+async function call(method, path, key, body) {
+  const { status, text } = await send(method, path, key, body);
+  assert.equal(status, 200, `${method} ${path.split("/")[0]} answered ${status}`);
+  return path === "export" ? text : JSON.parse(text);
+}
+
+function operate(method, path, body) {
+  return call(method, `ops/${path}`, operatorKey, body);
+}
+
+// Small things
+
+function findFolder(parent, name) {
+  const found = readdirSync(parent, { recursive: true, withFileTypes: true }).find(
+    (entry) => entry.isDirectory() && name.test(entry.name),
+  );
+  return found && join(found.parentPath, found.name);
+}
+
+async function timed(job) {
+  const started = performance.now();
+  return { result: await job(), ms: Math.round(performance.now() - started) };
+}
+
+function size(text) {
+  return `${(Buffer.byteLength(text) / 1e6).toFixed(1)} MB`;
+}
+
+function step(name, what, ms) {
+  console.log(`ok  ${name.padEnd(8)} ${what}${ms === undefined ? "" : `  (${ms} ms)`}`);
+}
+
+try {
+  await main();
+  console.log("The restored copy is the same.");
+} catch (error) {
+  // The log can hold only what the check above allows, but it may be what failed. So keep it local.
+  const log = join(tmpdir(), "restore-check-failed.log");
+  writeFileSync(log, output);
+  console.error(`FAILED: ${error.message}\nThe Worker's output is in ${log}`);
+  process.exitCode = 1;
+} finally {
+  await stop();
+  if (existsSync(folder)) rmSync(folder, { recursive: true });
+}
