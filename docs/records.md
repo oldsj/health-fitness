@@ -39,7 +39,7 @@ For each thing the user does or picks, a card with at most three lines:
 
 | What | Next mark |
 | --- | --- |
-| **A lift** | The next weight the lifting rules plan anyway. There is no second number to chase |
+| **A lift** | The next weight the lifting rules plan anyway, if it's heavier than last time. There is no second number to chase |
 | **1 km, mile, 5K, 10K** | The next round time at least 0.5% faster than the best of the *last 84 days*, not the best ever. Steps: 5 s, 5 s, 15 s, 30 s |
 | **Half and marathon** | None. Those come from races |
 | **A walk or a ride** | The next 5 minutes above the longest of the last 28 days |
@@ -103,7 +103,7 @@ So there is one goal engine, the one for races, and it isn't copied here.
 - **Under 1 km, only a typed time counts.** A position can be [about 5 m off](https://www.gps.gov/gps-accuracy) even under an open sky, at both ends, which is a lot of 100 m. Even whole laps of a track are measured badly unless the watch knows it's on one. A lap button or a stopwatch on a marked track is better than any of that.
 - **A stretch uses the clock, not moving time.** A stop counts, so pausing can't make a record.
 - **An official time wins for its own race.** A watch that measured a 10K as 10.15 km would claim a time 1.5% faster. From another run, a watch time only replaces a timed one if it is 2% faster.
-- **A big step is asked about once.** If a stretch is more than 3% faster than the best of the past year: "7:05 for a mile, 26 s faster. Was it measured right? A track or a steep downhill can fool the watch." *It's right* or *Not a record*. Until then it isn't shown as a best.
+- **A big step is asked about once.** If a stretch is more than 3% faster than the best of the past year: "7:05 for a mile, 26 s faster. Was it measured right? A track or a steep downhill can fool the watch." *It's right* or *Not a record*. Until then it isn't shown as a best. With no result in the past year, the best ever is the comparison. A run that Health doesn't mark as indoor or outdoor is asked about too, because it may be a treadmill.
 - **Longest run** is shown as history, without a next mark and without a message, because more distance is what the [cap](recommendation.md#quantities) is for.
 - **How far back:** every run Apple Health has, newest first, in the background, and only on the phone. The daily rules still use only the last 90 days. Runs with only a total and no samples give no stretches.
 
@@ -159,7 +159,7 @@ A test that drops out is gone, like a missed easy run. The user can ask again.
 
 **A result can always be typed in,** whatever the state, because it happened.
 
-**Set over a limit.** A run past the day's distance cap, a hard effort on an easy day, anything with the area at `stop` or `worse`, or with pain over its limit during it or the next morning: it's in the list, with its date. No message, no "new best", and no next mark is worked out from it.
+**Set over a limit.** A run past the day's distance cap, a hard effort on an easy day, anything with the area at `stop` or `worse`, or with pain over its limit during it or the next morning: it's in the list, with its date. No message, no "new best", and no next mark is worked out from it. If it's the fastest or heaviest, it's still the best on the card, because it happened.
 
 ## What the app must never do
 
@@ -183,7 +183,7 @@ The look is designed separately. This is what each place says.
 | **Watch, Run done and the lift summary** | The same line, in place of nothing else. No extra screen, tap or haptic |
 | **Setup** | No question. Bests are found in Health. "Show jumps" and "Which cards" are in Settings |
 
-**When the line appears:** only if the result beats the old one by its margin, there were results on at least 2 earlier days (or an older one was typed or imported), and nothing was over a limit. One a workout, the biggest. The same exercise or distance at most once in 14 days, so that someone adding weight every week doesn't read it every time. The chart always has all of them. With an open sore spot, the check-in comes first and the line after it.
+**When the line appears:** only if the result beats the old one by its margin, there were results on at least 2 earlier days (or an older one was typed or imported, which doesn't apply to jumps, where the first two days are practice), and nothing was over a limit. One a workout, the biggest. The same exercise or distance at most once in 14 days, so that someone adding weight every week doesn't read it every time. The chart always has all of them. With an open sore spot, the check-in comes first and the line after it.
 
 **In the stack.** The week's cells that pile up can carry a small mark on the cell of the workout in which a best was set, one at most. It's a note about that workout, like "race", and it says which one when tapped. A week without marks looks just as complete: no empty place for one, no count, no different size or color.
 

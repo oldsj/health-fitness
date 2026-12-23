@@ -373,7 +373,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 ### 27. Record rules
 
 - **Builds:** everything on [the records page](records.md) that is a rule, as pure code: best stretches for 1 km to the marathon, which results count, bests by distance, lift and jump, "lately", the next mark, and when a new best gets its line. Lift bests build on the [progress measures](recommendation.md#progress-measures) that are already in `Core`. Test days come in step 30. One pull request.
-- **Done when:** examples B1 to B7, B9 and B11 pass, and B8 and B10 without the test. Invented runs with one sample every few minutes, a gap, a pause or a jump in position never give a best. A pick is the same with and without any records.
+- **Done when:** examples B1 to B7, B9 and B11 pass, and B8 and B10 without the test. Invented runs with one sample every few minutes, a gap, a pause or a jump in position never give a false best. A pick is the same with and without any records.
 
 ### 28. Record storage
 
