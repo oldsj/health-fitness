@@ -47,6 +47,13 @@ public enum RuleReason: Hashable, Codable, Sendable {
     case shortOfTime(minutes: Int, needed: Int)
 }
 
+extension RuleReason {
+    static func soreSpot(_ status: PainStatus) -> RuleReason {
+        .soreSpot(
+            issueID: status.issueID, area: status.area, state: status.state, cause: status.cause)
+    }
+}
+
 public struct FiredRule: Hashable, Codable, Sendable {
     public let rule: RuleID
     public let reasons: [RuleReason]
@@ -130,10 +137,9 @@ public struct DailyRules: Hashable, Codable, Sendable {
             _ rule: RuleID, for statuses: [PainStatus], and extra: Limits? = nil, _ more: [RuleReason] = []
         ) {
             guard !statuses.isEmpty || extra != nil else { return }
-            let reasons = statuses.map {
-                RuleReason.soreSpot(issueID: $0.issueID, area: $0.area, state: $0.state, cause: $0.cause)
-            }
-            fire(rule, reasons + more, .strictest(statuses.map(\.limits) + (extra.map { [$0] } ?? [])))
+            fire(
+                rule, statuses.map(RuleReason.soreSpot) + more,
+                .strictest(statuses.map(\.limits) + (extra.map { [$0] } ?? [])))
         }
 
         // R0
@@ -183,7 +189,12 @@ public struct DailyRules: Hashable, Codable, Sendable {
         let cap = log.runCapKm(on: day, step: step, config: training)
 
         // A race is not shortened by anything below.
-        if !input.isRaceDay {
+        let mild = pain.filter { $0.state == .watch || $0.state == .managed }
+        if input.isRaceDay {
+            // A lift that day still goes easy on the sore spot.
+            let lifts = Limits.strictest(mild.map(\.limits)).liftPart
+            if lifts != Limits() { fire(.painLimits, for: [], and: lifts, mild.map(RuleReason.soreSpot)) }
+        } else {
             // R5
             if let after = log.afterRace(on: day, config: training) {
                 fire(.afterRace, [.afterRace(after)], after.isRest ? .rest : .easy)
@@ -218,8 +229,8 @@ public struct DailyRules: Hashable, Codable, Sendable {
             }
             // R10
             fire(
-                .painLimits, for: pain.filter { $0.state == .watch || $0.state == .managed }, and: nil,
-                pain.filter { $0.needsCheckIn && $0.state < .worse }.map { .noCheckIn(issueID: $0.issueID) })
+                .painLimits, for: mild, and: nil,
+                mild.filter(\.needsCheckIn).map { .noCheckIn(issueID: $0.issueID) })
             // R11
             var capped = Limits()
             capped.maxRunKm = cap

@@ -151,6 +151,14 @@ public struct Limits: Hashable, Codable, Sendable {
             avoidExercises: avoidExercises, minutes: maxMinutes)
     }
 
+    /// Only what is about sore areas in a lift.
+    var liftPart: Limits {
+        var limits = Limits()
+        limits.areas = areas
+        limits.avoidExercises = avoidExercises
+        return limits
+    }
+
     private static func lower<Number: Comparable>(_ a: Number?, _ b: Number?) -> Number? {
         guard let a, let b else { return a ?? b }
         return min(a, b)

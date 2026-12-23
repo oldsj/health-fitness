@@ -185,6 +185,12 @@ extension DailyRules {
         day.isRaceDay = true
         #expect(DailyRules(day).fired.isEmpty)
         #expect(DailyRules(day).caution.points >= 4, "still shown")
+        // A sore spot in `watch` doesn't shorten it either, but still counts for a lift.
+        var sore = day
+        sore.pain = [soreSpot(.knee, .no, day.log)]
+        #expect(DailyRules(sore).ids == [.painLimits])
+        #expect(DailyRules(sore).limits.areas == [.knee: .goEasy])
+        #expect(DailyRules(sore).limits.blockedRuns.isEmpty && DailyRules(sore).limits.km(planned: 21) == 21)
         day.wellbeing.feels[0].feel = .ill
         #expect(DailyRules(day).ids == [.ill])
         #expect(DailyRules(day).limits.blockedRuns.contains(.race) && !DailyRules(day).limits.forbidsRuns)
