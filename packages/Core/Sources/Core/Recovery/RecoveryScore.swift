@@ -1,12 +1,12 @@
 import Foundation
 
-public enum RecoveryBand: Hashable, Sendable {
+public enum RecoveryBand: String, Hashable, Codable, Sendable {
     case ready, low, veryLow
 }
 
 /// How one night compared with the user's own normal, from 1 to 100. A normal night is 70.
-public struct RecoveryScore: Hashable, Sendable {
-    public struct Part: Hashable, Sendable {
+public struct RecoveryScore: Hashable, Codable, Sendable {
+    public struct Part: Hashable, Codable, Sendable {
         /// Milliseconds for HRV, beats a minute for heart rate.
         public let value: Double
         public let baseline: Baseline
@@ -74,7 +74,7 @@ public struct RecoveryScore: Hashable, Sendable {
 }
 
 /// The last 7 nights' HRV against the baseline. One night is noisy, so this is shown beside it.
-public struct HRVTrend: Hashable, Sendable {
+public struct HRVTrend: Hashable, Codable, Sendable {
     public let measure: HRVMeasure
     /// Mean of the natural logs, on the same scale as `baseline.mean`.
     public let average: Double

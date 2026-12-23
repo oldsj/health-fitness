@@ -204,4 +204,31 @@ import Testing
         #expect(report.score?.value == 70)
         #expect(report.trend?.nights == 5)
     }
+
+    @Test func theSnapshotSurvivesEncoding() throws {
+        func copy<T: Codable>(_ value: T) throws -> T {
+            try JSONDecoder().decode(T.self, from: JSONEncoder().encode(value))
+        }
+        let nights = pastNights(40) { index in
+            (rmssd: index < 5 ? 36.7 : Double(50 + index % 3), sdnn: nil, heartRate: index == 9 ? nil : 55.3)
+        }
+        let history = RecoveryHistory(for: today, nights: nights)
+        let report = RecoveryReport(
+            at: morning, lastNight: lastNight(rmssd: 38.2, heartRate: 58.9, hours: 5.4), history: history)
+        #expect(report.score != nil && report.trend?.isLow == true)
+        #expect(!history.recentScores.isEmpty)
+
+        #expect(try copy(history) == history)
+        #expect(try copy(RecoveryConfig()) == RecoveryConfig())
+        #expect(try copy(report) == report)
+        let fromCopy = RecoveryReport(
+            at: morning, lastNight: try copy(lastNight(rmssd: 38.2, heartRate: 58.9, hours: 5.4)),
+            history: try copy(history), config: try copy(RecoveryConfig()))
+        #expect(fromCopy == report)
+
+        #expect(try String(decoding: JSONEncoder().encode([today]), as: UTF8.self) == #"["2026-02-20"]"#)
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode([LocalDate].self, from: Data(#"["2026-02-30"]"#.utf8))
+        }
+    }
 }

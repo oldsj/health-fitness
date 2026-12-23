@@ -18,7 +18,7 @@ import Testing
         #expect(night.day == day("2026-02-03"))
         #expect(night.start == at("2026-02-02 23:00"))
         #expect(night.end == at("2026-02-03 07:00"))
-        #expect(abs(night.hoursAsleep - (7 + 2.0 / 3)) < 1e-9)
+        #expect(abs(try #require(night.hoursAsleep) - (7 + 2.0 / 3)) < 1e-9)
     }
 
     @Test func aLongWakeUpSplitsTheNightOnlyPastTwoHours() throws {
@@ -75,7 +75,7 @@ import Testing
     @Test func theWatchWinsAndSourcesNeverMix() throws {
         let night = try #require(
             SleepNight.nights(from: [
-                asleep("2026-02-02 22:00", "2026-02-03 08:00", by: phone, stage: .unspecified),
+                asleep("2026-02-02 22:30", "2026-02-03 07:30", by: phone, stage: .unspecified),
                 asleep("2026-02-02 23:00", "2026-02-03 03:00"),
                 asleep("2026-02-03 03:30", "2026-02-03 07:00"),
             ]).only)
@@ -90,6 +90,45 @@ import Testing
                 asleep("2026-02-03 13:00", "2026-02-03 14:00"),
             ]).only)
         #expect(night.source == phone)
+    }
+
+    @Test func aWatchThatMissedPartOfTheNightLeavesTheLengthUnknown() throws {
+        func night(watchUntil end: String) throws -> SleepNight {
+            try #require(
+                SleepNight.nights(from: [
+                    asleep("2026-02-02 23:00", "2026-02-03 07:00", by: phone, stage: .unspecified),
+                    asleep("2026-02-02 23:00", end),
+                ]).only)
+        }
+        let cutShort = try night(watchUntil: "2026-02-03 01:00")
+        #expect(cutShort.source == watch)
+        #expect(cutShort.missedSleep)
+        #expect(cutShort.hoursAsleep == nil)
+
+        let beats = steadyBeats(from: at("2026-02-03 00:00"), change: 50)
+        let values = NightValues(night: cutShort, beats: [beats], sdnn: [], heartRate: [])
+        let report = RecoveryReport(
+            at: LocalMoment(day: day("2026-02-03"), hour: 7), lastNight: values,
+            history: RecoveryHistory(for: today, nights: pastNights(30) { _ in (50, nil, 55) }))
+        #expect(report.score?.value == 70, "the watch's readings still count")
+        #expect(report.missedSleep)
+        #expect(report.hoursAsleep == nil)
+        #expect(report.cautions.isEmpty)
+
+        #expect(try night(watchUntil: "2026-02-03 05:00").hoursAsleep == nil)
+        #expect(try night(watchUntil: "2026-02-03 05:01").hoursAsleep != nil)
+    }
+
+    @Test func aNapIsNotANight() {
+        func hours(_ start: String, _ end: String) -> [Double?] {
+            SleepNight.nights(from: [asleep(start, end)]).map(\.hoursAsleep)
+        }
+        #expect(hours("2026-02-03 14:00", "2026-02-03 16:59") == [])
+        #expect(hours("2026-02-03 09:30", "2026-02-03 12:00") == [])
+        // Sleeping by day after a night shift, and a real but very short night.
+        #expect(hours("2026-02-03 09:00", "2026-02-03 15:00") == [6])
+        #expect(hours("2026-02-03 14:00", "2026-02-03 17:00") == [3])
+        #expect(hours("2026-02-03 02:30", "2026-02-03 05:00") == [2.5])
     }
 
     @Test func otherSourcesFollowTheFixedOrder() throws {

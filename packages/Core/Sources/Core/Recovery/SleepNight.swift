@@ -12,39 +12,57 @@ public struct SleepNight: Hashable, Sendable {
     public let asleep: [ClosedRange<Date>]
     /// HRV readings count from `start` until here.
     public let readingsEnd: Date
+    /// Another source has much more sleep for the same night, so this one missed part of it,
+    /// for example because the watch ran out of power.
+    public private(set) var missedSleep = false
 
     /// The first moment asleep.
     public var start: Date { asleep[0].lowerBound }
     /// The last moment asleep.
     public var end: Date { asleep[asleep.count - 1].upperBound }
-    public var hoursAsleep: Double { asleep.hours }
+    /// `nil` if the source missed part of the night. Unknown is not a short night.
+    public var hoursAsleep: Double? { missedSleep ? nil : recordedHours }
+    /// What the source recorded, even if it missed part of the night.
+    var recordedHours: Double { asleep.hours }
 
     /// The night of each day that has one, oldest first.
     ///
     /// The longest session that ends on a day is its night. If a preferred source, such as
     /// the watch, recorded the same night, its session is used instead. Sources never mix.
+    /// A short session later in the day is a nap, so a day may have sleep but no night.
     public static func nights(
         from segments: [SleepSegment], config: RecoveryConfig = RecoveryConfig()
     ) -> [SleepNight] {
         let sessions = Dictionary(grouping: segments, by: \.source).values
-            .flatMap { sessions(ofOneSource: $0, config: config) }
-        return Dictionary(grouping: sessions, by: \.day).values
-            .compactMap { sameDay in
-                sameDay.max { isLess($0, $1, config) }.flatMap { longest in
-                    sameDay
-                        .filter { $0.start < longest.end && longest.start < $0.end }
-                        .min { a, b in
-                            a.source == b.source
-                                ? isLess(b, a, config) : config.rank(a.source) < config.rank(b.source)
-                        }
+            .flatMap { Self.sessions(ofOneSource: $0, config: config) }
+        let nights = sessions.filter { $0.isNight(config) }
+        return Dictionary(grouping: nights, by: \.day).values
+            .compactMap { sameDay -> SleepNight? in
+                guard let longest = sameDay.max(by: { isLess($0, $1, config) }),
+                    var night = sameDay.filter({ $0.overlaps(longest) }).min(by: { a, b in
+                        a.source == b.source
+                            ? isLess(b, a, config) : config.rank(a.source) < config.rank(b.source)
+                    })
+                else { return nil }
+                night.missedSleep = sessions.contains {
+                    $0.source != night.source && $0.overlaps(night)
+                        && $0.recordedHours - night.recordedHours >= config.missedSleepHours
                 }
+                return night
             }
             .sorted { $0.day < $1.day }
     }
 
+    private func isNight(_ config: RecoveryConfig) -> Bool {
+        guard recordedHours < config.minNightHours else { return true }
+        return LocalMoment(end, in: timeZone).map { $0.hour < config.shortNightEndsBeforeHour } ?? false
+    }
+
+    private func overlaps(_ other: SleepNight) -> Bool { start < other.end && other.start < end }
+
     /// Less time asleep. A tie goes to the later session, then to the preferred source.
     private static func isLess(_ a: SleepNight, _ b: SleepNight, _ config: RecoveryConfig) -> Bool {
-        if a.hoursAsleep != b.hoursAsleep { return a.hoursAsleep < b.hoursAsleep }
+        if a.recordedHours != b.recordedHours { return a.recordedHours < b.recordedHours }
         if a.end != b.end { return a.end < b.end }
         return config.rank(b.source) < config.rank(a.source)
     }

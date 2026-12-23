@@ -1,10 +1,13 @@
 import Foundation
 
 /// The numbers kept for one night. A missing one is `nil`, never 0.
-public struct NightValues: Hashable, Sendable {
+public struct NightValues: Hashable, Codable, Sendable {
     /// The local date of waking up.
     public let day: LocalDate
-    public let hoursAsleep: Double
+    /// `nil` if the source missed part of the night.
+    public let hoursAsleep: Double?
+    /// The source missed part of the night, so its readings count but its hours don't.
+    public let missedSleep: Bool
     /// Median RMSSD of the night's beat series, in milliseconds.
     public let rmssd: Double?
     /// Mean of the night's SDNN readings, in milliseconds. A different scale from RMSSD.
@@ -13,10 +16,12 @@ public struct NightValues: Hashable, Sendable {
     public let sleepingHeartRate: Double?
 
     public init(
-        day: LocalDate, hoursAsleep: Double, rmssd: Double?, sdnn: Double?, sleepingHeartRate: Double?
+        day: LocalDate, hoursAsleep: Double?, missedSleep: Bool = false, rmssd: Double?, sdnn: Double?,
+        sleepingHeartRate: Double?
     ) {
         self.day = day
-        self.hoursAsleep = hoursAsleep
+        self.hoursAsleep = missedSleep ? nil : hoursAsleep
+        self.missedSleep = missedSleep
         self.rmssd = rmssd
         self.sdnn = sdnn
         self.sleepingHeartRate = sleepingHeartRate
@@ -32,6 +37,7 @@ public struct NightValues: Hashable, Sendable {
         self.init(
             day: night.day,
             hoursAsleep: night.hoursAsleep,
+            missedSleep: night.missedSleep,
             rmssd: Self.firstUsable(beats.filter { window.contains($0.start) }, by: \.source, config) {
                 median($0.compactMap { $0.rmssd(config) })
             },

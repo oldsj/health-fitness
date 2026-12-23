@@ -22,10 +22,10 @@ Everything else hangs off "which night was this?", so it needs one careful defin
 
 1. **Asleep** means Core, Deep, REM or unspecified asleep. Awake and In Bed do not count. In Bed overlaps the stages, so adding it up double counts.
 2. Asleep segments no more than **2 hours** apart belong to the same sleep session. A longer gap starts a new one.
-3. The **night** is the session with the most time asleep. Naps lose.
+3. The **night** is the session with the most time asleep. Naps lose. A session with less than **3 hours** asleep is a night only if it ended before **noon** local time, so an afternoon nap never stands in for a missing night, and a 2.5-hour night that ended at 5 AM still counts.
 4. The night belongs to the **local date you woke up**, using the time zone at the wake time.
 5. Start and end are the first and last asleep moments. Awake time before falling asleep and after the final wake is not part of the night's stages.
-6. Use **one source per night**: the watch if it recorded that night, otherwise the next source in a fixed order. Never merge two sources' stages. The watch recorded that night if one of its sessions overlaps the longest one; a watch nap at another time doesn't count.
+6. Use **one source per night**: the watch if it recorded that night, otherwise the next source in a fixed order. Never merge two sources' stages. The watch recorded that night if one of its sessions overlaps the longest one; a watch nap at another time doesn't count. If another source has at least **2 hours** more asleep for the same night, the one used missed part of it, for example because its battery died: keep its HRV and heart rate, but the hours asleep are unknown.
 7. The window for HRV and heart rate runs from the start of sleep to the end, plus a short **wake grace** (a configured value), cut short if another sleep session starts.
 
 Pitfalls we hit:

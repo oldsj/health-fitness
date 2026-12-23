@@ -1,13 +1,13 @@
 import Foundation
 
 /// RMSSD and SDNN are on different scales. Each is only ever compared with itself.
-public enum HRVMeasure: Hashable, Sendable, CaseIterable {
+public enum HRVMeasure: String, Hashable, Codable, Sendable, CaseIterable {
     /// In order of preference.
     case rmssd, sdnn
 }
 
 /// The user's own recent normal for one input.
-public struct Baseline: Hashable, Sendable {
+public struct Baseline: Hashable, Codable, Sendable {
     /// For HRV this is the mean of the natural logs, so `exp(mean)` is in milliseconds.
     public let mean: Double
     /// Population standard deviation, of the natural logs for HRV.
@@ -27,7 +27,7 @@ public struct Baseline: Hashable, Sendable {
     }
 }
 
-public struct RecoveryBaselines: Hashable, Sendable {
+public struct RecoveryBaselines: Hashable, Codable, Sendable {
     public let rmssd: Baseline?
     public let sdnn: Baseline?
     public let heartRate: Baseline?
@@ -58,7 +58,7 @@ public struct RecoveryBaselines: Hashable, Sendable {
 }
 
 /// What `derive` keeps about past nights, so that `decide` needs only last night.
-public struct RecoveryHistory: Hashable, Sendable {
+public struct RecoveryHistory: Hashable, Codable, Sendable {
     public let baselines: RecoveryBaselines
     /// The nights of the last 7 days, for the trend. They have dates, so the window can move
     /// on by itself when the history is a few days old.
