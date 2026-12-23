@@ -1,0 +1,125 @@
+public enum SetRole: String, Hashable, Codable, Sendable {
+    case warmup, work, top, backoff, ramp
+}
+
+/// Why the next weight is what it is.
+public enum WeightReason: Hashable, Codable, Sendable {
+    /// No weight yet: "Start light and add weight each set until it feels like 7 out of 10."
+    case findStart
+    /// Set by the user, by the import, or found in the last session.
+    case start
+    case stepUp(from: Weight)
+    /// Same weight, one more rep per set.
+    case moreReps
+    /// The next weight is a big step, so a few extra reps come first.
+    case extraReps(before: Weight)
+    case sameAfterMiss(misses: Int)
+    case cutAfterMisses(from: Weight)
+    case sameAfterFewerSets
+    /// The last set was rated 9.5 or 10.
+    case sameAfterHardSet
+    /// More successes are needed before a step.
+    case sameUntilMoreSuccesses
+    /// The user went lighter once, so the planned weight comes back.
+    case backToPlanned
+    /// All done, but the gym has nothing heavier.
+    case heaviestThereIs
+}
+
+/// One line of progression: the next weight of an exercise and what led to it.
+/// Changed only by a recorded session or by the user setting a weight.
+public struct LiftTrack: Hashable, Codable, Sendable {
+    public struct LastTime: Hashable, Codable, Sendable {
+        public var date: LocalDate
+        /// Work sets that were done.
+        public var sets: [LiftSetResult]
+    }
+
+    struct Cut: Hashable, Codable, Sendable {
+        var from: Weight
+        var date: LocalDate
+    }
+
+    /// The next weight, before anything today changes it. `nil` until one is found.
+    public internal(set) var weight: Weight?
+    /// Reps to aim for, set by set. Sets beyond the end aim for the bottom of the range.
+    public internal(set) var aims: [Int] = []
+    public internal(set) var misses = 0
+    public internal(set) var reason: WeightReason
+    /// The last session that was done and judged. Skips, light days and pain don't touch it.
+    public internal(set) var last: LastTime?
+    /// Any session with a set done, light days included. Gaps count from here.
+    public internal(set) var lastTrained: LocalDate?
+    /// Points the back-off drop has grown after repeated back-off misses.
+    public internal(set) var extraBackoffDrop = 0
+    /// The weight to return to after a gap, in double steps.
+    public internal(set) var returnTo: Weight?
+
+    /// Weight of the last judged session, until the user sets another.
+    var lastWeight: Weight?
+    var sessions = 0
+    var doubleNextStep = false
+    var successes = 0
+    var repeatedAfterHardSet = false
+    var lighterInARow = 0
+    var fewerInARow = 0
+    var skipsInARow = 0
+    var bestReps: Int?
+    var sessionsWithoutMoreReps = 0
+    var lastCut: Cut?
+    var backoffMissesInARow = 0
+    var cleanBackoffsInARow = 0
+
+    public init(weight: Weight? = nil) {
+        self.weight = weight
+        reason = weight == nil ? .findStart : .start
+    }
+
+    /// The user picks the next weight between workouts. History stays.
+    public mutating func set(_ weight: Weight) {
+        moveTo(weight, because: .start)
+        misses = 0
+        returnTo = nil
+        lastWeight = nil
+        lighterInARow = 0
+    }
+
+    /// The user accepts the offer to go back to the normal drop.
+    public mutating func resetBackoffDrop() {
+        extraBackoffDrop = 0
+        cleanBackoffsInARow = 0
+    }
+
+    mutating func moveTo(_ weight: Weight, because reason: WeightReason) {
+        self.weight = weight
+        self.reason = reason
+        aims = []
+        successes = 0
+        repeatedAfterHardSet = false
+        bestReps = nil
+        sessionsWithoutMoreReps = 0
+    }
+
+    /// The track as it stands on `day`, with the cut for a long gap. Starts from what
+    /// was last lifted, not from an increase that was never tried.
+    func afterGap(on day: LocalDate, loads: LoadableWeights, config: LiftConfig) -> (
+        LiftTrack, LiftConfig.GapCut?
+    ) {
+        guard let weight, let lastTrained,
+            let gap = config.gaps.last(where: { day.days(since: lastTrained) >= $0.days })
+        else { return (self, nil) }
+        var track = self
+        let old = weight.lighter(of: lastWeight)
+        if let lighter = loads.cut(old, percent: gap.percent), lighter.isLighter(than: old) {
+            track.moveTo(lighter, because: reason)
+            if returnTo.map({ $0.isLighter(than: old) }) ?? true { track.returnTo = old }
+        }
+        track.misses = 0
+        track.lighterInARow = 0
+        if gap.startsOver {
+            track.sessions = 0
+            track.doubleNextStep = false
+        }
+        return (track, gap)
+    }
+}

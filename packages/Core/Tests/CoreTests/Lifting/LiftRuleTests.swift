@@ -1,0 +1,249 @@
+import Foundation
+import Testing
+
+@testable import Core
+
+@Test func loadsOnlyWhatThePlatesAllow() {
+    let gym = Gym(unit: .kg, bar: 20_000, plates: [.init(20_000, pairs: 1), .init(15_000, pairs: 2)])
+    let loads = LoadableWeights(for: lift("squat"), in: gym)
+    #expect(loads.values == [20_000, 50_000, 60_000, 80_000, 90_000, 120_000])
+    // Heaviest plate first would leave 10 kg over.
+    #expect(gym.platesPerSide(for: .kg(80), exerciseID: "squat") == [15_000, 15_000])
+    #expect(gym.platesPerSide(for: .kg(70), exerciseID: "squat") == nil)
+    #expect(loads.nearest(Weight.kg(55).mass) == .kg(50), "ties go down")
+    #expect(loads.up(from: .kg(120)) == nil)
+}
+
+@Test func aCutIsAlwaysLighterIfItCanBe() {
+    let gym = Gym(unit: .kg, bar: 20_000, plates: [], dumbbells: [15_000, 20_000])
+    #expect(LoadableWeights(for: lift("dumbbell press"), in: gym).cut(.kg(20), percent: 10) == .kg(15))
+    #expect(LoadableWeights(for: lift("squat"), in: gym).cut(.kg(20), percent: 10) == .kg(20))
+}
+
+@Test func addedWeightAndAssistanceMoveInSteps() {
+    var pullUp = Follow(slot("pull-up", 3, RepTarget(5, to: 8)), at: .kg(-20))
+    pullUp.session([8, 8, 8])
+    #expect(pullUp.track.weight == .kg(-15), "less help")
+    for _ in 0..<3 { pullUp.session([4, 4, 3]) }
+    #expect(pullUp.track.weight == .kg(-20), "two steps back, to what the machine has")
+
+    var bodyweight = Follow(slot("pull-up", 3, RepTarget(5, to: 8)), at: .kg(0))
+    bodyweight.gym.assistance = [:]
+    for _ in 0..<3 { bodyweight.session([4, 4, 3]) }
+    #expect(bodyweight.track.weight == .kg(0), "no help in this gym")
+    #expect(bodyweight.loads.fit(.kg(-20)) == nil)
+}
+
+@Test func timedHoldsCountFiveSecondsAsARep() {
+    var hold = Follow(slot("pull-up", 2, RepTarget(30, to: 45, isSeconds: true)), at: .kg(0))
+    hold.session([41, 32])
+    #expect(hold.track.aims == [45, 37])
+    hold.session([45, 45])
+    #expect(hold.track.weight == .kg(1.25))
+}
+
+@Test(arguments: [(20, 70.0), (21, 62.5), (34, 62.5), (35, 60), (55, 60), (56, 52.5)])
+func gapBands(days: Int, weight: Double) {
+    var row = Follow(slot("barbell row"), at: .kg(70))
+    row.session([5, 5, 4])
+    let after = row.track.afterGap(on: day(row.today + days), loads: row.loads, config: LiftConfig()).0
+    #expect(after.weight == .kg(weight))
+}
+
+@Test func aLightDayAfterAGapKeepsTheCut() {
+    var row = Follow(slot("barbell row"), at: .kg(70))
+    row.session([5, 5, 5])
+    #expect(row.session([5, 5], held: true, after: 30) == .held)
+    #expect(row.track.weight == .kg(62.5) && row.track.returnTo == .kg(70))
+}
+
+@Test func firstSessionsFindTheWeight() {
+    var press = Follow(slot("press"), at: nil)
+    let sets = [20.0, 30, 35].map { LiftSetResult(weight: .kg($0), reps: 5) }
+    let update = press.track.recording(
+        LiftExerciseResult(sets: sets, effort: 6), on: day(0), slot: press.slot, exercise: press.exercise,
+        loads: press.loads)
+    press.track = update.track
+    #expect(press.track.weight == .kg(35))
+    press.session([5, 5, 5])
+    #expect(press.track.weight == .kg(40), "it was easy, so the first step is doubled")
+    press.session([5, 5, 5])
+    #expect(press.track.weight == .kg(42.5))
+}
+
+@Test func theUsersOwnWeight() {
+    var squat = Follow(slot("squat"), at: .kg(80))
+    squat.session([5, 5, 5], at: .kg(75))
+    #expect(squat.track.weight == .kg(80) && squat.track.reason == .backToPlanned)
+    squat.session([5, 5, 5], at: .kg(75))
+    #expect(squat.track.weight == .kg(77.5), "twice lighter carries on from there")
+    squat.session([5, 5, 3], at: .kg(90))
+    #expect(squat.track.weight == .kg(77.5) && squat.track.misses == 1, "a miss above the plan")
+
+    // Two misses, then the offered 10% less for the last set.
+    var bench = Follow(slot("bench"), at: .kg(80))
+    let sets = [(80.0, 3), (80, 3), (72.5, 5)].map {
+        LiftSetResult(planned: .kg(80), weight: .kg($0.0), reps: $0.1)
+    }
+    bench.track =
+        bench.track.recording(
+            LiftExerciseResult(sets: sets), on: day(0), slot: bench.slot, exercise: bench.exercise,
+            loads: bench.loads
+        ).track
+    #expect(bench.track.weight == .kg(80) && bench.track.misses == 1)
+}
+
+@Test func hardSetsRepeatOnceAndStuckIsNoticed() {
+    var squat = Follow(slot("squat"), at: .kg(80))
+    squat.session([5, 5, 5], effort: 9.5)
+    #expect(squat.track.weight == .kg(80))
+    squat.session([5, 5, 5], effort: 10)
+    #expect(squat.track.weight == .kg(82.5))
+
+    var stuck = Follow(slot("bench"), at: .kg(60))
+    for _ in 0..<3 { stuck.session([5, 4, 4], after: 3) }
+    #expect(stuck.track.weight == .kg(55))
+    #expect(stuck.suggestions.isEmpty)
+    while stuck.track.weight != .kg(60) { stuck.session([5, 5, 5], after: 3) }
+    for _ in 0..<3 { stuck.session([5, 4, 4], after: 3) }
+    #expect(stuck.suggestions == [.tryAnotherWayForward])
+}
+
+@Test func backoffMissesGrowTheDropAndNothingElse() {
+    var squat = Follow(slot("squat", scheme: .topAndBackoff(backoffs: 2, reps: RepTarget(8))), at: .kg(100))
+    squat.session([5], backoffs: [8, 6])
+    squat.session([5], backoffs: [7, 6])
+    #expect(squat.track.weight == .kg(105) && squat.track.extraBackoffDrop == 5)
+    for _ in 0..<6 { squat.session([5], backoffs: [7, 6]) }
+    #expect(squat.track.extraBackoffDrop == 10, "20% at most")
+    for _ in 0..<2 { squat.session([5], backoffs: [8, 8]) }
+    squat.session([5], backoffs: [8, nil])
+    #expect(squat.suggestions.isEmpty, "fewer back-off sets change nothing")
+    squat.session([5], backoffs: [8, 8])
+    #expect(squat.suggestions == [.normalBackoffDrop])
+}
+
+@Test func fewerSetsAndSkipsAskOnTheThirdTime() {
+    var bench = Follow(slot("bench"), at: .kg(60))
+    for _ in 0..<2 { bench.session([5, 5, nil]) }
+    #expect(bench.suggestions.isEmpty)
+    bench.session([5, 5, nil])
+    #expect(bench.suggestions == [.planFewerSets(2)])
+    for _ in 0..<3 { bench.session([nil, nil, nil], after: 2) }
+    #expect(bench.suggestions == [.swapOrRemove])
+    #expect(bench.track.weight == .kg(60) && bench.track.misses == 0)
+}
+
+/// The table under "Pain and lifting". The squat loads the knee high and the lower back low.
+@Test func soreAreasLimitTheLoad() throws {
+    var squat = lift("squat")
+    squat.substitutes = []
+    var track = LiftTrack(weight: .kg(82.5))
+    track.lastWeight = .kg(80)
+    let book = LiftBook(
+        exercises: [squat], workouts: [LiftWorkout(id: "A", slots: [slot("squat")])],
+        tracks: ["squat": track], gym: kgGym)
+    func weight(_ areas: [String: AreaLimit]) -> Weight? {
+        let exercise = book.plan("A", on: day(0), needs: LiftNeeds(areas: areas))?.exercises.first
+        #expect(exercise?.isHeld ?? true)
+        return exercise?.sets.first?.weight
+    }
+    #expect(weight(["knee": .stop]) == nil && weight(["lower back": .stop]) == nil)
+    #expect(weight(["knee": .avoid]) == nil)
+    #expect(weight(["lower back": .avoid]) == .kg(65), "20% off 80 is 64")
+    #expect(weight(["knee": .goEasy]) == .kg(72.5))
+    #expect(weight(["lower back": .goEasy]) == .kg(80), "no increase")
+    #expect(weight(["knee": .noIncrease]) == .kg(80))
+    #expect(weight(["knee": .noIncrease, "lower back": .avoid]) == .kg(65), "the strictest wins")
+}
+
+@Test func aWorseAreaIsNeverLoadedWhenNothingIsLighter() throws {
+    let book = LiftBook(
+        exercises: lifts, workouts: [LiftWorkout(id: "A", slots: [slot("press"), slot("bench")])],
+        tracks: ["press": LiftTrack(weight: .kg(20)), "bench": LiftTrack(weight: .kg(60))], gym: kgGym)
+    let plan = try #require(book.plan("A", on: day(0), needs: LiftNeeds(areas: ["lower back": .avoid])))
+    #expect(plan.exercises.map(\.exerciseID) == ["bench"])
+}
+
+@Test func lightMaintainAndTaper() throws {
+    let slots = [slot("squat", 5), slot("bench", 1)]
+    let book = LiftBook(
+        exercises: lifts, workouts: [LiftWorkout(id: "A", slots: slots, minutes: 90)],
+        tracks: ["squat": LiftTrack(weight: .kg(100)), "bench": LiftTrack(weight: .kg(60))], gym: kgGym)
+    func plan(_ mode: LiftMode) throws -> [PlannedExercise] {
+        try #require(book.plan("A", on: day(0), needs: LiftNeeds(mode: mode))).exercises
+    }
+    let expected: [(LiftMode, Int, Double)] = [(.light, 3, 90), (.maintain, 3, 100), (.taper, 3, 100)]
+    for (mode, sets, weight) in expected {
+        let plan = try plan(mode)
+        #expect(plan[0].sets.map(\.weight) == Array(repeating: .kg(weight), count: sets), "\(mode)")
+        #expect(plan[1].sets.count == 1 && plan.allSatisfy(\.isHeld))
+    }
+}
+
+@Test func duringTheWorkout() throws {
+    let book = LiftBook(
+        exercises: lifts, workouts: [LiftWorkout(id: "A", slots: [slot("squat")])],
+        tracks: ["squat": LiftTrack(weight: .kg(80))], gym: kgGym)
+    let squat = try #require(book.plan("A", on: day(0))?.exercises.first)
+    #expect(squat.warmUps.map(\.weight) == [.kg(20), .kg(32.5), .kg(47.5), .kg(65)])
+    #expect(squat.warmUps.map(\.reps) == [5, 5, 3, 2])
+    #expect(book.rest(before: squat.sets[1], missed: false, exerciseID: "squat") == 180)
+    #expect(book.rest(before: squat.sets[1], missed: true, exerciseID: "squat") == 300)
+    #expect(book.rest(before: nil, missed: true, exerciseID: "squat") == 0)
+
+    let missed = LiftSetResult(planned: .kg(80), reps: 3)
+    #expect(book.lighterOffer(after: [missed], target: RepTarget(5), exerciseID: "squat") == nil)
+    #expect(
+        book.lighterOffer(after: [missed, missed], target: RepTarget(5), exerciseID: "squat") == .kg(72.5))
+}
+
+@Test func rampSetsAreJudgedByTheLast() throws {
+    let ramp = slot("squat", scheme: .ramp(percents: [70, 85]))
+    let book = LiftBook(
+        exercises: lifts, workouts: [LiftWorkout(id: "A", slots: [ramp])],
+        tracks: ["squat": LiftTrack(weight: .kg(100))],
+        gym: kgGym)
+    let plan = try #require(book.plan("A", on: day(0))?.exercises.first)
+    #expect(plan.sets.map(\.weight) == [.kg(70), .kg(85), .kg(100)])
+
+    var squat = Follow(ramp, at: .kg(100))
+    #expect(squat.session([4, 4, 5]) == .success)
+    #expect(squat.track.weight == .kg(102.5))
+    #expect(squat.session([5, 5, nil]) == .fewer)
+}
+
+@Test func sameMusclesWithin48Hours() throws {
+    let book = LiftBook(
+        exercises: lifts,
+        workouts: [
+            LiftWorkout(id: "Push", slots: [slot("bench")]), LiftWorkout(id: "Pull", slots: [slot("row")]),
+        ],
+        gym: kgGym)
+    let choice = try #require(book.nextWorkout(after: [], on: day(0), recentMuscles: [.chest]))
+    #expect(choice.workoutID == "Pull" && choice.departure?.reason == .sameMuscles)
+}
+
+@Test func setsForTheWeek() {
+    let book = LiftBook(exercises: lifts, workouts: [], gym: kgGym)
+    let done: [LiftBook.DoneExercise] = [
+        .init(exerciseID: "bench", sets: 3), .init(exerciseID: "press", sets: 2),
+        .init(exerciseID: "squat", sets: 3, effort: 6),
+    ]
+    let sets = book.hardSets(done)
+    #expect(sets[.chest] == 3 && sets[.shoulders] == 3.5 && sets[.triceps] == 2.5)
+    #expect(!book.isHeavyOnLegs(done))
+    #expect(book.isHeavyOnLegs([.init(exerciseID: "squat", sets: 4)]))
+}
+
+@Test func aBookSurvivesStorage() throws {
+    var squat = Follow(slot("squat"), at: .kg(80))
+    for _ in 0..<3 { squat.session([5, 5, 4], effort: 8.5) }
+    let book = LiftBook(
+        exercises: lifts, workouts: [LiftWorkout(id: "A", slots: [slot("squat")])],
+        tracks: ["squat": squat.track],
+        gym: lbGym)
+    let copy = try JSONDecoder().decode(LiftBook.self, from: JSONEncoder().encode(book))
+    #expect(copy == book)
+    #expect(copy.plan("A", on: day(40)) == book.plan("A", on: day(40)))
+}
