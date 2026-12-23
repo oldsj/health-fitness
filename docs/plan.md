@@ -2,7 +2,7 @@
 
 The part down to [Gates](#gates) takes five or six minutes. After it come short details, then notes for builders. "The app" is a placeholder name, and every example here is invented.
 
-Related docs: [recommendation.md](recommendation.md) has the rules, [architecture.md](architecture.md) says how they are built, [learnings.md](learnings.md) has the pitfalls, and [ui.md](ui.md) has the screens.
+Related docs: [recommendation.md](recommendation.md) has the rules, [architecture.md](architecture.md) says how they are built, [learnings.md](learnings.md) has the pitfalls, and [ui.md](ui.md) has the screens. [food-and-weight.md](food-and-weight.md) covers food, and losing or gaining weight.
 
 ## The short version
 
@@ -51,6 +51,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 11 | Race plan rules | No | 3 | 4 to 10, 14 to 17 | |
 | 12 | Goal and week screens | Yes | 7, 11 | 14 to 18 | |
 | 13 | Runs listed ahead in the Workout app | Yes | 12, S3 passed | 14 to 18 | |
+| 24 | Everyday food rules: the food piece, a few hints, carbs on long runs | No | 3 | 4 to 23 | |
 | | **Gate 2** | | | | |
 | | **Release 3: lifting, sync, backup, import** | | | | |
 | 14 | Lift rules: next weight, plates, time | No | 3 | 11, 12, 15 to 17 | |
@@ -64,7 +65,9 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 22 | Import, then the first real lifts | Yes | 17, 20, 21 | 23 | |
 | 23 | History, charts, phone view of a lift | Yes | 20 | 22 | |
 | | **Gate 3, then StrongLifts stops** | | | | |
-| | **Release 4: later.** Live Activity, web view, more users | | | | |
+| | **Release 4: later.** Live Activity, web view, more users, and first: | | | | |
+| 25 | Cut and gain rules | No | 8 (the math), 11, 24 | 12 to 23 | |
+| 26 | Cut and gain on the phone | Yes | 12, 22, 25 | 23 | |
 
 The shortest path to the wrist:
 
@@ -207,7 +210,8 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 - Notifications and nagging. The app answers when it is opened
 - Machine learning, a chat coach, or a pick made on the server
 - iPad, Mac, Android or a web view. Sign in with Apple, more users, an App Store release
-- Built-in lifting programs and exercise videos. Food and body tracking
+- Built-in lifting programs and exercise videos
+- Calorie counting, meal plans, body fat and body photos. [What is planned for food](food-and-weight.md) needs no logging, except during a cut or gain
 - iCloud sync, which Apple's rules don't allow for this data
 - Any diagnosis. The app says when to see someone, and stops there
 - Automated tests of the screens, until the design settles
@@ -223,11 +227,11 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 | Lane | Files | Steps |
 |---|---|---|
-| Rules | `packages/Core`, `vectors/` | 2, 3, 8 (math), 11, 14 |
+| Rules | `packages/Core`, `vectors/` | 2, 3, 8 (math), 11, 14, 24, 25 |
 | Data | `packages/Store`, `server/`, `schemas/` | 4, 15, 16, 17, 21 (server) |
-| Apps | `apple/` | 5, 6, 7, 8 (reading), 9, 10, 12, 13, 18 to 23 |
+| Apps | `apple/` | 5, 6, 7, 8 (reading), 9, 10, 12, 13, 18 to 23, 26 |
 
-- **Reviewed by a second agent that wrote none of it:** steps 2, 4, 7, 11, 15, 16 and 21. These cover pain stops, data loss, sign-in and deletion.
+- **Reviewed by a second agent that wrote none of it:** steps 2, 4, 7, 11, 15, 16, 21 and 25. These cover pain stops, data loss, sign-in, deletion and the limits on losing weight.
 - **Build everything in parallel that can be.** The owner chose this over finishing one release at a time. A step starts when the steps it needs are merged, whatever release it is in. Gates still decide what the owner relies on, and every OK point still waits for the owner.
 - **Share the main Mac.** Other projects run there. At most about 5 agents at once, builds at low priority with few jobs, and only one full `make check` at a time.
 - **Three copies of the app**, each with its own bundle ID and its own icon color, so a test can never touch real data:
@@ -348,6 +352,11 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 Then [gate 2](#gate-2-is-the-race-plan-believable).
 
+### 24. Everyday food rules
+
+- **Builds:** [everyday mode](food-and-weight.md#everyday): the size of the food piece, hints F1 to F4 and how they fade, and the carb line on runs of 90 minutes or more. No logging, and no weight until step 26. Step 12 draws the piece if this is merged by then, and ships without it if not.
+- **Done when:** examples N1 to N4 pass, and N5 with weight given as input. No hint shows twice in a day or more than three times in 7 days. An easier day never makes the piece smaller. Food adds no daily rule: the workout in the pick is the same with and without it.
+
 ## Release 3
 
 **No real lift goes into our app until step 21 is done**, because sets then exist nowhere else.
@@ -425,7 +434,17 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 ## Release 4: later
 
-Not broken into steps. Candidates, in rough order: Live Activity, editing warm-ups, a web view, Sign in with Apple with the second user, and an App Store release. Each starts with the question of whether anyone needs it.
+Losing or gaining weight comes first, in steps 25 and 26 below. The rest isn't broken into steps. Candidates, in rough order: Live Activity, editing warm-ups, a web view, Sign in with Apple with the second user, and an App Store release. Each starts with the question of whether anyone needs it.
+
+### 25. Cut and gain rules
+
+- **Builds:** everything under [a cut or a gain](food-and-weight.md#a-cut-or-a-gain): verdicts, the race check, sore spots, reading the scale, the check-up and how it ends.
+- **Done when:** N6 to N18 pass. No cut runs with a suspected bone injury, in the last 4 build weeks, or to a target under the floor, whatever the order of events. A cut never improves a race verdict, and adds no daily rule. Missing weigh-ins never count as a steady weight.
+
+### 26. Cut and gain on the phone
+
+- **Builds:** starting and ending one, the evening tap, the weekly look, the check-up, weight from Apple Health, and "Use my weight" for everyday mode. It comes after the first real lifts, so lifting doesn't wait.
+- **Done when,** in the test copy: a cut can be started, paused, ended by hand and ended by each limit. No weight appears in a synced record, a pick, a log, on the watch or on the wall. In everyday mode nothing asks for food or weight.
 
 ## The speed test
 
@@ -482,6 +501,7 @@ Light, because there is one user and the design will change. No tests of screens
 | Sign-in: wrong, used, expired and revoked | 16, 21 |
 | Delete removes everything, and only that user's data | 16 |
 | Import never guesses and never drops silently | 17 |
+| The limits on losing weight, and weight staying on the phone | 25, 26 |
 
 A bug that reached the owner gets a test. Everything in architecture.md marked "by hand" is checked on the real devices, in the test copy.
 
