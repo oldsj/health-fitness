@@ -1,0 +1,5 @@
+# Copy to Local.mk and put the real values there. Git ignores that file.
+# `xcrun devicectl list devices` shows the IDs. The install targets in step 5 use them.
+
+PHONE_ID =
+WATCH_ID =
