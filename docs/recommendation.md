@@ -281,6 +281,8 @@ The state is worked out day by day from the check-ins, checking `stop` first.
 
 The studied tendon rule allows up to 5 out of 10 if it settles by the next morning. The app uses 4 to leave room for error (`tendon_pain_max`).
 
+A weekly limit, such as "half the usual week", counts from the day it begins. Running from before that day isn't held against the user, or logging a new sore spot after a normal week would mean days of no running. After the first week it covers any 7 days in a row. A visit's "runs per week" also covers any 7 days in a row.
+
 **Bone edge.** It's one of the most common running problems, and it can be managed while running, but it needs more care than a tendon because it can be an early sign of bone overload.
 
 - **New, or coming back from `worse`:** half the usual week, easy only. One that opens as `managed` holds its current distance instead. A day without running between runs.
