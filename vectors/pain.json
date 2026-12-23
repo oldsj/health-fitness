@@ -1,0 +1,388 @@
+{
+  "format": 1,
+  "stories": [
+    {
+      "id": "P1",
+      "title": "Kneecap tendon, 3 during and 1 by morning, every other day for a week",
+      "issue": {"area": "knee", "answer": "yes"},
+      "check_ins": [
+        {"day": 1, "every": 2, "until": 7, "during": 3, "morning": 1}
+      ],
+      "expect": [
+        {"day": 0, "state": "watch"},
+        {"day": 6, "state": "watch"},
+        {"day": 7, "state": "managed", "speed": false}
+      ]
+    },
+    {
+      "id": "P2",
+      "title": "The same for 100 days",
+      "issue": {"area": "knee", "answer": "yes"},
+      "check_ins": [
+        {"day": 1, "every": 2, "until": 99, "during": 3, "morning": 1}
+      ],
+      "expect": [
+        {"day": 41, "state": "managed", "suggestions": 0},
+        {"day": 42, "state": "managed", "suggestions": 1},
+        {"day": 83, "state": "managed", "suggestions": 1},
+        {"day": 84, "state": "managed", "suggestions": 2},
+        {"day": 100, "state": "managed", "suggestions": 2}
+      ]
+    },
+    {
+      "id": "P3a",
+      "title": "Tendon at 2/1, then one check-in in a week",
+      "issue": {"area": "knee", "answer": "yes"},
+      "check_ins": [
+        {"day": 1, "every": 2, "until": 9, "during": 2, "morning": 1},
+        {"day": 16, "during": 2, "morning": 1}
+      ],
+      "expect": [
+        {"day": 9, "state": "managed"},
+        {"day": 15, "state": "managed", "needs_check_in": true},
+        {"day": 16, "state": "managed", "needs_check_in": false},
+        {"day": 22, "state": "managed"}
+      ]
+    },
+    {
+      "id": "P3b",
+      "title": "Tendon at 2/1, then no check-in for a week",
+      "issue": {"area": "knee", "answer": "yes"},
+      "check_ins": [
+        {"day": 1, "every": 2, "until": 9, "during": 2, "morning": 1}
+      ],
+      "expect": [
+        {"day": 15, "state": "managed"},
+        {"day": 16, "state": "watch", "needs_check_in": true}
+      ]
+    },
+    {
+      "id": "P4",
+      "title": "Knee joint 4/4 and swollen",
+      "issue": {"area": "knee", "answer": "no"},
+      "check_ins": [
+        {"day": 0, "during": 4, "morning": 4, "signs": ["swelling"]}
+      ],
+      "expect": [
+        {"day": 0, "state": "worse"}
+      ]
+    },
+    {
+      "id": "P5",
+      "title": "Then mornings of 2 and 1",
+      "issue": {"area": "knee", "answer": "no"},
+      "check_ins": [
+        {"day": 0, "during": 4, "morning": 4, "signs": ["swelling"]},
+        {"day": 1, "morning": 2},
+        {"day": 2, "morning": 1}
+      ],
+      "expect": [
+        {"day": 1, "state": "worse"},
+        {"day": 2, "state": "watch"}
+      ]
+    },
+    {
+      "id": "P6",
+      "title": "Knee joint, mornings stay at 3 for 14 days",
+      "issue": {"area": "knee", "answer": "no"},
+      "check_ins": [
+        {"day": 0, "every": 1, "until": 14, "morning": 3}
+      ],
+      "expect": [
+        {"day": 13, "state": "worse"},
+        {"day": 14, "state": "stop"}
+      ]
+    },
+    {
+      "id": "P7",
+      "title": "Knee joint, 3/2 and 2/2 in turn for 3 weeks",
+      "issue": {"area": "knee", "answer": "no"},
+      "check_ins": [
+        {"day": 1, "every": 4, "until": 21, "during": 3, "morning": 2},
+        {"day": 3, "every": 4, "until": 21, "during": 2, "morning": 2}
+      ],
+      "expect": [
+        {"day": 20, "state": "watch"},
+        {"day": 21, "state": "stop"}
+      ]
+    },
+    {
+      "id": "P8",
+      "title": "The same, but down to 1/1 in the third week",
+      "issue": {"area": "knee", "answer": "no"},
+      "check_ins": [
+        {"day": 1, "every": 4, "until": 13, "during": 3, "morning": 2},
+        {"day": 3, "every": 4, "until": 13, "during": 2, "morning": 2},
+        {"day": 15, "every": 2, "until": 21, "during": 1, "morning": 1}
+      ],
+      "expect": [
+        {"day": 14, "state": "watch"},
+        {"day": 21, "state": "managed"}
+      ]
+    },
+    {
+      "id": "P9",
+      "title": "One day of worse, then no check-ins",
+      "issue": {"area": "knee", "answer": "no"},
+      "check_ins": [
+        {"day": 0, "during": 4, "morning": 4, "signs": ["swelling"]}
+      ],
+      "expect": [
+        {"day": 1, "state": "worse", "needs_check_in": true},
+        {"day": 60, "state": "worse", "needs_check_in": true}
+      ]
+    },
+    {
+      "id": "P10",
+      "title": "Strained thigh, settled mornings",
+      "issue": {"area": "back_of_thigh", "strained_days_ago": 0},
+      "check_ins": [
+        {"day": 1, "every": 1, "until": 5, "morning": 1}
+      ],
+      "expect": [
+        {"day": 3, "state": "worse"},
+        {"day": 4, "state": "worse"},
+        {"day": 5, "state": "watch"}
+      ]
+    },
+    {
+      "id": "P11",
+      "title": "Foot, one sore spot on the bone, then two calm weeks",
+      "issue": {"area": "foot", "answer": "no", "signs": ["one_spot_on_bone"], "before": {"usual_week_km": 24, "two_week_average_km": 24, "longest_km": 9}},
+      "check_ins": [
+        {"day": 1, "every": 1, "until": 14, "morning": 0}
+      ],
+      "expect": [
+        {"day": 0, "state": "stop"},
+        {"day": 14, "state": "stop"}
+      ]
+    },
+    {
+      "id": "P12",
+      "title": "The same, and a visit on day 40 says OK to run",
+      "issue": {"area": "foot", "answer": "no", "signs": ["one_spot_on_bone"], "before": {"usual_week_km": 24, "two_week_average_km": 24, "longest_km": 9}},
+      "check_ins": [
+        {"day": 1, "every": 1, "until": 47, "morning": 0}
+      ],
+      "visits": [
+        {"day": 40, "result": "ok", "pain": 0, "signs": ["one_spot_on_bone"]}
+      ],
+      "expect": [
+        {"day": 39, "state": "stop"},
+        {"day": 40, "state": "watch"},
+        {"day": 46, "state": "watch"},
+        {"day": 47, "state": "managed", "speed": false}
+      ]
+    },
+    {
+      "id": "P13",
+      "title": "Then 1 during a run and 0 by morning",
+      "issue": {"area": "foot", "answer": "no", "signs": ["one_spot_on_bone"], "before": {"usual_week_km": 24, "two_week_average_km": 24, "longest_km": 9}},
+      "check_ins": [
+        {"day": 1, "every": 1, "until": 47, "morning": 0},
+        {"day": 48, "during": 1, "morning": 0}
+      ],
+      "visits": [
+        {"day": 40, "result": "ok", "pain": 0, "signs": ["one_spot_on_bone"]}
+      ],
+      "expect": [
+        {"day": 48, "state": "worse"}
+      ]
+    },
+    {
+      "id": "P14",
+      "title": "Tendon at 5/2, and a physio allows 5",
+      "issue": {"area": "knee", "answer": "yes"},
+      "check_ins": [
+        {"day": 1, "every": 2, "until": 5, "during": 5, "morning": 2},
+        {"day": 7, "every": 2, "until": 13, "during": 5, "morning": 2}
+      ],
+      "visits": [
+        {"day": 6, "result": "ok", "pain": 3, "max_pain": 5, "signs": []}
+      ],
+      "expect": [
+        {"day": 5, "state": "worse"},
+        {"day": 6, "state": "watch"},
+        {"day": 13, "state": "managed"}
+      ]
+    },
+    {
+      "id": "P15",
+      "title": "A knee that was looked at gives way again",
+      "issue": {"area": "knee", "answer": "no"},
+      "check_ins": [
+        {"day": 0, "morning": 2, "signs": ["gave_way"]},
+        {"day": 6, "morning": 1, "signs": ["gave_way"]}
+      ],
+      "visits": [
+        {"day": 5, "result": "ok", "pain": 1, "signs": ["gave_way"]}
+      ],
+      "expect": [
+        {"day": 0, "state": "stop"},
+        {"day": 5, "state": "watch"},
+        {"day": 6, "state": "stop"}
+      ]
+    },
+    {
+      "id": "P16",
+      "title": "No running until day 20",
+      "issue": {"area": "knee", "answer": "no"},
+      "visits": [
+        {"day": 10, "result": "no_running", "until_day": 20, "pain": 2, "signs": []}
+      ],
+      "expect": [
+        {"day": 10, "state": "stop"},
+        {"day": 19, "state": "stop"},
+        {"day": 20, "state": "watch"}
+      ]
+    },
+    {
+      "id": "P17",
+      "title": "Calf, hurts to walk, no other sign",
+      "issue": {"area": "calf"},
+      "check_ins": [
+        {"day": 0, "morning": 2, "signs": ["walking_hurts"]}
+      ],
+      "expect": [
+        {"day": 0, "state": "worse"}
+      ]
+    },
+    {
+      "id": "P18",
+      "title": "Kneecap tendon for 3 weeks, steady at 2/1, 3 runs in each of the last 2 weeks",
+      "issue": {"area": "knee", "answer": "yes", "had": {"days": 21, "trend": "steady", "during": 2, "morning": 1, "session_days": [3, 3]}},
+      "expect": [
+        {"day": 0, "state": "managed", "speed": false, "growth": false}
+      ]
+    },
+    {
+      "id": "P19",
+      "title": "Then 3 check-ins within limits by day 7",
+      "issue": {"area": "knee", "answer": "yes", "had": {"days": 21, "trend": "steady", "during": 2, "morning": 1, "session_days": [3, 3]}},
+      "check_ins": [
+        {"day": 2, "during": 2, "morning": 1},
+        {"day": 4, "during": 2, "morning": 1},
+        {"day": 6, "during": 2, "morning": 1}
+      ],
+      "expect": [
+        {"day": 6, "state": "managed", "growth": false},
+        {"day": 7, "state": "managed", "growth": true}
+      ]
+    },
+    {
+      "id": "P20",
+      "title": "Then only 2 check-ins by day 7",
+      "issue": {"area": "knee", "answer": "yes", "had": {"days": 21, "trend": "steady", "during": 2, "morning": 1, "session_days": [3, 3]}},
+      "check_ins": [
+        {"day": 2, "during": 2, "morning": 1},
+        {"day": 4, "during": 2, "morning": 1}
+      ],
+      "expect": [
+        {"day": 6, "state": "managed"},
+        {"day": 7, "state": "watch", "growth": false}
+      ]
+    },
+    {
+      "id": "P21",
+      "title": "Had it 13 days",
+      "issue": {"area": "knee", "answer": "yes", "had": {"days": 13, "trend": "steady", "during": 2, "morning": 1, "session_days": [3, 3]}},
+      "expect": [
+        {"day": 0, "state": "watch"}
+      ]
+    },
+    {
+      "id": "P22",
+      "title": "Says steady, but only 1 run last week",
+      "issue": {"area": "knee", "answer": "yes", "had": {"days": 21, "trend": "steady", "during": 2, "morning": 1, "session_days": [1, 3]}},
+      "expect": [
+        {"day": 0, "state": "watch"}
+      ]
+    },
+    {
+      "id": "P23",
+      "title": "Knee joint, getting worse",
+      "issue": {"area": "knee", "answer": "no", "had": {"days": 21, "trend": "worse", "during": 2, "morning": 1, "session_days": [3, 3]}},
+      "expect": [
+        {"day": 0, "state": "worse"}
+      ]
+    },
+    {
+      "id": "P24a",
+      "title": "Tendon at 5/2",
+      "issue": {"area": "knee", "answer": "yes", "had": {"days": 21, "trend": "steady", "during": 5, "morning": 2, "session_days": [3, 3]}},
+      "expect": [
+        {"day": 0, "state": "watch"}
+      ]
+    },
+    {
+      "id": "P24b",
+      "title": "Tendon at 5/3",
+      "issue": {"area": "knee", "answer": "yes", "had": {"days": 21, "trend": "steady", "during": 5, "morning": 3, "session_days": [3, 3]}},
+      "expect": [
+        {"day": 0, "state": "worse"}
+      ]
+    },
+    {
+      "id": "P25a",
+      "title": "Knee gives way",
+      "issue": {"area": "knee", "answer": "no", "signs": ["gave_way"], "had": {"days": 21, "trend": "steady", "during": 2, "morning": 1, "session_days": [3, 3]}},
+      "expect": [
+        {"day": 0, "state": "stop"}
+      ]
+    },
+    {
+      "id": "P25b",
+      "title": "Foot hurts at night",
+      "issue": {"area": "foot", "answer": "no", "signs": ["pain_at_rest"], "had": {"days": 21, "trend": "steady", "during": 2, "morning": 1, "session_days": [3, 3]}},
+      "expect": [
+        {"day": 0, "state": "stop"}
+      ]
+    },
+    {
+      "id": "P26a",
+      "title": "Knee joint had for 3 weeks, then 3/1 on day 3",
+      "issue": {"area": "knee", "answer": "no", "had": {"days": 21, "trend": "steady", "during": 2, "morning": 1, "session_days": [3, 3]}},
+      "check_ins": [
+        {"day": 3, "during": 3, "morning": 1}
+      ],
+      "expect": [
+        {"day": 2, "state": "managed"},
+        {"day": 3, "state": "watch"}
+      ]
+    },
+    {
+      "id": "P26b",
+      "title": "Then 3/3 on day 3",
+      "issue": {"area": "knee", "answer": "no", "had": {"days": 21, "trend": "steady", "during": 2, "morning": 1, "session_days": [3, 3]}},
+      "check_ins": [
+        {"day": 3, "during": 3, "morning": 3}
+      ],
+      "expect": [
+        {"day": 3, "state": "worse"}
+      ]
+    },
+    {
+      "id": "P27",
+      "title": "Had it 60 days: when is speed allowed?",
+      "issue": {"area": "knee", "answer": "yes", "had": {"days": 60, "trend": "steady", "during": 2, "morning": 1, "session_days": [3, 3]}},
+      "check_ins": [
+        {"day": 2, "during": 2, "morning": 1},
+        {"day": 4, "during": 2, "morning": 1},
+        {"day": 7, "during": 2, "morning": 1}
+      ],
+      "expect": [
+        {"day": 0, "state": "managed", "speed": false, "suggestions": 1},
+        {"day": 6, "state": "managed", "speed": false},
+        {"day": 7, "state": "managed", "speed": true}
+      ]
+    },
+    {
+      "id": "P28",
+      "title": "Last two weeks 26 and 22 km, longest run 9 km",
+      "issue": {"area": "knee", "answer": "yes", "had": {"days": 21, "trend": "steady", "during": 2, "morning": 1, "session_days": [3, 3]}, "before": {"usual_week_km": 24, "two_week_average_km": 24, "longest_km": 9}},
+      "expect": [
+        {"day": 0, "state": "managed", "max_week_km": 24, "max_run_km": 9}
+      ]
+    }
+  ]
+}
