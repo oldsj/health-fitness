@@ -61,10 +61,10 @@ If `derived` is more than `derived_ok_days` (3) old, confidence drops and the an
 | # | Rule | Fires when | Limits |
 | --- | --- | --- | --- |
 | R0 | Emergency | User reports chest pain or pressure, fainting, severe shortness of breath, or the back pain signs under [Check-in](#check-in) | No training. "Stop. Call 911 or your local emergency number." |
-| R1 | Ill | Feel = ill | Rest until the user says it has passed; then one easy day first |
+| R1 | Ill | Feel = ill | Rest until the user says it has passed; then one easy day first. "Tired" alone doesn't end it |
 | R2 | Stop and see someone | A pain issue is in state `stop` | No running. Lifts only without exercises that load the area |
 | R3 | Already trained | Today's planned session is done | "Done for today", and tomorrow's pick. A second session only if the layout had two |
-| R4 | Getting worse | A pain issue is `worse` | No run today. Lift away from the area. Next run at most half the last run that felt fine |
+| R4 | Getting worse | A pain issue is `worse` | No run today. Lift away from the area. Next run at most half the last run that felt fine, or half of a shorter one since then |
 | R5 | After a race | Within the recovery days for that distance | Rest first, then easy only |
 | R6 | Rest due | `max_days_in_row` training days in a row | Rest |
 | R7 | Run down | Caution points ≥ `caution_rest` | Rest or a walk |
@@ -72,7 +72,7 @@ If `derived` is more than `derived_ok_days` (3) old, confidence drops and the an
 | R9 | Spacing | Hard run or heavy leg lifting yesterday | No quality or long run today |
 | R10 | Pain limits | A pain issue is `watch` or `managed` | The limits for that tissue |
 | R11 | Distance cap | Every run except a race | Today's run ≤ `run_cap` |
-| R12 | Back from a break | No run for 7 days or more | Volume cut for the gap; no quality in the first week |
+| R12 | Back from a break | 7 full days or more without a run | Volume cut for the gap; no quality in the first week |
 | R13 | Race week | Race within 7 days | Taper distances; light lifting only; no leg lifting in the last 2 days. [Race day](#race-day) has its own rules |
 | R14 | Time | User has less time than the pick needs | Shorten easy or long runs; trim the lift |
 
@@ -156,9 +156,9 @@ Weights, bands and the 0.52 are still judgment.
 | Feels tired | 1 |
 | 7-night HRV trend low | 1 |
 | ACWR above 1.5 with today's planned run | 1 |
-| A pain issue in `watch` | 1 |
+| A pain issue in `watch`, `worse` or `stop` | 1, however many there are |
 
-A `managed` issue adds nothing. Its own limits already cover it, and counting it twice would cancel key runs for weeks.
+`worse` and `stop` count too, so a day never gets lighter because a spot got more serious. A `managed` issue adds nothing. Its own limits already cover it, and counting it twice would cancel key runs for weeks.
 
 - **0–1:** do the plan. One sign alone is common and usually noise.
 - **2–3 (R8):** easy day. A quality or long run moves up to `key_move_days` (2) days if spacing allows; otherwise it's dropped.
@@ -247,7 +247,7 @@ A mis-tap can be corrected, and the state is worked out again.
 
 Back pain with numbness, weakness or tingling in both legs, numbness around the genitals, or new bladder or bowel trouble is an emergency (R0).
 
-**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill. Feeling fine again isn't enough. A mis-tap can be taken back at once.
+**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill. Feeling fine again isn't enough. A mis-tap can be taken back within 10 minutes; after that, only a doctor's OK counts.
 
 **Signs that mean `worse`:** limping while running, any swelling, a dull spread ache when hopping, or, outside the bone areas, pain when walking.
 
@@ -258,12 +258,12 @@ The state is worked out day by day from the check-ins, checking `stop` first.
 | State | How it starts | What happens |
 | --- | --- | --- |
 | **stop** ("stop and see someone") | A sign from the list above · `worse` for 14 days · `watch` for 21 days with the last 7 days no better than the first 7 · someone qualified said not to run | No running until a [visit](#after-seeing-someone) is recorded |
-| **worse** ("getting worse") | A sign from the `worse` list · over the limit in the last session *and* not settled by next morning · over the limit in two sessions running · morning pain over the limit · 7-day average of morning pain up by 1 or more on the week before · a sudden muscle strain in the last 5 days | No run today. Ends after 2 settled mornings in a row, then `watch`. First run at most half the last one that felt fine |
+| **worse** ("getting worse") | A sign from the `worse` list · over the limit in the last session *and* not settled by next morning · over the limit in two sessions running · morning pain over the limit · 7-day average of morning pain up by 1 or more on the week before · a sudden muscle strain in the last 5 days | No run today. Ends after 2 settled mornings in a row, then `watch`. First run at most half the last one that felt fine, or half of a shorter one since then |
 | **managed** ("managed well") | At least 7 days in, at least 3 check-ins in the last 7 days, all within the limit and settled by morning, 7-day average not up by more than 0.5 | Keep training, with the tissue limits. Stays `managed` with at least 1 check-in a week |
 | **watch** | Everything else: new, or too little to tell. An issue the user [already has](#if-they-already-have-it) can open as `managed` instead | Easy runs only, up to 80% of the planned distance |
-| **resolved** | 14 days at 0–1, with at least 3 check-ins | Closed. Normal steps again |
+| **resolved** | 14 days at 0–1, with at least 3 check-ins. Bone edge: also 21 days in a row `managed`. Healing bone: all at 0, and running back to half the old week | Closed. Normal steps again |
 
-"Settled" means 2 or less in the morning, and 0 for a healing bone.
+"Settled" means 2 or less in the morning, and 0 for a healing bone. A check-in counts toward the 3 only when the morning is known: the evening after a run and the next morning are one check-in, not two. "No better" compares the average pain of the two weeks, during and in the morning: better means one is down by 0.5 or more and the other isn't up by that much.
 
 **Managed well is not rest.** Easy and long runs stay. Weekly growth slows to 5%. Quality runs return after 3 runs within limits (bone edge: later, below).
 
@@ -309,11 +309,11 @@ When someone qualified (doctor, physio) has looked at it, the user records:
 
 What it changes:
 
-- **OK, with or without limits:** `stop` ends and the issue starts fresh in `watch`, with time limits counted from that day. It can be `managed` a week later. The restart follows the tissue: a cleared bone injury starts at 30% of the old volume, others by the time off.
+- **OK, with or without limits:** `stop` ends and the issue starts fresh in `watch`, with time limits counted from that day. It can be `managed` a week later. An issue that is `managed` and going well stays `managed`. The restart follows the tissue: a cleared bone injury starts at 30% of the old volume, others by the time off.
 - **No running:** stays `stop` until the end date, then `watch`. With no date, until a new visit is recorded.
 - **Their limits win over the app's tissue limits,** looser or tighter. Two ceilings stay: pain never above 5, and 0 for a healing bone. Recovery, spacing and `run_cap` still apply.
 - **Signs they looked at stay quiet** for 28 days, so a sore spot that was checked doesn't stop the user again. They count again if pain is 2 or more above its level at the visit, or after 28 days.
-- **New signs always count,** whatever was recorded. Can't bear weight, limping when walking, giving way, numbness, a pop, big swelling and clot signs are never kept quiet.
+- **New signs always count,** whatever was recorded. Can't bear weight, limping when walking, giving way, numbness, a pop, big swelling, clot signs and pain of 7 or more are never kept quiet.
 
 The app can't check a visit. It shows it in the reason: "Cleared by your physio on May 3, runs up to 5 km."
 
@@ -786,11 +786,13 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | Bone edge: first week, way back, rest between runs | 50%, 10% a week, 1 day | E/J; way back J |
 | Bone edge: `quality_after_days` | 21 managed | J |
 | `worse_days_to_stop` / `watch_days_to_stop` | 14 / 21 | J |
+| `better_by` | 0.5, over the 7-day averages | J |
 | `managed_suggest_days` | 42, never blocks | J |
 | `settled_mornings` | 2 | J |
 | `known_min_days`, `known_min_runs` | 14 days; 2 runs in each of the last 2 weeks | J |
 | `known_hold_days`, `known_min_checkins` | 7, 3 | J |
 | `review_quiet_days`, extra pain | 28, 2 points | J |
+| `emergency_undo_min` | 10 | J |
 | Race needs, taper sizes, days after a race | Tables above | E/J |
 | `target_gain` | 0.3% a week, 5% at most | E/J |
 | `lift_min_per_week` / `lift_floor_per_week` | 2 / 1, floor for at most 2 weeks | E/J |
