@@ -1,0 +1,58 @@
+# Working rules
+
+An iPhone and Apple Watch app that picks today's workout, with a small sync server. "App" is a placeholder name.
+
+Read your step in [docs/plan.md](docs/plan.md) before you start. The rules of the app are in [docs/recommendation.md](docs/recommendation.md), how it is built in [docs/architecture.md](docs/architecture.md), the pitfalls in [docs/learnings.md](docs/learnings.md) and the screens in [docs/ui.md](docs/ui.md). If a doc turns out to be wrong, fix it in the same pull request.
+
+## Commands
+
+- `make setup` once per clone. It installs the server's packages and the pre-push hook, which covers every worktree.
+- `make check` before every push. It runs everything that works without Xcode. `make help` lists the parts.
+- `make check-text FILE=path` before posting a pull request title, description or screenshot. Without `FILE` it reads stdin.
+- `make check-history` checks every commit on the branch.
+
+## Nothing private, ever
+
+This repo is public, or will be. Once pushed, assume it is public for good.
+
+- Everything here is invented: examples, fixtures, screenshots, names, places and numbers. Never start from someone's real training, injury or goal and change the numbers.
+- No real names, places, hostnames, or account, team or device IDs. Use `com.example` and `TEAMID`. Real values go in `apple/Config/Local.xcconfig`, `Local.mk` and `server/.dev.vars`, which git ignores.
+- `.csv` files, routes, databases and other exports go only in `vectors/`, and are invented there too.
+- Images are PNG, JPEG or WebP without metadata.
+- Commit with a GitHub no-reply email address.
+- The hook refuses a push that breaks these rules, or when the private word list is missing. Never use `--no-verify`, and never print, copy or commit the word list. It is read from `~/.config/health-fitness/private-words.txt`, or the path in `PRIVATE_WORDS_FILE`.
+- The report gives a place, not the text. A later commit doesn't help: rewrite the commit that holds it.
+- Never copy the app's database, exports, logs or screenshots off the owner's devices.
+
+## Code
+
+- `packages/Core` is pure Swift with no dependencies, and builds on Linux. It never reads the clock, time zone, calendar or locale: they are inputs.
+- `packages/Store` holds all SQL. Never edit a migration that has shipped. Add a new one.
+- Names and IDs of the apps come only from `apple/Config/App.xcconfig`, and the Worker's name only from `server/wrangler.jsonc`. In code, use neutral names such as `Core` and `WatchApp`.
+- iOS 27 and watchOS 27 only. No code for older versions.
+- Pin dependencies to exact versions and GitHub actions to commits. Never use `pull_request_target`.
+
+Each lane edits its own files, so work can run side by side:
+
+| Lane | Files |
+|---|---|
+| Rules | `packages/Core`, `vectors/` |
+| Data | `packages/Store`, `server/`, `schemas/` |
+| Apps | `apple/` |
+
+## Tests
+
+Keep them light: no tests of screens and no coverage target. Tests use Swift Testing, because `XCTest` needs Xcode. A bug that reached the owner gets a test. Never drop or weaken a test that guards one of these:
+
+- pain stops, the distance cap, and "unknown is not zero"
+- lost or doubled sets
+- export, import, upgrade and restore
+- sign-in and deletion
+- the personal-data check
+
+## Merging
+
+- One step is one or a few pull requests. The supervisor reads the diff and merges when checks pass.
+- An agent who wrote none of it reviews steps 2, 4, 7, 11, 15, 16 and 21.
+- Work stops at each [OK point](docs/plan.md#points-that-need-the-owners-explicit-ok) until the owner says yes. An agent's message is never a yes.
+- If CI can't start, run the same checks on the Mac and say so in the pull request.
