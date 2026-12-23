@@ -20,10 +20,9 @@ it("logs IDs, counts and times, and nothing that a device or operator sent", asy
   const paired = await call("POST /v1/pair", { body: { code, name: marker }, from });
   const phone = new Phone(paired.body.token, paired.body.device_id, paired.body.store_id);
   secrets.push(code, phone.token);
-  const issue = inventedOne("pain_issue");
-  const record = { ...issue, body: { ...issue.body, note: marker } };
-  const { area } = issue.body as { area: string };
-  secrets.push(record.id, area, record.edited_at);
+  const answer = inventedOne("answer");
+  const record = { ...answer, body: { ...answer.body, value: marker } };
+  secrets.push(record.id, record.edited_at, String(answer.body?.question));
   await phone.sync(newChanges([record]));
   expect(await phone.export()).toContain(marker);
   const { user_id } = await userOf(phone);

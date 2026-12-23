@@ -23,6 +23,21 @@ it("has every schema in schemas/kinds", () => {
   expect(here.sort()).toEqual(files.sort());
 });
 
+// With a different rule here, the phone and the server would send a record back and forth forever.
+it("has the same merge rule for each kind as the app", async () => {
+  const [read] = Object.values(
+    import.meta.glob<string>("../../packages/Store/Sources/Store/Bodies.swift", {
+      query: "?raw",
+      import: "default",
+    }),
+  );
+  const swift = (await read?.()) ?? "";
+  const snake = (name = "") => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+  const found = swift.matchAll(/let kind = Kind\.(\w+)\s+.*let rule = MergeRule\.(\w+)/g);
+  const app = Object.fromEntries([...found].map(([, kind, rule]) => [snake(kind), snake(rule)]));
+  expect(app).toEqual(Object.fromEntries(Object.entries(kinds).map(([k, { rule }]) => [k, rule])));
+});
+
 it("gives back the same file that the app wrote, and the same records to a second phone", async () => {
   const phone = await Phone.pair();
   await phone.fill();
@@ -56,12 +71,12 @@ it("returns its copy of a stale change, and applies nothing", async () => {
   const phone = await Phone.pair();
   const old = inventedOne("pain_check");
   const saved = (await phone.sync([change(old)])).body.results[0];
-  const newer = { ...old, edited_at: later(old), body: { ...old.body, signs: {} } };
+  const newer = { ...old, edited_at: later(old) };
   const { version } = (await phone.sync([change(newer, saved.version)])).body.results[0];
   expect(version).toBeGreaterThan(saved.version);
 
   // Another phone that saw only the first version, and one that never saw any.
-  const theirs = { ...newer, edited_at: later(old, 60), body: { ...old.body, moment: "morning" } };
+  const theirs = { ...old, edited_at: later(old, 60) };
   for (const base of [saved.version, 0]) {
     const { body } = await phone.sync([change(theirs, base)]);
     expect(body.results).toEqual([{ status: "stale", version, record: newer }]);
@@ -73,25 +88,21 @@ it("never puts an older edit in the place of a newer one", async () => {
   const phone = await Phone.pair();
   const record = inventedOne("day_feel");
   const { version } = (await phone.sync([change(record)])).body.results[0];
-  const older = {
-    ...record,
-    edited_at: later(record, -1),
-    body: { ...record.body, emergency: {} },
-  };
+  const older = { ...record, edited_at: later(record, -1) };
   const { body } = await phone.sync([change(older, version)]);
   expect(body.results).toEqual([{ status: "stale", version, record }]);
 });
 
 it("keeps the first of a kind that is only added, like the app does", async () => {
   const phone = await Phone.pair();
-  const visit = inventedOne("visit");
-  const { version } = (await phone.sync([change(visit)])).body.results[0];
-  const edited = { ...visit, edited_at: later(visit), body: { ...visit.body, result: "ok" } };
+  const pick = inventedOne("pick");
+  const { version } = (await phone.sync([change(pick)])).body.results[0];
+  const edited = { ...pick, edited_at: later(pick) };
   const { body } = await phone.sync([change(edited, version)]);
-  expect(body.results).toEqual([{ status: "stale", version, record: visit }]);
+  expect(body.results).toEqual([{ status: "stale", version, record: pick }]);
 
   // The other device made it first. Refusing that would leave the phone and the server apart.
-  const first = { ...visit, edited_at: later(visit, -1) };
+  const first = { ...pick, edited_at: later(pick, -1) };
   expect((await phone.sync([change(first, version)])).body.results[0].status).toBe("saved");
 });
 
@@ -119,26 +130,31 @@ it("deletes only what the app can delete, and an old copy doesn't bring it back"
 it("refuses a record that breaks its schema, and takes the others", async () => {
   const phone = await Phone.pair();
   const good = inventedOne("answer");
-  const check = inventedOne("pain_check");
-  const body = (fields: object) => ({ ...check, body: { ...check.body, ...fields } });
-  const answer = (value: unknown) => ({ ...good, body: { ...good.body, value } });
+  const other = { ...good, id: crypto.randomUUID() };
+  const body = (fields: object) => ({ ...other, body: { ...good.body, ...fields } });
   const bad: [unknown, string, string][] = [
     [null, "invalid", "#"],
-    [{ ...check, id: "1" }, "invalid", "#/id"],
-    [{ ...check, edited_at: "yesterday" }, "invalid", "#/edited_at"],
-    [{ ...check, extra: 1 }, "invalid", "#/extra"],
-    [{ ...check, deleted: true }, "invalid", "#"],
+    [{ ...other, id: "1" }, "invalid", "#/id"],
+    [{ ...other, edited_at: "yesterday" }, "invalid", "#/edited_at"],
+    [{ ...other, extra: 1 }, "invalid", "#/extra"],
+    [{ ...other, deleted: true }, "invalid", "#"],
     [body({ day: "March 2" }), "invalid", "#/body/day"],
-    [body({ during: 4 }), "invalid", "#/body/during"],
-    [body({ signs: { "Not a name": {} } }), "invalid", "#/body/signs/Not%20a%20name"],
-    [body({ weight_kg: 1 }), "invalid", "#/body/weight_kg"],
-    [{ ...check, schema: 2 }, "newer_app", "#/schema"],
-    [{ ...check, kind: "weigh_in" }, "newer_app", "#/kind"],
-    [{ ...check, kind: "constructor" }, "newer_app", "#/kind"],
+    [body({ "Not a name": 1 }), "invalid", "#/body/Not%20a%20name"],
+    [{ ...other, schema: 999 }, "newer_app", "#/schema"],
+    [{ ...other, kind: "weigh_in" }, "newer_app", "#/kind"],
+    [{ ...other, kind: "constructor" }, "newer_app", "#/kind"],
     // The app refuses a whole file over one of these.
-    [answer(2 ** 53), "invalid", "#/body"],
-    [answer("\ud800"), "invalid", "#/body"],
-    [answer("x".repeat(MAX_RECORD_BYTES)), "too_large", "#/body"],
+    [body({ value: 2 ** 53 }), "invalid", "#/body"],
+    [body({ value: "\ud800" }), "invalid", "#/body"],
+    [body({ value: "x".repeat(MAX_RECORD_BYTES) }), "too_large", "#/body"],
+    // Every kind goes through its own schema, whatever is in it.
+    ...invented()
+      .filter((record) => record.body)
+      .map((record): [unknown, string, string] => [
+        { ...record, body: { ...record.body, not_in_any_schema: 1 } },
+        "invalid",
+        "#/body/not_in_any_schema",
+      ]),
   ];
   const { results } = (await phone.sync([...bad.map(([r]) => change(r)), change(good)])).body;
   expect(results.slice(0, -1)).toEqual(

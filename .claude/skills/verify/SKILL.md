@@ -81,12 +81,12 @@ Sync and export. The same twice, a stale change, one that breaks its schema, and
 ```sh
 . .wrangler/verify/ask.sh
 all='.records[]|{base_version:0,record:.}'
-profile='.records[]|select(.kind=="profile")'
+one='first(.records[]|select(.body))'
 count='{cursor, results: (.results|group_by(.status)|map({(.[0].status):length})|add)}'
 send_changes "$all" | jq -c "$count"                # 200, all saved
 send_changes "$all" | jq -c "$count"                # 200, the same cursor
-send_changes "$profile|.body.hr_ceiling=1|{base_version:0,record:.}" | jq -c '.results[0]|{status,version}'
-send_changes "$profile|.body.invented=1|{base_version:0,record:.}" | jq -c '.results[0]'
+send_changes "$one|.edited_at=\"2020-01-01T00:00:00.000Z\"|{base_version:0,record:.}" | jq -c '.results[0]|{status,version}'
+send_changes "$one|.body.invented=1|{base_version:0,record:.}" | jq -c '.results[0]'
 phone GET export | cmp - $records && echo "same file"   # so the stale and the refused one changed nothing
 ask GET export wrong-token                          # 401
 ```

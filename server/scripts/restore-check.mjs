@@ -35,7 +35,8 @@ let url;
 let output = "";
 
 async function main() {
-  const records = [...JSON.parse(invented).records, ...history(Number(options.days))];
+  const examples = JSON.parse(invented).records;
+  const records = [...examples, ...history(examples, Number(options.days))];
   await start();
 
   // Fill
@@ -84,8 +85,8 @@ async function main() {
 /** The Worker's whole output, which has lines from the runtime too. */
 function checkLog(phone, code, records) {
   assert.ok(output.includes('"route":"POST /v1/sync"'), "there is no log to check");
-  const secrets = [phone.token, code, operatorKey, "Invented phone", "Só depois de correr"];
-  for (const { id, edited_at } of records) secrets.push(id, edited_at);
+  const secrets = [phone.token, code, operatorKey, "Invented phone"];
+  for (const { id, edited_at, body } of records) secrets.push(id, edited_at, ...texts(body));
   const found = secrets.filter((secret) => output.includes(secret)).length;
   assert.equal(found, 0, `${found} things in the log that must not be there`);
   const lines = output.split("\n").filter((line) => line.includes('{"event"')).length;
@@ -140,40 +141,31 @@ function sorted(records) {
   return records.toSorted((a, b) => (key(a) < key(b) ? -1 : 1));
 }
 
-/** Days of made-up records. The numbers mean nothing. */
-function history(days) {
-  const device_id = randomUUID();
+/** Days of records like the invented ones, with new IDs. The numbers mean nothing. */
+function history(examples, days) {
   const filler = "x".repeat(Number(options["pick-kb"]) * 1000);
+  const daily = ["daily_metric", "day_feel", "pick", "pick_start", "answer"].map((kind) =>
+    examples.find((record) => record.kind === kind && record.body),
+  );
   return Array.from({ length: days }, (_, index) => {
-    const date = new Date(Date.UTC(2020, 0, 1 + index));
-    const day = date.toISOString().slice(0, 10);
-    const record = (kind, body) => ({
-      body,
-      device_id,
-      edited_at: date.toISOString(),
+    const edited_at = new Date(Date.UTC(2020, 0, 1 + index)).toISOString();
+    return daily.map(({ body, ...record }) => ({
+      ...record,
+      edited_at,
       id: randomUUID(),
-      kind,
-      schema: 1,
-    });
-    const pick = record("pick", {
-      day,
-      kind: "rest",
-      output: { reason: ["invented"] },
-      inputs: { filler },
-      inputs_hash: "0",
-      engine_version: "0",
-      config_version: 0,
-      made_on: "watch",
-      has_last_night: true,
-    });
-    return [
-      record("daily_metric", { day, tz: "UTC", missing: [], method_version: 1, score: 50 }),
-      record("day_feel", { day, emergency: {} }),
-      pick,
-      record("pick_start", { day, pick_id: pick.id }),
-      record("answer", { day, question: "trained_legs", value: index % 2 === 0 }),
-    ];
+      body: {
+        ...body,
+        day: edited_at.slice(0, 10),
+        ...(record.kind === "pick" && { inputs: { filler } }),
+      },
+    }));
   }).flat();
+}
+
+/** Every text in a value that is long enough to be found by accident nowhere else. */
+function texts(value) {
+  if (typeof value === "string") return value.length < 12 ? [] : [value];
+  return value && typeof value === "object" ? Object.values(value).flatMap(texts) : [];
 }
 
 // The Worker
