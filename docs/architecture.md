@@ -352,10 +352,12 @@ notice         (key, subject_id, day)                         -- things to say o
 -- rebuilt from Health
 daily_metric   (day, tz, hrv_rmssd, hrv_sdnn, sleeping_hr, asleep_min, score,
                 score_parts_json, missing_json, method_version)   -- day: local wake-up date
-workout        (type, started_at, ended_at, day, tz, source_bundle, group_id, counts, km,
-                avg_hr, effort, effort_source, session_load, run_class, hard_run, heavy_legs,
+workout        (type, started_at, ended_at, day, tz, source_bundle, group_id, counts,
+                indoor, km, active_min, avg_hr, effort, effort_source, session_load,
+                run_class, hard_run, heavy_legs,
                 planned_session_id, lift_session_id)              -- id: the UUID in Health
                -- effort_source: user | apple | default
+               -- indoor: missing if Health doesn't say     active_min: without pauses
 run_effort     (workout_uuid, distance_m, seconds, trusted)       -- release 2: best mile, 5K, 10K
 
 -- only the user knows

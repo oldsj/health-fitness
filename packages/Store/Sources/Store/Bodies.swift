@@ -569,7 +569,11 @@ public struct Workout: RecordBody {
     public var groupID: RecordID?
     /// False for a copy, so the group counts once.
     public var counts: Bool
+    /// `nil` if Health doesn't say, which is not the same as outdoors.
+    public var indoor: Bool?
     public var km: Double?
+    /// Without the pauses.
+    public var activeMin: Double?
     public var avgHR: Double?
     public var effort: Double?
     public var effortSource: EffortSource?
@@ -583,7 +587,8 @@ public struct Workout: RecordBody {
 
     public init(
         type: String, startedAt: Moment, endedAt: Moment, day: Day, tz: String, sourceBundle: String,
-        groupID: RecordID? = nil, counts: Bool = true, km: Double? = nil, avgHR: Double? = nil,
+        groupID: RecordID? = nil, counts: Bool = true, indoor: Bool? = nil, km: Double? = nil,
+        activeMin: Double? = nil, avgHR: Double? = nil,
         effort: Double? = nil, effortSource: EffortSource? = nil, sessionLoad: Double? = nil,
         runClass: RunClass? = nil, hardRun: Bool? = nil, heavyLegs: Bool? = nil,
         plannedSessionID: RecordID? = nil, liftSessionID: RecordID? = nil
@@ -596,7 +601,9 @@ public struct Workout: RecordBody {
         self.sourceBundle = sourceBundle
         self.groupID = groupID
         self.counts = counts
+        self.indoor = indoor
         self.km = km
+        self.activeMin = activeMin
         self.avgHR = avgHR
         self.effort = effort
         self.effortSource = effortSource
@@ -613,7 +620,8 @@ public struct Workout: RecordBody {
     public static let dayField: String? = "day"
     public static let columns: [Column] = [
         .text("type"), .text("started_at"), .text("ended_at"), .text("day"), .text("tz"),
-        .text("source_bundle"), .text("group_id"), .bool("counts"), .real("km"), .real("avg_hr"),
+        .text("source_bundle"), .text("group_id"), .bool("counts"), .bool("indoor"), .real("km"),
+        .real("active_min"), .real("avg_hr"),
         .real("effort"), .text("effort_source"), .real("session_load"), .text("run_class"),
         .bool("hard_run"), .bool("heavy_legs"), .text("planned_session_id"), .text("lift_session_id"),
     ]
@@ -626,7 +634,9 @@ public struct Workout: RecordBody {
         sourceBundle = try fields.need("source_bundle")
         groupID = try fields.maybe("group_id")
         counts = try fields.need("counts")
+        indoor = try fields.maybe("indoor")
         km = try fields.maybe("km")
+        activeMin = try fields.maybe("active_min")
         avgHR = try fields.maybe("avg_hr")
         effort = try fields.maybe("effort")
         effortSource = try fields.maybe("effort_source")
@@ -641,7 +651,8 @@ public struct Workout: RecordBody {
         .fields([
             "type": type.json, "started_at": startedAt.json, "ended_at": endedAt.json, "day": day.json,
             "tz": tz.json, "source_bundle": sourceBundle.json, "group_id": groupID?.json,
-            "counts": counts.json, "km": km?.json, "avg_hr": avgHR?.json, "effort": effort?.json,
+            "counts": counts.json, "indoor": indoor?.json, "km": km?.json, "active_min": activeMin?.json,
+            "avg_hr": avgHR?.json, "effort": effort?.json,
             "effort_source": effortSource?.json, "session_load": sessionLoad?.json,
             "run_class": runClass?.json, "hard_run": hardRun?.json, "heavy_legs": heavyLegs?.json,
             "planned_session_id": plannedSessionID?.json, "lift_session_id": liftSessionID?.json,
@@ -650,6 +661,7 @@ public struct Workout: RecordBody {
     public func check() throws {
         try require(type.isName, "type")
         try requirePositive(km, "km")
+        try require(activeMin.map { $0 > 0 } ?? true, "active_min")
         try requirePositive(avgHR, "avg_hr")
         try require((0...10).contains(effort ?? 0), "effort")
         try requirePositive(sessionLoad, "session_load")

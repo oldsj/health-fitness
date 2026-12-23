@@ -147,7 +147,8 @@ enum Samples {
             Workout(
                 type: "run", startedAt: moment("02T06:00"), endedAt: moment("02T06:47"),
                 day: day("2026-03-02"), tz: "Europe/Lisbon", sourceBundle: "com.example.runs",
-                groupID: device, counts: true, km: 8.043, avgHR: 144.6, effort: 4, effortSource: .assumed,
+                groupID: device, counts: true, indoor: false, km: 8.043, activeMin: 45.5, avgHR: 144.6,
+                effort: 4, effortSource: .assumed,
                 sessionLoad: 188, runClass: .easy, hardRun: false, heavyLegs: false, plannedSessionID: other,
                 liftSessionID: device),
             Workout(
