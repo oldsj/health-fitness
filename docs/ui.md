@@ -73,6 +73,18 @@ There is no wall in release 1. Today's strip of seven small shapes stays as it i
 
 ## Phone screens
 
+### Setup
+
+**Purpose:** get to a week that is the user's own, in a few taps. Nothing assumes that they run.
+
+1. **"What do you want in your week?"** Five [starting mixes](recommendation.md#the-mix), each with its week as small shapes and one line: Get moving, Strength, A bit of both, Riding, Running. None is chosen in advance. A bit of both asks "Runs or rides?"
+2. **"Your week":** one line for each kind, with − and +. Zero is a normal answer.
+3. **When:** the days and the time on them, days a week, and what to do on days off.
+4. **Only what this week needs.** With runs: the heart rate limit, and "What was your longest run this month?" with "I haven't run". With a long run: its day. With rides or walks: how long. With lifts: "Do your lift days always train legs?" Without lifts, one line: "Two short lifts a week are worth it for anyone. You can add them any time."
+5. **The first week,** laid out on its days. What doesn't fit is said there: "Five workouts on three days. This week leaves out a walk and a ride."
+
+From release 2, the first page also has "Training for a race?".
+
 ### Today
 
 **Purpose:** answer "what workout should I do today?" in two seconds.
@@ -81,9 +93,9 @@ From top to bottom:
 
 1. **Color field:** date, name of the workout, one or two lines of what, and its shape. The shape of a run marks the easy parts with minutes.
 2. **The reason,** one sentence from the engine.
-3. **What to do now.** Run: "Ready on your watch. Open the app there and tap Start." The phone can't start a run, so it shows no Start button. Lift from release 3: a Start button.
+3. **What to do now.** Run: "Ready on your watch. Open the app there and tap Start." The phone can't start a run, so it shows no Start button. Ride or walk: "Start it in the Workout app. It shows up here by itself." Lift from release 3: a Start button.
 4. **How do you feel?** Fine, Tired, Ill. Below it, always: [Something feels wrong](#something-feels-wrong).
-5. **What went into this:** recovery, sleep, last 7 days, sore spots. Each row opens its detail.
+5. **What went into this:** recovery, sleep, the week so far, sore spots. With runs in it, the last 7 days of running. Each row opens its detail.
 6. **What would change it:** up to two lines.
 7. **This week:** seven small shapes, today marked.
 8. **Change today.**
@@ -93,11 +105,13 @@ From top to bottom:
 | Quality day | The shape shows each hard part |
 | Easy, because of caution signs | The reason names them. "What changed" says where the dropped session went. The signs are listed with their values |
 | Long run | Says how it compares with the last one, and shows today's limit |
+| First runs | "Run 1 minute, walk 2, seven times." The reason says which week of the start it is |
+| Ride or walk | The minutes, and for a ride the heart rate limit |
 | Rest | "Nothing to do. A walk is fine.", then tomorrow |
 | Lift, releases 1 and 2 | "Lift", the user's own minutes, "as usual" or "light". If the rules send `avoid` or `go_easy`, that line comes before the reason. "Log it in StrongLifts. It shows up here by itself." Afterwards one question: "Did you train legs?" |
 | Lift, release 3 | Each exercise with its weight and why, and "Time you have" with the cuts shown before the start |
 | Getting worse | No run. The reason says which spot, with the user's own numbers. See [below](#a-day-thats-getting-worse) |
-| Stop | No run anywhere. A red sign, the reason and "I saw someone" |
+| Stop | No run anywhere, and no ride unless a visit allows it. A red sign, the reason and "I saw someone" |
 | Emergency | Only the [stop screen](#something-feels-wrong) |
 | Done | "Done for today", what was done, and tomorrow's pick |
 | Race day | The race, its shape and the race plan. A poor night is shown but changes nothing |
@@ -107,7 +121,7 @@ From top to bottom:
 - Each line has the small shape, the name and one line of what: "2.5 mi, about 27 min".
 - After a tap the sheet says what happens to the rest of the week: "The easy run moves to tomorrow and quality to Thursday." It has Undo and Done.
 - **Harder** is under Something else, as "Harder than today's pick". The first tap shows the reason for today's pick. The buttons are "Keep the easy run" and "Do the quality run". It isn't shown again that day.
-- **With a `stop`** the sheet starts with why: "No runs until someone has looked at your knee and you've recorded it here." It ends with "I saw someone". A lift says to skip anything that works the area.
+- **With a `stop`** the sheet starts with why: "No runs until someone has looked at your knee and you've recorded it here." It names what the user does. Without runs in the week it says "No rides", or "No lifts that load your knee". It ends with "I saw someone". A lift says to skip anything that works the area.
 
 #### A day that's getting worse
 
@@ -119,6 +133,8 @@ Today shows the lift or rest that the rules pick, and in this order:
 4. **What changed:** the runs that are off this week, and that they aren't made up later.
 5. **See someone:** after two weeks like this, and sooner for any of the stop signs, which are listed in words. A painful calf that's swollen, warm or red is "the same day".
 
+Without runs in the week, the same page is about what they do: "so today's lift leaves it alone". Part 2 says when normal lifts or rides are back.
+
 It isn't red. Red is for `stop`.
 
 ### Settings
@@ -127,11 +143,13 @@ From ⋯ on Today. It holds what setup asked, the user's data, and nothing the a
 
 | Group | Rows |
 | --- | --- |
-| Your week | Days you can train, time on those days, runs a week, long run day, two workouts in a day |
-| Lifting | Lifts to protect each week, time for a lift, "Lift days always train legs" |
-| Easy runs | Heart rate limit, with where it comes from. Units |
+| Your week | How many runs, rides, lifts and walks, days you can train, time on those days, long run day, two workouts in a day, "Ride instead of running for now" |
+| Lifting | Time for a lift, "Lift days always train legs" |
+| Easy runs and rides | Heart rate limit, with where it comes from. Length of a ride or walk. Units |
 | Your data | What the app found, Apple Health access, save a copy, bring in a copy |
 | About | How today's workout is picked, days left on this test version |
+
+Rows for a kind that isn't in the week are hidden. A change to the week shows the days left, laid out again, before it's saved. A kind that's new says how it starts: "The first runs are 20 minutes, mostly walking."
 
 "Save a copy" says that sore spots, check-ins and answers are only on this phone, and when the last copy was made. The last line is "This is a training aid, not medical advice." There is no setting for pain limits: only a [visit](#stop-and-see-someone) changes them.
 
@@ -140,7 +158,7 @@ From ⋯ on Today. It holds what setup asked, the user's data, and nothing the a
 **Purpose:** what the app knows about recovery and load, never mixed into one number.
 
 - **Recovery:** the score with its word, a sentence, 14 nights as dots with the Low band shaded, then the two parts, each on a track with the user's usual range. Sleep sits below with "Counted on its own, not in the score".
-- **Running:** miles a week as bars, this week's plan hatched. Rows for the last 7 days, the usual week, the longest run in 30 days and the most to run today, with why when it isn't obvious.
+- **Running:** miles a week as bars, this week's plan hatched. Rows for the last 7 days, the usual week, the longest run in 30 days and the most to run today, with why when it isn't obvious. Hidden for someone with no run in 28 days and none planned.
 - **Lifting:** hard sets for legs, push and pull in the last 7 days, with a dashed line at the aim of 4. From release 3.
 - **Sore spots:** open ones with their state, and "Something else is sore".
 
@@ -150,11 +168,11 @@ Three views, Week, Month and Wall, picked at the top. All three draw the plan as
 
 **The week.** From top to bottom:
 
-1. "17 miles and two lifts. Easy run today."
+1. "17 miles and two lifts. Easy run today." Or "Three lifts and a walk. Rest today."
 2. **The row,** full width, Monday to Sunday, with today marked. A strip of last week's row shows below it and of next week's above, so it sits in the wall.
 3. **Seven lines,** one per day: date, name, distance or minutes, and Done, Today or Changed. A line opens Move, Skip and Change. If something was dropped or changed, a sentence says what and why.
 4. **Rearrange.**
-5. **Goal:** the race, "Row 7 of 16" and the verdict. Without one: "Add a goal".
+5. **Goal:** the race, "Row 7 of 16" and the verdict. Without one: "Training for a race? Add it".
 
 **Rearrange.** The week's seven pieces as a puzzle. Days that are over don't move.
 
@@ -180,9 +198,9 @@ In release 2 the app can't see what is in a lift, so every lift counts as leg li
 
 **When a sore day changes the week.** The same row twice, Before and Now, with the reason first: "Your knee was at 3 on Sunday's run. Hard runs wait until it stays at 2 or less." Then "What's different" and "What stays". The changed brick has the cut corner. This opens from the line that says the week changed.
 
-**The month.** Five rows of the wall, with the week that has today framed. A tap on a row shows its miles, longest run and lifts below.
+**The month.** Five rows of the wall, with the week that has today framed. A tap on a row shows what was in it below, such as miles, the longest run and lifts.
 
-**Setting a goal.** One page: race, date, just finish or a target time, lifts to protect, days to train. "Check the date" gives the verdict. If the target is quicker than the prediction, the row says so and blocks nothing.
+**Setting a goal.** One page: race, date, just finish or a target time, and what it adds to the week, with − and +: "A 5K adds two easy runs. They take the place of two walks until the race." "Check the date" gives the verdict. If the target is quicker than the prediction, the row says so and blocks nothing.
 
 **The date is too tight.**
 
@@ -221,7 +239,7 @@ Three views, picked at the top. **Wall** opens first: the weeks already done, ne
 - **Tap a date** for that week as seven lines. Each opens its workout.
 - **A workout that wasn't done** opens too: "Easy run, not done. Nothing moved, and nothing is owed." It has "I did it, but it isn't here", for a workout that didn't arrive.
 
-**List** groups runs and lifts by week with totals. **Calendar** has one shape a day, and two small ones for two sessions. Filters in both: All, Runs, Lifts. Planned days are pale.
+**List** groups runs and lifts by week with totals. **Calendar** has one shape a day, and two small ones for two sessions. Filters in both: All, and one for each kind they have done. Planned days are pale.
 
 ## The wall
 
@@ -237,15 +255,16 @@ A picture of the training weeks, on Plan and History. Each week is a row, each w
 | --- | --- |
 | **Brick** | One workout: a full rectangle in the color of its day, with the workout's shape inside. Today's big picture is the same brick close up |
 | **Width of a brick** | Its share of that week's minutes |
-| **Height of a row** | The week's minutes. So a brick's area is its time, a hard week is a tall row, and a long run is the widest brick |
+| **Height of a row** | The week's minutes. So a brick's area is its time, a full week is a tall row, and the longest workout is the widest brick |
 | **Rest** | The mortar: a wide joint. It counts as done from that morning, with nothing to tap |
 | **Lifts** | The cornerstones. On Month, Wall and History they hold the two ends of the row. Lift A is one tall block and two lower ones, Lift B three equal ones |
 | **Race** | A bar across the top, with the name and date. The only part that isn't to scale |
+| **Kinds of day** | Six: strength, easy cardio (an easy run or a ride), hard cardio (quality), long cardio (the long run), a walk, and rest. A ride and an easy run share a shape, and the words say which it is |
 
 - **Two orders.** The week, the puzzle and the watch go Monday to Sunday, because days matter there. Month, Wall and History put the lifts at the ends and lay every second row the other way round, so the upright joints don't line up. That makes it read as a wall and not as a table.
 - **Every row is as wide as every other.** A light week is a lower row, never a shorter one.
 - **Sizes on a phone:** the week's row about 125 pt high. Month about 45 pt a row. A 16-week wall about 25 pt a row, with none under 11 pt, so it fits one screen with its title. A longer wall scrolls and opens at this week.
-- With one lift in a week, that lift has one end. With none, the runs fill the row.
+- With one lift in a week, that lift has one end. With none, the other workouts fill the row. A week of one kind, such as three lifts, is a full row like any other.
 
 ### States
 
@@ -275,11 +294,11 @@ Each one differs in form, not only in color.
 
 **Too tight:** the rows that a safe build-up needs are drawn as they are, and the ones past race day stick out above the line: "A safe build-up needs 20 rows. There's room for 16."
 
-**No goal:** the last twelve rows, this week and the next one. No top and no empty space above it. "Your wall", with "Add a goal" below.
+**No goal:** the last twelve rows, this week and the next one. No top and no empty space above it. "Your wall", and nothing that says a race is missing.
 
 **A goal on hold** (a sore spot at `stop`): the rows already laid stay, the bar on top says "On hold", and no outlines are drawn until running is back.
 
-**Before the app:** runs from Health have no plan behind them, so they are solid and nothing is shown as changed or not done.
+**Before the app:** workouts from Health have no plan behind them, so they are solid and nothing is shown as changed or not done.
 
 ## Sore spots
 
@@ -297,7 +316,7 @@ Three answers on one page: worst during the last session, this morning, and "Any
 
 | Group | Choice | Leads to |
 | --- | --- | --- |
-| Limping | Only when I run | `worse` |
+| Limping | Only when I run or train | `worse` |
 | | When I walk too | `stop` |
 | | Can't put weight on it | `stop` |
 | Swollen, warm or red | A little swelling | `worse` |
@@ -319,7 +338,7 @@ The result shows at once, before Save: "Fine to run as planned", "Easy only", "N
 
 ### Stop and see someone
 
-A red sign, "Stop running for now", and the reason in the user's own answer: "You're limping when you walk." Then:
+A red sign, "Stop running for now" (without runs in the week: "Stop and see someone"), and the reason in the user's own answer: "You're limping when you walk." Then:
 
 - what still works: lifts that don't load the area, and what is skipped without counting as a miss
 - "I saw someone", which opens the visit form
@@ -330,7 +349,7 @@ For the calf signs the title is "Get this checked today" and the text says to ca
 **I saw someone:** one page.
 
 1. When, who (doctor, physio or other, never a name), and how sore it was that day.
-2. **What did they say?** OK to run, OK with limits, or No running. "With limits" opens the limits: longest run, runs a week, most pain on a run, until when, no hard runs, no hills, exercises to skip. "No running" asks for an end date, and without one it lasts until another visit is recorded.
+2. **What did they say?** OK to run, OK with limits, or No running. "With limits" opens the limits: longest run, runs a week, most pain on a run, until when, no hard runs, no hills, exercises to skip. "No running" asks for an end date, and without one it lasts until another visit is recorded. It also asks "Is riding OK?"
 3. **What they looked at:** the open signs, ticked. Each says what a tick does. "A little swelling: stays quiet for 28 days, unless the pain reaches 4." Signs that are never kept quiet say "Still means stop if it comes back."
 4. What it is, optional.
 
@@ -347,7 +366,7 @@ From Body, or from "Something feels wrong". Two short pages.
 
 Any stop sign or bone yes ends the questions and goes to the stop screen. If all are no, one more question picks the limits, for example "Is it the heel or arch, worst with the first steps?" **Not sure** is always offered and always fine: "You get the careful limits for now."
 
-**Page 2, only for "Had it a while".** How long, better, steady or worse, usual pain on recent runs, usual pain the next morning. Then the result, in this order:
+**Page 2, only for "Had it a while".** How long, better, steady or worse, usual pain on recent runs, rides or lifts, usual pain the next morning. Then the result, in this order:
 
 1. The decision: "Keep running, held steady for a week."
 2. Why: "You ran three times in each of the last two weeks, and it settles by morning."
@@ -404,6 +423,7 @@ Apple's Workout app has the screen during a run, so our app can't put a button t
 | Screen | Content | Main button |
 | --- | --- | --- |
 | Today, run | Name, one line of what, the shape, the reason | Start |
+| Today, ride or walk | Name, minutes, heart rate limit for a ride, the reason, "Start it in Workout" | None |
 | Today, rest | "Rest", the reason, tomorrow. From release 2 the week's row, with today's rest in place | None |
 | Today, lift, releases 1 and 2 | "Lift", minutes, the reason, what to avoid, where to log | None |
 | Steps | Each part with its effort or heart rate limit. Repeats are one block: "6 times" | None |
@@ -611,21 +631,22 @@ Rows come first and bricks second, so nobody has to swipe through 80 bricks.
 
 | Situation | What shows |
 | --- | --- |
-| Before any Health access | "Hello", why Health is needed, "Choose all data, not only the last 30 days", one button. Then what comes when: a pick today, a score after 14 nights, load after 28 days |
+| Before any Health access | "Hello", why Health is needed, "Choose all data, not only the last 30 days", one button. Then what comes when: a pick today, a score after 14 nights, and with runs, running load after 28 days |
 | No permission, or nothing found | "No data found. Check permissions." with a link. The app can't tell the two apart, so it doesn't guess |
 | Last night not in yet | The planned workout, "Waiting for last night's sleep. This may change once." Recovery: "Not here yet" |
 | The pick changed after the wait | One line saying what changed. Never more than once, and never after the workout started |
 | No sleep recorded | "No sleep recorded last night." The pick uses how the user feels. Never yesterday's score |
 | Watch missed part of the night | "Your watch didn't record the whole night." No hours asleep. The score shows if there is one |
 | Fewer than 14 nights | "9 of 14 nights" in place of the score |
-| Fewer than 28 days of runs | No weekly comparison. One question: "What was your longest run this month?" |
+| Fewer than 28 days of runs | No weekly comparison. One question, only if the week has a run: "What was your longest run this month?" |
+| A kind that isn't in the week | Nothing. No empty chart, no zero, no question, and no hint to add it |
 | Watch hasn't heard from the phone for 3 days | "Last update Monday" under the reason |
 | More than 7 days | "Open the app on your phone." Only easy, light or rest |
 | Runs or lifts may be missing | "Runs and lifts: yesterday, 6 PM. Did you train since?" |
 | No sore spots | "Nothing sore" and the button. No empty chart |
-| No goal | The week, the month and [the wall without a top](#with-a-goal-and-without). "No goal. Add one when you like." |
-| First week with the app | The runs found in Health as solid rows, then this week. If nothing was found, this week's row alone |
-| No lifts yet | "Build your first workout" and "Bring in StrongLifts history" |
+| No goal | The week, the month and [the wall without a top](#with-a-goal-and-without). They are complete, not waiting for a goal |
+| First week with the app | The workouts found in Health as solid rows, then this week. If nothing was found, this week's row alone |
+| No lifts yet, with lifts in the week | "Build your first workout" and "Bring in StrongLifts history" |
 | One point in a chart | The value as text. A chart needs three |
 
 ## Settled during design
