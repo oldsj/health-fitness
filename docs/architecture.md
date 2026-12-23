@@ -366,6 +366,7 @@ pick           (id, day, kind, planned_session_id, output_json, inputs_json, inp
 - **States** are worked out day by day from check-ins and visits. `pain_state` keeps each change with its date and the rule behind it. Correcting a mis-tap works the states out again from that day. Old picks keep the state they were made with.
 - **A visit** is a recorded check by [someone qualified](recommendation.md#after-seeing-someone). It holds the date, the result, the tissue they named, their limits and the signs they looked at. `limits_json` can hold a pain limit, longest run, runs per week, no speed, no hills and exercises to avoid.
 - **What a visit changes.** It ends a `stop`, or keeps it until `no_run_until`. Their limits replace the app's tissue limits, under the ceilings in the rules. The signs they looked at stay quiet for 28 days unless pain is 2 or more above `pain_at_visit`. New signs always count, and the most serious ones are never quiet. A correction is a new row that points to the old one. Store the kind of professional, never a name.
+- **Food and weight** have four small tables, two of them never synced. See [food-and-weight.md](food-and-weight.md#for-builders).
 - **Answers** are replies to one-off questions, such as "Did you train legs?", "Was this a race?" or "What was your longest run this month?".
 
 ### Where each result lives
@@ -457,7 +458,7 @@ import_batch   (id, source, file_sha256, parser_version, at, counts_json)
 
 **Weights.** Store a whole number of thousandths plus the unit entered: 2.5 lb is `2500, lb` and 1.25 kg is `1250, kg`. Never convert a stored weight. Convert only to display or compare, and mark converted numbers as such. Changing units rounds the *next* target to a weight the user can load and leaves history alone.
 
-**Bodyweight, added weight and assistance.** For `added` exercises the stored weight is one signed number: positive is added, 0 is plain bodyweight, and negative is assistance. A pull-up with 20 kg of help is `-20000, kg`, and one 1.25 kg step of progress makes it `-18750, kg`. Other kinds can't be negative. Charts that need total load use the latest body mass from Health in the last 60 days, or show reps only.
+**Bodyweight, added weight and assistance.** For `added` exercises the stored weight is one signed number: positive is added, 0 is plain bodyweight, and negative is assistance. A pull-up with 20 kg of help is `-20000, kg`, and one 1.25 kg step of progress makes it `-18750, kg`. Other kinds can't be negative. Charts that need total load use body mass from Health in the 60 days up to that session ([which reading](food-and-weight.md#for-builders)), or show reps only.
 
 **Time budget.** Optional on a template and changeable for today. `decide` trims the workout to fit, in the order set by the rules, and the start screen shows the trimmed workout with each cut listed. Any cut can be undone there, which puts its sets back to `open`. Once the workout has started, the app only suggests further cuts. If the user agrees, those sets are `dropped` with the reason "time".
 

@@ -11,6 +11,8 @@ Everything is fixed rules. The same inputs always give the same answer, and ever
 
 > The app is a training aid, not medical advice. It doesn't diagnose. Where this document says "stop and see someone", the app says so too and explains why.
 
+Food, and losing or gaining weight, have their own page: [food-and-weight.md](food-and-weight.md). It has no daily rules. The one thing it changes here is how fast running grows during a cut.
+
 Contents: [Daily rules](#daily-rules-in-order) · [Quantities](#quantities) · [Recovery](#recovery-score) · [Caution points](#caution-points) · [Pain](#pain-and-injuries) · [Week](#laying-out-the-week) · [Goals](#goals-and-the-race-plan) · [Lifting](#lifting) · [Missing data](#missing-data-and-the-first-weeks) · [Override](#override) · [Output](#output) · [Config](#config) · [Examples](#worked-examples) · [Evidence](#evidence)
 
 ## Engine contract
@@ -401,6 +403,7 @@ Work back from race day: taper weeks first, build weeks before them.
 - **Week:** last build week × 1.10, or + 1.5 km if that's more, up to "good".
 - **Long run:** × 1.10, no more than 60% of the week, up to "good".
 - **Cutback:** every 4th week (every 3rd with an injury in the last 8 weeks) at 75% of the week and 70% of the long run. The next week builds on the week before the cutback. Skip a cutback that lands on the last build week.
+- **While the user is [losing weight on purpose](food-and-weight.md#what-a-cut-changes-in-training):** 5% steps, and it ends before the last 4 build weeks.
 - **Easy vs. hard:** hard minutes stay under about 20% of the week.
 
 | | Just finish | Target time |
@@ -804,6 +807,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | Rest after a good set / a miss / smaller exercises | 180 / 300 / 120 s | S / S / J |
 | `workout_done_share` | 50% of work sets | J |
 | `light_cut` | 10% weight, a third of sets | J |
+| Food and weight | In [food-and-weight.md](food-and-weight.md#settings) | |
 
 ## Worked examples
 
