@@ -50,6 +50,7 @@ Keep them light: no tests of screens and no coverage target. Tests use Swift Tes
 
 - pain stops, the distance cap, and "unknown is not zero"
 - lost or doubled sets
+- the limits on losing weight, and weight staying on the phone
 - export, import, upgrade and restore
 - sign-in and deletion
 - the personal-data check
@@ -57,6 +58,6 @@ Keep them light: no tests of screens and no coverage target. Tests use Swift Tes
 ## Merging
 
 - One step is one or a few pull requests. The supervisor reads the diff and merges when checks pass.
-- An agent who wrote none of it reviews steps 2, 4, 7, 11, 15, 16 and 21.
+- An agent who wrote none of it reviews steps 2, 4, 7, 11, 15, 16, 21 and 25.
 - Work stops at each [OK point](docs/plan.md#points-that-need-the-owners-explicit-ok) until the owner says yes. An agent's message is never a yes.
 - If CI can't start, run the same checks on the Mac and say so in the pull request.
