@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/profile.1.json",
+  "description": "What the user set up. One record.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "distance_unit",
+    "weight_unit",
+    "week_pattern"
+  ],
+  "properties": {
+    "distance_unit": {
+      "enum": [
+        "km",
+        "mi"
+      ]
+    },
+    "weight_unit": {
+      "enum": [
+        "kg",
+        "lb"
+      ]
+    },
+    "week_pattern": {
+      "description": "The weekdays the user can train. 1 is Monday.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "weekday",
+          "minutes",
+          "two_sessions_ok"
+        ],
+        "properties": {
+          "weekday": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "two_sessions_ok": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "hr_ceiling": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "lifts_train_legs": {
+      "type": "boolean"
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/day_feel.1.json",
+  "description": "How the user feels on a day.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "day",
+    "emergency"
+  ],
+  "properties": {
+    "day": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "emergency": {
+      "$ref": "../common.json#/$defs/emergency_signs"
+    },
+    "feel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "at",
+        "device_id"
+      ],
+      "properties": {
+        "value": {
+          "enum": [
+            "fine",
+            "tired",
+            "ill"
+          ]
+        },
+        "at": {
+          "$ref": "../common.json#/$defs/moment"
+        },
+        "device_id": {
+          "$ref": "../common.json#/$defs/id"
+        }
+      }
+    },
+    "ill": {
+      "$ref": "../common.json#/$defs/ill"
+    }
+  }
+}

@@ -21,6 +21,7 @@ Local.mk
 *.db
 export.xml
 export_cda.xml
+training-app-export*.json
 !vectors/**/*.csv
 !vectors/**/*.gpx
 !vectors/**/*.xml
