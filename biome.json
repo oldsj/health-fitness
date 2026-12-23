@@ -1,0 +1,7 @@
+{
+  "$schema": "./server/node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "includes": ["server/**", "tools/**"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "linter": { "rules": { "suspicious": { "noControlCharactersInRegex": "off" } } }
+}

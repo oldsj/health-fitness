@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Placeholder. The Worker's name is set only in this file.
+  "name": "app-server",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": false,
+  "preview_urls": false,
+  // Bindings are not inherited, so each environment is written out in full.
+  // Neither has a route yet, and nothing deploys before step 21.
+  "env": {
+    "lab": { "name": "app-server-lab", "workers_dev": false, "preview_urls": false },
+    "live": { "name": "app-server-live", "workers_dev": false, "preview_urls": false }
+  }
+}
