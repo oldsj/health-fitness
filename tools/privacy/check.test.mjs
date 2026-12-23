@@ -237,7 +237,12 @@ test("refuses the app's own export outside vectors, whole or in part", () => {
   };
   // The database, printed with the usual output modes.
   const file = join(repo, "../store.sqlite");
-  assert.equal(run("sqlite3", [file], { input: sql }).status, 0);
+  // SQLite before 3.50, as on GitHub's runners, doesn't know unistr().
+  const older = sql.replace(/unistr\(('(?:[^']|'')*')\)/g, (_, quoted) =>
+    quoted.replace(/\\u([0-9a-f]{4})/g, (_, code) => String.fromCharCode(Number.parseInt(code, 16))),
+  );
+  const loaded = run("sqlite3", [file], { input: older });
+  assert.equal(loaded.status, 0, loaded.output);
   const inputs = `INSERT INTO pick_inputs SELECT id, edited_at, '{"km":8}' FROM pick`;
   assert.equal(run("sqlite3", [file, inputs]).status, 0);
   for (const mode of "list csv column table box markdown tabs line json insert quote".split(" ")) {
