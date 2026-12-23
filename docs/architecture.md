@@ -375,7 +375,7 @@ pick           (id, day, kind, planned_session_id, output_json, inputs_json, inp
 - **A visit** is a recorded check by [someone qualified](recommendation.md#after-seeing-someone). It holds the date, the result, the tissue they named, their limits and the signs they looked at. `limits_json` can hold a pain limit, longest run, runs per week, no speed, no hills and exercises to avoid.
 - **What a visit changes.** It ends a `stop`, or keeps it until `no_run_until`. Their limits replace the app's tissue limits, under the ceilings in the rules. The signs they looked at stay quiet for 28 days unless pain is 2 or more above `pain_at_visit`. New signs always count, and the most serious ones are never quiet. A correction is a new row that points to the old one. Store the kind of professional, never a name.
 - **Food and weight** have four small tables, two of them never synced. See [food-and-weight.md](food-and-weight.md#for-builders).
-- **Records** have two tables: best stretches of runs, and results that were typed in or read from a file. Bests themselves are worked out, never stored. See [records.md](records.md#for-builders).
+- **Records** have two tables: best stretches of runs, and results that were typed in or read from a file. Bests themselves are worked out, never stored. See [records.md](records.md#for-builders). Jump tries from video and bar speed have three more, and hold numbers only: [measuring.md](measuring.md#for-builders).
 - **Answers** are replies to one-off questions, such as "Did you train legs?", "Was this a race?" or "What was your longest run this month?".
 
 ### Where each result lives
@@ -609,7 +609,7 @@ Making a pairing code, backing up now and restoring are done by scripts on the o
 
 ### Privacy, backup and deletion
 
-- **Upload less.** Send daily numbers, workout summaries, pain and feel check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Health.
+- **Upload less.** Send daily numbers, workout summaries, pain and feel check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Health. [Video and raw motion](measuring.md#video-and-motion-data) are never uploaded or kept.
 - **No iCloud.** Apps may not store personal health information there ([guideline 5.1.3](https://developer.apple.com/app-store/review/guidelines/)). Don't use CloudKit, and exclude our database from device backups. That is a cautious reading of the rule, and it makes our server the only automatic backup.
 - **Encryption.** TLS in transit, and Cloudflare [encrypts Durable Object data at rest](https://developers.cloudflare.com/durable-objects/reference/data-security/) with its own keys. Encrypting on the phone would keep Cloudflare from reading the data but would rule out a web view, and a lost key would mean lost data. Not planned.
 - **On the device,** use file protection "until first unlock". The phone must be able to save sets while locked.
@@ -743,6 +743,7 @@ apple/
   RunPlan/                package: our RunSpec, and its conversion to a WorkoutKit plan
   Probe/                  the test app of steps 5 and 18
 packages/Core/            Engine, Planner, Lifting, Records. Foundation only
+packages/Measure/         from step 31: the math for jump video and bar speed. Foundation only
 packages/Store/           GRDB database and queries
 server/                   Worker and Durable Objects
 schemas/  vectors/        shared by Swift and TypeScript tests

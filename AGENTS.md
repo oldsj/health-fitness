@@ -40,7 +40,7 @@ Each lane edits its own files, so work can run side by side:
 
 | Lane | Files |
 |---|---|
-| Rules | `packages/Core`, `vectors/` |
+| Rules | `packages/Core`, `packages/Measure` (from step 31), `vectors/` |
 | Data | `packages/Store`, `server/`, `schemas/` |
 | Apps | `apple/` |
 
@@ -51,6 +51,7 @@ Keep them light: no tests of screens and no coverage target. Tests use Swift Tes
 - pain stops, the distance cap, and "unknown is not zero"
 - lost or doubled sets
 - the limits on losing weight, and weight staying on the phone
+- video and raw motion being deleted, and never synced
 - export, import, upgrade and restore
 - sign-in and deletion
 - the personal-data check

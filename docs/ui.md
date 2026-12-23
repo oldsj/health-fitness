@@ -6,7 +6,7 @@ The pictures are in [mockups/index.html](mockups/index.html). Open it in a brows
 
 [mockups/round-2.html](mockups/round-2.html) shows [the wall](#the-wall), with a week you can rearrange, and four more release 1 screens: Change today, a day that's getting worse, "I saw someone" and settings.
 
-[recommendation.md](recommendation.md) owns the rules and [architecture.md](architecture.md) the data. If this page disagrees with them, they win. [food-and-weight.md](food-and-weight.md) says what the food piece of the week means, and [records.md](records.md#where-it-shows) what the screens about bests and progress say. [plan.md](plan.md) owns the order of work.
+[recommendation.md](recommendation.md) owns the rules and [architecture.md](architecture.md) the data. If this page disagrees with them, they win. [food-and-weight.md](food-and-weight.md) says what the food piece of the week means, and [records.md](records.md#where-it-shows) what the screens about bests and progress say. Filming a jump and bar speed are in [measuring.md](measuring.md), not drawn yet. [plan.md](plan.md) owns the order of work.
 
 **Contents:** [Principles](#principles) · [Navigation](#navigation) · [Releases](#which-release) · [Phone](#phone-screens) · [The wall](#the-wall) · [Sore spots](#sore-spots) · [Something feels wrong](#something-feels-wrong) · [Watch](#watch-screens) · [Watch lift logger](#watch-lift-logger) · [Taps](#taps-for-the-key-jobs) · [Look](#the-look) · [Accessibility](#accessibility) · [Missing data](#empty-missing-and-stale-data) · [Settled during design](#settled-during-design)
 
@@ -469,7 +469,7 @@ It must be at least as quick as StrongLifts. The [speed table](architecture.md#s
 
 **The set.** From the top: ⋯ and Undo, exercise and which set, a row of blocks for all its sets, the weight with a ± button, plates a side, last time, and the big button: "✓ 5 reps". One tap logs the set with the planned reps and starts the rest. Warm-ups work the same way, with no rest after them.
 
-**Rest.** The color drains from the screen as time runs out, so it can be read without reading. Below the clock: the next set, its plates, and last time. At the bottom:
+**Rest.** The color drains from the screen as time runs out, so it can be read without reading. Below the clock: the next set, its plates, and last time. With [bar speed](measuring.md#bar-speed) turned on, one line with the last set's speed. At the bottom:
 
 - **Left:** the reps just logged. Each tap takes one off, for a missed set. The first tap also gives the Crown to that number.
 - **Right:** Go now.

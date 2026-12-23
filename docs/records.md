@@ -8,7 +8,7 @@ How the app shows that training is going somewhere, also for someone with no rac
 
 **Training makes the records. Records never pick the workout,** never make a day harder, and never get around a limit.
 
-[recommendation.md](recommendation.md) has the training rules, and its terms are used here.
+[recommendation.md](recommendation.md) has the training rules, and its terms are used here. Measuring a jump from video, and bar speed, are in [measuring.md](measuring.md). Nothing here needs them.
 
 ## Progress without a goal
 
@@ -238,7 +238,7 @@ result     (id, day, what, value_milli, unit, reps, method, race, workout_uuid,
 | Kind | Written by | Merge |
 | --- | --- | --- |
 | `run_effort`, fixed ID from the workout | Phone, when it reads a run. Worked out again if the method changes | Later edit wins. Deleted when the run leaves Health |
-| `result`, random ID. From a file: fixed ID from `source` and `source_key` | Phone, by hand or from a file | Later edit wins. Can be deleted |
+| `result`, random ID. From a file: fixed ID from `source` and `source_key` | Phone, by hand or from a file. Later also from [video](measuring.md#jumps-from-video) | Later edit wins. Can be deleted |
 
 - **`what`** is a fixed name: `run_100m`, `run_200m`, `run_400m`, `run_800m`, `run_1k`, `run_mile`, `run_5k`, `run_10k`, `run_half`, `run_marathon`, `jump_abalakov`, `jump_cmj`, `jump_broad`, or `lift_` and an exercise from the built-in list (`lift_squat`). From release 3, `exercise_id` links it to the user's own exercise, mapped once like an import.
 - **`value_milli` and `unit`:** a whole number of thousandths of what was typed (`s`, `cm`, `in`, `kg`, `lb`), never converted in storage. 29:40 is `1780000, s`.

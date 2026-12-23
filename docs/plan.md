@@ -2,7 +2,7 @@
 
 The part down to [Gates](#gates) takes five or six minutes. After it come short details, then notes for builders. "The app" is a placeholder name, and every example here is invented.
 
-Related docs: [recommendation.md](recommendation.md) has the rules, [architecture.md](architecture.md) says how they are built, [learnings.md](learnings.md) has the pitfalls, and [ui.md](ui.md) has the screens. [food-and-weight.md](food-and-weight.md) covers food, and losing or gaining weight. [records.md](records.md) covers personal bests and progress without a goal.
+Related docs: [recommendation.md](recommendation.md) has the rules, [architecture.md](architecture.md) says how they are built, [learnings.md](learnings.md) has the pitfalls, and [ui.md](ui.md) has the screens. [food-and-weight.md](food-and-weight.md) covers food, and losing or gaining weight. [records.md](records.md) covers personal bests and progress without a goal, and [measuring.md](measuring.md) jumps from video and bar speed.
 
 ## The short version
 
@@ -72,6 +72,14 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 25 | Cut and gain rules | No | 8 (the math), 11, 24 | 12 to 23 | |
 | 26 | Cut and gain on the phone | Yes | 12, 22, 25 | 23 | |
 | 30 | Test days, and jump results from a file | Partly | 3, 12, 23, 29 | 25, 26 | |
+| | **Measuring: beside releases 2 to 4, when there is room** | | | | |
+| 31 | The math: time in the air, bar path, reps, drift, joining watch and camera | No | 1 | 2 to 30 | |
+| 32 | Test pages for jumps and bar speed in the test app | Yes | 5, 31 | 6 to 30 | |
+| 33 | Jump from slow-motion video | Yes | 29, 31, 32 | 12 to 30 | M1 M2 |
+| 34 | Bar speed on the watch | Yes | 20, 31, 32 | 21 to 30 | M3 M7 |
+| 35 | Bar speed with the phone's camera | Yes | 23, 31, 32 | 24 to 30 | M4 |
+| 36 | Watch and camera together | Yes | 34, 35 | 24 to 30 | M5 M6 |
+| 37 | A small trained model, only if M2 or M4 fails | Partly | 33 or 35 | | M2 or M4 again |
 
 The shortest path to the wrist:
 
@@ -117,6 +125,8 @@ Minutes are attention, not waiting. Agents write, review and merge the code.
 | **Gate 3** | Do the speed test, and compare the restored copy with the original | 30 |
 | | Log at least 4 real lifts in our app, two of each workout. At two a week, that is about two weeks | |
 | **Step 30**, only to import jumps from another app | Save that app's CSV file and [look at its first row](records.md#reading-a-jump-file): names of the columns, unit, date format, other people in it | 1 |
+| **Steps 33 to 36**, to trust the numbers | Film 30 jumps on two days, pick the frames twice, and drop something from 1 m ([M1, M2](measuring.md#the-real-tests)) | 30 |
+| | Bar travel with a tape, 30 reps on video (M4). Then a few normal lifts with the phone on a tripod | 15 |
 
 ## Points that need the owner's explicit OK
 
@@ -147,6 +157,8 @@ Each goes ahead as recommended unless the owner says otherwise.
 | Can it plan hard or long rides? | No, until someone asks. Rides are easy and as long as the user sets. A harder one done by hand counts |
 | Can a wish without a date, such as a faster mile, change the plan? | No. It's only [shown first](records.md#working-on-one-thing). With a date it's a race, which the plan already knows |
 | Does the app suggest testing a best? | No. Someone can ask for a [test day](records.md#safety), and it takes the place of a hard session |
+| Do jump video and bar speed wait for their tests? | No. They are built, and called "rough" until the [test](measuring.md#the-real-tests) is passed. A rough number sets no record |
+| Can bar speed change a weight? | No. It can only suggest stopping sooner, and only if that is turned on |
 
 ## Gates
 
@@ -217,7 +229,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 - Our own run recorder with GPS, unless the tests force it
 - Notifications and nagging. The app answers when it is opened
-- Machine learning, a chat coach, or a pick made on the server
+- Machine learning or a chat coach in the pick, or a pick made on the server. The one model that may come finds the frames in a jump video or the plate on a bar, on the phone ([step 37](measuring.md#finding-the-frames-a-ladder))
 - iPad, Mac, Android or a web view. Sign in with Apple, more users, an App Store release
 - Built-in lifting programs and exercise videos
 - Building up anything but running, sports other than running, riding, walking and lifting, and mobility routines
@@ -237,9 +249,9 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 | Lane | Files | Steps |
 |---|---|---|
-| Rules | `packages/Core`, `vectors/` | 2, 3, 8 (math), 11, 14, 24, 25, 27, 30 (rules) |
+| Rules | `packages/Core`, `packages/Measure`, `vectors/` | 2, 3, 8 (math), 11, 14, 24, 25, 27, 30 (rules), 31 |
 | Data | `packages/Store`, `server/`, `schemas/` | 4, 15, 16, 17, 21 (server), 28, 30 (file) |
-| Apps | `apple/` | 5, 6, 7, 8 (reading), 9, 10, 12, 13, 18 to 23, 26, 29, 30 (screens) |
+| Apps | `apple/` | 5, 6, 7, 8 (reading), 9, 10, 12, 13, 18 to 23, 26, 29, 30 (screens), 32 to 37 |
 
 - **Reviewed by a second agent that wrote none of it:** steps 2, 4, 7, 11, 15, 16, 21, 25 and 30. These cover pain stops, data loss, sign-in, deletion and the limits on losing weight.
 - **Build everything in parallel that can be.** The owner chose this over finishing one release at a time. A step starts when the steps it needs are merged, whatever release it is in. Gates still decide what the owner relies on, and every OK point still waits for the owner.
@@ -480,6 +492,20 @@ Losing or gaining weight comes first, in steps 25 and 26 below, then step 30. Th
 - **Builds:** [test days](records.md#safety): what each needs first, what it takes the place of, and when it drops out. Then the reader for a [file of jump results](records.md#reading-a-jump-file), but only once the owner has looked at a real one. The two can ship apart. Two small pull requests.
 - **Done when:** examples B8, B10 and B12 pass in full. Over thousands of random weeks, a test never adds a session, never breaks the distance cap or the spacing, and is never offered in any state on the "not offered" list. An invented jump file read twice adds nothing the second time, and no name from it is stored.
 
+## Measuring: steps 31 to 37
+
+What each does, the invented signals and the pass marks are in [measuring.md](measuring.md). None of these holds up a gate or another step.
+
+| Step | Done when |
+|---|---|
+| 31 | [J1 to J6 and V1 to V10](measuring.md#31-the-math) pass, on the Mac and on Linux. It has no dependency and reads no clock. The package is part of `make check` |
+| 32 | Each [real test](measuring.md#the-real-tests) can be done from one page, which shows pass or not, counts and errors, and nothing about the person. Clips and motion are deleted from the page. The [personal-data check](#personal-data-check) also refuses motion recordings and trained models, as it already does video |
+| 33 | In the test copy, a jump is filmed, picked and saved in under a minute. The file is gone after the result, after a crash, and after going back without saving. Without the camera permission, typing still works. M1 and M2 are answered |
+| 34 | A set is on disk before its motion is looked at. With the feature off, no motion is read. No speed changes a next weight: the lift rules give the same answer with and without it. M3 and M7 are answered |
+| 35 | It works with no watch at all. A plate that isn't found gives no speed. M4 is answered |
+| 36 | With the watch missing, late or on another set, the camera's number stands. M5 and M6 are answered, and joining is left out if M5 fails |
+| 37 | The new model passes the test the old way failed, on people and places it never saw. No clip and no model trained on private clips is in the repo |
+
 ## The speed test
 
 The [speed table](architecture.md#speed-requirements) is the list. The owner does the same short workout in both apps on their own watch: 3 exercises, 3 sets each, in the current StrongLifts version. The StrongLifts part can be a normal real lift, so no fake sets land in its history.
@@ -530,12 +556,13 @@ Light, because there is one user and the design will change. No tests of screens
 |---|---|
 | Pain stops: every sign, no way around it, on both devices | 2, 3, 7, 11, 13, 30 |
 | Distance cap and "unknown is not zero" | 2, 3, 8 |
-| No lost or doubled set, in any order, after any crash | 15, 18, 20 |
+| No lost or doubled set, in any order, after any crash | 15, 18, 20, 34 |
 | Export, import, upgrade and restore give back the same data | 4, 15, 16, 21 |
 | Sign-in: wrong, used, expired and revoked | 16, 21 |
 | Delete removes everything, and only that user's data | 16 |
 | Import never guesses and never drops silently | 17 |
 | The limits on losing weight, and weight staying on the phone | 25, 26 |
+| Video and raw motion are deleted, and never in sync, the export or a log | 33 to 36 |
 
 A bug that reached the owner gets a test. Everything in architecture.md marked "by hand" is checked on the real devices, in the test copy.
 
