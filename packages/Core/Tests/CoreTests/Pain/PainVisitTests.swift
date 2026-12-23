@@ -62,6 +62,22 @@ import Testing
         }
     }
 
+    /// The visit on day 10 can't have looked at what was added to the opening on day 11.
+    @Test func aVisitDoesNotCoverAnOpeningSignAddedLater() {
+        var issue = shin
+        issue.signs[.gaveWay] = [Report(at: RandomHistory.moment(9, 12), deviceID: "phone")]
+        var visit = visit
+        visit.signs = Set(PainSign.allCases)
+        func state() -> PainState {
+            PainRecord(issue: issue, visits: [visit])
+                .status(on: RandomHistory.day(15), log: DayLog(from: nil, through: RandomHistory.day(15)))
+                .state
+        }
+        #expect(state() != .stop)
+        issue.signs[.gaveWay]?.append(Report(at: RandomHistory.moment(11, 12), deviceID: "phone"))
+        #expect(state() == .stop)
+    }
+
     /// Being better, or a doctor's OK tapped on the sign itself, is not a visit.
     @Test func onlyAMistakeTakesASignBack() {
         for reason in Report.Clearing.Reason.allCases {
@@ -105,6 +121,31 @@ import Testing
         #expect(counted(first, two[0], two[1]) == ["c"])
         #expect(counted(first, two[0], two[1], visit("d", hour: 15, replaces: "b")) == ["d"])
         #expect(counted(two[0], two[1]) == ["c"], "the first one hasn't arrived yet")
+        #expect(counted(visit("a", .noRunning(until: nil), replaces: "a")) == ["a"], "names itself")
+    }
+
+    /// The first visit looked at the sign, and its correction didn't. A watch that has the first
+    /// one built in stays stopped, whenever the correction says the visit was.
+    @Test func aCorrectionThatCoversLessBringsTheSignBack() {
+        let log = DayLog(from: nil, through: RandomHistory.day(40))
+        let issue = PainIssue(
+            id: "issue", area: .knee, openedOn: RandomHistory.opened,
+            signs: reports([.gaveWay], at: RandomHistory.start), tissueAnswer: .no, before: RunningBefore())
+        func state(_ record: PainRecord) -> PainState {
+            record.status(on: RandomHistory.day(40), log: log).state
+        }
+        let record = PainRecord(issue: issue, visits: [visit("a", day: 3)])
+        #expect(state(record) != .stop)
+        for day in [3, 30, 40] {
+            var less = visit("b", day: day, hour: 13, replaces: "a")
+            less.signs = [.painAtRest]
+            for var record in [record, record.compacted(on: RandomHistory.day(40), log: log)] {
+                record.add(visits: [less])
+                #expect(state(record) == .stop, "day \(day)")
+                record = record.compacted(on: RandomHistory.day(40), log: log)
+                #expect(state(record) == .stop, "day \(day), compacted again")
+            }
+        }
     }
 
     /// The issue a visit is moved away from loses its OK, also on a watch that has it built in.

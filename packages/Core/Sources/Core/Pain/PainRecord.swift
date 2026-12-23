@@ -38,8 +38,8 @@ public struct PainRecord: Hashable, Codable, Sendable {
     /// The same record with check-ins from the last 14 days only, for the day snapshot.
     ///
     /// A check-in that arrives later but is older than those days can still cause a `stop`, and
-    /// so can a visit that said "no running", or losing a visit that is in here. Everything else in them counts once the phone has
-    /// them, so until then this record is the stricter one.
+    /// so can a visit that said "no running", or losing a visit that is in here. Everything else
+    /// counts once the phone has it, so until then this record is the stricter one.
     public func compacted(
         on day: LocalDate, log: DayLog, config: PainConfig = PainConfig()
     ) -> PainRecord {

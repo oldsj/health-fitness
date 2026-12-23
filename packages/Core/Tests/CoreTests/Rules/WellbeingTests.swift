@@ -50,6 +50,9 @@ private func emergency(
         #expect(status([ill(9, clear(.passed, 4))], runs: [run(0, 5)]).needsEasyDay)
         #expect(status([ill(9, clear(.mistake, 9))]) == Wellbeing(), "as if it was never said")
         #expect(status([said(0, .ill)]).isIll, "without a report to clear")
+        let passed = ill(0, hour: 8, clear(.passed, 0, hour: 12))
+        #expect(!status([passed, said(0, .ill, hour: 8)]).isIll)
+        #expect(status([passed, said(0, .ill, hour: 18)]).isIll, "ill again in the evening")
     }
 
     @Test func theLatestFeelOfADayCounts() {

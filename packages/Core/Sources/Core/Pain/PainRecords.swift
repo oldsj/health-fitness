@@ -27,8 +27,8 @@ public struct PainIssue: Hashable, Codable, Sendable {
     public var area: BodyArea
     public var side: BodySide?
     public var openedOn: LocalDate
-    /// Every sign and bone question answered with yes. All of them have to be asked: leaving
-    /// one out reads as "no".
+    /// Every sign and bone question answered with yes when the issue was opened. All of them have
+    /// to be asked: leaving one out reads as "no". A sign that comes later is part of a check-in.
     public var signs: [PainSign: [Report]]
     public var tissueAnswer: TissueAnswer
     /// The day of a sudden muscle strain.
@@ -252,7 +252,9 @@ extension Visit {
         }
         let corrected = Set(replaced.values)
         return Dictionary(grouping: unique) { first($0.id) }.values.compactMap { versions in
-            versions.filter { !corrected.contains($0.id) }.max { ($0.at, $0.id) < ($1.at, $1.id) }
+            // Rows that correct each other in a circle are broken. They still count.
+            let last = versions.filter { !corrected.contains($0.id) }
+            return (last.isEmpty ? versions : last).max { ($0.at, $0.id) < ($1.at, $1.id) }
         }.filter { $0.result != .withdrawn }
     }
 }

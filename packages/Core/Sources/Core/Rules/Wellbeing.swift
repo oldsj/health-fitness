@@ -87,12 +87,16 @@ public struct WellbeingLog: Hashable, Codable, Sendable {
             }
             guard entryDay == day else { continue }
             // At the same moment, the more careful answer.
-            status.feel =
-                versions.compactMap(\.feel).max {
-                    $0.at == $1.at ? $0.feel.rank < $1.feel.rank : $0.at < $1.at
-                }?.feel
-            // Said, but without a report that could be cleared.
-            if status.feel == .ill, versions.allSatisfy(\.ill.isEmpty) { status.isIll = true }
+            let answer = versions.compactMap(\.feel).max {
+                $0.at == $1.at ? $0.feel.rank < $1.feel.rank : $0.at < $1.at
+            }
+            status.feel = answer?.feel
+            // The answer counts by itself too, unless that was cleared since.
+            if let answer, answer.feel == .ill,
+                !versions.flatMap(\.ill).flatMap(\.clearings).contains(where: { $0.at >= answer.at })
+            {
+                status.isIll = true
+            }
         }
 
         status.emergencies = EmergencySign.allCases.filter(signs.contains)
