@@ -130,7 +130,7 @@ private func nextVersion(_ change: @escaping @Sendable (Database) throws -> Void
                     sql:
                         "PRAGMA cache_size = 5; PRAGMA cache_spill = 5; DROP TABLE pain_check; DELETE FROM workout"
                 )
-                kill(getpid(), SIGKILL)
+                die()
             })
     }
     #expect(try folder.store().export() == before)

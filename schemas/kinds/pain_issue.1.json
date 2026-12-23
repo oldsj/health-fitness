@@ -72,37 +72,54 @@
       "minimum": 0,
       "maximum": 9007199254740991
     },
-    "closed_on": {
-      "description": "The day the user said it was never there.",
-      "$ref": "../common.json#/$defs/day"
-    },
-    "closed_pain": {
-      "description": "The high pain answers the user saw when closing it, by when and where they were given.",
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "at",
-          "device_id"
-        ],
-        "properties": {
-          "at": {
-            "$ref": "../common.json#/$defs/moment"
-          },
-          "device_id": {
-            "$ref": "../common.json#/$defs/id"
+    "closing": {
+      "description": "The last time it was closed as a mistake or opened again. Merges by its own time.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at",
+        "device_id"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "../common.json#/$defs/moment"
+        },
+        "device_id": {
+          "$ref": "../common.json#/$defs/id"
+        },
+        "on": {
+          "description": "The day it was closed. Left out if this opened it again.",
+          "$ref": "../common.json#/$defs/day"
+        },
+        "seen_pain": {
+          "description": "The answers with pain the user saw when closing it, by when and where they were given.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "at",
+              "device_id"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "../common.json#/$defs/moment"
+              },
+              "device_id": {
+                "$ref": "../common.json#/$defs/id"
+              }
+            }
           }
         }
+      },
+      "dependentRequired": {
+        "seen_pain": [
+          "on"
+        ]
       }
     },
     "note": {
       "$ref": "../common.json#/$defs/text"
     }
-  },
-  "dependentRequired": {
-    "closed_pain": [
-      "closed_on"
-    ]
   }
 }

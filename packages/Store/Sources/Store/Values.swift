@@ -266,9 +266,12 @@ public struct Flag: Hashable, Sendable, FieldValue {
             })
     }
 
+    /// The keys of the reports that nobody cleared.
+    var open: [Report.Key] { reports.filter { $0.cleared == nil }.map(\.key) }
+
     /// Clears the reports that `shown` had on. One that was already cleared there keeps its reason.
     func clearing(_ shown: Flag, _ clearing: Report.Clearing) -> Flag {
-        let keys = Set(shown.reports.filter { $0.cleared == nil }.map(\.key))
+        let keys = Set(shown.open)
         return Flag(
             reports.map { report in
                 var report = report
@@ -311,6 +314,13 @@ extension [String: Flag] {
     mutating func edit(to names: Set<String>, shown: Signs, _ report: Report, today: Day) {
         for name in names { self[name] = self[name].adding(report) }
         clear(shown.filter { !names.contains($0.key) }, .init(at: report.at, on: today, reason: .mistake))
+    }
+
+    /// Whether every report that is on was on in `shown` too.
+    func areShown(in shown: Signs) -> Bool {
+        allSatisfy { name, flag in
+            Set(flag.open).isSubset(of: shown[name]?.open ?? [])
+        }
     }
 
     mutating func clear(_ shown: Signs, _ clearing: Report.Clearing) {

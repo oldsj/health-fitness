@@ -26,7 +26,7 @@ private func unsent(_ store: Store, to peer: RecordID) throws -> [Record] {
             try $0.savePainCheck(
                 issue: Samples.issue, day: today, moment: .morning, signs: ["pop"], today: today)
         }
-        kill(getpid(), SIGKILL)
+        die()
     }
     let watch = try folder.store("watch", as: .watch)
     let records = try unsent(watch, to: phoneID)

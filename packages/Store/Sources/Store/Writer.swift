@@ -231,6 +231,7 @@ public final class Writer {
             let at = stamp(after: try reader.record(.painIssue, id))
             var body = issue
             body.signs = old?.signs ?? [:]
+            body.closing = old?.closing.map { _ in Closing(at: at, deviceID: deviceID) }
             body.signs.edit(
                 to: signs, shown: [:], Report(at: at, deviceID: deviceID), today: issue.openedOn)
             try put(body, id: id, at: at)
@@ -255,38 +256,41 @@ public final class Writer {
 
     /// Closes a sore spot that was never there. That takes back the signs that were `shown`, in the
     /// issue and in `checks`. It is refused if there is something the user hasn't seen: a sign that is
-    /// on, or pain of `stopPain` or more.
+    /// on, or an answer with pain.
     ///
     /// A sore spot that got better isn't closed. `Core` works that out from the check-ins.
     public func closeIssue(
-        _ id: RecordID, shown: PainIssue, checks: [Saved<PainCheck>], stopPain: Int, today: Day
+        _ id: RecordID, shown: PainIssue, checks: [Saved<PainCheck>], today: Day
     ) throws {
-        let checks = checks.filter { $0.body.issueID == id }
+        guard let now = try reader.issue(id)?.body else { throw StoreError.refused("no such issue") }
+        let nowChecks = try reader.painChecks(issue: id)
+        let shownChecks = Dictionary(checks.map { ($0.id, $0.body) }) { $1 }
+        guard now.signs.areShown(in: shown.signs),
+            nowChecks.allSatisfy({ check in
+                let shown = shownChecks[check.id]
+                return check.body.signs?.areShown(in: shown?.signs ?? [:]) ?? true
+                    && Set(check.body.pain).isSubset(of: shown?.pain ?? [])
+            })
+        else { throw StoreError.refused("there is a sign or pain that wasn't shown") }
+
         try changeIssue(id) { body, at in
-            body.closedOn = today
-            let seen = Set(checks.flatMap { $0.body.highPain(from: stopPain) })
-            body.closedPain = seen.isEmpty ? nil : seen.sorted { ($0.at, $0.deviceID) < ($1.at, $1.deviceID) }
-            body.signs.clear(shown.signs, .init(at: at, on: today, reason: .issueClosed))
+            body.closing = Closing(
+                at: at, deviceID: deviceID, on: today, seenPain: Set(nowChecks.flatMap(\.body.pain)))
+            body.signs.clear(now.signs, .init(at: at, on: today, reason: .issueClosed))
         }
-        for check in checks {
-            let old = try reader.record(.painCheck, check.id)
-            guard var body = try reader.saved(PainCheck.self, check.id)?.body, let signs = check.body.signs
+        for check in nowChecks {
+            guard let signs = check.body.signs, !signs.on.isEmpty,
+                var body = try reader.saved(PainCheck.self, check.id)?.body
             else { continue }
-            let at = stamp(after: old)
+            let at = stamp(after: try reader.record(.painCheck, check.id))
             body.signs?.clear(signs, .init(at: at, on: today, reason: .issueClosed))
             try put(body, id: check.id, at: at)
-        }
-        guard try reader.issue(id, stopPain: stopPain)?.body.closedOn != nil else {
-            throw StoreError.refused("there is a sign or pain that wasn't shown")
         }
     }
 
     /// Opens a closed sore spot again. Everything that closing it took back counts again.
     public func reopenIssue(_ id: RecordID) throws {
-        try changeIssue(id) { body, _ in
-            body.closedOn = nil
-            body.closedPain = nil
-        }
+        try changeIssue(id) { body, at in body.closing = Closing(at: at, deviceID: deviceID) }
     }
 
     private func changeIssue(_ id: RecordID, _ change: (inout PainIssue, Moment) -> Void) throws {
