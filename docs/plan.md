@@ -478,7 +478,7 @@ For a public repo, CI is too late: by the time it runs, the push is public. So t
 
 1. **Secret scan** of every commit about to be pushed.
 2. **Private word list**, kept outside the repo: names, places, hostnames, account, team and device IDs, the real bundle prefix, race names. It is compared with files, file names, commit messages and branch names. It holds no common words, such as body parts, which would match invented examples. If the list is missing, the push is refused.
-3. **File rules.** No `.csv`, Health export, route, database or app export outside the invented fixtures. No image with location or author data. No team ID or bundle prefix other than the placeholders.
+3. **File rules.** No `.csv`, Health export, route, database or app export outside the invented fixtures in `vectors/`. No image with location or author data. No team ID or bundle prefix other than the placeholders.
 4. **A person's eye, or an agent that knows the private brief,** on every new example, fixture and mock-up: could this be the owner's real training, injury or goal? Tools can't catch that.
 5. **Pull request titles, descriptions and screenshots** go through the same check before they are posted.
 
@@ -494,6 +494,8 @@ GitHub-hosted runners only, which cost nothing for a public repo.
 | Every pull request, on macOS | Storage tests. From step 5, unsigned builds of the phone and watch apps |
 | By hand, from `main` | Deploy to lab or live. The job waits for the owner's approval in GitHub, and only its last step sees the token |
 
+- While the repo is private, macOS minutes cost extra, so the macOS job is skipped and `make check` on the Mac covers it. It starts by itself once the repo is public.
+- GitHub doesn't have the private word list, so CI checks everything but the words.
 - Outside contributors' workflows need approval before they run. `pull_request_target` is never used. Actions are pinned by commit.
 - Builds go to TestFlight from the Mac, so GitHub has no signing keys.
 - Before each TestFlight build: `make check` passes, and an export from the last version opens in the new one.
