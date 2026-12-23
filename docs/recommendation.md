@@ -2,7 +2,7 @@
 
 The app answers with one workout and one plain sentence of why. It works in two layers:
 
-1. **A plan** lays out the week from the user's goal (a race, or none), their recent running and a small weekly lifting minimum.
+1. **A plan** lays out the week from [the mix](#the-mix) the user chose (how many runs, rides, lifts and walks), a race if there is one, and their recent training.
 2. **Daily rules** check today against pain, recovery, fatigue and spacing, and can make today easier, shorter or a rest day. They never make it harder. After any change the rest of the week is laid out again.
 
 When they disagree: **safety, then pain, then recovery, then the plan, then preferences.** The user can always pick something else, except that the app won't write a run while a "stop and see someone" flag is open.
@@ -30,10 +30,10 @@ recommendation = decide(derived, today, config)
 | --- | --- |
 | Stamp | Last day covered (`as_of`), time zone, engine and config versions, hash |
 | Baselines | Mean, standard deviation and number of nights for RMSSD, SDNN and sleeping heart rate; the last 7 nights' HRV; the last 2 scores |
-| Running | Km, longest run and race km for each of the last 34 days, `base_km`, last run that felt fine |
-| Recent days | For the last 7 days: trained or not, `hard_run`, `heavy_legs`, muscles lifted. The last feel (fine, tired, ill) |
+| Running | Km, longest run and race km for each of the last 34 days, `base_km`, last run that felt fine, the week of a [run-walk start](#the-run-walk-start), whether quality runs are due |
+| Recent days | For the last 7 days: trained or not, `hard_run`, `heavy_legs`, muscles lifted. For the last 30: lifts, and minutes of the longest ride. The last feel (fine, tired, ill) |
 | Pain | Each open issue: area, tissue, how it was opened, state and since when, limits, last 14 days of check-ins, average of the first 7 days (for the 21-day `watch` rule), last visit |
-| Plan | Next 14 days as laid out, sessions still owed, phase, race date and intent, goal verdict, `risk_accepted` |
+| Plan | Next 14 days as laid out, sessions of each kind still owed, phase, race date and intent, goal verdict, `risk_accepted` |
 | Lifting | Workouts and when each was last done, tracks (weight, misses, last time), each exercise's loaded areas and substitutes, usual set times, plates and dumbbells |
 
 | `today` holds | Contents |
@@ -46,15 +46,15 @@ Daily values are kept per day, not as ready-made totals, so `decide` can move th
 
 **Test that must hold:** passing the last 3 days through `derive`, or passing them to `decide` as new events, gives the same answer. Hold the baselines fixed for this test, since a few nights' lag there is accepted.
 
-If `derived` is more than `derived_ok_days` (3) old, confidence drops and the answer says so. Past `derived_max_days` (7), only easy runs, light lifts or rest.
+If `derived` is more than `derived_ok_days` (3) old, confidence drops and the answer says so. Past `derived_max_days` (7), only easy runs, easy rides, light lifts, walks or rest.
 
 **`decide`, step by step:**
 
 1. Bring the quantities, pain states and lift tracks up to today.
 2. Run all daily rules. Each one that fires returns *limits* (for example "easy running only", "max 8.5 km", "no lower-body lifting"). Combine them by taking the strictest of each.
 3. Lay out the remaining days with today's limits applied. Today's cell is the pick.
-4. If it's a run, fit distance and time to the caps. If it's a lift, choose the workout and build the sets.
-5. The headline reason is the first fired rule, in table order, that ruled out what the plan had for today. If none did, it's the plan's reason ("Quality day: 9 weeks to your 10K").
+4. If it's a run, fit distance and time to the caps. If it's a ride or a walk, set the minutes. If it's a lift, choose the workout and build the sets.
+5. The headline reason is the first fired rule, in table order, that ruled out what the plan had for today. If none did, it's the plan's reason, from the user's own week: "Quality day: 9 weeks to your 10K", "Second of three lifts this week", "An easy ride between two lift days".
 
 ## Daily rules, in order
 
@@ -74,7 +74,14 @@ If `derived` is more than `derived_ok_days` (3) old, confidence drops and the an
 | R11 | Distance cap | Every run except a race | Today's run ≤ `run_cap` |
 | R12 | Back from a break | 7 full days or more without a run | Volume cut for the gap; no quality in the first week |
 | R13 | Race week | Race within 7 days | Taper distances; light lifting only; no leg lifting in the last 2 days. [Race day](#race-day) has its own rules |
-| R14 | Time | User has less time than the pick needs | Shorten easy or long runs; trim the lift |
+| R14 | Time | User has less time than the pick needs | Shorten easy or long runs, rides and walks; trim the lift |
+
+**The same rules for everyone,** whatever is in the mix:
+
+- **Limits on runs are worked out every day, also for someone who never runs.** They change nothing until a run is added or picked by hand, and then they hold at once. They are never the reason given for another kind of workout.
+- **Rides are easy, so R8 and R9 leave them.** R0, R1, R2 and R7 rule out every ride. R3, R4, R6 and the rest days of R5 rule out a planned one, and leave the [optional ride](#placing-the-sessions) of a day off. [Sore spots](#without-running) have more.
+- **A walk** stays, except with R0, R1 and R2, or when walking hurts.
+- **No usual week to go by** (R12 with a `base_km` of 0 or unknown): at most `start_runs_per_week` runs in any 7 days, a day between them, each within `run_cap`, and run-walk unless the user said how long their longest run was. A share of nothing would be a ban, and no history must not mean no limit.
 
 ## Quantities
 
@@ -85,13 +92,13 @@ A run in two parts less than 15 minutes apart is one run. Runs include treadmill
 | `acute_km` | Running km, days d−6 to d |
 | `chronic_km` | Running km, days d−27 to d−7, divided by 3 |
 | `acwr` | `(acute_km + today's planned km) ÷ chronic_km`. Hidden with less than 28 days of history or `chronic_km` under 8 |
-| `longest_30` | Longest single run in the last 30 days, not counting races |
-| `run_cap` | `longest_30 × (1 + run_step)`. If a new longest run was set in the last 6 days: `longest_30 × 1.0`. Never below `run_cap_floor_km` |
-| `base_km` | Median of the last four 7-day running totals, not counting race days |
-| `session_load` | Effort (1–10) × minutes, for runs and lifts. Effort comes from the user's rating, else Apple's estimate, else a default: easy 3, long 4, quality 7, lift 5. Estimates are marked |
-| `hard_run` | Quality, long or race, or any run with effort ≥ 7 |
+| `longest_30` | Longest single run in the last 30 days, not counting races. Without 30 days of history, what the user says it was. "I haven't run" is an answer, and means a [run-walk start](#the-run-walk-start) |
+| `run_cap` | `longest_30 × (1 + run_step)`. If a new longest run was set in the last 6 days: `longest_30 × 1.0`. Never below `run_cap_floor_km`, which is also the cap when there is no run to go by |
+| `base_km` | Median of the last four 7-day running totals, not counting race days. 0 if there was no running, unknown without history |
+| `session_load` | Effort (1–10) × minutes, for runs, rides and lifts. Effort comes from the user's rating, else Apple's estimate, else a default: easy run or ride 3, long 4, quality 7, lift 5. Estimates are marked |
+| `hard_run` | Quality, long or race, or any run or ride with effort ≥ 7 |
 | `heavy_legs` | A lift with at least 4 leg work sets at effort ≥ 7 or not rated, or a lift with unknown content where the user hasn't said "no legs" |
-| `training_day` | A day with a run or a lift. Walks don't count |
+| `training_day` | A day with a run, a lift or a planned ride. Any other ride counts if it's longer than `rest_ride_max_min` or harder than easy. Walks don't count |
 
 The engine works in kilometers. Distances shown or sent to the watch round **down**, to 0.5 km or a quarter mile, so rounding never breaks a cap.
 
@@ -103,7 +110,7 @@ Why so little weight: the evidence is weak and points both ways. In the largest 
 
 - **Plain rolling averages, not EWMA.** In the runner study that compared them, EWMA (which weights recent days more) showed no clear link, and it's harder to explain.
 - **Uncoupled:** this week is left out of the average it's compared with. Otherwise the week partly gets compared with itself.
-- **Shown beside it, always:** last 7 days in km, usual week in km, longest run in 30 days, and today's cap. Label: "This week vs. your usual". No red or green zones.
+- **Shown beside it, always:** last 7 days in km, usual week in km, longest run in 30 days, and today's cap. Label: "This week vs. your usual". No red or green zones. Left out for someone with no run in 28 days and none planned.
 
 ## Recovery score
 
@@ -170,7 +177,7 @@ How someone *feels* is an equal input, not a footnote: a review of 56 studies fo
 
 A sore spot doesn't mean rest. The app asks what hurts, how much, and whether it settles, and keeps the user training inside clear limits.
 
-Running rules apply to the back, hips and legs. An issue in the arm or shoulder only affects lifts.
+Running rules apply to the back, hips and legs. An issue in the arm or shoulder only affects lifts. Someone who doesn't run gets the same questions, states and check-ins, with [a few differences](#without-running).
 
 ### Opening an issue
 
@@ -226,7 +233,7 @@ All of this is judgment.
 
 ### Check-in
 
-Asked in the morning while an issue is open, and after each run or lift that loads the area. Three taps:
+Asked in the morning while an issue is open, and after each run, ride or lift that loads the area. Three taps:
 
 1. Worst pain **during** the last session, 0–10.
 2. Pain **this morning**, 0–10.
@@ -305,6 +312,7 @@ When someone qualified (doctor, physio) has looked at it, the user records:
 | Who | Doctor, physio or other. Never a name |
 | Pain that day | 0–10, for the "2 or more above" rule below |
 | Result | OK to run · OK with limits · no running, with an optional end date |
+| Is riding OK? | Yes or no. Asked with "no running". Without a yes, no |
 | What it is | Optional: replaces the app's guess at the tissue |
 | Limits | Optional: pain limit, longest run, runs per week, no speed, no hills, exercises to avoid, until when |
 | Signs they looked at | The signs open at that time, ticked by default |
@@ -338,9 +346,63 @@ Each exercise lists the areas it loads as **high** or **low** (a squat: knee and
 - For a `managed` tendon the app keeps the lift for that area, because complete rest can set a tendon back.
 - If pain passes the limit mid-workout: "Stop this one. Carry on with the rest?" and an evening check-in.
 
+### Without running
+
+For someone who lifts, rides or walks, and for a runner who can't run for a while.
+
+- **What the user reads** names what they do: "No lifts that load your knee, and no rides, until someone has looked at it", not "No runs".
+- **"Had it a while"** in the back, hips or legs needs run history to open as `managed`. Without it the issue opens in `watch`, so lifts that load the area are 10% lighter for the first week.
+- **A joint with one or two runs a week:** 40% of the week for each run makes the week smaller, and the next one smaller again. So these weeks are planned from the usual week when the issue was opened, and the 40% is taken of that plan.
+- **A healing bone with no running before it:** there is no old volume to take 30% or half of. If running starts, it's a [run-walk start](#the-run-walk-start) under the healing-bone limits. The issue closes after 14 days at 0 and `quality_after_days` (21) in a row `managed`.
+
+**Rides with a sore spot in the back, hips or legs:**
+
+| State | Rides |
+| --- | --- |
+| stop | None, unless a [visit](#after-seeing-someone) says riding is OK |
+| worse | None planned. An easy one is offered as a swap, but not if walking hurts, the area is swollen or the last ride was over the limit |
+| watch | Up to 80% of the planned minutes |
+| managed | As planned |
+
+The pain limit is the same as for a run, and the check-in follows a ride too. A ride never counts as one of the runs within limits that unlock speed.
+
+**Ride instead.** When pain rules out running for more than today, and rides are allowed, the app offers once to make every run an easy ride for now (`rides_for_runs`). The user can also turn it on or off at any time. A race forecast counts those weeks as weeks without running, because riding doesn't prepare legs and bones for it. Coming back to running is R12, as after any break.
+
 ## Laying out the week
 
-The week owes a set of sessions: one long run, 0–2 quality runs, easy runs up to `runs_per_week`, and `lift_min_per_week` lifts. A day can be: quality, long, lift, easy, rest, easy + lift, or quality + lift (two sessions only on days the user allows).
+### The mix
+
+The user chooses how many sessions of each kind a week holds. Any of them can be zero, but not all.
+
+| Kind | A week | |
+| --- | --- | --- |
+| Long run (`mix.long`) | 0–1 | The longest run of the week, easy |
+| Quality run (`mix.quality`) | 0–2 | The hard one |
+| Easy run (`mix.easy`) | 0–6 | |
+| Ride (`mix.ride`) | 0–6 | Always easy, beside runs or instead of them |
+| Lift (`mix.lift`) | 0–3 | Three is the most that fits with a day between them (W3), week after week |
+| Walk (`mix.walk`) | 0–7 | Not a training day |
+
+Setup offers five starting mixes, none chosen in advance. Every number can be changed there and later.
+
+| Starting mix | Long | Quality | Easy | Rides | Lifts | Walks |
+| --- | --- | --- | --- | --- | --- | --- |
+| Get moving | 0 | 0 | 0 | 0 | 2 | 3 |
+| Strength | 0 | 0 | 0 | 0 | 3 | 0 |
+| A bit of both, with runs or rides | 0 | 0 | 2, or 0 | 0, or 2 | 2 | 1 |
+| Riding | 0 | 0 | 0 | 3 | 2 | 0 |
+| Running | 1 | 1 | 1 | 0 | 2 | 0 |
+
+- **Only the user changes the mix.** The app never adds a kind. A race adds [what it needs](#what-a-race-adds) for as long as it's the goal, shown before it's saved.
+- **A change counts at once.** The days left are laid out again, and what was done this week counts. A new kind [starts small](#starting-something-new).
+- **A week without a long run** has no run over `no_long_max_min` (60 minutes). Anything longer is a long run, with its spacing.
+- **A run is planned at `run_min` (15 minutes) or more.** If the week's distance is too short for that many runs, there are fewer, and the week grows by the usual steps until they all fit.
+- **Rides and walks** are planned in minutes, at the length the user set (`ride_min`, `walk_min`), and a ride has the same heart rate limit as an easy run. The app doesn't make them longer or harder over time. A longer or harder ride is the user's own choice, and counts in `training_day` and `hard_run`.
+- **Rides never count as running:** not in the cap, the usual week or a race forecast.
+
+### Placing the sessions
+
+The week owes the mix and what a race adds. A day holds one session or rest. Where the user allows two, it can be a lift with an easy run, a ride or a quality run.
 
 **Never broken:**
 
@@ -361,31 +423,73 @@ Go through every allowed arrangement of the days left and take the lowest cost, 
 1. Sessions dropped, most protected first (table below).
 2. Number of two-session days.
 3. Long runs not on a preferred day.
-4. Tie-break, so the answer is always the same: compare day by day with the order quality, long, lift, easy, rest. On a caution day, easy comes before lift for today.
+4. Number of times the same kind comes on two days in a row, so that three walks or two runs are spread out.
+5. Tie-break, so the answer is always the same: compare day by day with the order quality, long, lift, easy run, ride, walk, rest. On a caution day, an easy run or ride comes before a lift for today.
 
-At most 7 days and 7 choices, so a plain search is fast enough.
+At most 7 days, and only the sessions still owed, so a plain search is fast enough.
 
 **What gives way first when the week is too full:**
 
 | Goal | Dropped first → last |
 | --- | --- |
-| Race with a target time | 3rd lift, 2nd quality, easy, 2nd lift, quality, long, **1st lift** |
-| Race, just finish | 3rd lift, 2nd quality, quality, easy, 2nd lift, long, **1st lift** |
-| No goal | 3rd lift, 2nd quality, easy, quality, long, 2nd lift, **1st lift** |
+| Race with a target time | Walk, 3rd lift, ride, 2nd quality, easy, 2nd lift, quality, long, **1st lift** |
+| Race, just finish | Walk, 3rd lift, ride, 2nd quality, quality, easy, 2nd lift, long, **1st lift** |
+| No goal | Walk, 3rd lift, 2nd quality, ride, easy, quality, long, 2nd lift, **last cardio**, **1st lift** |
 
-**Active rest.** A user can say what they like to do on days off: nothing, a walk, or an easy bike ride (`rest_activity`). The pick is still **rest**, and the app adds the walk or ride as an option, never as something owed. It counts as rest for W5 and R6, adds nothing to running load, and isn't "not done" when skipped. Two limits: a ride longer than `rest_ride_max_min` or harder than easy effort counts as a training day, and on a day with an emergency sign, illness or a sore spot that hurts when doing it, the option isn't shown.
+A kind that isn't in the mix is skipped. **Last cardio** is the week's only run or ride, whatever its kind, counting what is done. So without a goal, a crowded week keeps a bit of both. For a race without a long run, the longest easy run takes the place of "long".
 
-**Six days a week.** With `max_train_days` at 6 and one weekday not free, the week still has to pass W1 to W4, so the extra day is an easy run or nothing. The first weeks after raising it grow by the usual `week_step`, not by a whole extra run at once.
+**Active rest.** A user can say what they like to do on days off: nothing, a walk, or an easy bike ride (`rest_activity`). The pick is still **rest**, and the app adds the walk or ride as an option, never as something owed. (A walk or ride from the mix is owed, and is the pick on its day.) It counts as rest for W5 and R6, adds nothing to running load, and isn't "not done" when skipped. Two limits: a ride longer than `rest_ride_max_min` or harder than easy effort counts as a training day, and on a day with an emergency sign, illness or a sore spot that hurts when doing it, the option isn't shown.
+
+**Six days a week.** With `max_train_days` at 6 and one weekday not free, the week still has to pass W1 to W4, so the extra day is an easy run, a ride or nothing. The first weeks after raising it grow by the usual `week_step`, not by a whole extra run at once.
 
 **Two sessions in one day.** Quality day: run first, lift at least 6 hours later (3 at the very least). Easy day: lift first, then run. The app shows the order.
 
-**Missed sessions are not crammed in.** A missed easy run is gone. A missed quality or long run can move up to 2 days if spacing holds; otherwise it's dropped and the plan carries on from what was done.
+**Missed sessions are not crammed in.** A missed easy run, ride or walk is gone. A missed lift moves to a later day this week if one fits. A missed quality or long run can move up to 2 days if spacing holds; otherwise it's dropped and the plan carries on from what was done.
+
+### Starting something new
+
+Adding a kind later gets the same careful start as beginning with it. Unknown history counts as new until the user says otherwise.
+
+| Kind | When it's new | How it starts |
+| --- | --- | --- |
+| Run | No run in the 90 days of history | The [run-walk start](#the-run-walk-start). After a shorter break, [R12](#daily-rules-in-order) |
+| Quality run | Fewer than 4 of the last 6 weeks had 2 or more runs | An easy run in its place until then |
+| Long run | Before the run-walk start is over | An easy run in its place. After that, within `run_cap` |
+| Ride | No ride of the set length in the last 30 days | At most 5 minutes longer than the longest ride of those 30 days, and 20 minutes if there was none. The same length again if that longest one was in the last 6 days |
+| Lift | Fewer than 2 lifts in the last 28 days | [Light](#light-lift) until there are 2. From release 3 the lift rules see the weights and start low by themselves |
+| Walk | | At the length the user set |
+
+#### The run-walk start
+
+| Week | 1 | 2 | 3 | 4 | After that |
+| --- | --- | --- | --- | --- | --- |
+| Run / walk, in minutes | 1 / 2 | 1 / 1 | 2 / 1 | 4 / 1 | Easy runs of 20 minutes |
+
+- Each run is about 20 minutes, in whole rounds. At most `start_runs_per_week` (3) a week, with a day between them, each within `run_cap`.
+- **A week counts** when 2 runs were done (or the only one in the mix) and none went over a sore spot's limit. Otherwise it's repeated. After 28 days without a run it starts again.
+- **While growth is held to 5%** (an open sore spot, or a [cut](food-and-weight.md#what-a-cut-changes-in-training)), each week is done twice.
+- After it, runs get longer only if asked, or for a race.
+
+All of this is judgment.
 
 ## Goals and the race plan
 
 A goal is **none**, or a **distance** (5K to marathon), a **date** and an intent: **just finish** or a **target time**.
 
-With no goal the app holds running at 90–100% of `base_km` with one long run, one light quality run, easy runs and the lifts. It offers to grow only if asked.
+**With no goal the week is simply the mix.** Running stays at 90–100% of `base_km`, spread over the runs in the mix, and grows only if asked. Lifts follow [their own rules](#lifting), and rides and walks keep their length. Cutback weeks belong to running that grows, so nothing else has them.
+
+### What a race adds
+
+While a race is the goal, the week owes at least:
+
+| Race | Just finish | Target time |
+| --- | --- | --- |
+| Up to 5K | 2 easy runs | 2 runs, one of them quality |
+| Longer | 3 runs, one of them long | 3 runs, one long and one quality |
+
+- Runs already in the mix count, and an easy one becomes the long or quality run. Added ones take the place of walks first, then rides, and only then make the week fuller. Lifts stay.
+- The user can change this week too, for example leave the long run out. The app plans what is left, and the verdict says what it costs.
+- The mix comes back by itself after the easy days that follow the race.
 
 ### What a race needs
 
@@ -404,8 +508,9 @@ For other distances, interpolate by distance. The half and marathon numbers foll
 
 Work back from race day: taper weeks first, build weeks before them.
 
-- **Week:** last build week × 1.10, or + 1.5 km if that's more, up to "good".
-- **Long run:** × 1.10, no more than 60% of the week, up to "good".
+- **Week:** last build week × 1.10, or + 1.5 km if that's more, up to "good". Never more than the number of runs × the longest run, so with two runs a week some verdicts stay at "thin". The app then says that a third run would change it.
+- **Longest run** (the long run, or the longest easy run in a week without one): × 1.10, no more than 60% of the week, up to "good".
+- **Someone new to running:** the four weeks of the [run-walk start](#the-run-walk-start) come first and count as build weeks. The build-up then goes on from 2.5 km for each run (20 minutes at the pace used until there is one). Its first step may reach `run_cap_floor_km`.
 - **Cutback:** every 4th week (every 3rd with an injury in the last 8 weeks) at 75% of the week and 70% of the long run. The next week builds on the week before the cutback. Skip a cutback that lands on the last build week.
 - **While the user is [losing weight on purpose](food-and-weight.md#what-a-cut-changes-in-training):** 5% steps, and it ends before the last 4 build weeks.
 - **Easy vs. hard:** hard minutes stay under about 20% of the week.
@@ -413,7 +518,7 @@ Work back from race day: taper weeks first, build weeks before them.
 | | Just finish | Target time |
 | --- | --- | --- |
 | Volume | Stops at the "finish" numbers | Keeps growing to the "target" numbers |
-| Quality | None in the first 4 build weeks, then at most one light session a week | One a week from the start. A second only with at least 4 runs a week, 30 km a week and 4 steady weeks |
+| Quality | None in the first 4 build weeks, then at most one light session a week | One a week from the start, once [due](#starting-something-new). A second only with at least 4 runs a week, 30 km a week and 4 steady weeks |
 | Long run | Easy, run-walk welcome | Easy; in the last 4 build weeks the final quarter may be at goal effort |
 | Cutback week | No quality | One short quality run |
 
@@ -494,7 +599,7 @@ When the user accepts the risk (`risk_accepted`), they get a real plan for the w
 | Week | Normal steps. No quality runs at all, and any target time becomes "just finish" |
 | Cutback and taper | Kept in full. Late cramming doesn't add fitness by race day |
 | Run-walk | From the first long run, in the pattern planned for race day |
-| Lifting | The weekly minimum stays; light in race week |
+| Lifting | The lifts in the mix stay; light in race week |
 | Daily rules | All still apply, with `run_cap` using the 20% step |
 
 **Race pattern** (race distance ÷ longest run by race week): up to 1.5, run 4 min and walk 1; up to 2, run 2 and walk 1; above that, run 1 and walk 1. Walk breaks start in the first minutes, not when tired. Easy effort for the first half. If pain passes the tissue limit, walk; with any `stop` sign, end the race.
@@ -526,7 +631,7 @@ This covers any run the user marks as a race, not only the goal. A race counts a
 
 Lifts are planned, run and logged in the app. The user builds their own workouts; no program is built in. Where nothing below says otherwise, behavior follows StrongLifts, which is the baseline for features and speed.
 
-The app protects a **small weekly minimum: 2 lifts of about 30–40 minutes** (`lift_min_per_week`), and never fewer than 1 in a crowded week, for at most 2 weeks in a row. Strength holds for months on one session a week if the weights stay heavy, so the app cuts **sets before weight**. The target is 4 hard sets per muscle group a week. If someone doesn't enjoy lifting, that is the whole ask, and the app never pushes for more.
+Most mixes have **2 lifts a week of about 30–40 minutes**. A crowded week keeps at least 1 (`lift_floor_per_week`), and does so for at most 2 weeks in a row. With no lifts in the mix the app plans none. Setup says once that two short ones a week are worth it for anyone. Strength holds for months on one session a week if the weights stay heavy, so the app cuts **sets before weight**. The target is 4 hard sets per muscle group a week. If someone doesn't enjoy lifting, that is the whole ask, and the app never pushes for more.
 
 ### Which workout today
 
@@ -706,18 +811,18 @@ Volume is only compared within one exercise. Light days show as hollow points an
 
 **First weeks:**
 
-- Import up to 90 days of runs, workouts and sleep, so most people skip the wait.
+- Import up to 90 days of runs, rides, lifts, walks and sleep, so most people skip the wait.
 - Under 14 nights: no score. Hours asleep and feel do the job.
-- Under 28 days of runs: ACWR hidden. Ask once for the longest run of the past month, and use it for `run_cap`.
-- No runs at all: a run-walk start (20 minutes of 1 minute running, 2 minutes walking, 3 times a week).
-- No lifts: the user picks or builds a workout. The starter offers a leg press or squat, a push and a pull, 2 sets of 6–12.
+- Under 28 days of runs: ACWR hidden. If the week has a run, ask once for the longest run of the past month, and use it for `run_cap`. Until it's answered the cap is `run_cap_floor_km`. Without a run in the week nothing is asked, and nothing counts as missing.
+- A kind that's new to them [starts small](#starting-something-new).
+- Lifts in the mix but none logged: the user picks or builds a workout. The starter offers a leg press or squat, a push and a pull, 2 sets of 6–12.
 
 ## Override
 
 - **Easier**, **swap** (up to 2 alternatives), **something else**, or **not today**. One tap, no reason needed.
 - Harder than suggested is allowed too, with the reason shown once. Only R0 and R2 can't be overridden for running.
 - What the user did replaces the plan, and the week is laid out again.
-- Three overrides the same way in 14 days: suggest a setting ("You've made 3 long runs shorter. Move the long run to Sunday?"). Never change it silently.
+- Three overrides the same way in 14 days: suggest a setting ("You've made 3 long runs shorter. Move the long run to Sunday?" or "You've swapped 3 runs for rides. Change your week?"). Never change it silently.
 
 ## Output
 
@@ -727,7 +832,7 @@ Volume is only compared within one exercise. Light days show as hollow points an
 | `pick` | Kind, title, steps, minutes. Run: km, heart rate ceiling, effort. Lift: below |
 | `second` | Optional second session, with the order and hours between |
 | `reason` | One sentence |
-| `facts` | Recovery with its two parts, sleep, 7-day km, usual week, longest in 30 days, cap |
+| `facts` | Recovery with its two parts, sleep, what the week has done of its mix. With runs: 7-day km, usual week, longest in 30 days, cap |
 | `rules_fired` | Rule IDs with the values that triggered them |
 | `would_change` | Up to 2 lines: "If your knee is swollen tomorrow, no run" |
 | `alternatives` | Up to 2, inside the same limits |
@@ -744,7 +849,7 @@ In releases 1 and 2 the user lifts in another app. The engine doesn't know the e
 | Field | Content |
 | --- | --- |
 | `title` | "Lift" |
-| `mode` | `normal`, or `light` when R8, R13 or an old `derived` asks for it. Light in words: "About 10% lighter, a third fewer sets, nothing harder than 6 out of 10" |
+| `mode` | `normal`, or `light` when R8, R13 or an old `derived` asks for it, or there were fewer than 2 lifts in the last 28 days. Light in words: "About 10% lighter, a third fewer sets, nothing harder than 6 out of 10" |
 | `legs` | `as usual`, or `light` when it's the week's only lift and a quality or long run is tomorrow (the W2 exception) |
 | `avoid` | Areas with an issue in `stop` or `worse`: "Skip anything that works your knee" |
 | `go_easy` | Areas in `watch`: "Go lighter on your calf, and don't add weight" |
@@ -769,7 +874,15 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `cutback_every`, size | 4 weeks; 75% week, 70% long | J |
 | `acwr_high` | 1.5, one caution point | J |
 | `easy_hr_ceiling` | 70% of heart rate reserve | J |
-| `runs_per_week` | 3 | J |
+| `mix` | Chosen in setup. The Running mix in the examples | J |
+| `run_min` / `no_long_max_min` | 15 / 60 minutes | J |
+| Pace until the user has one | 8 minutes a km | J |
+| `ride_min` / `walk_min` | 45 / 30 minutes. Setup offers 20 to 90 | J |
+| Ride start and step | 20 and 5 minutes | J |
+| Run-walk start: weeks, `start_runs_per_week` | Table above, 3 | J |
+| Quality due | 4 of the last 6 weeks with 2 or more runs | J |
+| Lifts are light until | 2 in the last 28 days | J |
+| `rides_for_runs` | Off | J |
 | `free_days`, sessions a day | Every day, 1 | J |
 | `long_run_days` (preferred) | Saturday, Sunday | J |
 | `max_train_days` / `max_days_in_row` | 5 / 6 | J; one rest day a week E. Setup offers up to 6 |
@@ -799,7 +912,8 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `emergency_undo_min` | 10 | J |
 | Race needs, taper sizes, days after a race | Tables above | E/J |
 | `target_gain` | 0.3% a week, 5% at most | E/J |
-| `lift_min_per_week` / `lift_floor_per_week` | 2 / 1, floor for at most 2 weeks | E/J |
+| Runs a race adds | Table above | J |
+| `lift_floor_per_week` | 1, or 0 with no lifts in the mix. At 1 for at most 2 weeks | E/J |
 | `min_sets_per_group` | 4 a week | E |
 | `lift_minutes` | 40 | J |
 | `step` | 2.5 kg or 5 lb barbell; next dumbbell or pin; 1.25 kg or 2.5 lb added to bodyweight | S / J |
@@ -819,7 +933,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 
 All people, numbers and injuries are invented. Each is a test case.
 
-Day examples use the [defaults](#config) unless they say otherwise: 3 runs and 2 lifts a week, at most 5 training days, long run on Saturday or Sunday, every day free, one session a day. Weeks start on Monday, and "so far" lists this week's finished days in order.
+Day examples use the [defaults](#config) and the Running mix (1 long, 1 quality and 1 easy run, 2 lifts) unless they say otherwise: at most 5 training days, long run on Saturday or Sunday, every day free, one session a day, and at least 2 runs and a lift in each of the last 6 weeks. Weeks start on Monday, and "so far" lists this week's finished days in order.
 
 ### Days
 
@@ -844,20 +958,29 @@ Day examples use the [defaults](#config) unless they say otherwise: 3 runs and 2
 **7. A high ratio alone doesn't block; the single-run cap does.** Kofi, no goal, wants 12 km. Sunday, long run planned. So far: easy, quality, lift, rest, lift, rest. Longest in 30 days 8.0 km, two weeks ago. Last six days 15 km, usual week 15 km. Score 80.
 → Cap 8.8, rounded down to **8.5 km**. ACWR about 1.6, one caution point, no effect. Reason: "8.5 km today: about 10% past your longest run this month."
 
-**8. Crowded week.** Mei, half marathon target. **Settings: 4 runs a week; free only Tuesday, Thursday (two sessions fine), Saturday and Sunday.** Tuesday; Sunday was the long run. So far: rest. Owes 1 quality, 1 long, 2 easy, 2 lifts.
+**8. Crowded week.** Mei, half marathon target. **Settings: 2 easy runs, so 4 runs a week; free only Tuesday, Thursday (two sessions fine), Saturday and Sunday.** Tuesday; Sunday was the long run. So far: rest. Owes 1 quality, 1 long, 2 easy, 2 lifts.
 → Tuesday **quality**, Thursday **lift then easy run**, Saturday **long**, Sunday **lift**. One easy run dropped. With "just finish" instead, quality is dropped and both easy runs stay: lift, lift + easy, long, easy. With the default 3 runs nothing is dropped.
 
 **9. Too little time.** Dana runs 14 km a week, longest 6 km, and wants to finish a half marathon in 8 weeks.
 → 6 build weeks (week/long): 15.5/6.6, 17.1/7.3, 18.8/8.0, cutback 14.1/5.6, 20.6/8.8, 22.7/9.7. Needs 25/15. **Too tight.** The race would be 2.2× the longest run. Offers: a race 14 weeks out (12 build + 2 taper) or 17 for "good"; a 10K the same day, **on track**; or go ahead. **Best-effort plan:** 15.5/7.2, 17.1/8.6, 18.8/10.4, cutback 14.1/7.3, 20.6/12.4, 22.7/13.6, then taper weeks of 16 and 10 km with a 9.5 km long run in the first. The race is 1.55× the longest run, so every long run and the race are run 2 min, walk 1. No quality; 3 runs and 2 lifts a week.
 
-**10. Cold start.** Sam has a new watch, runs 8 km a week, longest 4.5 km, wants to finish a 10K in 10 weeks. First Monday, first workout on every lift.
-→ No score, no ACWR, confidence low. Verdict **thin** (9 build weeks reach 18.8/8.8; least is 15/7.5). Pick: **lift**, finding starting weights (in releases 1 and 2 just: lift, normal). No quality yet. Week: lift, easy, lift, easy, rest, long, rest.
+**10. Cold start.** Sam has a new watch, runs 8 km a week, longest 4.5 km, wants to finish a 10K in 10 weeks. First Monday, no lift before and first workout on every one.
+→ No score, no ACWR, confidence low. Verdict **thin** (9 build weeks reach 18.8/8.8; least is 15/7.5). Pick: **lift**, finding starting weights (in releases 1 and 2 just: lift, light). No quality yet, so an easy run takes its place. Week: lift, easy, lift, easy, rest, long, rest.
 
 **11. A strain breaks the plan.** Jonas, half marathon, just finish, 12 weeks out, 28 km a week, longest 12 km: was **on track**. Pulled a hamstring on Monday's run; today is Thursday. So far: easy, rest, rest.
 → `worse`, muscle: hold 2 weeks, restart at 50%, cutback every 3rd week. The long run reaches 13.2 km: now **too tight**. Three more weeks gives **thin** (16.0 km). Pick: **lift** without hamstring exercises (in releases 1 and 2: lift, normal, avoid the back of the thigh). Week: lift, rest, lift, rest. No runs.
 
 **12. Override.** Ravi, 10K target. Wednesday. So far: rest, then a lift yesterday that wasn't planned, done in another app, legs question unanswered. So R9 gives **easy** today, then quality, lift, rest, long on Sunday. Ravi picks quality anyway.
 → Allowed, with one line: "Legs may still be tired from yesterday." Rest of the week: lift, easy, long, rest.
+
+**13. Lifts only.** Bea, Strength mix (3 lifts), has never run. Wednesday. So far: lift, rest. Recovery 44 and feels tired.
+→ Low (1) + tired (1) = 2, R8. Pick: **light lift**. Week: rest, lift on Friday, rest, rest. Reason: "Recovery is low and you feel tired, so today's lift is light." No line about running anywhere, and no question about a longest run. At 4 points it would be rest or a walk, with the two lifts on Thursday and Saturday. A run added by hand would be run-walk, 3 km at most.
+
+**14. Rides, and a crowded week.** Hugo, "a bit of both" with rides (2 rides, 2 lifts, 1 walk), no goal. This week only Thursday and Saturday are free. Today is Thursday, with nothing done so far. The longest ride in 30 days was 35 minutes, 9 days ago.
+→ Two days for five sessions. The walk goes first, then a ride, then the 2nd lift. The last ride stays: a crowded week keeps a bit of both. Pick: **lift**, and on Saturday a **ride of 40 minutes**, 5 more than the longest, not the usual setting of 45. If a knee is swollen on Saturday (joint, `worse`): no ride, so the 2nd lift takes its place, without exercises that load the knee.
+
+**15. A first 5K, without a long run.** Farah walks, "get moving" mix (2 lifts, 3 walks), has never run or lifted, and wants to finish a 5K in 12 weeks. Monday.
+→ A 5K adds 2 easy runs, which replace 2 walks. 11 build weeks and 1 taper week. Four weeks of run-walk, then (week/longest) 6.0/3.0, 6.6/3.3, 7.3/3.6, cutback 5.4/2.5, 8.0/4.0, 8.8/4.4, 9.7/4.8. Needs 8/4: **thin**. "Good" is 12/5, which takes a third run and one more week, and the app says so. Pick: **lift**, finding starting weights (in releases 1 and 2: lift, light). Week: run-walk (7 rounds of 1 minute run, 2 walk), lift, run-walk, walk, rest, rest. No quality and no long run.
 
 ### Pain states
 
@@ -898,6 +1021,13 @@ Opened as "had it a while". Unless noted: 3 weeks, steady, 2/1, 3 runs in each o
 | P26 | P18 on a knee joint, then 3/1 on day 3; 3/3 on day 3 | watch; worse |
 | P27 | Had it 60 days: speed allowed? | Not on day 0; after 3 logged runs within limits |
 | P28 | Last two weeks 26 and 22 km, longest run 9 km | First week: up to 24 km, no run over 9 km |
+
+In someone who has never run:
+
+| # | Issue and history | State |
+| --- | --- | --- |
+| P29 | P11, visit on day 40 "OK to run", check-ins at 0 throughout | watch, managed on day 47, closed on day 68 |
+| P30 | P18, lifting 3 times a week | watch: no runs to check it against |
 
 ### Just finish vs. target time
 
