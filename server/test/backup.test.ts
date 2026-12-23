@@ -7,6 +7,8 @@ import {
   directory,
   exportFile,
   invented,
+  inventedOne,
+  isEmpty,
   type Loose,
   operate,
   Phone,
@@ -19,8 +21,12 @@ const backUp = async (phone: Phone) => {
   expect(failed).toBe(0);
   return backups.find((b: Loose) => b.store_id === phone.store_id);
 };
-const restore = (backup: string, store_id: string) =>
-  call("POST /v1/ops/restores", { key: OPERATOR_KEY, body: { backup, store_id } });
+const restore = (backup: string, store_id: string, as_copy = false) =>
+  call("POST /v1/ops/restores", { key: OPERATOR_KEY, body: { backup, store_id, as_copy } });
+const isFilled = (store_id: string) =>
+  runInDurableObject(env.STORES.getByName(store_id), (_, { storage }) => {
+    return storage.kv.get("state") === "ready";
+  });
 const listed = async (prefix: string) =>
   (await env.BACKUPS.list({ prefix })).objects.map(({ key }) => key);
 
@@ -77,6 +83,45 @@ it("refuses to restore into a store that has data", async () => {
 
   expect(await phone.export()).toBe(exportFile);
   expect(await other.export()).toBe(before);
+
+  // Two at once.
+  const store_id = crypto.randomUUID();
+  const both = await Promise.all([restore(backup, store_id), restore(backup, store_id)]);
+  expect(both.map(({ status }) => status).sort()).toEqual([200, 409]);
+});
+
+it("tells a restore that failed on the way from a bad backup, and leaves nothing of it", async () => {
+  const phone = await Phone.pair();
+  await phone.fill();
+  const { backup, records } = await backUp(phone);
+  const store_id = crypto.randomUUID();
+  vi.spyOn(env.BACKUPS, "get").mockRejectedValueOnce(new Error("down"));
+  const { status, body } = await restore(backup, store_id);
+  expect([status, body]).toEqual([503, { error: "restore_failed" }]);
+  expect(await isEmpty(store_id)).toBe(true);
+  expect((await restore(backup, store_id)).body.records).toBe(records);
+});
+
+it("cleans up a restore that was cut off halfway", async () => {
+  const phone = await Phone.pair();
+  await phone.fill();
+  const { backup } = await backUp(phone);
+  // The directory restarts, so nobody is left to finish it.
+  const get = env.BACKUPS.get.bind(env.BACKUPS) as (key: string) => Promise<Loose>;
+  vi.spyOn(env.BACKUPS, "get").mockImplementationOnce((async (key: string) => {
+    await scheduler.wait(800);
+    return await get(key);
+  }) as Loose);
+  const cutOff = crypto.randomUUID();
+  const failed = restore(backup, cutOff);
+  await scheduler.wait(300);
+  await runInDurableObject(directory(), (_, state) => state.abort("restart")).catch(() => {});
+  expect((await failed).status).toBe(500);
+  await vi.waitFor(async () => expect(await isFilled(cutOff)).toBe(true), { timeout: 30_000 });
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61 * 60_000 });
+  await runDurableObjectAlarm(directory());
+  expect(await isEmpty(cutOff)).toBe(true);
+  expect((await userOf(phone)).stores.map((s: Loose) => s.id)).not.toContain(cutOff);
 });
 
 it("refuses a damaged backup, and leaves nothing of it", async () => {
@@ -97,10 +142,7 @@ it("refuses a damaged backup, and leaves nothing of it", async () => {
     const store_id = crypto.randomUUID();
     const { status, body } = await restore(key, store_id);
     expect([status, body], what).toEqual([422, { error: "bad_backup" }]);
-    await runInDurableObject(env.STORES.getByName(store_id), async (_, state) => {
-      expect([...(await state.storage.list())], what).toEqual([]);
-      expect(state.storage.sql.exec("SELECT * FROM sqlite_schema").toArray(), what).toEqual([]);
-    });
+    expect(await isEmpty(store_id), what).toBe(true);
   }
   expect((await userOf(phone)).stores).toHaveLength(1);
   const missing = await restore(`${user_id}/20260102T000000000Z.json`, crypto.randomUUID());
@@ -134,28 +176,99 @@ it("switches only from the store that the operator named, and can switch back", 
   expect(await listed(user_id)).toEqual([backup]);
 });
 
-it("lets a phone look at a restored store, and do nothing to the account", async () => {
+it("lets a phone look at a copy, from where nothing leads to the real user", async () => {
   const phone = await Phone.pair();
   await phone.fill();
   const { backup, user_id } = await backUp(phone);
-  const store_id = crypto.randomUUID();
-  await restore(backup, store_id);
+  const copyOf = async () => {
+    const store_id = crypto.randomUUID();
+    const { body } = await restore(backup, store_id, true);
+    expect(body.user_id).not.toBe(user_id);
+    const guest = await Phone.pair({ user_id: body.user_id });
+    return { store_id, user_id: body.user_id, guest };
+  };
+  // A misspelled field must not turn it into a restore for the real user.
+  const body = { backup, store_id: crypto.randomUUID(), as_a_copy: true };
+  const misspelled = await call("POST /v1/ops/restores", { key: OPERATOR_KEY, body });
+  expect([misspelled.status, misspelled.body.at]).toEqual([400, "#/as_a_copy"]);
 
-  const guest = await Phone.pair({ store_id });
-  expect(guest.store_id).toBe(store_id);
-  expect(await guest.export()).toBe(exportFile);
-  for (const route of [
-    "GET /v1/devices",
-    `DELETE /v1/devices/${phone.device_id}`,
-    "DELETE /v1/account",
+  const copy = await copyOf();
+  expect(copy.guest.store_id).toBe(copy.store_id);
+  expect(await copy.guest.export()).toBe(exportFile);
+
+  // The phone changes only the copy, and sees no other device.
+  const extra = { ...inventedOne("answer"), id: crypto.randomUUID() };
+  await copy.guest.fill([extra]);
+  expect((await copy.guest.call("GET /v1/devices")).body.devices).toHaveLength(1);
+  expect((await copy.guest.call(`DELETE /v1/devices/${phone.device_id}`)).status).toBe(404);
+
+  // Neither can be put in the place of the other, and a copy isn't backed up.
+  for (const [user, store_id, replaces] of [
+    [user_id, copy.store_id, phone.store_id],
+    [copy.user_id, phone.store_id, copy.store_id],
   ]) {
-    expect((await guest.call(route)).status, route).toBe(403);
+    const body = { store_id, replaces };
+    const answer = await call(`PUT /v1/ops/users/${user}/store`, { key: OPERATOR_KEY, body });
+    expect([answer.status, answer.body]).toEqual([404, { error: "no_such_store" }]);
   }
-  await operate(`DELETE /v1/ops/stores/${store_id}`);
-  expect((await guest.sync()).status).toBe(401);
+  await backUp(phone);
+  expect(await listed(copy.user_id)).toEqual([]);
+
+  // It goes when the operator says so, or the phone, or after 30 days.
+  const [byPhone, forgotten] = [await copyOf(), await copyOf()];
+  expect(await operate(`DELETE /v1/ops/stores/${copy.store_id}`)).toEqual({ deleted: true });
+  const gone = { records_deleted: true, backups_deleted: true, backups_delete_at: null };
+  expect((await byPhone.guest.call("DELETE /v1/account")).body).toEqual(gone);
+  expect((await forgotten.guest.sync()).status).toBe(200);
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31 * DAY });
+  await runDurableObjectAlarm(directory());
+  const { users } = await operate("GET /v1/ops/status");
+  for (const { store_id, user_id, guest } of [copy, byPhone, forgotten]) {
+    expect(await isEmpty(store_id)).toBe(true);
+    expect((await guest.sync()).status).toBe(401);
+    expect(users.map((u: Loose) => u.user_id)).not.toContain(user_id);
+  }
   expect(await phone.export()).toBe(exportFile);
-  expect((await userOf(phone)).user_id).toBe(user_id);
+  expect((await userOf(phone)).store_id).toBe(phone.store_id);
+  expect(await listed(user_id)).not.toEqual([]);
 });
+
+it("doesn't count a store that lost its data as backed up", async () => {
+  const phone = await Phone.pair();
+  await phone.fill();
+  await backUp(phone);
+  const { last_backup_at } = (await call("GET /v1/health")).body;
+  await runInDurableObject(env.STORES.getByName(phone.store_id), (_, { storage }) =>
+    storage.deleteAll(),
+  );
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2 * DAY });
+  await runDurableObjectAlarm(directory());
+  vi.setSystemTime(Date.now() + 1000);
+  expect((await operate("POST /v1/ops/backups")).failed).toBe(1);
+  expect((await call("GET /v1/health")).body.last_backup_at).toBe(last_backup_at);
+  await phone.call("DELETE /v1/account");
+});
+
+it("ends a backup or a download that can't go on, so nothing waits for it", async () => {
+  const phone = await Phone.pair();
+  const answer = inventedOne("answer");
+  const body = { ...answer.body, value: "x".repeat(200_000) };
+  await phone.fill(
+    Array.from({ length: 15 }, () => ({ ...answer, id: crypto.randomUUID(), body })),
+  );
+  const { user_id } = await userOf(phone);
+  const store = env.STORES.getByName(phone.store_id);
+  await runInDurableObject(store, async (instance, { storage }) => {
+    const download = instance.export();
+    const saving = instance.backUp(`${user_id}/20260101T000000000Z.json`, phone.store_id);
+    // Stands for any error while the records are read.
+    storage.sql.exec("ALTER TABLE record RENAME TO broken");
+    await expect(saving).rejects.toThrow();
+    await expect(download?.text()).rejects.toThrow();
+    storage.sql.exec("ALTER TABLE broken RENAME TO record");
+  });
+  expect((await phone.call("DELETE /v1/account")).body.records_deleted).toBe(true);
+}, 20_000);
 
 it("backs up each night by itself, and removes copies after 30 days", async () => {
   const phone = await Phone.pair();

@@ -8,8 +8,13 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,
-  // Only our own log lines. Cloudflare's line for each request would keep the sender's address.
-  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+  // Only our own log lines. Cloudflare's line for each request would keep the sender's address, and
+  // its traces their city. A later compatibility date may turn traces on by default.
+  "observability": {
+    "enabled": true,
+    "logs": { "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
   // Declares the two classes, so there is no `migrations` list.
   "exports": {
     "Directory": { "type": "durable-object", "storage": "sqlite" },

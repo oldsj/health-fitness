@@ -1,6 +1,8 @@
+import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import exportFile from "../../vectors/store/export-1.json?raw";
+import { UserStore } from "../src/store";
 import { OPERATOR_KEY } from "./invented";
 
 /** An invented export that the phone app wrote, with every kind of record. */
@@ -69,7 +71,7 @@ export class Phone {
     public store_id: string,
   ) {}
 
-  static async pair(target: { user_id?: string; store_id?: string } = {}): Promise<Phone> {
+  static async pair(target: { user_id?: string } = {}): Promise<Phone> {
     const { code } = await operate("POST /v1/ops/pairing-codes", target);
     const { status, body } = await call("POST /v1/pair", { body: { code, name: "Phone" } });
     expect(status).toBe(200);
@@ -108,3 +110,19 @@ export async function userOf(phone: Phone): Promise<Loose> {
 }
 
 export const directory = () => env.DIRECTORY.getByName("directory");
+
+/** Whether anything at all is left in a store's object. */
+export const isEmpty = (store_id: string): Promise<boolean> =>
+  runInDurableObject(env.STORES.getByName(store_id), async (_, { storage }) => {
+    const tables = storage.sql.exec("SELECT * FROM sqlite_schema").toArray();
+    return tables.length === 0 && (await storage.list()).size === 0;
+  });
+
+/** Makes wiping one store take a while, so that a test can do something meanwhile. */
+export function slowWipe(store_id: string): void {
+  const { wipe } = UserStore.prototype;
+  vi.spyOn(UserStore.prototype, "wipe").mockImplementation(async function (this: Loose) {
+    if (this.ctx.id.equals(env.STORES.idFromName(store_id))) await scheduler.wait(800);
+    return wipe.call(this);
+  });
+}

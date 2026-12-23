@@ -13,8 +13,11 @@ import {
 } from "./records";
 
 export const MAX_CHANGES = 500;
-/** An answer to a sync stops adding records past this, and the phone asks for the rest. */
-const PAGE_BYTES = 4 * 1024 * 1024;
+/**
+ * An answer to a sync stops adding new records past this, and also copies for stale changes. The
+ * phone asks for the rest. An answer over 32 MiB can't leave the object.
+ */
+export const PAGE_CHARS = 4 * 1024 * 1024;
 const CHUNK_CHARS = 256 * 1024;
 
 const FORMAT = "training-app-export";
@@ -71,8 +74,9 @@ export class UserStore extends DurableObject<Env> {
     }
 
     const counts = { saved: 0, stale: 0, refused: 0, sent: 0 };
+    const copies = { chars: 0 };
     const results = this.ctx.storage.transactionSync(() =>
-      request.changes.map((change) => this.#apply(change, counts)),
+      request.changes.map((change) => this.#apply(change, counts, copies)),
     );
 
     const newer: string[] = [];
@@ -84,7 +88,7 @@ export class UserStore extends DurableObject<Env> {
       request.cursor,
       before,
     )) {
-      if (newer.length === MAX_CHANGES || size > PAGE_BYTES) {
+      if (newer.length === MAX_CHANGES || size > PAGE_CHARS) {
         more = true;
         break;
       }
@@ -183,7 +187,7 @@ export class UserStore extends DurableObject<Env> {
       .v;
   }
 
-  #apply({ base_version, record }: Change, counts: SyncCounts): string {
+  #apply({ base_version, record }: Change, counts: SyncCounts, copies: { chars: number }): string {
     const next = readRecord(record);
     if ("reason" in next) {
       counts.refused += 1;
@@ -196,7 +200,9 @@ export class UserStore extends DurableObject<Env> {
     );
     if (old && !isSame(old, next) && (old.version !== base_version || !mayReplace(next, old))) {
       counts.stale += 1;
-      return `{"status":"stale","version":${old.version},"record":${recordText(old)}}`;
+      const copy = copies.chars > PAGE_CHARS ? "" : `,"record":${recordText(old)}`;
+      copies.chars += copy.length;
+      return `{"status":"stale","version":${old.version}${copy}}`;
     }
     counts.saved += 1;
     if (old && isSame(old, next)) return `{"status":"saved","version":${old.version}}`;
@@ -263,25 +269,27 @@ export class UserStore extends DurableObject<Env> {
   /**
    * Sends the file, which may be too big to hold in memory. A sync can come in between two parts, so
    * the last part only goes out if the whole is still what `facts` says. The reader then never gets
-   * a complete file that mixes two moments.
+   * a complete file that mixes two moments. Whatever goes wrong, the stream is closed, because the
+   * reader would wait for the rest forever, and `wipe` waits for a backup.
    */
   async #write(writable: WritableStream<Uint8Array>, facts: FileFacts): Promise<void> {
     const writer = writable.getWriter();
     writer.closed.catch(() => {});
     const hash = createHash("sha256");
-    let held: Uint8Array | null = null;
-    for (const { bytes } of this.#file()) {
-      if (held) await writer.write(held);
-      hash.update(bytes);
-      held = bytes;
-    }
-    if (!held || hash.digest("hex") !== facts.sha256) {
-      const error = new Error("records changed while the file was written");
-      await writer.abort(error);
+    let held: Uint8Array = new Uint8Array();
+    try {
+      for (const { bytes } of this.#file()) {
+        await writer.write(held);
+        hash.update(bytes);
+        held = bytes;
+      }
+      if (hash.digest("hex") !== facts.sha256) throw new Error("records changed meanwhile");
+      await writer.write(held);
+      await writer.close();
+    } catch (error) {
+      await writer.abort(error).catch(() => {});
       throw error;
     }
-    await writer.write(held);
-    await writer.close();
   }
 
   async #save(key: string, storeId: string): Promise<FileFacts> {

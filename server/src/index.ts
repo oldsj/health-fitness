@@ -71,7 +71,6 @@ async function route(context: Context): Promise<Response> {
     if (!caller) throw new Problem(401, "unauthorized");
     facts.device_id = caller.device_id;
     facts.store_id = caller.store_id;
-    if (caller.is_guest && !guestRoutes.has(name)) throw new Problem(403, "restored_store_only");
     return await forDevice(context, caller, id);
   }
 
@@ -93,7 +92,7 @@ const openRoutes: Record<string, (context: Context) => Promise<Response>> = {
   "GET /v1/health": async ({ directory }) => json({ ok: true, ...(await directory.health()) }),
 
   "POST /v1/pair": async ({ request, directory, facts }) => {
-    const { code, name } = await readObject(request);
+    const { code, name } = await readObject(request, "code", "name");
     if (typeof name !== "string" || !/^[^\p{C}]{1,40}$/u.test(name)) {
       throw new Problem(400, "bad_request", { at: "#/name" });
     }
@@ -147,34 +146,31 @@ const deviceRoutes: Record<string, DeviceRoute> = {
   "DELETE /v1/account": async ({ directory }, { user_id }) =>
     json(await directory.deleteAccount(user_id)),
 };
-/** What a device can do that was paired with one restored store, to compare it. */
-const guestRoutes = new Set(["POST /v1/sync", "GET /v1/export"]);
 
 type OperatorRoute = (context: Context, id: string) => Promise<object | { error: string }>;
 const operatorRoutes: Record<string, OperatorRoute> = {
   "GET /v1/ops/status": async ({ directory }) => await directory.status(),
 
   "POST /v1/ops/pairing-codes": async ({ request, directory }) => {
-    const { user_id, store_id } = await readObject(request);
-    return await directory.makeCode({
-      ...(user_id !== undefined && { user_id: needId(user_id, "user_id") }),
-      ...(store_id !== undefined && { store_id: needId(store_id, "store_id") }),
-    });
+    const { user_id } = await readObject(request, "user_id");
+    return await directory.makeCode(user_id === undefined ? null : needId(user_id, "user_id"));
   },
 
   "POST /v1/ops/backups": async ({ directory }) => await directory.backUpNow(),
 
   "POST /v1/ops/restores": async ({ request, directory }) => {
-    const { backup, store_id } = await readObject(request);
+    const fields = await readObject(request, "backup", "store_id", "as_copy");
+    const { backup, store_id, as_copy = false } = fields;
     const [user, file, ...rest] = typeof backup === "string" ? backup.split("/") : [];
     if (!isId(user) || !/^\d{8}T\d{9}Z\.json$/.test(file ?? "") || rest.length) {
       throw new Problem(400, "bad_request", { at: "#/backup" });
     }
-    return await directory.restore(`${user}/${file}`, needId(store_id, "store_id"));
+    if (typeof as_copy !== "boolean") throw new Problem(400, "bad_request", { at: "#/as_copy" });
+    return await directory.restore(`${user}/${file}`, needId(store_id, "store_id"), as_copy);
   },
 
   "PUT /v1/ops/users/{id}/store": async ({ request, directory }, id) => {
-    const { store_id, replaces } = await readObject(request);
+    const { store_id, replaces } = await readObject(request, "store_id", "replaces");
     return await directory.switchStore(
       needId(id, "user_id"),
       needId(store_id, "store_id"),
@@ -194,6 +190,7 @@ const refusals: Record<string, number> = {
   no_such_device: 404,
   no_such_backup: 404,
   bad_backup: 422,
+  restore_failed: 503,
 };
 
 /** Only a wrong key is counted and limited, so nobody can lock the operator out. */

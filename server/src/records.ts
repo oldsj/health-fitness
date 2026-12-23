@@ -1,4 +1,4 @@
-import { type Schema, Validator } from "@cfworker/json-schema";
+import { format, type Schema, Validator } from "@cfworker/json-schema";
 import common from "../../schemas/common.json";
 import answer1 from "../../schemas/kinds/answer.1.json";
 import availability1 from "../../schemas/kinds/availability.1.json";
@@ -52,7 +52,7 @@ export const kinds: Record<string, { rule: Rule; schemas: Record<number, object>
   workout: { rule: "latest", schemas: { 1: workout1 } },
 };
 
-/** The most bytes one record's body can take. A pick with everything it was given is about 70 KB. */
+/** The most bytes one record's body can take. */
 export const MAX_RECORD_BYTES = 1024 * 1024;
 
 /** A record as it is kept. `body` is its JSON text, or `null` if it was deleted. */
@@ -67,6 +67,22 @@ export type StoredRecord = {
 
 /** Why a record wasn't taken. `at` says where, for the device that sent it. Never log it. */
 export type Refused = { reason: "invalid" | "newer_app" | "too_large"; at: string };
+
+// The patterns in the schemas can't tell a date that doesn't exist, such as February 30, and the app
+// refuses a whole file over one. The years are the ones that packages/Store takes.
+const exists = (moment: string): boolean =>
+  !Number.isNaN(Date.parse(moment)) && new Date(moment).toISOString() === moment;
+format.day = (text: string) => text >= "0001" && exists(`${text}T00:00:00.000Z`);
+format.moment = (text: string) => text >= "1970" && exists(text);
+const { day, moment } = common.$defs;
+const definitions = {
+  ...common,
+  $defs: {
+    ...common.$defs,
+    day: { ...day, format: "day" },
+    moment: { ...moment, format: "moment" },
+  },
+};
 
 const record = validator(recordSchema);
 const bodies = Object.fromEntries(
@@ -149,7 +165,7 @@ function write(value: unknown, depth: number): string {
 
 function validator(schema: object): Validator {
   const result = new Validator(schema as Schema, "2020-12");
-  result.addSchema(common as Schema);
+  result.addSchema(definitions as Schema);
   return result;
 }
 

@@ -82,6 +82,7 @@ it("logs IDs, counts and times, and nothing that a device or operator sent", asy
     action: "restore",
     backup: backups[0].backup,
     store_id,
+    as_copy: false,
   });
   expect(events).toContainEqual(expect.objectContaining({ event: "backup", user_id, records: 1 }));
   for (const event of [
@@ -90,7 +91,7 @@ it("logs IDs, counts and times, and nothing that a device or operator sent", asy
     "Directory.restore_failed",
     "request_failed",
     "store_deleted",
-    "backups_deleted",
+    "user_deleted",
   ]) {
     expect(events.map((e) => e.event)).toContain(event);
   }

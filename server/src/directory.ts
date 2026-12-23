@@ -12,13 +12,17 @@ const CODE_LIFETIME = 10 * MINUTE;
 const CODE_LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_LENGTH = 10;
 
-/** Wrong codes and operator keys within 10 minutes, before the answer becomes "slow down". */
-const WRONG_GUESSES = { window: 10 * MINUTE, perSource: 10, total: 1000 };
+/** Wrong codes and operator keys from one place, before the answer becomes "slow down". */
+const MAX_WRONG_GUESSES = 10;
+const WRONG_GUESS_WINDOW = 10 * MINUTE;
 
 /** 3 or 4 AM in New York. */
 const BACKUP_HOUR_UTC = 8;
 const BACKUP_DAYS = 30;
-const OLD_STORE_DAYS = 30;
+/** How long a store stays that isn't in use, and a copy that was made to look at. */
+const SPARE_DAYS = 30;
+/** A restore that takes longer was cut off. */
+const RESTORE_LIMIT = HOUR;
 const NOTICE_DAYS = 30;
 
 /** Who a token belongs to, and where their records are. */
@@ -26,8 +30,6 @@ export type Caller = {
   user_id: string;
   device_id: string;
   store_id: string;
-  /** Paired with one restored store, to look at it. It has no say over the user's account. */
-  is_guest: boolean;
   last_backup_at: string | null;
   notices: Notice[];
 };
@@ -41,25 +43,28 @@ type Refusal<Code extends string> = { error: Code };
 type SavedBackup = FileFacts & { user_id: string; store_id: string; backup: string };
 
 const TABLES = `
-  -- store_id: the current store. NULL after a restore for someone who had deleted everything.
+  -- store_id: the store in use. copy_of: whose data this is a copy of, made to look at a backup.
   CREATE TABLE IF NOT EXISTS user (
-    id TEXT PRIMARY KEY, store_id TEXT, backup_at TEXT, backup_records INTEGER);
+    id TEXT PRIMARY KEY, store_id TEXT NOT NULL, copy_of TEXT, backup_at TEXT,
+    backup_records INTEGER);
   -- ready: 0 while a restore fills it, and from the moment it is to be deleted.
+  -- delete_at: always set, unless the store is in use.
   CREATE TABLE IF NOT EXISTS store (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, made_at TEXT NOT NULL, ready INTEGER NOT NULL,
     delete_at TEXT);
-  -- store_id: only for a device that was paired with one restored store.
   CREATE TABLE IF NOT EXISTS device (
-    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, store_id TEXT, token_hash TEXT NOT NULL UNIQUE,
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL, paired_at TEXT NOT NULL, used_at TEXT NOT NULL);
   -- user_id: NULL makes a new user.
   CREATE TABLE IF NOT EXISTS pairing_code (
-    hash TEXT PRIMARY KEY, user_id TEXT, store_id TEXT, expires_at TEXT NOT NULL);
-  CREATE TABLE IF NOT EXISTS wrong_guess (at TEXT NOT NULL, source TEXT NOT NULL);
+    hash TEXT PRIMARY KEY, user_id TEXT, expires_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS wrong_guess (
+    source TEXT PRIMARY KEY, since TEXT NOT NULL, guesses INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS notice (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, at TEXT NOT NULL, content_json TEXT NOT NULL);
-  -- Users who deleted everything and whose backups are still there.
-  CREATE TABLE IF NOT EXISTS backup_deletion (user_id TEXT PRIMARY KEY, delete_at TEXT NOT NULL);
+  -- When everything goes that is left of a user: the backups of one who deleted the account, or a
+  -- whole copy.
+  CREATE TABLE IF NOT EXISTS user_deletion (user_id TEXT PRIMARY KEY, delete_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS operator_action (
     at TEXT NOT NULL, action TEXT NOT NULL, ids_json TEXT NOT NULL);`;
 
@@ -100,63 +105,52 @@ export class Directory extends DurableObject<Env> {
       const user = found.user_id ?? crypto.randomUUID();
       if (newStore) {
         this.#sql.exec("INSERT INTO user (id, store_id) VALUES (?, ?)", user, newStore);
-        this.#addStore(newStore, user, { ready: true });
+        this.#addStore(newStore, user, null);
       }
       const token = randomBytes(32).toString("base64url");
       const device_id = crypto.randomUUID();
       this.#sql.exec(
-        `INSERT INTO device (id, user_id, store_id, token_hash, name, paired_at, used_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO device (id, user_id, token_hash, name, paired_at, used_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
         device_id,
         user,
-        found.store_id,
         sha256(token),
         name,
         now,
         now,
       );
       this.#addNotice(user, { kind: "device_paired", device_id });
-      const store_id = found.store_id ?? this.#user(user)?.store_id ?? null;
-      return { token, device_id, store_id };
+      return { token, device_id, store_id: newStore ?? this.#user(user)?.store_id ?? null };
     });
   }
 
   /** Counts a wrong code or operator key. Right ones never get here, so they are never refused. */
   wrongGuess(source: string): WrongGuess {
     const now = Date.now();
-    this.#sql.exec("DELETE FROM wrong_guess WHERE at <= ?", time(now - WRONG_GUESSES.window));
-    const { total, mine } = this.#sql
-      .exec<{ total: number; mine: number }>(
-        "SELECT count(*) AS total, coalesce(sum(source = ?), 0) AS mine FROM wrong_guess",
+    const { guesses } = this.#sql
+      .exec<{ guesses: number }>(
+        `INSERT INTO wrong_guess (source, since, guesses) VALUES (?1, ?2, 1)
+         ON CONFLICT (source) DO UPDATE SET
+           guesses = iif(since <= ?3, 1, guesses + 1), since = iif(since <= ?3, ?2, since)
+         RETURNING guesses`,
         source,
+        time(now),
+        time(now - WRONG_GUESS_WINDOW),
       )
       .one();
-    if (mine >= WRONG_GUESSES.perSource || total >= WRONG_GUESSES.total) {
-      return { error: "slow_down" };
-    }
-    this.#sql.exec("INSERT INTO wrong_guess (at, source) VALUES (?, ?)", time(now), source);
-    return { error: "wrong_guess" };
+    return { error: guesses > MAX_WRONG_GUESSES ? "slow_down" : "wrong_guess" };
   }
 
-  /** Whose token this is. `null` if it is wrong or revoked, or its store is gone. */
+  /** Whose token this is. `null` if it is wrong or revoked. */
   who(token: string): Caller | null {
-    const [device] = this.#sql.exec<{
-      device_id: string;
-      user_id: string;
-      only_store: string | null;
-      store_id: string;
-      used_at: string;
-      last_backup_at: string | null;
-    }>(
-      `SELECT device.id AS device_id, device.user_id, device.store_id AS only_store,
-              store.id AS store_id, used_at, backup_at AS last_backup_at
-       FROM device JOIN user ON user.id = device.user_id
-       JOIN store ON store.id = coalesce(device.store_id, user.store_id) AND store.ready
-       WHERE token_hash = ?`,
+    const [device] = this.#sql.exec<Omit<Caller, "notices"> & { used_at: string }>(
+      `SELECT device.id AS device_id, user.id AS user_id, store_id, used_at,
+              backup_at AS last_backup_at
+       FROM device JOIN user ON user.id = user_id WHERE token_hash = ?`,
       sha256(token),
     );
     if (!device) return null;
-    const { only_store, used_at, ...caller } = device;
+    const { used_at, ...caller } = device;
     if (used_at < time(Date.now() - HOUR)) {
       this.#sql.exec("UPDATE device SET used_at = ? WHERE id = ?", time(), caller.device_id);
     }
@@ -167,7 +161,7 @@ export class Directory extends DurableObject<Env> {
       )
       .toArray()
       .map(({ content_json, ...notice }) => ({ ...notice, ...JSON.parse(content_json) }));
-    return { ...caller, is_guest: only_store !== null, notices };
+    return { ...caller, notices };
   }
 
   devices(user: string) {
@@ -188,23 +182,20 @@ export class Directory extends DurableObject<Env> {
    * Deletes everything of one user. Their tokens stop working at once. What can't be deleted now is
    * tried again every hour.
    */
-  async deleteAccount(user: string) {
-    const now = Date.now();
+  async deleteAccount(user_id: string) {
+    // A copy has no backups.
+    const days = this.#user(user_id)?.copy_of ? 0 : this.env.BACKUP_DAYS_AFTER_DELETE;
     this.ctx.storage.transactionSync(() => {
-      this.#forget(user);
-      this.#sql.exec(
-        "INSERT OR REPLACE INTO backup_deletion (user_id, delete_at) VALUES (?, ?)",
-        user,
-        time(now + this.env.BACKUP_DAYS_AFTER_DELETE * DAY),
-      );
+      this.#forget(user_id);
+      this.#deleteUserAt(user_id, Date.now() + days * DAY);
     });
     await this.#deleteWhatIsDue();
     const [backups] = this.#sql.exec<{ delete_at: string }>(
-      "SELECT delete_at FROM backup_deletion WHERE user_id = ?",
-      user,
+      "SELECT delete_at FROM user_deletion WHERE user_id = ?",
+      user_id,
     );
     return {
-      records_deleted: !this.#some("SELECT id FROM store WHERE user_id = ?", user),
+      records_deleted: !this.#some("SELECT id FROM store WHERE user_id = ?", user_id),
       backups_deleted: !backups,
       backups_delete_at: backups?.delete_at ?? null,
     };
@@ -213,88 +204,100 @@ export class Directory extends DurableObject<Env> {
   // MARK: Operator
   // None of these return a record. Each is written down before it starts.
 
-  /** A code for a new user, an existing one, or a device that sees only one restored store. */
-  makeCode(target: { user_id?: string; store_id?: string }) {
-    this.#trace("make_code", target);
-    let { user_id = null, store_id = null }: { user_id?: string | null; store_id?: string | null } =
-      target;
-    if (store_id) {
-      const store = this.#findStore(store_id);
-      if (!store?.ready || (user_id && user_id !== store.user_id)) return refuse("no_such_store");
-      user_id = store.user_id;
-    }
-    if (user_id) {
-      const user = this.#user(user_id);
-      if (!user) return refuse("no_such_user");
-      if (user.store_id === store_id) store_id = null;
-      else if (!store_id && !user.store_id) return refuse("no_current_store");
-    }
+  /** A code for an existing user, or a new one. */
+  makeCode(user_id: string | null) {
+    this.#trace("make_code", { user_id });
+    if (user_id && !this.#user(user_id)) return refuse("no_such_user");
     const code = Array.from(randomBytes(CODE_LENGTH), (byte) => CODE_LETTERS[byte % 32]).join("");
     const expires_at = time(Date.now() + CODE_LIFETIME);
     this.#sql.exec(
-      "INSERT INTO pairing_code (hash, user_id, store_id, expires_at) VALUES (?, ?, ?, ?)",
+      "INSERT INTO pairing_code (hash, user_id, expires_at) VALUES (?, ?, ?)",
       sha256(code),
       user_id,
-      store_id,
       expires_at,
     );
-    return { code, expires_at, user_id, store_id };
+    return { code, expires_at, user_id };
   }
 
   /** Backs up every user's current store now. */
   async backUpNow() {
     this.#trace("back_up", {});
-    return await this.#backUp(this.#usersWithStore());
+    return await this.#backUp(this.#usersToBackUp());
   }
 
-  /** Fills a new store from a backup. The user's current store isn't touched. */
-  async restore(backup: string, store_id: string) {
-    this.#trace("restore", { backup, store_id });
-    if (this.#findStore(store_id)) return refuse("store_not_empty");
+  /**
+   * Fills a new store from a backup. The store in use isn't touched. The new one waits for
+   * `switchStore`. Or as a copy, it gets a user of its own, to pair a phone with and look at it.
+   * Nothing leads from a copy to the real user, and it goes when they delete their account.
+   */
+  async restore(backup: string, store_id: string, as_copy: boolean) {
+    this.#trace("restore", { backup, store_id, as_copy });
     const user_id = backup.slice(0, backup.indexOf("/"));
-    if (!(await this.env.BACKUPS.head(backup))) return refuse("no_such_backup");
-    this.#sql.exec("INSERT OR IGNORE INTO user (id) VALUES (?)", user_id);
-    this.#addStore(store_id, user_id, { ready: false });
+    const isThere = await this.env.BACKUPS.head(backup);
+    // From here until the store is noted, no other request comes in between.
+    if (!isThere || this.#isBeingDeleted(user_id)) return refuse("no_such_backup");
+    if (this.#findStore(store_id)) return refuse("store_not_empty");
+    this.#addStore(store_id, user_id, Date.now() + RESTORE_LIMIT);
 
     const result = await this.#store(store_id)
       .fill(backup)
       .catch((error) => {
         logError("restore_failed", error);
-        return refuse("bad_backup");
+        return refuse("restore_failed");
       });
     if ("error" in result) {
-      // Someone else's data may be in there, so only forget this store. Its own is wiped.
+      // This store has data that we didn't put there, so only forget it.
       if (result.error === "store_not_empty") {
         this.#sql.exec("DELETE FROM store WHERE id = ?", store_id);
-      } else {
-        this.#markForDeletion(store_id, Date.now());
-        await this.#deleteWhatIsDue();
-      }
+      } else await this.#dropStore(store_id);
       return result;
     }
-    const isThere = this.#some(
-      "UPDATE store SET ready = 1 WHERE id = ? AND delete_at IS NULL RETURNING id",
-      store_id,
-    );
-    return isThere ? { user_id, store_id, ...result } : refuse("no_such_user");
+    return this.ctx.storage.transactionSync(() => {
+      const now = Date.now();
+      const spareUntil = now + SPARE_DAYS * DAY;
+      const isStillThere = this.#some(
+        "UPDATE store SET ready = 1, delete_at = ? WHERE id = ? AND delete_at > ? RETURNING id",
+        time(spareUntil),
+        store_id,
+        time(now),
+      );
+      if (!isStillThere) return refuse("no_such_store");
+      if (!as_copy) return { user_id, store_id, ...result };
+
+      const copy = crypto.randomUUID();
+      this.#sql.exec("UPDATE store SET user_id = ?, delete_at = NULL WHERE id = ?", copy, store_id);
+      this.#sql.exec(
+        "INSERT INTO user (id, store_id, copy_of) VALUES (?, ?, ?)",
+        copy,
+        store_id,
+        user_id,
+      );
+      this.#deleteUserAt(copy, spareUntil);
+      return { user_id: copy, store_id, ...result };
+    });
   }
 
-  /** Makes a restored store the current one. The old one is kept for 30 days. */
+  /** Puts a restored store in use. The old one is kept for 30 days. */
   switchStore(user_id: string, store_id: string, replaces: string | null) {
     this.#trace("switch_store", { user_id, store_id, replaces });
-    const user = this.#user(user_id);
-    if (!user) return refuse("no_such_user");
     const store = this.#findStore(store_id);
     if (!store?.ready || store.user_id !== user_id) return refuse("no_such_store");
-    if (user.store_id !== replaces || store_id === replaces) {
-      return { ...refuse("not_the_current_store"), store_id: user.store_id };
+    // Nobody who deleted everything has a store in use.
+    const current = this.#user(user_id)?.store_id ?? null;
+    if (current !== replaces || store_id === replaces) {
+      return { ...refuse("not_the_current_store"), store_id: current };
     }
     return this.ctx.storage.transactionSync(() => {
-      this.#sql.exec("UPDATE user SET store_id = ? WHERE id = ?", store_id, user_id);
+      this.#sql.exec(
+        `INSERT INTO user (id, store_id) VALUES (?, ?)
+         ON CONFLICT (id) DO UPDATE SET store_id = excluded.store_id`,
+        user_id,
+        store_id,
+      );
       this.#sql.exec("UPDATE store SET delete_at = NULL WHERE id = ?", store_id);
       // Someone who had deleted everything is back, so their backups stay.
-      this.#sql.exec("DELETE FROM backup_deletion WHERE user_id = ?", user_id);
-      const delete_at = time(Date.now() + OLD_STORE_DAYS * DAY);
+      this.#sql.exec("DELETE FROM user_deletion WHERE user_id = ?", user_id);
+      const delete_at = time(Date.now() + SPARE_DAYS * DAY);
       if (replaces) {
         this.#sql.exec("UPDATE store SET delete_at = ? WHERE id = ?", delete_at, replaces);
       }
@@ -302,13 +305,15 @@ export class Directory extends DurableObject<Env> {
     });
   }
 
+  /** Deletes a store that isn't in use, or a copy with everything around it. */
   async deleteStore(store_id: string) {
     this.#trace("delete_store", { store_id });
     const store = this.#findStore(store_id);
     if (!store) return refuse("no_such_store");
-    if (this.#user(store.user_id)?.store_id === store_id) return refuse("is_the_current_store");
-    this.#markForDeletion(store_id, Date.now());
-    await this.#deleteWhatIsDue();
+    const user = this.#user(store.user_id);
+    if (user?.store_id !== store_id) await this.#dropStore(store_id);
+    else if (user.copy_of) await this.deleteAccount(user.id);
+    else return refuse("is_the_current_store");
     return { deleted: !this.#findStore(store_id) };
   }
 
@@ -319,21 +324,28 @@ export class Directory extends DurableObject<Env> {
       : refuse("no_such_device");
   }
 
-  /** The IDs and dates an operator needs for the other commands, and what was done lately. */
+  /**
+   * The IDs and dates an operator needs for the other commands, and what was done lately. It has
+   * everyone with something left, so also someone whose delete can still be undone: with no store in
+   * use, the date when the rest goes, and the backups to restore from.
+   */
   async status() {
     this.#trace("status", {});
     const rows = (query: string, ...values: string[]) => this.#sql.exec(query, ...values).toArray();
-    const users = this.#sql.exec<User>("SELECT * FROM user ORDER BY id").toArray();
+    const users = this.#sql.exec<Pick<User, "id"> & Record<string, string | null>>(
+      `SELECT everyone.id, store_id, copy_of, delete_at
+       FROM (SELECT id FROM user UNION SELECT user_id FROM user_deletion
+             UNION SELECT user_id FROM store) AS everyone
+       LEFT JOIN user ON user.id = everyone.id
+       LEFT JOIN user_deletion ON user_id = everyone.id ORDER BY everyone.id`,
+    );
     return {
       users: await Promise.all(
-        users.map(async ({ id, store_id }) => ({
+        users.toArray().map(async ({ id, ...user }) => ({
           user_id: id,
-          store_id,
+          ...user,
           stores: rows("SELECT id, made_at, ready, delete_at FROM store WHERE user_id = ?", id),
-          devices: rows(
-            "SELECT id, name, store_id, paired_at, used_at FROM device WHERE user_id = ?",
-            id,
-          ),
+          devices: rows("SELECT id, name, paired_at, used_at FROM device WHERE user_id = ?", id),
           backups: (await this.#backupsOf(id)).map(({ key, size, customMetadata }) => ({
             backup: key,
             store_id: customMetadata?.store_id,
@@ -342,8 +354,6 @@ export class Directory extends DurableObject<Env> {
           })),
         })),
       ),
-      backups_to_delete: rows("SELECT user_id, delete_at FROM backup_deletion"),
-      wrong_guesses: rows("SELECT at FROM wrong_guess").length,
       actions: rows("SELECT at, action, ids_json FROM operator_action ORDER BY at DESC LIMIT 50"),
     };
   }
@@ -359,11 +369,11 @@ export class Directory extends DurableObject<Env> {
     const old = (ms: number) => time(Date.now() - ms);
     try {
       this.#sql.exec("DELETE FROM pairing_code WHERE expires_at <= ?", time());
-      this.#sql.exec("DELETE FROM wrong_guess WHERE at <= ?", old(WRONG_GUESSES.window));
+      this.#sql.exec("DELETE FROM wrong_guess WHERE since <= ?", old(WRONG_GUESS_WINDOW));
       this.#sql.exec("DELETE FROM notice WHERE at <= ?", old(NOTICE_DAYS * DAY));
       await this.#deleteWhatIsDue();
       const due = time(lastBackupHour(Date.now()));
-      const users = this.#usersWithStore().filter(({ backup_at }) => (backup_at ?? "") < due);
+      const users = this.#usersToBackUp().filter(({ backup_at }) => (backup_at ?? "") < due);
       if (users.length || (this.#allBackedUpAt ?? "") < due) await this.#backUp(users);
     } catch (error) {
       logError("alarm_failed", error);
@@ -382,11 +392,13 @@ export class Directory extends DurableObject<Env> {
       const started = Date.now();
       const ids = { user_id, store_id };
       try {
-        if (!store_id) continue;
         const backup = `${user_id}/${stamp(started)}.json`;
         const facts = await this.#store(store_id).backUp(backup, store_id);
         // Deleted or switched while it ran. `UserStore.wipe` made sure it leaves nothing behind.
-        if (!facts || !this.#noteBackup(user_id, store_id, facts.records)) continue;
+        const user = this.#user(user_id);
+        if (user?.store_id !== store_id) continue;
+        if (!facts) throw new Error("the store in use has lost its data");
+        this.#noteBackup(user, facts.records);
         log("backup", { ...ids, ...facts, ms: Date.now() - started });
         backups.push({ user_id, store_id, backup, ...facts });
         await this.#deleteOldBackups(user_id).catch((error) =>
@@ -401,22 +413,18 @@ export class Directory extends DurableObject<Env> {
     return { backups, failed };
   }
 
-  /** `false` if this is no longer the user's current store. */
-  #noteBackup(user_id: string, store_id: string, records: number): boolean {
-    const user = this.#user(user_id);
-    if (user?.store_id !== store_id) return false;
+  #noteBackup({ id, backup_records }: User, records: number): void {
     // Deleted records count too, so the number only drops if some were lost or an older copy is in
     // use.
-    if (user.backup_records !== null && records < user.backup_records) {
-      this.#addNotice(user_id, { kind: "records_dropped", from: user.backup_records, to: records });
+    if (backup_records !== null && records < backup_records) {
+      this.#addNotice(id, { kind: "records_dropped", from: backup_records, to: records });
     }
     this.#sql.exec(
       "UPDATE user SET backup_at = ?, backup_records = ? WHERE id = ?",
       time(),
       records,
-      user_id,
+      id,
     );
-    return true;
   }
 
   /** Runs only after a new backup was saved, so if backups stop, the last ones stay. */
@@ -440,37 +448,42 @@ export class Directory extends DurableObject<Env> {
         logError(`${event}_failed`, error);
       }
     };
-    // An operator may have restored a copy since the user deleted everything. It goes too.
-    const deleted = this.#sql.exec<{ user_id: string }>(
-      "SELECT user_id FROM backup_deletion WHERE delete_at <= ?",
-      time(),
-    );
-    for (const { user_id } of deleted.toArray()) this.#forget(user_id);
+    const dueUsers = () =>
+      this.#sql
+        .exec<{ id: string }>(
+          "SELECT user_id AS id FROM user_deletion WHERE delete_at <= ?",
+          time(),
+        )
+        .toArray();
+    // An operator may have restored something since the user deleted everything. It goes too.
+    for (const { id } of dueUsers()) this.#forget(id);
 
     const stores = this.#sql.exec<{ id: string }>(
       "SELECT id FROM store WHERE delete_at <= ?",
       time(),
     );
     for (const { id: store_id } of stores.toArray()) {
-      this.#markForDeletion(store_id, Date.now());
+      // Asks again, because the operator can put it back in use while another one is deleted.
+      const isDue = this.#some(
+        "UPDATE store SET ready = 0 WHERE id = ? AND delete_at <= ? RETURNING id",
+        store_id,
+        time(),
+      );
+      if (!isDue) continue;
       await attempt("store_deleted", { store_id }, async () => {
         await this.#store(store_id).wipe();
         this.#sql.exec("DELETE FROM store WHERE id = ?", store_id);
       });
     }
-    // Only once the user's stores are gone, because one of them could still be writing a backup.
-    const users = this.#sql.exec<{ user_id: string }>(
-      `SELECT user_id FROM backup_deletion WHERE delete_at <= ?1
-       AND user_id NOT IN (SELECT user_id FROM store WHERE delete_at <= ?1)`,
-      time(),
-    );
-    for (const { user_id } of users.toArray()) {
-      await attempt("backups_deleted", { user_id }, async () => {
+    for (const { id: user_id } of dueUsers()) {
+      // One of their stores could still be writing a backup.
+      if (this.#some("SELECT id FROM store WHERE user_id = ?", user_id)) continue;
+      await attempt("user_deleted", { user_id }, async () => {
         const keys = (await this.#backupsOf(user_id)).map(({ key }) => key);
         for (let i = 0; i < keys.length; i += 1000) {
           await this.env.BACKUPS.delete(keys.slice(i, i + 1000));
         }
-        this.#sql.exec("DELETE FROM backup_deletion WHERE user_id = ?", user_id);
+        this.#sql.exec("DELETE FROM user_deletion WHERE user_id = ?", user_id);
       });
     }
   }
@@ -485,8 +498,8 @@ export class Directory extends DurableObject<Env> {
     return this.#sql.exec<User>("SELECT * FROM user WHERE id = ?", id).toArray()[0];
   }
 
-  #usersWithStore(): User[] {
-    return this.#sql.exec<User>("SELECT * FROM user WHERE store_id IS NOT NULL").toArray();
+  #usersToBackUp(): User[] {
+    return this.#sql.exec<User>("SELECT * FROM user WHERE copy_of IS NULL").toArray();
   }
 
   #findStore(id: string) {
@@ -497,46 +510,62 @@ export class Directory extends DurableObject<Env> {
 
   #findCode(hash: string) {
     return this.#sql
-      .exec<{ user_id: string | null; store_id: string | null }>(
-        "SELECT user_id, store_id FROM pairing_code WHERE hash = ? AND expires_at > ?",
+      .exec<{ user_id: string | null }>(
+        "SELECT user_id FROM pairing_code WHERE hash = ? AND expires_at > ?",
         hash,
         time(),
       )
       .toArray()[0];
   }
 
-  #addStore(id: string, user_id: string, { ready }: { ready: boolean }): void {
+  /** With a date it is still to be filled, and goes then if that doesn't work out. */
+  #addStore(id: string, user_id: string, delete_at: number | null): void {
     this.#sql.exec(
-      "INSERT INTO store (id, user_id, made_at, ready) VALUES (?, ?, ?, ?)",
+      "INSERT INTO store (id, user_id, made_at, ready, delete_at) VALUES (?, ?, ?, ?, ?)",
       id,
       user_id,
       time(),
-      ready ? 1 : 0,
+      delete_at ? 0 : 1,
+      delete_at && time(delete_at),
     );
   }
 
-  /** From here on nobody can reach any store of this user. */
+  async #dropStore(id: string): Promise<void> {
+    this.#sql.exec("UPDATE store SET ready = 0, delete_at = ? WHERE id = ?", time(), id);
+    await this.#deleteWhatIsDue();
+  }
+
+  /** From here on nobody can reach any store of this user, or a copy of one. */
   #forget(user_id: string): void {
+    const copies = "SELECT id FROM user WHERE copy_of = ?1";
+    const all = `user_id IN (SELECT ?1 UNION ${copies})`;
     this.ctx.storage.transactionSync(() => {
       for (const table of ["device", "pairing_code", "notice"]) {
-        this.#sql.exec(`DELETE FROM ${table} WHERE user_id = ?`, user_id);
+        this.#sql.exec(`DELETE FROM ${table} WHERE ${all}`, user_id);
       }
-      this.#sql.exec("DELETE FROM user WHERE id = ?", user_id);
+      this.#sql.exec(`DELETE FROM user_deletion WHERE user_id IN (${copies})`, user_id);
+      // Under the user's own ID, so the delete isn't done before the copies are gone too.
       this.#sql.exec(
-        "UPDATE store SET ready = 0, delete_at = ? WHERE user_id = ?",
-        time(),
+        `UPDATE store SET user_id = ?1, ready = 0, delete_at = ?2 WHERE ${all}`,
         user_id,
+        time(),
       );
+      this.#sql.exec("DELETE FROM user WHERE id = ?1 OR copy_of = ?1", user_id);
     });
   }
 
-  /** From here on nobody can reach the store. */
-  #markForDeletion(id: string, at: number): void {
-    this.ctx.storage.transactionSync(() => {
-      this.#sql.exec("UPDATE store SET ready = 0, delete_at = ? WHERE id = ?", time(at), id);
-      this.#sql.exec("DELETE FROM device WHERE store_id = ?", id);
-      this.#sql.exec("DELETE FROM pairing_code WHERE store_id = ?", id);
-    });
+  #deleteUserAt(user_id: string, at: number): void {
+    this.#sql.exec(
+      "INSERT OR REPLACE INTO user_deletion (user_id, delete_at) VALUES (?, ?)",
+      user_id,
+      time(at),
+    );
+  }
+
+  /** Whether everything of this user goes now, backups included. */
+  #isBeingDeleted(user_id: string): boolean {
+    const query = "SELECT user_id FROM user_deletion WHERE user_id = ? AND delete_at <= ?";
+    return this.#some(query, user_id, time());
   }
 
   #addNotice(user_id: string, content: NoticeContent): void {
@@ -549,14 +578,14 @@ export class Directory extends DurableObject<Env> {
     );
   }
 
-  #trace(action: string, ids: Record<string, string | null | undefined>): void {
+  #trace(action: string, ids: Record<string, string | boolean | null>): void {
     this.#sql.exec(
       "INSERT INTO operator_action (at, action, ids_json) VALUES (?, ?, ?)",
       time(),
       action,
       JSON.stringify(ids),
     );
-    log("operator", { action, ...(ids as Record<string, string | null>) });
+    log("operator", { action, ...ids });
   }
 
   async #backupsOf(user_id: string): Promise<R2Object[]> {
@@ -581,7 +610,8 @@ export class Directory extends DurableObject<Env> {
 
 type User = {
   id: string;
-  store_id: string | null;
+  store_id: string;
+  copy_of: string | null;
   backup_at: string | null;
   backup_records: number | null;
 };

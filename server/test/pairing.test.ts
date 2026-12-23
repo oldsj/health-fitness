@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import * as main from "../src/index";
 import { OPERATOR_KEY } from "./invented";
-import { call, type Loose, operate, Phone } from "./support";
+import { call, directory, type Loose, operate, Phone } from "./support";
 
 const MINUTE = 60_000;
 const newCode = async (): Promise<string> => (await operate("POST /v1/ops/pairing-codes", {})).code;
@@ -92,8 +92,12 @@ it("limits wrong codes and keys by where they come from, and never a right one",
   // The same place, over its limit.
   expect((await call("GET /v1/ops/status", { key: OPERATOR_KEY, from })).status).toBe(200);
   expect((await pair(code, from)).status).toBe(200);
-  // Another place has its own limit.
+  // Another place has its own limit, whatever goes on elsewhere.
+  for (let i = 0; i < 1000; i++) await directory().wrongGuess(`invented ${i % 100}`);
   expect((await pair("AAAAAAAAAA", "203.0.113.8")).status).toBe(401);
+  // And 10 minutes later all is forgotten.
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * MINUTE });
+  expect((await pair("AAAAAAAAAA", from)).status).toBe(401);
 });
 
 it("counts all addresses of one IPv6 network as one place", async () => {

@@ -49,13 +49,18 @@ export async function readText(request: Request, maxBytes: number): Promise<stri
   }
 }
 
-/** Reads a small JSON object. */
-export async function readObject(request: Request): Promise<Record<string, unknown>> {
+/** Reads a small JSON object. Refuses other fields, because a misspelled one would do the wrong thing. */
+export async function readObject<Field extends string>(
+  request: Request,
+  ...fields: Field[]
+): Promise<Partial<Record<Field, unknown>>> {
   const value = parseJson((await readText(request, 4096)) || "{}");
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Problem(400, "bad_request");
   }
-  return value as Record<string, unknown>;
+  const other = Object.keys(value).find((name) => !(fields as string[]).includes(name));
+  if (other !== undefined) throw new Problem(400, "bad_request", { at: `#/${other}` });
+  return value as Partial<Record<Field, unknown>>;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

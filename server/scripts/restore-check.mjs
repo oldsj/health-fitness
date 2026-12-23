@@ -2,10 +2,10 @@
 // Fill, back up, wipe, restore, compare: against the real Worker on this Mac, with invented records.
 //
 //   npm --prefix server run restore-check
-//   npm --prefix server run restore-check -- --days 1000 --pick-kb 70
+//   npm --prefix server run restore-check -- --days 1000 --kb 70
 //
 // --days     also fill in this many days of made-up history (default 60)
-// --pick-kb  how big the inputs of each day's pick are (default 5)
+// --kb       how big one record of each day is (default 5)
 //
 // It starts its own Worker, on free ports and in a folder of its own, and removes both at the end.
 // Nothing here can reach Cloudflare.
@@ -21,7 +21,7 @@ import { parseArgs } from "node:util";
 const { values: options } = parseArgs({
   options: {
     days: { type: "string", default: "60" },
-    "pick-kb": { type: "string", default: "5" },
+    kb: { type: "string", default: "5" },
   },
 });
 const server = new URL("..", import.meta.url).pathname;
@@ -87,7 +87,7 @@ function checkLog(phone, code, records) {
   assert.ok(output.includes('"route":"POST /v1/sync"'), "there is no log to check");
   const secrets = [phone.token, code, operatorKey, "Invented phone"];
   for (const { id, edited_at, body } of records) secrets.push(id, edited_at, ...texts(body));
-  const found = secrets.filter((secret) => output.includes(secret)).length;
+  const found = [...new Set(secrets)].filter((secret) => output.includes(secret)).length;
   assert.equal(found, 0, `${found} things in the log that must not be there`);
   const lines = output.split("\n").filter((line) => line.includes('{"event"')).length;
   step("log", `${lines} lines, none with a record, its ID, a token or a code`);
@@ -143,7 +143,7 @@ function sorted(records) {
 
 /** Days of records like the invented ones, with new IDs. The numbers mean nothing. */
 function history(examples, days) {
-  const filler = "x".repeat(Number(options["pick-kb"]) * 1000);
+  const filler = "x".repeat(Number(options.kb) * 1000);
   const daily = ["daily_metric", "day_feel", "pick", "pick_start", "answer"].map((kind) =>
     examples.find((record) => record.kind === kind && record.body),
   );
@@ -156,7 +156,7 @@ function history(examples, days) {
       body: {
         ...body,
         day: edited_at.slice(0, 10),
-        ...(record.kind === "pick" && { inputs: { filler } }),
+        ...(record.kind === "answer" && { value: filler }),
       },
     }));
   }).flat();

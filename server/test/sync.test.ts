@@ -84,6 +84,30 @@ it("returns its copy of a stale change, and applies nothing", async () => {
   expect(JSON.parse(await phone.export()).records).toEqual([newer]);
 });
 
+it("answers many stale changes in parts, because one answer can't hold every copy", async () => {
+  const phone = await Phone.pair();
+  const answer = inventedOne("answer");
+  const value = "x".repeat(1_000_000);
+  const big = Array.from({ length: 36 }, () => ({
+    ...answer,
+    id: crypto.randomUUID(),
+    body: { ...answer.body, value },
+  }));
+  for (let i = 0; i < big.length; i += 4) await phone.fill(big.slice(i, i + 4));
+
+  const edits = big.map((record) => ({ ...answer, id: record.id, edited_at: later(record) }));
+  for (let left = edits.map((record) => change(record)); left.length; ) {
+    const { status, body } = await phone.sync(left);
+    expect(status).toBe(200);
+    for (const { status, version } of body.results) {
+      expect([status, version]).toEqual(["stale", expect.any(Number)]);
+    }
+    const unanswered = left.filter((_, i) => !body.results[i].record);
+    expect(unanswered.length).toBeLessThan(left.length);
+    left = unanswered;
+  }
+});
+
 it("never puts an older edit in the place of a newer one", async () => {
   const phone = await Phone.pair();
   const record = inventedOne("day_feel");
@@ -136,9 +160,12 @@ it("refuses a record that breaks its schema, and takes the others", async () => 
     [null, "invalid", "#"],
     [{ ...other, id: "1" }, "invalid", "#/id"],
     [{ ...other, edited_at: "yesterday" }, "invalid", "#/edited_at"],
+    [{ ...other, edited_at: "2026-02-30T00:00:00.000Z" }, "invalid", "#/edited_at"],
+    [{ ...other, edited_at: "9999-99-99T99:99:99.999Z" }, "invalid", "#/edited_at"],
     [{ ...other, extra: 1 }, "invalid", "#/extra"],
     [{ ...other, deleted: true }, "invalid", "#"],
     [body({ day: "March 2" }), "invalid", "#/body/day"],
+    [body({ day: "2026-02-29" }), "invalid", "#/body/day"],
     [body({ "Not a name": 1 }), "invalid", "#/body/Not%20a%20name"],
     [{ ...other, schema: 999 }, "newer_app", "#/schema"],
     [{ ...other, kind: "weigh_in" }, "newer_app", "#/kind"],
