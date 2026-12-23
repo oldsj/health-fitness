@@ -11,6 +11,8 @@ Everything is fixed rules. The same inputs always give the same answer, and ever
 
 > The app is a training aid, not medical advice. It doesn't diagnose. Where this document says "stop and see someone", the app says so too and explains why.
 
+Food, and losing or gaining weight, have their own page: [food-and-weight.md](food-and-weight.md). It has no daily rules. The one thing it changes here is how fast running grows during a cut.
+
 Contents: [Daily rules](#daily-rules-in-order) · [Quantities](#quantities) · [Recovery](#recovery-score) · [Caution points](#caution-points) · [Pain](#pain-and-injuries) · [Week](#laying-out-the-week) · [Goals](#goals-and-the-race-plan) · [Lifting](#lifting) · [Missing data](#missing-data-and-the-first-weeks) · [Override](#override) · [Output](#output) · [Config](#config) · [Examples](#worked-examples) · [Evidence](#evidence)
 
 ## Engine contract
@@ -107,7 +109,7 @@ Why so little weight: the evidence is weak and points both ways. In the largest 
 
 One number, 1–100, shown on its own every morning with its two parts. It answers "how did last night compare with my normal?" and nothing else.
 
-1. **HRV:** median of the night's RMSSD readings, natural log. If there's no beat-to-beat data, SDNN with its own SDNN baseline. Never mixed.
+1. **HRV:** median of the night's RMSSD readings, natural log. If there's no beat-to-beat data, or fewer than 14 nights of it, SDNN with its own SDNN baseline. Never mixed.
 2. **Sleeping heart rate:** mean of 5-minute averages while asleep; needs at least 12 of them.
 3. **Baseline:** mean and (population) standard deviation of each over the last 60 calendar days, without today. At least 14 nights; "provisional" until 28.
 4. `z_hrv = (ln(today) − mean) ÷ max(sd, 0.05)` and `z_hr = −(today − mean) ÷ max(sd, 1.0 bpm)`. Each kept between −3 and +1.5.
@@ -322,11 +324,11 @@ Each exercise lists the areas it loads as **high** or **low** (a squat: knee and
 | State | Exercises that load the area high | Exercises that load it low |
 | --- | --- | --- |
 | stop | Skip | Skip |
-| worse | Swap, or skip if there's no swap | 20% lighter, stop if over the limit |
+| worse | Swap, or skip if there's no swap | 20% lighter, stop if over the limit. If nothing lighter can be loaded, or no weight is known yet, swap or skip |
 | watch | 10% lighter, no weight increase; swap offered | As planned, no weight increase |
 | managed | As planned. Weight goes up only if last time stayed at 2 or less and settled by morning | As planned |
 
-- **Swap** uses the substitutes the user set for that exercise, in order, taking the first that doesn't load the area high. The substitute has its own weight and history. Without a suitable one, skip.
+- **Swap** uses the substitutes the user set for that exercise, in order, taking the first that doesn't load the area high, isn't ruled out by another sore area and isn't already in the workout. The substitute has its own weight and history. Without a suitable one, skip.
 - Choosing "sore" as the reason for a skip opens a check-in.
 - An exercise skipped or cut short for pain is **not a miss**. Its weight and "last time" stay as they were.
 - For a `managed` tendon the app keeps the lift for that area, because complete rest can set a tendon back.
@@ -401,6 +403,7 @@ Work back from race day: taper weeks first, build weeks before them.
 - **Week:** last build week × 1.10, or + 1.5 km if that's more, up to "good".
 - **Long run:** × 1.10, no more than 60% of the week, up to "good".
 - **Cutback:** every 4th week (every 3rd with an injury in the last 8 weeks) at 75% of the week and 70% of the long run. The next week builds on the week before the cutback. Skip a cutback that lands on the last build week.
+- **While the user is [losing weight on purpose](food-and-weight.md#what-a-cut-changes-in-training):** 5% steps, and it ends before the last 4 build weeks.
 - **Easy vs. hard:** hard minutes stay under about 20% of the week.
 
 | | Just finish | Target time |
@@ -534,9 +537,9 @@ The user has an ordered list of workouts (say A and B). **The next workout is th
 
 The engine departs from the order only when:
 
-1. **Pain:** open issues would skip more than half of the next workout's sets, and another workout loses fewer.
+1. **Pain:** open issues would skip more than half of the next workout's sets, and another workout loses a smaller share of its sets.
 2. **Key run tomorrow:** the next workout has leg exercises and another has none, or half as many leg sets. (The week layout avoids this day if it can.)
-3. **Same muscles within 48 hours,** for example after an unplanned lift.
+3. **Same muscles within 48 hours,** for example after an unplanned lift, and another workout has none of those sets, or at most half as many.
 
 It says why, and the passed-over workout comes next. Reasons 2 and 3 can't pass over the same workout twice in a row. If every workout has heavy leg work and a key run is tomorrow, the order stands and the leg exercises go light.
 
@@ -563,6 +566,7 @@ Details:
 - **Effort is optional.** If the user rates the last set 9.5 or 10, a success repeats the weight once before going up. Nothing else depends on it, because people misjudge reps left by about one.
 - **During the workout:** rest is longer after a miss. After two missed sets on the same exercise the app offers 10% less for the rest.
 - **Fewer sets three times in a row:** "Make 2 sets the plan?" **Skipped three times in a row:** "Swap or remove it?"
+- **Heavier than suggested and missed:** it counts as a miss, and the planned weight comes back.
 - **Stuck:** a second 10% cut at about the same weight within 8 weeks brings one suggestion: a smaller step, two successes per step, a rep range, or top and back-off sets. For a range, "stuck" is 4 sessions with no more total reps.
 - **No scheduled deload weeks.** In a trial, a planned week off didn't help size and cost some strength.
 - **User's own weight.** Any weight can be changed. The next suggestion builds on what was actually lifted. If the user went *lighter* than suggested and made it, the next suggestion returns to the planned weight; after two lighter sessions in a row it continues from the lighter one.
@@ -578,7 +582,7 @@ Details:
 | 35–55 days | 15% lighter |
 | 56 days or more | 25% lighter, and the first two sessions count as "first time" |
 
-Until the old weight is reached, a success adds two steps. StrongLifts suggests a cut after about a week off. We wait longer because, with two workouts and one or two lifts a week, each exercise normally comes round only every 7–14 days.
+The cut starts from the weight last lifted, not from an increase that was never tried. Until the old weight is reached, a success adds two steps, but never past it. A light day in between counts as training: the cut stays, and the gap starts again. StrongLifts suggests a cut after about a week off. We wait longer because, with two workouts and one or two lifts a week, each exercise normally comes round only every 7–14 days.
 
 **First time on an exercise:** no guess from other lifts. The app says: "Start light and add weight each set until it feels like 7 out of 10. That's your starting weight." If either of the first two sessions was rated 6 or less, the next step is doubled.
 
@@ -601,13 +605,15 @@ One heavy top set, then lighter sets of the same exercise.
 One signed number: added weight is positive, assistance is negative, plain bodyweight is 0.
 
 - Default is a rep range (5–8 for pull-ups and dips). **Reps first, then load:** when every set hits the top, add one step (1.25 kg or 2.5 lb) and start again at the bottom of the range. For an assisted exercise the same step means *less* assistance.
-- 3 misses in a row: two steps back, not 10%.
+- 3 misses in a row: two steps back, not 10%. The other cuts (gaps, light days, sore areas, back-off sets) work the same way: one step for every 5%.
+- No warm-up sets, and the rule for big steps doesn't apply.
 - Timed holds work the same way, with seconds as reps and 5 seconds as one rep.
 
 ### Loadable weights and units
 
 - **Barbell:** bar + 2 × a set of plates the user owns. Plates are set per gym. A step up gives the lightest loadable weight at or above weight + step; everything else rounds to nearest, ties down.
 - **Dumbbells:** weight per hand, from the user's list. **Machines:** pin steps.
+- **A cut is always lighter.** If 10% less rounds back to the same weight, take the next one down, if there is one. In another gym, a suggestion is never more than 10% above the planned weight when something lighter can be loaded.
 - Weights are stored exactly as entered, with their unit. Changing unit rounds the *next* suggestion and leaves history alone. 1 lb = 0.45359237 kg.
 - One-sided exercises count a set when both sides are done; the weaker side decides success.
 
@@ -647,7 +653,7 @@ A trimmed plan is today's plan, so finishing it is a full success. A cut accepte
 
 Used on 2–3 caution points, in race week, or for leg exercises only when a key run is tomorrow:
 
-- weights 10% lighter; with a top set and back-off sets, every set is at the back-off weight;
+- weights 10% lighter; with a top set and back-off sets, every set is at the back-off weight, for the lower of the two rep targets;
 - a third of each exercise's sets removed (rounded up, at least 1 left);
 - effort 6 at most. No weight goes up and nothing counts as a miss.
 
@@ -688,6 +694,7 @@ Volume is only compared within one exercise. Light days show as hollow points an
 | Last night's data, before about 10 AM | "Waiting for last night". Shows the plan, updates once |
 | Last night's data, all day | No score. Uses sleep and trend if known. Asks "How do you feel?" and offers a quality run only on "fine" |
 | HRV or heart rate only | Partial score |
+| Part of the night, because the watch stopped recording | Score from the readings there are. Hours asleep unknown, no caution point |
 | Pain check-in on an open issue | Asks first. No answer: easy running only |
 | Runs older than the last sync | "Last synced yesterday 6 PM. Did you train since?" |
 | Unlogged lift | "Did you lift?" on the next opening. Unknown counts as heavy legs for spacing |
@@ -768,6 +775,8 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | Baseline | 60 days, at least 14 nights | J |
 | `hrv_trend_sd` | 0.5 below baseline, 7 nights | E |
 | `sleep_short_h` / `sleep_very_short_h` | 6 / 4.5 | E / J |
+| `min_night_h`, `short_night_ends_before` | 3 hours, or ended before 12 noon: [what counts as a night](learnings.md#sleep-nights) | J |
+| `missed_sleep_h` | 2 hours more from another source | J |
 | `caution_easy` / `caution_rest` | 2 / 4 | J |
 | `key_move_days` | 2 | J |
 | `tendon_pain_max` | 4 (studied: 5) | E/J |
@@ -798,6 +807,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | Rest after a good set / a miss / smaller exercises | 180 / 300 / 120 s | S / S / J |
 | `workout_done_share` | 50% of work sets | J |
 | `light_cut` | 10% weight, a third of sets | J |
+| Food and weight | In [food-and-weight.md](food-and-weight.md#settings) | |
 
 ## Worked examples
 
