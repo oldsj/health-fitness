@@ -84,7 +84,7 @@ enum Migrations {
             area TEXT NOT NULL, side TEXT, tissue TEXT NOT NULL, opened_on TEXT NOT NULL,
             opened_as TEXT NOT NULL, had_since TEXT, trend TEXT, usual_during INTEGER,
             usual_morning INTEGER, opening_json TEXT, signs_json TEXT NOT NULL, hold_week_km REAL,
-            hold_longest_km REAL, closed_on TEXT, closed_as TEXT, note TEXT
+            hold_longest_km REAL, closed_on TEXT, closed_pain_json TEXT, note TEXT
         ) STRICT;
         CREATE TABLE pain_check (
             id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,

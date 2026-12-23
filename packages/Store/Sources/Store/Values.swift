@@ -164,6 +164,8 @@ public struct Stamped<Value: FieldValue & Hashable>: Hashable, FieldGroup {
 /// One time the user reported something that stays until it is taken back.
 public struct Report: Hashable, FieldGroup {
     public enum Reason: String, FieldValue, CaseIterable, Comparable {
+        /// The whole sore spot was a mistake. It counts again when the sore spot is reopened.
+        case issueClosed = "issue_closed"
         /// It was never true.
         case mistake
         case passed
@@ -196,7 +198,8 @@ public struct Report: Hashable, FieldGroup {
         public var json: JSON { .object(["at": at.json, "on": on.json, "reason": reason.json]) }
 
         /// Of two, a doctor's OK stays before "it has passed", and that before a mistake, because
-        /// the rules are more careful after them. Of the same kind, the first stays.
+        /// the rules are more careful after them. What the user said about the report itself stays
+        /// before the closing of its issue. Of the same kind, the first stays.
         func merged(with other: Self) -> Self {
             (reason, other.at, other.on) < (other.reason, at, on) ? other : self
         }
@@ -274,6 +277,14 @@ public struct Flag: Hashable, Sendable, FieldValue {
             })
     }
 
+    /// With the reports back on that were cleared only because the issue was closed.
+    var reopened: Flag {
+        Flag(
+            reports.map {
+                $0.cleared?.reason == .issueClosed ? Report(at: $0.at, deviceID: $0.deviceID) : $0
+            })
+    }
+
     /// The last moment in it, which its record can't be older than.
     var last: Moment { reports.map { max($0.at, $0.cleared?.at ?? $0.at) }.max()! }
 
@@ -299,10 +310,11 @@ extension [String: Flag] {
     /// taken that back. A sign that was `shown` and isn't in `names` is a mistake.
     mutating func edit(to names: Set<String>, shown: Signs, _ report: Report, today: Day) {
         for name in names { self[name] = self[name].adding(report) }
-        let mistake = Report.Clearing(at: report.at, on: today, reason: .mistake)
-        for name in shown.on.subtracting(names) {
-            self[name] = self[name]?.clearing(shown[name]!, mistake)
-        }
+        clear(shown.filter { !names.contains($0.key) }, .init(at: report.at, on: today, reason: .mistake))
+    }
+
+    mutating func clear(_ shown: Signs, _ clearing: Report.Clearing) {
+        for (name, flag) in shown { self[name] = self[name]?.clearing(flag, clearing) }
     }
 }
 

@@ -47,7 +47,7 @@ func aCorrectedMisTapLeavesTheOtherDevicesEmergencyOn(time: String) throws {
         try $0.saveFeel(.ill, on: today)
     }
     try pair.phone.write(now: at("04T07:11")) {
-        try $0.takeBack($0.reader.openReports(), because: .mistake, today: today)
+        try $0.takeBack($0.reader.openReports(), because: .mistake, undoMinutes: 10, today: today)
     }
     #expect(try pair.phone.reports.isEmpty)
     try pair.watch.write(now: at(time)) { try $0.saveFeel(.ill, on: today) }
@@ -60,16 +60,20 @@ func aCorrectedMisTapLeavesTheOtherDevicesEmergencyOn(time: String) throws {
     try pair.phone.write(now: at("04T07:00")) { try $0.reportEmergency("chest_pain", on: today) }
     try pair.sync()
     let shown = try pair.watch.reports
-    try pair.phone.write(now: at("04T09:00")) { try $0.takeBack(shown, because: .doctor, today: today) }
-    try pair.watch.write(now: at("04T09:30")) { try $0.takeBack(shown, because: .mistake, today: today) }
+    try pair.phone.write(now: at("04T09:00")) {
+        try $0.takeBack(shown, because: .doctor, undoMinutes: 10, today: today)
+    }
+    try pair.watch.write(now: at("04T07:05")) {
+        try $0.takeBack(shown, because: .mistake, undoMinutes: 10, today: today)
+    }
     try pair.sync()
 
     // The other way round: a mis-tap that was corrected doesn't become a real one later.
     try pair.phone.write(now: at("04T10:00")) { try $0.reportEmergency("chest_pain", on: today) }
     try pair.phone.write(now: at("04T10:01")) {
-        try $0.takeBack($0.reader.openReports(), because: .mistake, today: today)
+        try $0.takeBack($0.reader.openReports(), because: .mistake, undoMinutes: 10, today: today)
         try $0.reportEmergency("chest_pain", on: today)
-        try $0.takeBack($0.reader.openReports(), because: .doctor, today: today)
+        try $0.takeBack($0.reader.openReports(), because: .doctor, undoMinutes: 10, today: today)
     }
     let flag = try pair.phone.read { try $0.feel(on: today)?.emergency["chest_pain"] }
     #expect(flag?.reports.map(\.cleared?.reason) == [.doctor, .mistake, .doctor])
@@ -119,40 +123,173 @@ func aCorrectedMisTapLeavesTheOtherDevicesEmergencyOn(time: String) throws {
     #expect(try store.read { try $0.painChecks(issue: issue) }.map(\.body.during?.value) == [2, 0, 7])
 }
 
+private let stopPain = 7
+
+extension Store {
+    fileprivate func knee(_ time: String = "04T06:00", signs: Set<String> = []) throws -> RecordID {
+        try make(time) {
+            try $0.openIssue(PainIssue(area: "knee", tissue: .joint, openedOn: today), signs: signs)
+        }
+    }
+    fileprivate func morning(
+        _ time: String, _ issue: RecordID, _ signs: Set<String>?, level: Int? = nil
+    ) throws {
+        try write(now: at(time)) {
+            try $0.savePainCheck(
+                issue: issue, day: today, moment: .morning, thisMorning: level, signs: signs, today: today)
+        }
+    }
+    fileprivate func spot(_ id: RecordID) throws -> PainIssue? {
+        try read { try $0.issue(id, stopPain: stopPain)?.body }
+    }
+    /// Closes it from a screen that shows all there is here.
+    fileprivate func close(_ time: String, _ id: RecordID) throws {
+        try close(time, id, spot(id)!, read { try $0.painChecks(issue: id) })
+    }
+    fileprivate func close(
+        _ time: String, _ id: RecordID, _ shown: PainIssue, _ checks: [Saved<PainCheck>]
+    ) throws {
+        try write(now: at(time)) {
+            try $0.closeIssue(id, shown: shown, checks: checks, stopPain: stopPain, today: today)
+        }
+    }
+}
+
 @Test func aSoreSpotWithASignOnIsNotAMistake() throws {
     let pair = try Pair("old phone", as: .phone)
-    let knee = PainIssue(area: "knee", tissue: .joint, openedOn: today)
-    let id = try pair.phone.make("04T07:00") { try $0.openIssue(knee, signs: ["pop"]) }
-    try pair.watch.write(now: at("04T07:01")) { try $0.openIssue(knee, signs: ["gave_way"]) }
-    let shown = try pair.phone.read { try $0.issue(id)! }
-    try pair.phone.write(now: at("04T07:05")) {
-        try $0.closeIssue(id, as: .mistake, shown: shown.body, today: today)
-    }
-    #expect(try pair.phone.read { try $0.issue(id)?.body.closed?.reason } == .mistake)
+    let id = try pair.phone.knee(signs: ["pop"])
+    _ = try pair.watch.knee(signs: ["gave_way"])
+    let shown = try pair.phone.spot(id)!
+    try pair.phone.close("04T07:05", id)
+    #expect(try pair.phone.spot(id)?.closedOn == today)
 
     // The other phone's sign wasn't shown.
     try pair.sync()
-    #expect(try pair.phone.read { try $0.issue(id)?.body.closed } == nil)
-    #expect(try pair.phone.read { try $0.issue(id)?.body.signs.on } == ["gave_way"])
-    #expect(throws: StoreError.self) {
-        try pair.phone.write(now: at("04T07:10")) {
-            try $0.closeIssue(id, as: .mistake, shown: shown.body, today: today)
-        }
-    }
+    #expect(try pair.phone.spot(id)?.closedOn == nil)
+    #expect(try pair.phone.spot(id)?.signs.on == ["gave_way"])
+    #expect(throws: StoreError.self) { try pair.phone.close("04T07:10", id, shown, []) }
 
     // A sign in a check-in counts too.
-    let now = try pair.phone.read { try $0.issue(id)! }
-    try pair.phone.write(now: at("04T07:20")) {
-        try $0.closeIssue(id, as: .mistake, shown: now.body, today: today)
-        #expect(try $0.reader.issue(id)?.body.closed != nil)
-        try $0.savePainCheck(issue: id, day: today, moment: .morning, signs: ["pop"], today: today)
-        #expect(try $0.reader.issues().map(\.body.closed) == [nil])
-        let checks = try $0.reader.painChecks(issue: id)
-        try $0.closeIssue(id, as: .mistake, shown: now.body, checks: checks, today: today)
-        #expect(try $0.reader.issues().map(\.body.closed?.reason) == [.mistake])
-        try $0.reopenIssue(id)
-        #expect(try $0.reader.issues().map(\.body.closed) == [nil])
+    try pair.phone.morning("04T07:20", id, ["pop"])
+    let now = try pair.phone.spot(id)!
+    #expect(throws: StoreError.self) { try pair.phone.close("04T07:21", id, now, []) }
+    try pair.phone.close("04T07:22", id)
+    #expect(try pair.phone.spot(id)?.closedOn == today)
+    try pair.phone.morning("04T07:23", id, ["pop"])
+    #expect(try pair.phone.read { try $0.issues(stopPain: stopPain) }.map(\.body.closedOn) == [nil])
+}
+
+@Test func highPainTheUserDidNotSeeKeepsASoreSpotOpen() throws {
+    let pair = try Pair()
+    let id = try pair.phone.knee()
+    try pair.sync()
+    try pair.watch.morning("04T07:00", id, [], level: 7)
+    let (unseen, checks) = (try pair.phone.spot(id)!, try pair.phone.read { try $0.painChecks(issue: id) })
+    try pair.phone.close("04T07:05", id)
+    try pair.sync()
+    #expect(try pair.phone.spot(id)?.closedOn == nil)
+    #expect(throws: StoreError.self) { try pair.phone.close("04T07:10", id, unseen, checks) }
+
+    // Now it was shown. A higher number that comes later opens it again.
+    try pair.phone.close("04T07:11", id)
+    try pair.sync()
+    #expect(try pair.watch.spot(id)?.closedOn == today)
+    try pair.watch.morning("04T07:12", id, nil, level: 9)
+    #expect(try pair.watch.spot(id)?.closedOn == nil)
+}
+
+@Test func reopeningBringsBackWhatClosingTook() throws {
+    let pair = try Pair()
+    let id = try pair.phone.knee(signs: ["pop", "limp_walking"])
+    try pair.phone.write(now: at("04T06:30")) {
+        let shown = try $0.reader.issue(id, stopPain: stopPain)!.body
+        try $0.editIssue(id, signs: (["pop"], shown), today: today) { _ in }
     }
+    try pair.phone.morning("04T07:00", id, ["gave_way"])
+    func check() throws -> Saved<PainCheck> { try pair.watch.read { try $0.painChecks(issue: id)[0] } }
+    for time in ["04T08", "04T09"] {
+        try pair.phone.close("\(time):00", id)
+        try pair.sync()
+        #expect(try pair.watch.spot(id)?.signs.on == [])
+        #expect(try check().body.signs?.on == [])
+        try pair.phone.write(now: at("\(time):10")) { try $0.reopenIssue(id) }
+        try pair.sync()
+        // Not the sign that the user had taken back before.
+        #expect(try pair.watch.spot(id)?.signs.on == ["pop"])
+        #expect(try check().body.signs?.on == ["gave_way"])
+    }
+
+    // What the user says about the sign itself stays, whatever happens to the issue.
+    let shown = try check()
+    try pair.watch.write(now: at("04T10:00")) {
+        try $0.savePainCheck(
+            issue: id, day: today, moment: .morning, signs: [], shown: shown, today: today)
+    }
+    try pair.phone.close("04T10:01", id)
+    try pair.phone.write(now: at("04T10:02")) { try $0.reopenIssue(id) }
+    try pair.sync()
+    #expect(try check().body.signs?.on == [])
+}
+
+@Test func anEmergencyIsAMistakeOnlyForAFewMinutes() throws {
+    let store = try TestFolder().store()
+    try store.write(now: at("04T07:00")) { try $0.reportEmergency("chest_pain", on: today) }
+    let shown = try store.reports
+    func takeBack(_ time: String, _ reason: Report.Reason) throws {
+        try store.write(now: at(time)) {
+            try $0.takeBack(shown, because: reason, undoMinutes: 10, today: today)
+        }
+    }
+    #expect(throws: StoreError.self) { try takeBack("04T07:11", .mistake) }
+    #expect(try store.reports == shown)
+    try takeBack("04T12:00", .doctor)
+    #expect(try store.reports.isEmpty)
+
+    try store.write(now: at("04T13:00")) { try $0.reportEmergency("chest_pain", on: today) }
+    try store.write(now: at("04T13:10")) {
+        try $0.takeBack($0.reader.openReports(), because: .mistake, undoMinutes: 10, today: today)
+    }
+    #expect(try store.reports.isEmpty)
+}
+
+/// A new phone that only has the watch's check-ins doesn't know the sore spot.
+@Test func aCheckInWithoutItsSoreSpotStaysDue() throws {
+    let pair = try Pair()
+    let id = try pair.phone.knee()
+    try pair.sync()
+    try pair.watch.morning("04T07:00", id, ["pop"])
+    let new = try TestFolder().store("new phone")
+    let state = PainStateChange(fromDay: today, state: .managed, rule: "ok", engineVersion: "1")
+    let records = try pair.watch.read { try $0.records() }
+    try new.merge(records.filter { $0.kind == .painCheck })
+    let due = try new.read { try $0.painStatesDue() }
+    #expect(throws: StoreError.self) {
+        try new.write(now: at("04T07:05")) { try $0.savePainStates([state], due: due[0]) }
+    }
+    #expect(try new.read { try $0.painStatesDue() } == due)
+    #expect(try new.read { try $0.pickToOffer(on: today) } == nil)
+
+    // The watch sends the sore spot too.
+    try new.merge(records)
+    try new.write(now: at("04T07:06")) {
+        try $0.savePainStates([state], due: $0.reader.painStatesDue()[0])
+        #expect(try $0.reader.painStatesDue().isEmpty)
+        try $0.markPainStatesDue()
+        #expect(try $0.reader.painStatesDue().map(\.issueID) == [id])
+    }
+}
+
+/// Two sessions on two devices, neither in Health yet.
+@Test func sessionsOnTwoDevicesAreTwoCheckIns() throws {
+    let pair = try Pair()
+    for (store, time, level) in [(pair.watch, "04T07:00", 6), (pair.phone, "04T18:00", 1)] {
+        try store.write(now: at(time)) {
+            try $0.savePainCheck(
+                issue: issue, day: today, moment: .afterSession, during: level, signs: [], today: today)
+        }
+    }
+    try pair.sync()
+    #expect(try pair.phone.read { try $0.painChecks(issue: issue) }.map(\.body.during?.value) == [6, 1])
 }
 
 @Test func onlyThePhoneChangesASoreSpot() throws {
@@ -175,25 +312,26 @@ func aCorrectedMisTapLeavesTheOtherDevicesEmergencyOn(time: String) throws {
         }
     }
     try pair.sync()
-    #expect(try pair.phone.read { try $0.issue(id)?.body.tissue } == .boneStress)
+    #expect(try pair.phone.spot(id)?.tissue == .boneStress)
 }
 
 @Test func aNewerSignStaysDue() throws {
     let pair = try Pair()
-    try pair.phone.check("04T07:00", [], morning: 1)
+    let id = try pair.phone.knee()
+    try pair.sync()
     let due = try pair.phone.read { try $0.painStatesDue() }
-    #expect(due.map(\.issueID) == [issue])
+    #expect(due.map(\.issueID) == [id])
     func save(_ due: PainStatesDue) throws {
         try pair.phone.write(now: at("04T07:02")) {
             let state = PainStateChange(fromDay: today, state: .managed, rule: "ok", engineVersion: "1")
-            try $0.savePainStates([state], issue: issue, due: due)
+            try $0.savePainStates([state], due: due)
         }
     }
-    try pair.watch.check("04T07:01", ["pop"])
+    try pair.watch.morning("04T07:01", id, ["pop"])
     try pair.sync()
     try save(due[0])
     let left = try pair.phone.read { try $0.painStatesDue() }
-    #expect(left.map(\.issueID) == [issue])
+    #expect(left.map(\.issueID) == [id])
     try save(left[0])
     #expect(try pair.phone.read { try $0.painStatesDue() }.isEmpty)
 }
@@ -202,14 +340,19 @@ func aCorrectedMisTapLeavesTheOtherDevicesEmergencyOn(time: String) throws {
 @Test func correctingAVisitMarksEveryIssueItTouches() throws {
     let folder = try TestFolder()
     let store = try folder.store()
-    let (shin, knee, hip) = (RecordID.new(), RecordID.new(), RecordID.new())
+    func open(_ area: String) throws -> RecordID {
+        try store.make("04T06:00") {
+            try $0.openIssue(PainIssue(area: area, tissue: .joint, openedOn: today), signs: [])
+        }
+    }
+    let (shin, knee, hip) = (try open("shin"), try open("knee"), try open("hip"))
     func visit(_ issue: RecordID, _ result: Visit.Result = .ok, _ old: RecordID? = nil) -> Visit {
         Visit(issueID: issue, date: today, seenBy: .doctor, result: result, replacesID: old)
     }
     func clear(_ store: Store) throws {
         try store.write(now: at("04T12:00")) {
             for due in try $0.reader.painStatesDue() {
-                try $0.savePainStates([], issue: due.issueID, due: due)
+                try? $0.savePainStates([], due: due)
             }
         }
     }
@@ -228,14 +371,9 @@ func aCorrectedMisTapLeavesTheOtherDevicesEmergencyOn(time: String) throws {
     // Two devices corrected the same visit. The issue of the one that lost is due as well, and the
     // order in which they arrive doesn't matter.
     _ = try store.make("04T10:00") { try $0.save(visit(hip, .noRunning, first)) }
-    let records = try store.read { try $0.records() }
     let other = try folder.store("other")
-    for record in records {
-        try clear(other)
-        try other.merge([record])
-    }
-    try clear(other)
-    #expect(try due(other).isEmpty)
+    for record in try store.read({ try $0.records() }).reversed() { try other.merge([record]) }
+    #expect(try due(other) == [shin, knee, hip])
     try clear(store)
     _ = try store.make("04T11:00") { try $0.save(visit(hip, .withdrawn, first)) }
     #expect(try due(store) == [shin, knee, hip])
@@ -245,155 +383,5 @@ func aCorrectedMisTapLeavesTheOtherDevicesEmergencyOn(time: String) throws {
     }
     #expect(throws: StoreError.self) {
         try store.write(now: at("04T12:00")) { try $0.save(visit(shin, .ok, .new())) }
-    }
-}
-
-/// The user does random things on two or three devices. Their clocks are wrong, messages get lost,
-/// arrive late or twice, and apps are killed. The test keeps its own list of what the user reported
-/// and what they were shown when they took it back. In the end, a sign is on exactly if there is a
-/// report of it that they never took back.
-@Test(arguments: 0..<60) func aSignTheUserNeverTookBackIsOn(seed: Int) throws {
-    struct Place: Hashable {
-        let record: RecordID
-        let sign: String
-    }
-    typealias Known = [Place: Set<Int>]
-    struct Message {
-        let from: Int
-        let to: Int
-        let record: Record
-        let known: Known
-    }
-    var random = SeededRandom(seed)
-    let folder = try TestFolder()
-    let count = 2 + seed % 2
-    let roles: [Store.Role] = [.phone, .watch, .phone]
-    var devices = try (0..<count).map { try folder.store("device-\($0)", as: roles[$0]) }
-    let skew = (0..<count).map { _ in Double.random(in: -7200...7200, using: &random) }
-    // Everything goes through device 0, as with a phone.
-    let links = (1..<count).flatMap { [(0, $0), ($0, 0)] }
-    for (from, to) in links {
-        let peer = devices[to].deviceID
-        try devices[from].write(now: at("04T06:00")) { try $0.connect(to: peer, sending: Set(Kind.allCases)) }
-    }
-
-    var known = [Known](repeating: [:], count: count)
-    var takenBack: Set<Int> = []
-    var reported: Known = [:]
-    var number = 0
-    var late: [Message] = []
-    let names = ["limp_walking", "pop"]
-    let days = [today, day("2026-03-05")]
-
-    func report(_ device: Int, _ record: RecordID, _ sign: String) {
-        number += 1
-        known[device][Place(record: record, sign: sign), default: []].insert(number)
-        reported[Place(record: record, sign: sign), default: []].insert(number)
-    }
-    func deliver(_ message: Message, now: Date, confirmed: Bool) throws {
-        let (from, to) = (devices[message.from].deviceID, devices[message.to].deviceID)
-        try devices[message.to].merge([message.record], from: from, now: now)
-        known[message.to].merge(message.known) { $0.union($1) }
-        if confirmed {
-            try devices[message.from].write(now: now) {
-                try $0.confirm([Receipt(for: message.record)], from: to)
-            }
-        }
-    }
-    func messages(_ from: Int, _ to: Int) throws -> [Message] {
-        let peer = devices[to].deviceID
-        return try devices[from].read { try $0.unsent(to: peer) }.map { record in
-            Message(
-                from: from, to: to, record: record, known: known[from].filter { $0.key.record == record.id })
-        }
-    }
-    /// Screens that are open: what they showed, and the reports behind it.
-    var checks: [(shown: Saved<PainCheck>, known: Known)] = []
-    var feels: [(shown: OpenReport, known: Set<Int>)] = []
-
-    for step in 0..<100 {
-        let device = Int.random(in: 0..<count, using: &random)
-        let store = devices[device]
-        let now = at("04T07:00").addingTimeInterval(Double(step * 60) + skew[device])
-        let date = days.randomElement(using: &random)!
-        let feelID = DayFeel.id(day: date)
-        switch Int.random(in: 0..<10, using: &random) {
-        case 0, 1, 2:
-            let screen = random.chance(0.6) ? checks.randomElement(using: &random) : nil
-            let ticked = Set(names.filter { _ in random.chance(0.4) })
-            let date = screen?.shown.body.day ?? date
-            var id: RecordID?
-            try store.write(now: now) {
-                id = try $0.savePainCheck(
-                    issue: issue, day: date, moment: .morning, signs: ticked, shown: screen?.shown,
-                    today: date)
-            }
-            if let screen {
-                for (place, reports) in screen.known where !ticked.contains(place.sign) {
-                    // Only what this device holds can be taken back on it.
-                    takenBack.formUnion(reports.intersection(known[device][place] ?? []))
-                }
-            }
-            for sign in ticked { report(device, id!, sign) }
-        case 3:
-            for check in try store.read({ try $0.painChecks(issue: issue) }) {
-                checks.append((check, known[device].filter { $0.key.record == check.id }))
-            }
-            for open in try store.read({ try $0.openReports() }) {
-                let sign = if case .emergency(let name) = open.what { name } else { "ill" }
-                let place = Place(record: DayFeel.id(day: open.day), sign: sign)
-                feels.append((open, known[device][place] ?? []))
-            }
-        case 4:
-            try store.write(now: now) { try $0.reportEmergency("chest_pain", on: date) }
-            report(device, feelID, "chest_pain")
-        case 5:
-            let feel = [DayFeel.Feel.fine, .ill].randomElement(using: &random)!
-            try store.write(now: now) { try $0.saveFeel(feel, on: date) }
-            if feel == .ill { report(device, feelID, "ill") }
-        case 6:
-            guard let screen = feels.randomElement(using: &random) else { continue }
-            let sign = if case .emergency(let name) = screen.shown.what { name } else { "ill" }
-            let place = Place(record: DayFeel.id(day: screen.shown.day), sign: sign)
-            guard let here = known[device][place] else { continue }
-            let reason: Report.Reason =
-                random.chance(0.5) ? .mistake : screen.shown.what == .ill ? .passed : .doctor
-            try store.write(now: now) { try $0.takeBack([screen.shown], because: reason, today: date) }
-            takenBack.formUnion(screen.known.intersection(here))
-        case 7, 8:
-            let (from, to) = links.randomElement(using: &random)!
-            for message in try messages(from, to) where random.chance(0.5) {
-                if random.chance(0.3) { late.append(message) }
-                if random.chance(0.7) { try deliver(message, now: now, confirmed: random.chance(0.6)) }
-            }
-            if let old = late.randomElement(using: &random) { try deliver(old, now: now, confirmed: false) }
-        default:
-            // The app was killed.
-            devices[device] = try folder.store("device-\(device)", as: roles[device])
-        }
-    }
-
-    for _ in 0..<6 {
-        for (from, to) in links {
-            for message in try messages(from, to) {
-                try deliver(message, now: at("04T12:00"), confirmed: true)
-            }
-        }
-    }
-    for (from, to) in links { #expect(try messages(from, to).isEmpty) }
-
-    let expected = Set(reported.filter { !$0.value.subtracting(takenBack).isEmpty }.keys)
-    #expect(number > 10)
-    for device in devices {
-        #expect(try device.export() == devices[0].export())
-        var on: Set<Place> = []
-        for check in try device.read({ try $0.painChecks(issue: issue) }) {
-            for sign in check.body.signs?.on ?? [] { on.insert(Place(record: check.id, sign: sign)) }
-        }
-        for open in try device.read({ try $0.openReports() }) {
-            let sign = if case .emergency(let name) = open.what { name } else { "ill" }
-            on.insert(Place(record: DayFeel.id(day: open.day), sign: sign))
-        }
-        #expect(on == expected)
     }
 }

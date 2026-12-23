@@ -91,8 +91,9 @@ enum Samples {
             hadSince: day("2026-01-15"), trend: .steady, usualDuring: 3, usualMorning: 0,
             opening: json(#"{"below_kneecap":true,"one_spot":false}"#), holdWeekKm: 21.4, holdLongestKm: 9,
             note: "Só depois de correr 🏃 \"stairs\"\nand hills")
-        issue.signs = ["swelling_little": flag(.mistake)]
-        issue.closing = .init(on: day("2026-03-30"), reason: .resolved)
+        issue.signs = ["swelling_little": flag(.issueClosed)]
+        issue.closedOn = day("2026-03-30")
+        issue.closedPain = [PainAnswer(at: moment("02T07:00"), deviceID: device)]
         var check = PainCheck(
             issueID: self.issue, day: day("2026-03-02"), moment: .afterSession, workoutUUID: other)
         check.during = Stamped(4, at: moment("02T07:00"), deviceID: device)
@@ -183,9 +184,18 @@ enum Samples {
         try store.write(now: at("31T13:00")) { writer in
             let gone = Availability(date: day("2026-03-20"), minutes: 30, twoSessionsOK: false)
             try writer.delete(Availability.self, writer.save(gone))
-            try writer.savePainStates(
-                [.init(fromDay: day("2026-03-01"), state: .managed, rule: "known", engineVersion: "1")],
-                issue: issue)
+            for due in try writer.reader.painStatesDue() where try writer.reader.knee?.id == due.issueID {
+                try writer.savePainStates(
+                    [.init(fromDay: day("2026-03-01"), state: .managed, rule: "known", engineVersion: "1")],
+                    due: due)
+            }
         }
+    }
+}
+
+extension Reader {
+    /// The knee among the samples.
+    var knee: Saved<PainIssue>? {
+        get throws { try saved(PainIssue.self).first { $0.body.area == "knee" } }
     }
 }
