@@ -1,0 +1,15 @@
+// Every name and ID the apps use. These are placeholders: the real ones go in
+// Local.xcconfig, which git ignores. Copy Local.xcconfig.example to start.
+
+APP_DISPLAY_NAME = App
+BUNDLE_ID_PREFIX = com.example
+DEVELOPMENT_TEAM = TEAMID
+
+// Debug builds are the test copy, so they can never open the real app's data.
+BUNDLE_ID_SUFFIX =
+BUNDLE_ID_SUFFIX[config=Debug] = .dev
+
+APP_BUNDLE_ID = $(BUNDLE_ID_PREFIX).app$(BUNDLE_ID_SUFFIX)
+APP_GROUP = group.$(APP_BUNDLE_ID)
+
+#include? "Local.xcconfig"
