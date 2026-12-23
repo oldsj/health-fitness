@@ -463,10 +463,10 @@ The [speed table](architecture.md#speed-requirements) is the list. The owner doe
 Done with invented data in step 21, and again with real data before gate 3.
 
 1. Take last night's backup copy, not a fresh one.
-2. Restore it into a new, empty store on the live server. The owner's current store is not touched.
-3. Pair the test copy of the app with the restored store, on the owner's phone, and let it sync from nothing.
+2. Restore it on the live server [as a copy](architecture.md#operator-access-and-restore), into a new, empty store with a user of its own. The owner's store and account are not touched.
+3. Pair the test copy of the app with that user, on the owner's phone, and let it sync from nothing.
 4. Both apps show the count of each kind of record and a short checksum, up to the backup time. They must be the same. The owner also looks at three lifts in both.
-5. Delete the restored store and the test copy, since it now holds real data.
+5. Delete the copy's store and the test app, since both now hold real data.
 
 ## Checking against real history
 

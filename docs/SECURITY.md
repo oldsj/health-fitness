@@ -53,9 +53,9 @@ In this order:
 | The rules that pick a workout run on the devices. The server never needs to understand the data | Now, by design: `packages/Core` has no network code |
 | Upload daily numbers, summaries, check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Apple Health | Now: `server/src/records.ts` takes only kinds that have a schema, and `server/test/sync.test.ts` checks it |
 | No iCloud, and the database stays out of device backups. Database files use iOS file protection | Step 6 |
-| Never log a request body, a record or its ID, or a sender's address. Log only store, user and device IDs, counts and timings | Now: `server/src/log.ts`, with `server/test/logs.test.ts`. `npm run restore-check` in `server/` also searches everything a running Worker prints |
+| Never log a request body, a record or its ID, or a sender's address or place. Log only store, user and device IDs, counts and timings | Now: `server/src/log.ts`, with `server/test/logs.test.ts`. Cloudflare's request log and traces are off in `server/wrangler.jsonc`. `npm run restore-check` in `server/` also searches everything a running Worker prints |
 | Health data is never sold, used for ads, or sent to anyone else. There is no analytics code | Now: there is none. Kept by review |
-| Delete removes the user's stores, tokens and backups, and nobody else's | Now: `server/test/delete.test.ts` |
+| Delete removes the user's stores, copies, tokens and backups, and nobody else's | Now: `server/test/delete.test.ts` |
 
 ### Getting in
 
@@ -66,7 +66,7 @@ In this order:
 | Each device has its own random token, kept in the Keychain on that device only. The server stores a hash. Any device can be revoked | Now on the server, with `server/test/pairing.test.ts`. Step 21 for the phone |
 | The watch holds no token. It syncs through the phone | Step 21, when the phone gets its token |
 | Each user has a separate store, and a request reaches only the store its token belongs to | Now: `server/test/sync.test.ts` |
-| A device paired with a restored store, to test it, can't touch the user's account | Now: `server/test/backup.test.ts` |
+| A backup that is restored to look at gets a user of its own. Nothing leads from there to the real one | Now: `server/test/backup.test.ts` |
 | Operator jobs need a separate key that no device, repo or CI job holds. The server stores a hash, and each use is logged | Now on the server, with `server/test/pairing.test.ts` and `logs.test.ts`. Step 21 for the keys |
 | The Worker has no public address except the one it is given on purpose | Now: `workers_dev` and `preview_urls` are off in `server/wrangler.jsonc` |
 
@@ -76,7 +76,7 @@ In this order:
 |---|---|
 | Nothing gets around a stop for pain, except a recorded visit or correcting a mis-tap | Step 2 for the rules, step 7 on the devices |
 | Every record that comes in is checked against its schema, whether from a device, a sync or a file | Step 4 for files. Now for sync: `server/test/sync.test.ts` |
-| Nightly backups, kept for 30 days, never overwritten | Now on the server: `server/test/backup.test.ts`. Live in step 21 |
+| Nightly backups, kept for 30 days, never overwritten. A store that lost its data doesn't count as backed up | Now on the server: `server/test/backup.test.ts`. Live in step 21 |
 | A restore only fills a new, empty store. Switching to it is a separate step | Now: `server/test/backup.test.ts`. Tested on real backups before gate 3 |
 | Until the server is live, the app exports everything to a file and reminds the user | Step 6 |
 

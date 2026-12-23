@@ -573,16 +573,17 @@ A `record` is the same as in the [export file](../schemas/README.md). A deleted 
 - Deletes are tombstones, and only work for kinds where the latest edit wins. A pain issue, a check-in or a pick can't be deleted.
 - `refused` is about one record, and the others are still taken. `reason` is `invalid`, `too_large` or `newer_app`, which means that the server must be updated first. The phone keeps the record, tells the user, and doesn't send it again until the app or the server has changed.
 - While `more` is true, the phone asks again with the new cursor.
+- The copies for `stale` changes take up to about 4 MB of an answer. After that, a `stale` result has no `record`, and the phone sends that change again. Each answer holds at least one copy, so this ends.
 - After a restore the user has a different store, so an old cursor means nothing. If `store_id` is not the current one, or the cursor is one that this store never gave, the server answers 409 with `store_changed` and the current `store_id`. The phone then starts again from cursor 0 and sends whatever the store lacks or holds in an older version. This also puts back anything logged after the backup.
-- One request holds at most 500 changes and 4 MB, and one record at most 1 MB. A pick is about 70 KB, so count bytes too.
+- One request holds at most 500 changes and 4 MB, and one record at most 1 MB.
 - `notices` are the last 30 days of "a device was paired" and "a backup had fewer records than the one before" (`records_dropped`, with `from` and `to`). The app shows each once, and remembers it as a `notice` record with that ID as its `subject_id`. Deleted records count, so the number only drops if some were lost or an older copy is in use.
 
 ## Server
 
-One Worker handles routing, authentication and limits. It has two SQLite-backed Durable Object classes:
+One Worker handles routing, sign-in and limits. It has two SQLite-backed Durable Object classes:
 
-- **`Directory`**, one for the whole server: users, each user's stores and which one is current, hashed device tokens and pairing codes, notices, and a log of operator actions. No health data. Its alarm runs every hour for whatever is due: nightly backups, old stores, and deletes that failed. So a failure is tried again an hour later.
-- **`UserStore`**: everything about one user. It is named with a random store ID, not the user's ID, so a restore can fill a new store beside the old one. Only `Directory` makes one. After a delete it takes nothing in, so a sync that was under way can't leave data behind.
+- **`Directory`**, one for the whole server: users, each user's stores and which one is current, hashed device tokens and pairing codes, notices, and a log of operator actions. No health data. Its alarm runs every hour for whatever is due: nightly backups, stores and copies whose time is up, restores that were cut off, and deletes that failed. So a failure is tried again an hour later.
+- **`UserStore`**: everything about one user. It is named with a random store ID, not the user's ID, so a restore can fill a new store beside the old one. Each user has one store in use. Any other store has a date when it is deleted. Only `Directory` makes one. After a delete it takes nothing in, so a sync that was under way can't leave data behind.
 
 ```sql
 record (kind TEXT, id TEXT, version INTEGER UNIQUE, schema INTEGER,
@@ -612,7 +613,9 @@ Conventions:
 - `wrangler.jsonc` with separate, fully written environments (bindings are not inherited), `workers_dev: false`, `preview_urls: false`.
 - Declare the classes with the current [`exports` setting](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) and `"storage": "sqlite"`, not the older `migrations` list.
 - Write in `transactionSync`, and keep no per-user data in module variables, because objects can share an isolate. `Directory` creates its tables in the constructor. A `UserStore` does so only once it was opened, so that a deleted one stays empty.
-- Log store, user and device IDs, counts and timings. Never log a request body, a record's ID or a sender's address. The runtime logs the message of an error that leaves an object, so `quiet` in `server/src/log.ts` takes the message off. Cloudflare's own line for each request is off, because it holds the address.
+- Log store, user and device IDs, counts and timings. Never log a request body, a record's ID or a sender's address. The runtime logs the message of an error that leaves an object, so `quiet` in `server/src/log.ts` takes the message off. Cloudflare's own line for each request is off, because it holds the address, and so are its traces, which hold the city.
+- Always end a stream that is written, also after an error. The reader waits for the rest otherwise.
+- An answer that leaves an object can hold 32 MiB at most, so everything in it has a limit.
 - Hash with `createHash` from `node:crypto`. It is synchronous, so checking a code and using it up is one step.
 - The main file may export only its handler and classes. With anything else the Worker doesn't start, even if the tests pass.
 
@@ -626,7 +629,7 @@ Conventions:
 
 Keep the token in the Keychain as `AfterFirstUnlockThisDeviceOnly`. A wrong, used or expired code all get the same answer.
 
-**Wrong guesses.** After 10 wrong codes or operator keys from one address in 10 minutes, the answer is 429. A right one always works, even from that address, so nobody can lock the owner out. That means the limit only keeps the noise down. What stops guessing is the size of the code: at 1,000 guesses a second for 10 minutes, the chance to hit one is about 1 in 2 billion. `Directory` counts them, because the Workers [rate limiter](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) is approximate and counts per location. The hourly alarm deletes old addresses.
+**Wrong guesses.** After 10 wrong codes or operator keys from one address in 10 minutes, the answer is 429. A right one always works, even from that address, so nobody can lock the owner out. What stops guessing is the size of the code: at 1,000 guesses a second for 10 minutes, the chance to hit one is about 1 in 2 billion. `Directory` counts them, because the Workers [rate limiter](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) is approximate and counts per location. The hourly alarm deletes old addresses.
 
 ### Operator access and restore
 
@@ -634,17 +637,21 @@ Making a pairing code, backing up now and restoring are done by scripts on the o
 
 | Route | Does |
 |---|---|
-| `GET /v1/ops/status` | Lists users with their stores, devices and backups, and the last 50 operator actions. The other routes need these IDs |
-| `POST /v1/ops/pairing-codes` | Makes a code for a new user, an existing one (`user_id`), or one restored store in a test (`store_id`) |
+| `GET /v1/ops/status` | Lists users with their stores, devices and backups, and the last 50 operator actions. The other routes need these IDs. Someone who deleted their account is listed for as long as it can be undone |
+| `POST /v1/ops/pairing-codes` | Makes a code for a new user, or an existing one (`user_id`) |
 | `POST /v1/ops/backups` | Backs up every current store now |
-| `POST /v1/ops/restores` | Fills a **new, empty** store from a chosen `backup`, then compares record counts and a checksum. The caller makes up the new `store_id`. Refuses a store that holds anything |
+| `POST /v1/ops/restores` | Fills a **new, empty** store from a chosen `backup`, then compares record counts and a checksum. The caller makes up the new `store_id`. Refuses a store that holds anything. With `as_copy`, the store gets a new user of its own |
 | `PUT /v1/ops/users/{id}/store` | Makes a checked store (`store_id`) the current one. The caller also names the store it expects to replace (`replaces`), and a mismatch is refused |
-| `DELETE /v1/ops/stores/{id}` | Deletes a store. Refuses the current one |
+| `DELETE /v1/ops/stores/{id}` | Deletes a store, or a copy with its user and devices. Refuses the store that a real user has in use |
 | `DELETE /v1/ops/devices/{id}` | Revokes a device, for when the only phone is lost |
 
-**A restore never overwrites anything.** Restore and switch are separate commands, so the owner can look before switching. The old store is kept for 30 days and then deleted. Until then the owner can switch back. Only the current store gets nightly backups. Backups hold no tokens, so a new phone is always paired again. Phones that are already paired follow the switch.
+A misspelled or unknown field is refused. A failed restore leaves nothing behind. `bad_backup` means that the file is damaged, so take another. `restore_failed` means that something went wrong on the way, so try again.
 
-**A device paired with one restored store** can only sync and export. It can't list or revoke devices, or delete the account, because the test copy of the app would otherwise delete the real data with it.
+**A restore never overwrites anything.** Restore and switch are separate commands. The old store is kept for 30 days and then deleted, and so is a restored one that was never switched to. Until then the owner can switch back. Only the store in use gets nightly backups. Backups hold no tokens, so a new phone is always paired again. Phones that are already paired follow the switch.
+
+**To look at a backup on a phone,** restore it with `as_copy`, make a code for the `user_id` in the answer, and pair the test copy of the app with that. The copy is a separate user from then on. Nothing done on that phone reaches the real user, and neither user's store can be switched to the other's. A copy gets no backups. It goes when the operator deletes its store, when the phone deletes the account, when the real user deletes theirs, or after 30 days.
+
+**To undo a delete** while the backups are still there: find the user and the newest backup in the status, restore it, switch to the new store with `"replaces": null`, and pair the phone again.
 
 **The key**
 
@@ -661,8 +668,8 @@ Making a pairing code, backing up now and restoring are done by scripts on the o
 - **Encryption.** TLS in transit, and Cloudflare [encrypts Durable Object data at rest](https://developers.cloudflare.com/durable-objects/reference/data-security/) with its own keys. Encrypting on the phone would keep Cloudflare from reading the data but would rule out a web view, and a lost key would mean lost data. Not planned.
 - **On the device,** use file protection "until first unlock". The phone must be able to save sets while locked.
 - **Backup.** The hourly alarm in `Directory` writes a full JSON export to R2 once a night, after 08:00 UTC, as `<user ID>/<time>.json`. A backup is never overwritten. R2 checks its SHA-256, so a copy that changed while it was written is not kept. Copies older than 30 days are deleted, but only after a new one was saved, so if backups stop, the last ones stay. Don't let the bucket expire them by age, for the same reason. Don't use an R2 bucket lock, because it would also block the user's own delete. Cloudflare can also [restore an object](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) to any point in the last 30 days. Test a restore before StrongLifts is retired.
-- **Export and delete** are in the app. Deleting clears all of the user's stores and tokens at once, and then the backups. If something fails, the tokens are already gone and the rest is tried again every hour. The answer says what is left. Whether Cloudflare's own restore history outlives a delete is **[Not confirmed]**.
-- **How long backups stay after a delete** is `BACKUP_DAYS_AFTER_DELETE` in `server/wrangler.jsonc`, for each environment. It is 0, so they go at once. The owner hasn't decided yet. With more days, the operator can undo a delete by a restore and a switch, but whoever deletes also waits that long. A copy that was restored and never switched to goes when the backups do.
+- **Export and delete** are in the app. Deleting clears all of the user's stores, copies and tokens at once, and then the backups. If something fails, the tokens are already gone and the rest is tried again every hour. The answer says what is left. Whether Cloudflare's own restore history outlives a delete is **[Not confirmed]**.
+- **How long backups stay after a delete** is `BACKUP_DAYS_AFTER_DELETE` in `server/wrangler.jsonc`, for each environment. It is 0, so they go at once. The owner hasn't decided yet. With more days, the operator can [undo a delete](#operator-access-and-restore), but the backups of whoever deletes also stay that long. Whatever was restored meanwhile and never switched to goes with them.
 
 For a public App Store release, add a privacy policy, in-app account deletion, an explanation of how picks are made, a reminder to ask a doctor, and no ads or data sale. TestFlight for the owner alone doesn't need all of it, but nothing here blocks it.
 

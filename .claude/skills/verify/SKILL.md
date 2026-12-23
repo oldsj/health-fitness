@@ -91,13 +91,19 @@ phone GET export | cmp - $records && echo "same file"   # so the stale and the r
 ask GET export wrong-token                          # 401
 ```
 
-Backup and restore. The restored store gives the same file, and can't be filled again:
+Backup and restore. First a copy to look at: a second phone deletes it, and the real user keeps everything. Then a restore for the user, which gives the same file and can't be filled again:
 
 ```sh
 . .wrangler/verify/ask.sh
 ops POST backups >$run/backup && jq -c '.backups[0]|{records,bytes,sha256}' $run/backup
 shasum -a 256 $records                              # the same as the backup's
 user=$(jq -r '.backups[0].user_id' $run/backup); file=$(jq -r '.backups[0].backup' $run/backup)
+copy=$(uuidgen | tr A-Z a-z)
+ops POST restores "{\"backup\":\"$file\",\"store_id\":\"$copy\",\"as_copy\":true}" >$run/copy   # 200
+pair "$(ops POST pairing-codes "$(jq -c '{user_id}' $run/copy)" | jq -r .code)" >$run/copy-phone      # 200, 200
+ask DELETE account "$(jq -r .token $run/copy-phone)"          # 200, all of the copy
+ask GET export "$(jq -r .token $run/copy-phone)"              # 401
+phone GET export | cmp - $records && echo "still the same file"
 old=$(jq -r .store_id $run/phone); new=$(uuidgen | tr A-Z a-z)
 restore="{\"backup\":\"$file\",\"store_id\":\"$new\"}"
 ops POST restores "$restore"                        # 200, the same count and sha256
@@ -114,12 +120,12 @@ Delete. Do it last, and look at what is left:
 . .wrangler/verify/ask.sh
 phone DELETE account                                # 200, records and backups deleted
 phone GET export                                    # 401
-ops GET status | jq -c .                            # no user, and no backup waiting to be deleted
+ops GET status | jq -c .users                       # empty
 ```
 
 If you changed something else, send requests for that too: one that must work, and one that must be refused. For a refusal, also show that it changed nothing: read the data back through a public route.
 
-**One command does "fill, back up, wipe, restore, compare"** on a Worker of its own, where the wipe removes the stores' files from the disk. Run it after any change to storage, sync or backup. Add `-- --days 1500 --pick-kb 70` for 107 MB.
+**One command does "fill, back up, wipe, restore, compare"** on a Worker of its own, where the wipe removes the stores' files from the disk. Run it after any change to storage, sync or backup. Add `-- --days 1500 --kb 70` for 107 MB.
 
 ```sh
 nice -n 10 npm run restore-check
@@ -130,7 +136,7 @@ nice -n 10 npm run restore-check
 ```sh
 . .wrangler/verify/ask.sh
 sed -n '/Ready on/,$p' $run/out.log
-{ jq -r '.records[]|.id,.edited_at' $records; jq -r .token $run/phone; cat $run/code $run/operator-key; echo; } >$run/secrets
+{ jq -r '.records[]|.id,.edited_at' $records; jq -r .token $run/phone $run/copy-phone; cat $run/code $run/operator-key; echo; } >$run/secrets
 wc -l <$run/secrets                                 # what it looks for: must not be 0
 grep -cFf $run/secrets $run/out.log                 # must print 0
 ```

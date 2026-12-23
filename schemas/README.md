@@ -33,7 +33,7 @@ A reader accepts any order and spacing.
 - **A field that isn't known is left out.** It is never `null` and never 0. The parts that only the engine reads (`spec`, `opening`, `score_parts`, `from`, `to`, `value`, `output`, `inputs`, `values`) can hold any JSON.
 - **Nothing is dropped.** A reader refuses a whole file over an unknown field, kind or version, and says whether a newer app made it.
 - **Whole numbers stay within 2^53 − 1**, because JavaScript can't hold larger ones.
-- **The server also refuses** what would make a whole file unreadable: a whole number past that limit, half of a surrogate pair in a text, more than 100 levels, and a body over 1 MB. It answers for that one record and takes the others.
+- **The server also refuses** what would make a whole file unreadable: a date that doesn't exist, a whole number past that limit, half of a surrogate pair in a text, more than 100 levels, and a body over 1 MB. It answers for that one record and takes the others.
 - **IDs and dates that a schema can't check,** such as a check-in's ID that must match its issue and day, or February 30, are checked by the app.
 
 ## Changing a format
