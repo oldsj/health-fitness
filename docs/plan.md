@@ -236,7 +236,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 - **Reviewed by a second agent that wrote none of it:** steps 2, 4, 7, 11, 15, 16, 21 and 25. These cover pain stops, data loss, sign-in, deletion and the limits on losing weight.
 - **Build everything in parallel that can be.** The owner chose this over finishing one release at a time. A step starts when the steps it needs are merged, whatever release it is in. Gates still decide what the owner relies on, and every OK point still waits for the owner.
-- **Share the main Mac.** Other projects run there. At most about 5 agents at once, builds at low priority with few jobs, and only one full `make check` at a time.
+- **Share the main Mac.** Other projects run there. At most about 5 agents at once, builds at low priority with few jobs, one heavy job at a time, and none while the 1-minute load is 60 or more. [Which checks to run when](../AGENTS.md#commands).
 - **Three copies of the app**, each with its own bundle ID and its own icon color, so a test can never touch real data:
 
 | Copy | Data | Installed by |
