@@ -431,8 +431,8 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 1. Bucket, hostname and token are set up in the owner's private infrastructure, not in this repo.
 2. **OK 4:** deploy lab. The test copy pairs, syncs an invented story, and is wiped and restored.
-3. Deploy live, empty. Check that `/v1/health` shows a finished backup the next morning.
-4. Before OK 5, the owner decides how long backups stay after a delete, and turns on strong two-factor sign-in for the Cloudflare account. The reminder to save a file stays on after the server is live, as a copy outside Cloudflare. Deleting in the app also clears the phone and watch.
+3. Deploy live, empty, and open `/v1/health` once, which starts the hourly timer. Check that it shows a finished backup the next morning.
+4. Before OK 5, the owner decides how long backups stay after a delete (`BACKUP_DAYS_AFTER_DELETE` in `server/wrangler.jsonc`), and turns on strong two-factor sign-in for the Cloudflare account. The reminder to save a file stays on after the server is live, as a copy outside Cloudflare. Deleting in the app also clears the phone and watch.
 5. **OK 5:** the real app pairs and sends its data, from [the list that `Store` keeps](architecture.md#what-still-has-to-be-sent).
 
 - **The app shows** when it last synced and when the last backup finished, and warns after 2 days without either.
@@ -480,10 +480,10 @@ The [speed table](architecture.md#speed-requirements) is the list. The owner doe
 Done with invented data in step 21, and again with real data before gate 3.
 
 1. Take last night's backup copy, not a fresh one.
-2. Restore it into a new, empty store on the live server. The owner's current store is not touched.
-3. Pair the test copy of the app with the restored store, on the owner's phone, and let it sync from nothing.
+2. Restore it on the live server [as a copy](architecture.md#operator-access-and-restore), into a new, empty store with a user of its own. The owner's store and account are not touched.
+3. Pair the test copy of the app with that user, on the owner's phone, and let it sync from nothing.
 4. Both apps show the count of each kind of record and a short checksum, up to the backup time. They must be the same. The owner also looks at three lifts in both.
-5. Delete the restored store and the test copy, since it now holds real data.
+5. Delete the copy's store and the test app, since both now hold real data.
 
 ## Checking against real history
 
