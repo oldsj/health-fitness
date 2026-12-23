@@ -238,8 +238,10 @@ test("refuses the app's own export outside vectors, whole or in part", () => {
   // The database, printed with the usual output modes.
   const file = join(repo, "../store.sqlite");
   assert.equal(run("sqlite3", [file], { input: sql }).status, 0);
+  const inputs = `INSERT INTO pick_inputs SELECT id, edited_at, '{"km":8}' FROM pick`;
+  assert.equal(run("sqlite3", [file, inputs]).status, 0);
   for (const mode of "list csv column table box markdown tabs line json insert quote".split(" ")) {
-    for (const table of ["pain_check", "deleted_record"]) {
+    for (const table of ["pain_check", "deleted_record", "pick_inputs", "pain_state"]) {
       const printed = run("sqlite3", [file, "-cmd", `.mode ${mode}`, `SELECT * FROM ${table}`]);
       assert.match(printed.output, /2026-/, mode);
       cases[`${table}-${mode}.txt`] = printed.output;
