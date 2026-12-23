@@ -612,6 +612,7 @@ Rows come first and bricks second, so nobody has to swipe through 80 bricks.
 | Last night not in yet | The planned workout, "Waiting for last night's sleep. This may change once." Recovery: "Not here yet" |
 | The pick changed after the wait | One line saying what changed. Never more than once, and never after the workout started |
 | No sleep recorded | "No sleep recorded last night." The pick uses how the user feels. Never yesterday's score |
+| Watch missed part of the night | "Your watch didn't record the whole night." No hours asleep. The score shows if there is one |
 | Fewer than 14 nights | "9 of 14 nights" in place of the score |
 | Fewer than 28 days of runs | No weekly comparison. One question: "What was your longest run this month?" |
 | Watch hasn't heard from the phone for 3 days | "Last update Monday" under the reason |
