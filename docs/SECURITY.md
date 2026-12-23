@@ -16,7 +16,7 @@ Only the newest version on `main` is supported.
 
 In this order:
 
-1. **Health data.** Sleep, heart data, workouts, pain and injuries, how the user feels, goals, and every pick, because a pick gives away the rest.
+1. **Health data.** Sleep, heart data, workouts, pain and injuries, how the user feels, goals, and every pick, because a pick gives away the rest. Also video of the user, and of anyone behind them.
 2. **Safe advice.** If a stop for pain is lost or changed, the app could offer a run on an injury.
 3. **The only copy.** Pain check-ins and lifts can't be rebuilt from Apple Health. Losing them is a security problem too.
 4. **The keys to all of that.** Device tokens, the operator key, the deploy token and the signing keys.
@@ -52,6 +52,10 @@ In this order:
 |---|---|
 | The rules that pick a workout run on the devices. The server never needs to understand the data | Now, by design: `packages/Core` has no network code |
 | Upload daily numbers, summaries, check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Apple Health | Now: `server/src/records.ts` takes only kinds that have a schema, and `server/test/sync.test.ts` checks it |
+| [Video and raw motion](measuring.md#video-and-motion-data) stay on the device that recorded them, or go from the watch to the user's own phone. They are deleted once the result is worked out, unless the user keeps the video in their own Photos, and leftovers go at the next start. Never in sync, a backup, the export or a log. Video has no sound | Steps 33 to 36, with a test |
+| Training a model on one's own clips is a separate choice. It copies them only to the user's own computer. The clips, and any model trained on them, never go into the repo | Step 37, by the file rules and review |
+| Body weight, food answers and the [daily log](food-and-weight.md#optional-logs) stay on the phone. Sync and the server refuse them. Only a copy the user saves by hand has them | Step 41, with a test |
+| Words typed in the daily log are read only by Apple's model on the phone, never by one on a server | Step 43, kept by review |
 | No iCloud, and the database stays out of device backups. Database files use iOS file protection | Step 6 |
 | Never log a request body, a record or its ID, or a sender's address or place. Log only store, user and device IDs, counts and timings | Now: `server/src/log.ts`, with `server/test/logs.test.ts`. Cloudflare's request log and traces are off in `server/wrangler.jsonc`. `npm run restore-check` in `server/` also searches everything a running Worker prints |
 | Health data is never sold, used for ads, or sent to anyone else. There is no analytics code | Now: there is none. Kept by review |

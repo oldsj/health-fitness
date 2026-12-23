@@ -13,7 +13,7 @@ How the app uses these ideas each morning is in [recommendation.md](recommendati
 | Resting heart rate | Own sleeping heart rate, not Apple's daily resting value | Average in 5-minute bins so uneven sampling doesn't skew it |
 | Recovery score | Each input against its own recent baseline; "calibrating" until enough nights | New weights, sleep moved out, floors and caps on the math (see recommendation.md) |
 | Ingest | Idempotent writes, raw data kept until parsed, source stored with every sample | Read HealthKit with anchored queries; no export files, no upload tokens |
-| Run efforts | Best mile, 5K and 10K from distance samples; Riegel predictions | Read samples from HealthKit; same checks on sample quality |
+| Run efforts | Best stretches from 1 km to the marathon, from distance samples; Riegel predictions | Read samples from HealthKit; same checks on sample quality |
 | Lifting history | One row per set | One-time private import, then lifts are logged in the app |
 
 ## Sleep nights
@@ -22,7 +22,7 @@ Everything else hangs off "which night was this?", so it needs one careful defin
 
 1. **Asleep** means Core, Deep, REM or unspecified asleep. Awake and In Bed do not count. In Bed overlaps the stages, so adding it up double counts.
 2. Asleep segments no more than **2 hours** apart belong to the same sleep session. A longer gap starts a new one.
-3. The **night** is the session with the most time asleep. Naps lose. A session with less than **3 hours** asleep is a night only if it ended before **noon** local time, so an afternoon nap never stands in for a missing night, and a 2.5-hour night that ended at 5 AM still counts.
+3. The **night** is the session with the most time asleep. Naps lose. A session with less than **3 hours** asleep is a night only if it ended before **noon** local time, so an afternoon nap never stands in for a missing night, and a 2.5-hour night that ended at 5 AM still counts. The other sessions of that date, from the same source, are kept as nap time. Only [several short nights](recommendation.md#several-short-nights) uses it.
 4. The night belongs to the **local date you woke up**, using the time zone at the wake time.
 5. Start and end are the first and last asleep moments. Awake time before falling asleep and after the final wake is not part of the night's stages.
 6. Use **one source per night**: the watch if it recorded that night, otherwise the next source in a fixed order. Never merge two sources' stages. The watch recorded that night if one of its sessions overlaps the longest one; a watch nap at another time doesn't count. If another source has at least **2 hours** more asleep for the same night, the one used missed part of it, for example because its battery died: keep its HRV and heart rate, but the hours asleep are unknown.
@@ -60,7 +60,8 @@ Then take the median across the night's readings.
 
 Notes for the new app:
 
-- Apple's HRV value is SDNN, not RMSSD ([docs](https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/heartratevariabilitysdnn)). The two are on different scales. Keep a separate baseline for each and never fill a gap in one with the other.
+- **For step 8: Apple now has an RMSSD type too.** `HKQuantityTypeIdentifierHeartRateVariabilityRMSSD` is in the iOS and watchOS 27.3 SDKs (`HKTypeIdentifiers.h`), available from iOS 27 and watchOS 27, in milliseconds, as single values. We have only read the header. Before using it, check on a real watch whether it is filled during sleep, how often, and how close it is to our own steps above. Until then, compute RMSSD from beats. It needs its own read permission, and its own baseline if it is ever used.
+- Apple's older HRV value is SDNN, not RMSSD ([docs](https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/heartratevariabilitysdnn)). The two are on different scales. Keep a separate baseline for each and never fill a gap in one with the other.
 - The old app chose SDNN because it was trying to reproduce another app's figures. It matched most nights but not all, and no variant explained the rest. Don't spend time on that again.
 - HealthKit gives the gap flag directly (`precededByGap`). The old code had to guess gaps from an export that left it out.
 - The watch takes only a few readings a night, so a single night is noisy. Show the 7-night trend next to it.
@@ -127,7 +128,7 @@ New ones to plan for (all from Apple's documentation):
 
 Worth reusing for race predictions and records.
 
-- For each run, find the fastest mile, 5K and 10K from distance samples, interpolating between samples and using elapsed time. If samples are too coarse, use splits.
+- For each run, find the fastest 1 km, mile, 5K, 10K, half and marathon from distance samples, interpolating between samples and using elapsed time. If samples are too coarse, use splits. Shorter distances are only [typed in](records.md#runs).
 - Trust the samples only if they add up to within 3% of the run's distance and no more than 2% of the distance sits in gaps over 100 m. Some older runs have one sample every few minutes and give false records.
 - Predict one distance from another with Riegel (time × (distance ratio)^1.06), only between distances within about 3.2× of each other, and only from the last 84 days.
 - Trend: best per month over about six months, needing at least three months with data.

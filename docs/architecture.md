@@ -90,7 +90,7 @@ The phone sends `derived` and the config to the watch as the **day snapshot**. S
 | Part | Holds | Size |
 |---|---|---|
 | Stamp | `as_of`, time zone, engine version, config and its version, hash | 2 KB |
-| Baselines | Mean, standard deviation and nights for RMSSD, SDNN and sleeping heart rate, the last 7 nights' HRV, the last 2 scores | 1 KB |
+| Baselines | Mean, standard deviation and nights for RMSSD, SDNN and sleeping heart rate, the last 7 nights' HRV and sleep, usual sleep, the last 2 scores | 1 KB |
 | Running | Km and longest run for each of the last 34 days with race km kept apart, `base_km`, the last run that felt fine, the week of a run-walk start, whether quality runs are due | 2 KB |
 | Recent days | 7 days: trained, `hard_run`, `heavy_legs`, muscles lifted. 30 days: lifts, and the longest ride. Also the last feel, for the easy day after being ill | 1 KB |
 | Pain | Each open issue as it was opened, with all its check-ins and visits. 90 days are about 21 KB for one issue, or 2 KB compressed | 62 KB |
@@ -218,7 +218,7 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 | [Start on either device](https://support.stronglifts.com/article/194-apple-watch-start-finish-workout), follow on both | Keep | |
 | [Ends after an hour without a set](https://support.stronglifts.com/article/63-log-workouts), resume later | Keep | |
 | [History list, calendar](https://support.stronglifts.com/article/72-history), [workout notes](https://support.stronglifts.com/article/176-notes) | Keep | We add notes per exercise |
-| [Progress charts and estimated one-rep max](https://support.stronglifts.com/article/89-graphs) | Keep | Total of three lifts: later |
+| [Progress charts and estimated one-rep max](https://support.stronglifts.com/article/89-graphs) | Keep | No total of three lifts ([why](records.md#lifts)) |
 | [Pounds and kilograms](https://support.stronglifts.com/article/172-weight-unit) | Change | Past weights keep the unit they were entered in |
 | [Body weight log](https://support.stronglifts.com/article/175-body-weight) | Change | Read from Apple Health, no second log |
 | Complications, Smart Stack, [widgets](https://support.stronglifts.com/article/186-widget) | Keep | They show today's pick, run or lift |
@@ -361,7 +361,7 @@ notice         (key, subject_id, day)                         -- things to say o
 
 ```sql
 -- rebuilt from Health
-daily_metric   (day, tz, hrv_rmssd, hrv_sdnn, sleeping_hr, asleep_min, score,
+daily_metric   (day, tz, hrv_rmssd, hrv_sdnn, sleeping_hr, asleep_min, nap_min, score,
                 score_parts_json, missing_json, method_version)   -- day: local wake-up date
 workout        (type, started_at, ended_at, day, tz, source_bundle, group_id, counts,
                 indoor, km, active_min, avg_hr, effort, effort_source, session_load,
@@ -369,7 +369,7 @@ workout        (type, started_at, ended_at, day, tz, source_bundle, group_id, co
                 planned_session_id, lift_session_id)              -- id: the UUID in Health
                -- effort_source: user | apple | default
                -- indoor: missing if Health doesn't say     active_min: without pauses
-run_effort     (workout_uuid, distance_m, seconds, trusted)       -- release 2: best mile, 5K, 10K
+run_effort     -- best stretches of each run. Release 2, see records.md
 
 -- only the user knows
 day_feel       (day, feel_json, ill_json, emergency_json)         -- fine | tired | ill
@@ -412,7 +412,8 @@ unsent         (peer_id, kind, id, number)                        -- not confirm
 - **States** are worked out day by day from check-ins and visits. `pain_state` keeps each change with its date and the rule behind it. When an issue, check-in or visit changes, `Store` lists the issue in `pain_state_due` in the same transaction, so a crash can't leave an old state in place unnoticed. The entry has a mark that is new after every change, and saving states removes it only if the mark is still the one from when they were worked out. Correcting a mis-tap works the states out again from that day. Old picks keep the state they were made with. The watch has every check-in and visit of the open issues, so one that arrives late counts there just as on the phone.
 - **A visit** is a recorded check by [someone qualified](recommendation.md#after-seeing-someone). It holds the date, the result, the tissue they named, their limits and the signs they looked at. `limits_json` can hold a pain limit, longest run, runs per week, no speed, no hills and exercises to avoid.
 - **What a visit changes.** It ends a `stop`, or keeps it until `no_run_until`. `riding_ok` says whether they allowed riding a bike. Missing means no. Their limits replace the app's tissue limits, under the ceilings in the rules. The signs they looked at stay quiet for 28 days unless pain is 2 or more above `pain_at_visit`. New signs always count, and the most serious ones are never quiet. A correction is a new row that points to the old one, also when the visit was saved with the wrong issue. `withdrawn` takes a visit back. Both issues are then due. `Store` returns every visit with its links, and `Visit.counted` in `Core` is the only place that decides which count. Store the kind of professional, never a name.
-- **Food and weight** have four small tables, two of them never synced. See [food-and-weight.md](food-and-weight.md#for-builders).
+- **Food, weight and the optional logs** have six small tables. Only `weight_phase` is synced. The rest are [phone only](food-and-weight.md#for-builders).
+- **Records** have two tables: best stretches of runs, and results that were typed in or read from a file. Bests themselves are worked out, never stored. See [records.md](records.md#for-builders). Jump tries from video and bar speed have three more, and hold numbers only: [measuring.md](measuring.md#for-builders).
 - **Answers** are replies to one-off questions, such as "Did you train legs?", "Was this a race?" or "What was your longest run this month?". Anything the user says about a run, "leave this one out" included, is an answer and not a change to `workout`, because reading Health again replaces that row.
 - **The leading pick** of a day is one the user started. Otherwise it is the one with the highest `input_counter`, then one made with last night's data, then the newest. Every device with the same records agrees on it.
 - **`input_counter`** says how much of what the user said a pick knew. Each device has a counter. Whenever it learns something from the user, typed or merged, the counter goes to the highest of the time in milliseconds, its last value + 1, and 1 more than any pick the device has. A pick keeps the value from when its inputs were read.
@@ -439,7 +440,7 @@ unsent         (peer_id, kind, id, number)                        -- not confirm
 | Pain states, visits, quiet signs | `pain_state`, `visit` |
 | Messages shown once | `notice` |
 | Session load, effort, hard run, heavy legs | `workout` |
-| Best mile, 5K and 10K | `run_effort` |
+| Best stretches of a run, such as the mile or 5K | `run_effort` |
 | Light and maintain days | `planned_session.light`, `lift_session.mode`, `session_exercise.mode` |
 | Trims for time | `lift_session.trims_json`, and `trimmed` on each set |
 | Swaps and skips | `session_exercise`: `swapped_from_id`, `state`, `reason` |
@@ -556,6 +557,7 @@ The live workout is an append-only list of events: set logged, set edited, set r
 | First plan of a week | Phone | Only added |
 | Goals, accepted risk, plan, moves by hand, settings, routines, exercises, gyms | Phone | One writer. The watch asks for changes, such as "move to tomorrow" |
 | Verdicts | Phone | Only added |
+| Phone-only records: weight goals, food answers, the daily log | Phone | Never synced, and refused if they arrive. From a saved copy they only fill gaps |
 
 Each rule gives the same result in any order and any number of times. After a merge that brings something the user said, the app works out the pain states that are due and makes a new pick.
 
@@ -703,7 +705,7 @@ A misspelled or unknown field is refused. A failed restore leaves nothing behind
 
 ### Privacy, backup and deletion
 
-- **Upload less.** Send daily numbers, workout summaries, pain and feel check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Health.
+- **Upload less.** Send daily numbers, workout summaries, pain and feel check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Health. Weight, food answers and the daily log [stay on the phone](food-and-weight.md#privacy). [Video and raw motion](measuring.md#video-and-motion-data) are never uploaded or kept.
 - **No iCloud.** Apps may not store personal health information there ([guideline 5.1.3](https://developer.apple.com/app-store/review/guidelines/)). Don't use CloudKit, and exclude our database from device backups. That is a cautious reading of the rule, and it makes our server the only automatic backup.
 - **Encryption.** TLS in transit, and Cloudflare [encrypts Durable Object data at rest](https://developers.cloudflare.com/durable-objects/reference/data-security/) with its own keys. Encrypting on the phone would keep Cloudflare from reading the data but would rule out a web view, and a lost key would mean lost data. Not planned.
 - **On the device,** use file protection "until first unlock". The phone must be able to save sets while locked.
@@ -840,6 +842,7 @@ apple/
   RunPlan/                package: our RunSpec, and its conversion to a WorkoutKit plan
   Probe/                  the test app of steps 5 and 18
 packages/Core/            Engine, Planner, Lifting, Records. Foundation only
+packages/Measure/         from step 31: the math for jump video and bar speed. Foundation only
 packages/Store/           GRDB database and queries
 server/                   Worker and Durable Objects
 schemas/  vectors/        shared by Swift and TypeScript tests
@@ -863,7 +866,7 @@ docs/
 [plan.md](plan.md) has the build steps. In short:
 
 1. **Today's pick and runs on the wrist.** Health data, both engine steps, pain check-ins, feel, overrides, the handoff to Workout, the complication, and the file export. The week is the user's mix, without a race. On a lift day the app says "lift", the user logs it in StrongLifts, and it comes back through Health.
-2. **Goals and the week plan.** Race goal, verdicts and offers, accepted risk, build-up and taper, runs scheduled ahead.
+2. **Goals and the week plan.** Race goal, verdicts and offers, accepted risk, build-up and taper, runs scheduled ahead. Personal bests and progress for people without a goal.
 3. **Lifting, with sync and backup.** Watch logger, next weights, history, the phone's live view, StrongLifts import, and the server. A restore is tested before StrongLifts is dropped.
 4. **Later.** Live Activity, web view, more users.
 

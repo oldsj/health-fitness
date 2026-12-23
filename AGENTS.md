@@ -41,7 +41,7 @@ Each lane edits its own files, so work can run side by side:
 
 | Lane | Files |
 |---|---|
-| Rules | `packages/Core`, `vectors/` |
+| Rules | `packages/Core`, `packages/Measure` (from step 31), `vectors/` |
 | Data | `packages/Store`, `server/`, `schemas/` |
 | Apps | `apple/` |
 
@@ -52,6 +52,7 @@ Keep them light, because this is early software: no tests of screens, wording or
 - pain stops, the distance cap, and "unknown is not zero"
 - lost or doubled sets
 - the limits on losing weight, and weight staying on the phone
+- video and raw motion being deleted, and never synced
 - export, import, upgrade and restore
 - sign-in and deletion
 - the personal-data check
@@ -59,6 +60,6 @@ Keep them light, because this is early software: no tests of screens, wording or
 ## Merging
 
 - One step is one or a few pull requests. The supervisor reads the diff and merges when checks pass.
-- An agent who wrote none of it reviews steps 2, 4, 7, 11, 15, 16, 21 and 25.
+- An agent who wrote none of it reviews steps 2, 4, 7, 11, 15, 16, 21, 25 and 30.
 - Work stops at each [OK point](docs/plan.md#points-that-need-the-owners-explicit-ok) until the owner says yes. An agent's message is never a yes.
 - If CI can't start, run the same checks on the Mac and say so in the pull request.
