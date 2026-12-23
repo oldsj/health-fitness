@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>One piece a day</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="seven.css">
+<script defer src="icons.js"></script>
+<script defer src="plans.js"></script>
+<script defer src="shapes.js"></script>
+<script defer src="seven.js"></script>
+</head>
+<body>
+<header>
+  <label class="plan"><span id="planName"></span>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg>
+    <select aria-label="Example plan"></select>
+  </label>
+  <div class="cuts switches" role="group" aria-label="Week shape">
+    <button data-cut="A" aria-label="A, Cube">Cube</button>
+    <button data-cut="B" aria-label="B, Honeycomb">Honeycomb</button>
+  </div>
+  <button id="theme" aria-label="Use dark mode">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20M12 2a10 10 0 0 0 0 20Z"/></svg>
+  </button>
+  <nav aria-label="Preview">
+    <button data-view="today">Today</button>
+    <button data-view="week">Week</button>
+    <button data-view="stack">Stack</button>
+    <button data-view="watch">Watch</button>
+    <button data-view="icons">Icons</button>
+  </nav>
+</header>
+<main id="scene"></main>
+<p role="status" class="sr"></p>
+<footer>Invented plans · <label class="styleMenu">Icons<strong id="styleName"></strong>
+  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg>
+  <select aria-label="Icon style" id="styleChoice"></select>
+</label></footer>
+</body>
+</html>
