@@ -10,7 +10,7 @@ import Testing
     defer { try? FileManager.default.removeItem(at: folder) }
     let url = folder.appending(path: "store.sqlite")
 
-    try Store(url: url).database.write { db in
+    try Store(url: url, as: .phone).database.write { db in
         try db.execute(
             sql: """
                 CREATE TABLE parent (id INTEGER PRIMARY KEY);
@@ -19,9 +19,15 @@ import Testing
                 """)
     }
 
-    let reopened = try Store(url: url)
+    let reopened = try Store(url: url, as: .phone)
     #expect(try reopened.database.read { try Int.fetchOne($0, sql: "SELECT id FROM parent") } == 1)
     #expect(throws: DatabaseError.self) {
         try reopened.database.write { try $0.execute(sql: "INSERT INTO child VALUES (2)") }
     }
+}
+
+@Test func savedDataSurvivesAPowerCut() throws {
+    let store = try TestFolder().store()
+    #expect(try store.database.read { try Int.fetchOne($0, sql: "PRAGMA synchronous") } == 2)
+    #expect(try store.database.read { try Int.fetchOne($0, sql: "PRAGMA fullfsync") } == 1)
 }

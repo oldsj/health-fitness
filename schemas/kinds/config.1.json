@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/config.1.json",
+  "description": "The engine's settings. A new record for each change.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "values"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "values": {
+      "type": "object",
+      "$ref": "../common.json#/$defs/any"
+    }
+  }
+}

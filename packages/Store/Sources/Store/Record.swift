@@ -1,0 +1,288 @@
+import CryptoKit
+import Foundation
+
+/// Every kind of record in the database, the export file and the sync messages. Each has its own
+/// table of the same name, a `RecordBody` type, and a JSON Schema in `schemas/kinds/`.
+public enum Kind: String, CaseIterable, Sendable {
+    // Settings and plan
+    case profile, config, availability
+    case planWeek = "plan_week"
+    case plannedSession = "planned_session"
+    case firstPlan = "first_plan"
+    case handMove = "hand_move"
+    case issuedPlan = "issued_plan"
+    case notice
+    // Worked out from Health
+    case dailyMetric = "daily_metric"
+    case workout
+    // Only the user knows
+    case dayFeel = "day_feel"
+    case painIssue = "pain_issue"
+    case painCheck = "pain_check"
+    case visit, answer
+    case userOverride = "user_override"
+    // What the app said
+    case pick
+    case pickStart = "pick_start"
+
+    var body: any RecordBody.Type {
+        switch self {
+        case .profile: Profile.self
+        case .config: Config.self
+        case .availability: Availability.self
+        case .planWeek: PlanWeek.self
+        case .plannedSession: PlannedSession.self
+        case .firstPlan: FirstPlan.self
+        case .handMove: HandMove.self
+        case .issuedPlan: IssuedPlan.self
+        case .notice: Notice.self
+        case .dailyMetric: DailyMetric.self
+        case .workout: Workout.self
+        case .dayFeel: DayFeel.self
+        case .painIssue: PainIssue.self
+        case .painCheck: PainCheck.self
+        case .visit: Visit.self
+        case .answer: Answer.self
+        case .userOverride: UserOverride.self
+        case .pick: Pick.self
+        case .pickStart: PickStart.self
+        }
+    }
+
+    /// Something only the user can say, and that a pick depends on.
+    var isUserInput: Bool {
+        switch self {
+        case .dayFeel, .painIssue, .painCheck, .visit, .answer, .userOverride: true
+        default: false
+        }
+    }
+
+    /// The version of the body's format that this app writes. Raise it with a new schema file, and
+    /// teach `Record.init(json:)` to bring older bodies up to date.
+    public var schema: Int { 1 }
+}
+
+/// What happens when two versions of one record meet. Every rule gives the same result in any
+/// order, and any number of times.
+public enum MergeRule: Sendable {
+    /// The later edit replaces the earlier. The only rule that allows deleting.
+    case latest
+    /// Never changed. If two devices made it, the first one stays.
+    case addOnly
+    /// The body has its own rule, in `merged`.
+    case byField
+}
+
+/// A column of a kind's table. A JSON column's name ends in `_json`, and its field's name doesn't.
+public struct Column: Sendable {
+    enum Storage { case text, integer, real, bool, json }
+    let field: String
+    let storage: Storage
+
+    var name: String { storage == .json ? field + "_json" : field }
+
+    static func text(_ field: String) -> Column { Column(field: field, storage: .text) }
+    static func integer(_ field: String) -> Column { Column(field: field, storage: .integer) }
+    static func real(_ field: String) -> Column { Column(field: field, storage: .real) }
+    static func bool(_ field: String) -> Column { Column(field: field, storage: .bool) }
+    static func json(_ field: String) -> Column { Column(field: field, storage: .json) }
+}
+
+/// The content of a record.
+public protocol RecordBody: Hashable, Sendable {
+    static var kind: Kind { get }
+    static var rule: MergeRule { get }
+    static var columns: [Column] { get }
+    /// The field with the user's local day, for reading a range of days.
+    static var dayField: String? { get }
+
+    init(_ fields: Fields) throws
+    var json: JSON { get }
+
+    /// The ID it must have, for a kind with one record per day, week, issue or the like.
+    var fixedID: RecordID? { get }
+    /// The latest edit inside the body. The record can't be older than this.
+    var lastEdit: Moment? { get }
+    /// Throws if a value is out of range.
+    func check() throws
+    /// For `byField`. `self` is the version with the later edit.
+    func merged(withEarlier other: Self) -> Self
+}
+
+extension RecordBody {
+    public static var dayField: String? { nil }
+    public var fixedID: RecordID? { nil }
+    public var lastEdit: Moment? { nil }
+    public func check() throws {}
+    public func merged(withEarlier other: Self) -> Self { self }
+
+    static func read(_ json: JSON) throws -> Self {
+        guard json.isPortable else { throw StoreError.damaged("unusual value") }
+        guard let fields = Fields(json, keys: Set(columns.map(\.field))) else {
+            throw StoreError.damaged("unknown field")
+        }
+        let body = try Self(fields)
+        try body.check()
+        return body
+    }
+
+    static func merge(_ later: JSON, _ earlier: JSON) throws -> JSON {
+        try read(later).merged(withEarlier: read(earlier)).json
+    }
+}
+
+/// One record as it is kept, exported and synced. The format is in `schemas/record.json`.
+public struct Record: Hashable, Sendable {
+    public let kind: Kind
+    public let id: RecordID
+    public let editedAt: Moment
+    /// The device it was last edited on.
+    public let deviceID: RecordID
+    /// `nil` if it was deleted. What's left keeps an older copy from bringing it back.
+    public let body: JSON?
+
+    static let keys: Set = ["kind", "id", "schema", "edited_at", "device_id", "deleted", "body"]
+
+    init(kind: Kind, id: RecordID, editedAt: Moment, deviceID: RecordID, body: JSON?) {
+        self.kind = kind
+        self.id = id
+        self.editedAt = editedAt
+        self.deviceID = deviceID
+        self.body = body
+    }
+
+    /// Reads a record from a file or another device, and refuses anything this app would not have
+    /// written itself, so nothing is dropped or changed without a word.
+    public init(json: JSON) throws {
+        guard case .object(let values) = json else { throw StoreError.damaged("not a record") }
+        guard let name = values["kind"].flatMap(String.init(json:)),
+            let schema = values["schema"].flatMap(Int.init(json:))
+        else { throw StoreError.damaged("kind or schema") }
+        guard let kind = Kind(rawValue: name), schema <= kind.schema else { throw StoreError.fromNewerApp }
+        guard schema == kind.schema, let fields = Fields(json, keys: Self.keys) else {
+            throw StoreError.damaged("\(name): unknown field or schema")
+        }
+        do {
+            self.init(
+                kind: kind, id: try fields.need("id"), editedAt: try fields.need("edited_at"),
+                deviceID: try fields.need("device_id"), body: values["body"])
+            let deleted: Bool? = try fields.maybe("deleted")
+            guard deleted == (body == nil ? true : nil) else { throw StoreError.damaged("deleted") }
+            if let body {
+                let read = try kind.body.read(body)
+                guard read.json.isIdentical(to: body) else { throw StoreError.damaged("unusual value") }
+                guard read.fixedID ?? id == id else { throw StoreError.damaged("id") }
+                guard read.lastEdit ?? editedAt <= editedAt else { throw StoreError.damaged("edited_at") }
+            } else if kind.body.rule != .latest {
+                throw StoreError.damaged("deleted")
+            }
+        } catch StoreError.damaged(let place) {
+            throw StoreError.damaged("\(name): \(place)")
+        }
+    }
+
+    public var json: JSON {
+        .fields([
+            "kind": .string(kind.rawValue), "id": id.json, "schema": kind.schema.json,
+            "edited_at": editedAt.json, "device_id": deviceID.json,
+            "deleted": body == nil ? .bool(true) : nil, "body": body,
+        ])
+    }
+
+    func isIdentical(to other: Record) -> Bool { json.isIdentical(to: other.json) }
+
+    /// Names this exact version, for `Receipt`.
+    var version: String {
+        SHA256.hash(data: Data(json.text.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Both versions as one, by the kind's rule.
+    func merged(with other: Record) throws -> Record {
+        let (earlier, later) = isEarlier(than: other) ? (self, other) : (other, self)
+        switch kind.body.rule {
+        case .latest: return later
+        case .addOnly: return earlier
+        case .byField:
+            guard let new = later.body, let old = earlier.body else { return later }
+            return Record(
+                kind: kind, id: id, editedAt: later.editedAt, deviceID: later.deviceID,
+                body: try kind.body.merge(new, old))
+        }
+    }
+
+    /// By time, then device, then content, so that two devices never disagree on the order.
+    private func isEarlier(than other: Record) -> Bool {
+        if editedAt != other.editedAt { return editedAt < other.editedAt }
+        if deviceID != other.deviceID { return deviceID < other.deviceID }
+        return (body?.text ?? "").utf8.lexicographicallyPrecedes((other.body?.text ?? "").utf8)
+    }
+}
+
+/// Says that a device or the server now holds this version of a record.
+public struct Receipt: Hashable, FieldGroup {
+    let kind: String
+    let id: RecordID
+    let version: String
+
+    public init(for record: Record) {
+        kind = record.kind.rawValue
+        id = record.id
+        version = record.version
+    }
+
+    public static let keys: Set = ["kind", "id", "version"]
+    public init(_ fields: Fields) throws {
+        kind = try fields.need("kind")
+        id = try fields.need("id")
+        version = try fields.need("version")
+    }
+    public var json: JSON { .object(["kind": kind.json, "id": id.json, "version": version.json]) }
+}
+
+/// A record with its content read.
+public struct Saved<Body: RecordBody>: Hashable, Sendable {
+    public let id: RecordID
+    public let editedAt: Moment
+    public let deviceID: RecordID
+    public let body: Body
+
+    init?(_ record: Record) throws {
+        guard let json = record.body else { return nil }
+        id = record.id
+        editedAt = record.editedAt
+        deviceID = record.deviceID
+        body = try Body.read(json)
+    }
+
+    /// The same record with other content.
+    func with(_ body: Body) -> Self {
+        Self(id: id, editedAt: editedAt, deviceID: deviceID, body: body)
+    }
+
+    private init(id: RecordID, editedAt: Moment, deviceID: RecordID, body: Body) {
+        self.id = id
+        self.editedAt = editedAt
+        self.deviceID = deviceID
+        self.body = body
+    }
+
+    /// Whether this is the later of two records of the same kind.
+    static func isLater(_ a: Self, _ b: Self) -> Bool {
+        (a.editedAt, a.deviceID, a.id) > (b.editedAt, b.deviceID, b.id)
+    }
+}
+
+public enum StoreError: Error, Equatable {
+    /// The file isn't one of the app's exports.
+    case notAnExport
+    /// The file or database was made by a newer version of the app. Nothing was changed.
+    case fromNewerApp
+    /// Something in it can't be right. Holds the place, never the value.
+    case damaged(String)
+    /// Only the app creates or upgrades the database. Open the app first.
+    case needsApp
+    /// The copy made before an upgrade doesn't match the database, so the upgrade didn't start.
+    case copyFailed
+    /// The change isn't allowed, such as replanning a run that was already done.
+    case refused(String)
+}

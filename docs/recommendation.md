@@ -853,7 +853,7 @@ Volume is only compared within one exercise. Light days show as hollow points an
 
 | Field | Content |
 | --- | --- |
-| `date`, `engine_version`, `config_version`, `inputs_hash` | To repeat any answer |
+| `date`, `engine_version`, `config_version`, `inputs_hash` | To repeat an answer of the last 30 days, while [its inputs are kept](architecture.md#where-each-result-lives) |
 | `pick` | Kind, title, steps, minutes. Run: km, heart rate ceiling, effort. Lift: below |
 | `second` | Optional second session, with the order and hours between |
 | `reason` | One sentence |

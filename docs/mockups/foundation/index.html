@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>What holds up the week</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="foundation.css">
+<script defer src="icons.js"></script>
+<script defer src="plans.js"></script>
+<script defer src="shapes.js"></script>
+<script defer src="foundation.js"></script>
+</head>
+<body>
+<header>
+  <label class="plan"><span id="planName"></span>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg>
+    <select id="plan" aria-label="Example plan"></select>
+  </label>
+  <label class="plan scenario">
+    <span id="sampleName"></span>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg>
+    <select id="scenario" aria-label="Sleep example"></select>
+  </label>
+  <button id="theme" aria-label="Use dark mode">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20M12 2a10 10 0 0 0 0 20Z"/></svg>
+  </button>
+  <nav aria-label="Preview">
+    <button data-view="today">Today</button>
+    <button data-view="week">Week</button>
+    <button data-view="compare">Compare</button>
+    <button data-view="stack">Stack</button>
+    <button data-view="watch">Watch</button>
+    <button data-view="icons">Icons</button>
+  </nav>
+</header>
+<main id="scene"></main>
+<p role="status" class="sr"></p>
+<dialog id="detail" aria-labelledby="detailTitle"></dialog>
+<footer><a href="moon.html">D · A moon on the day</a><br>Invented examples</footer>
+</body>
+</html>
+

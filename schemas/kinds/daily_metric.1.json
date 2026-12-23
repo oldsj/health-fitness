@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/daily_metric.1.json",
+  "description": "One night, by the local date of waking up.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "day",
+    "tz",
+    "missing",
+    "method_version"
+  ],
+  "properties": {
+    "day": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "tz": {
+      "$ref": "../common.json#/$defs/text"
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "$ref": "../common.json#/$defs/name"
+      }
+    },
+    "method_version": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "hrv_rmssd": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "hrv_sdnn": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "sleeping_hr": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "asleep_min": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "score": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "score_parts": {
+      "$ref": "../common.json#/$defs/any"
+    }
+  }
+}
