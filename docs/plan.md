@@ -295,6 +295,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
   - The Today screen with the week strip and Change today. The sore spots part of Body: opening an issue, check-in, "I saw someone". The Plan, Lift and History tabs stay hidden until their steps.
   - The settings screen in [ui.md](ui.md).
   - Export and import, and the days left on this build.
+  - The database, and the copy kept before an upgrade, with file protection "until first unlock" and left out of device backups ([why](architecture.md#privacy-backup-and-deletion)).
 - **Two things the pain screens must do.** Ask about each sign in the [two lists](recommendation.md#check-in) separately, because limping when walking means `stop` and limping while running means `worse`. And give the emergency signs (R0) a place to be reported.
 - **Asks Health** only for workouts, heart rate, distance and effort scores. Step 8 asks for the rest.
 - **Done when:** in the simulator, with invented samples, a new user gets from first launch to a pick. With no permission it says "no data found, check permissions". An export from the simulator imports into a clean install.
