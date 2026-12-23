@@ -49,6 +49,7 @@ svg { display: block; }
 .top { padding: 36px 20px 20px; max-width: 1240px; margin: 0 auto; }
 .top h1 { font: 800 38px/1.04 -apple-system, system-ui, sans-serif; font-stretch: 125%; letter-spacing: -.03em; text-wrap: balance; }
 .top p { margin-top: 12px; max-width: 60ch; }
+.top a.to { display: inline-block; padding: 10px 0; color: var(--ink); font-weight: 600; text-underline-offset: 4px; text-decoration-thickness: 2px; }
 .key { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 20px; margin-top: 22px; max-width: 900px; }
 .key li { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 16px; }
 .key svg { width: 42px; height: 27px; flex: none; }

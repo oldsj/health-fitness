@@ -24,6 +24,6 @@ const DATA = {
   knee: [['Feb 2', 3, 2], ['Feb 4', 3, 2], ['Feb 7', 4, 2], ['Feb 9', 3, 2], ['Feb 11', 2, 1], ['Feb 14', 3, 2], ['Feb 16', 2, 1], ['Feb 18', 2, 1], ['Feb 21', 2, 2], ['Feb 23', 2, 1], ['Feb 25', 1, 1], ['Feb 28', 2, 1], ['Mar 2', 2, 1], ['Mar 4', 1, 1], ['Mar 7', 2, 1]],
   // Front squat top sets: date, day number from Dec 16, weight, reps, kind
   squat: [['Dec 16', 0, 155, 5, 'ok'], ['Dec 23', 7, 160, 5, 'ok'], ['Jan 6', 21, 165, 5, 'ok'], ['Jan 13', 28, 170, 4, 'miss'], ['Jan 20', 35, 170, 5, 'ok'], ['Jan 29', 44, 175, 5, 'ok'], ['Feb 10', 56, 180, 4, 'miss'], ['Feb 17', 63, 160, 5, 'light'], ['Mar 3', 77, 180, 5, 'ok']],
-  // Build-up to a 10K on June 27: week start, miles, longest run, phase
-  build: [['Mar 8', 14, 6.25, 'b'], ['Mar 15', 14.5, 6.5, 'b'], ['Mar 22', 11, 4.5, 'c'], ['Mar 29', 15.25, 6.75, 'b'], ['Apr 5', 16, 7, 'b'], ['Apr 12', 12, 5, 'c'], ['Apr 19', 17, 7.5, 'b'], ['Apr 26', 17.75, 7.75, 'b'], ['May 3', 13.25, 5.5, 'c'], ['May 10', 18.75, 8.25, 'b'], ['May 17', 19.5, 8.75, 'b'], ['May 24', 14.75, 6, 'c'], ['May 31', 20.5, 8.75, 'b'], ['Jun 7', 21.5, 8.75, 'b'], ['Jun 14', 21.75, 8.75, 'b'], ['Jun 21', 13, 6.2, 't']],
+  // Build-up to a 10K on June 27: week start, miles, longest run, phase. Long runs keep to the 5% cap, rounded down
+  build: [['Mar 8', 14, 6.25, 'b'], ['Mar 15', 14.5, 6.5, 'b'], ['Mar 22', 11, 4.5, 'c'], ['Mar 29', 15.25, 6.75, 'b'], ['Apr 5', 16, 7, 'b'], ['Apr 12', 12, 4.75, 'c'], ['Apr 19', 17, 7.25, 'b'], ['Apr 26', 17.75, 7.5, 'b'], ['May 3', 13.25, 5.25, 'c'], ['May 10', 18.75, 7.75, 'b'], ['May 17', 19.5, 8, 'b'], ['May 24', 14.75, 5.5, 'c'], ['May 31', 20.5, 8.25, 'b'], ['Jun 7', 21.5, 8.5, 'b'], ['Jun 14', 21.75, 8.5, 'b'], ['Jun 21', 13, 6.2, 't']],
 };
