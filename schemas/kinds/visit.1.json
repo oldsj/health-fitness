@@ -29,7 +29,8 @@
       "enum": [
         "ok",
         "ok_with_limits",
-        "no_running"
+        "no_running",
+        "withdrawn"
       ]
     },
     "signs": {
@@ -60,11 +61,13 @@
         },
         "longest_km": {
           "type": "number",
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 9007199254740991
         },
         "runs_per_week": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 9007199254740991
         },
         "no_speed": {
           "type": "boolean"
@@ -75,7 +78,7 @@
         "avoid": {
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "../common.json#/$defs/text"
           }
         }
       }
@@ -87,7 +90,31 @@
       "$ref": "../common.json#/$defs/pain"
     },
     "replaces_id": {
+      "description": "The visit that this one corrects or takes back. It can be on another issue.",
       "$ref": "../common.json#/$defs/id"
     }
-  }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "result": {
+          "enum": [
+            "ok",
+            "ok_with_limits",
+            "no_running"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "result": {
+          "const": "withdrawn"
+        }
+      },
+      "required": [
+        "replaces_id"
+      ]
+    }
+  ]
 }

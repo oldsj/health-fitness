@@ -5,10 +5,11 @@ import Foundation
 enum ExportFile {
     static let format = "training-app-export"
     static let version = 1
+    private static let start = "{\"format\":\"\(format)\""
 
     /// The same records always give the same bytes. The file has no date in it for that reason.
     static func write(_ records: [Record]) -> Data {
-        var text = "{\"format\":\"\(format)\",\"version\":\(version),\"records\":["
+        var text = start + ",\"version\":\(version),\"records\":["
         for (index, record) in records.enumerated() {
             text += (index == 0 ? "\n" : ",\n") + record.json.text
         }
@@ -17,7 +18,12 @@ enum ExportFile {
     }
 
     static func read(_ data: Data) throws -> [Record] {
-        guard case .object(let file) = try? JSON(parsing: data), file["format"] == .string(format) else {
+        guard let content = try? JSON(parsing: data) else {
+            // For example a copy that was cut off.
+            throw data.starts(with: Data(start.utf8))
+                ? StoreError.damaged("the file isn't complete") : StoreError.notAnExport
+        }
+        guard case .object(let file) = content, file["format"] == .string(format) else {
             throw StoreError.notAnExport
         }
         guard let version = file["version"].flatMap(Int.init(json:)), version >= 1 else {
@@ -58,15 +64,18 @@ extension Store {
     func importFile(_ data: Data, afterEach: (Int) throws -> Void) throws -> Writer.MergeResult {
         let records = try ExportFile.read(data)
         var result = Writer.MergeResult()
-        try write(now: Date()) { result = try $0.merge(records, afterEach: afterEach) }
+        try write(now: Date()) { result = try $0.merge(records, from: nil, afterEach: afterEach) }
         return result
     }
 
-    /// Takes in records that came from the other device or the server.
+    /// Takes in records that came from the other device or the server. Then send `sender` a
+    /// `Receipt` for each, so that it can take them off its list.
     @discardableResult
-    public func merge(_ records: [Record]) throws -> Writer.MergeResult {
+    public func merge(
+        _ records: [Record], from sender: RecordID? = nil, now: Date = Date()
+    ) throws -> Writer.MergeResult {
         var result = Writer.MergeResult()
-        try write(now: Date()) { result = try $0.merge(records) }
+        try write(now: now) { result = try $0.merge(records, from: sender) }
         return result
     }
 }

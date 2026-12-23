@@ -297,16 +297,17 @@ Both devices use SQLite through [GRDB](https://github.com/groue/GRDB.swift). It 
 Release 1 tables are in `packages/Store` (`Migrations.swift`). Each synced table also has three columns that the lists below leave out: `id`, `edited_at` (UTC, with milliseconds) and `device_id` (where it was last edited). Of two edits, the later one has the later `edited_at`, then the higher `device_id`. An edit always gets a time after the version it replaces, even if the clock was set back.
 
 - **IDs.** A UUID in lower case. Where only one row may exist, such as one check-in per issue and morning, the ID is a hash of those parts, so two devices write to the same row. An ID never spells out a body part, but a hash of a few known values can be guessed, so record IDs aren't logged either.
+- **Nothing is saved that can't be read back.** `Store` refuses whole numbers past 2^53 − 1, infinity, NaN, and JSON more than 100 levels deep.
 - **No foreign keys between records,** because they can arrive in any order, a check-in before its issue.
 - **Deleted rows** leave their ID and time in `deleted_record`, so an older copy can't bring them back.
 - **A column ending in `_json`** has the same name without the ending in the [record format](../schemas/README.md).
-- **Upgrades.** Before a new version changes the database, `Store` writes a checked copy beside it, named `…-before-upgrade-from-<version>.sqlite`. Without a good copy it doesn't upgrade. Copies are kept until the app deletes them, so "delete my data" has to include them.
+- **Upgrades.** Before a new version changes the database, `Store` writes a checked copy beside it, named `…-before-upgrade-from-<version>.sqlite`. Without a good copy it doesn't upgrade. Only the app does this: a widget or other extension that finds an older database gets an error and says "open the app". Copies are kept until the app deletes them, so "delete my data" has to include them.
 
 ### Settings, goals and plan
 
 ```sql
 profile        (distance_unit, weight_unit, hr_ceiling, lifts_train_legs, week_pattern_json)
-config         (version, values_json)                         -- a new row per change
+config         (version, values_json)                         -- a new row per change, latest edit counts
 availability   (date, minutes, two_sessions_ok)               -- when a date differs from the pattern
 
 -- release 2
@@ -319,7 +320,7 @@ risk_accepted  (id, goal_id, goal_check_id, shown_text, at, withdrawn_at)
 
 -- release 1
 plan_week      (goal_id, week_start, revision, phase, target_km, long_km,
-                quality_count, lift_min)                      -- one per week, from Monday
+                quality_count, lift_min, session_ids_json)    -- one per week, from Monday
                -- phase: steady | build | cutback | taper | race | recover
 planned_session(week_start, date, day_order, kind, light, minutes, spec_json, state,
                 reason, moved_from, revision)
@@ -334,6 +335,7 @@ notice         (key, subject_id, day)                         -- things to say o
 ```
 
 - **The week as first made.** The first time a week's plan changes after its Monday has begun, `Store` keeps the plan it had until then in `first_plan`. Changes made before the week begins don't count, so a week that was planned months ahead for another goal isn't compared with that. For someone who starts in the middle of a week it is that week's first plan. The wall takes a row's height and "Changed" from it.
+- **One plan per week.** `session_ids_json` lists the sessions of the plan. If a week was planned twice, for example on a new phone before importing the old file, the later plan counts as a whole and the other's sessions aren't added to it. A session that was started or done stays, because it happened.
 - **Moves by hand.** One row per workout the user dragged, with the day the plan had it on and the day they chose. It keeps the kind of workout, because a new layout can replace the session. The layout reads these rows as wishes and still follows the rules. "Put back" deletes the row. What else had to move isn't a move by hand.
 
 - **Verdict history.** Each check adds a `goal_check` row and never edits one. The app speaks up only when the verdict differs from the row before. Checks run on the phone when a week rolls over, two key sessions are missed, 7 days pass without a run, a pain issue changes state, or the goal changes.
@@ -342,7 +344,7 @@ notice         (key, subject_id, day)                         -- things to say o
 - **Notices** record what the app must say only once, such as the race-week risk or "still there after 6 weeks", so the phone and watch don't both say it.
 - **Hybrid training.** The layout aims for `lift_min` lifts a week and never goes below the floor of 1, for at most two weeks in a row.
 - **Two sessions in a day** are two rows with a `day_order`.
-- **Replanning** raises `revision` and replaces only sessions still in `planned` or `issued`. `Store` refuses a plan that changes one that was started, done, missed or dropped. A session that moves keeps its ID and notes the old date in `moved_from`.
+- **Replanning** raises `revision` and replaces only sessions still in `planned` or `issued`. `Store` refuses a plan that changes one that was started, done, missed or dropped, or that uses the ID of a session in another week. A session that moves keeps its ID and notes the old date in `moved_from`.
 
 ### Health, pain and feel
 
@@ -369,39 +371,46 @@ pain_check     (issue_id, day, moment, workout_uuid, during_json, this_morning_j
 visit          (issue_id, date, seen_by, result, no_run_until, tissue, limits_json,
                 limits_until, signs_json, pain_at_visit, replaces_id)
                -- seen_by: doctor | physio | other
-               -- result: ok | ok_with_limits | no_running
+               -- result: ok | ok_with_limits | no_running | withdrawn
 answer         (day, question, workout_uuid, value_json)
 user_override  (day, pick_id, kind, from_json, to_json, reason)
                -- easier | swap | something_else | not_today | harder
 
 -- what the app said
-pick           (day, kind, planned_session_id, output_json, inputs_json, inputs_hash,
-                engine_version, config_version, made_on, has_last_night, last_input_at)
+pick           (day, kind, planned_session_id, output_json, inputs_hash,
+                engine_version, config_version, made_on, has_last_night, input_counter)
 pick_start     (pick_id, day)                                     -- the user started it
 
--- worked out on each device, not synced or exported
+-- only on this device, not synced or exported
 pain_state     (issue_id, from_day, state, rule, engine_version)
                -- stop | worse | managed | watch | resolved
-pain_state_due (issue_id)                                         -- to be worked out again
+pain_state_due (issue_id, mark)                                   -- to be worked out again
+pick_inputs    (pick_id, saved_at, inputs_json)                   -- for 30 days
+device         (id, input_counter)                                -- this one
+peer           (id, takes)                                        -- who gets which kinds
+unsent         (peer_id, kind, id, number)                        -- not confirmed yet
 ```
 
 - **Pain belongs to an issue, not a day.** Two sore spots are two issues, each with its own tissue, check-ins and limits. `opening_json` keeps every answer given when it was opened, including the stop and bone questions, and `tissue` is the limit set they led to.
-- **Answers that merge one by one.** `feel_json`, `during_json` and `this_morning_json` hold the value with its own time and device. Each sign in `signs_json` and `emergency_json`, and `ill_json`, is a flag: when it was last reported and, once taken back, which reports that covers, when, and why (a mistake, it passed, or a doctor said OK). A flag taken back on one device therefore stays on if the other device had a newer report.
+- **Answers that merge one by one.** `feel_json`, `during_json` and `this_morning_json` hold the value with its own time and device. Each sign in `signs_json` and `emergency_json`, and `ill_json`, is a list of reports: `[{at, device_id, cleared: {at, on, reason}}]`. `cleared` is there once that report was taken back, because it was a mistake, it passed (only being ill) or a doctor said OK (only an emergency). A sign is on while any report has no `cleared`. Merging keeps every report from both sides. If both sides cleared the same report, a doctor's OK stays before "passed", and that before a mistake.
+- **Taking back** clears exactly the reports the user was shown. A mis-tap corrected on the phone therefore never clears what the watch reported, whatever either clock says. A sign that is still ticked when a check-in is saved again is a new report.
 - **How it was opened** matters later. For an issue the user [already had](recommendation.md#if-they-already-have-it), the row keeps how long, the trend, and the usual pain during runs and the next morning. The `hold_` columns keep the weekly average and longest run of the two weeks before opening, because the first 7 days are held to them. `had_since` counts toward the suggestion to see someone, but never toward speed work, which counts from `opened_on`.
-- **Check-ins** are one per issue in the morning and one after each run or lift that loads the area. The after-session one records pain during it, and the morning one records pain that morning. `signs_json` lists the signs by name, including the bone questions.
-- **States** are worked out day by day from check-ins and visits. `pain_state` keeps each change with its date and the rule behind it. When an issue, check-in or visit changes, `Store` lists the issue in `pain_state_due` in the same transaction, so a crash can't leave an old state in place unnoticed. Correcting a mis-tap works the states out again from that day. Old picks keep the state they were made with.
+- **Check-ins** are one per issue in the morning and one after each run or lift that loads the area. The after-session one records pain during it, and the morning one records pain that morning. `signs_json` lists the signs by name, including the bone questions. It is empty if the answer was "none", and missing if the question wasn't answered. If Health doesn't have the workout yet, `workout_uuid` is missing too, and is filled in later on the same row.
+- **States** are worked out day by day from check-ins and visits. `pain_state` keeps each change with its date and the rule behind it. When an issue, check-in or visit changes, `Store` lists the issue in `pain_state_due` in the same transaction, so a crash can't leave an old state in place unnoticed. The entry has a mark that is new after every change, and saving states removes it only if the mark is still the one from when they were worked out. Correcting a mis-tap works the states out again from that day. Old picks keep the state they were made with.
 - **A visit** is a recorded check by [someone qualified](recommendation.md#after-seeing-someone). It holds the date, the result, the tissue they named, their limits and the signs they looked at. `limits_json` can hold a pain limit, longest run, runs per week, no speed, no hills and exercises to avoid.
-- **What a visit changes.** It ends a `stop`, or keeps it until `no_run_until`. Their limits replace the app's tissue limits, under the ceilings in the rules. The signs they looked at stay quiet for 28 days unless pain is 2 or more above `pain_at_visit`. New signs always count, and the most serious ones are never quiet. A correction is a new row that points to the old one. Store the kind of professional, never a name.
+- **What a visit changes.** It ends a `stop`, or keeps it until `no_run_until`. Their limits replace the app's tissue limits, under the ceilings in the rules. The signs they looked at stay quiet for 28 days unless pain is 2 or more above `pain_at_visit`. New signs always count, and the most serious ones are never quiet. A correction is a new row that points to the old one, also when the visit was saved with the wrong issue. `withdrawn` takes a visit back. Both issues are then due. `Store` returns every visit with its links, and `Visit.counted` in `Core` is the only place that decides which count. Store the kind of professional, never a name.
 - **Food and weight** have four small tables, two of them never synced. See [food-and-weight.md](food-and-weight.md#for-builders).
 - **Answers** are replies to one-off questions, such as "Did you train legs?", "Was this a race?" or "What was your longest run this month?". Anything the user says about a run, "leave this one out" included, is an answer and not a change to `workout`, because reading Health again replaces that row.
-- **The pick that counts** for a day is one the user started. Otherwise it is the one that knew the latest thing the user said (`last_input_at`), then one made with last night's data, then the newest.
+- **The pick that counts** for a day is one the user started. Otherwise it is the one with the highest `input_counter`, then one made with last night's data, then the newest.
+- **`input_counter`** says how much of what the user said a pick knew. Each device has a counter. Whenever it learns something from the user, typed or merged, the counter goes to the highest of the time in milliseconds, its last value + 1, and 1 more than any pick the device has. A pick keeps the value from when its inputs were read. A time alone isn't enough: a phone that hears of a stop sign and then makes a pick knows more than the watch's pick, even if the watch heard something later.
+- **Closing an issue as a mistake** takes back the signs the user was shown. If another sign is on, in the issue or in one of its check-ins, the issue stays open.
 
 ### Where each result lives
 
 | In recommendation.md | Stored in |
 |---|---|
 | The whole output: `pick`, `second`, `reason`, `facts`, `rules_fired`, `would_change`, `alternatives`, `confidence`, `missing`, `week`, `goal` | `pick.output_json`, exactly as shown to the user |
-| `date`, `engine_version`, `config_version`, `inputs_hash` | Columns on `pick`. `inputs_json` holds what `decide` was given, so any answer can be repeated |
+| `date`, `engine_version`, `config_version`, `inputs_hash` | Columns on `pick`. What `decide` was given is about 70 KB, so it stays in `pick_inputs` on the device that made the pick, for 30 days. After that the output still says what was shown and why |
 | `derived` | Not stored. Rebuilt from the tables here, and sent to the watch as the snapshot |
 | Moved and dropped sessions | `planned_session`: `moved_from`, `state`, `reason` |
 | Verdict, offers, predicted time | `goal_check` |
@@ -517,18 +526,28 @@ The live workout is an append-only list of events: set logged, set edited, set r
 | Data | Written by | Rule |
 |---|---|---|
 | Health-derived rows | Phone | Rebuilt from Health. Latest calculation replaces |
-| Pain check-in | Either | One per issue, day and moment, and one per workout after a session. The later answer wins for each number, and a question not asked changes nothing. Signs from both sides are kept until the user removes one, and removing covers only the reports they were shown |
-| Pain issue | Either | Latest edit wins, but the signs given at opening merge like those of a check-in. The same area and side opened on both devices on one day is merged into one |
+| Pain check-in | Either | One per issue, day and moment, and one per workout after a session. The later answer wins for each number, and a question not asked changes nothing. Reports of signs from both sides are kept, and taking back covers only the reports they were shown |
+| Pain issue | Phone | Latest edit wins, but the signs given at opening merge like those of a check-in. `Store` refuses an edit on the watch, so an old copy there can't undo a corrected tissue. The same area and side opened on two phones on one day is merged into one |
 | Pain state | Whoever runs `decide` | Not synced. Each device recalculates it from the merged check-ins. If the devices disagree, the more careful state holds until then |
-| Visit | Either | Only added. A correction replaces the old row. It never quiets a sign it doesn't list |
+| Visit | Either | Only added. A correction or withdrawal is a new row that names the old one. It never quiets a sign it doesn't list |
 | Feel | Either | One per day, latest wins. "Ill" stays until the user says it has passed. An emergency stays until they confirm a doctor says it's OK. Either answer covers only the reports they were shown |
 | Answers, overrides, track events, notices | Either | Only added. The latest answer to a question counts |
-| Pick | Either | Never edited, only replaced by a newer row. A pick made with last night's data beats one made without, unless the other knew something newer that the user said, such as a stop sign. Starting one adds a `pick_start` row, and then it is fixed |
+| Pick | Either | Never edited, only replaced by a newer row. A pick made with last night's data beats one made without, unless the other knew more of what the user said, such as a stop sign. Starting one adds a `pick_start` row, and then it is fixed |
 | First plan of a week | Phone | Only added |
 | Goals, accepted risk, plan, moves by hand, settings, routines, exercises, gyms | Phone | One writer. The watch asks for changes, such as "move to tomorrow" |
 | Verdicts | Phone | Only added |
 
 Each rule gives the same result in any order and any number of times. After a merge that brings something the user said, the app works out the pain states that are due and makes a new pick.
+
+### What still has to be sent
+
+A sign saved on the watch must reach the phone even if the app dies a moment later. So `Store` keeps the list itself, in `unsent`, and adds to it in the same transaction as the save.
+
+- **Connect** each device to the others once, with the kinds of records it should send there: the watch to the phone, the phone to the watch, the phone to the server. The list then starts with everything there is of those kinds.
+- **Send** what `unsent(to:)` returns, in that order, at every start of the app and after every save. The order matters: a stop sign goes before the pick that knows it. The list holds only keys, so what is sent is always the current version.
+- **Confirm.** The receiver merges the records, naming the sender, and answers with a `Receipt` for each: its kind, ID and a hash of the version it got. Only a receipt for the current version takes a record off the list. A lost message or receipt means that it is sent again, which is harmless.
+- **Passing on.** What the phone merges from the watch goes on its list for the server, and the other way round. It goes back to the sender only if the merged version is different.
+- "The system took the message" is not a confirmation. For the server, a change that `POST /v1/sync` accepted is one.
 
 ### Between phone and watch
 
@@ -536,7 +555,7 @@ Each rule gives the same result in any order and any number of times. After a me
 |---|---|
 | `updateApplicationContext` | Day snapshot. Only the latest matters |
 | `transferFile` | A snapshot too big for the context |
-| `transferUserInfo` | Lift events, pain check-ins, feel, answers, overrides, picks. Queued until delivered |
+| `transferUserInfo` | Lift events, pain check-ins, feel, answers, overrides, picks, and receipts. Queued until delivered |
 | `transferCurrentComplicationUserInfo` | A changed pick, so the complication updates soon |
 | Mirrored session data | Live lift events, as a fast path |
 

@@ -20,6 +20,31 @@ public enum JSON: Hashable, Sendable {
         try self.init(parsing: Data(text.utf8))
     }
 
+    /// Past this a double can't hold every whole number, so one could change silently.
+    private static let largestWhole = 9_007_199_254_740_991.0
+    private static let deepest = 100
+
+    /// Whether every reader of the file, here and on the server, reads the same value back. Nothing
+    /// else may be saved.
+    var isPortable: Bool { isPortable(depth: 0) }
+
+    private func isPortable(depth: Int) -> Bool {
+        guard depth <= Self.deepest else { return false }
+        return switch self {
+        case .null, .bool, .string: true
+        case .number(let value): Self.isPortable(value)
+        case .array(let values): values.allSatisfy { $0.isPortable(depth: depth + 1) }
+        case .object(let values): values.values.allSatisfy { $0.isPortable(depth: depth + 1) }
+        }
+    }
+
+    fileprivate static func isPortable(_ value: Double) -> Bool {
+        value.isFinite && (value != value.rounded() || abs(value) <= largestWhole)
+    }
+
+    /// Whether both are written with the same bytes. `==` takes two spellings of "é" as equal.
+    func isIdentical(to other: JSON) -> Bool { text.utf8.elementsEqual(other.text.utf8) }
+
     /// The one way to write this value, the same as `JSON.stringify` in JavaScript with its keys
     /// sorted (RFC 8785). Equal text means equal content.
     public var text: String {
@@ -74,10 +99,11 @@ public enum JSON: Hashable, Sendable {
         out += "\""
     }
 
-    /// Swift and JavaScript pick the same shortest digits but place the point differently.
+    /// Swift and JavaScript pick the same shortest digits but place the point differently. A number
+    /// that isn't portable is never saved, so how it is written doesn't matter.
     private static func text(of value: Double) -> String {
-        precondition(value.isFinite, "JSON has no infinity and no NaN")
-        if value == value.rounded(), abs(value) < 1e15 { return String(Int64(value)) }
+        guard isPortable(value) else { return "null" }
+        if value == value.rounded() { return String(Int64(value)) }
         let parts = abs(value).description.split(separator: "e")
         let mantissa = parts[0].split(separator: ".")
         var digits = mantissa.joined()
@@ -88,19 +114,10 @@ public enum JSON: Hashable, Sendable {
         }
         while digits.hasSuffix("0") { digits.removeLast() }
         let sign = value < 0 ? "-" : ""
-        let count = digits.count
-        switch point {
-        case count...21 where count <= 21:
-            return sign + digits + String(repeating: "0", count: point - count)
-        case 1...21:
-            return sign + digits.prefix(point) + "." + digits.dropFirst(point)
-        case -5...0:
-            return sign + "0." + String(repeating: "0", count: -point) + digits
-        default:
-            let exponent = point - 1
-            let rest = count > 1 ? "." + digits.dropFirst() : ""
-            return sign + digits.prefix(1) + rest + "e" + (exponent < 0 ? "-" : "+") + String(abs(exponent))
-        }
+        if point > 0 { return sign + digits.prefix(point) + "." + digits.dropFirst(point) }
+        if point > -6 { return sign + "0." + String(repeating: "0", count: -point) + digits }
+        let rest = digits.count > 1 ? "." + digits.dropFirst() : ""
+        return sign + digits.prefix(1) + rest + "e" + String(point - 1)
     }
 }
 
@@ -165,15 +182,28 @@ private struct JSONParser {
 
     private mutating func number() throws -> Double {
         let start = at
-        while let byte = next, "+-.0123456789eE".utf8.contains(byte) { at += 1 }
-        let text = String(decoding: bytes[start..<at], as: UTF8.self)
-        guard text.wholeMatch(of: /-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/) != nil,
-            let number = Double(text), number.isFinite
+        _ = skip("-")
+        if !skip("0") { try digits() }
+        if skip(".") { try digits() }
+        if skip("e") || skip("E") {
+            if !skip("+") { _ = skip("-") }
+            try digits()
+        }
+        guard let number = Double(String(decoding: bytes[start..<at], as: UTF8.self)), JSON.isPortable(number)
         else { throw failure }
-        // Past this a double can't hold every whole number, so it could change silently.
-        let isWhole = !text.contains { ".eE".contains($0) }
-        guard !isWhole || abs(number) <= 9_007_199_254_740_991 else { throw failure }
         return number
+    }
+
+    private mutating func skip(_ character: Unicode.Scalar) -> Bool {
+        guard next == UInt8(ascii: character) else { return false }
+        at += 1
+        return true
+    }
+
+    private mutating func digits() throws {
+        let start = at
+        while let byte = next, byte >= 0x30, byte <= 0x39 { at += 1 }
+        guard at > start else { throw failure }
     }
 
     /// The rest of a string whose opening quote has been read.

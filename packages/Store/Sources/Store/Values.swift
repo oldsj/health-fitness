@@ -27,12 +27,13 @@ public struct Moment: Hashable, Comparable, Sendable, FieldValue {
     /// Since 1970. From 1970 to 9999, so the text always has the same length and sorts by time.
     public let milliseconds: Int64
 
-    private static let last: Int64 = 253_402_300_799_999
+    static let last: Int64 = 253_402_300_799_999
 
-    /// A date outside 1970 to 9999 becomes the nearest one inside.
+    /// A date outside 1970 to 9000 becomes the nearest one inside. That leaves room for `next`,
+    /// however wrong the clock is.
     public init(_ date: Date) {
-        let value = (date.timeIntervalSince1970 * 1000).rounded(.down)
-        milliseconds = Int64(min(max(value, 0), Double(Self.last)))
+        let value = (date.timeIntervalSince1970 * 1000).rounded()
+        milliseconds = Int64(min(max(value, 0), 221_845_392_000_000))
     }
 
     private init(milliseconds: Int64) {
@@ -160,88 +161,129 @@ public struct Stamped<Value: FieldValue & Hashable>: Hashable, FieldGroup {
     }
 }
 
-/// Something that stays until it is taken back: a pain sign, being ill, an emergency sign.
-///
-/// Taking it back covers only the reports the user could see at the time. A report from another
-/// device that arrives later still counts.
-public struct Flag: Hashable, FieldGroup {
-    public enum Reason: String, FieldValue, CaseIterable {
-        /// It was never true. Everything is worked out as if it had not been reported.
+/// One time the user reported something that stays until it is taken back.
+public struct Report: Hashable, FieldGroup {
+    public enum Reason: String, FieldValue, CaseIterable, Comparable {
+        /// It was never true.
         case mistake
         case passed
         /// The user confirmed that a doctor says it's OK.
         case doctor
+
+        public static func < (a: Reason, b: Reason) -> Bool {
+            allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)!
+        }
     }
 
     public struct Clearing: Hashable, FieldGroup {
-        /// Covers reports up to this moment.
-        public let through: Moment
         public let at: Moment
         /// The user's local day when they said so.
         public let on: Day
         public let reason: Reason
 
-        init(through: Moment, at: Moment, on: Day, reason: Reason) {
-            self.through = through
+        init(at: Moment, on: Day, reason: Reason) {
             self.at = at
             self.on = on
             self.reason = reason
         }
 
-        public static let keys: Set = ["through", "at", "on", "reason"]
+        public static let keys: Set = ["at", "on", "reason"]
         public init(_ fields: Fields) throws {
-            through = try fields.need("through")
             at = try fields.need("at")
             on = try fields.need("on")
             reason = try fields.need("reason")
         }
-        public var json: JSON {
-            .object(["through": through.json, "at": at.json, "on": on.json, "reason": reason.json])
-        }
+        public var json: JSON { .object(["at": at.json, "on": on.json, "reason": reason.json]) }
 
-        func later(_ other: Self) -> Self {
-            (through, at, on, reason.rawValue) < (other.through, other.at, other.on, other.reason.rawValue)
-                ? other : self
+        /// Of two, a doctor's OK stays before "it has passed", and that before a mistake, because
+        /// the rules are more careful after them. Of the same kind, the first stays.
+        func merged(with other: Self) -> Self {
+            (reason, other.at, other.on) < (other.reason, at, on) ? other : self
         }
     }
 
-    /// When it was last reported.
-    public let reportedAt: Moment
-    public let cleared: Clearing?
+    public let at: Moment
+    public let deviceID: RecordID
+    public private(set) var cleared: Clearing?
 
-    public var isOn: Bool { cleared.map { reportedAt > $0.through } ?? true }
-
-    init(reportedAt: Moment, cleared: Clearing? = nil) {
-        self.reportedAt = reportedAt
+    init(at: Moment, deviceID: RecordID, cleared: Clearing? = nil) {
+        self.at = at
+        self.deviceID = deviceID
         self.cleared = cleared
     }
 
-    public static let keys: Set = ["reported_at", "cleared"]
+    public static let keys: Set = ["at", "device_id", "cleared"]
     public init(_ fields: Fields) throws {
-        reportedAt = try fields.need("reported_at")
+        at = try fields.need("at")
+        deviceID = try fields.need("device_id")
         cleared = try fields.maybe("cleared")
     }
-    public var json: JSON { .fields(["reported_at": reportedAt.json, "cleared": cleared?.json]) }
+    public var json: JSON {
+        .fields(["at": at.json, "device_id": deviceID.json, "cleared": cleared?.json])
+    }
+
+    mutating func clear(_ clearing: Clearing) { cleared = cleared?.merged(with: clearing) ?? clearing }
+
+    /// Two copies of one report have the same time and device.
+    struct Key: Hashable, Comparable {
+        let at: Moment
+        let deviceID: RecordID
+        static func < (a: Key, b: Key) -> Bool { (a.at, a.deviceID) < (b.at, b.deviceID) }
+    }
+    var key: Key { Key(at: at, deviceID: deviceID) }
+}
+
+/// Something that stays until it is taken back: a pain sign, being ill, an emergency sign. It holds
+/// every report of it, and is on while any of them isn't cleared.
+///
+/// Taking it back clears exactly the reports the user was shown. A report from another device that
+/// arrives later still counts, whatever its clock said.
+public struct Flag: Hashable, Sendable, FieldValue {
+    /// At least one, each once, oldest first.
+    public let reports: [Report]
+
+    public var isOn: Bool { reports.contains { $0.cleared == nil } }
+
+    init(_ reports: [Report]) { self.reports = reports.sorted { $0.key < $1.key } }
+
+    public init?(json: JSON) {
+        guard let reports = [Report](json: json), !reports.isEmpty,
+            zip(reports, reports.dropFirst()).allSatisfy({ $0.key < $1.key })
+        else { return nil }
+        self.reports = reports
+    }
+    public var json: JSON { reports.json }
 
     func merged(with other: Flag) -> Flag {
-        let clearings = [cleared, other.cleared].compactMap(\.self)
+        Flag(
+            Dictionary(grouping: reports + other.reports, by: \.key).values.map { copies in
+                copies.dropFirst().reduce(into: copies[0]) { report, copy in
+                    if let cleared = copy.cleared { report.clear(cleared) }
+                }
+            })
+    }
+
+    /// Clears the reports that `shown` had on. One that was already cleared there keeps its reason.
+    func clearing(_ shown: Flag, _ clearing: Report.Clearing) -> Flag {
+        let keys = Set(shown.reports.filter { $0.cleared == nil }.map(\.key))
         return Flag(
-            reportedAt: max(reportedAt, other.reportedAt),
-            cleared: clearings.dropFirst().reduce(clearings.first) { $0?.later($1) })
-    }
-
-    /// Reported again. It wins over a clearing that is already there.
-    func reported(at moment: Moment) -> Flag {
-        Flag(reportedAt: max(moment, reportedAt, cleared?.through.next ?? moment), cleared: cleared)
-    }
-
-    func clearing(through: Moment, at: Moment, on: Day, reason: Reason) -> Flag {
-        let new = Clearing(through: through, at: at, on: on, reason: reason)
-        return Flag(reportedAt: reportedAt, cleared: cleared?.later(new) ?? new)
+            reports.map { report in
+                var report = report
+                if keys.contains(report.key) { report.clear(clearing) }
+                return report
+            })
     }
 
     /// The last moment in it, which its record can't be older than.
-    var last: Moment { max(reportedAt, cleared?.at ?? reportedAt, cleared?.through ?? reportedAt) }
+    var last: Moment { reports.map { max($0.at, $0.cleared?.at ?? $0.at) }.max()! }
+
+    func isCleared(onlyFor reasons: Set<Report.Reason>) -> Bool {
+        reports.allSatisfy { $0.cleared.map { reasons.contains($0.reason) } ?? true }
+    }
+}
+
+extension Flag? {
+    func adding(_ report: Report) -> Flag { self?.merged(with: Flag([report])) ?? Flag([report]) }
 }
 
 /// Signs by name.
@@ -253,18 +295,14 @@ extension [String: Flag] {
 
     func merged(with other: Signs) -> Signs { merging(other) { $0.merged(with: $1) } }
 
-    /// Applies what the user changed. `shown` is what they were looking at, so a sign they never
-    /// saw is kept.
-    func edited(to wanted: Set<String>, shown: Signs, at: Moment, on: Day) -> Signs {
-        var signs = self
-        for name in wanted where !shown.on.contains(name) {
-            signs[name] = signs[name]?.reported(at: at) ?? Flag(reportedAt: at)
+    /// Every sign in `names` is reported now, also one that is on already: another device may have
+    /// taken that back. A sign that was `shown` and isn't in `names` is a mistake.
+    mutating func edit(to names: Set<String>, shown: Signs, _ report: Report, today: Day) {
+        for name in names { self[name] = self[name].adding(report) }
+        let mistake = Report.Clearing(at: report.at, on: today, reason: .mistake)
+        for name in shown.on.subtracting(names) {
+            self[name] = self[name]?.clearing(shown[name]!, mistake)
         }
-        for name in shown.on.subtracting(wanted) {
-            signs[name] = signs[name]?.clearing(
-                through: shown[name]!.reportedAt, at: at, on: on, reason: .mistake)
-        }
-        return signs
     }
 }
 

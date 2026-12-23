@@ -53,6 +53,7 @@ struct SchemaChecker {
         case ("minimum", .number(let limit), .number(let number)): return number >= limit
         case ("maximum", .number(let limit), .number(let number)): return number <= limit
         case ("pattern", .string(let pattern), .string(let text)): return try text.contains(Regex(pattern))
+        case ("minItems", .number(let limit), .array(let items)): return Double(items.count) >= limit
         case ("items", _, .array(let items)): return try items.allSatisfy { try accepts($0, rule, in: file) }
         case ("required", .array(let keys), .object(let object)):
             return keys.allSatisfy { object[String(json: $0)!] != nil }
@@ -75,6 +76,7 @@ struct SchemaChecker {
         case ("oneOf", .array(let options), _):
             return try options.filter { try accepts(value, $0, in: file) }.count == 1
         case ("minimum", _, _), ("maximum", _, _), ("pattern", _, _), ("items", _, _), ("required", _, _),
+            ("minItems", _, _),
             ("dependentRequired", _, _), ("properties", _, _), ("additionalProperties", _, _),
             ("propertyNames", _, _):
             return true  // Says nothing about a value of another type.
@@ -85,11 +87,12 @@ struct SchemaChecker {
 
 /// The value with one change somewhere in it: a field left out or added, or a value replaced.
 private func changed(_ value: JSON) -> [JSON] {
-    let others = [
-        "null", "true", "-1", "0", "1.5", "11", "1000", #""""#, #""Not a name!""#, #""2026-03-09""#, "[]",
-        "{}",
-        "[1]", #"{"zz":1}"#,
-    ].map(json)
+    let others =
+        [
+            "null", "true", "-1", "0", "1.5", "11", "1000", #""""#, #""Not a name!""#, #""2026-03-09""#, "[]",
+            "{}",
+            "[1]", #"{"zz":1}"#, #""a\u0000""#, #""mistake""#, #""passed""#, #""doctor""#, #""withdrawn""#,
+        ].map(json) + [.number(1e20)]
     switch value {
     case .object(let object):
         var results = others
@@ -144,4 +147,12 @@ private func changed(_ value: JSON) -> [JSON] {
             #expect(schemaAccepts || !codeAccepts, "\(other.text)")
         }
     }
+}
+
+@Test(arguments: Kind.allCases) func onlySomeKindsCanBeDeleted(kind: Kind) throws {
+    let gone = Record(
+        kind: kind, id: .new(), editedAt: moment("02T07:00"), deviceID: Samples.device, body: nil)
+    let codeAccepts = (try? Record(json: gone.json)) != nil
+    #expect(codeAccepts == (kind.body.rule == .latest))
+    #expect(try SchemaChecker().accepts(gone.json, "record.json") == codeAccepts)
 }

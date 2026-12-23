@@ -91,14 +91,15 @@ private func nextVersion(_ change: @escaping @Sendable (Database) throws -> Void
     _ = try folder.store()
     #expect(try Store.copies(beside: url).isEmpty)
 
-    let upgraded = try Store(url: url, migrator: nextVersion { try $0.execute(sql: "DELETE FROM pick") })
+    let upgraded = try Store(
+        url: url, as: .phone, migrator: nextVersion { try $0.execute(sql: "DELETE FROM pick") })
     #expect(try upgraded.read { try $0.all(Pick.self) }.isEmpty)
     let copies = try Store.copies(beside: url)
     #expect(copies.map(\.lastPathComponent) == ["store-before-upgrade-from-\(versions.last!).sqlite"])
     #expect(try copies[0].resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
 
     // The copy is a whole database of the old version.
-    #expect(try Store(url: copies[0]).export() == before)
+    #expect(try Store(url: copies[0], as: .phone).export() == before)
 }
 
 @Test func anUpgradeThatFailsLosesNothing() async throws {
@@ -112,7 +113,7 @@ private func nextVersion(_ change: @escaping @Sendable (Database) throws -> Void
     struct Broken: Error {}
     #expect(throws: Broken.self) {
         try Store(
-            url: url,
+            url: url, as: .phone,
             migrator: nextVersion {
                 try $0.execute(sql: "DROP TABLE pain_check")
                 throw Broken()
@@ -123,7 +124,7 @@ private func nextVersion(_ change: @escaping @Sendable (Database) throws -> Void
     let path = url.path
     await #expect(processExitsWith: .signal(SIGKILL)) { [path = path as String] in
         _ = try Store(
-            url: URL(filePath: path),
+            url: URL(filePath: path), as: .phone,
             migrator: nextVersion {
                 try $0.execute(
                     sql:
@@ -133,7 +134,7 @@ private func nextVersion(_ change: @escaping @Sendable (Database) throws -> Void
             })
     }
     #expect(try folder.store().export() == before)
-    #expect(try Store(url: Store.copies(beside: url)[0]).export() == before)
+    #expect(try Store(url: Store.copies(beside: url)[0], as: .phone).export() == before)
 }
 
 @Test func doesNotUpgradeWithoutACopy() throws {
@@ -143,15 +144,57 @@ private func nextVersion(_ change: @escaping @Sendable (Database) throws -> Void
     let copy = folder.url.appending(path: "store-before-upgrade-from-\(versions.last!).sqlite/x")
     try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
     #expect(throws: StoreError.copyFailed) {
-        try Store(url: folder.file(), migrator: nextVersion { try $0.execute(sql: "DROP TABLE pick") })
+        try Store(
+            url: folder.file(), as: .phone, migrator: nextVersion { try $0.execute(sql: "DROP TABLE pick") })
     }
     _ = try folder.store().export()
 }
 
 @Test func leavesADatabaseFromANewerAppAlone() throws {
     let folder = try TestFolder()
-    _ = try Store(url: folder.file(), migrator: nextVersion { _ in })
+    _ = try Store(url: folder.file(), as: .phone, migrator: nextVersion { _ in })
     let before = try Data(contentsOf: folder.file())
     #expect(throws: StoreError.fromNewerApp) { try folder.store() }
     #expect(try Data(contentsOf: folder.file()) == before)
+}
+
+@Test func onlyTheAppCreatesOrUpgradesTheDatabase() throws {
+    let folder = try TestFolder()
+    let url = folder.file()
+    #expect(throws: StoreError.needsApp) { try folder.store(as: .helper) }
+    #expect(!FileManager.default.fileExists(atPath: url.path))
+
+    let app = try folder.store()
+    let widget = try folder.store(as: .helper)
+    #expect(widget.deviceID == app.deviceID)
+    try app.write(now: at("04T07:00")) { try $0.saveFeel(.fine, on: day("2026-03-04")) }
+    #expect(try widget.export() == app.export())
+
+    let next = nextVersion { try $0.execute(sql: "DELETE FROM day_feel") }
+    let before = try Data(contentsOf: url)
+    #expect(throws: StoreError.needsApp) { try Store(url: url, as: .helper, migrator: next) }
+    #expect(try Data(contentsOf: url) == before)
+    #expect(try Store.copies(beside: url).isEmpty)
+}
+
+@Test(arguments: 0..<5) func twoOpenersAtOnceKeepTheGoodCopy(round: Int) async throws {
+    let folder = try TestFolder()
+    let url = folder.file()
+    let before = try {
+        let store = try folder.store()
+        try Samples.fill(store)
+        return try store.export()
+    }()
+    try await withThrowingTaskGroup(of: Void.self) { group in
+        for _ in 0..<4 {
+            group.addTask {
+                _ = try Store(
+                    url: url, as: .phone, migrator: nextVersion { try $0.execute(sql: "DELETE FROM pick") })
+            }
+        }
+        try await group.waitForAll()
+    }
+    let copies = try Store.copies(beside: url)
+    #expect(copies.count == 1)
+    #expect(try Store(url: copies[0], as: .phone).export() == before)
 }

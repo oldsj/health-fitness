@@ -34,7 +34,7 @@
       ]
     },
     "signs": {
-      "$ref": "../common.json#/$defs/signs"
+      "$ref": "../common.json#/$defs/pain_signs"
     },
     "side": {
       "enum": [
@@ -59,14 +59,18 @@
     "usual_morning": {
       "$ref": "../common.json#/$defs/pain"
     },
-    "opening": true,
+    "opening": {
+      "$ref": "../common.json#/$defs/any"
+    },
     "hold_week_km": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "maximum": 9007199254740991
     },
     "hold_longest_km": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "maximum": 9007199254740991
     },
     "closed_on": {
       "$ref": "../common.json#/$defs/day"
@@ -78,7 +82,7 @@
       ]
     },
     "note": {
-      "type": "string"
+      "$ref": "../common.json#/$defs/text"
     }
   },
   "dependentRequired": {

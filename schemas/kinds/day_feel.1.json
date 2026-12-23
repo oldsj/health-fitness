@@ -13,7 +13,7 @@
       "$ref": "../common.json#/$defs/day"
     },
     "emergency": {
-      "$ref": "../common.json#/$defs/signs"
+      "$ref": "../common.json#/$defs/emergency_signs"
     },
     "feel": {
       "type": "object",
@@ -40,7 +40,7 @@
       }
     },
     "ill": {
-      "$ref": "../common.json#/$defs/flag"
+      "$ref": "../common.json#/$defs/ill"
     }
   }
 }

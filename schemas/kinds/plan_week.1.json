@@ -1,11 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.example.com/kinds/plan_week.1.json",
-  "description": "A week's targets as they are now.",
+  "description": "A week's plan as it is now.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "week_start",
+    "session_ids",
     "revision",
     "phase"
   ],
@@ -13,9 +14,17 @@
     "week_start": {
       "$ref": "../common.json#/$defs/day"
     },
+    "session_ids": {
+      "description": "The sessions in it, sorted, each once.",
+      "type": "array",
+      "items": {
+        "$ref": "../common.json#/$defs/id"
+      }
+    },
     "revision": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "maximum": 9007199254740991
     },
     "phase": {
       "enum": [
@@ -32,19 +41,23 @@
     },
     "target_km": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "maximum": 9007199254740991
     },
     "long_km": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "maximum": 9007199254740991
     },
     "quality_count": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "maximum": 9007199254740991
     },
     "lift_min": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "maximum": 9007199254740991
     }
   }
 }

@@ -1,3 +1,6 @@
+import CryptoKit
+import Foundation
+
 /// Every kind of record in the database, the export file and the sync messages. Each has its own
 /// table of the same name, a `RecordBody` type, and a JSON Schema in `schemas/kinds/`.
 public enum Kind: String, CaseIterable, Sendable {
@@ -43,6 +46,14 @@ public enum Kind: String, CaseIterable, Sendable {
         case .userOverride: UserOverride.self
         case .pick: Pick.self
         case .pickStart: PickStart.self
+        }
+    }
+
+    /// Something only the user can say, and that a pick depends on.
+    var isUserInput: Bool {
+        switch self {
+        case .dayFeel, .painIssue, .painCheck, .visit, .answer, .userOverride: true
+        default: false
         }
     }
 
@@ -106,6 +117,7 @@ extension RecordBody {
     public func merged(withEarlier other: Self) -> Self { self }
 
     static func read(_ json: JSON) throws -> Self {
+        guard json.isPortable else { throw StoreError.damaged("unusual value") }
         guard let fields = Fields(json, keys: Set(columns.map(\.field))) else {
             throw StoreError.damaged("unknown field")
         }
@@ -158,7 +170,7 @@ public struct Record: Hashable, Sendable {
             guard deleted == (body == nil ? true : nil) else { throw StoreError.damaged("deleted") }
             if let body {
                 let read = try kind.body.read(body)
-                guard read.json.text == body.text else { throw StoreError.damaged("unusual value") }
+                guard read.json.isIdentical(to: body) else { throw StoreError.damaged("unusual value") }
                 guard read.fixedID ?? id == id else { throw StoreError.damaged("id") }
                 guard read.lastEdit ?? editedAt <= editedAt else { throw StoreError.damaged("edited_at") }
             } else if kind.body.rule != .latest {
@@ -175,6 +187,13 @@ public struct Record: Hashable, Sendable {
             "edited_at": editedAt.json, "device_id": deviceID.json,
             "deleted": body == nil ? .bool(true) : nil, "body": body,
         ])
+    }
+
+    func isIdentical(to other: Record) -> Bool { json.isIdentical(to: other.json) }
+
+    /// Names this exact version, for `Receipt`.
+    var version: String {
+        SHA256.hash(data: Data(json.text.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
     /// Both versions as one, by the kind's rule.
@@ -199,6 +218,27 @@ public struct Record: Hashable, Sendable {
     }
 }
 
+/// Says that a device or the server now holds this version of a record.
+public struct Receipt: Hashable, FieldGroup {
+    let kind: String
+    let id: RecordID
+    let version: String
+
+    public init(for record: Record) {
+        kind = record.kind.rawValue
+        id = record.id
+        version = record.version
+    }
+
+    public static let keys: Set = ["kind", "id", "version"]
+    public init(_ fields: Fields) throws {
+        kind = try fields.need("kind")
+        id = try fields.need("id")
+        version = try fields.need("version")
+    }
+    public var json: JSON { .object(["kind": kind.json, "id": id.json, "version": version.json]) }
+}
+
 /// A record with its content read.
 public struct Saved<Body: RecordBody>: Hashable, Sendable {
     public let id: RecordID
@@ -214,6 +254,18 @@ public struct Saved<Body: RecordBody>: Hashable, Sendable {
         body = try Body.read(json)
     }
 
+    /// The same record with other content.
+    func with(_ body: Body) -> Self {
+        Self(id: id, editedAt: editedAt, deviceID: deviceID, body: body)
+    }
+
+    private init(id: RecordID, editedAt: Moment, deviceID: RecordID, body: Body) {
+        self.id = id
+        self.editedAt = editedAt
+        self.deviceID = deviceID
+        self.body = body
+    }
+
     /// Whether this is the later of two records of the same kind.
     static func isLater(_ a: Self, _ b: Self) -> Bool {
         (a.editedAt, a.deviceID, a.id) > (b.editedAt, b.deviceID, b.id)
@@ -227,6 +279,8 @@ public enum StoreError: Error, Equatable {
     case fromNewerApp
     /// Something in it can't be right. Holds the place, never the value.
     case damaged(String)
+    /// Only the app creates or upgrades the database. Open the app first.
+    case needsApp
     /// The copy made before an upgrade doesn't match the database, so the upgrade didn't start.
     case copyFailed
     /// The change isn't allowed, such as replanning a run that was already done.

@@ -91,3 +91,56 @@ private func kinds(_ plan: FirstPlan?) -> [String] {
     try store.write(now: at("01T19:00")) { try $0.putBack(session: quality) }
     #expect(try moves().isEmpty)
 }
+
+@Test func aWeekPlannedTwiceIsNotDoubled() throws {
+    let folder = try TestFolder()
+    let other = try folder.store("old")
+    let store = try folder.store()
+    func plan(_ store: Store, _ time: String) throws -> [RecordID] {
+        let ids = [RecordID.new(), .new()].sorted()
+        try store.write(now: at(time)) {
+            try $0.savePlan(
+                week(0),
+                sessions: [
+                    ids[0]: session("2026-03-03", .runEasy, 30), ids[1]: session("2026-03-05", .lift, 40),
+                ], today: monday)
+        }
+        return ids
+    }
+    let old = try plan(other, "02T07:00")
+    try other.write(now: at("03T18:00")) {
+        try $0.editSession(old[0], today: day("2026-03-03")) { $0.state = .done }
+    }
+    let new = try plan(store, "04T07:00")
+    func ids() throws -> Set<RecordID> {
+        Set(try store.read { try $0.sessions(weekStart: monday) }.map(\.id))
+    }
+
+    // The run that was done happened, so it stays next to the later plan.
+    try store.importFile(other.export())
+    #expect(try ids() == Set(new + [old[0]]))
+    #expect(try store.read { try $0.firstPlan(weekStart: monday) }?.sessions.count == 2)
+
+    // And it stays in the next plan. The open session of the other plan never comes back.
+    try store.write(now: at("04T08:00")) { try $0.savePlan(week(1), sessions: [:], today: day("2026-03-04")) }
+    #expect(try ids() == [old[0]])
+}
+
+@Test func aNewPlanLeavesOtherWeeksAlone() throws {
+    let store = try TestFolder().store()
+    let next = day("2026-03-09")
+    try store.write(now: at("01T18:00")) {
+        try $0.savePlan(week(0), sessions: [quality: session("2026-03-03", .runLong, 90)], today: monday)
+        try $0.editSession(quality, today: monday) { $0.state = .done }
+    }
+    let before = try store.export()
+    #expect(throws: StoreError.self) {
+        try store.write(now: at("04T08:00")) {
+            try $0.savePlan(
+                PlanWeek(weekStart: next, revision: 0, phase: .steady),
+                sessions: [quality: PlannedSession(weekStart: next, date: next, kind: .rest)],
+                today: day("2026-03-04"))
+        }
+    }
+    #expect(try store.export() == before)
+}

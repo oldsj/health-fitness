@@ -8,12 +8,12 @@
     "day",
     "kind",
     "output",
-    "inputs",
     "inputs_hash",
     "engine_version",
     "config_version",
     "made_on",
-    "has_last_night"
+    "has_last_night",
+    "input_counter"
   ],
   "properties": {
     "day": {
@@ -30,17 +30,22 @@
         "rest"
       ]
     },
-    "output": true,
-    "inputs": true,
+    "output": {
+      "description": "Everything the user was shown, with the short facts behind the reason.",
+      "$ref": "../common.json#/$defs/any"
+    },
     "inputs_hash": {
-      "type": "string"
+      "description": "SHA-256 of what the engine was given, which stays on the device that made the pick.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
     },
     "engine_version": {
-      "type": "string"
+      "$ref": "../common.json#/$defs/text"
     },
     "config_version": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "maximum": 9007199254740991
     },
     "made_on": {
       "enum": [
@@ -51,11 +56,14 @@
     "has_last_night": {
       "type": "boolean"
     },
+    "input_counter": {
+      "description": "Of two picks, the one with the higher number knows more of what the user said.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 253402300799999
+    },
     "planned_session_id": {
       "$ref": "../common.json#/$defs/id"
-    },
-    "last_input_at": {
-      "$ref": "../common.json#/$defs/moment"
     }
   }
 }
