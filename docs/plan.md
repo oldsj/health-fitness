@@ -267,9 +267,9 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 ### 4. Storage, with file export and import
 
-- **For the wall:** each week keeps its plan as first made (kind and minutes of each session), beside the current one, and moves made by hand are kept so a new layout respects them.
+- **For the wall:** each week keeps its plan as first made (kind and minutes of each session), beside the current one, and moves made by hand are kept so a new layout respects them (`first_plan` and `hand_move` in [the data model](architecture.md#settings-goals-and-plan)).
 - **Builds:** the database for release 1 tables, the [merge rules](architecture.md#everything-else) for check-ins, feel, answers, overrides and picks, and one export file in the format the server will use. Before each database upgrade, the app keeps a copy of the old file.
-- **Done when:** export, import into an empty database and export again give the same file. An import that is interrupted changes nothing. An import never replaces a newer row with an older one. Two devices' check-ins, in any order, give the same result. A file from every earlier version still opens.
+- **Done when:** export, import into an empty database and export again give the same file. An import that is interrupted changes nothing. An import never replaces a newer row with an older one. Two devices' check-ins, in any order, give the same result. A database and an export from every earlier version still open.
 
 ### 5. Test app on the real phone and watch
 
@@ -294,7 +294,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
   - "What I found": number of runs, usual week, longest run in 30 days, today's cap. Runs can be marked as a race or left out.
   - The Today screen with the week strip and Change today. The sore spots part of Body: opening an issue, check-in, "I saw someone". The Plan, Lift and History tabs stay hidden until their steps.
   - The settings screen in [ui.md](ui.md).
-  - Export and import, and the days left on this build.
+  - Export and import, and the days left on this build. On a new phone, offer the import before setup, because settings saved there first are newer than the ones in the file.
 - **Two things the pain screens must do.** Ask about each sign in the [two lists](recommendation.md#check-in) separately, because limping when walking means `stop` and limping while running means `worse`. And give the emergency signs (R0) a place to be reported.
 - **Asks Health** only for workouts, heart rate, distance and effort scores. Step 8 asks for the rest.
 - **Done when:** in the simulator, with invented samples, a new user gets from first launch to a pick. With no permission it says "no data found, check permissions". An export from the simulator imports into a clean install.
@@ -486,7 +486,7 @@ For a public repo, CI is too late: by the time it runs, the push is public. So t
 
 1. **Secret scan** of every commit about to be pushed.
 2. **Private word list**, kept outside the repo: names, places, hostnames, account, team and device IDs, the real bundle prefix, race names. It is compared with files, file names, commit messages and branch names. It holds no common words, such as body parts, which would match invented examples. If the list is missing, the push is refused.
-3. **File rules.** No `.csv`, Health export, route, database or app export outside the invented fixtures in `vectors/`. No image with location or author data. No team ID or bundle prefix other than the placeholders.
+3. **File rules.** No `.csv`, Health export, route, database or app export outside the invented fixtures in `vectors/`. An app export is found by its content, also when it is renamed, reformatted, or only one record of it. No image with location or author data. No team ID or bundle prefix other than the placeholders.
 4. **A person's eye, or an agent that knows the private brief,** on every new example, fixture and mock-up: could this be the owner's real training, injury or goal? Tools can't catch that.
 5. **Pull request titles, descriptions and screenshots** go through the same check before they are posted.
 
