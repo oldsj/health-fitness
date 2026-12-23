@@ -40,7 +40,16 @@ private func morning(
                     checkIn.moment = .afterSession(id: "new")
                     history.checkIns.append(checkIn)
                 }
-                if sign.canBeQuiet { history.visits = [] }
+                if sign.canBeQuiet {
+                    history.visits = []
+                } else {
+                    // Even if someone looked at it yesterday, with more pain than today.
+                    history.visits.append(
+                        Visit(
+                            id: "yesterday", issueID: "issue", date: history.day.adding(days: -1),
+                            at: RandomHistory.moment(history.last - 1, 12), seenBy: .doctor, painThatDay: 6,
+                            result: .ok, signs: Set(PainSign.allCases)))
+                }
                 let result = rules(history)
                 let status = result.pain[0]
                 #expect(status.state == .stop, "\(sign) \(area) seed \(seed)")

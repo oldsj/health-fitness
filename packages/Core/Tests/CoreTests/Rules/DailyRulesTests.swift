@@ -119,6 +119,8 @@ extension DailyRules {
         #expect(rules.ids.first == .gettingWorse)
         #expect(rules.limits.allowsNoRun && !rules.limits.forbidsRuns)
         #expect(rules.limits.lift == .normal && rules.limits.liftNeeds.areas == ["knee": .avoid])
+        day.isRaceDay = true
+        #expect(DailyRules(day).limits.blockedRuns == .all && !DailyRules(day).limits.forbidsRuns)
     }
 
     @Test func stopAndSeeSomeone() {
