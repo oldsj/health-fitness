@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/common.json",
+  "description": "Values that several records share.",
+  "$defs": {
+    "id": {
+      "description": "A UUID in lower case.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "moment": {
+      "description": "UTC, always with milliseconds, so that text order is time order.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "day": {
+      "description": "The user's local date.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "name": {
+      "description": "A name that belongs to the rules, such as a sign. New ones need no new schema.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "pain": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10
+    },
+    "stamped_pain": {
+      "description": "An answer with the time and device it was given on. The later one wins.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "at",
+        "device_id"
+      ],
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/pain"
+        },
+        "at": {
+          "$ref": "#/$defs/moment"
+        },
+        "device_id": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "flag": {
+      "description": "Something that stays until it is taken back. It counts while reported_at is later than cleared.through.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reported_at"
+      ],
+      "properties": {
+        "reported_at": {
+          "$ref": "#/$defs/moment"
+        },
+        "cleared": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "through",
+            "at",
+            "on",
+            "reason"
+          ],
+          "properties": {
+            "through": {
+              "$ref": "#/$defs/moment"
+            },
+            "at": {
+              "$ref": "#/$defs/moment"
+            },
+            "on": {
+              "$ref": "#/$defs/day"
+            },
+            "reason": {
+              "enum": [
+                "mistake",
+                "passed",
+                "doctor"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "signs": {
+      "description": "Flags by the name of the sign.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/flag"
+      }
+    }
+  }
+}

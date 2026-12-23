@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/visit.1.json",
+  "description": "A check by someone qualified.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "issue_id",
+    "date",
+    "seen_by",
+    "result",
+    "signs"
+  ],
+  "properties": {
+    "issue_id": {
+      "$ref": "../common.json#/$defs/id"
+    },
+    "date": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "seen_by": {
+      "enum": [
+        "doctor",
+        "physio",
+        "other"
+      ]
+    },
+    "result": {
+      "enum": [
+        "ok",
+        "ok_with_limits",
+        "no_running"
+      ]
+    },
+    "signs": {
+      "type": "array",
+      "items": {
+        "$ref": "../common.json#/$defs/name"
+      }
+    },
+    "no_run_until": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "tissue": {
+      "enum": [
+        "tendon",
+        "joint",
+        "muscle",
+        "bone_edge",
+        "bone_stress"
+      ]
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "pain_max": {
+          "$ref": "../common.json#/$defs/pain"
+        },
+        "longest_km": {
+          "type": "number",
+          "minimum": 0
+        },
+        "runs_per_week": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "no_speed": {
+          "type": "boolean"
+        },
+        "no_hills": {
+          "type": "boolean"
+        },
+        "avoid": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "limits_until": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "pain_at_visit": {
+      "$ref": "../common.json#/$defs/pain"
+    },
+    "replaces_id": {
+      "$ref": "../common.json#/$defs/id"
+    }
+  }
+}

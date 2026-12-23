@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/pick.1.json",
+  "description": "One answer to \"what should I do today?\", exactly as shown.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "day",
+    "kind",
+    "output",
+    "inputs",
+    "inputs_hash",
+    "engine_version",
+    "config_version",
+    "made_on",
+    "has_last_night"
+  ],
+  "properties": {
+    "day": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "kind": {
+      "enum": [
+        "run_easy",
+        "run_quality",
+        "run_long",
+        "race",
+        "lift",
+        "walk",
+        "rest"
+      ]
+    },
+    "output": true,
+    "inputs": true,
+    "inputs_hash": {
+      "type": "string"
+    },
+    "engine_version": {
+      "type": "string"
+    },
+    "config_version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "made_on": {
+      "enum": [
+        "phone",
+        "watch"
+      ]
+    },
+    "has_last_night": {
+      "type": "boolean"
+    },
+    "planned_session_id": {
+      "$ref": "../common.json#/$defs/id"
+    },
+    "last_input_at": {
+      "$ref": "../common.json#/$defs/moment"
+    }
+  }
+}

@@ -1,0 +1,157 @@
+import Foundation
+import GRDB
+import Testing
+
+@testable import Store
+
+/// For each version of the database, `vectors/store/` has a database of that version as SQL, and
+/// the export that this app must read from it. Never change a pair after its version shipped.
+private let versions = Migrations.all.migrations
+private func fixture(_ name: String) -> URL { repo.appending(path: "vectors/store/\(name)") }
+
+private func makeDatabase(version: String, at url: URL) throws {
+    let database = try DatabaseQueue(path: url.path)
+    try database.writeWithoutTransaction {
+        try $0.execute(sql: String(contentsOf: fixture("database-\(version).sql"), encoding: .utf8))
+    }
+    try database.close()
+}
+
+private func tables(_ database: DatabaseQueue) throws -> [String] {
+    try database.read {
+        try String.fetchAll(
+            $0, sql: "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type DESC, name")
+    }
+}
+
+/// Makes the pair for a new version: `NEW_FIXTURES=1 make store`. Never replaces one.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["NEW_FIXTURES"] != nil)) func makeFixtures() throws {
+    let version = versions.last!
+    guard !FileManager.default.fileExists(atPath: fixture("database-\(version).sql").path) else { return }
+    let folder = try TestFolder()
+    let export = try {
+        let store = try folder.store()
+        try Samples.fill(store)
+        return try store.export()
+    }()
+    let dump = Process()
+    dump.executableURL = URL(filePath: "/usr/bin/sqlite3")
+    dump.arguments = [folder.file().path, ".dump"]
+    let output = Pipe()
+    dump.standardOutput = output
+    try dump.run()
+    let sql = try output.fileHandleForReading.readToEnd()!
+    dump.waitUntilExit()
+    try FileManager.default.createDirectory(at: fixture(""), withIntermediateDirectories: true)
+    try sql.write(to: fixture("database-\(version).sql"))
+    try export.write(to: fixture("export-\(version).json"))
+}
+
+@Test(arguments: versions) func opensADatabaseFromEveryEarlierVersion(version: String) throws {
+    let folder = try TestFolder()
+    try makeDatabase(version: version, at: folder.file())
+    let store = try folder.store()
+    #expect(try store.export() == Data(contentsOf: fixture("export-\(version).json")))
+    #expect(try store.read { try $0.painStates(issue: Samples.issue) }.map(\.state) == [.managed])
+    #expect(try Store.copies(beside: folder.file()).count == (version == versions.last ? 0 : 1))
+}
+
+@Test(arguments: versions) func aShippedMigrationIsNeverEdited(version: String) throws {
+    let folder = try TestFolder()
+    try makeDatabase(version: version, at: folder.file("old"))
+    let fresh = try DatabaseQueue()
+    try Migrations.all.migrate(fresh, upTo: version)
+    #expect(try tables(fresh) == tables(DatabaseQueue(path: folder.file("old").path)))
+}
+
+@Test(arguments: versions) func importsAnExportFromEveryEarlierVersion(version: String) throws {
+    let file = try Data(contentsOf: fixture("export-\(version).json"))
+    let store = try TestFolder().store()
+    #expect(try store.importFile(file).added == ExportFile.read(file).count)
+    if version == versions.last { #expect(try store.export() == file) }
+}
+
+/// This app's database, with one more version after it.
+private func nextVersion(_ change: @escaping @Sendable (Database) throws -> Void) -> DatabaseMigrator {
+    var migrator = Migrations.all
+    migrator.registerMigration("next", migrate: change)
+    return migrator
+}
+
+@Test func keepsACopyBeforeAnUpgrade() throws {
+    let folder = try TestFolder()
+    let url = folder.file()
+    let before = try {
+        let store = try folder.store()
+        try Samples.fill(store)
+        return try store.export()
+    }()
+
+    // Opening it again without a new version makes no copy.
+    _ = try folder.store()
+    #expect(try Store.copies(beside: url).isEmpty)
+
+    let upgraded = try Store(url: url, migrator: nextVersion { try $0.execute(sql: "DELETE FROM pick") })
+    #expect(try upgraded.read { try $0.all(Pick.self) }.isEmpty)
+    let copies = try Store.copies(beside: url)
+    #expect(copies.map(\.lastPathComponent) == ["store-before-upgrade-from-\(versions.last!).sqlite"])
+    #expect(try copies[0].resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+
+    // The copy is a whole database of the old version.
+    #expect(try Store(url: copies[0]).export() == before)
+}
+
+@Test func anUpgradeThatFailsLosesNothing() async throws {
+    let folder = try TestFolder()
+    let url = folder.file()
+    let before = try {
+        let store = try folder.store()
+        try Samples.fill(store)
+        return try store.export()
+    }()
+    struct Broken: Error {}
+    #expect(throws: Broken.self) {
+        try Store(
+            url: url,
+            migrator: nextVersion {
+                try $0.execute(sql: "DROP TABLE pain_check")
+                throw Broken()
+            })
+    }
+    #expect(try folder.store().export() == before)
+
+    let path = url.path
+    await #expect(processExitsWith: .signal(SIGKILL)) { [path = path as String] in
+        _ = try Store(
+            url: URL(filePath: path),
+            migrator: nextVersion {
+                try $0.execute(
+                    sql:
+                        "PRAGMA cache_size = 5; PRAGMA cache_spill = 5; DROP TABLE pain_check; DELETE FROM workout"
+                )
+                kill(getpid(), SIGKILL)
+            })
+    }
+    #expect(try folder.store().export() == before)
+    #expect(try Store(url: Store.copies(beside: url)[0]).export() == before)
+}
+
+@Test func doesNotUpgradeWithoutACopy() throws {
+    let folder = try TestFolder()
+    _ = try folder.store()
+    // Something is in the way of the copy.
+    let copy = folder.url.appending(path: "store-before-upgrade-from-\(versions.last!).sqlite/x")
+    try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+    #expect(throws: StoreError.copyFailed) {
+        try Store(url: folder.file(), migrator: nextVersion { try $0.execute(sql: "DROP TABLE pick") })
+    }
+    _ = try folder.store().export()
+}
+
+@Test func leavesADatabaseFromANewerAppAlone() throws {
+    let folder = try TestFolder()
+    _ = try Store(url: folder.file(), migrator: nextVersion { _ in })
+    let before = try Data(contentsOf: folder.file())
+    #expect(throws: StoreError.fromNewerApp) { try folder.store() }
+    #expect(try Data(contentsOf: folder.file()) == before)
+}

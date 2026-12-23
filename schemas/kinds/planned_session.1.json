@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/planned_session.1.json",
+  "description": "One planned workout, walk or rest day as it is now.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "week_start",
+    "date",
+    "day_order",
+    "kind",
+    "light",
+    "state",
+    "revision"
+  ],
+  "properties": {
+    "week_start": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "date": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "day_order": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "kind": {
+      "enum": [
+        "run_easy",
+        "run_quality",
+        "run_long",
+        "race",
+        "lift",
+        "walk",
+        "rest"
+      ]
+    },
+    "light": {
+      "type": "boolean"
+    },
+    "state": {
+      "enum": [
+        "planned",
+        "issued",
+        "started",
+        "done",
+        "dropped",
+        "missed"
+      ]
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "minutes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "spec": true,
+    "reason": {
+      "type": "string"
+    },
+    "moved_from": {
+      "$ref": "../common.json#/$defs/day"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/availability.1.json",
+  "description": "The time the user has on one date, when it differs from the week pattern.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "date",
+    "minutes",
+    "two_sessions_ok"
+  ],
+  "properties": {
+    "date": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "minutes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "two_sessions_ok": {
+      "type": "boolean"
+    }
+  }
+}

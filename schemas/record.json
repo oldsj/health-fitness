@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/record.json",
+  "description": "One record. Its body is checked against kinds/<kind>.<schema>.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "id",
+    "schema",
+    "edited_at",
+    "device_id"
+  ],
+  "properties": {
+    "kind": {
+      "$ref": "common.json#/$defs/name"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "schema": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "edited_at": {
+      "$ref": "common.json#/$defs/moment"
+    },
+    "device_id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "deleted": {
+      "const": true
+    },
+    "body": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "body"
+      ]
+    },
+    {
+      "required": [
+        "deleted"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/first_plan.1.json",
+  "description": "A week's plan as it stood when the week began.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "week_start",
+    "sessions"
+  ],
+  "properties": {
+    "week_start": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "date",
+          "day_order",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "../common.json#/$defs/id"
+          },
+          "date": {
+            "$ref": "../common.json#/$defs/day"
+          },
+          "day_order": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": {
+            "enum": [
+              "run_easy",
+              "run_quality",
+              "run_long",
+              "race",
+              "lift",
+              "walk",
+              "rest"
+            ]
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

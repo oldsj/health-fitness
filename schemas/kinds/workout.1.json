@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/workout.1.json",
+  "description": "A workout found in Health. The record's ID is its UUID there.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "started_at",
+    "ended_at",
+    "day",
+    "tz",
+    "source_bundle",
+    "counts"
+  ],
+  "properties": {
+    "type": {
+      "$ref": "../common.json#/$defs/name"
+    },
+    "started_at": {
+      "$ref": "../common.json#/$defs/moment"
+    },
+    "ended_at": {
+      "$ref": "../common.json#/$defs/moment"
+    },
+    "day": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "tz": {
+      "type": "string"
+    },
+    "source_bundle": {
+      "type": "string"
+    },
+    "counts": {
+      "type": "boolean"
+    },
+    "group_id": {
+      "$ref": "../common.json#/$defs/id"
+    },
+    "km": {
+      "type": "number",
+      "minimum": 0
+    },
+    "avg_hr": {
+      "type": "number",
+      "minimum": 0
+    },
+    "effort": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10
+    },
+    "effort_source": {
+      "enum": [
+        "user",
+        "apple",
+        "default"
+      ]
+    },
+    "session_load": {
+      "type": "number",
+      "minimum": 0
+    },
+    "run_class": {
+      "enum": [
+        "easy",
+        "quality",
+        "long",
+        "race"
+      ]
+    },
+    "hard_run": {
+      "type": "boolean"
+    },
+    "heavy_legs": {
+      "type": "boolean"
+    },
+    "planned_session_id": {
+      "$ref": "../common.json#/$defs/id"
+    },
+    "lift_session_id": {
+      "$ref": "../common.json#/$defs/id"
+    }
+  }
+}

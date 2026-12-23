@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/hand_move.1.json",
+  "description": "A workout the user put on another day by hand.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "planned_session_id",
+    "week_start",
+    "kind",
+    "from_date",
+    "to_date"
+  ],
+  "properties": {
+    "planned_session_id": {
+      "$ref": "../common.json#/$defs/id"
+    },
+    "week_start": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "kind": {
+      "enum": [
+        "run_easy",
+        "run_quality",
+        "run_long",
+        "race",
+        "lift",
+        "walk",
+        "rest"
+      ]
+    },
+    "from_date": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "to_date": {
+      "$ref": "../common.json#/$defs/day"
+    }
+  }
+}

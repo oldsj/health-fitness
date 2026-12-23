@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/pain_issue.1.json",
+  "description": "A sore spot.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "area",
+    "tissue",
+    "opened_on",
+    "opened_as",
+    "signs"
+  ],
+  "properties": {
+    "area": {
+      "$ref": "../common.json#/$defs/name"
+    },
+    "tissue": {
+      "enum": [
+        "tendon",
+        "joint",
+        "muscle",
+        "bone_edge",
+        "bone_stress"
+      ]
+    },
+    "opened_on": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "opened_as": {
+      "enum": [
+        "new",
+        "already_had"
+      ]
+    },
+    "signs": {
+      "$ref": "../common.json#/$defs/signs"
+    },
+    "side": {
+      "enum": [
+        "left",
+        "right",
+        "both"
+      ]
+    },
+    "had_since": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "trend": {
+      "enum": [
+        "better",
+        "steady",
+        "worse"
+      ]
+    },
+    "usual_during": {
+      "$ref": "../common.json#/$defs/pain"
+    },
+    "usual_morning": {
+      "$ref": "../common.json#/$defs/pain"
+    },
+    "opening": true,
+    "hold_week_km": {
+      "type": "number",
+      "minimum": 0
+    },
+    "hold_longest_km": {
+      "type": "number",
+      "minimum": 0
+    },
+    "closed_on": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "closed_as": {
+      "enum": [
+        "resolved",
+        "mistake"
+      ]
+    },
+    "note": {
+      "type": "string"
+    }
+  },
+  "dependentRequired": {
+    "closed_on": [
+      "closed_as"
+    ],
+    "closed_as": [
+      "closed_on"
+    ]
+  }
+}

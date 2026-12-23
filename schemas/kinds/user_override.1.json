@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/user_override.1.json",
+  "description": "The user chose something other than the pick.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "day",
+    "kind",
+    "from"
+  ],
+  "properties": {
+    "day": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "kind": {
+      "enum": [
+        "easier",
+        "swap",
+        "something_else",
+        "not_today",
+        "harder"
+      ]
+    },
+    "from": true,
+    "pick_id": {
+      "$ref": "../common.json#/$defs/id"
+    },
+    "to": true,
+    "reason": {
+      "type": "string"
+    }
+  }
+}

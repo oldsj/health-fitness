@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/plan_week.1.json",
+  "description": "A week's targets as they are now.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "week_start",
+    "revision",
+    "phase"
+  ],
+  "properties": {
+    "week_start": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "phase": {
+      "enum": [
+        "steady",
+        "build",
+        "cutback",
+        "taper",
+        "race",
+        "recover"
+      ]
+    },
+    "goal_id": {
+      "$ref": "../common.json#/$defs/id"
+    },
+    "target_km": {
+      "type": "number",
+      "minimum": 0
+    },
+    "long_km": {
+      "type": "number",
+      "minimum": 0
+    },
+    "quality_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "lift_min": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}
