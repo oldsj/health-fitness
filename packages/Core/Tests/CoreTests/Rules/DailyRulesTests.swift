@@ -209,7 +209,7 @@ extension DailyRules {
         var day = input((1...7).map { run($0, 5, .quality) }, recovery: bad, feel: .tired)
         day.isRaceDay = true
         #expect(DailyRules(day).fired.isEmpty)
-        #expect(DailyRules(day).caution.points >= 4, "still shown")
+        #expect(DailyRules(day).caution.points >= 4, "still counted, but a race ignores them")
         // A sore spot in `watch` doesn't shorten it either, but still counts for a lift.
         var sore = day
         sore.pain = [soreSpot(.knee, .no, day.log)]
