@@ -25,7 +25,8 @@ struct PainFold: Hashable, Codable, Sendable {
 
     // Why it is `stop`. It ends when nothing is left.
     @Sorted private(set) var stopSigns: Set<PainSign> = []
-    private var stoppedByTime: PainCause?
+    /// By a time limit, or a visit that no longer counts.
+    private var stoppedOtherwise: PainCause?
     private(set) var isToldNotToRun = false
     private var noRunUntil: LocalDate?
 
@@ -154,7 +155,7 @@ struct PainFold: Hashable, Codable, Sendable {
         let had = issue.alreadyHad
         let worst = had.map { max($0.usualDuring, $0.usualMorning) }
         var triggers: [PainCause] = []
-        for sign in issue.signs.sorted()
+        for sign in issue.signs.on.keys.sorted()
         where !isQuiet(sign, on: issue.openedOn, .distantPast, pain: worst, context) {
             if sign.leads(to: issue.area) == .stop {
                 stopSigns.insert(sign)
@@ -263,12 +264,12 @@ struct PainFold: Hashable, Codable, Sendable {
         if state >= .worse { hasBeenWorse = true }
     }
 
-    private var isStopped: Bool { !stopSigns.isEmpty || isToldNotToRun || stoppedByTime != nil }
+    private var isStopped: Bool { !stopSigns.isEmpty || isToldNotToRun || stoppedOtherwise != nil }
 
     private mutating func enterStop() {
         enter(
             .stop,
-            stopSigns.min { Self.order($0) < Self.order($1) }.map { .sign($0) } ?? stoppedByTime
+            stopSigns.min { Self.order($0) < Self.order($1) }.map { .sign($0) } ?? stoppedOtherwise
                 ?? .toldNotToRun)
         unsettledSpell = nil
         worseSpell = nil
@@ -549,13 +550,13 @@ struct PainFold: Hashable, Codable, Sendable {
         tissue = visit.tissue ?? tissue
         visitLimits = visit.limits
         stopSigns.subtract(visit.signs)
-        stoppedByTime = nil
+        stoppedOtherwise = nil
         switch visit.result {
         case .noRunning(let until):
             isToldNotToRun = true
             noRunUntil = until
             return false
-        case .ok:
+        case .ok, .withdrawn:
             isToldNotToRun = false
             noRunUntil = nil
             // A sign they didn't look at still stands.
@@ -567,11 +568,17 @@ struct PainFold: Hashable, Codable, Sendable {
         }
     }
 
+    /// A visit that is already in here doesn't count anymore.
+    mutating func loseVisit() {
+        stoppedOtherwise = .visitWithdrawn
+        enterStop()
+    }
+
     private mutating func endNoRunning(_ context: PainContext) {
         guard isToldNotToRun, let noRunUntil, day >= noRunUntil else { return }
         isToldNotToRun = false
         self.noRunUntil = nil
-        if stopSigns.isEmpty, stoppedByTime == nil { startOver() }
+        if stopSigns.isEmpty, stoppedOtherwise == nil { startOver() }
     }
 
     /// Fresh in `watch`, with time limits counted from today. The hold on an issue that was
@@ -654,11 +661,11 @@ struct PainFold: Hashable, Codable, Sendable {
         worse?.count(through: day, recent)
         // Today is counted too, so 14 days have passed when the count is 15.
         if let worse, worse.days > config.worseDaysToStop {
-            stoppedByTime = .worseTooLong
+            stoppedOtherwise = .worseTooLong
         } else if unsettled.days > config.watchDaysToStop,
             !isBetter(week, than: unsettled, by: config.betterBy)
         {
-            stoppedByTime = .notImproving
+            stoppedOtherwise = .notImproving
         }
     }
 

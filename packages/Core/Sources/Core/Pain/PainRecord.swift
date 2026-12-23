@@ -16,7 +16,8 @@ public struct PainRecord: Hashable, Codable, Sendable {
     /// The visits in it, by ID.
     @Sorted private var visitsInCheckpoint: Set<String> = []
 
-    /// Check-ins and visits of other issues are left out.
+    /// - Parameter visits: Of every issue, because a correction can move a visit from one to
+    ///   another. `Visit.counted` decides which of them count.
     public init(issue: PainIssue, checkIns: [PainCheckIn] = [], visits: [Visit] = []) {
         self.issue = issue
         add(checkIns: checkIns, visits: visits)
@@ -27,7 +28,9 @@ public struct PainRecord: Hashable, Codable, Sendable {
         for checkIn in checkIns where checkIn.issueID == issue.id && !self.checkIns.contains(checkIn) {
             self.checkIns.append(checkIn)
         }
-        for visit in visits where visit.issueID == issue.id && !self.visits.contains(visit) {
+        // A correction elsewhere can be the reason that a visit here no longer counts.
+        for visit in visits
+        where (visit.issueID == issue.id || visit.replaces != nil) && !self.visits.contains(visit) {
             self.visits.append(visit)
         }
     }
@@ -35,7 +38,7 @@ public struct PainRecord: Hashable, Codable, Sendable {
     /// The same record with check-ins from the last 14 days only, for the day snapshot.
     ///
     /// A check-in that arrives later but is older than those days can still cause a `stop`, and
-    /// so can a visit that said "no running". Everything else in them counts once the phone has
+    /// so can a visit that said "no running", or losing a visit that is in here. Everything else in them counts once the phone has
     /// them, so until then this record is the stricter one.
     public func compacted(
         on day: LocalDate, log: DayLog, config: PainConfig = PainConfig()
@@ -45,10 +48,13 @@ public struct PainRecord: Hashable, Codable, Sendable {
         var result = self
         // Through today, because what is still to come on `last` isn't in the future anymore.
         result.checkpoint = fold(through: day, log: log, config: config).first { $0.day == last }
-        result.visitsInCheckpoint = Set(visits.filter { $0.date <= last }.map(\.id))
+        result.visitsInCheckpoint = Set(counted.filter { $0.date <= last }.map(\.id))
         result.checkIns.removeAll { $0.day <= last }
         return result
     }
+
+    /// The visits that count for this issue.
+    var counted: [Visit] { Visit.counted(visits).filter { $0.issueID == issue.id } }
 
     /// Every day from the start of the record through `day`.
     func fold(through day: LocalDate, log: DayLog, config: PainConfig) -> [PainFold] {
@@ -63,6 +69,7 @@ public struct PainRecord: Hashable, Codable, Sendable {
         var current: PainFold
         if let checkpoint {
             current = checkpoint
+            if !visitsInCheckpoint.isSubset(of: counted.map(\.id)) { current.loseVisit() }
         } else {
             current = PainFold(opening: context, checkIns: byDay[issue.openedOn] ?? [])
         }
@@ -104,18 +111,14 @@ public struct PainRecord: Hashable, Codable, Sendable {
         return SeenCheckIn(
             day: checkIn.day, isMorning: checkIn.moment == .morning, session: session, during: checkIn.during,
             thisMorning: checkIn.thisMorning, signsAnswered: checkIn.signsAnswered,
-            signs: checkIn.signs.filter { sign, at in checkIn.takenBack[sign].map { at > $0 } ?? true },
+            signs: checkIn.signs.on,
             isLate: checkpoint.map { checkIn.day <= $0.day } ?? false)
     }
 
-    /// Without corrected ones, oldest first. A visit dated in the future clears nothing yet, but
+    /// The ones that count, oldest first. A visit dated in the future clears nothing yet, but
     /// "no running" holds from now on.
     private func visits(knownOn day: LocalDate) -> [Visit] {
-        func key(_ visit: Visit) -> (Date, String) { (visit.at, visit.id) }
-        return visits.filter { old in
-            // A correction is always entered later, so two visits can't cancel each other out.
-            !visits.contains { $0.replaces == old.id && key($0) > key(old) }
-        }.compactMap { visit in
+        counted.compactMap { visit in
             var visit = visit
             let isStop = visit.result != .ok
             if let checkpoint, visit.date <= checkpoint.day, !visitsInCheckpoint.contains(visit.id) {

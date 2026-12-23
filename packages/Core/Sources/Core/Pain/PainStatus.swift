@@ -40,7 +40,7 @@ extension PainRecord {
     ///     later when looking back.
     ///   - log: The running around it. Without it a healing bone never closes by itself.
     public func status(on day: LocalDate, log: DayLog, config: Config = Config()) -> PainStatus {
-        let context = PainContext(issue: issue, visits: visits, log: log, config: config.pain)
+        let context = PainContext(issue: issue, visits: counted, log: log, config: config.pain)
         return PainStatus(fold(through: day, log: log, config: config.pain).last!, context, config)
     }
 

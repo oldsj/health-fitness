@@ -99,6 +99,10 @@ public struct PainStory: Decodable, Sendable {
         func moment(_ day: Int, hour: Int) -> Date {
             midnight.addingTimeInterval(Double(day * 24 + hour) * 3_600)
         }
+        func reports(_ signs: Set<PainSign>?, at moment: Date) -> [PainSign: [Report]] {
+            Dictionary(
+                uniqueKeysWithValues: (signs ?? []).map { ($0, [Report(at: moment, deviceID: "phone")]) })
+        }
         let days = issue.had?.sessionDays ?? []
         let isLifts = !issue.area.affectsRunning
         let before = RunningBefore(
@@ -107,7 +111,7 @@ public struct PainStory: Decodable, Sendable {
             runDaysWeekBefore: isLifts ? nil : days.last, liftDaysLastWeek: isLifts ? days.first : nil,
             liftDaysWeekBefore: isLifts ? days.last : nil)
         let opened = PainIssue(
-            id: id, area: issue.area, openedOn: openedOn, signs: issue.signs ?? [],
+            id: id, area: issue.area, openedOn: openedOn, signs: reports(issue.signs, at: moment(0, hour: 7)),
             tissueAnswer: issue.answer ?? .notSure,
             strainedOn: issue.strainedDaysAgo.map { openedOn.adding(days: -$0) },
             alreadyHad: issue.had.map {
@@ -129,7 +133,7 @@ public struct PainStory: Decodable, Sendable {
                         },
                         during: entry.during.map { PainLevel($0, at: at) },
                         thisMorning: entry.morning.map { PainLevel($0, at: at) }, signsAnswered: true,
-                        signs: Dictionary(uniqueKeysWithValues: (entry.signs ?? []).map { ($0, at) }))
+                        signs: reports(entry.signs, at: at))
                 ])
             }
         }

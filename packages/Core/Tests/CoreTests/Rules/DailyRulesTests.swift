@@ -36,7 +36,7 @@ private func input(
     var input = DailyInput(day: today, log: log(runs, lifts))
     input.recovery = recovery
     if let feel {
-        input.wellbeing.feels = [FeelEntry(day: today, feel: feel, at: at("2026-02-20 07:00"))]
+        input.wellbeing.days = [WellbeingDay(day: today, feel: FeelAnswer(feel, at: at("2026-02-20 07:00")))]
     }
     return input
 }
@@ -49,7 +49,8 @@ private func soreSpot(
     let opened = today.adding(days: -openedAgo)
     return PainRecord(
         issue: PainIssue(
-            id: "\(area)", area: area, openedOn: opened, signs: signs, tissueAnswer: answer, alreadyHad: had,
+            id: "\(area)", area: area, openedOn: opened, signs: reports(signs, at: at("2026-02-20 06:00")),
+            tissueAnswer: answer, alreadyHad: had,
             before: days.runningBefore(opened)),
         checkIns: checkIns.map {
             let when = at("2026-02-20 07:00").addingTimeInterval(Double(-$0.ago) * 86_400)
@@ -118,7 +119,7 @@ extension DailyRules {
         let rules = DailyRules(day)
         #expect(rules.ids.first == .gettingWorse)
         #expect(rules.limits.allowsNoRun && !rules.limits.forbidsRuns)
-        #expect(rules.limits.lift == .normal && rules.limits.liftNeeds.areas == ["knee": .avoid])
+        #expect(rules.limits.lift == .normal && rules.limits.liftNeeds.areas == [.knee: .avoid])
         day.isRaceDay = true
         #expect(DailyRules(day).limits.blockedRuns == .all && !DailyRules(day).limits.forbidsRuns)
     }
@@ -131,7 +132,7 @@ extension DailyRules {
             let rules = DailyRules(day)
             #expect(rules.ids.first == .stop)
             #expect(rules.limits.blockedRuns == .all && rules.limits.forbidsRuns)
-            #expect(rules.limits.lift == .normal && rules.limits.liftNeeds.areas == ["foot": .stop])
+            #expect(rules.limits.lift == .normal && rules.limits.liftNeeds.areas == [.foot: .stop])
         }
     }
 
@@ -168,7 +169,7 @@ extension DailyRules {
         day.pain = [soreSpot(.elbow, signs: [.numbness], day.log)]
         let arm = DailyRules(day)
         #expect(arm.limits.blockedRuns.isEmpty && !arm.limits.forbidsRuns)
-        #expect(arm.limits.liftNeeds.areas == ["elbow": .stop])
+        #expect(arm.limits.liftNeeds.areas == [.elbow: .stop])
         // Two sore spots: the strictest of both, and one caution point.
         day.pain = [soreSpot(.calf, .notSure, day.log), soreSpot(.knee, signs: [.swelling], day.log)]
         let both = DailyRules(day)
@@ -193,7 +194,7 @@ extension DailyRules {
         #expect(DailyRules(sore).ids == [.painLimits])
         #expect(DailyRules(sore).limits.areas == [.knee: .goEasy])
         #expect(DailyRules(sore).limits.blockedRuns.isEmpty && DailyRules(sore).limits.km(planned: 21) == 21)
-        day.wellbeing.feels[0].feel = .ill
+        day.wellbeing.days[0].ill = [Report(at: at("2026-02-20 08:00"), deviceID: "watch")]
         #expect(DailyRules(day).ids == [.ill])
         #expect(DailyRules(day).limits.blockedRuns.contains(.race) && !DailyRules(day).limits.forbidsRuns)
     }
@@ -257,12 +258,14 @@ extension DailyRules {
             var known = DailyInput(day: history.day, log: history.log)
             known.pain = [history.record]
             known.plannedKm = Double(seed % 13)
-            known.wellbeing.feels = [FeelEntry(day: history.day, feel: .fine, at: RandomHistory.start)]
+            known.wellbeing.days = [
+                WellbeingDay(day: history.day, feel: FeelAnswer(.fine, at: RandomHistory.start))
+            ]
             known.recovery = night(
                 hrv: (47, 45, 0.16), heart: (57, 58, 2.2), hours: 7.4, on: history.day)
 
             var noFeel = known
-            noFeel.wellbeing.feels = []
+            noFeel.wellbeing.days = []
             #expect(DailyRules(noFeel).limits.isAtLeastAsStrict(as: DailyRules(known).limits), "seed \(seed)")
             var noScore = known
             noScore.recovery = nil

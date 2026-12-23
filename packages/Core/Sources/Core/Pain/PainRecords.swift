@@ -29,7 +29,7 @@ public struct PainIssue: Hashable, Codable, Sendable {
     public var openedOn: LocalDate
     /// Every sign and bone question answered with yes. All of them have to be asked: leaving
     /// one out reads as "no".
-    @Sorted public var signs: Set<PainSign>
+    public var signs: [PainSign: [Report]]
     public var tissueAnswer: TissueAnswer
     /// The day of a sudden muscle strain.
     public var strainedOn: LocalDate?
@@ -43,7 +43,7 @@ public struct PainIssue: Hashable, Codable, Sendable {
     public var waitsUntilPainFree: Bool
 
     public init(
-        id: String, area: BodyArea, side: BodySide? = nil, openedOn: LocalDate, signs: Set<PainSign>,
+        id: String, area: BodyArea, side: BodySide? = nil, openedOn: LocalDate, signs: [PainSign: [Report]],
         tissueAnswer: TissueAnswer, strainedOn: LocalDate? = nil, alreadyHad: AlreadyHad? = nil,
         before: RunningBefore, isShortStrip: Bool = false, waitsUntilPainFree: Bool = false
     ) {
@@ -117,16 +117,13 @@ public struct PainCheckIn: Hashable, Codable, Sendable {
     /// The question about signs was answered, with "none" or with some. Without it nothing
     /// counts as within limits.
     public var signsAnswered: Bool
-    /// Each sign with the time it was reported.
-    public var signs: [PainSign: Date]
-    /// Signs taken back as a mis-tap. Only reports made up to this time are taken back, so a
-    /// report from another device that the user never saw still counts.
-    public var takenBack: [PainSign: Date]
+    /// Each sign with its reports. A sign is on while any of them isn't taken back.
+    public var signs: [PainSign: [Report]]
 
     public init(
         issueID: String, day: LocalDate, moment: Moment, session: PainSession? = nil,
         during: PainLevel? = nil, thisMorning: PainLevel? = nil, signsAnswered: Bool,
-        signs: [PainSign: Date] = [:], takenBack: [PainSign: Date] = [:]
+        signs: [PainSign: [Report]] = [:]
     ) {
         self.issueID = issueID
         self.day = day
@@ -136,7 +133,6 @@ public struct PainCheckIn: Hashable, Codable, Sendable {
         self.thisMorning = thisMorning
         self.signsAnswered = signsAnswered
         self.signs = signs
-        self.takenBack = takenBack
     }
 
     /// The same check-in with what both versions know. Order and repeats don't matter.
@@ -146,8 +142,7 @@ public struct PainCheckIn: Hashable, Codable, Sendable {
         result.during = .later(during, other.during)
         result.thisMorning = .later(thisMorning, other.thisMorning)
         result.signsAnswered = signsAnswered || other.signsAnswered
-        result.signs.merge(other.signs, uniquingKeysWith: max)
-        result.takenBack.merge(other.takenBack, uniquingKeysWith: max)
+        result.signs.merge(other.signs) { ($0 + $1).merged() }
         if let theirs = other.session {
             // Any fixed order will do, as long as both devices use it.
             func key(_ s: PainSession) -> (Int, LocalDate, String, String) {
@@ -172,6 +167,8 @@ public struct Visit: Hashable, Codable, Sendable {
         case ok
         /// `nil` means until another visit is recorded.
         case noRunning(until: LocalDate?)
+        /// Takes back the visit it `replaces`, which then never happened.
+        case withdrawn
     }
 
     public struct Limits: Hashable, Codable, Sendable {
@@ -214,7 +211,8 @@ public struct Visit: Hashable, Codable, Sendable {
     /// The signs they looked at. A sign that isn't listed is not covered, and a `stop` it
     /// caused stays.
     @Sorted public var signs: Set<PainSign>
-    /// The visit that this one corrects.
+    /// The visit that this one corrects. It can belong to another issue, if the visit was logged
+    /// with the wrong one.
     public var replaces: String?
 
     public init(
@@ -233,5 +231,28 @@ public struct Visit: Hashable, Codable, Sendable {
         self.limits = limits
         self.signs = signs
         self.replaces = replaces
+    }
+}
+
+extension Visit {
+    /// The visits that count, out of all there are for every issue. This is the only place that
+    /// decides it.
+    ///
+    /// A visit and its corrections count as one: the correction that nobody corrected again, or
+    /// the latest of several. It counts for the issue it names, so the issue that the visit was
+    /// moved away from loses it.
+    public static func counted(_ visits: [Visit]) -> [Visit] {
+        let unique = Set(visits)
+        let replaced = Dictionary(
+            unique.compactMap { visit in visit.replaces.map { (visit.id, $0) } }, uniquingKeysWith: min)
+        func first(_ id: String) -> String {
+            var (id, seen) = (id, Set([id]))
+            while let before = replaced[id], seen.insert(before).inserted { id = before }
+            return id
+        }
+        let corrected = Set(replaced.values)
+        return Dictionary(grouping: unique) { first($0.id) }.values.compactMap { versions in
+            versions.filter { !corrected.contains($0.id) }.max { ($0.at, $0.id) < ($1.at, $1.id) }
+        }.filter { $0.result != .withdrawn }
     }
 }

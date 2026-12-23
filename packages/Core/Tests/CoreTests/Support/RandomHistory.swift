@@ -21,6 +21,17 @@ struct SeededRandom: RandomNumberGenerator {
     mutating func int(_ range: ClosedRange<Int>) -> Int { Int.random(in: range, using: &self) }
 }
 
+/// The same signs, all reported once at the same moment.
+func reports(_ signs: some Sequence<PainSign>, at moment: Date, by device: String = "phone")
+    -> [PainSign: [Report]]
+{
+    Dictionary(uniqueKeysWithValues: signs.map { ($0, [Report(at: moment, deviceID: device)]) })
+}
+
+func mistake(at moment: Date) -> Report.Clearing {
+    Report.Clearing(.mistake, day: RandomHistory.opened, at: moment)
+}
+
 /// An invented sore spot with the running around it. Day 0 is the day it was opened.
 struct RandomHistory {
     /// `CORE_SEEDS=20000 swift test --filter Properties` looks much further.
@@ -59,8 +70,8 @@ struct RandomHistory {
             random.chance(0.03) ? random.int(0...10) : max(0, usual + random.int(-2...1))
         }
         let signShare = hasSigns ? random.pick([0, 0, 0.03]) : 0
-        func signs(_ random: inout SeededRandom, _ at: Date) -> [PainSign: Date] {
-            random.chance(signShare) ? [random.pick(PainSign.allCases): at] : [:]
+        func signs(_ random: inout SeededRandom, _ at: Date) -> [PainSign: [Report]] {
+            random.chance(signShare) ? reports([random.pick(PainSign.allCases)], at: at) : [:]
         }
 
         for number in -60...last where random.chance(0.45) {
@@ -81,7 +92,7 @@ struct RandomHistory {
 
         issue = PainIssue(
             id: "issue", area: area, openedOn: Self.opened,
-            signs: Set(signs(&random, Self.start).keys),
+            signs: signs(&random, Self.start),
             tissueAnswer: random.pick([.yes, .no, .fleshy, .notSure]),
             strainedOn: random.chance(0.1) ? Self.day(-random.int(0...6)) : nil,
             alreadyHad: random.chance(0.4)

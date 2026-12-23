@@ -61,7 +61,7 @@ If `derived` is more than `derived_ok_days` (3) old, confidence drops and the an
 | # | Rule | Fires when | Limits |
 | --- | --- | --- | --- |
 | R0 | Emergency | User reports chest pain or pressure, fainting, severe shortness of breath, or the back pain signs under [Check-in](#check-in) | No training. "Stop. Call 911 or your local emergency number." |
-| R1 | Ill | Feel = ill | Rest until the user says it has passed; then one easy day first. "Tired" alone doesn't end it |
+| R1 | Ill | Feel = ill | Rest until the user says it has passed; then one easy day first. Answering "fine" or "tired" on a later day doesn't end it by itself, so the app asks |
 | R2 | Stop and see someone | A pain issue is in state `stop` | No running. Lifts only without exercises that load the area |
 | R3 | Already trained | Today's planned session is done | "Done for today", and tomorrow's pick. A second session only if the layout had two |
 | R4 | Getting worse | A pain issue is `worse` | No run today. Lift away from the area. Next run at most half the last run that felt fine, or half of a shorter one since then |
@@ -232,7 +232,7 @@ Asked in the morning while an issue is open, and after each run or lift that loa
 2. Pain **this morning**, 0–10.
 3. "Any of these?" The signs in the two lists below, in plain words. For bone areas: the four bone questions.
 
-A mis-tap can be corrected, and the state is worked out again.
+A mis-tap can be corrected, and the state is worked out again. If both devices reported the same sign, each report is taken back by itself: a correction never clears a report the user wasn't shown. Being ill and emergency signs work the same way.
 
 **Signs that force `stop`, for any issue:**
 
@@ -316,6 +316,8 @@ What it changes:
 - **Their limits win over the app's tissue limits,** looser or tighter. Two ceilings stay: pain never above 5, and 0 for a healing bone. Recovery, spacing and `run_cap` still apply.
 - **Signs they looked at stay quiet** for 28 days, so a sore spot that was checked doesn't stop the user again. They count again if pain is 2 or more above its level at the visit, or after 28 days.
 - **New signs always count,** whatever was recorded. Can't bear weight, limping when walking, giving way, numbness, a pop, big swelling, clot signs and pain of 7 or more are never kept quiet.
+
+A visit can be corrected, moved to another issue or withdrawn. It and its corrections count as one visit, and the issue it was moved away from loses the OK.
 
 The app can't check a visit. It shows it in the reason: "Cleared by your physio on May 3, runs up to 5 km."
 

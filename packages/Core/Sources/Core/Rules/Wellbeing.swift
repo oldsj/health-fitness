@@ -2,26 +2,17 @@ import Foundation
 
 public enum Feel: String, Hashable, Codable, Sendable { case fine, tired, ill }
 
-/// How the user said they feel on a day. Pass every entry there is, in any order. The latest
-/// one of a day counts.
-public struct FeelEntry: Hashable, Codable, Sendable {
-    public var day: LocalDate
+public struct FeelAnswer: Hashable, Codable, Sendable {
     public var feel: Feel
     public var at: Date
-    /// "It has passed", said together with `tired`. Saying `fine` means the same.
-    public var illHasPassed: Bool
 
-    public init(day: LocalDate, feel: Feel, at: Date, illHasPassed: Bool = false) {
-        self.day = day
+    public init(_ feel: Feel, at: Date) {
         self.feel = feel
         self.at = at
-        self.illHasPassed = illHasPassed
     }
-
-    var endsIllness: Bool { feel == .fine || (feel == .tired && illHasPassed) }
 }
 
-public enum EmergencySign: String, Hashable, Codable, Sendable, CaseIterable {
+public enum EmergencySign: String, Hashable, Codable, Sendable, CaseIterable, CodingKeyRepresentable {
     case chestPain = "chest_pain"
     case fainted
     case shortOfBreath = "short_of_breath"
@@ -32,104 +23,94 @@ public enum EmergencySign: String, Hashable, Codable, Sendable, CaseIterable {
     case backNerves = "back_nerves"
 }
 
-/// No training from here on, until a doctor says it's OK.
-public struct EmergencyReport: Hashable, Codable, Sendable {
-    public var id: String
+/// What the user said about one day. Pass every version there is, in any order.
+public struct WellbeingDay: Hashable, Codable, Sendable {
     public var day: LocalDate
-    public var at: Date
-    public var sign: EmergencySign
-    /// Taken back as a mis-tap. Only counts within a few minutes: after that, feeling fine
-    /// again and a mis-tap look the same.
-    public var takenBackAt: Date?
-
-    public init(id: String, day: LocalDate, at: Date, sign: EmergencySign, takenBackAt: Date? = nil) {
-        self.id = id
-        self.day = day
-        self.at = at
-        self.sign = sign
-        self.takenBackAt = takenBackAt
-    }
-}
-
-/// The user confirmed that a doctor says training is OK. It covers the reports before it.
-public struct DoctorClearance: Hashable, Codable, Sendable {
-    public var day: LocalDate
-    public var at: Date
-
-    public init(day: LocalDate, at: Date) {
-        self.day = day
-        self.at = at
-    }
-}
-
-/// How the user feels, and any emergency sign. Entries can be in any order and repeated.
-public struct WellbeingLog: Hashable, Codable, Sendable {
-    /// At least from the last time the user was ill.
-    public var feels: [FeelEntry]
-    /// All of them. An open one has no end date.
-    public var emergencies: [EmergencyReport]
-    public var clearances: [DoctorClearance]
+    /// The latest answer counts.
+    public var feel: FeelAnswer?
+    /// Being ill lasts until it has `passed`. Feeling fine or tired later doesn't end it, so the
+    /// app asks.
+    public var ill: [Report]
+    /// No training until a `doctor` says it's OK. A `mistake` counts only within a few minutes:
+    /// after that, a mis-tap and feeling fine again look the same.
+    public var emergencies: [EmergencySign: [Report]]
 
     public init(
-        feels: [FeelEntry] = [], emergencies: [EmergencyReport] = [], clearances: [DoctorClearance] = []
+        day: LocalDate, feel: FeelAnswer? = nil, ill: [Report] = [],
+        emergencies: [EmergencySign: [Report]] = [:]
     ) {
-        self.feels = feels
+        self.day = day
+        self.feel = feel
+        self.ill = ill
         self.emergencies = emergencies
-        self.clearances = clearances
     }
+}
+
+/// How the user feels, being ill, and emergency signs.
+public struct WellbeingLog: Hashable, Codable, Sendable {
+    /// Today, and every day with a report that isn't a `mistake` and hasn't had its easy day yet.
+    /// Older ones do no harm.
+    public var days: [WellbeingDay]
+
+    public init(days: [WellbeingDay] = []) { self.days = days }
 
     /// Everything in the log counts as known on `day`.
     public func status(
         on day: LocalDate, training: DayLog, config: PainConfig = PainConfig()
     ) -> Wellbeing {
         var status = Wellbeing()
-        var easyFrom: LocalDate?
+        var signs: Set<EmergencySign> = []
+        // The first day that training is allowed again. The easy day comes then.
+        var easyFrom: [(day: LocalDate, isEmergency: Bool)] = []
 
-        // One version of each report. If any copy was taken back in time, it was a mis-tap.
-        for reports in Dictionary(grouping: emergencies, by: \.id).values {
-            let wasMistake = reports.contains { report in
-                report.takenBackAt.map {
-                    $0 >= report.at && $0.timeIntervalSince(report.at) <= config.emergencyUndoMinutes * 60
-                } ?? false
-            }
-            guard !wasMistake, let last = reports.max(by: { $0.at < $1.at }) else { continue }
-            let reportedOn = min(last.day, day)
-            // The clearance has to come after the report.
-            let cleared = clearances.filter { $0.at > last.at }.map(\.day).min()
-            if let cleared, reportedOn < day {
-                let firstDay = max(min(cleared, day), reportedOn.adding(days: 1))
-                easyFrom = max(easyFrom ?? firstDay, firstDay)
-                status.wasEmergency = true
-            } else {
-                // Cleared the same day is still no more training that day.
-                status.emergencies.append(contentsOf: reports.map(\.sign))
-                status.isCleared = status.isCleared && cleared != nil
-            }
-        }
-        status.emergencies = EmergencySign.allCases.filter(status.emergencies.contains)
-
-        var illSince: LocalDate?
-        let byDay = Dictionary(grouping: feels) { min($0.day, day) }
-        for (entryDay, entries) in byDay.sorted(by: { $0.key < $1.key }) {
-            // The latest wins. At the same moment, the more careful one.
-            let last = entries.max {
-                $0.at == $1.at ? $0.feel.rank < $1.feel.rank : $0.at < $1.at
-            }!
-            if last.feel == .ill {
-                illSince = illSince ?? entryDay
-            } else if illSince != nil, last.endsIllness {
-                illSince = nil
-                if easyFrom.map({ $0 < entryDay }) ?? true {
-                    easyFrom = entryDay
-                    status.wasEmergency = false
+        for (entryDay, versions) in Dictionary(grouping: days, by: \.day) {
+            let reportedOn = min(entryDay, day)
+            for sign in EmergencySign.allCases {
+                for report in versions.flatMap({ $0.emergencies[sign] ?? [] }).merged()
+                where !report.wasTakenBack(withinMinutes: config.emergencyUndoMinutes) {
+                    let cleared = report.clearedOn([.doctor])
+                    if let cleared, reportedOn < day {
+                        easyFrom.append((max(min(cleared, day), reportedOn.adding(days: 1)), true))
+                    } else {
+                        // Cleared the same day is still no more training that day.
+                        signs.insert(sign)
+                        status.isCleared = status.isCleared && cleared != nil
+                    }
                 }
             }
-            if entryDay == day { status.feel = last.feel }
+            for report in versions.flatMap(\.ill).merged() where !report.isMistake {
+                if let ended = report.clearedOn([.passed, .doctor]) {
+                    easyFrom.append((min(ended, day), false))
+                } else {
+                    status.isIll = true
+                }
+            }
+            guard entryDay == day else { continue }
+            // At the same moment, the more careful answer.
+            status.feel =
+                versions.compactMap(\.feel).max {
+                    $0.at == $1.at ? $0.feel.rank < $1.feel.rank : $0.at < $1.at
+                }?.feel
+            // Said, but without a report that could be cleared.
+            if status.feel == .ill, versions.allSatisfy(\.ill.isEmpty) { status.isIll = true }
         }
-        status.isIll = illSince != nil
-        // The easy day is over once a day with training has gone by.
-        if let easyFrom { status.needsEasyDay = !training.hasTrained(from: easyFrom, before: day) }
+
+        status.emergencies = EmergencySign.allCases.filter(signs.contains)
+        if let last = easyFrom.max(by: { ($0.day, $0.isEmergency ? 1 : 0) < ($1.day, $1.isEmergency ? 1 : 0) }
+        ) {
+            status.wasEmergency = last.isEmergency
+            // The easy day is over once a day with training has gone by.
+            status.needsEasyDay = !training.hasTrained(from: last.day, before: day)
+        }
         return status
+    }
+}
+
+extension Report {
+    fileprivate func wasTakenBack(withinMinutes minutes: Double) -> Bool {
+        clearings.contains {
+            $0.reason == .mistake && (0...minutes * 60).contains($0.at.timeIntervalSince(at))
+        }
     }
 }
 

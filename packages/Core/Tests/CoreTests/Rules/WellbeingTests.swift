@@ -3,78 +3,104 @@ import Testing
 
 @testable import Core
 
-private func feel(_ ago: Int, _ feel: Feel, hour: Double = 8, hasPassed: Bool = false) -> FeelEntry {
-    FeelEntry(
-        day: today.adding(days: -ago), feel: feel,
-        at: at("2026-02-20 00:00").addingTimeInterval((Double(-ago) * 24 + hour) * 3_600),
-        illHasPassed: hasPassed)
+private func moment(_ ago: Int, _ hour: Double) -> Date {
+    at("2026-02-20 00:00").addingTimeInterval((Double(-ago) * 24 + hour) * 3_600)
 }
 
-private func moment(_ ago: Int, _ hour: Double) -> Date { feel(ago, .fine, hour: hour).at }
-
-private func report(_ ago: Int, hour: Double = 9, takenBackAfter seconds: Double? = nil) -> EmergencyReport {
-    let at = moment(ago, hour)
-    return EmergencyReport(
-        id: "e\(ago)", day: today.adding(days: -ago), at: at, sign: .chestPain,
-        takenBackAt: seconds.map { at.addingTimeInterval($0) })
+private func clear(_ reason: Report.Clearing.Reason, _ ago: Int, hour: Double = 12) -> Report.Clearing {
+    Report.Clearing(reason, day: today.adding(days: -ago), at: moment(ago, hour))
 }
 
-private func cleared(_ ago: Int, hour: Double = 12) -> DoctorClearance {
-    DoctorClearance(day: today.adding(days: -ago), at: moment(ago, hour))
+private func said(_ ago: Int, _ feel: Feel, hour: Double = 8) -> WellbeingDay {
+    WellbeingDay(day: today.adding(days: -ago), feel: FeelAnswer(feel, at: moment(ago, hour)))
+}
+
+private func ill(
+    _ ago: Int, hour: Double = 8, by device: String = "phone", _ cleared: Report.Clearing? = nil
+) -> WellbeingDay {
+    WellbeingDay(
+        day: today.adding(days: -ago),
+        ill: [Report(at: moment(ago, hour), deviceID: device, cleared: cleared)])
+}
+
+private func emergency(
+    _ ago: Int, hour: Double = 9, by device: String = "phone", _ cleared: Report.Clearing? = nil
+) -> WellbeingDay {
+    WellbeingDay(
+        day: today.adding(days: -ago),
+        emergencies: [.chestPain: [Report(at: moment(ago, hour), deviceID: device, cleared: cleared)]])
 }
 
 @Suite struct WellbeingRules {
-    private func status(
-        _ feels: [FeelEntry] = [], _ emergencies: [EmergencyReport] = [],
-        _ clearances: [DoctorClearance] = [],
-        runs: [Run] = [], known: Int? = 60
-    ) -> Wellbeing {
-        WellbeingLog(feels: feels, emergencies: emergencies, clearances: clearances)
-            .status(on: today, training: log(runs, known: known))
+    private func status(_ days: [WellbeingDay], runs: [Run] = []) -> Wellbeing {
+        let result = WellbeingLog(days: days).status(on: today, training: log(runs))
+        #expect(WellbeingLog(days: days.reversed() + days).status(on: today, training: log(runs)) == result)
+        return result
     }
 
     @Test func illLastsUntilTheUserSaysItHasPassed() {
-        #expect(status([feel(9, .ill)]).isIll)
-        #expect(status([feel(9, .ill), feel(3, .tired)]).isIll, "tired isn't passed")
-        #expect(!status([feel(9, .ill), feel(0, .tired, hasPassed: true)]).isIll)
-        #expect(!status([feel(9, .ill), feel(0, .fine)]).isIll)
+        #expect(status([ill(9)]).isIll)
+        #expect(status([ill(9), said(3, .tired), said(0, .fine)]).isIll, "the app has to ask")
+        #expect(!status([ill(9, clear(.passed, 0))]).isIll)
         // One easy day first, and it has to be a day with training.
-        #expect(status([feel(9, .ill), feel(0, .fine)]).needsEasyDay)
-        #expect(status([feel(9, .ill), feel(4, .fine)]).needsEasyDay)
-        #expect(!status([feel(9, .ill), feel(4, .fine)], runs: [run(2, 5)]).needsEasyDay)
-        #expect(status([feel(9, .ill), feel(4, .fine)], runs: [run(5, 5)]).needsEasyDay)
-        #expect(status([feel(9, .ill), feel(4, .fine)], runs: [run(0, 5)]).needsEasyDay)
-        #expect(!status([feel(4, .fine)]).needsEasyDay)
+        #expect(status([ill(9, clear(.passed, 0))]).needsEasyDay)
+        #expect(status([ill(9, clear(.passed, 4))]).needsEasyDay)
+        #expect(!status([ill(9, clear(.passed, 4))], runs: [run(2, 5)]).needsEasyDay)
+        #expect(status([ill(9, clear(.passed, 4))], runs: [run(5, 5)]).needsEasyDay)
+        #expect(status([ill(9, clear(.passed, 4))], runs: [run(0, 5)]).needsEasyDay)
+        #expect(status([ill(9, clear(.mistake, 9))]) == Wellbeing(), "as if it was never said")
+        #expect(status([said(0, .ill)]).isIll, "without a report to clear")
     }
 
     @Test func theLatestFeelOfADayCounts() {
-        #expect(status([feel(0, .ill, hour: 7), feel(0, .fine, hour: 9)]).feel == .fine)
-        #expect(status([feel(0, .fine, hour: 9), feel(0, .ill, hour: 7)]).feel == .fine)
-        #expect(status([feel(0, .fine), feel(0, .ill)]).isIll, "at the same moment, the careful one")
-        #expect(status([feel(1, .fine)]).feel == nil, "yesterday's is never used")
+        #expect(status([said(0, .tired, hour: 7), said(0, .fine, hour: 9)]).feel == .fine)
+        #expect(status([said(0, .fine), said(0, .tired)]).feel == .tired, "the careful one of two")
+        #expect(status([said(1, .fine)]).feel == nil, "yesterday's is never used")
+    }
+
+    /// Clearing what the phone shows never clears what the watch reported meanwhile.
+    @Test func eachReportIsClearedByItself() {
+        let phone = clear(.passed, 1)
+        #expect(status([ill(3, hour: 9, phone), ill(3, hour: 8, by: "watch")]).isIll)
+        #expect(!status([ill(3, hour: 9, phone), ill(3, hour: 8, by: "watch", phone)]).isIll)
+        let doctor = clear(.doctor, 1)
+        #expect(
+            status([emergency(3, doctor), emergency(3, hour: 8, by: "watch")]).emergencies == [.chestPain])
+        #expect(status([emergency(3, doctor), emergency(2, by: "watch")]).emergencies == [.chestPain])
     }
 
     @Test func anEmergencyLastsUntilADoctorSaysOK() {
-        #expect(status([], [report(0)]).emergencies == [.chestPain])
-        #expect(status([feel(0, .fine)], [report(50)]).emergencies == [.chestPain], "fine isn't enough")
-        #expect(status([], [report(5)], [cleared(6)]).emergencies == [.chestPain], "from before it")
-        #expect(status([], [report(5)], [cleared(5, hour: 8)]).emergencies == [.chestPain])
-        #expect(status([], [report(5)], [cleared(3)]).emergencies.isEmpty)
-        #expect(status([], [report(5), report(2)], [cleared(3)]).emergencies == [.chestPain])
+        #expect(status([emergency(0)]).emergencies == [.chestPain])
+        #expect(status([emergency(50), said(0, .fine)]).emergencies == [.chestPain], "fine isn't enough")
+        #expect(status([emergency(5, clear(.passed, 3))]).emergencies == [.chestPain])
+        #expect(status([emergency(5, clear(.doctor, 3))]).emergencies.isEmpty)
         // Still nothing on the day itself.
-        #expect(status([], [report(0)], [cleared(0)]).emergencies == [.chestPain])
+        let sameDay = status([emergency(0, clear(.doctor, 0))])
+        #expect(sameDay.emergencies == [.chestPain] && sameDay.isCleared)
         // Then one easy day.
-        #expect(status([], [report(5)], [cleared(3)]).needsEasyDay)
-        #expect(status([], [report(5)], [cleared(3)], runs: [run(4, 5)]).needsEasyDay)
-        #expect(!status([], [report(5)], [cleared(3)], runs: [run(1, 5)]).needsEasyDay)
+        #expect(status([emergency(5, clear(.doctor, 3))]).needsEasyDay)
+        #expect(status([emergency(5, clear(.doctor, 3))], runs: [run(4, 5)]).needsEasyDay)
+        #expect(!status([emergency(5, clear(.doctor, 3))], runs: [run(1, 5)]).needsEasyDay)
     }
 
     @Test func aMistapCountsOnlyAtOnce() {
-        #expect(status([], [report(0, takenBackAfter: 60)]) == Wellbeing())
-        #expect(status([], [report(0), report(0, takenBackAfter: 60)]) == Wellbeing(), "either copy")
-        #expect(status([], [report(0, takenBackAfter: 601)]).emergencies == [.chestPain])
-        #expect(status([], [report(3, takenBackAfter: 86_400)]).emergencies == [.chestPain])
-        #expect(status([], [report(0, takenBackAfter: -60)]).emergencies == [.chestPain])
+        #expect(status([emergency(0, clear(.mistake, 0, hour: 9.1))]) == Wellbeing())
+        #expect(status([emergency(0), emergency(0, clear(.mistake, 0, hour: 9.1))]) == Wellbeing())
+        for late in [clear(.mistake, 0, hour: 9.2), clear(.mistake, 0, hour: 8.9)] {
+            #expect(status([emergency(0, late)]).emergencies == [.chestPain])
+        }
+        #expect(status([emergency(3, clear(.mistake, 2))]).emergencies == [.chestPain])
+    }
+
+    /// Correcting a mis-tap leaves an older report and its OK as they were.
+    @Test func aDoctorsOKSurvivesALaterMistap() {
+        let real = emergency(5, clear(.doctor, 3))
+        let slip = emergency(1, clear(.mistake, 1, hour: 9.1))
+        #expect(status([real, slip]) == status([real]))
+        #expect(status([real, slip]).emergencies.isEmpty)
+        // One report, taken back too late on one device and cleared by a doctor on the other.
+        let both = [emergency(5, clear(.mistake, 2)), emergency(5, clear(.doctor, 3))]
+        #expect(status(both).emergencies.isEmpty)
     }
 
     /// Whatever else happened, nobody trains between an emergency sign and a doctor's OK.
@@ -84,13 +110,11 @@ private func cleared(_ ago: Int, hour: Double = 12) -> DoctorClearance {
             let ago = random.int(0...40)
             var input = DailyInput(
                 day: today, log: log((1...30).filter { _ in random.chance(0.4) }.map { run($0, 5) }))
-            input.wellbeing.feels = (0...40).filter { _ in random.chance(0.5) }.map {
-                feel($0, random.pick([.fine, .tired, .ill]), hasPassed: random.chance(0.5))
-            }
-            input.wellbeing.emergencies = [report(ago)]
-            input.wellbeing.clearances = (ago...60).filter { _ in random.chance(0.1) }.map {
-                cleared($0, hour: 6)
-            }
+            // The doctor's OK is about another report.
+            let other = clear(.doctor, random.int(0...ago), hour: 6)
+            input.wellbeing.days =
+                (0...40).filter { _ in random.chance(0.5) }.map { said($0, random.pick([.fine, .tired])) }
+                + [emergency(ago), emergency(ago, hour: 5, by: "watch", other)]
             input.isRaceDay = random.chance(0.3)
             let blocked = DailyRules(input)
             #expect(blocked.fired.first?.rule == .emergency, "seed \(seed)")
@@ -98,7 +122,7 @@ private func cleared(_ ago: Int, hour: Double = 12) -> DoctorClearance {
             #expect(blocked.limits.lift == .none && blocked.limits.forbidsLifts, "seed \(seed)")
 
             guard ago > 0 else { continue }
-            input.wellbeing.clearances.append(cleared(random.int(0...ago), hour: 12))
+            input.wellbeing.days.append(emergency(ago, clear(.doctor, random.int(0...ago))))
             #expect(!DailyRules(input).fired.contains { $0.rule == .emergency }, "seed \(seed)")
         }
     }

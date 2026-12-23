@@ -19,7 +19,7 @@ private func morning(
     return PainCheckIn(
         issueID: "issue", day: history.day, moment: .morning, during: during.map { PainLevel($0, at: at) },
         thisMorning: pain.map { PainLevel($0, at: at) }, signsAnswered: true,
-        signs: Dictionary(uniqueKeysWithValues: signs.map { ($0, at) }))
+        signs: reports(signs, at: at))
 }
 
 /// What must hold for any history. Each seed is one invented sore spot.
@@ -33,7 +33,7 @@ private func morning(
                 switch seed % 3 {
                 case 0:
                     history = RandomHistory(seed: seed, area: area, days: 0...0, visits: false)
-                    history.issue.signs.insert(sign)
+                    history.issue.signs = reports([sign], at: RandomHistory.start)
                 case 1: history.checkIns.append(morning(history, hour: 20, 0, signs: [sign]))
                 default:
                     var checkIn = morning(history, hour: 20, nil, signs: [sign])
@@ -97,7 +97,7 @@ private func morning(
     @Test func aSignStartsTheRunsBeforeSpeedAgain() {
         let before = RunningBefore()
         let issue = PainIssue(
-            id: "issue", area: .knee, openedOn: RandomHistory.opened, signs: [], tissueAnswer: .yes,
+            id: "issue", area: .knee, openedOn: RandomHistory.opened, signs: [:], tissueAnswer: .yes,
             before: before)
         func checkIn(_ number: Int, during: Int?, signs: [PainSign] = []) -> PainCheckIn {
             let at = RandomHistory.moment(number, 7)
@@ -105,7 +105,7 @@ private func morning(
                 issueID: "issue", day: RandomHistory.day(number), moment: .morning,
                 session: during.map { _ in PainSession(day: RandomHistory.day(number - 1), kind: .run) },
                 during: during.map { PainLevel($0, at: at) }, thisMorning: PainLevel(1, at: at),
-                signsAnswered: true, signs: Dictionary(uniqueKeysWithValues: signs.map { ($0, at) }))
+                signsAnswered: true, signs: reports(signs, at: at))
         }
         func allowsSpeed(_ checkIns: [PainCheckIn]) -> Bool {
             let day = checkIns.last!.day
@@ -142,7 +142,9 @@ private func morning(
                 change = "during"
             default:
                 let sign = random.pick(PainSign.allCases)
-                checkIn.signs[sign] = RandomHistory.moment(history.last, hour)
+                checkIn.signs[sign] = [
+                    Report(at: RandomHistory.moment(history.last, hour), deviceID: "phone")
+                ]
                 change = "\(sign)"
             }
             after.checkIns.append(checkIn)
@@ -188,7 +190,7 @@ private func morning(
                 [right.during?.at, right.thisMorning?.at].compactMap(\.self).max()
                 ?? RandomHistory.moment(right.day.days(since: RandomHistory.opened), 7)
             let sign = random.pick(PainSign.allCases.filter { right.signs[$0] == nil })
-            wrong.signs[sign] = tappedAt
+            wrong.signs[sign] = [Report(at: tappedAt, deviceID: "phone")]
             wrong.signsAnswered = right.signsAnswered
             if wrong.thisMorning != nil { wrong.thisMorning!.value = random.int(0...10) }
             if wrong.during != nil { wrong.during!.value = random.int(0...10) }
@@ -197,7 +199,9 @@ private func morning(
             let fixedAt = tappedAt.addingTimeInterval(300)
             fixed.during?.at = fixedAt
             fixed.thisMorning?.at = fixedAt
-            fixed.takenBack[sign] = fixedAt
+            fixed.signs[sign] = [
+                Report(at: tappedAt, deviceID: "phone", cleared: mistake(at: fixedAt))
+            ]
 
             var corrected = history
             corrected.checkIns[index] = wrong
@@ -261,7 +265,7 @@ private func morning(
             copy.add(checkIns: [
                 PainCheckIn(
                     issueID: "issue", day: RandomHistory.day(3), moment: .morning, signsAnswered: true,
-                    signs: [.gaveWay: at])
+                    signs: reports([.gaveWay], at: at))
             ])
             #expect(rules(history, copy).pain[0].state == .stop, "seed \(seed)")
 
@@ -284,13 +288,13 @@ private func morning(
             let sign = random.pick(PainSign.allCases.filter { $0.leads(to: history.issue.area) == .stop })
             let reported = random.int(0...history.last)
             if reported == 0 {
-                history.issue.signs = [sign]
+                history.issue.signs = reports([sign], at: RandomHistory.start)
             } else {
                 let at = RandomHistory.moment(reported, 20)
                 history.checkIns.append(
                     PainCheckIn(
                         issueID: "issue", day: RandomHistory.day(reported), moment: .afterSession(id: "x"),
-                        signsAnswered: true, signs: [sign: at]))
+                        signsAnswered: true, signs: reports([sign], at: at)))
             }
             history.visits = history.visits.map {
                 var visit = $0
