@@ -31,6 +31,7 @@ This repo is public, or will be. Once pushed, assume it is public for good.
 ## Code
 
 - `packages/Core` is pure Swift with no dependencies, and builds on Linux. It never reads the clock, time zone, calendar or locale: they are inputs.
+- `apple/Design` draws the week, today's place and the icons. It has its own small input types and never imports `Core` or `Store`.
 - `packages/Store` holds all SQL. Never edit a migration that has shipped. Add a new one.
 - Names and IDs of the apps come only from `apple/Config/App.xcconfig`, and the Worker's name only from `server/wrangler.jsonc`. In code, use neutral names such as `Core` and `WatchApp`.
 - iOS 27 and watchOS 27 only. No code for older versions.

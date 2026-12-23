@@ -6,11 +6,12 @@ export WRANGLER_SEND_METRICS = false
 
 STEP = tools/run-step.sh
 SWIFT_FILES = packages/*/Package.swift packages/*/Sources packages/*/Tests apple/App apple/WatchApp \
+	apple/Demo apple/Design/Package.swift apple/Design/Sources apple/Design/Tests \
 	apple/RunPlan/Package.swift apple/RunPlan/Sources apple/RunPlan/Tests \
 	apple/Probe/Logic/Package.swift apple/Probe/Logic/Sources apple/Probe/Logic/Tests \
 	apple/Probe/Shared apple/Probe/Phone apple/Probe/Watch tools/apple/stubs
 
-CHECKS = core store run-plan probe-logic apps server types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
+CHECKS = core store design run-plan probe-logic apps server types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
 
 # Only these need Xcode. The Mac may still point at the command line tools, so name it here.
 XCODE_PARTS = build-apps probe-build probe-phone probe-watch
@@ -44,6 +45,10 @@ core:
 
 store:
 	@$(STEP) $@ swift test --package-path packages/Store
+
+# How the week looks, for both apps.
+design:
+	@$(STEP) $@ swift test --package-path apple/Design
 
 # The code that turns our run into a WorkoutKit plan.
 run-plan:
