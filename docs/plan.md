@@ -273,7 +273,8 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 - **For the wall:** each week keeps its plan as first made (kind and minutes of each session), beside the current one, and moves made by hand are kept so a new layout respects them (`first_plan` and `hand_move` in [the data model](architecture.md#settings-goals-and-plan)).
 - **Builds:** the database for release 1 tables, the [merge rules](architecture.md#everything-else) for check-ins, feel, answers, overrides and picks, and one export file in the format the server will use. Before each database upgrade, the app keeps a copy of the old file.
-- **Done when:** export, import into an empty database and export again give the same file. An import that is interrupted changes nothing. An import never replaces a newer row with an older one. Two devices' check-ins, in any order, give the same result. A database and an export from every earlier version still open.
+- **Kept only on the device:** what each pick was given (about 70 KB), for 30 days, and the list of [what still has to be sent](architecture.md#what-still-has-to-be-sent).
+- **Done when:** export, import into an empty database and export again give the same file. An import that is interrupted changes nothing. An import never replaces a newer row with an older one. Two devices' check-ins, in any order, give the same result. A sign that the user never took back is on after everything has synced, whatever the clocks say and whatever was lost on the way. A database and an export from every earlier version still open.
 
 ### 5. Test app on the real phone and watch
 
@@ -307,7 +308,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 ### 7. First wrist version
 
-- **Builds:** the day snapshot sent to the watch. The watch app: Today, Start, feel, pain check-in, change today, "Something feels wrong", and the lift day screen. Check-ins and picks go back to the phone by the queued channel. Finished runs are matched by plan ID, or else by type and day.
+- **Builds:** the day snapshot sent to the watch. The watch app: Today, Start, feel, pain check-in, change today, "Something feels wrong", and the lift day screen. Check-ins and picks go back to the phone by the queued channel, from [the list that `Store` keeps](architecture.md#what-still-has-to-be-sent), until the phone confirms them. Finished runs are matched by plan ID, or else by type and day.
 - **Look:** Today and the check-in follow [ui.md](ui.md). The other screens may be plain system lists for now.
 - **Done when,** on the real devices:
   - with the phone locked, the watch shows a pick with today's date;
@@ -416,7 +417,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 2. **OK 4:** deploy lab. The test copy pairs, syncs an invented story, and is wiped and restored.
 3. Deploy live, empty. Check that `/v1/health` shows a finished backup the next morning.
 4. Before OK 5, the owner decides how long backups stay after a delete, and turns on strong two-factor sign-in for the Cloudflare account. The reminder to save a file stays on after the server is live, as a copy outside Cloudflare. Deleting in the app also clears the phone and watch.
-5. **OK 5:** the real app pairs and sends its data.
+5. **OK 5:** the real app pairs and sends its data, from [the list that `Store` keeps](architecture.md#what-still-has-to-be-sent).
 
 - **The app shows** when it last synced and when the last backup finished, and warns after 2 days without either.
 - **Done when:** a full restore works in lab. On live, counts on the phone and server match, two nightly backups have run, and a revoked token stops working.
@@ -511,7 +512,7 @@ For a public repo, CI is too late: by the time it runs, the push is public. So t
 
 1. **Secret scan** of every commit about to be pushed.
 2. **Private word list**, kept outside the repo: names, places, hostnames, account, team and device IDs, the real bundle prefix, race names. It is compared with files, file names, commit messages and branch names. It holds no common words, such as body parts, which would match invented examples. If the list is missing, the push is refused.
-3. **File rules.** No `.csv`, Health export, route, database or app export outside the invented fixtures in `vectors/`. An app export is found by its content, also when it is renamed, reformatted, or only one record of it. No image with location or author data. No team ID or bundle prefix other than the placeholders.
+3. **File rules.** No `.csv`, Health export, route, database or app export outside the invented fixtures in `vectors/`. An app export is found by its content, also when it is renamed, reformatted, only one record or its body, or rows printed by `sqlite3`. Commit messages are searched for one too. Encoded text, such as Base64, isn't found. No image with location or author data. No team ID or bundle prefix other than the placeholders.
 4. **A person's eye, or an agent that knows the private brief,** on every new example, fixture and mock-up: could this be the owner's real training, injury or goal? Tools can't catch that.
 5. **Pull request titles, descriptions and screenshots** go through the same check before they are posted.
 
