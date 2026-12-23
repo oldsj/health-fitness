@@ -25,7 +25,7 @@ Everything else hangs off "which night was this?", so it needs one careful defin
 3. The **night** is the session with the most time asleep. Naps lose.
 4. The night belongs to the **local date you woke up**, using the time zone at the wake time.
 5. Start and end are the first and last asleep moments. Awake time before falling asleep and after the final wake is not part of the night's stages.
-6. Use **one source per night**: the watch if it recorded that night, otherwise the next source in a fixed order. Never merge two sources' stages.
+6. Use **one source per night**: the watch if it recorded that night, otherwise the next source in a fixed order. Never merge two sources' stages. The watch recorded that night if one of its sessions overlaps the longest one; a watch nap at another time doesn't count.
 7. The window for HRV and heart rate runs from the start of sleep to the end, plus a short **wake grace** (a configured value), cut short if another sleep session starts.
 
 Pitfalls we hit:
