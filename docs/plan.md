@@ -275,7 +275,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 ### 4. Storage, with file export and import
 
-- **For the week and the stack:** each week keeps its plan as first made (kind and minutes of each session), beside the current one, and moves made by hand are kept so a new layout respects them.
+- **For the week and past weeks:** each week keeps its plan as first made (kind and minutes of each session), beside the current one, and moves made by hand are kept so a new layout respects them.
 - **Builds:** the database for release 1 tables, the [merge rules](architecture.md#everything-else) for check-ins, feel, answers, overrides and picks, and one export file in the format the server will use. Before each database upgrade, the app keeps a copy of the old file.
 - **Done when:** export, import into an empty database and export again give the same file. An import that is interrupted changes nothing. An import never replaces a newer row with an older one. Two devices' check-ins, in any order, give the same result. A file from every earlier version still opens.
 
@@ -347,8 +347,8 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 ### 12. Goal and week screens
 
-- **Builds:** the [week and the stack](ui.md#the-honeycomb) on real plans, and Rearrange, adding a goal and seeing what it adds to the week, the verdict with its number and offers, accepting the risk with the exact text shown, the week on phone and watch, moving a session, and race week and race day on the watch.
-- **Done when:** invented stories for on track, thin, too tight, on hold and best effort can each be opened on both devices, and so can a week and a stack with no runs in them. Changing the date asks for the risk again. A missed long run moves by at most 2 days, or is dropped with a reason.
+- **Builds:** the [week and past weeks](ui.md#the-honeycomb) on real plans, and Rearrange, adding a goal and seeing what it adds to the week, the verdict with its number and offers, accepting the risk with the exact text shown, the week on phone and watch, moving a session, and race week and race day on the watch.
+- **Done when:** invented stories for on track, thin, too tight, on hold and best effort can each be opened on both devices, and so can this week and past weeks with no runs in them. Changing the date asks for the risk again. A missed long run moves by at most 2 days, or is dropped with a reason.
 
 ### 13. Runs listed ahead in the Workout app
 
