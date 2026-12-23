@@ -10,6 +10,7 @@ BUNDLE_ID_SUFFIX =
 BUNDLE_ID_SUFFIX[config=Debug] = .dev
 
 APP_BUNDLE_ID = $(BUNDLE_ID_PREFIX).app$(BUNDLE_ID_SUFFIX)
+PROBE_BUNDLE_ID = $(BUNDLE_ID_PREFIX).app.probe
 APP_GROUP = group.$(APP_BUNDLE_ID)
 
 #include? "Local.xcconfig"
