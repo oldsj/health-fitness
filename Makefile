@@ -50,7 +50,7 @@ lint-sh:
 
 # Core gets the time as an input, so the same input always gives the same pick.
 core-clock:
-	@$(STEP) $@ sh -c '! grep -rnE "Date\(\)|\.now\b|Clock\b|\btime\(|gettimeofday|CFAbsoluteTime|timeIntervalSinceNow|TimeZone\.(current|autoupdatingCurrent)|Calendar\.(current|autoupdatingCurrent)|Locale\.(current|autoupdatingCurrent)" packages/Core/Sources'
+	@$(STEP) $@ sh -c '! grep -rnE "Date\(\)|\.now\b|Clock\b|\btime\(|gettimeofday|CFAbsoluteTime|timeIntervalSinceNow|\.(current|autoupdatingCurrent)\b" packages/Core/Sources'
 
 privacy:
 	@$(STEP) $@ node tools/privacy/check.mjs files --words-if-any

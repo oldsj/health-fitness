@@ -6,7 +6,7 @@ The pictures are in [mockups/index.html](mockups/index.html). Open it in a brows
 
 [mockups/round-2.html](mockups/round-2.html) shows [the wall](#the-wall), with a week you can rearrange, and four more release 1 screens: Change today, a day that's getting worse, "I saw someone" and settings.
 
-[recommendation.md](recommendation.md) owns the rules and [architecture.md](architecture.md) the data. If this page disagrees with them, they win. [plan.md](plan.md) owns the order of work.
+[recommendation.md](recommendation.md) owns the rules and [architecture.md](architecture.md) the data. If this page disagrees with them, they win. [food-and-weight.md](food-and-weight.md) says what the food piece of the week means. [plan.md](plan.md) owns the order of work.
 
 **Contents:** [Principles](#principles) · [Navigation](#navigation) · [Releases](#which-release) · [Phone](#phone-screens) · [The wall](#the-wall) · [Sore spots](#sore-spots) · [Something feels wrong](#something-feels-wrong) · [Watch](#watch-screens) · [Watch lift logger](#watch-lift-logger) · [Taps](#taps-for-the-key-jobs) · [Look](#the-look) · [Accessibility](#accessibility) · [Missing data](#empty-missing-and-stale-data) · [Settled during design](#settled-during-design)
 
@@ -612,6 +612,7 @@ Rows come first and bricks second, so nobody has to swipe through 80 bricks.
 | Last night not in yet | The planned workout, "Waiting for last night's sleep. This may change once." Recovery: "Not here yet" |
 | The pick changed after the wait | One line saying what changed. Never more than once, and never after the workout started |
 | No sleep recorded | "No sleep recorded last night." The pick uses how the user feels. Never yesterday's score |
+| Watch missed part of the night | "Your watch didn't record the whole night." No hours asleep. The score shows if there is one |
 | Fewer than 14 nights | "9 of 14 nights" in place of the score |
 | Fewer than 28 days of runs | No weekly comparison. One question: "What was your longest run this month?" |
 | Watch hasn't heard from the phone for 3 days | "Last update Monday" under the reason |
