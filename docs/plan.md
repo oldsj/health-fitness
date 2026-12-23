@@ -295,7 +295,9 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
   - The Today screen with the week strip and Change today. The sore spots part of Body: opening an issue, check-in, "I saw someone". The Plan, Lift and History tabs stay hidden until their steps.
   - The settings screen in [ui.md](ui.md).
   - Export and import, and the days left on this build.
+  - The database, and the copy kept before an upgrade, with file protection "until first unlock" and left out of device backups ([why](architecture.md#privacy-backup-and-deletion)).
 - **Two things the pain screens must do.** Ask about each sign in the [two lists](recommendation.md#check-in) separately, because limping when walking means `stop` and limping while running means `worse`. And give the emergency signs (R0) a place to be reported.
+- **Keep health data on screen only.** The app switcher shows a plain cover. Sore spots never appear on a lock screen, widget or complication.
 - **Asks Health** only for workouts, heart rate, distance and effort scores. Step 8 asks for the rest.
 - **Done when:** in the simulator, with invented samples, a new user gets from first launch to a pick. With no permission it says "no data found, check permissions". An export from the simulator imports into a clean install.
 
@@ -364,6 +366,8 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 - **Builds:** pairing, sync, export, delete, health, nightly backup to R2, and restore, as in [architecture.md](architecture.md#server). Two environments: **lab** for invented data and **live** for real data, with separate buckets.
 - **Operator jobs** need their own way in: make a pairing code, back up now, restore, switch store, delete a store, and revoke a device. They use a separate operator key that no device ever holds, and each use is logged. See [operator access and restore](architecture.md#operator-access-and-restore).
+- **Limits:** pairing codes have at least 10 random characters and are stored as a hash. Wrong guesses are limited by source, and never lock out a correct code or operator key. Requests and records have a size limit in bytes. Answers with data are never cached.
+- **Warnings:** the app shows a notice when a device was paired, and when the number of records drops between two backups.
 - **Restore only ever writes into a new, empty store.** It never overwrites. Switching the user over to the restored store is a second, separate command.
 - **Done when,** in local tests: a wrong, used or expired code fails, and guesses are limited. A revoked token fails, and one user can't read another's data. The same change sent twice counts once. A stale change is returned, not applied. Delete removes the rows, tokens and backups. Backup, restore and export give the same file. Restoring into a store that has data is refused. No log line contains a record's contents. One command runs "fill, back up, wipe, restore, compare" on the Mac.
 
@@ -402,7 +406,8 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 1. Bucket, hostname and token are set up in the owner's private infrastructure, not in this repo.
 2. **OK 4:** deploy lab. The test copy pairs, syncs an invented story, and is wiped and restored.
 3. Deploy live, empty. Check that `/v1/health` shows a finished backup the next morning.
-4. **OK 5:** the real app pairs and sends its data.
+4. Before OK 5, the owner decides how long backups stay after a delete, and turns on strong two-factor sign-in for the Cloudflare account. The reminder to save a file stays on after the server is live, as a copy outside Cloudflare. Deleting in the app also clears the phone and watch.
+5. **OK 5:** the real app pairs and sends its data.
 
 - **The app shows** when it last synced and when the last backup finished, and warns after 2 days without either.
 - **Done when:** a full restore works in lab. On live, counts on the phone and server match, two nightly backups have run, and a revoked token stops working.

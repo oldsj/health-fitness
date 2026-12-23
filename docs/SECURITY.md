@@ -1,0 +1,102 @@
+# Security
+
+What this project protects, from whom, and the rules that follow. The design is in [architecture.md](architecture.md), and the steps are in [plan.md](plan.md).
+
+**Status:** early. The personal-data check and the CI rules work today. The server answers one health route, holds no data and isn't deployed. Everything marked with a step number below is planned, not built.
+
+## Report a problem
+
+Please report privately, not in an issue or pull request. On GitHub, open this repo's **Security** tab, then **Advisories**, and choose **Report a vulnerability**. Say what you did, what happened, and what someone could gain. Use invented data, never anyone's real health data. One person maintains this in spare time, so there is no promised response time and no bounty.
+
+> **To do when the repo goes public:** turn on private vulnerability reporting, in Settings, Advanced Security. Until then the button isn't there. Remove this note once it is on.
+
+Only the newest version on `main` is supported.
+
+## What we protect
+
+In this order:
+
+1. **Health data.** Sleep, heart data, workouts, pain and injuries, how the user feels, goals, and every pick, because a pick gives away the rest.
+2. **Safe advice.** If a stop for pain is lost or changed, the app could offer a run on an injury.
+3. **The only copy.** Pain check-ins and lifts can't be rebuilt from Apple Health. Losing them is a security problem too.
+4. **The keys to all of that.** Device tokens, the operator key, the deploy token and the signing keys.
+5. **The owner's identity.** This repo is public, or will be, and one person's real data must never show in it.
+
+## Who we protect it from
+
+| Who | What they might do |
+|---|---|
+| Anyone on the internet | Call the server without a token, guess a pairing code, or send broken data |
+| Another user, once there is one | Read or change data that isn't theirs |
+| Someone with a lost or stolen phone or watch | Read the data on it, or use its token |
+| Someone who gets a copy of a token, key or backup | Read everything, or delete it |
+| A bad dependency, action or pull request | Run code on the build machine, or steal the deploy token |
+| Ourselves | Commit real data, log it, restore over good data, or ship a rule that ignores pain |
+
+## What we accept
+
+- **Cloudflare could read what is on the server.** Data is encrypted on the way and at rest, but with Cloudflare's keys. Encrypting it on the phone would mean that a lost key is lost data. We upload less instead.
+- **An unlocked phone or watch shows the data.** The app has no lock of its own. After the first unlock its files stay readable to the app, so that sets can be saved with the screen locked.
+- **The operator key is a master key.** Whoever holds it can pair a device and read everything that way.
+- **An exported file is not encrypted.** The user decides where it goes, and the app says what is in it.
+- **A deleted account may leave traces for up to 30 days.** Backups are deleted at once, or expire if that fails. We haven't confirmed whether Cloudflare's own restore history goes sooner.
+- **We don't defend against** a phone, a Mac or a Cloudflare or Apple account that someone else already controls, or against a government with a court order.
+
+## The rules
+
+"Now" means it is in the repo and working. A step number means that step builds it, and it isn't done before then.
+
+### Health data
+
+| Rule | Enforced by |
+|---|---|
+| The rules that pick a workout run on the devices. The server never needs to understand the data | Now, by design: `packages/Core` has no network code |
+| Upload daily numbers, summaries, check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Apple Health | Step 16, by a schema for each kind of record |
+| No iCloud, and the database stays out of device backups. Database files use iOS file protection | Step 6 |
+| Never log a request body or a record. Log only IDs, counts and timings | Step 16, with a test |
+| Health data is never sold, used for ads, or sent to anyone else. There is no analytics code | Now: there is none. Kept by review |
+| Delete removes the user's stores, tokens and backups, and nobody else's | Step 16, with a test |
+
+### Getting in
+
+| Rule | Enforced by |
+|---|---|
+| Every route needs a token, except health, which says nothing about users, and pairing, which needs a code | Step 16 |
+| A pairing code works once, for 10 minutes, and wrong guesses are limited | Step 16 |
+| Each device has its own random token, kept in the Keychain on that device only. The server stores a hash. Any device can be revoked | Step 16 for the server, step 21 for the phone |
+| The watch holds no token. It syncs through the phone | Step 21, when the phone gets its token |
+| Each user has a separate store, and a request reaches only the store its token belongs to | Step 16, with a test |
+| Operator jobs need a separate key that no device, repo or CI job holds. The server stores a hash, and each use is logged | Step 16 for the server, step 21 for the keys |
+| The Worker has no public address except the one it is given on purpose | Now: `workers_dev` and `preview_urls` are off in `server/wrangler.jsonc` |
+
+### Not losing or changing data
+
+| Rule | Enforced by |
+|---|---|
+| Nothing gets around a stop for pain, except a recorded visit or correcting a mis-tap | Step 2 for the rules, step 7 on the devices |
+| Every record that comes in is checked against its schema, whether from a device, a sync or a file | Step 4 for files, step 16 for sync |
+| Nightly backups, kept for 30 days, never overwritten | Step 16, live in step 21 |
+| A restore only fills a new, empty store. Switching to it is a separate step | Step 16, tested on real backups before gate 3 |
+| Until the server is live, the app exports everything to a file and reminds the user | Step 6 |
+
+### The repo and the builds
+
+| Rule | Enforced by |
+|---|---|
+| Nothing private in the repo, its history, or its pull requests. Everything is invented | Now: the [personal-data check](plan.md#personal-data-check) refuses the push, and a reviewer looks at each example. CI repeats all of it except the private word list |
+| Real IDs and secrets live only in files that git ignores | Now: `.gitignore` and the same check |
+| Dependencies are pinned to exact versions, and npm install scripts don't run | Now: the lock files and `server/.npmrc` |
+| GitHub actions are pinned to commits, CI can only read the repo, and `pull_request_target` is never used | Now: `.github/workflows/ci.yml`, kept by review |
+| Only the last step of a deploy sees the token, from `main`, after the owner approves | Step 21 |
+| Signing keys never go to GitHub. Builds for the phone are uploaded from the Mac | Step 7 |
+
+## When something leaks
+
+1. Treat it as public from that moment. Deleting it doesn't take it back.
+2. Revoke the token or replace the key first, then tell the owner, then clean up.
+3. After an operator key leak, also check the list of paired devices and revoke any that isn't known.
+4. Add a test or a check that would have caught it.
+
+## Keeping this true
+
+A change to sign-in, storage, logging, backup or deletion updates this file in the same pull request. Steps 16 and 21 are checked against it line by line. When a step is done, change its row to "Now" and name the file or test. This file is public: a weakness that isn't fixed yet goes in a private report, not here.
