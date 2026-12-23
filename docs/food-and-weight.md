@@ -28,11 +28,11 @@ Made for people who don't want to track. Someone who never opens a food screen g
 
 | Day | Size | Which days |
 | --- | --- | --- |
-| Usual | 1 | Rest, a walk, a lift, or a run under 60 minutes |
-| More | 2 | Quality, a run of 60 to 89 minutes, or two sessions |
-| Most | 3 | A run of 90 minutes or more, a race, and the 2 days before a race expected to take 90 minutes or more |
+| Usual | 1 | Rest, a walk, a lift, or a run or ride under 60 minutes |
+| More | 2 | Quality, a run or ride of 60 to 89 minutes, or two sessions |
+| Most | 3 | A run or ride of 90 minutes or more, a race, and the 2 days before a race expected to take 90 minutes or more |
 
-Minutes are the planned ones, or the real ones once the day is over. How the piece looks is up to the design.
+Minutes are the planned ones, or the real ones once the day is over. A week of lifts and walks is a 7, as complete as any other. How the piece looks is up to the design.
 
 ### Hints that earn their place
 
@@ -42,7 +42,7 @@ A hint has to change what someone does that day, and be backed by evidence.
 | --- | --- | --- |
 | **F1** | Each of the 2 days before a race of 90 minutes or more | "Big carb day: rice, pasta, bread or potatoes at every meal." |
 | **F2** | The day before a run of 90 minutes or more | "Long run tomorrow. Have a proper dinner with plenty of carbs, and something small in the morning." |
-| **F3** | After a run of 90 minutes or more, or a race | "You may not feel hungry yet. Eat a real meal anyway, and a bit extra tonight." |
+| **F3** | After a run or ride of 90 minutes or more, or a race | "You may not feel hungry yet. Eat a real meal anyway, and a bit extra tonight." |
 | **F4** | [Two signs](#what-it-can-notice-without-food-data) that more food may help | "You've felt tired on 3 days this week, and heart rate variability is low. Eating more for a few days is worth a try." |
 
 **So it doesn't nag:**
@@ -55,7 +55,7 @@ A hint has to change what someone does that day, and be backed by evidence.
 
 ### Carbs on long runs
 
-Part of the workout, like the distance, so it never fades. **Any run or race of 90 minutes or more** gets a line: "Bring carbs: 30 to 60 g for each hour. The packet says how much is in one." Start at 30, and practice in training what you'll do in the race. "Drink when you're thirsty", with no amounts, because drinking too much can be dangerous. Shorter runs get no line.
+Part of the workout, like the distance, so it never fades. **Any run, ride or race of 90 minutes or more** gets a line: "Bring carbs: 30 to 60 g for each hour. The packet says how much is in one." Start at 30, and practice in training what you'll do in the race. "Drink when you're thirsty", with no amounts, because drinking too much can be dangerous. Shorter runs get no line.
 
 ### What it can notice without food data
 
@@ -116,11 +116,12 @@ Only "Fits" can start. The app says why once: "That's about 1% a week. In one tr
 | Part | Change | Why |
 | --- | --- | --- |
 | **Today's pick** | None on the day. No food rule can add, shorten or block a workout, or add caution points | A hidden second reason would make picks hard to trust, and tired days already count |
-| **Weekly growth** | Week and long run grow by 5%, not 10%, until the cut ends. The same step as with a managed sore spot, and the two don't add up | Bone and tendon adapt while food is short. One stress at a time |
+| **Weekly growth** | Week and long run grow by 5%, not 10%, until the cut ends. The same step as with a managed sore spot, and the two don't add up. A [run-walk start](recommendation.md#the-run-walk-start) takes two weeks for each step. For someone who doesn't run, nothing changes | Bone and tendon adapt while food is short. One stress at a time |
 | **Lifting** | None. Same weights, sets and steps | It's what tells the body to keep muscle |
 | **Food size** | None | On "more" and "most" days you eat for the training. The cut belongs to usual days |
 
 - **The app never suggests exercise to lose weight,** and never offers an extra run because of a cut.
+- **No lifts in [the mix](recommendation.md#the-mix):** before a cut or a gain starts, the app says once that two short lifts a week help keep or build muscle. It doesn't add them, and the cut can start without.
 - **F2 and F3 don't fade during a cut.** On the phone they add: "The cut can wait today." The [check-up](#signs-the-body-is-short-of-food) takes the place of F4.
 - **A gain** changes nothing in running. The app says once that extra food without extra lifting is mostly fat, and offers a third lift. It never adds one by itself.
 

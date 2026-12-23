@@ -71,14 +71,14 @@ recommendation = decide(derived, today, config)   watch or phone
 
 | | `derive` | `decide` |
 |---|---|---|
-| Input | 90 days of nights, runs and workouts, all logged lifts, open pain issues, goal, settings | `derived`, last night, today's feel, days and minutes available, overrides, and any run, lift or check-in since `as_of` |
+| Input | 90 days of nights, runs and workouts, all logged lifts, open pain issues, goal, settings with [the mix](recommendation.md#the-mix) | `derived`, last night, today's feel, days and minutes available, overrides, and any run, lift or check-in since `as_of` |
 | Runs | On the phone, after new Health data or an edit, and every evening | On the watch in the morning, on the phone when it opens |
 
 Pain states, the next workout and the next weight are shared helpers that both steps call.
 
 - **The evening run is enough for the morning.** Baselines leave out the day itself, so only last night is missing, and the watch adds that.
 - **Day rows, not ready-made totals.** `decide` moves the windows on by itself when `derived` is a few days old.
-- **Old data.** When `as_of` is more than 3 days back (`derived_ok_days`), confidence drops and the answer says so. Past 7 days (`derived_max_days`), only easy runs, light lifts or rest. Yesterday's pick is never shown as today's.
+- **Old data.** When `as_of` is more than 3 days back (`derived_ok_days`), confidence drops and the answer says so. Past 7 days (`derived_max_days`), only easy runs, easy rides, light lifts, walks or rest. Yesterday's pick is never shown as today's.
 - **Time.** The clock and time zone are inputs, never read inside. A "day" is the user's local day, stored as a date plus a time zone.
 
 The planner (goal verdicts and week targets) runs only on the phone. Laying out the rest of the week is part of `decide`.
@@ -91,10 +91,10 @@ The phone sends `derived` and the config to the watch as the **day snapshot**. S
 |---|---|---|
 | Stamp | `as_of`, time zone, engine version, config and its version, hash | 2 KB |
 | Baselines | Mean, standard deviation and nights for RMSSD, SDNN and sleeping heart rate, the last 7 nights' HRV, the last 2 scores | 1 KB |
-| Running | Km and longest run for each of the last 34 days with race km kept apart, `base_km`, the last run that felt fine | 2 KB |
-| Recent days | 7 days: trained, `hard_run`, `heavy_legs`, muscles lifted. Also the last feel, for the easy day after being ill | 1 KB |
+| Running | Km and longest run for each of the last 34 days with race km kept apart, `base_km`, the last run that felt fine, the week of a run-walk start, whether quality runs are due | 2 KB |
+| Recent days | 7 days: trained, `hard_run`, `heavy_legs`, muscles lifted. 30 days: lifts, and the longest ride. Also the last feel, for the easy day after being ill | 1 KB |
 | Pain | Each open issue: area, tissue, how it was opened, held distances, state and since when, limits, 14 days of check-ins, the average of the state's first 7 days, the last visit | 8 KB |
-| Plan | 14 days as laid out with their steps, sessions still owed, phase, verdict, race date and intent, accepted risk | 15 KB |
+| Plan | 14 days as laid out with their steps, sessions of each kind still owed, phase, verdict, race date and intent, accepted risk | 15 KB |
 | Lifting (from release 3) | Workouts and when each was last done, exercises with loaded areas and substitutes, tracks, last time's sets, usual set times, gyms with bars, plates, dumbbells and pins | 38 KB |
 
 That is about 67 KB, or about 9 KB compressed. Real names and notes compress less well, so plan for 10 to 20 KB. Without lifting it is under 30 KB before compression.
@@ -153,6 +153,10 @@ The snapshot carries 14 days of `RunSpec`, so the watch app can open any planned
 4. `schedule` reports no error. Compare `scheduledWorkouts` with the ledger on each launch and after each change. If they differ, remove all of our plans and add them again.
 5. The watch app always opens the current pick, whatever the scheduler shows.
 6. When a pain issue goes to `stop`, remove every scheduled run at once. If the watch finds out first, its own app stops offering runs, but the Workout app may still list one until the phone is reached.
+
+### Rides and walks
+
+Our app shows the minutes, and for a ride the heart rate limit. The user starts it in the Workout app, as with any workout there, and it is matched by type and day. No plan is sent to WorkoutKit. That can follow the run adapter later, if someone misses it.
 
 ### Lifts
 
@@ -285,7 +289,7 @@ The background delivery entitlement is `com.apple.developer.healthkit.background
 2. Group workouts of matching type when they overlap by at least half of the shorter one.
 3. Choose one to count: our own lift session first, then Apple's Workout app, then others.
 4. Take heart rate from the raw samples in that time window, whichever app recorded the workout.
-5. Count the group once for training load and for the weekly lifting minimum.
+5. Count the group once, for training load and for what the week still owes.
 6. Leave out any workout that has the metadata key `TestWorkout`. The test app puts it on every workout it saves.
 
 An app can delete only the workouts it saved itself. A test run recorded by Apple's Workout app has no such key, so the user deletes it in Fitness, or marks it as left out in our app.
@@ -316,7 +320,7 @@ plan_week      (id, goal_id, week_start, revision, phase, target_km, long_km,
                -- phase: steady | build | cutback | taper | race | recover
 planned_session(id, plan_week_id, date, day_order, kind, light, spec_json, state,
                 reason, moved_from, revision)
-               -- kind: run_easy | run_quality | run_long | race | lift | walk | rest
+               -- kind: run_easy | run_quality | run_long | race | ride | lift | walk | rest
                -- state: planned | issued | started | done | dropped | missed
 issued_plan    (workout_plan_uuid, planned_session_id, spec_hash, scheduled_for, state)
 notice         (id, key, subject_id, day, shown_at)            -- things to say only once
@@ -326,7 +330,7 @@ notice         (id, key, subject_id, day, shown_at)            -- things to say 
 - **Accepted risk** belongs to the verdict the user saw, with the exact text shown. It turns the plan into a best-effort plan, and `goal_check.best_effort` changes the label from "too tight". The user's own target time stays on `goal`, so it comes back if the risk is withdrawn. If the goal's date, distance or intent changes, the app asks again.
 - **Race day.** The run-walk pattern is in the race session's `spec_json`.
 - **Notices** record what the app must say only once, such as the race-week risk or "still there after 6 weeks", so the phone and watch don't both say it.
-- **Hybrid training.** The layout aims for `lift_min` lifts a week and never goes below the floor of 1, for at most two weeks in a row.
+- **The mix** is in `config`, because it's a setting. A week's sessions come from it and from the race. `lift_min` is the number of lifts in it for that week, and with any lifts at all a crowded week keeps at least 1. While a race is the goal, the week with [what the race adds](recommendation.md#what-a-race-adds) is kept on the goal (`mix_json`, release 2), so the user's own mix comes back untouched.
 - **Two sessions in a day** are two rows with a `day_order`.
 - **Replanning** raises `revision` and replaces only sessions still in `planned` or `issued`. A session that moves keeps its ID and notes the old date in `moved_from`.
 
@@ -760,7 +764,7 @@ docs/
 
 [plan.md](plan.md) has the build steps. In short:
 
-1. **Today's pick and runs on the wrist.** Health data, both engine steps, pain check-ins, feel, overrides, the handoff to Workout, the complication, and the file export. The week uses the no-goal rules. On a lift day the app says "lift", the user logs it in StrongLifts, and it comes back through Health.
+1. **Today's pick and runs on the wrist.** Health data, both engine steps, pain check-ins, feel, overrides, the handoff to Workout, the complication, and the file export. The week is the user's mix, without a race. On a lift day the app says "lift", the user logs it in StrongLifts, and it comes back through Health.
 2. **Goals and the week plan.** Race goal, verdicts and offers, accepted risk, build-up and taper, runs scheduled ahead.
 3. **Lifting, with sync and backup.** Watch logger, next weights, history, the phone's live view, StrongLifts import, and the server. A restore is tested before StrongLifts is dropped.
 4. **Later.** Live Activity, web view, more users.
