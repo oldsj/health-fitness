@@ -14,10 +14,10 @@ public enum LiftNote: Hashable, Codable, Sendable {
     /// Lighter after this many days without it.
     case afterGap(days: Int, percent: Int)
     /// Lighter because of a sore area.
-    case sore(area: String, percent: Int)
+    case sore(area: BodyArea, percent: Int)
     /// "Stop if it goes over the limit."
-    case stopIfOverLimit(area: String)
-    case noIncrease(area: String)
+    case stopIfOverLimit(area: BodyArea)
+    case noIncrease(area: BodyArea)
     /// Done instead of another exercise.
     case insteadOf(exerciseID: String)
     case light
@@ -53,7 +53,7 @@ public struct SkippedExercise: Hashable, Codable, Sendable {
     public var slotID: String
     public var exerciseID: String
     /// The sore area, or `nil` if a doctor or physio said to avoid the exercise.
-    public var area: String?
+    public var area: BodyArea?
 }
 
 public struct LiftPlan: Hashable, Codable, Sendable {
@@ -138,7 +138,7 @@ extension LiftBook {
             case swap, skip
         }
         var kind = Kind.none
-        var area: String?
+        var area: BodyArea?
         var offersSwap = false
         /// Without anything lighter to load, the exercise is swapped or skipped.
         var mustBeLighter = false

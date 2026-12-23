@@ -4,9 +4,14 @@ import PackageDescription
 let package = Package(
     name: "Core",
     platforms: [.iOS(.v27), .watchOS(.v27), .macOS(.v27)],
-    products: [.library(name: "Core", targets: ["Core"])],
+    products: [
+        .library(name: "Core", targets: ["Core"]),
+        // Reads the invented stories in vectors/. For tests and the app's invented mode only.
+        .library(name: "Vectors", targets: ["Vectors"]),
+    ],
     targets: [
         .target(name: "Core"),
-        .testTarget(name: "CoreTests", dependencies: ["Core"]),
+        .target(name: "Vectors", dependencies: ["Core"]),
+        .testTarget(name: "CoreTests", dependencies: ["Core", "Vectors"]),
     ]
 )

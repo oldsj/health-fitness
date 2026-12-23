@@ -267,7 +267,7 @@ private func planned(_ book: LiftBook, _ workout: String, on date: LocalDate) ->
         book.nextWorkout(after: past, on: day(10), keyRunTomorrow: true)
             == WorkoutChoice(workoutID: "Lower", departure: nil, lightLegs: true))
 
-    let sore = LiftNeeds(areas: ["knee": .avoid])
+    let sore = LiftNeeds(areas: [.knee: .avoid])
     for date in [14, 17, 21] {
         let choice = try #require(book.nextWorkout(after: past, on: day(date), needs: sore))
         #expect(choice.workoutID == "Upper" && choice.departure?.reason == .pain)
@@ -292,7 +292,7 @@ private func planned(_ book: LiftBook, _ workout: String, on date: LocalDate) ->
 @Test func example5SwapsAwayFromAWorseKnee() throws {
     let workout = LiftWorkout(id: "A", slots: [slot("squat"), slot("bench"), slot("barbell row")])
     var book = LiftBook(exercises: lifts, workouts: [workout], gym: kgGym)
-    let knee = LiftNeeds(areas: ["knee": .avoid])
+    let knee = LiftNeeds(areas: [.knee: .avoid])
     // The leg press comes first in the list but loads the knee high too.
     let plan = try #require(book.plan("A", on: day(1), needs: knee))
     #expect(plan.exercises.map(\.exerciseID) == ["hip thrust", "bench", "barbell row"])
@@ -302,7 +302,7 @@ private func planned(_ book: LiftBook, _ workout: String, on date: LocalDate) ->
     book.exercises["squat"]?.substitutes = []
     let without = try #require(book.plan("A", on: day(1), needs: knee))
     #expect(without.exercises.map(\.exerciseID) == ["bench", "barbell row"])
-    #expect(without.skipped == [SkippedExercise(slotID: "squat", exerciseID: "squat", area: "knee")])
+    #expect(without.skipped == [SkippedExercise(slotID: "squat", exerciseID: "squat", area: .knee)])
 }
 
 @Test func example6StopLeavesOnlySeatedUpperBody() throws {
@@ -311,7 +311,7 @@ private func planned(_ book: LiftBook, _ workout: String, on date: LocalDate) ->
         LiftWorkout(id: "Upper", slots: [slot("press"), slot("bench"), slot("row")]),
     ]
     let book = LiftBook(exercises: lifts, workouts: workouts, gym: kgGym)
-    let foot = LiftNeeds(areas: ["foot": .stop])
+    let foot = LiftNeeds(areas: [.foot: .stop])
     #expect(book.nextWorkout(after: [], on: day(2), needs: foot)?.workoutID == "Upper")
     // The standing press loads the foot a little, which is too much with a stop.
     let plan = try #require(book.plan("Upper", on: day(2), needs: foot))
