@@ -1,0 +1,197 @@
+import Foundation
+
+/// How hard a session felt, from 1 to 10.
+public struct Effort: Hashable, Codable, Sendable {
+    public enum Source: String, Hashable, Codable, Sendable {
+        /// Apple's estimate.
+        case apple
+        case user
+    }
+
+    public var value: Double
+    public var source: Source
+
+    public init(_ value: Double, by source: Source = .user) {
+        self.value = value
+        self.source = source
+    }
+
+    /// The user's rating beats Apple's. Between two of the same source, the harder one.
+    static func stronger(_ a: Effort?, _ b: Effort?) -> Effort? {
+        guard let a, let b else { return a ?? b }
+        if a.source != b.source { return a.source == .user ? a : b }
+        return a.value >= b.value ? a : b
+    }
+}
+
+/// Effort × minutes. A rough strain for the day. It drives no rule.
+public struct SessionLoad: Hashable, Codable, Sendable {
+    public var value: Double
+    /// The user didn't rate the effort.
+    public var isEstimate: Bool
+}
+
+public enum RunKind: String, Hashable, Codable, Sendable, CaseIterable {
+    case easy, long, quality, race
+}
+
+/// A finished run, on a treadmill or outside.
+public struct Run: Hashable, Codable, Sendable {
+    public var id: String
+    /// The user's local date when it started.
+    public var day: LocalDate
+    public var start: Date
+    public var minutes: Double
+    public var km: Double
+    /// `nil` when the run matched no plan and nobody said. Mark races, because an unmarked
+    /// race raises the distance cap.
+    public var kind: RunKind?
+    public var effort: Effort?
+
+    public init(
+        id: String, day: LocalDate, start: Date, minutes: Double, km: Double, kind: RunKind? = nil,
+        effort: Effort? = nil
+    ) {
+        self.id = id
+        self.day = day
+        self.start = start
+        self.minutes = minutes
+        self.km = km
+        self.kind = kind
+        self.effort = effort
+    }
+
+    /// `hard_run`. A run with no kind and no effort could have been hard, so it counts as hard.
+    public func isHard(_ config: TrainingConfig = TrainingConfig()) -> Bool {
+        if let kind, kind != .easy { return true }
+        if let effort { return effort.value >= config.hardEffort }
+        return kind == nil
+    }
+
+    public func load(_ config: TrainingConfig = TrainingConfig()) -> SessionLoad {
+        let usual =
+            switch kind {
+            case .easy, nil: config.easyEffort
+            case .long: config.longEffort
+            case .quality, .race: config.qualityEffort
+            }
+        return SessionLoad(
+            value: (effort?.value ?? usual) * minutes, isEstimate: effort?.source != .user)
+    }
+
+    /// Joins the parts of a run that were less than 15 minutes apart.
+    ///
+    /// Two records that mostly overlap are the same run recorded twice. Only the longer one
+    /// counts, so a doubled run can't raise the distance cap.
+    public static func joined(_ runs: [Run], _ config: TrainingConfig = TrainingConfig()) -> [Run] {
+        var result: [Run] = []
+        for run in runs.sorted(by: { ($0.start, $0.id) < ($1.start, $1.id) }) {
+            guard var last = result.last else {
+                result.append(run)
+                continue
+            }
+            let gap = run.start.timeIntervalSince(last.start) / 60 - last.minutes
+            guard gap < config.joinRunsWithinMinutes else {
+                result.append(run)
+                continue
+            }
+            let isSameRun = -gap >= min(run.minutes, last.minutes) / 2
+            if !isSameRun {
+                last.km += run.km
+                last.minutes += run.minutes
+            } else if (run.minutes, -run.km) > (last.minutes, -last.km) {
+                last.km = run.km
+                last.minutes = run.minutes
+            }
+            last.kind = joinedKind(last.kind, run.kind)
+            last.effort = Effort.stronger(last.effort, run.effort)
+            result[result.count - 1] = last
+        }
+        return result
+    }
+
+    /// A race stays a race with its warm-up. Otherwise the harder kind, and unknown stays unknown
+    /// unless the other part was hard anyway.
+    private static func joinedKind(_ a: RunKind?, _ b: RunKind?) -> RunKind? {
+        for kind in [RunKind.race, .quality, .long] where a == kind || b == kind { return kind }
+        return a == b ? a : nil
+    }
+}
+
+/// What is known about the legs in a lift.
+public enum LegWork: Hashable, Codable, Sendable {
+    /// From another app, and the user hasn't answered "Did you train legs?".
+    case unknown
+    /// The user said no.
+    case none
+    /// The user said yes.
+    case trained
+    /// Work sets for the legs at effort 7 or more, or not rated.
+    case hardSets(Int)
+}
+
+/// A finished lift, as far as the running rules need to know it.
+public struct Lift: Hashable, Codable, Sendable {
+    public var id: String
+    public var day: LocalDate
+    /// `nil` if unknown.
+    public var minutes: Double?
+    public var effort: Effort?
+    public var legs: LegWork
+    public var isFromOtherApp: Bool
+
+    public init(
+        id: String, day: LocalDate, minutes: Double?, effort: Effort? = nil, legs: LegWork,
+        isFromOtherApp: Bool = false
+    ) {
+        self.id = id
+        self.day = day
+        self.minutes = minutes
+        self.effort = effort
+        self.legs = legs
+        self.isFromOtherApp = isFromOtherApp
+    }
+
+    /// A strength workout from another app has to last at least 20 minutes to count as a lift.
+    public func counts(_ config: TrainingConfig = TrainingConfig()) -> Bool {
+        guard isFromOtherApp, let minutes else { return true }
+        return minutes >= config.otherAppLiftMinutes
+    }
+
+    public func isHeavyOnLegs(_ config: TrainingConfig = TrainingConfig()) -> Bool {
+        switch legs {
+        case .unknown, .trained: true
+        case .none: false
+        case .hardSets(let sets): sets >= config.heavyLegSets
+        }
+    }
+
+    /// `nil` without a duration.
+    public func load(_ config: TrainingConfig = TrainingConfig()) -> SessionLoad? {
+        minutes.map {
+            SessionLoad(
+                value: (effort?.value ?? config.liftEffort) * $0, isEstimate: effort?.source != .user)
+        }
+    }
+}
+
+/// A bike ride on a day off. Walks never count as training, so they aren't kept.
+public struct Ride: Hashable, Codable, Sendable {
+    public var id: String
+    public var day: LocalDate
+    public var minutes: Double
+    /// `nil` counts as easy.
+    public var effort: Effort?
+
+    public init(id: String, day: LocalDate, minutes: Double, effort: Effort? = nil) {
+        self.id = id
+        self.day = day
+        self.minutes = minutes
+        self.effort = effort
+    }
+
+    /// A long or hard ride uses up a training day. A short easy one is rest.
+    public func isTraining(_ config: TrainingConfig = TrainingConfig()) -> Bool {
+        minutes > config.restRideMaxMinutes || (effort?.value ?? 0) > config.easyEffort
+    }
+}

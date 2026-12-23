@@ -21,17 +21,8 @@ public struct LocalMoment: Hashable, Sendable {
         let local = Int(seconds) + timeZone.secondsFromGMT(for: moment)
         let (days, secondOfDay) = Self.divide(local, by: 86_400)
 
-        // Years counted from March put the leap day last. 719_468 is 1970-01-01 in
-        // days since 0000-03-01, and 146_097 is the days in 400 years.
-        let (era, dayOfEra) = Self.divide(days + 719_468, by: 146_097)
-        let yearOfEra = (dayOfEra - dayOfEra / 1_460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
-        let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
-        let marchMonth = (5 * dayOfYear + 2) / 153
-        let month = marchMonth < 10 ? marchMonth + 3 : marchMonth - 9
-        let year = era * 400 + yearOfEra + (month <= 2 ? 1 : 0)
-        guard
-            let day = LocalDate(year: year, month: month, day: dayOfYear - (153 * marchMonth + 2) / 5 + 1)
-        else { return nil }
+        // 719_468 is 1970-01-01 in days since 0000-03-01.
+        guard let day = LocalDate(dayNumber: days + 719_468) else { return nil }
         self.init(day: day, hour: secondOfDay / 3_600)
     }
 

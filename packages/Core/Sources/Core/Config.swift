@@ -1,0 +1,172 @@
+/// Every setting the rules use, with the defaults from the config table in
+/// `docs/recommendation.md`. One value travels to the watch, so both devices decide alike.
+public struct Config: Hashable, Codable, Sendable {
+    /// Goes up by one each time a setting changes, so an old answer can be repeated.
+    public var version = 1
+    public var training = TrainingConfig()
+    public var caution = CautionConfig()
+    public var pain = PainConfig()
+    public var recovery = RecoveryConfig()
+    public var lifting = LiftConfig()
+
+    public init() {}
+}
+
+/// Running load, the distance cap, spacing, breaks and races.
+public struct TrainingConfig: Hashable, Codable, Sendable {
+    /// `run_step`
+    public var runStep = 0.10
+    /// `run_step` when the user accepted the risk of a short build-up.
+    public var runStepRiskAccepted = 0.20
+    public var runCapFloorKm = 3.0
+    /// Two parts closer together than this are one run.
+    public var joinRunsWithinMinutes = 15.0
+    /// `acwr_high`
+    public var acwrHigh = 1.5
+    /// Below this usual week the ratio says nothing.
+    public var acwrMinUsualKm = 8.0
+
+    public var maxDaysInRow = 6
+    public var restRideMaxMinutes = 60.0
+    /// Easy effort goes up to here.
+    public var easyEffort = 3.0
+    public var longEffort = 4.0
+    public var qualityEffort = 7.0
+    public var liftEffort = 5.0
+    /// A session is hard from here, whatever kind it is.
+    public var hardEffort = 7.0
+    /// This many hard leg sets make a lift heavy on the legs.
+    public var heavyLegSets = 4
+    /// A strength workout from another app counts from this length.
+    public var otherAppLiftMinutes = 20.0
+
+    /// What is left of the old week after a break, shortest break first.
+    public var breaks = [
+        Break(daysOff: 7, share: 0.75), Break(daysOff: 14, share: 0.5),
+        Break(daysOff: 28, share: 0.3, isRunWalk: true),
+    ]
+    /// Shortest race first. A distance in between takes the next one up.
+    public var races = [
+        RaceRecovery(km: 5, restDays: 1, easyUntilDay: 3), RaceRecovery(km: 10, restDays: 1, easyUntilDay: 5),
+        RaceRecovery(km: 21.1, restDays: 3, easyUntilDay: 10),
+        RaceRecovery(km: 42.2, restDays: 7, easyUntilDay: 21),
+    ]
+
+    public init() {}
+
+    public struct Break: Hashable, Codable, Sendable {
+        public var daysOff: Int
+        public var share: Double
+        public var isRunWalk: Bool
+
+        public init(daysOff: Int, share: Double, isRunWalk: Bool = false) {
+            self.daysOff = daysOff
+            self.share = share
+            self.isRunWalk = isRunWalk
+        }
+    }
+
+    public struct RaceRecovery: Hashable, Codable, Sendable {
+        public var km: Double
+        public var restDays: Int
+        /// Easy only until this many days after the race, rest days included.
+        public var easyUntilDay: Int
+
+        public init(km: Double, restDays: Int, easyUntilDay: Int) {
+            self.km = km
+            self.restDays = restDays
+            self.easyUntilDay = easyUntilDay
+        }
+    }
+}
+
+/// How many caution points make a day easy, or a rest day.
+public struct CautionConfig: Hashable, Codable, Sendable {
+    /// `caution_easy`
+    public var easy = 2
+    /// `caution_rest`
+    public var rest = 4
+
+    public init() {}
+}
+
+/// The pain rules. Changing one of these can let someone run on an injury.
+public struct PainConfig: Hashable, Codable, Sendable {
+    // Pain that is fine during a session, by tissue. A healing bone allows none.
+    public var tendonMax = 4
+    public var jointMax = 2
+    public var muscleMax = 2
+    public var boneEdgeMax = 3
+    /// The most a doctor or physio can allow.
+    public var ceiling = 5
+    /// `stop`, whatever else is true.
+    public var severe = 7
+    /// Settled by morning. A healing bone has to be at 0.
+    public var settledMax = 2
+
+    // States
+    /// `worse_days_to_stop`
+    public var worseDaysToStop = 14
+    /// `watch_days_to_stop`
+    public var watchDaysToStop = 21
+    /// How far a 7-day average has to fall to count as better. Less is noise.
+    public var betterBy = 0.5
+    /// The 7-day average of morning pain is up by this much on the week before: `worse`.
+    public var averageUpToWorse = 1.0
+    /// Up by more than this: no longer `managed`.
+    public var averageUpToWatch = 0.5
+    /// `settled_mornings`
+    public var settledMornings = 2
+    public var muscleStrainDays = 5
+    public var managedAfterDays = 7
+    /// Days with a check-in in the last 7, below which there is too little to tell.
+    public var minCheckIns = 3
+    public var resolvedAfterDays = 14
+    public var resolvedMax = 1
+
+    // An issue the user already had
+    public var knownMinDays = 14
+    /// Days with a run in each of the last 2 weeks.
+    public var knownMinRuns = 2
+    /// The same for lifts, for an arm or shoulder.
+    public var knownMinLifts = 1
+    public var knownHoldDays = 7
+
+    // Visits
+    public var reviewQuietDays = 28
+    /// A quiet sign counts again when pain is this much above its level at the visit.
+    public var reviewExtraPain = 2
+    /// `managed_suggest_days`
+    public var suggestVisitDays = 42
+    /// Groin and deep hip pain that lasts longer than this should be looked at.
+    public var deepHipSuggestDays = 7
+
+    // Running
+    /// `run_step` and `week_step` with an open issue.
+    public var step = 0.05
+    /// Growth back toward the old week after time off.
+    public var returnStep = 0.20
+    public var watchShare = 0.8
+    /// First run after `worse`: this share of the last one that felt fine.
+    public var afterWorseShare = 0.5
+    /// Runs within limits before quality runs return.
+    public var runsBeforeQuality = 3
+    /// No speed or hills on a tendon above this.
+    public var tendonQuietMax = 2
+    public var jointMaxShareOfWeek = 0.4
+    public var boneEdgeWeekShare = 0.5
+    public var boneEdgeReturnStep = 0.10
+    /// `quality_after_days`
+    public var boneEdgeQualityAfterDays = 21
+    /// After a run over the limit, the next ones are this share of it.
+    public var boneEdgeAfterOverShare = 0.8
+    public var boneEdgeRunsAfterOver = 2
+    public var boneStressWeekShare = 0.3
+    /// No quality and no closing of the issue until the week is back to this share.
+    public var boneStressQualityShare = 0.5
+
+    /// How long an emergency sign can be taken back as a mis-tap.
+    public var emergencyUndoMinutes = 10.0
+
+    public init() {}
+}

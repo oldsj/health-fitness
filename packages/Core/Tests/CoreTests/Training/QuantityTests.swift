@@ -1,0 +1,145 @@
+import Foundation
+import Testing
+
+@testable import Core
+
+/// A run `ago` days before `today`, at 5 PM.
+func run(
+    _ ago: Int, _ km: Double, _ kind: RunKind? = .easy, id: String? = nil, minutes: Double = 45,
+    at minute: Double = 0, effort: Effort? = nil
+) -> Run {
+    Run(
+        id: id ?? "run\(ago)-\(minute)", day: today.adding(days: -ago),
+        start: at("2026-02-20 17:00").addingTimeInterval(Double(-ago) * 86_400 + minute * 60),
+        minutes: minutes, km: km, kind: kind, effort: effort)
+}
+
+func lift(_ ago: Int, _ legs: LegWork, minutes: Double? = 45, isFromOtherApp: Bool = false) -> Lift {
+    Lift(
+        id: "lift\(ago)", day: today.adding(days: -ago), minutes: minutes, legs: legs,
+        isFromOtherApp: isFromOtherApp)
+}
+
+func log(
+    _ runs: [Run] = [], _ lifts: [Lift] = [], known days: Int? = 60, through: Int = 0, stated: Double? = nil
+) -> DayLog {
+    DayLog(
+        runs: runs, lifts: lifts, from: days.map { today.adding(days: -$0) },
+        through: today.adding(days: -through), statedLongestKm: stated)
+}
+
+@Suite struct Quantities {
+    @Test func windowsEndToday() {
+        let days = log([run(0, 1), run(6, 2), run(7, 10), run(27, 20), run(28, 100)])
+        #expect(days.weekKm(on: today) == 3)
+        #expect(days.usualWeekKm(on: today) == 10)
+        #expect(days.acwr(on: today, plannedKm: 9) == 1.2)
+    }
+
+    @Test func ratioIsHiddenWithoutEnoughHistory() {
+        let runs = (0..<4).map { run($0 * 7 + 1, 10) }
+        #expect(log(runs).acwr(on: today, plannedKm: 0) == 1)
+        #expect(log(runs, known: 27).acwr(on: today, plannedKm: 0) == 1)
+        #expect(log(runs, known: 26).acwr(on: today, plannedKm: 0) == nil)
+        #expect(log((0..<4).map { run($0 * 7 + 1, 7.9) }).acwr(on: today, plannedKm: 0) == nil)
+        // A day that hasn't synced isn't a day off.
+        #expect(log(runs, through: 1).acwr(on: today, plannedKm: 0) == nil)
+        #expect(log(runs, through: 1).weekKm(on: today) == nil)
+        #expect(log(runs, through: 1)[today] == nil)
+        #expect(log(runs)[today]?.isTraining == false)
+    }
+
+    @Test func runCap() {
+        func cap(_ log: DayLog, _ step: Double? = nil) -> Double { log.runCapKm(on: today, step: step) }
+        #expect(abs(cap(log([run(14, 8), run(3, 6)])) - 8.8) < 1e-9)
+        #expect(cap(log([run(14, 8), run(6, 9)])) == 9, "a new longest run in the last 6 days")
+        #expect(abs(cap(log([run(14, 8), run(7, 9)])) - 9.9) < 1e-9)
+        #expect(abs(cap(log([run(29, 10)])) - 11) < 1e-9)
+        #expect(cap(log([run(30, 10)])) == 3, "never under the floor")
+        #expect(abs(cap(log([run(14, 12)]), 0.05) - 12.6) < 1e-9)
+        #expect(cap(log(known: nil)) == 3, "nothing known")
+        #expect(cap(log([run(9, 21.1, .race), run(12, 8)])) == 8.8, "races don't count")
+        // The user's own answer, until there are 30 days of history.
+        #expect(cap(log(known: 10, stated: 10)) == 11)
+        #expect(cap(log(known: 29, stated: 10)) == 3)
+        #expect(cap(log([run(2, 12)], known: 10, stated: 10)) == 12)
+    }
+
+    @Test func roundingNeverBreaksACap() {
+        #expect(DistanceUnit.km.roundedDown(km: 12.6) == 12.5)
+        #expect(DistanceUnit.km.roundedDown(km: 8.8) == 8.5)
+        #expect(DistanceUnit.km.roundedDown(km: 0.4) == 0)
+        for unit in [DistanceUnit.km, .miles] {
+            for km in stride(from: 0, through: 45, by: 0.013) {
+                let left = km - unit.roundedDown(km: km)
+                #expect(left > -1e-6 && left < 0.501, "\(km) \(unit)")
+            }
+        }
+    }
+
+    @Test func baseIsAMedianWithoutRaceDays() {
+        let runs = [run(1, 10), run(8, 20), run(15, 30), run(22, 40), run(2, 21.1, .race)]
+        #expect(log(runs).baseKm(on: today) == 25)
+        #expect(log(runs, known: 13).baseKm(on: today) == 15, "only the weeks that are known")
+        #expect(log(runs, known: 3).baseKm(on: today) == nil)
+    }
+
+    @Test func partsOfOneRunAreJoined() {
+        let parts = [run(1, 5, minutes: 30), run(1, 4, minutes: 25, at: 44)]
+        #expect(log(parts).longestKm(on: today) == 9)
+        let apart = [run(1, 5, minutes: 30), run(1, 4, minutes: 25, at: 46)]
+        #expect(log(apart).longestKm(on: today) == 5)
+        #expect(log(apart).weekKm(on: today) == 9)
+        // The watch and another app recorded the same run.
+        let twice = [run(1, 5, id: "a", minutes: 30), run(1, 5.1, id: "b", minutes: 31, at: -0.5)]
+        #expect(log(twice).weekKm(on: today) == 5.1)
+    }
+
+    @Test func hardRunsAndHeavyLegs() {
+        func isHard(_ kind: RunKind?, _ effort: Effort? = nil) -> Bool {
+            log([run(1, 5, kind, effort: effort)])[today.adding(days: -1)]!.hasHardRun
+        }
+        #expect(!isHard(.easy))
+        #expect(isHard(.long) && isHard(.quality) && isHard(.race))
+        #expect(isHard(.easy, Effort(7)) && !isHard(.easy, Effort(6)))
+        #expect(isHard(nil), "nobody knows, so it may have been")
+
+        func isHeavy(_ lift: Lift) -> Bool { log([], [lift])[lift.day]!.hasHeavyLegs }
+        #expect(isHeavy(lift(1, .hardSets(4))) && !isHeavy(lift(1, .hardSets(3))))
+        #expect(isHeavy(lift(1, .unknown)) && isHeavy(lift(1, .trained)) && !isHeavy(lift(1, .none)))
+        let short = lift(1, .trained, minutes: 19, isFromOtherApp: true)
+        #expect(!log([], [short])[short.day]!.isTraining)
+    }
+
+    @Test func daysInRowCountsUnsyncedDays() {
+        let runs = (1...6).map { run($0, 5) }
+        let yesterday = today.adding(days: -1)
+        #expect(log(runs).daysInRow(through: yesterday) == 6)
+        #expect(log(Array(runs.dropLast())).daysInRow(through: yesterday) == 5)
+        #expect(log(Array(runs.dropFirst(2)), through: 3).daysInRow(through: yesterday) == 6)
+        #expect(log(known: nil).daysInRow(through: yesterday) == 0)
+    }
+
+    @Test func breaks() {
+        func away(_ days: Int, _ later: [Run] = []) -> DayLog.RunBreak? {
+            let before = (0..<4).map { run(days + 1 + $0 * 7, 20) }
+            return log(before + later, known: 90).runBreak(on: today)
+        }
+        #expect(away(6) == nil)
+        #expect(away(7) == .init(daysOff: 7, isRunWalk: false, maxWeekKm: 15))
+        #expect(away(13)?.maxWeekKm == 15 && away(14)?.maxWeekKm == 10)
+        #expect(away(28) == .init(daysOff: 28, isRunWalk: true, maxWeekKm: 6))
+        // The first week back is still limited, the second isn't.
+        #expect(away(16, [run(6, 4)])?.daysOff == 10)
+        #expect(away(17, [run(7, 4), run(3, 4)]) == nil)
+    }
+
+    @Test func daysAfterARace() {
+        func after(_ km: Double, _ ago: Int) -> Bool? {
+            log([run(ago, km, .race)]).afterRace(on: today).map(\.isRest)
+        }
+        #expect(after(5, 1) == true && after(5, 2) == false && after(5, 3) == false && after(5, 4) == nil)
+        #expect(after(21.1, 3) == true && after(21.3, 10) == false && after(21.1, 11) == nil)
+        #expect(after(42.2, 7) == true && after(42.2, 21) == false && after(42.2, 22) == nil)
+    }
+}
