@@ -244,7 +244,8 @@ extension Visit {
     ///
     /// A visit and its corrections count as one: the correction that nobody corrected again, or
     /// the latest of several. It counts for the issue it names, so the issue that the visit was
-    /// moved away from loses it.
+    /// moved away from loses it. Withdrawing one takes back only the row it names, not a
+    /// correction from another device that the user hadn't seen.
     public static func counted(_ visits: [Visit]) -> [Visit] {
         let unique = Set(visits)
         let replaced = Dictionary(
@@ -258,7 +259,8 @@ extension Visit {
         return Dictionary(grouping: unique) { first($0.id) }.values.compactMap { versions in
             // Rows that correct each other in a circle are broken. They still count.
             let last = versions.filter { !corrected.contains($0.id) }
-            return (last.isEmpty ? versions : last).max { ($0.at, $0.id) < ($1.at, $1.id) }
-        }.filter { $0.result != .withdrawn }
+            return (last.isEmpty ? versions : last).filter { $0.result != .withdrawn }
+                .max { ($0.at, $0.id) < ($1.at, $1.id) }
+        }
     }
 }

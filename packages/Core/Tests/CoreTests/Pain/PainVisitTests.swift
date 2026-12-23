@@ -182,6 +182,33 @@ import Testing
         #expect(counted(visit("a", .noRunning(until: nil), replaces: "a")) == ["a"], "names itself")
     }
 
+    /// The watch corrects a visit to "no running". The phone hasn't heard of that when it takes the
+    /// same visit back, so that only takes back what it knew.
+    @Test func aWithdrawalDoesNotHideAnotherDevicesNoRunning() {
+        let day = RandomHistory.day(25)
+        let log = DayLog(from: nil, through: day)
+        let issue = PainIssue(
+            id: "issue", area: .knee, openedOn: RandomHistory.opened, signs: [:], tissueAnswer: .no,
+            before: RunningBefore())
+        let first = visit("a")
+        let onWatch = visit("b", hour: 13, .noRunning(until: nil), replaces: "a")
+        for hour in [12.5, 14] {
+            let onPhone = visit("c", hour: hour, .withdrawn, replaces: "a")
+            #expect(counted(first, onWatch, onPhone) == ["b"])
+            var phone = PainRecord(issue: issue, visits: [first, onPhone])
+            var watch = PainRecord(issue: issue, visits: [first, onWatch])
+            #expect(phone.status(on: day, log: log).state != .stop)
+            phone.add(visits: [onWatch])
+            watch.add(visits: [onPhone])
+            for record in [phone, watch, phone.compacted(on: day, log: log)] {
+                #expect(record.status(on: day, log: log).cause == .toldNotToRun)
+            }
+            // Once it has been shown, it can be taken back too.
+            let known = visit("d", hour: 15, .withdrawn, replaces: "b")
+            #expect(counted(first, onWatch, onPhone, known).isEmpty)
+        }
+    }
+
     /// The first visit looked at the sign, and its correction didn't. A watch that has the first
     /// one built in stays stopped, whenever the correction says the visit was.
     @Test func aCorrectionThatCoversLessBringsTheSignBack() {

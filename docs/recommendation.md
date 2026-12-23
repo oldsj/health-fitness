@@ -325,7 +325,7 @@ What it changes:
 - **Signs they looked at stay quiet** for 28 days, so a sore spot that was checked doesn't stop the user again. They count again if pain is 2 or more above its level at the visit, or after 28 days.
 - **New signs always count,** whatever was recorded. Can't bear weight, limping when walking, giving way, numbness, a pop, big swelling, clot signs and pain of 7 or more are never kept quiet.
 
-A visit can be corrected, moved to another issue or withdrawn. It and its corrections count as one visit, and the issue it was moved away from loses the OK.
+A visit can be corrected, moved to another issue or withdrawn. It and its corrections count as one visit, and the issue it was moved away from loses the OK. Withdrawing it on one device doesn't take back a correction from the other that the user hadn't seen.
 
 The app can't check a visit. It shows it in the reason: "Cleared by your physio on May 3, runs up to 5 km."
 
