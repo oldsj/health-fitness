@@ -6,47 +6,84 @@ import GRDB
 /// Everything goes through `read` and `write`. One `write` is all or nothing, also if the app is
 /// killed in the middle of it.
 public struct Store: Sendable {
+    /// Who opens the database.
+    public enum Role: Sendable {
+        /// The phone app. Only it opens and changes sore spots.
+        case phone
+        /// The watch app.
+        case watch
+        /// A widget or another extension. It can't create or upgrade the database.
+        case helper
+    }
+
     let database: DatabaseQueue
+    let role: Role
     /// Names this database as the place an edit was made. Made up when the database is created.
     public let deviceID: RecordID
 
-    /// Opens the database at `url` and creates it if needed. If it is from an older version of the
-    /// app, keeps a copy of it first and then upgrades it. Without a good copy it doesn't upgrade.
-    public init(url: URL) throws {
-        try self.init(url: url, migrator: Migrations.all)
+    /// Opens the database at `url`. An app creates it if needed. If it is from an older version, the
+    /// app keeps a copy of it first and then upgrades it. Without a good copy it doesn't upgrade.
+    public init(url: URL, as role: Role) throws {
+        try self.init(url: url, as: role, migrator: Migrations.all)
     }
 
-    init(url: URL, migrator: DatabaseMigrator) throws {
+    init(url: URL, as role: Role, migrator: DatabaseMigrator) throws {
+        self.role = role
+        guard role != .helper || FileManager.default.fileExists(atPath: url.path) else {
+            throw StoreError.needsApp
+        }
         var configuration = Configuration()
         // A widget and the app can have it open at the same time.
         configuration.busyMode = .timeout(5)
         configuration.prepareDatabase { db in
-            // The default depends on the SQLite build. Saved data has to survive a power cut.
-            if !db.configuration.readonly { try db.execute(sql: "PRAGMA synchronous = FULL") }
+            // Saved data has to survive a power cut. On Apple's systems that needs `fullfsync` too.
+            if !db.configuration.readonly {
+                try db.execute(sql: "PRAGMA synchronous = FULL; PRAGMA fullfsync = ON")
+            }
         }
         database = try DatabaseQueue(path: url.path, configuration: configuration)
 
-        let (applied, isNewer, isCurrent) = try database.read { db in
-            (
-                try migrator.appliedMigrations(db), try migrator.hasBeenSuperseded(db),
-                try migrator.hasCompletedMigrations(db)
-            )
+        if role == .helper {
+            let (isNewer, isCurrent) = try database.read {
+                (try migrator.hasBeenSuperseded($0), try migrator.hasCompletedMigrations($0))
+            }
+            if isNewer { throw StoreError.fromNewerApp }
+            guard isCurrent, let id = try database.read(Self.deviceID) else { throw StoreError.needsApp }
+            deviceID = id
+            return
         }
-        if isNewer { throw StoreError.fromNewerApp }
-        if let version = applied.last, !isCurrent {
-            try Self.keepCopy(of: database, version: version, beside: url)
-        }
-        try migrator.migrate(database)
-
-        deviceID = try database.write { db in
-            if let text = try String.fetchOne(db, sql: "SELECT id FROM device"), let id = RecordID(text) {
+        deviceID = try Self.oneAtATime(in: url.deletingLastPathComponent()) { [database] in
+            let (applied, isNewer, isCurrent) = try database.read { db in
+                (
+                    try migrator.appliedMigrations(db), try migrator.hasBeenSuperseded(db),
+                    try migrator.hasCompletedMigrations(db)
+                )
+            }
+            if isNewer { throw StoreError.fromNewerApp }
+            if let version = applied.last, !isCurrent {
+                try Self.keepCopy(of: database, version: version, migrator: migrator, beside: url)
+            }
+            try migrator.migrate(database)
+            return try database.write { db in
+                if let id = try Self.deviceID(db) { return id }
+                let id = RecordID.new()
+                try db.execute(sql: "INSERT INTO device VALUES (?, 1)", arguments: [id.text])
                 return id
             }
-            let id = RecordID.new()
-            try db.execute(sql: "INSERT INTO device (id) VALUES (?)", arguments: [id.text])
-            return id
         }
         try Self.excludeFromDeviceBackup(url)
+    }
+
+    private static func deviceID(_ db: Database) throws -> RecordID? {
+        try String.fetchOne(db, sql: "SELECT id FROM device").flatMap(RecordID.init)
+    }
+
+    /// Two openers must not upgrade at the same time, or one could copy what the other upgraded.
+    private static func oneAtATime<Value>(in folder: URL, _ body: () throws -> Value) throws -> Value {
+        let lock = open(folder.path, O_RDONLY)
+        guard lock >= 0, flock(lock, LOCK_EX) == 0 else { throw StoreError.copyFailed }
+        defer { close(lock) }
+        return try body()
     }
 
     /// Reads from one moment in time, even if something is written meanwhile.
@@ -56,11 +93,11 @@ public struct Store: Sendable {
 
     /// Makes changes. If `body` throws, none of them is kept.
     ///
-    /// Returns what changed as records, ready to send to the other device or the server.
+    /// Returns what changed as records. What still has to be sent is in `Reader.unsent`.
     @discardableResult
     public func write(now: Date, _ body: (Writer) throws -> Void) throws -> [Record] {
         try database.write { db in
-            let writer = Writer(db: db, now: Moment(now), deviceID: deviceID)
+            let writer = Writer(db: db, now: Moment(now), deviceID: deviceID, role: role)
             try body(writer)
             return writer.changes
         }
@@ -80,7 +117,9 @@ public struct Store: Sendable {
             }
     }
 
-    private static func keepCopy(of database: DatabaseQueue, version: String, beside url: URL) throws {
+    private static func keepCopy(
+        of database: DatabaseQueue, version: String, migrator: DatabaseMigrator, beside url: URL
+    ) throws {
         let name = url.deletingPathExtension().lastPathComponent
         let copy = url.deletingLastPathComponent()
             .appending(path: "\(name)-before-upgrade-from-\(version).sqlite")
@@ -94,6 +133,7 @@ public struct Store: Sendable {
         let written = try DatabaseQueue(path: unfinished.path, configuration: readOnly)
         guard
             try written.read({ try String.fetchAll($0, sql: "PRAGMA quick_check") }) == ["ok"],
+            try written.read(migrator.appliedMigrations).last == version,
             try written.read(Self.rowCounts) == database.read(Self.rowCounts)
         else { throw StoreError.copyFailed }
         try written.close()

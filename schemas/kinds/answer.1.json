@@ -16,7 +16,9 @@
     "question": {
       "$ref": "../common.json#/$defs/name"
     },
-    "value": true,
+    "value": {
+      "$ref": "../common.json#/$defs/any"
+    },
     "workout_uuid": {
       "$ref": "../common.json#/$defs/id"
     }

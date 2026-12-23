@@ -40,10 +40,11 @@ private func largeFile(in folder: TestFolder) throws -> (Data, count: Int) {
     let store = try folder.store("large")
     let words = String(repeating: "invented ", count: 100)
     let picks = (0..<1000).map { number in
-        Pick(
-            day: day("2026-03-02"), kind: .rest, output: .string(words), inputs: .number(Double(number)),
-            inputsHash: "h", engineVersion: "1", configVersion: 1, madeOn: .phone, hasLastNight: false,
-            lastInputAt: nil)
+        var pick = Pick(
+            day: day("2026-03-02"), kind: .rest, output: .array([.string(words), .number(Double(number))]),
+            engineVersion: "1", configVersion: 1, madeOn: .phone, hasLastNight: false, inputCounter: 1)
+        pick.inputsHash = Samples.hash
+        return pick
     }
     try store.insert(picks, editedAt: moment("02T07:00"))
     try Samples.fill(store)
@@ -79,7 +80,7 @@ private func largeFile(in folder: TestFolder) throws -> (Data, count: Int) {
     for stop in [1, count / 2, count] {
         await #expect(processExitsWith: .signal(SIGKILL)) {
             [path = path as String, filePath = filePath as String, stop = stop as Int] in
-            let store = try Store(url: URL(filePath: path))
+            let store = try Store(url: URL(filePath: path), as: .phone)
             // Little memory, so that half of the import is already in the file when it dies.
             try store.database.writeWithoutTransaction {
                 try $0.execute(sql: "PRAGMA cache_size = 5; PRAGMA cache_spill = 5")
@@ -126,7 +127,6 @@ private func largeFile(in folder: TestFolder) throws -> (Data, count: Int) {
 
     let result = try store.importFile(old)
     #expect(result.added == 0 && result.updated == 0)
-    #expect(Set(result.toSendBack.map(\.kind)) == [.workout, .availability])
     #expect(try store.export() == new)
     #expect(try store.read { try $0.config()?.body.version } == 2)
 
@@ -167,7 +167,11 @@ private func largeFile(in folder: TestFolder) throws -> (Data, count: Int) {
     }
     func damaged(_ error: StoreError) -> Bool { if case .damaged = error { true } else { false } }
 
-    try refused(String(good.dropLast(200)), { $0 == .notAnExport })
+    // A copy that was cut off is one of ours, so don't tell the user they picked the wrong file.
+    try refused(String(good.dropLast(200)), damaged)
+    try refused(String(good.prefix(60)), damaged)
+    try refused("", { $0 == .notAnExport })
+    try refused("hello", { $0 == .notAnExport })
     try refused("{}", { $0 == .notAnExport })
     try refused(
         good.replacing(#""version":1,"records""#, with: #""version":2,"records""#), { $0 == .fromNewerApp })
@@ -185,4 +189,18 @@ private func largeFile(in folder: TestFolder) throws -> (Data, count: Int) {
     }
     let message = String(describing: error)
     #expect(message.contains("pain_issue: area") && !message.contains("Knee?"))
+}
+
+@Test func theLatestSettingsStayAfterAnOldFile() throws {
+    let folder = try TestFolder()
+    let old = try folder.store("old")
+    for hour in 1...3 {
+        try old.write(now: at("01T0\(hour):00")) { try $0.saveConfig(["step": .number(Double(hour))]) }
+    }
+    let new = try folder.store("new")
+    try new.write(now: at("20T08:00")) { try $0.saveConfig(["step": .number(0.5)]) }
+    try new.importFile(old.export())
+    #expect(try new.read { try $0.config()?.body.values["step"] } == .number(0.5))
+    #expect(try new.make("21T08:00") { try $0.saveConfig(["step": .number(0.6)]) } == 4)
+    #expect(try new.read { try $0.config()?.body.values["step"] } == .number(0.6))
 }

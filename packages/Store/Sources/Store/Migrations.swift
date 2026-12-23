@@ -28,7 +28,8 @@ enum Migrations {
         CREATE TABLE plan_week (
             id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
             goal_id TEXT, week_start TEXT NOT NULL, revision INTEGER NOT NULL, phase TEXT NOT NULL,
-            target_km REAL, long_km REAL, quality_count INTEGER, lift_min INTEGER
+            target_km REAL, long_km REAL, quality_count INTEGER, lift_min INTEGER,
+            session_ids_json TEXT NOT NULL
         ) STRICT;
         CREATE TABLE planned_session (
             id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
@@ -88,7 +89,7 @@ enum Migrations {
         CREATE TABLE pain_check (
             id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
             issue_id TEXT NOT NULL, day TEXT NOT NULL, moment TEXT NOT NULL, workout_uuid TEXT,
-            during_json TEXT, this_morning_json TEXT, signs_json TEXT NOT NULL
+            during_json TEXT, this_morning_json TEXT, signs_json TEXT
         ) STRICT;
         CREATE INDEX pain_check_issue ON pain_check (issue_id, day);
         CREATE TABLE visit (
@@ -113,11 +114,11 @@ enum Migrations {
         CREATE TABLE pick (
             id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
             day TEXT NOT NULL, kind TEXT NOT NULL, planned_session_id TEXT, output_json TEXT NOT NULL,
-            inputs_json TEXT NOT NULL, inputs_hash TEXT NOT NULL, engine_version TEXT NOT NULL,
-            config_version INTEGER NOT NULL, made_on TEXT NOT NULL, has_last_night INTEGER NOT NULL,
-            last_input_at TEXT
+            inputs_hash TEXT NOT NULL, engine_version TEXT NOT NULL, config_version INTEGER NOT NULL,
+            made_on TEXT NOT NULL, has_last_night INTEGER NOT NULL, input_counter INTEGER NOT NULL
         ) STRICT;
         CREATE INDEX pick_day ON pick (day);
+        CREATE INDEX pick_input_counter ON pick (input_counter);
         CREATE TABLE pick_start (
             id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
             pick_id TEXT NOT NULL, day TEXT NOT NULL
@@ -130,12 +131,21 @@ enum Migrations {
         ) STRICT;
 
         -- Below: this device only. Not records, not in the export.
-        CREATE TABLE device (id TEXT PRIMARY KEY) STRICT;
+        CREATE TABLE device (id TEXT PRIMARY KEY, input_counter INTEGER NOT NULL) STRICT;
+        CREATE TABLE peer (id TEXT PRIMARY KEY, takes TEXT NOT NULL) STRICT;
+        CREATE TABLE unsent (
+            number INTEGER PRIMARY KEY, kind TEXT NOT NULL, id TEXT NOT NULL,
+            peer_id TEXT NOT NULL REFERENCES peer (id) ON DELETE CASCADE,
+            UNIQUE (peer_id, kind, id)
+        ) STRICT;
+        CREATE TABLE pick_inputs (
+            pick_id TEXT PRIMARY KEY, saved_at TEXT NOT NULL, inputs_json TEXT NOT NULL
+        ) STRICT;
         CREATE TABLE pain_state (
             issue_id TEXT NOT NULL, from_day TEXT NOT NULL, state TEXT NOT NULL, rule TEXT NOT NULL,
             engine_version TEXT NOT NULL,
             PRIMARY KEY (issue_id, from_day)
         ) STRICT;
-        CREATE TABLE pain_state_due (issue_id TEXT PRIMARY KEY) STRICT;
+        CREATE TABLE pain_state_due (issue_id TEXT PRIMARY KEY, mark TEXT NOT NULL) STRICT;
         """
 }

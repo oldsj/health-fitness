@@ -30,6 +30,13 @@ public struct OpenReport: Hashable, Sendable {
     public let flag: Flag
 }
 
+/// An issue whose states must be worked out again.
+public struct PainStatesDue: Hashable, Sendable {
+    public let issueID: RecordID
+    /// Changes each time something about the issue does.
+    let mark: String
+}
+
 /// Reads the database. Valid only inside `Store.read` or `Store.write`.
 public struct Reader {
     let db: Database
@@ -54,15 +61,20 @@ public struct Reader {
 
     public func profile() throws -> Saved<Profile>? { try all(Profile.self).first }
 
-    /// The current settings of the engine: the highest version.
+    /// The current settings of the engine: the latest edit.
     public func config() throws -> Saved<Config>? {
-        try all(Config.self).max { a, b in
-            a.body.version != b.body.version ? a.body.version < b.body.version : Saved.isLater(b, a)
-        }
+        try all(Config.self).max { Saved.isLater($1, $0) }
     }
 
+    /// The sessions in the week's plan. If the week was planned on two devices, the later plan
+    /// counts. A session of the other one stays only if it was started or done, because that happened.
     public func sessions(weekStart: Day) throws -> [Saved<PlannedSession>] {
-        try fetch(PlannedSession.self, where: "week_start = ?", [weekStart.text])
+        let sessions = try fetch(PlannedSession.self, where: "week_start = ?", [weekStart.text])
+        guard let plan = try find(PlanWeek.self, PlanWeek.id(weekStart: weekStart)) else { return sessions }
+        let planned = Set(plan.body.sessionIDs)
+        return sessions.filter {
+            planned.contains($0.id) || $0.body.state == .started || $0.body.state == .done
+        }
     }
 
     /// The week as it was first planned. For a week that hasn't changed since, that is the plan
@@ -100,21 +112,31 @@ public struct Reader {
 
     public func feel(on day: Day) throws -> DayFeel? { try find(DayFeel.self, DayFeel.id(day: day))?.body }
 
+    /// Every sore spot, closed ones included. Read them here and not with `all`: a sign that is
+    /// still on in a check-in also keeps an issue from being closed as a mistake.
+    public func issues() throws -> [Saved<PainIssue>] {
+        try all(PainIssue.self).map(withClosing)
+    }
+    public func issue(_ id: RecordID) throws -> Saved<PainIssue>? {
+        try find(PainIssue.self, id).map(withClosing)
+    }
+
+    private func withClosing(_ issue: Saved<PainIssue>) throws -> Saved<PainIssue> {
+        guard issue.body.closed?.reason == .mistake,
+            try painChecks(issue: issue.id).contains(where: { $0.body.signs?.on.isEmpty == false })
+        else { return issue }
+        var body = issue.body
+        body.closing = nil
+        return issue.with(body)
+    }
+
     public func painChecks(issue: RecordID) throws -> [Saved<PainCheck>] {
         try fetch(PainCheck.self, where: "issue_id = ?", [issue.text])
     }
 
-    /// The visits that count, oldest first: without those that a correction replaced. If two
-    /// devices corrected the same visit, the later correction counts.
-    public func visits(issue: RecordID) throws -> [Saved<Visit>] {
-        let all = try fetch(Visit.self, where: "issue_id = ?", [issue.text])
-        let replaced = Set(all.compactMap(\.body.replacesID))
-        return all.filter { visit in
-            guard !replaced.contains(visit.id) else { return false }
-            guard let old = visit.body.replacesID else { return true }
-            return !all.contains { $0.body.replacesID == old && Saved.isLater($0, visit) }
-        }
-    }
+    /// Every visit for every issue, corrected and withdrawn ones included, oldest first. Give all of
+    /// them to `Visit.counted` in `Core`, the one place that decides which count.
+    public func visits() throws -> [Saved<Visit>] { try all(Visit.self) }
 
     /// The latest reply to a question about a workout, or else about a day.
     public func answer(to question: String, workout: RecordID) throws -> Saved<Answer>? {
@@ -127,13 +149,10 @@ public struct Reader {
         ).max { Saved.isLater($1, $0) }
     }
 
-    /// When the user last told the app something a pick depends on. Read it together with the
-    /// inputs of `decide`, and keep it in the pick.
-    public func lastInputAt() throws -> Moment? {
-        let kinds: [Kind] = [.dayFeel, .painIssue, .painCheck, .visit, .answer, .userOverride]
-        return try kinds.compactMap {
-            try String.fetchOne(db, sql: "SELECT MAX(edited_at) FROM \($0.rawValue)").flatMap(Moment.init)
-        }.max()
+    /// Goes up whenever this device learns something from the user, typed here or on another device.
+    /// Read it together with the inputs of `decide`, and keep it in the pick.
+    public func inputCounter() throws -> Int {
+        try Int.fetchOne(db, sql: "SELECT input_counter FROM device")!
     }
 
     // MARK: What the app said
@@ -141,7 +160,7 @@ public struct Reader {
     /// The pick that counts for a day, the same on every device with the same records:
     ///
     /// 1. one the user started, the first if there are two
-    /// 2. the one that knows the latest thing the user said
+    /// 2. the one that knows most of what the user said, by its `inputCounter`
     /// 3. one made with last night's data
     /// 4. the newest
     public func currentPick(on day: Day) throws -> Saved<Pick>? {
@@ -151,10 +170,7 @@ public struct Reader {
             if let pick = picks.first(where: { $0.id == start.body.pickID }) { return pick }
         }
         return picks.max { a, b in
-            if a.body.lastInputAt != b.body.lastInputAt {
-                guard let new = b.body.lastInputAt else { return false }
-                return a.body.lastInputAt.map { $0 < new } ?? true
-            }
+            if a.body.inputCounter != b.body.inputCounter { return a.body.inputCounter < b.body.inputCounter }
             if a.body.hasLastNight != b.body.hasLastNight { return b.body.hasLastNight }
             return Saved.isLater(b, a)
         }
@@ -162,6 +178,13 @@ public struct Reader {
 
     public func wasStarted(pick: RecordID) throws -> Bool {
         try find(PickStart.self, PickStart.id(pick: pick)) != nil
+    }
+
+    /// What `decide` was given for this pick. `nil` if another device made it or after 30 days.
+    public func inputs(pick: RecordID) throws -> JSON? {
+        try String.fetchOne(
+            db, sql: "SELECT inputs_json FROM pick_inputs WHERE pick_id = ?", arguments: [pick.text]
+        ).map(JSON.init(parsing:))
     }
 
     // MARK: Pain states
@@ -179,10 +202,26 @@ public struct Reader {
     }
 
     /// Issues whose states must be worked out again, because the issue, a check-in or a visit
-    /// changed since. Until then, keep to the more careful of the old state and the new input.
-    public func painStatesDue() throws -> [RecordID] {
-        try String.fetchAll(db, sql: "SELECT issue_id FROM pain_state_due ORDER BY issue_id")
-            .compactMap(RecordID.init)
+    /// changed since. Until then, keep to the more careful of the old state and the new input. Read
+    /// it together with what the states are worked out from.
+    public func painStatesDue() throws -> [PainStatesDue] {
+        try Row.fetchAll(db, sql: "SELECT * FROM pain_state_due ORDER BY issue_id").compactMap { row in
+            RecordID(row["issue_id"]).map { PainStatesDue(issueID: $0, mark: row["mark"]) }
+        }
+    }
+
+    // MARK: Sending
+
+    /// What this device or the server hasn't confirmed yet, in the order it was saved. Send it in
+    /// this order, so that a stop sign arrives before a pick that knows it.
+    public func unsent(to peer: RecordID, limit: Int = 500) throws -> [Record] {
+        try Row.fetchAll(
+            db, sql: "SELECT kind, id FROM unsent WHERE peer_id = ? ORDER BY number LIMIT ?",
+            arguments: [peer.text, limit]
+        ).compactMap { row in
+            guard let kind = Kind(rawValue: row["kind"]), let id = RecordID(row["id"]) else { return nil }
+            return try record(kind, id)
+        }
     }
 
     // MARK: Records

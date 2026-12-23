@@ -14,7 +14,9 @@ struct TestFolder {
     init() throws { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
 
     func file(_ name: String = "store") -> URL { url.appending(path: "\(name).sqlite") }
-    func store(_ name: String = "store") throws -> Store { try Store(url: file(name)) }
+    func store(_ name: String = "store", as role: Store.Role = .phone) throws -> Store {
+        try Store(url: file(name), as: role)
+    }
 }
 
 /// The same numbers on every run, so a failure can be repeated.
@@ -63,10 +65,17 @@ enum Samples {
     static let device = RecordID("0c0c0c0c-0000-4000-8000-000000000001")!
     static let other = RecordID("0c0c0c0c-0000-4000-8000-000000000002")!
     static let issue = RecordID("0c0c0c0c-0000-4000-8000-000000000003")!
-    static let flag = Flag(
-        reportedAt: moment("02T07:00"),
-        cleared: .init(
-            through: moment("02T07:00"), at: moment("02T08:00"), on: day("2026-03-02"), reason: .mistake))
+    static let hash = String(repeating: "9f", count: 32)
+
+    /// Two reports, of which only the first was taken back.
+    static func flag(_ reason: Report.Reason) -> Flag {
+        Flag([
+            Report(
+                at: moment("02T06:00"), deviceID: device,
+                cleared: .init(at: moment("02T08:00"), on: day("2026-03-02"), reason: reason)),
+            Report(at: moment("02T07:00"), deviceID: other),
+        ])
+    }
 
     static var all: [any RecordBody] {
         let session = PlannedSession(
@@ -75,30 +84,46 @@ enum Samples {
             state: .dropped, reason: "Your knee needs a quiet day", movedFrom: day("2026-03-04"), revision: 3)
         var feel = DayFeel(day: day("2026-03-02"))
         feel.feel = Stamped(.ill, at: moment("02T07:00"), deviceID: device)
-        feel.ill = Flag(reportedAt: moment("02T07:00"))
-        feel.emergency = ["chest_pain": flag]
+        feel.ill = flag(.passed)
+        feel.emergency = ["chest_pain": flag(.doctor)]
         var issue = PainIssue(
             area: "knee", side: .left, tissue: .tendon, openedOn: day("2026-03-01"), openedAs: .alreadyHad,
             hadSince: day("2026-01-15"), trend: .steady, usualDuring: 3, usualMorning: 0,
             opening: json(#"{"below_kneecap":true,"one_spot":false}"#), holdWeekKm: 21.4, holdLongestKm: 9,
             note: "Só depois de correr 🏃 \"stairs\"\nand hills")
-        issue.signs = ["swelling_little": flag]
-        issue.closedOn = day("2026-03-30")
-        issue.closedAs = .resolved
+        issue.signs = ["swelling_little": flag(.mistake)]
+        issue.closing = .init(on: day("2026-03-30"), reason: .resolved)
         var check = PainCheck(
             issueID: self.issue, day: day("2026-03-02"), moment: .afterSession, workoutUUID: other)
         check.during = Stamped(4, at: moment("02T07:00"), deviceID: device)
         check.thisMorning = Stamped(0, at: moment("02T07:01"), deviceID: other)
-        check.signs = ["limp_running": Flag(reportedAt: moment("02T07:00")), "pop": flag]
+        check.signs = [
+            "limp_running": Flag([Report(at: moment("02T07:00"), deviceID: device)]), "pop": flag(.mistake),
+        ]
+        var none = PainCheck(issueID: self.issue, day: day("2026-03-04"), moment: .morning)
+        none.signs = [:]
+        var week = PlanWeek(
+            goalID: other, weekStart: day("2026-03-02"), revision: 2, phase: .build, targetKm: 30.5,
+            longKm: 11, qualityCount: 1, liftMin: 2)
+        week.sessionIDs = [device, other]
+        var picks = [
+            Pick(
+                day: day("2026-03-02"), kind: .runEasy, plannedSessionID: other,
+                output: json(#"{"reason":"Easy day.","km":8.0,"tiny":1e-7,"list":[null,true,""]}"#),
+                engineVersion: "1", configVersion: 2, madeOn: .watch, hasLastNight: true,
+                inputCounter: 1_772_434_800_000),
+            Pick(
+                day: day("2026-03-03"), kind: .rest, output: json("{}"), engineVersion: "1",
+                configVersion: 1, madeOn: .phone, hasLastNight: false, inputCounter: 1),
+        ]
+        for index in picks.indices { picks[index].inputsHash = hash }
         return [
             Profile(
                 distanceUnit: .mi, weightUnit: .lb, hrCeiling: 152, liftsTrainLegs: false,
                 weekPattern: [.init(weekday: 2, minutes: 50, twoSessionsOK: true)]),
             Config(version: 2, values: ["run_step": .number(0.1), "long_run_days": json("[6,7]")]),
             Availability(date: day("2026-03-04"), minutes: 0, twoSessionsOK: false),
-            PlanWeek(
-                goalID: other, weekStart: day("2026-03-02"), revision: 2, phase: .build, targetKm: 30.5,
-                longKm: 11, qualityCount: 1, liftMin: 2),
+            week,
             PlanWeek(weekStart: day("2026-03-09"), revision: 0, phase: .steady),
             session,
             PlannedSession(weekStart: day("2026-03-02"), date: day("2026-03-03"), kind: .rest),
@@ -128,7 +153,7 @@ enum Samples {
                 day: day("2026-03-03"), tz: "UTC", sourceBundle: "com.example.lifts"),
             feel, DayFeel(day: day("2026-03-03")),
             issue, PainIssue(area: "shin", tissue: .joint, openedOn: day("2026-03-03")),
-            check, PainCheck(issueID: self.issue, day: day("2026-03-03"), moment: .morning, workoutUUID: nil),
+            check, PainCheck(issueID: self.issue, day: day("2026-03-03"), moment: .morning), none,
             Visit(
                 issueID: self.issue, date: day("2026-03-04"), seenBy: .physio, result: .okWithLimits,
                 noRunUntil: day("2026-03-06"), tissue: .joint,
@@ -138,23 +163,17 @@ enum Samples {
                 limitsUntil: day("2026-04-01"), signs: ["swelling_little"], painAtVisit: 2, replacesID: other),
             Visit(
                 issueID: self.issue, date: day("2026-03-04"), seenBy: .doctor, result: .ok, limits: .init()),
+            Visit(
+                issueID: self.issue, date: day("2026-03-04"), seenBy: .other, result: .withdrawn,
+                replacesID: other),
             Answer(day: day("2026-03-03"), question: "trained_legs", workoutUUID: other, value: .bool(true)),
             Answer(day: day("2026-03-03"), question: "longest_run_km", value: .number(12.5)),
             UserOverride(
                 day: day("2026-03-03"), pickID: other, kind: .easier, from: json(#"{"km":8}"#),
                 to: json(#"{"km":5}"#), reason: "tired"),
             UserOverride(day: day("2026-03-04"), kind: .notToday, from: .null),
-            Pick(
-                day: day("2026-03-02"), kind: .runEasy, plannedSessionID: other,
-                output: json(#"{"reason":"Easy day.","km":8.0,"tiny":1e-7,"list":[null,true,""]}"#),
-                inputs: json("{}"), inputsHash: "ab12", engineVersion: "1", configVersion: 2, madeOn: .watch,
-                hasLastNight: true, lastInputAt: moment("02T07:00")),
-            Pick(
-                day: day("2026-03-03"), kind: .rest, output: json("{}"), inputs: json("{}"),
-                inputsHash: "", engineVersion: "1", configVersion: 1, madeOn: .phone, hasLastNight: false,
-                lastInputAt: nil),
             PickStart(pickID: other, day: day("2026-03-02")),
-        ]
+        ] + picks
     }
 
     /// Every sample, and a deleted record.

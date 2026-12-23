@@ -235,12 +235,33 @@ test("refuses the app's own export outside vectors, whole or in part", () => {
     "dump.txt": sql,
     "training-app-export-2026-03-01.json": "{}",
   };
+  // The database, printed with the usual output modes.
+  const file = join(repo, "../store.sqlite");
+  assert.equal(run("sqlite3", [file], { input: sql }).status, 0);
+  for (const mode of "list csv column table box markdown tabs line json insert quote".split(" ")) {
+    for (const table of ["pain_check", "deleted_record"]) {
+      const printed = run("sqlite3", [file, "-cmd", `.mode ${mode}`, `SELECT * FROM ${table}`]);
+      assert.match(printed.output, /2026-/, mode);
+      cases[`${table}-${mode}.txt`] = printed.output;
+    }
+  }
+  // The body of a record without its envelope. A profile or a config has nothing to know it by.
+  for (const line of lines.filter((line) => line.includes('"body":'))) {
+    const { kind, id, body } = JSON.parse(line.replace(/,$/, ""));
+    const hasDate = /"\d{4}-\d\d-\d\d/.test(JSON.stringify(body));
+    if (kind !== "notice" && hasDate) cases[`${kind}-${id}.txt`] = `Look: ${JSON.stringify(body)}`;
+  }
+  assert.ok(Object.keys(cases).length > 50);
   for (const [name, content] of Object.entries(cases)) write(name, content);
   commit();
   const result = push();
   for (const name of Object.keys(cases)) {
     assertRefused(result, new RegExp(`${name}: a data export`));
   }
+
+  git("reset", "--quiet", "--hard", "HEAD~1");
+  commit(`Fix the check-in\n\n${check}`);
+  assertRefused(push(), /commit \w{10} message: a data export/);
 
   const pasted = run("node", ["tools/privacy/check.mjs", "text"], { input: `Look:\n${check}\n` });
   assert.equal(pasted.status, 1);

@@ -1,3 +1,5 @@
+import CryptoKit
+import Foundation
 import GRDB
 
 /// A kind that the app saves as a whole with `Writer.save`. The others have a method of their own,
@@ -12,7 +14,6 @@ extension Workout: WholeBody {}
 extension Visit: WholeBody {}
 extension Answer: WholeBody {}
 extension UserOverride: WholeBody {}
-extension Pick: WholeBody {}
 
 /// Changes the database. Valid only inside `Store.write`.
 ///
@@ -21,6 +22,7 @@ public final class Writer {
     public let reader: Reader
     let now: Moment
     let deviceID: RecordID
+    private let role: Store.Role
     /// What was changed so far, one entry per record, in its last version.
     var changes: [Record] {
         order.compactMap { changed[$0] }
@@ -34,10 +36,11 @@ public final class Writer {
     private var changed: [Key: Record] = [:]
     private var db: Database { reader.db }
 
-    init(db: Database, now: Moment, deviceID: RecordID) {
+    init(db: Database, now: Moment, deviceID: RecordID, role: Store.Role) {
         reader = Reader(db: db)
         self.now = now
         self.deviceID = deviceID
+        self.role = role
     }
 
     /// Saves a record and returns its ID. Saving the same content again changes nothing. A kind
@@ -46,17 +49,18 @@ public final class Writer {
     public func save<Body: WholeBody>(_ body: Body, id: RecordID = .new()) throws -> RecordID {
         let earlier: [Moment]
         switch body {
-        // Picks and answers are compared with each other, so a new one is later than all of them.
+        // Answers and visits are compared with each other, so a new one is later than all of them.
         case let answer as Answer:
             let last =
                 try answer.workoutUUID.map { try reader.answer(to: answer.question, workout: $0) }
                 ?? reader.answer(to: answer.question, on: answer.day)
             earlier = last.map { [$0.editedAt] } ?? []
-        case let pick as Pick:
-            earlier = try reader.all(Pick.self, days: pick.day...pick.day).map(\.editedAt)
         case let visit as Visit:
-            earlier = try reader.all(Visit.self)
-                .filter { $0.body.issueID == visit.issueID }.map(\.editedAt)
+            let all = try reader.visits()
+            guard visit.replacesID.map({ old in all.contains { $0.id == old } }) ?? true else {
+                throw StoreError.refused("no such visit")
+            }
+            earlier = all.map(\.editedAt)
         default: earlier = []
         }
         return try put(body, id: body.fixedID ?? id, laterThan: earlier)
@@ -73,10 +77,14 @@ public final class Writer {
     /// Adds a new version of the engine's settings, unless nothing changed. Returns its number.
     @discardableResult
     public func saveConfig(_ values: [String: JSON]) throws -> Int {
-        let current = try reader.config()
-        if let current, current.body.values.json.text == values.json.text { return current.body.version }
-        let config = Config(version: (current?.body.version ?? 0) + 1, values: values)
-        try put(config, id: .new(), laterThan: current.map { [$0.editedAt] } ?? [])
+        let all = try reader.all(Config.self)
+        if let current = try reader.config(), values.json.isPortable,
+            current.body.values.json.isIdentical(to: values.json)
+        {
+            return current.body.version
+        }
+        let config = Config(version: (all.map(\.body.version).max() ?? 0) + 1, values: values)
+        try put(config, id: .new(), laterThan: all.map(\.editedAt))
         return config.version
     }
 
@@ -90,10 +98,15 @@ public final class Writer {
             throw StoreError.refused("week_start")
         }
         let old = try reader.sessions(weekStart: week.weekStart).byID
-        for (id, session) in old where !session.state.isOpen {
-            guard sessions[id] ?? session == session else { throw StoreError.refused("session is over") }
+        for id in sessions.keys {
+            guard let other = try reader.find(PlannedSession.self, id)?.body else { continue }
+            guard other.weekStart == week.weekStart, other.state.isOpen || other == sessions[id] else {
+                throw StoreError.refused("session is over or in another week")
+            }
         }
         try keepFirstPlan(weekStart: week.weekStart, today: today, orElse: sessions)
+        var week = week
+        week.sessionIDs = Set(sessions.keys).union(old.filter { !$0.value.state.isOpen }.keys).sorted()
         try put(week, id: PlanWeek.id(weekStart: week.weekStart))
         for (id, session) in sessions.sorted(by: { $0.key < $1.key }) { try put(session, id: id) }
         for (id, session) in old.sorted(by: { $0.key < $1.key })
@@ -150,23 +163,23 @@ public final class Writer {
     public func saveFeel(_ feel: DayFeel.Feel, on day: Day) throws {
         try editFeel(day) { body, at in
             body.feel = Stamped(feel, at: at, deviceID: deviceID)
-            if feel == .ill { body.ill = body.ill?.reported(at: at) ?? Flag(reportedAt: at) }
+            if feel == .ill { body.ill = body.ill.adding(Report(at: at, deviceID: deviceID)) }
         }
     }
 
     public func reportEmergency(_ sign: String, on day: Day) throws {
         try editFeel(day) { body, at in
-            body.emergency[sign] = body.emergency[sign]?.reported(at: at) ?? Flag(reportedAt: at)
+            body.emergency[sign] = body.emergency[sign].adding(Report(at: at, deviceID: deviceID))
         }
     }
 
     /// Ends reports that the user was shown (`Reader.openReports`): a mistake, or being ill has
     /// passed, or a doctor said it's OK. An emergency can't just pass.
-    public func takeBack(_ reports: [OpenReport], because reason: Flag.Reason, today: Day) throws {
+    public func takeBack(_ reports: [OpenReport], because reason: Report.Reason, today: Day) throws {
         for report in reports {
             try editFeel(report.day) { body, at in
                 func cleared(_ flag: Flag?) -> Flag? {
-                    flag?.clearing(through: report.flag.reportedAt, at: at, on: today, reason: reason)
+                    flag?.clearing(report.flag, .init(at: at, on: today, reason: reason))
                 }
                 switch report.what {
                 case .ill:
@@ -195,6 +208,7 @@ public final class Writer {
     /// it and keeps its signs.
     @discardableResult
     public func openIssue(_ issue: PainIssue, signs: Set<String>) throws -> RecordID {
+        try requirePhone()
         var number = 1
         while true {
             let id = PainIssue.id(
@@ -207,59 +221,136 @@ public final class Writer {
             }
             let at = stamp(after: try reader.record(.painIssue, id))
             var body = issue
-            body.signs = (old?.signs ?? [:]).edited(to: signs, shown: [:], at: at, on: issue.openedOn)
+            body.signs = old?.signs ?? [:]
+            body.signs.edit(
+                to: signs, shown: [:], Report(at: at, deviceID: deviceID), today: issue.openedOn)
             try put(body, id: id, at: at)
             return id
         }
     }
 
-    /// Changes a sore spot, closes it, or corrects it. `signs` are the ones that apply now, and
-    /// `shown` is what the user was looking at. Without them the signs stay as they are.
+    /// Changes a sore spot or corrects it. `signs` are the ones that apply now, and `shown` is what
+    /// the user was looking at. Without them the signs stay as they are.
     public func editIssue(
         _ id: RecordID, signs: (now: Set<String>, shown: PainIssue)? = nil, today: Day,
         _ change: (inout PainIssue) -> Void
     ) throws {
+        try changeIssue(id) { body, at in
+            change(&body)
+            if let signs {
+                body.signs.edit(
+                    to: signs.now, shown: signs.shown.signs, Report(at: at, deviceID: deviceID), today: today)
+            }
+        }
+    }
+
+    /// Closes a sore spot. As a `mistake` it also takes back the signs that were `shown`, in the
+    /// issue and in its check-ins, and is refused if another sign is on that the user hasn't seen.
+    public func closeIssue(
+        _ id: RecordID, as reason: PainIssue.Closing.Reason, shown: PainIssue,
+        checks: [Saved<PainCheck>] = [], today: Day
+    ) throws {
+        try changeIssue(id) { body, at in
+            body.closing = PainIssue.Closing(on: today, reason: reason)
+            guard reason == .mistake else { return }
+            body.signs.edit(to: [], shown: shown.signs, Report(at: at, deviceID: deviceID), today: today)
+        }
+        guard reason == .mistake else { return }
+        for check in checks where check.body.issueID == id && check.body.signs?.on.isEmpty == false {
+            try savePainCheck(
+                issue: id, day: check.body.day, moment: check.body.moment, signs: [], shown: check,
+                today: today)
+        }
+        guard try reader.issue(id)?.body.closed != nil else { throw StoreError.refused("a sign is still on") }
+    }
+
+    public func reopenIssue(_ id: RecordID) throws {
+        try changeIssue(id) { body, _ in body.closing = nil }
+    }
+
+    private func changeIssue(_ id: RecordID, _ change: (inout PainIssue, Moment) -> Void) throws {
+        try requirePhone()
         guard let record = try reader.record(.painIssue, id), let old = try Saved<PainIssue>(record) else {
             throw StoreError.refused("no such issue")
         }
         let at = stamp(after: record)
         var body = old.body
-        change(&body)
-        if let signs {
-            body.signs = body.signs.edited(to: signs.now, shown: signs.shown.signs, at: at, on: today)
-        }
+        change(&body, at)
         try put(body, id: id, at: at)
+    }
+
+    private func requirePhone() throws {
+        guard role == .phone else { throw StoreError.refused("only the phone changes a sore spot") }
     }
 
     /// Saves a check-in, new or corrected.
     ///
     /// `shown` is the check-in the user was looking at, `nil` for an empty one. Only what differs
-    /// from it is changed, so an answer from the other device that they never saw is kept.
-    /// `during` and `thisMorning` are `nil` for a question that wasn't answered now.
+    /// from it is changed, so an answer from the other device that they never saw is kept. A sign
+    /// that is still ticked counts as reported again. `during`, `thisMorning` and `signs` are `nil`
+    /// for a question that wasn't answered now, and `signs` is empty for the answer "none".
+    ///
+    /// After a session whose workout isn't in Health yet, leave out `workout`. Once it is known, save
+    /// again with it and with `shown`, and the check-in stays one.
     @discardableResult
     public func savePainCheck(
         issue: RecordID, day: Day, moment: PainCheck.Occasion, workout: RecordID? = nil,
-        during: Int? = nil, thisMorning: Int? = nil, signs: Set<String>, shown: PainCheck? = nil,
+        during: Int? = nil, thisMorning: Int? = nil, signs: Set<String>?, shown: Saved<PainCheck>? = nil,
         today: Day
     ) throws -> RecordID {
-        let id = PainCheck.id(issueID: issue, day: day, moment: moment, workoutUUID: workout)
+        let id = try painCheckID(issue: issue, day: day, moment: moment, workout: workout, shown: shown)
         let at = stamp(after: try reader.record(.painCheck, id))
         var body =
             try reader.find(PainCheck.self, id)?.body
-            ?? PainCheck(issueID: issue, day: day, moment: moment, workoutUUID: workout)
-        if let during, during != shown?.during?.value {
+            ?? PainCheck(issueID: issue, day: day, moment: moment)
+        body.workoutUUID = body.workoutUUID ?? workout
+        if let during, during != shown?.body.during?.value {
             body.during = Stamped(during, at: at, deviceID: deviceID)
         }
-        if let thisMorning, thisMorning != shown?.thisMorning?.value {
+        if let thisMorning, thisMorning != shown?.body.thisMorning?.value {
             body.thisMorning = Stamped(thisMorning, at: at, deviceID: deviceID)
         }
-        body.signs = body.signs.edited(to: signs, shown: shown?.signs ?? [:], at: at, on: today)
+        if let signs {
+            var edited = body.signs ?? [:]
+            edited.edit(
+                to: signs, shown: shown?.body.signs ?? [:], Report(at: at, deviceID: deviceID), today: today)
+            body.signs = edited
+        }
         try put(body, id: id, at: at)
         return id
     }
 
-    /// Replaces the states of an issue with newly worked out ones.
-    public func savePainStates(_ changes: [PainStateChange], issue: RecordID) throws {
+    private func painCheckID(
+        issue: RecordID, day: Day, moment: PainCheck.Occasion, workout: RecordID?, shown: Saved<PainCheck>?
+    ) throws -> RecordID {
+        if let shown {
+            let old = shown.body
+            guard old.issueID == issue, old.day == day, old.moment == moment,
+                workout == nil || old.workoutUUID == nil || old.workoutUUID == workout
+            else { throw StoreError.refused("another check-in was shown") }
+            return shown.id
+        }
+        guard moment == .afterSession else {
+            guard workout == nil else { throw StoreError.refused("a morning has no workout") }
+            return PainCheck.morningID(issueID: issue, day: day)
+        }
+        if let workout {
+            let same = try reader.painChecks(issue: issue).first { $0.body.workoutUUID == workout }
+            return same?.id ?? PainCheck.afterSessionID(issueID: issue, workout: workout)
+        }
+        var number = 1
+        while try reader.record(
+            .painCheck, PainCheck.afterSessionID(issueID: issue, day: day, number: number)) != nil
+        { number += 1 }
+        return PainCheck.afterSessionID(issueID: issue, day: day, number: number)
+    }
+
+    /// Replaces the states of an issue with newly worked out ones. `due` is the issue's entry in
+    /// `Reader.painStatesDue` from when they were worked out. If something changed since, the issue
+    /// stays due.
+    public func savePainStates(
+        _ changes: [PainStateChange], issue: RecordID, due: PainStatesDue? = nil
+    ) throws {
         try db.execute(sql: "DELETE FROM pain_state WHERE issue_id = ?", arguments: [issue.text])
         for change in changes {
             try db.execute(
@@ -268,10 +359,34 @@ public final class Writer {
                     issue.text, change.fromDay.text, change.state.rawValue, change.rule, change.engineVersion,
                 ])
         }
-        try db.execute(sql: "DELETE FROM pain_state_due WHERE issue_id = ?", arguments: [issue.text])
+        if let due {
+            try db.execute(
+                sql: "DELETE FROM pain_state_due WHERE issue_id = ? AND mark = ?",
+                arguments: [issue.text, due.mark])
+        }
     }
 
     // MARK: Picks
+
+    /// How long the full inputs of a pick are kept. They are about 70 KB.
+    static let daysToKeepInputs = 30
+
+    /// Saves a pick, and on this device only also what `decide` was given.
+    @discardableResult
+    public func savePick(_ pick: Pick, inputs: JSON) throws -> RecordID {
+        guard inputs.isPortable else { throw StoreError.damaged("inputs: unusual value") }
+        var pick = pick
+        let text = inputs.text
+        pick.inputsHash = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        // Picks are compared with each other, so a new one is later than all of the day's.
+        let earlier = try reader.all(Pick.self, days: pick.day...pick.day).map(\.editedAt)
+        let id = try put(pick, id: .new(), laterThan: earlier)
+        let tooOld = Moment(now.date.addingTimeInterval(-Double(Self.daysToKeepInputs) * 86_400))
+        try db.execute(sql: "DELETE FROM pick_inputs WHERE saved_at < ?", arguments: [tooOld.text])
+        try db.execute(
+            sql: "INSERT INTO pick_inputs VALUES (?, ?, ?)", arguments: [id.text, now.text, text])
+        return id
+    }
 
     /// The user started this pick. From now on it is the day's pick.
     public func start(pick id: RecordID) throws {
@@ -290,37 +405,103 @@ public final class Writer {
         public internal(set) var unchanged = 0
         /// Whether something the user said is new here, so today's pick has to be made again.
         public internal(set) var hasNewInput = false
-        /// Records that this device now holds in another version than the one that came in. The
-        /// sender needs these back.
-        public internal(set) var toSendBack: [Record] = []
     }
 
-    /// Takes in records from a file, the other device or the server, in any order.
-    public func merge(_ records: [Record]) throws -> MergeResult {
-        try merge(records) { _ in }
+    /// Takes in records from a file, the other device or the server, in any order. With `sender`,
+    /// they don't go back to it, except those that this device holds in another version.
+    public func merge(_ records: [Record], from sender: RecordID? = nil) throws -> MergeResult {
+        try merge(records, from: sender) { _ in }
     }
 
     /// `afterEach` gets the number of records done. For tests that interrupt it.
-    func merge(_ records: [Record], afterEach: (Int) throws -> Void) throws -> MergeResult {
+    func merge(
+        _ records: [Record], from sender: RecordID?, afterEach: (Int) throws -> Void
+    ) throws -> MergeResult {
         var result = MergeResult()
         for (index, incoming) in records.enumerated() {
             let old = try reader.record(incoming.kind, incoming.id)
             let new = try old?.merged(with: incoming) ?? incoming
-            if let old, old.json.text == new.json.text {
+            if let old, old.isIdentical(to: new) {
                 result.unchanged += 1
             } else {
                 try write(new)
                 if old == nil { result.added += 1 } else { result.updated += 1 }
-                switch incoming.kind {
-                case .dayFeel, .painIssue, .painCheck, .visit, .answer, .userOverride:
-                    result.hasNewInput = true
-                default: break
+                if incoming.kind.isUserInput { result.hasNewInput = true }
+            }
+            if let sender {
+                if new.isIdentical(to: incoming) {
+                    try confirm([Receipt(for: new)], from: sender)
+                } else {
+                    try queue(new, for: sender)
                 }
             }
-            if new.json.text != incoming.json.text { result.toSendBack.append(new) }
             try afterEach(index + 1)
         }
+        if result.hasNewInput { try raiseInputCounter() }
         return result
+    }
+
+    /// This device now knows more than any pick it has seen.
+    private func raiseInputCounter() throws {
+        let seen = try Int.fetchOne(db, sql: "SELECT MAX(input_counter) FROM pick") ?? 0
+        let next = max(Int(now.milliseconds), try reader.inputCounter() + 1, seen + 1)
+        try db.execute(
+            sql: "UPDATE device SET input_counter = ?", arguments: [min(next, Int(Moment.last))])
+    }
+
+    // MARK: Sending
+
+    /// From now on, keeps a list of what `peer` hasn't confirmed, for these kinds. It starts with
+    /// everything there is of them. Use the other device's ID, or one for the server.
+    public func connect(to peer: RecordID, sending kinds: Set<Kind>) throws {
+        try db.execute(
+            sql: "INSERT INTO peer VALUES (?, ?) ON CONFLICT DO UPDATE SET takes = excluded.takes",
+            arguments: [peer.text, kinds.map(\.rawValue).sorted().joined(separator: " ")])
+        // Picks come last here, after what they know.
+        for kind in Kind.allCases {
+            let arguments: StatementArguments = [peer.text, kind.rawValue]
+            guard kinds.contains(kind) else {
+                try db.execute(sql: "DELETE FROM unsent WHERE peer_id = ? AND kind = ?", arguments: arguments)
+                continue
+            }
+            for (table, condition) in [
+                (kind.rawValue, "1"), ("deleted_record", "kind = '\(kind.rawValue)'"),
+            ] {
+                try db.execute(
+                    sql: """
+                        INSERT OR IGNORE INTO unsent (peer_id, kind, id)
+                        SELECT ?, ?, id FROM \(table) WHERE \(condition) ORDER BY edited_at, id
+                        """, arguments: arguments)
+            }
+        }
+    }
+
+    /// Forgets a device that is no longer paired, and what it hasn't received.
+    public func disconnect(from peer: RecordID) throws {
+        try db.execute(sql: "DELETE FROM peer WHERE id = ?", arguments: [peer.text])
+    }
+
+    /// `peer` says it has saved these versions. A record that changed since stays on the list.
+    public func confirm(_ receipts: [Receipt], from peer: RecordID) throws {
+        for receipt in receipts {
+            guard let kind = Kind(rawValue: receipt.kind),
+                try reader.record(kind, receipt.id)?.version == receipt.version
+            else { continue }
+            try db.cachedStatement(sql: "DELETE FROM unsent WHERE peer_id = ? AND kind = ? AND id = ?")
+                .execute(arguments: [peer.text, receipt.kind, receipt.id.text])
+        }
+    }
+
+    /// Puts a record on the lists of every peer that takes its kind, or only of `peer`. One that is
+    /// on a list keeps its place, so it still goes out before the picks that know of it.
+    private func queue(_ record: Record, for peer: RecordID? = nil) throws {
+        try db.cachedStatement(
+            sql: """
+                INSERT OR IGNORE INTO unsent (peer_id, kind, id)
+                SELECT id, :kind, :id FROM peer
+                WHERE ' ' || takes || ' ' LIKE '% ' || :kind || ' %' AND (:peer IS NULL OR id = :peer)
+                """
+        ).execute(arguments: ["kind": record.kind.rawValue, "id": record.id.text, "peer": peer?.text])
     }
 
     // MARK: Rows
@@ -336,12 +517,12 @@ public final class Writer {
     ) throws -> RecordID {
         let json = body.json
         // The same checks as for a record that comes in, so nothing is saved that can't be exported.
-        guard try Body.read(json).json.text == json.text else {
+        guard try Body.read(json).json.isIdentical(to: json) else {
             throw StoreError.damaged("\(Body.kind.rawValue): unusual value")
         }
         let old = try reader.record(Body.kind, id)
         if let old, let content = old.body {
-            if Body.rule == .addOnly || content.text == json.text { return id }
+            if Body.rule == .addOnly || content.isIdentical(to: json) { return id }
         }
         let record = Record(
             kind: Body.kind, id: id, editedAt: at ?? stamp(after: old, others), deviceID: deviceID, body: json
@@ -360,6 +541,7 @@ public final class Writer {
         try write(record)
         let key = Key(kind: record.kind, id: record.id)
         if changed.updateValue(record, forKey: key) == nil { order.append(key) }
+        if record.kind.isUserInput { try raiseInputCounter() }
     }
 
     private func write(_ record: Record) throws {
@@ -383,18 +565,40 @@ public final class Writer {
                 sql: "INSERT OR REPLACE INTO deleted_record VALUES (?, ?, ?, ?)",
                 arguments: [kind] + StatementArguments(head))
         }
+        try queue(record)
         switch record.kind {
         case .painIssue: try markDue(record.id.text)
-        case .painCheck, .visit:
+        case .painCheck:
             if case .object(let fields) = record.body, case .string(let issue) = fields["issue_id"] {
                 try markDue(issue)
             }
+        case .visit: try markDue(visit: record.id)
         default: break
         }
     }
 
     private func markDue(_ issue: String) throws {
-        try db.execute(sql: "INSERT OR IGNORE INTO pain_state_due VALUES (?)", arguments: [issue])
+        try db.execute(
+            sql: "INSERT OR REPLACE INTO pain_state_due VALUES (?, ?)",
+            arguments: [issue, RecordID.new().text])
+    }
+
+    /// Marks every issue that this visit, what it corrects or its corrections belong to. The
+    /// correction can be on another issue, and it can arrive before what it corrects.
+    private func markDue(visit id: RecordID) throws {
+        let visits = try reader.visits()
+        var linked: Set = [id]
+        var count = 0
+        while count < linked.count {
+            count = linked.count
+            for visit in visits {
+                guard let old = visit.body.replacesID else { continue }
+                if linked.contains(old) || linked.contains(visit.id) { linked.formUnion([old, visit.id]) }
+            }
+        }
+        for issue in Set(visits.filter { linked.contains($0.id) }.map(\.body.issueID.text)) {
+            try markDue(issue)
+        }
     }
 
     private static func value(of column: Column, in fields: [String: JSON]) -> (any DatabaseValueConvertible)?

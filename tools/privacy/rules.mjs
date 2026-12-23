@@ -75,9 +75,45 @@ export function decode(bytes) {
   }
 }
 
+const ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const MOMENT = String.raw`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z`;
+/** What can stand between two values in the output of `sqlite3`, in any of its usual modes. */
+const GAP = String.raw`[\s"'|,│]{1,40}`;
+/** A row of any table starts with the ID, the time and the device. */
+const DATABASE_ROW = new RegExp(ID + GAP + MOMENT + GAP + ID, "i");
+/** The same row with one value per line, as `.mode line` writes it. */
+const DATABASE_LINES = new RegExp(
+  String.raw`^\s*edited_at ?[=:] ${MOMENT}\s+device_id ?[=:] ${ID}`,
+  "im",
+);
+
+/** For each kind of record, fields that together only its body has. The first holds a date. */
+const BODIES = [
+  ["date", "two_sessions_ok"],
+  ["week_start", "phase"],
+  ["week_start", "day_order"],
+  ["week_start", "sessions"],
+  ["from_date", "planned_session_id"],
+  ["scheduled_for", "spec_hash"],
+  ["day", "method_version"],
+  ["started_at", "source_bundle"],
+  ["day", "emergency"],
+  ["opened_on", "area"],
+  ["day", "issue_id"],
+  ["date", "seen_by"],
+  ["day", "question"],
+  ["day", "kind", "from"],
+  ["day", "inputs_hash"],
+  ["day", "pick_id"],
+].map(([date, ...others]) => [
+  new RegExp(String.raw`\\*"${date}\\*"\s*:\s*\\*"\d{4}-\d\d-\d\d`),
+  ...others.map((name) => new RegExp(String.raw`\\*"${name}\\*"\s*:`)),
+]);
+
 /**
- * The app's own export (see schemas/README.md), or part of one: its first line, a record, or a row
- * of the database as SQL. The backslashes find it inside another JSON string, such as a log line.
+ * The app's own export (see schemas/README.md), or part of one: its first line, a record, the body
+ * of one, or a row of the database. The backslashes find it inside another JSON string, such as a
+ * log line. Encoded text, such as Base64, isn't found.
  */
 function isAppExport(name, bytes) {
   if (/^training-app-export.*\.json$/.test(name)) return true;
@@ -86,7 +122,9 @@ function isAppExport(name, bytes) {
     /\\*"format\\*"\s*:\s*\\*"training-app-export/.test(text) ||
     (/\\*"edited_at\\*"\s*:\s*\\*"\d{4}-/.test(text) &&
       /\\*"device_id\\*"\s*:\s*\\*"[0-9a-f]{8}-/.test(text)) ||
-    /INSERT INTO \S+ VALUES\s*\('[0-9a-f]{8}-[0-9a-f-]{27}','\d{4}-\d\d-\d\dT/.test(text)
+    DATABASE_ROW.test(text) ||
+    DATABASE_LINES.test(text) ||
+    BODIES.some((fields) => fields.every((field) => field.test(text)))
   );
 }
 

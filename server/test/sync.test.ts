@@ -147,13 +147,15 @@ it("deletes only what the app can delete, and an old copy doesn't bring it back"
   for (const kind of ["pain_check", "pain_issue", "day_feel", "visit", "pick"]) {
     const { body: _, ...meta } = inventedOne(kind);
     const { results } = (await phone.sync([change({ ...meta, deleted: true })])).body;
-    expect(results, kind).toEqual([{ status: "refused", reason: "invalid", at: "#/deleted" }]);
+    expect(results, kind).toEqual([{ status: "refused", reason: "invalid", at: "#/kind" }]);
   }
 });
 
 it("refuses a record that breaks its schema, and takes the others", async () => {
   const phone = await Phone.pair();
-  const good = inventedOne("answer");
+  const nested = (depth: number) => JSON.parse(`${"[".repeat(depth)}null${"]".repeat(depth)}`);
+  const answer = inventedOne("answer");
+  const good = { ...answer, body: { ...answer.body, value: nested(99) } };
   const other = { ...good, id: crypto.randomUUID() };
   const body = (fields: object) => ({ ...other, body: { ...good.body, ...fields } });
   const bad: [unknown, string, string][] = [
@@ -163,7 +165,7 @@ it("refuses a record that breaks its schema, and takes the others", async () => 
     [{ ...other, edited_at: "2026-02-30T00:00:00.000Z" }, "invalid", "#/edited_at"],
     [{ ...other, edited_at: "9999-99-99T99:99:99.999Z" }, "invalid", "#/edited_at"],
     [{ ...other, extra: 1 }, "invalid", "#/extra"],
-    [{ ...other, deleted: true }, "invalid", "#"],
+    [{ ...other, deleted: true }, "invalid", "#/deleted"],
     [body({ day: "March 2" }), "invalid", "#/body/day"],
     [body({ day: "2026-02-29" }), "invalid", "#/body/day"],
     [body({ "Not a name": 1 }), "invalid", "#/body/Not%20a%20name"],
@@ -173,6 +175,8 @@ it("refuses a record that breaks its schema, and takes the others", async () => 
     // The app refuses a whole file over one of these.
     [body({ value: 2 ** 53 }), "invalid", "#/body"],
     [body({ value: "\ud800" }), "invalid", "#/body"],
+    [body({ value: { "\u00e9": 1, "e\u0301": 2 } }), "invalid", "#/body"],
+    [body({ value: nested(100) }), "invalid", "#/body"],
     [body({ value: "x".repeat(MAX_RECORD_BYTES) }), "too_large", "#/body"],
     // Every kind goes through its own schema, whatever is in it.
     ...invented()
@@ -189,6 +193,17 @@ it("refuses a record that breaks its schema, and takes the others", async () => 
   );
   expect(results.at(-1).status).toBe("saved");
   expect(JSON.parse(await phone.export()).records).toEqual([good]);
+
+  // Far too deep, even for `JSON.stringify`.
+  const { store_id } = phone;
+  const deep = "[".repeat(500_000) + "]".repeat(500_000);
+  const changes = [change(body({ value: "deep" })), change(good)];
+  const request = JSON.stringify({ store_id, cursor: 0, changes }).replace('"deep"', deep);
+  const { body: answered } = await phone.call("POST /v1/sync", request);
+  expect(answered.results).toEqual([
+    { status: "refused", reason: "invalid", at: "#/body" },
+    { status: "saved", version: 1 },
+  ]);
 });
 
 it("refuses a request that is too big or not a sync, and changes nothing", async () => {

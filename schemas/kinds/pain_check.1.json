@@ -7,8 +7,7 @@
   "required": [
     "issue_id",
     "day",
-    "moment",
-    "signs"
+    "moment"
   ],
   "properties": {
     "issue_id": {
@@ -24,9 +23,11 @@
       ]
     },
     "signs": {
-      "$ref": "../common.json#/$defs/signs"
+      "description": "Left out if the question wasn't answered. Empty if the answer was \"none\".",
+      "$ref": "../common.json#/$defs/pain_signs"
     },
     "workout_uuid": {
+      "description": "Left out until Health has the workout.",
       "$ref": "../common.json#/$defs/id"
     },
     "during": {

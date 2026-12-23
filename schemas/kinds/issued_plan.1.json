@@ -14,7 +14,7 @@
       "$ref": "../common.json#/$defs/id"
     },
     "spec_hash": {
-      "type": "string"
+      "$ref": "../common.json#/$defs/text"
     },
     "state": {
       "enum": [

@@ -30,11 +30,14 @@ A reader accepts any order and spacing.
 
 ## Rules for every record
 
-- **A field that isn't known is left out.** It is never `null` and never 0. The parts that only the engine reads (`spec`, `opening`, `score_parts`, `from`, `to`, `value`, `output`, `inputs`, `values`) can hold any JSON.
+- **A field that isn't known is left out.** It is never `null` and never 0. The parts that only the engine reads (`spec`, `opening`, `score_parts`, `from`, `to`, `value`, `output`, `values`) can hold any JSON, up to 100 levels deep.
 - **Nothing is dropped.** A reader refuses a whole file over an unknown field, kind or version, and says whether a newer app made it.
 - **Whole numbers stay within 2^53 − 1**, because JavaScript can't hold larger ones.
-- **The server also refuses** what would make a whole file unreadable: a date that doesn't exist, a whole number past that limit, half of a surrogate pair in a text, more than 100 levels, and a body over 1 MB. It answers for that one record and takes the others.
-- **IDs and dates that a schema can't check,** such as a check-in's ID that must match its issue and day, or February 30, are checked by the app.
+- **Text has no NUL character.**
+- **Only the kinds that `record.json` lists can be deleted.**
+- **A sign is a list of reports,** sorted by `at` and then `device_id`, each once. It is on while any report has no `cleared`. Two versions merge by keeping every report.
+- **IDs and dates that a schema can't check,** such as a morning check-in's ID that must match its issue and day, or February 30, are checked by the app. So is the order in a list of reports or of session IDs.
+- **The server refuses a record that would make a whole file unreadable:** a date that doesn't exist, a whole number past that limit, more than 100 levels, half of a surrogate pair in a text, or a key that is there twice in two spellings. It also refuses a body over 1 MB. It takes the other records of the same sync.
 
 ## Changing a format
 

@@ -29,6 +29,7 @@
       "$ref": "common.json#/$defs/id"
     },
     "deleted": {
+      "description": "Only for the kinds that can be deleted.",
       "const": true
     },
     "body": {
@@ -44,7 +45,21 @@
     {
       "required": [
         "deleted"
-      ]
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "availability",
+            "daily_metric",
+            "hand_move",
+            "issued_plan",
+            "plan_week",
+            "planned_session",
+            "profile",
+            "workout"
+          ]
+        }
+      }
     }
   ]
 }

@@ -6,15 +6,15 @@ import Testing
 private let today = day("2026-03-04")
 
 /// A phone and a watch that share nothing yet.
-private struct Pair {
+struct Pair {
     let folder: TestFolder
     let phone: Store
     let watch: Store
 
-    init() throws {
+    init(_ other: String = "watch", as role: Store.Role = .watch) throws {
         folder = try TestFolder()
         phone = try folder.store("phone")
-        watch = try folder.store("watch")
+        watch = try folder.store(other, as: role)
     }
 
     /// Exchanges everything, in both directions, and checks that both end up the same.
@@ -29,7 +29,7 @@ private struct Pair {
 @Test func checkInsFromBothDevicesBecomeOne() throws {
     let pair = try Pair()
     let issue = Samples.issue
-    func check() throws -> PainCheck { try pair.phone.read { try $0.painChecks(issue: issue) }[0].body }
+    func check() throws -> Saved<PainCheck> { try pair.phone.read { try $0.painChecks(issue: issue) }[0] }
 
     // The watch asked first and got a sign. The phone, which doesn't know, gets other numbers.
     try pair.watch.write(now: at("04T07:00")) {
@@ -43,17 +43,17 @@ private struct Pair {
     }
     try pair.sync()
     #expect(try pair.phone.read { try $0.painChecks(issue: issue) }.count == 1)
-    #expect(try check().during?.value == 2)  // Not asked on the phone, which is not 0.
-    #expect(try check().thisMorning?.value == 1)
-    #expect(try check().signs.on == ["limp_walking"])
-    #expect(try pair.phone.read { try $0.painStatesDue() } == [issue])
+    #expect(try check().body.during?.value == 2)  // Not asked on the phone, which is not 0.
+    #expect(try check().body.thisMorning?.value == 1)
+    #expect(try check().body.signs?.on == ["limp_walking"])
+    #expect(try pair.phone.read { try $0.painStatesDue() }.map(\.issueID) == [issue])
 
-    // The user sees the sign on the phone and takes it off. The watch reported a new one meanwhile.
+    // The user sees the sign on the phone and takes it off. The watch reported another meanwhile.
     let shown = try check()
     try pair.watch.write(now: at("04T07:20")) {
         try $0.savePainCheck(
             issue: issue, day: today, moment: .morning, during: 2, thisMorning: 1,
-            signs: ["limp_walking", "pop"], shown: shown, today: today)
+            signs: ["pop"], today: today)
     }
     try pair.phone.write(now: at("04T07:30")) {
         try $0.savePainCheck(
@@ -61,27 +61,27 @@ private struct Pair {
             today: today)
     }
     try pair.sync()
-    #expect(try check().signs.on == ["pop"])
+    #expect(try check().body.signs?.on == ["pop"])
 }
 
 @Test func aSignReportedAgainUnseenSurvivesItsRemoval() throws {
     let pair = try Pair()
-    func save(_ store: Store, _ time: String, _ signs: Set<String>, shown: PainCheck?) throws {
+    func save(_ store: Store, _ time: String, _ signs: Set<String>, shown: Saved<PainCheck>?) throws {
         try store.write(now: at(time)) {
             try $0.savePainCheck(
                 issue: Samples.issue, day: today, moment: .morning, signs: signs, shown: shown, today: today)
         }
     }
-    func check() throws -> PainCheck {
-        try pair.phone.read { try $0.painChecks(issue: Samples.issue) }[0].body
+    func check() throws -> Saved<PainCheck> {
+        try pair.phone.read { try $0.painChecks(issue: Samples.issue) }[0]
     }
     try save(pair.phone, "04T07:00", ["numb"], shown: nil)
     let shown = try check()
     try save(pair.watch, "04T07:59", ["numb"], shown: nil)
     try save(pair.phone, "04T08:00", [], shown: shown)
-    #expect(try check().signs.on.isEmpty)
+    #expect(try check().body.signs?.on == [])
     try pair.sync()
-    #expect(try check().signs.on == ["numb"])
+    #expect(try check().body.signs?.on == ["numb"])
 }
 
 @Test func afterASessionThereIsOneCheckInPerWorkout() throws {
@@ -111,7 +111,7 @@ private struct Pair {
     }
     try pair.sync()
     #expect(try pair.watch.read { try $0.openReports() }.isEmpty)
-    #expect(try pair.watch.read { try $0.feel(on: today)?.ill?.cleared?.on } == day("2026-03-06"))
+    #expect(try pair.watch.read { try $0.feel(on: today)?.ill?.reports[0].cleared?.on } == day("2026-03-06"))
 }
 
 @Test func clearingAnEmergencyCoversOnlyWhatWasShown() throws {
@@ -129,7 +129,7 @@ private struct Pair {
 }
 
 @Test func theSameSoreSpotOpenedTwiceIsOneIssue() throws {
-    let pair = try Pair()
+    let pair = try Pair("new phone", as: .phone)
     let knee = PainIssue(area: "knee", side: .left, tissue: .joint, openedOn: today)
     var tendon = knee
     tendon.tissue = .tendon
@@ -163,7 +163,7 @@ private struct Pair {
     try pair.watch.write(now: at("04T08:01")) { try $0.save(correction) }
     try pair.sync()
     #expect(try pair.phone.read { try $0.all(Visit.self) }.count == 3)
-    #expect(try pair.phone.read { try $0.visits(issue: Samples.issue) }.map(\.body.result) == [.okWithLimits])
+    #expect(try pair.phone.read { try $0.visits() }.map(\.body.replacesID) == [nil, id, id])
 
     // An existing one can't be changed or deleted.
     try pair.phone.write(now: at("04T09:00")) { try $0.save(correction, id: id) }
@@ -186,13 +186,17 @@ private struct Pair {
     #expect(try pair.phone.read { try $0.wasShown("race_week_risk") })
 }
 
+private func pick(
+    _ kind: SessionKind, night: Bool = false, on day: Day = today, _ writer: Writer, output: JSON = .null
+) throws -> RecordID {
+    try writer.savePick(
+        Pick(
+            day: day, kind: kind, output: output, engineVersion: "1", configVersion: 1, madeOn: .phone,
+            hasLastNight: night, inputCounter: writer.reader.inputCounter()), inputs: .null)
+}
+
 @Test func thePickThatCounts() throws {
     let pair = try Pair()
-    func pick(_ kind: SessionKind, night: Bool, input: String?) -> Pick {
-        Pick(
-            day: today, kind: kind, output: .null, inputs: .null, inputsHash: "", engineVersion: "1",
-            configVersion: 1, madeOn: .phone, hasLastNight: night, lastInputAt: input.map(moment))
-    }
     func current() throws -> SessionKind? {
         try pair.sync()
         return try pair.phone.read { try $0.currentPick(on: today)?.body.kind }
@@ -200,13 +204,14 @@ private struct Pair {
     #expect(try current() == nil)
 
     // Last night's data beats a newer pick without it.
-    let run = try pair.watch.make("04T06:30") { try $0.save(pick(.runQuality, night: true, input: nil)) }
-    try pair.phone.write(now: at("04T07:00")) { try $0.save(pick(.runEasy, night: false, input: nil)) }
+    let run = try pair.watch.make("04T06:30") { try pick(.runQuality, night: true, $0) }
+    _ = try pair.phone.make("04T07:00") { try pick(.runEasy, $0) }
     #expect(try current() == .runQuality)
 
     // But not one that knows of a check-in the other never saw.
     let rest = try pair.phone.make("04T08:00") {
-        try $0.save(pick(.rest, night: false, input: "04T07:59"))
+        try $0.saveFeel(.tired, on: today)
+        return try pick(.rest, $0)
     }
     #expect(try current() == .rest)
 
@@ -214,10 +219,70 @@ private struct Pair {
     try pair.watch.write(now: at("04T08:10")) { try $0.start(pick: run) }
     try pair.phone.write(now: at("04T08:20")) {
         try $0.start(pick: rest)
-        try $0.save(pick(.walk, night: true, input: "04T08:15"))
+        try $0.saveFeel(.fine, on: today)
+        _ = try pick(.walk, night: true, $0)
     }
     #expect(try current() == .runQuality)
     #expect(try pair.phone.read { try $0.wasStarted(pick: run) })
+}
+
+/// The phone knows a stop sign that the watch's pick didn't, whatever the watch's clock says.
+@Test(arguments: [0.0, 365]) func aPickThatKnowsTheStopSignWins(daysAhead: Double) throws {
+    let pair = try Pair()
+    try pair.phone.write(now: at("04T07:00")) {
+        try $0.savePainCheck(
+            issue: Samples.issue, day: today, moment: .morning, signs: ["limp_walking"], today: today)
+    }
+    try pair.watch.write(now: at("04T07:05").addingTimeInterval(daysAhead * 86_400)) {
+        try $0.saveFeel(.fine, on: today)
+        _ = try pick(.runQuality, night: true, $0)
+    }
+    let fromWatch = try pair.watch.read { try $0.records() }
+    #expect(try pair.phone.merge(fromWatch, now: at("04T07:06")).hasNewInput)
+    _ = try pair.phone.make("04T07:10") { try pick(.rest, $0) }
+    try pair.sync()
+    #expect(try pair.watch.read { try $0.currentPick(on: today)?.body.kind } == .rest)
+}
+
+@Test func aClockThatWasOnceAheadDoesNotFreezeThePick() throws {
+    let store = try TestFolder().store()
+    try store.write(now: at("04T07:00").addingTimeInterval(365 * 86_400)) {
+        try $0.saveFeel(.fine, on: day("2026-03-01"))
+    }
+    _ = try store.make("04T07:00") { try pick(.runQuality, night: true, $0) }
+    _ = try store.make("04T08:00") {
+        try $0.savePainCheck(
+            issue: Samples.issue, day: today, moment: .morning, signs: ["limp_walking"], today: today)
+        return try pick(.rest, $0)
+    }
+    #expect(try store.read { try $0.currentPick(on: today)?.body.kind } == .rest)
+}
+
+@Test func fullInputsStayOnTheDeviceFor30Days() throws {
+    let pair = try Pair()
+    let inputs = json(#"{"invented_marker":[1,2]}"#)
+    func save(_ time: Date) throws -> RecordID {
+        var id: RecordID?
+        try pair.phone.write(now: time) {
+            id = try $0.savePick(
+                Pick(
+                    day: today, kind: .rest, output: json(#"{"reason":"Rest."}"#), engineVersion: "1",
+                    configVersion: 1, madeOn: .phone, hasLastNight: false, inputCounter: 1), inputs: inputs)
+        }
+        return id!
+    }
+    let first = try save(at("04T07:00"))
+    try pair.sync()
+    #expect(try pair.phone.read { try $0.inputs(pick: first) } == inputs)
+    #expect(try pair.watch.read { try $0.inputs(pick: first) } == nil)
+    #expect(try !String(decoding: pair.phone.export(), as: UTF8.self).contains("invented_marker"))
+
+    _ = try save(at("04T07:00").addingTimeInterval(29 * 86_400))
+    #expect(try pair.phone.read { try $0.inputs(pick: first) } == inputs)
+    let last = try save(at("04T07:01").addingTimeInterval(30 * 86_400))
+    #expect(try pair.phone.read { try $0.inputs(pick: first) } == nil)
+    #expect(try pair.phone.read { try $0.inputs(pick: last) } == inputs)
+    #expect(try pair.phone.read { try $0.find(Pick.self, first) } != nil)
 }
 
 /// Two devices with clocks that disagree do random things and only sometimes hear from each other.
@@ -225,11 +290,11 @@ private struct Pair {
 @Test(arguments: 0..<25) func anyOrderGivesOneResult(seed: Int) throws {
     var random = SeededRandom(seed)
     let folder = try TestFolder()
-    let devices = [try folder.store("phone"), try folder.store("watch")]
+    let devices = [try folder.store("phone"), try folder.store("other phone")]
     let days = ["2026-03-02", "2026-03-03"].map(day)
     let signs = ["limp_walking", "numb", "pop"]
     var log: [Record] = []
-    var stale: [PainCheck] = []
+    var stale: [Saved<PainCheck>] = []
 
     for step in 0..<120 {
         let store = devices.randomElement(using: &random)!
@@ -269,12 +334,12 @@ private struct Pair {
                 }
             case 5, 6, 7:
                 // Sometimes from a screen that was opened long ago.
-                let day = shown?.day ?? date
-                let moment = shown?.moment ?? (flip ? .morning : .afterSession)
+                let day = shown?.body.day ?? date
+                let moment = shown?.body.moment ?? (flip ? .morning : .afterSession)
                 let id = try writer.savePainCheck(
                     issue: Samples.issue, day: day, moment: moment, during: flip ? level : nil,
                     thisMorning: flip ? nil : level, signs: chosen, shown: shown, today: day)
-                if let saved = try writer.reader.find(PainCheck.self, id) { stale.append(saved.body) }
+                if let saved = try writer.reader.find(PainCheck.self, id) { stale.append(saved) }
             case 8:
                 try writer.save(
                     Answer(
@@ -282,11 +347,7 @@ private struct Pair {
                     ))
                 try writer.save(UserOverride(day: date, kind: .easier, from: .number(Double(level))))
             case 9:
-                try writer.save(
-                    Pick(
-                        day: date, kind: .rest, output: .number(Double(level)), inputs: .null, inputsHash: "",
-                        engineVersion: "1", configVersion: 1, madeOn: .phone, hasLastNight: flip,
-                        lastInputAt: writer.reader.lastInputAt()))
+                _ = try StoreTests.pick(.rest, night: flip, on: date, writer, output: .number(Double(level)))
             default: if let pick { try writer.start(pick: pick.id) }
             }
         }

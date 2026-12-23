@@ -23,7 +23,7 @@ import recordSchema from "../../schemas/record.json";
 
 /**
  * How two versions of a record meet, the same as `MergeRule` in packages/Store:
- * - `latest`: the later edit replaces the earlier. The only rule that allows deleting.
+ * - `latest`: the later edit replaces the earlier. Only these can be deleted, see record.json.
  * - `add_only`: never changed. If two devices made it, the first one stays.
  * - `by_field`: the phone merges them. Here, the later edit is the merged one.
  */
@@ -98,23 +98,23 @@ const bodies = Object.fromEntries(
 export function readRecord(value: unknown): StoredRecord | Refused {
   const problem = check(record, value);
   if (problem) return problem;
-  const { kind, id, schema, edited_at, device_id, body } = value as Omit<StoredRecord, "body"> & {
-    body?: unknown;
-  };
+  const { kind, id, schema, edited_at, device_id, body, deleted } = value as Omit<
+    StoredRecord,
+    "body"
+  > & { body?: unknown; deleted?: true };
+  // record.json lets this through for a kind that can't be deleted.
+  if (deleted && body !== undefined) return { reason: "invalid", at: "#/deleted" };
   if (!Object.hasOwn(bodies, kind)) return { reason: "newer_app", at: "#/kind" };
   const known = bodies[kind]?.[schema];
   if (!known) return { reason: "newer_app", at: "#/schema" };
   const meta = { kind, id, schema, edited_at, device_id };
-  if (body === undefined) {
-    return kinds[kind]?.rule === "latest"
-      ? { ...meta, body: null }
-      : { reason: "invalid", at: "#/deleted" };
-  }
-  const wrong = check(known, body);
-  if (wrong) return { ...wrong, at: wrong.at.replace("#", "#/body") };
+  if (body === undefined) return { ...meta, body: null };
+  // First, because it limits the depth, and a schema for any JSON goes as deep as the body does.
   const text = canonical(body);
   if (text === null) return { reason: "invalid", at: "#/body" };
   if (Buffer.byteLength(text) > MAX_RECORD_BYTES) return { reason: "too_large", at: "#/body" };
+  const wrong = check(known, body);
+  if (wrong) return { ...wrong, at: wrong.at.replace("#", "#/body") };
   return { ...meta, body: text };
 }
 
@@ -160,6 +160,8 @@ function write(value: unknown, depth: number): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map((item) => write(item, depth + 1)).join()}]`;
   const fields = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1));
+  // Swift takes two spellings of one letter as the same key.
+  if (new Set(fields.map(([key]) => key.normalize())).size < fields.length) throw new Unreadable();
   return `{${fields.map(([key, item]) => `${write(key, depth)}:${write(item, depth + 1)}`).join()}}`;
 }
 

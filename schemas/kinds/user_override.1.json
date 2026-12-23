@@ -22,13 +22,17 @@
         "harder"
       ]
     },
-    "from": true,
+    "from": {
+      "$ref": "../common.json#/$defs/any"
+    },
     "pick_id": {
       "$ref": "../common.json#/$defs/id"
     },
-    "to": true,
+    "to": {
+      "$ref": "../common.json#/$defs/any"
+    },
     "reason": {
-      "type": "string"
+      "$ref": "../common.json#/$defs/text"
     }
   }
 }
