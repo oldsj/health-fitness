@@ -225,6 +225,10 @@ Three views, picked at the top. **Wall** opens first: the weeks already done, ne
 
 ## The wall
 
+> **Direction chosen after round 3** ([mock-ups](mockups/fit/index.html)). The week is a few big, plain pieces that lock together: soft 3D blocks on the phone, flat pieces on the watch. Last night's recovery shapes today's opening, and [food](food-and-weight.md#the-food-piece) is the base they stand on. The outlines of the pieces are still being refined, and Month and the race view will get simpler. Where this section describes rectangular bricks with a drawing inside, the new pieces win. What the wall means, its states and what it must not do still hold.
+>
+> The phone draws the blocks with Apple's own graphics, never a web view. PixiJS and Three.js are for mock-ups only.
+
 A picture of the training weeks, on Plan and History. Each week is a row, each workout is a brick, and a race is the top of the wall. It shows what the plan and the records already say. It has no rules, points or rewards of its own.
 
 ### How it's built
@@ -642,6 +646,6 @@ These came up while drawing the screens. Points 1 to 3 are now in recommendation
 | 10 | A tight date could show as rows that grow too fast | No. 6.5% a week looks the same as 5%. Rows that don't fit under the race day line can be seen at once |
 | 11 | Rest days could get a "brick laid" moment | No. The piece is in place from the morning |
 
-**Open: the order of bricks on Month, Wall and History.** The mock-ups show both, side by side. Lifts at the corners is what this page describes. Monday to Sunday matches the week screen, but the same workouts stack into colored columns, and it reads as a table.
+**Open: the outlines of the pieces, and their order on Month, Wall and History.** The mock-ups show both, side by side. Lifts at the corners is what this page describes. Monday to Sunday matches the week screen, but the same workouts stack into colored columns, and it reads as a table.
 
 **About the mock-up numbers.** Planned minutes for a run use 10.5 to 11.2 minutes a mile, by kind of run. Lift A shows 42 minutes, the invented user's own average. The default formula gives 52. Rest runs 20 times faster in the tap-through. Nothing on the page can place a call.
