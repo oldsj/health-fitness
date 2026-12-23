@@ -26,6 +26,10 @@ packages:
     path: ../packages/Core
   Store:
     path: ../packages/Store
+  RunPlan:
+    path: RunPlan
+  ProbeLogic:
+    path: Probe/Logic
 
 targets:
   App:
@@ -41,6 +45,7 @@ targets:
       - package: Core
       - package: Store
       - target: WatchApp
+    scheme: {}
 
   WatchApp:
     type: application
@@ -53,3 +58,38 @@ targets:
     dependencies:
       - package: Core
       - package: Store
+
+  # The test app of steps 5 and 18. Its own bundle ID, so it can never open the real app's data.
+  Probe:
+    type: application
+    platform: iOS
+    sources: [Probe/Shared, Probe/Phone, Probe/Assets.xcassets]
+    settings:
+      base:
+        <<: &probe
+          CODE_SIGN_ENTITLEMENTS: Probe/Probe.entitlements
+          ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+          INFOPLIST_KEY_CFBundleDisplayName: Test app
+          INFOPLIST_KEY_NSHealthShareUsageDescription: Counts what is on this device, for the tests. Readings are not stored or sent.
+          INFOPLIST_KEY_NSHealthUpdateUsageDescription: Saves short test workouts, marked as tests. One button removes them.
+        PRODUCT_BUNDLE_IDENTIFIER: $(PROBE_BUNDLE_ID)
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    dependencies:
+      - package: RunPlan
+      - package: ProbeLogic
+      - target: ProbeWatch
+    scheme: {}
+
+  ProbeWatch:
+    type: application
+    platform: watchOS
+    sources: [Probe/Shared, Probe/Watch, Probe/Assets.xcassets]
+    settings:
+      base:
+        <<: *probe
+        PRODUCT_BUNDLE_IDENTIFIER: $(PROBE_BUNDLE_ID).watchkitapp
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: $(PROBE_BUNDLE_ID)
+    dependencies:
+      - package: RunPlan
+      - package: ProbeLogic
