@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/pain_check.1.json",
+  "description": "One check-in: one per issue in the morning, and one after each workout.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "issue_id",
+    "day",
+    "moment"
+  ],
+  "properties": {
+    "issue_id": {
+      "$ref": "../common.json#/$defs/id"
+    },
+    "day": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "moment": {
+      "enum": [
+        "morning",
+        "after_session"
+      ]
+    },
+    "signs": {
+      "description": "Left out if the question wasn't answered. Empty if the answer was \"none\".",
+      "$ref": "../common.json#/$defs/pain_signs"
+    },
+    "workout_uuid": {
+      "description": "Left out until Health has the workout.",
+      "$ref": "../common.json#/$defs/id"
+    },
+    "during": {
+      "$ref": "../common.json#/$defs/stamped_pain"
+    },
+    "this_morning": {
+      "$ref": "../common.json#/$defs/stamped_pain"
+    }
+  }
+}

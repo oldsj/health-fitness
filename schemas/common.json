@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/common.json",
+  "description": "Values that several records share.",
+  "$defs": {
+    "id": {
+      "description": "A UUID in lower case.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "moment": {
+      "description": "UTC, always with milliseconds, so that text order is time order.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "day": {
+      "description": "The user's local date.",
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "name": {
+      "description": "A name that belongs to the rules, such as a sign. New ones need no new schema.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "pain": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10
+    },
+    "stamped_pain": {
+      "description": "An answer with the time and device it was given on. The later one wins.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "at",
+        "device_id"
+      ],
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/pain"
+        },
+        "at": {
+          "$ref": "#/$defs/moment"
+        },
+        "device_id": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "any": {
+      "description": "Any JSON that only the engine reads. A double can't hold every whole number past these.",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991,
+      "items": {
+        "$ref": "#/$defs/any"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/any"
+      }
+    },
+    "text": {
+      "type": "string",
+      "pattern": "^[^\\u0000]*$"
+    },
+    "ill": {
+      "description": "Being ill. Every report of it, sorted by at and then device_id, each once. It is on while any of them has no cleared.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "at",
+          "device_id"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/$defs/moment"
+          },
+          "device_id": {
+            "$ref": "#/$defs/id"
+          },
+          "cleared": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "at",
+              "on",
+              "reason"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/moment"
+              },
+              "on": {
+                "$ref": "#/$defs/day"
+              },
+              "reason": {
+                "enum": [
+                  "mistake",
+                  "passed"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "pain_signs": {
+      "description": "By the name of the sign. A sign never just passes, and a doctor's OK is a visit.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": {
+        "description": "issue_closed counts only while the issue is closed. Every report of it, sorted by at and then device_id, each once. It is on while any of them has no cleared.",
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at",
+            "device_id"
+          ],
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/moment"
+            },
+            "device_id": {
+              "$ref": "#/$defs/id"
+            },
+            "cleared": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "at",
+                "on",
+                "reason"
+              ],
+              "properties": {
+                "at": {
+                  "$ref": "#/$defs/moment"
+                },
+                "on": {
+                  "$ref": "#/$defs/day"
+                },
+                "reason": {
+                  "enum": [
+                    "issue_closed",
+                    "mistake"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "emergency_signs": {
+      "description": "By the name of the sign. An emergency never just passes.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": {
+        "description": "Every report of it, sorted by at and then device_id, each once. It is on while any of them has no cleared.",
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at",
+            "device_id"
+          ],
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/moment"
+            },
+            "device_id": {
+              "$ref": "#/$defs/id"
+            },
+            "cleared": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "at",
+                "on",
+                "reason"
+              ],
+              "properties": {
+                "at": {
+                  "$ref": "#/$defs/moment"
+                },
+                "on": {
+                  "$ref": "#/$defs/day"
+                },
+                "reason": {
+                  "enum": [
+                    "mistake",
+                    "doctor"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

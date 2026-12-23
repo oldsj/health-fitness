@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/export.json",
+  "description": "The export file, and the server's GET /v1/export and backups.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "records"
+  ],
+  "properties": {
+    "format": {
+      "const": "training-app-export"
+    },
+    "version": {
+      "const": 1
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "$ref": "record.json"
+      }
+    }
+  }
+}

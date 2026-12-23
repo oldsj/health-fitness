@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/pain_issue.1.json",
+  "description": "A sore spot.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "area",
+    "tissue",
+    "opened_on",
+    "opened_as",
+    "signs"
+  ],
+  "properties": {
+    "area": {
+      "$ref": "../common.json#/$defs/name"
+    },
+    "tissue": {
+      "enum": [
+        "tendon",
+        "joint",
+        "muscle",
+        "bone_edge",
+        "bone_stress"
+      ]
+    },
+    "opened_on": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "opened_as": {
+      "enum": [
+        "new",
+        "already_had"
+      ]
+    },
+    "signs": {
+      "$ref": "../common.json#/$defs/pain_signs"
+    },
+    "side": {
+      "enum": [
+        "left",
+        "right",
+        "both"
+      ]
+    },
+    "had_since": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "trend": {
+      "enum": [
+        "better",
+        "steady",
+        "worse"
+      ]
+    },
+    "usual_during": {
+      "$ref": "../common.json#/$defs/pain"
+    },
+    "usual_morning": {
+      "$ref": "../common.json#/$defs/pain"
+    },
+    "opening": {
+      "$ref": "../common.json#/$defs/any"
+    },
+    "hold_week_km": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "hold_longest_km": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "closing": {
+      "description": "The last time it was closed as a mistake or opened again. Merges by its own time.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at",
+        "device_id"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "../common.json#/$defs/moment"
+        },
+        "device_id": {
+          "$ref": "../common.json#/$defs/id"
+        },
+        "on": {
+          "description": "The day it was closed. Left out if this opened it again.",
+          "$ref": "../common.json#/$defs/day"
+        },
+        "seen_pain": {
+          "description": "The answers with pain the user saw when closing it, by when and where they were given.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "at",
+              "device_id"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "../common.json#/$defs/moment"
+              },
+              "device_id": {
+                "$ref": "../common.json#/$defs/id"
+              }
+            }
+          }
+        }
+      },
+      "dependentRequired": {
+        "seen_pain": [
+          "on"
+        ]
+      }
+    },
+    "note": {
+      "$ref": "../common.json#/$defs/text"
+    }
+  }
+}

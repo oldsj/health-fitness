@@ -8,7 +8,7 @@ description: Prove that a change works end to end by running the real thing on i
 Run the changed thing the way its user would, then try to break it. A proof has three parts: it does what the step's "Done when" in [docs/plan.md](../../../docs/plan.md) says, it refuses what it must refuse, and the logs show nothing they shouldn't.
 
 - Use invented data only. Nothing here touches Cloudflare, a login, a real device or anyone's exports.
-- The Mac is shared. Run builds with `nice -n 10`, and only one full `make check` at a time across all worktrees.
+- The Mac is shared. Run builds with `nice -n 10`, and only one heavy job at a time across all worktrees.
 
 ## The Worker
 
@@ -27,15 +27,20 @@ run=.wrangler/verify
 if [ -f $run/pid ] && kill -0 "$(cat $run/pid)" 2>/dev/null; then
   echo "Already running at $(cat $run/url). Stop it first."
 else
-  mkdir -p $run && rm -f $run/url && touch $run/vars
+  mkdir -p $run && rm -f $run/url
+  if [ ! -f $run/operator-key ]; then
+    openssl rand -hex 32 | tr -d '\n' >$run/operator-key
+    echo "OPERATOR_KEY_HASH=$(shasum -a 256 <$run/operator-key | cut -d' ' -f1)" >$run/vars
+  fi
+  touch $run/out.log && from=$(wc -l <$run/out.log)   # a restart adds to the log
   WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true \
   WRANGLER_LOG_PATH=$run/wrangler.log WRANGLER_REGISTRY_PATH=$run/registry \
     nohup "$PWD/node_modules/.bin/wrangler" dev --local --ip 127.0.0.1 --port 0 --inspector-port 0 \
     --env-file $run/vars --persist-to $run/state --show-interactive-dev-session=false \
-    >$run/out.log 2>&1 </dev/null &
+    >>$run/out.log 2>&1 </dev/null &
   echo $! >$run/pid
   for _ in $(seq 60); do
-    url=$(sed -n 's/.*Ready on \(http[^ ]*\).*/\1/p' $run/out.log)
+    url=$(tail -n "+$((from + 1))" $run/out.log | sed -n 's/.*Ready on \(http[^ ]*\).*/\1/p')
     [ -n "$url" ] && curl -fsS "$url/v1/health" && echo "$url" >$run/url && break
     sleep 0.5
   done
@@ -43,23 +48,97 @@ else
 fi
 ```
 
-`--local` turns off remote bindings; never use `--remote` or `--tunnel`. If the code needs a secret, put an invented `NAME=value` in `.wrangler/verify/vars` before starting. That file is used instead of `.dev.vars`, which may hold real values: don't open it.
+`--local` turns off remote bindings; never use `--remote` or `--tunnel`. The operator key is made up here, and the Worker gets only its hash, in `.wrangler/verify/vars`. If the code needs another secret, put an invented `NAME=value` there before starting. That file is used instead of `.dev.vars`, which may hold real values: don't open it.
 
-**3. Send real requests.** One that must work, and one that must be refused. Look at the status and the body.
+**3. Send real requests.** First write these helpers. Each block below starts by reading them, and every request prints its status. What the phone knows is in a file, so it is still there after a restart.
 
 ```sh
-url=$(cat .wrangler/verify/url)
-curl -sS -i "$url/v1/health"
-curl -sS -i -X POST "$url/v1/sync" -H 'content-type: application/json' -d '{"note":"invented-marker"}'
+cat >.wrangler/verify/ask.sh <<'EOF'
+run=.wrangler/verify
+records=../vectors/store/export-1.json   # invented, one of every kind
+ask() { curl -sS -w '%{stderr}\n%{http_code}\n' -X "$1" "$(cat $run/url)/v1/$2" -H "authorization: Bearer $3" -d "${4-}"; }
+ops() { ask "$1" "ops/$2" "$(cat $run/operator-key)" "${3-}"; }
+phone() { ask "$1" "$2" "$(jq -r .token $run/phone)" "${3-}"; }
+pair() { ask POST pair none "{\"code\":\"$1\",\"name\":\"Phone\"}"; }
+# send_changes <jq filter that makes the changes from the invented file>
+send_changes() { phone POST sync "$(jq -c --slurpfile p $run/phone "{store_id:\$p[0].store_id,cursor:0,changes:[$1]}" $records)"; }
+EOF
 ```
 
-Today the second gives `404`, because only the health route exists. Replace both with requests for what you changed. For a refusal, also show that it changed nothing: read the data back through a public route.
-
-**4. Read the logs.** There should be a line for each request you sent, no errors, and nothing from a request body.
+Pairing. Wrong, right, and used:
 
 ```sh
-sed -n '/Ready on/,$p' .wrangler/verify/out.log
-grep -c invented-marker .wrangler/verify/out.log   # must print 0
+. .wrangler/verify/ask.sh
+ask GET ops/status wrong-key                        # 401
+ops POST pairing-codes '{}' | jq -r .code >$run/code   # 200
+pair AAAAAAAAAA                                     # 401 wrong_code
+pair "$(cat $run/code)" >$run/phone                 # 200
+pair "$(cat $run/code)"                             # 401 wrong_code
+```
+
+Sync and export. The same twice, a stale change, one that breaks its schema, and the wrong token:
+
+```sh
+. .wrangler/verify/ask.sh
+all='.records[]|{base_version:0,record:.}'
+one='first(.records[]|select(.body))'
+count='{cursor, results: (.results|group_by(.status)|map({(.[0].status):length})|add)}'
+send_changes "$all" | jq -c "$count"                # 200, all saved
+send_changes "$all" | jq -c "$count"                # 200, the same cursor
+send_changes "$one|.edited_at=\"2020-01-01T00:00:00.000Z\"|{base_version:0,record:.}" | jq -c '.results[0]|{status,version}'
+send_changes "$one|.body.invented=1|{base_version:0,record:.}" | jq -c '.results[0]'
+phone GET export | cmp - $records && echo "same file"   # so the stale and the refused one changed nothing
+ask GET export wrong-token                          # 401
+```
+
+Backup and restore. First a copy to look at: a second phone deletes it, and the real user keeps everything. Then a restore for the user, which gives the same file and can't be filled again:
+
+```sh
+. .wrangler/verify/ask.sh
+ops POST backups >$run/backup && jq -c '.backups[0]|{records,bytes,sha256}' $run/backup
+shasum -a 256 $records                              # the same as the backup's
+user=$(jq -r '.backups[0].user_id' $run/backup); file=$(jq -r '.backups[0].backup' $run/backup)
+copy=$(uuidgen | tr A-Z a-z)
+ops POST restores "{\"backup\":\"$file\",\"store_id\":\"$copy\",\"as_copy\":true}" >$run/copy   # 200
+pair "$(ops POST pairing-codes "$(jq -c '{user_id}' $run/copy)" | jq -r .code)" >$run/copy-phone      # 200, 200
+ask DELETE account "$(jq -r .token $run/copy-phone)"          # 200, all of the copy
+ask GET export "$(jq -r .token $run/copy-phone)"              # 401
+phone GET export | cmp - $records && echo "still the same file"
+old=$(jq -r .store_id $run/phone); new=$(uuidgen | tr A-Z a-z)
+restore="{\"backup\":\"$file\",\"store_id\":\"$new\"}"
+ops POST restores "$restore"                        # 200, the same count and sha256
+ops POST restores "$restore"                        # 409 store_not_empty
+ops PUT "users/$user/store" "{\"store_id\":\"$new\",\"replaces\":\"$new\"}"   # 409, it names the wrong old store
+ops PUT "users/$user/store" "{\"store_id\":\"$new\",\"replaces\":\"$old\"}"   # 200
+send_changes empty                                  # 409 store_changed, with the new store's ID
+phone GET export | cmp - $records && echo "same file"
+```
+
+Delete. Do it last, and look at what is left:
+
+```sh
+. .wrangler/verify/ask.sh
+phone DELETE account                                # 200, records and backups deleted
+phone GET export                                    # 401
+ops GET status | jq -c .users                       # empty
+```
+
+If you changed something else, send requests for that too: one that must work, and one that must be refused. For a refusal, also show that it changed nothing: read the data back through a public route.
+
+**One command does "fill, back up, wipe, restore, compare"** on a Worker of its own, where the wipe removes the stores' files from the disk. Run it after any change to storage, sync or backup. Add `-- --days 1500 --kb 70` for 107 MB.
+
+```sh
+nice -n 10 npm run restore-check
+```
+
+**4. Read the logs.** There should be a line for each request you sent, no errors, and nothing from a request: no text, no record's ID, no code, token or key.
+
+```sh
+. .wrangler/verify/ask.sh
+sed -n '/Ready on/,$p' $run/out.log
+{ jq -r '.records[]|.id,.edited_at' $records; jq -r .token $run/phone $run/copy-phone; cat $run/code $run/operator-key; echo; } >$run/secrets
+wc -l <$run/secrets                                 # what it looks for: must not be 0
+grep -cFf $run/secrets $run/out.log                 # must print 0
 ```
 
 **5. Stop only what you started.** Never use `pkill` or `killall`: other worktrees run the same program.
@@ -79,7 +158,7 @@ The data is still there, so run step 2 again to prove that something survives a 
 rm -r .wrangler/verify
 ```
 
-Step 16 adds pairing, sync, delete, backup and restore. Add their requests here then.
+What this can't show is anything about Cloudflare itself: limits on CPU and memory, alarms that run at night, the sender's real address, and what Cloudflare's own logs hold. That needs the lab deploy in step 21.
 
 ## The rules and storage
 

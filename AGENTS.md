@@ -7,7 +7,8 @@ Read your step in [docs/plan.md](docs/plan.md) before you start. The rules of th
 ## Commands
 
 - `make setup` once per clone. It installs the server's packages and the pre-push hook, which covers every worktree.
-- `make check` before every push. It runs everything that works without Xcode. `make help` lists the parts.
+- While you work, run only the part you changed: `make core`, or `swift test --filter` for less. `make help` lists the parts.
+- `make check-mac` once before a merge that touches `packages/Store` or `apple/`. It covers what CI skips while the repo is private. CI runs the rest on the pull request, so don't run it here too. `make check` runs everything, in turn.
 - `make check-text FILE=path` before posting a pull request title, description or screenshot. Without `FILE` it reads stdin.
 - `make check-history` checks every commit on the branch.
 
@@ -40,17 +41,18 @@ Each lane edits its own files, so work can run side by side:
 
 | Lane | Files |
 |---|---|
-| Rules | `packages/Core`, `vectors/` |
+| Rules | `packages/Core`, `packages/Measure` (from step 31), `vectors/` |
 | Data | `packages/Store`, `server/`, `schemas/` |
 | Apps | `apple/` |
 
 ## Tests
 
-Keep them light: no tests of screens and no coverage target. Tests use Swift Testing, because `XCTest` needs Xcode. A bug that reached the owner gets a test. Never drop or weaken a test that guards one of these:
+Keep them light, because this is early software: no tests of screens, wording or trivial code, and no coverage target. Reviews read the diff, with one targeted check when something looks wrong, not a rebuild. Tests use Swift Testing, because `XCTest` needs Xcode. A bug that reached the owner gets a test. Never drop or weaken a test that guards one of these:
 
 - pain stops, the distance cap, and "unknown is not zero"
 - lost or doubled sets
 - the limits on losing weight, and weight staying on the phone
+- video and raw motion being deleted, and never synced
 - export, import, upgrade and restore
 - sign-in and deletion
 - the personal-data check
