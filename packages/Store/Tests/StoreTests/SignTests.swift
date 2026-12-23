@@ -123,8 +123,6 @@ func aCorrectedMisTapLeavesTheOtherDevicesEmergencyOn(time: String) throws {
     #expect(try store.read { try $0.painChecks(issue: issue) }.map(\.body.during?.value) == [2, 0, 7])
 }
 
-private let stopPain = 7
-
 extension Store {
     fileprivate func knee(_ time: String = "04T06:00", signs: Set<String> = []) throws -> RecordID {
         try make(time) {
@@ -140,7 +138,7 @@ extension Store {
         }
     }
     fileprivate func spot(_ id: RecordID) throws -> PainIssue? {
-        try read { try $0.issue(id, stopPain: stopPain)?.body }
+        try read { try $0.issue(id)?.body }
     }
     /// Closes it from a screen that shows all there is here.
     fileprivate func close(_ time: String, _ id: RecordID) throws {
@@ -150,7 +148,7 @@ extension Store {
         _ time: String, _ id: RecordID, _ shown: PainIssue, _ checks: [Saved<PainCheck>]
     ) throws {
         try write(now: at(time)) {
-            try $0.closeIssue(id, shown: shown, checks: checks, stopPain: stopPain, today: today)
+            try $0.closeIssue(id, shown: shown, checks: checks, today: today)
         }
     }
 }
@@ -176,14 +174,14 @@ extension Store {
     try pair.phone.close("04T07:22", id)
     #expect(try pair.phone.spot(id)?.closedOn == today)
     try pair.phone.morning("04T07:23", id, ["pop"])
-    #expect(try pair.phone.read { try $0.issues(stopPain: stopPain) }.map(\.body.closedOn) == [nil])
+    #expect(try pair.phone.read { try $0.issues() }.map(\.body.closedOn) == [nil])
 }
 
-@Test func highPainTheUserDidNotSeeKeepsASoreSpotOpen() throws {
+@Test func painTheUserDidNotSeeKeepsASoreSpotOpen() throws {
     let pair = try Pair()
     let id = try pair.phone.knee()
     try pair.sync()
-    try pair.watch.morning("04T07:00", id, [], level: 7)
+    try pair.watch.morning("04T07:00", id, [], level: 1)
     let (unseen, checks) = (try pair.phone.spot(id)!, try pair.phone.read { try $0.painChecks(issue: id) })
     try pair.phone.close("04T07:05", id)
     try pair.sync()
@@ -198,11 +196,53 @@ extension Store {
     #expect(try pair.watch.spot(id)?.closedOn == nil)
 }
 
+/// The watch's sign opened it again and the user went on with it. Taking that sign back is no closing.
+@Test func correctingASignDoesNotCloseASpotInUse() throws {
+    let pair = try Pair()
+    let id = try pair.phone.knee()
+    try pair.sync()
+    try pair.phone.close("04T07:00", id)
+    try pair.watch.morning("04T07:01", id, ["pop"], level: 2)
+    try pair.sync()
+    let shown = try pair.phone.read { try $0.painChecks(issue: id)[0] }
+    try pair.phone.write(now: at("04T07:05")) {
+        try $0.savePainCheck(
+            issue: id, day: today, moment: .morning, signs: [], shown: shown, today: today)
+    }
+    #expect(try pair.phone.spot(id)?.closedOn == nil)
+}
+
+@Test func closingAgainNeedsEverySignToBeShown() throws {
+    let phone = try TestFolder().store()
+    let id = try phone.knee()
+    try phone.morning("04T07:00", id, ["pop"])
+    try phone.close("04T07:01", id)
+    try phone.write(now: at("04T07:02")) { try $0.reopenIssue(id) }
+    let shown = try phone.spot(id)!
+    #expect(throws: StoreError.self) { try phone.close("04T07:03", id, shown, []) }
+    #expect(try phone.spot(id)?.closedOn == nil)
+}
+
+/// One phone opens it again, and the other changes something else later without knowing that.
+@Test func anotherChangeDoesNotUndoAReopening() throws {
+    let pair = try Pair("old phone", as: .phone)
+    let id = try pair.phone.knee(signs: ["pop"])
+    try pair.phone.close("04T07:00", id)
+    try pair.sync()
+    try pair.phone.write(now: at("04T07:10")) { try $0.reopenIssue(id) }
+    try pair.watch.write(now: at("04T07:20")) { try $0.editIssue(id, today: today) { $0.note = "stairs" } }
+    try pair.sync()
+    for phone in [pair.phone, pair.watch] {
+        #expect(try phone.spot(id)?.signs.on == ["pop"])
+        #expect(try phone.spot(id)?.note == "stairs")
+    }
+}
+
 @Test func reopeningBringsBackWhatClosingTook() throws {
     let pair = try Pair()
     let id = try pair.phone.knee(signs: ["pop", "limp_walking"])
     try pair.phone.write(now: at("04T06:30")) {
-        let shown = try $0.reader.issue(id, stopPain: stopPain)!.body
+        let shown = try $0.reader.issue(id)!.body
         try $0.editIssue(id, signs: (["pop"], shown), today: today) { _ in }
     }
     try pair.phone.morning("04T07:00", id, ["gave_way"])

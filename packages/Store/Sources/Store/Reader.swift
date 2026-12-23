@@ -147,26 +147,26 @@ public struct Reader {
     /// Every sore spot, closed ones included.
     ///
     /// One that the user closed as a mistake is open again (`closedOn` is `nil`) if there is something
-    /// they didn't see when they closed it: a sign that is on, or pain of `stopPain` or more.
-    public func issues(stopPain: Int) throws -> [Saved<PainIssue>] {
-        try saved(PainIssue.self).map { try asItCounts($0, stopPain) }
+    /// they didn't see when they closed it: a sign that is on, or an answer with pain.
+    public func issues() throws -> [Saved<PainIssue>] {
+        try saved(PainIssue.self).map { try asItCounts($0) }
     }
-    public func issue(_ id: RecordID, stopPain: Int) throws -> Saved<PainIssue>? {
-        try saved(PainIssue.self, id).map { try asItCounts($0, stopPain) }
+    public func issue(_ id: RecordID) throws -> Saved<PainIssue>? {
+        try saved(PainIssue.self, id).map { try asItCounts($0) }
     }
 
-    private func asItCounts(_ issue: Saved<PainIssue>, _ stopPain: Int) throws -> Saved<PainIssue> {
+    private func asItCounts(_ issue: Saved<PainIssue>) throws -> Saved<PainIssue> {
         var body = issue.body
         guard body.closedOn != nil else {
             body.signs = body.signs.mapValues(\.reopened)
             return issue.with(body)
         }
-        let seen = Set(body.closedPain ?? [])
+        let seen = Set(body.closing?.seenPain ?? [])
         let checks = try painChecks(issue: issue.id).map(\.body)
         if !body.signs.on.isEmpty || checks.contains(where: { $0.signs?.on.isEmpty == false })
-            || !checks.flatMap({ $0.highPain(from: stopPain) }).allSatisfy(seen.contains)
+            || !checks.flatMap(\.pain).allSatisfy(seen.contains)
         {
-            body.closedOn = nil
+            body.closing = nil
         }
         return issue.with(body)
     }
@@ -209,12 +209,12 @@ public struct Reader {
     /// pain states that are due, make a pick, and ask again.
     ///
     /// Another device's pick can be made without knowing a stop sign and still lead, because one
-    /// number can't tell what a pick knew. So while something stops the user from training, only a
-    /// pick counts that this device made knowing all it knows now. A pick that was started stays.
+    /// number can't tell what a pick knew. So while something can stop or limit training, only a pick
+    /// counts that this device made knowing all it knows now, even if another was started. A screen
+    /// for a workout under way uses `wasStarted`.
     public func pickToOffer(on day: Day) throws -> Saved<Pick>? {
-        if let pick = try currentPick(on: day), try wasStarted(pick: pick.id) { return pick }
         guard try painStatesDue().isEmpty else { return nil }
-        guard try isBlocked(on: day) else { return try currentPick(on: day) }
+        guard try hasLimits(on: day) else { return try currentPick(on: day) }
         let me = try Store.deviceID(db)
         let counter = try inputCounter()
         return try all(Pick.self, days: day...day)
@@ -222,9 +222,9 @@ public struct Reader {
             .max { Saved.isLater($1, $0) }
     }
 
-    /// Whether something can stop the user from training on this day. What it means for the pick is
+    /// Whether something can stop or limit training on this day. What it means for the pick is
     /// up to `Core`.
-    private func isBlocked(on day: Day) throws -> Bool {
+    private func hasLimits(on day: Day) throws -> Bool {
         if try !openReports().isEmpty { return true }
         // There is no training on the day that a doctor's OK comes for that day's emergency.
         let hasEnded = try all(DayFeel.self).contains { feel in
@@ -239,7 +239,7 @@ public struct Reader {
         return try Bool.fetchOne(
             db,
             sql: """
-                SELECT EXISTS (SELECT 1 FROM pain_state s WHERE state IN ('stop', 'worse') AND from_day =
+                SELECT EXISTS (SELECT 1 FROM pain_state s WHERE state <> 'resolved' AND from_day =
                 (SELECT MAX(from_day) FROM pain_state WHERE issue_id = s.issue_id))
                 """)!
     }

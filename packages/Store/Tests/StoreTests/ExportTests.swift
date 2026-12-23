@@ -86,7 +86,7 @@ private func largeFile(in folder: TestFolder) throws -> (Data, count: Int) {
                 try $0.execute(sql: "PRAGMA cache_size = 5; PRAGMA cache_spill = 5")
             }
             let file = try Data(contentsOf: URL(filePath: filePath))
-            _ = try store.importFile(file) { if $0 == stop { kill(getpid(), SIGKILL) } }
+            _ = try store.importFile(file) { if $0 == stop { die() } }
         }
         if stop > 1 {
             // Proof that it died with unfinished work on disk.

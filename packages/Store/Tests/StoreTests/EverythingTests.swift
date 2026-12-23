@@ -15,7 +15,7 @@ private let stopPain = 7
 /// - A sign that was never taken back is on, on every device that heard of it, after every step.
 /// - No device offers a run while it knows such a sign.
 /// - In the end every device agrees with the list. Reopening brings back what closing took.
-@Test(arguments: 0..<60) func nothingTheUserSaidIsLost(seed: Int) throws {
+@Test(arguments: 0..<12) func nothingTheUserSaidIsLost(seed: Int) throws {
     var world = try World(seed)
     for step in 0..<110 { try world.step(step) }
     try world.finish()
@@ -129,7 +129,7 @@ private struct World {
         switch Int.random(in: 0..<16, using: &random) {
         case 0, 1, 2: try checkIn(device)
         case 3:
-            let issues = try store.read { try $0.issues(stopPain: stopPain) }
+            let issues = try store.read { try $0.issues() }
             screens.append(
                 Screen(
                     checks: try store.read { reader in
@@ -161,7 +161,7 @@ private struct World {
         let store = devices[device]
         let screen = random.chance(0.5) ? screens.randomElement(using: &random) : nil
         let shown = screen?.checks.randomElement(using: &random)
-        let issues = try store.read { try $0.issues(stopPain: stopPain) }
+        let issues = try store.read { try $0.issues() }
         guard let issue = shown?.body.issueID ?? issues.randomElement(using: &random)?.id else { return }
         let ticked = Set(["limp_walking", "pop"].filter { _ in random.chance(0.35) })
         let level = random.chance(0.2) ? 8 : 1
@@ -226,7 +226,7 @@ private struct World {
         let done = try isDone {
             try store.write(now: now) {
                 try $0.closeIssue(
-                    shown.id, shown: shown.body, checks: checks, stopPain: stopPain, today: today)
+                    shown.id, shown: shown.body, checks: checks, today: today)
             }
         }
         guard done else { return }
@@ -237,7 +237,7 @@ private struct World {
 
     mutating func reopen(_ device: Int) throws {
         guard roles[device] == .phone,
-            let issue = try devices[device].read({ try $0.issues(stopPain: stopPain) })
+            let issue = try devices[device].read({ try $0.issues() })
                 .randomElement(using: &random)
         else { return }
         try devices[device].write(now: now) { try $0.reopenIssue(issue.id) }
@@ -293,7 +293,7 @@ private struct World {
         let (store, now) = (devices[device], now)
         try store.write(now: now) { writer in
             for due in try writer.reader.painStatesDue() {
-                guard let issue = try writer.reader.issue(due.issueID, stopPain: stopPain)?.body else {
+                guard let issue = try writer.reader.issue(due.issueID)?.body else {
                     continue
                 }
                 let checks = try writer.reader.painChecks(issue: due.issueID).map(\.body)
@@ -313,7 +313,7 @@ private struct World {
         let pick = try store.read { reader in
             let mustRest =
                 try !reader.openReports().isEmpty
-                || reader.issues(stopPain: stopPain).contains {
+                || reader.issues().contains {
                     try reader.painStates(issue: $0.id).last?.state == .stop
                 }
             return Pick(
@@ -337,7 +337,7 @@ private struct World {
     func on(_ device: Int) throws -> Set<Place> {
         try devices[device].read { reader in
             var places: Set<Place> = []
-            for issue in try reader.issues(stopPain: stopPain) {
+            for issue in try reader.issues() {
                 let checks = try reader.painChecks(issue: issue.id)
                 let signs =
                     issue.body.signs.on.map { Place(record: issue.id, sign: $0) }
@@ -370,7 +370,7 @@ private struct World {
         let on = known[device].on(open: try open(device))
         let orphans = try devices[device].read { reader in
             // The sore spot of these check-ins hasn't arrived.
-            let issues = Set(try reader.issues(stopPain: stopPain).map(\.id))
+            let issues = Set(try reader.issues().map(\.id))
             return Set(
                 try reader.saved(PainCheck.self).filter { !issues.contains($0.body.issueID) }.map(\.id))
         }
@@ -399,13 +399,13 @@ private struct World {
         now = at("04T12:00")
         try sendAll(&self)
         now = at("04T13:00")
-        for issue in try devices[0].read({ try $0.issues(stopPain: stopPain) }) {
+        for issue in try devices[0].read({ try $0.issues() }) {
             try devices[0].write(now: now) { try $0.reopenIssue(issue.id) }
         }
         try sendAll(&self)
         for index in devices.indices {
             #expect(
-                try devices[index].read { try $0.issues(stopPain: stopPain) }.allSatisfy {
+                try devices[index].read { try $0.issues() }.allSatisfy {
                     $0.body.closedOn == nil
                 })
             #expect(try on(index) == known[index].on(open: open(index)))

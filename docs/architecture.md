@@ -364,10 +364,10 @@ run_effort     (workout_uuid, distance_m, seconds, trusted)       -- release 2: 
 day_feel       (day, feel_json, ill_json, emergency_json)         -- fine | tired | ill
 pain_issue     (area, side, tissue, opened_on, opened_as, had_since, trend,
                 usual_during, usual_morning, opening_json, signs_json, hold_week_km,
-                hold_longest_km, closed_on, closed_pain_json, note)
+                hold_longest_km, closing_json, note)
                -- tissue: tendon | joint | muscle | bone_edge | bone_stress
                -- opened_as: new | already_had     trend: better | steady | worse
-               -- closed_on: the user said it was never there
+               -- closing_json: when it was last closed as a mistake or opened again
 pain_check     (issue_id, day, moment, workout_uuid, during_json, this_morning_json,
                 signs_json)                                       -- morning | after_session
 visit          (issue_id, date, seen_by, result, no_run_until, riding_ok, tissue, limits_json,
@@ -406,13 +406,12 @@ unsent         (peer_id, kind, id, number)                        -- not confirm
 - **The leading pick** of a day is one the user started. Otherwise it is the one with the highest `input_counter`, then one made with last night's data, then the newest. Every device with the same records agrees on it.
 - **`input_counter`** says how much of what the user said a pick knew. Each device has a counter. Whenever it learns something from the user, typed or merged, the counter goes to the highest of the time in milliseconds, its last value + 1, and 1 more than any pick the device has. A pick keeps the value from when its inputs were read.
 - **The pick to show** comes only from `pickToOffer`. One number can't tell what another device knew, so the leading pick can be a run that was made without knowing a stop sign, and a new pick with the same counter doesn't always beat it. `pickToOffer` therefore returns:
-  1. the leading pick, if it was started
-  2. nothing while pain states are due: work them out, make a pick and ask again
-  3. while something blocks, only a pick that this device made itself with its present counter, or nothing
-  4. otherwise the leading pick
+  1. nothing while pain states are due: work them out, make a pick and ask again
+  2. while something can stop or limit training, only a pick that this device made itself with its present counter, or nothing
+  3. otherwise the leading pick
 
-  These block: an open report of an emergency or of being ill, a doctor's OK for an emergency given that day, an issue whose latest state is `stop` or `worse`, and a new sore spot reported on the watch that day. Blocking only decides whose pick counts. What the pick says is up to `Core`.
-- **Closing an issue** means it was a mistake and was never there. It takes back the signs the user was shown, with the reason `issue_closed`, and `closed_pain_json` names the pain answers at the stop limit or above that they saw. If there is anything else, a sign that is on or such a pain answer, in the issue or in one of its check-ins, the issue stays open. Reopening it brings back everything that closing took, and nothing the user took back otherwise. An issue that got better isn't closed: `resolved` is a state that `Core` works out.
+  These can: an open report of an emergency or of being ill, a doctor's OK for an emergency given that day, an issue whose latest state isn't `resolved`, and a new sore spot reported on the watch that day. This only decides whose pick counts. What the pick says is up to `Core`. That a pick was started changes nothing here, so a run isn't offered again after an emergency. A screen for a workout under way uses `wasStarted`.
+- **Closing an issue** means it was a mistake and was never there. It takes back the signs that are on, with the reason `issue_closed`, and is refused if the user wasn't shown one of them, or an answer with pain above 0. `closing_json` keeps when and where that was, the day, and the answers with pain that they saw. If a sign is on or there is another answer with pain, in the issue or in one of its check-ins, the issue stays open. Reopening it brings back everything that closing took, and nothing the user took back otherwise. Closing and reopening merge by their own time, so another change to the issue can't undo them. An issue that got better isn't closed: `resolved` is a state that `Core` works out.
 - **A new sore spot on the watch** can't be described there, so it isn't an issue. The watch saves an `answer` for the day with the question `new_sore_spot` (`Answer.newSoreSpot`) and the value `true`. `Core` gives no run that day, and the phone asks the user to describe it.
 
 ### Where each result lives
@@ -537,7 +536,7 @@ The live workout is an append-only list of events: set logged, set edited, set r
 |---|---|---|
 | Health-derived rows | Phone | Rebuilt from Health. Latest calculation replaces |
 | Pain check-in | Either | One per issue, day and moment, and one per workout after a session. The later answer wins for each number, and a question not asked changes nothing. Reports of signs from both sides are kept, and taking back covers only the reports they were shown |
-| Pain issue | Phone | Latest edit wins, but the signs given at opening merge like those of a check-in. `Store` refuses an edit on the watch, so an old copy there can't undo a corrected tissue. The same area and side opened on two phones on one day is merged into one |
+| Pain issue | Phone | Latest edit wins, but the signs given at opening merge like those of a check-in, and closing or reopening by its own time. `Store` refuses an edit on the watch, so an old copy there can't undo a corrected tissue. The same area and side opened on two phones on one day is merged into one |
 | Pain state | Whoever runs `decide` | Not synced. Each device recalculates it from the merged check-ins. If the devices disagree, the more careful state holds until then |
 | Visit | Either | Only added. A correction or withdrawal is a new row that names the old one. It never quiets a sign it doesn't list |
 | Feel | Either | One per day, latest wins. "Ill" stays until the user says it has passed. An emergency stays until they confirm a doctor says it's OK. Either answer covers only the reports they were shown |

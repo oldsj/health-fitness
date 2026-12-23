@@ -751,9 +751,9 @@ public struct PainIssue: RecordBody {
     public var holdLongestKm: Double?
     /// The day the user said that it was never there, so nothing in it counts. Written with
     /// `Writer.closeIssue`. A sore spot that got better isn't closed: `Core` works that out.
-    public internal(set) var closedOn: Day?
-    /// The high pain numbers the user saw when they closed it. Any other one keeps it open.
-    var closedPain: [PainAnswer]?
+    public var closedOn: Day? { closing?.on }
+    /// The last time it was closed or opened again.
+    var closing: Closing?
     public var note: String?
 
     public init(
@@ -783,7 +783,7 @@ public struct PainIssue: RecordBody {
         .text("area"), .text("side"), .text("tissue"), .text("opened_on"), .text("opened_as"),
         .text("had_since"), .text("trend"), .integer("usual_during"), .integer("usual_morning"),
         .json("opening"), .json("signs"), .real("hold_week_km"), .real("hold_longest_km"),
-        .text("closed_on"), .json("closed_pain"), .text("note"),
+        .json("closing"), .text("note"),
     ]
     public init(_ fields: Fields) throws {
         area = try fields.need("area")
@@ -799,8 +799,7 @@ public struct PainIssue: RecordBody {
         signs = try fields.need("signs")
         holdWeekKm = try fields.maybe("hold_week_km")
         holdLongestKm = try fields.maybe("hold_longest_km")
-        closedOn = try fields.maybe("closed_on")
-        closedPain = try fields.maybe("closed_pain")
+        closing = try fields.maybe("closing")
         note = try fields.maybe("note")
     }
     public var json: JSON {
@@ -809,8 +808,7 @@ public struct PainIssue: RecordBody {
             "opened_as": openedAs.json, "had_since": hadSince?.json, "trend": trend?.json,
             "usual_during": usualDuring?.json, "usual_morning": usualMorning?.json, "opening": opening,
             "signs": signs.json, "hold_week_km": holdWeekKm?.json,
-            "hold_longest_km": holdLongestKm?.json, "closed_on": closedOn?.json,
-            "closed_pain": closedPain?.json, "note": note?.json,
+            "hold_longest_km": holdLongestKm?.json, "closing": closing?.json, "note": note?.json,
         ])
     }
     /// The first issue in this place on this day. The ID stays if the area is corrected later, so
@@ -818,7 +816,7 @@ public struct PainIssue: RecordBody {
     static func id(openedOn: Day, area: String, side: Side?, number: Int) -> RecordID {
         .made(from: "pain_issue", openedOn.text, area, side?.rawValue ?? "", String(number))
     }
-    public var lastEdit: Moment? { signs.values.map(\.last).max() }
+    public var lastEdit: Moment? { ([closing?.at] + signs.values.map(\.last)).compactMap(\.self).max() }
     public func check() throws {
         try require(area.isName, "area")
         try requirePain(usualDuring, "usual_during")
@@ -826,13 +824,47 @@ public struct PainIssue: RecordBody {
         try require(signs.keys.allSatisfy(\.isName), "signs")
         try requirePositive(holdWeekKm, "hold_week_km")
         try requirePositive(holdLongestKm, "hold_longest_km")
-        try require(closedPain == nil || closedOn != nil, "closed_pain")
         try require(signs.values.allSatisfy { $0.isCleared(onlyFor: [.mistake, .issueClosed]) }, "signs")
     }
     public func merged(withEarlier other: PainIssue) -> PainIssue {
         var merged = self
+        merged.closing = closing.map { mine in other.closing.map(mine.later) ?? mine } ?? other.closing
         merged.signs = signs.merged(with: other.signs)
         return merged
+    }
+}
+
+/// The user closed a sore spot, or opened it again. It has its own time, so that another change to the
+/// spot on a second phone can't undo it.
+struct Closing: Hashable, FieldGroup {
+    let at: Moment
+    let deviceID: RecordID
+    /// The day it was closed. `nil` if this opened it again.
+    let on: Day?
+    /// The answers with pain that the user saw when they closed it. Any other one keeps it open.
+    let seenPain: [PainAnswer]?
+
+    init(at: Moment, deviceID: RecordID, on: Day? = nil, seenPain: Set<PainAnswer> = []) {
+        self.at = at
+        self.deviceID = deviceID
+        self.on = on
+        self.seenPain =
+            seenPain.isEmpty ? nil : seenPain.sorted { ($0.at, $0.deviceID) < ($1.at, $1.deviceID) }
+    }
+    static let keys: Set = ["at", "device_id", "on", "seen_pain"]
+    init(_ fields: Fields) throws {
+        at = try fields.need("at")
+        deviceID = try fields.need("device_id")
+        on = try fields.maybe("on")
+        seenPain = try fields.maybe("seen_pain")
+        guard seenPain == nil || on != nil else { throw StoreError.damaged("seen_pain") }
+    }
+    var json: JSON {
+        .fields(["at": at.json, "device_id": deviceID.json, "on": on?.json, "seen_pain": seenPain?.json])
+    }
+
+    func later(_ other: Self) -> Self {
+        (at, deviceID, json.text) < (other.at, other.deviceID, other.json.text) ? other : self
     }
 }
 
@@ -918,9 +950,9 @@ public struct PainCheck: RecordBody {
             from: "pain_check", issueID.text, Occasion.afterSession.rawValue, day.text, device.text,
             String(number))
     }
-    /// The answers about pain of `limit` or more.
-    func highPain(from limit: Int) -> [PainAnswer] {
-        [during, thisMorning].compactMap(\.self).filter { $0.value >= limit }
+    /// The answers that say there was pain.
+    var pain: [PainAnswer] {
+        [during, thisMorning].compactMap(\.self).filter { $0.value > 0 }
             .map { PainAnswer(at: $0.at, deviceID: $0.deviceID) }
     }
     public var lastEdit: Moment? {

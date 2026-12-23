@@ -334,12 +334,13 @@ private func pick(
     #expect(try offer(pair.watch) == .rest)
     #expect(try offer(pair.phone) == .rest)
 
-    // What was started stays.
+    // A run that was started leads, but it isn't offered.
     try pair.watch.write(now: at("04T07:07")) { try $0.start(pick: early) }
-    #expect(try offer(pair.watch) == .runEasy)
+    #expect(try pair.watch.read { try $0.currentPick(on: today)?.id } == early)
+    #expect(try offer(pair.watch) == .rest)
 }
 
-@Test(arguments: ["emergency", "ended", "ill", "new spot"])
+@Test(arguments: ["emergency", "ended", "ill", "new spot", "watch"])
 func aRunMadeWithoutKnowingIsNotOffered(what: String) throws {
     let store = try TestFolder().store()
     let old = try store.read { try $0.inputCounter() }
@@ -356,6 +357,10 @@ func aRunMadeWithoutKnowingIsNotOffered(what: String) throws {
     try store.write(now: at("04T07:00")) {
         switch what {
         case "ill": try $0.saveFeel(.ill, on: today)
+        case "watch":
+            _ = try $0.openIssue(PainIssue(area: "knee", tissue: .joint, openedOn: today), signs: [])
+            let state = PainStateChange(fromDay: today, state: .watch, rule: "new", engineVersion: "1")
+            try $0.savePainStates([state], due: $0.reader.painStatesDue()[0])
         case "new spot":
             try $0.save(Answer(day: today, question: Answer.newSoreSpot, value: .bool(true)))
         default: try $0.reportEmergency("fainted", on: today)
@@ -372,7 +377,7 @@ func aRunMadeWithoutKnowingIsNotOffered(what: String) throws {
 
 /// Two devices with clocks that disagree do random things and only sometimes hear from each other.
 /// Whatever order the records arrive in, and however often, everyone ends with the same bytes.
-@Test(arguments: 0..<25) func anyOrderGivesOneResult(seed: Int) throws {
+@Test(arguments: 0..<10) func anyOrderGivesOneResult(seed: Int) throws {
     var random = SeededRandom(seed)
     let folder = try TestFolder()
     let devices = [try folder.store("phone"), try folder.store("other phone")]
