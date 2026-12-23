@@ -196,7 +196,7 @@ After an answer on the left, or a second pause in one cut:
 
 - Praise, count or color weight lost, food skipped or days under a number. "Enough" is the only good answer it knows.
 - Show calories, "left to eat", body mass index, or body fat from a scale.
-- Put weight or the word "cut" on the wall, the watch, a complication, a notification or a lock screen.
+- Put weight or the word "cut" in the picture of the week, the watch, a complication, a notification or a lock screen.
 - Say "failed", "cheat", "bad day", "burn", "earn" or "behind".
 - Suggest a cut. Only the user starts one.
 
@@ -210,7 +210,7 @@ Nothing here comes before the first wrist version, and lifting doesn't wait for 
 
 | Step | What | Xcode | Needs | When |
 | --- | --- | --- | --- | --- |
-| **24** | Everyday rules: size, hints, the carb line | No | 3 | Release 2. Step 12 draws the piece with the first wall. If 24 is late, 12 ships without it |
+| **24** | Everyday rules: size, hints, the carb line | No | 3 | Release 2. Step 12 draws the piece under the week. If 24 is late, 12 ships without it |
 | **25** | Cut and gain rules: verdicts, limits, trend, ending, the race check | No | 8 (the math), 11, 24 | Any time the Rules lane is free |
 | **26** | Cut and gain on the phone, weight from Health | Yes | 12, 22, 25 | After the first real lifts. In no gate |
 
