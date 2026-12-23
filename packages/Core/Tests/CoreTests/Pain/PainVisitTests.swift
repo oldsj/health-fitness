@@ -108,6 +108,37 @@ import Testing
         #expect(ride(true, [after]) == .none, "the last ride hurt")
     }
 
+    /// The watch hears of an old visit late. It doesn't know what happened since, so no ride yet.
+    @Test func ridingFromALateVisitWaitsForThePhone() {
+        let day = RandomHistory.day(30)
+        let log = DayLog(from: nil, through: day)
+        var visit = visit
+        visit.result = .noRunning(until: nil)
+        visit.ridingOK = true
+        let record = PainRecord(issue: shin)
+        for (var record, wanted) in [
+            (record, RideLimit.planned), (record.compacted(on: day, log: log), .none),
+        ] {
+            record.add(visits: [visit])
+            let limits = record.status(on: day, log: log).limits
+            #expect(limits.ride == wanted && limits.forbidsRuns)
+        }
+    }
+
+    /// A healing bone closes without running only if there was none before it. Unknown isn't none.
+    @Test func aHealingBoneNeedsToKnowThereWasNoRunning() {
+        func state(_ usualWeekKm: Double?) -> PainState {
+            var issue = shin
+            issue.before = RunningBefore(usualWeekKm: usualWeekKm)
+            var visit = visit
+            visit.tissue = nil
+            let day = RandomHistory.day(80)
+            return PainRecord(issue: issue, checkIns: (1...80).map { checkIn($0, 0) }, visits: [visit])
+                .status(on: day, log: DayLog(from: RandomHistory.opened, through: day)).state
+        }
+        #expect(state(0) == .resolved && state(nil) == .managed && state(20) == .managed)
+    }
+
     /// A ride within limits doesn't bring speed back, and says nothing about the last lift.
     @Test func aRideIsNoRunAndNoLift() {
         func status(_ kinds: [PainSession.Kind], lastRide: Int = 1) -> PainStatus {
@@ -132,7 +163,7 @@ import Testing
         let lifts = Array(repeating: PainSession.Kind.lift, count: 5)
         #expect(allowsSpeed(lifts + [.run, .run, .run]) && !allowsSpeed(lifts + [.ride, .ride, .ride]))
         #expect(!allowsSpeed(lifts + [.run, .run, .ride]) && allowsSpeed(lifts + [.run, .ride, .run, .run]))
-        #expect(status(lifts + [.lift, .ride, .ride]).allowsWeightIncrease)
+        #expect(status(lifts + [.lift, .ride, .ride], lastRide: 3).allowsWeightIncrease)
         #expect(!status(lifts + [.ride, .ride], lastRide: 5).allowsWeightIncrease, "over the limit")
     }
 
