@@ -33,10 +33,11 @@ A reader accepts any order and spacing.
 - **A field that isn't known is left out.** It is never `null` and never 0. The parts that only the engine reads (`spec`, `opening`, `score_parts`, `from`, `to`, `value`, `output`, `inputs`, `values`) can hold any JSON.
 - **Nothing is dropped.** A reader refuses a whole file over an unknown field, kind or version, and says whether a newer app made it.
 - **Whole numbers stay within 2^53 − 1**, because JavaScript can't hold larger ones.
+- **The server also refuses** what would make a whole file unreadable: a whole number past that limit, half of a surrogate pair in a text, more than 100 levels, and a body over 1 MB. It answers for that one record and takes the others.
 - **IDs and dates that a schema can't check,** such as a check-in's ID that must match its issue and day, or February 30, are checked by the app.
 
 ## Changing a format
 
-Add `kinds/<kind>.<next number>.json` and leave the old file. Raise `Kind.schema` in `packages/Store`, and bring older bodies up to date in `Record.init(json:)`. Deploy a server that knows the new schema before the app that sends it. A new kind needs a schema, a table and a merge rule, but no new `version` of the file.
+Add `kinds/<kind>.<next number>.json` and leave the old file. Raise `Kind.schema` in `packages/Store`, and bring older bodies up to date in `Record.init(json:)`. Add the file to `server/src/records.ts` too, and deploy that server before the app that sends it. A new kind needs a schema, a table, and a merge rule in both places, but no new `version` of the file.
 
-`make store` checks that the schemas and the Swift code accept and refuse the same bodies.
+`make store` checks that the schemas and the Swift code accept and refuse the same bodies. `make server` checks that the server has every schema, and gives back the export in `vectors/store/` byte for byte.

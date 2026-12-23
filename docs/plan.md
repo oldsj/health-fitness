@@ -414,8 +414,8 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 1. Bucket, hostname and token are set up in the owner's private infrastructure, not in this repo.
 2. **OK 4:** deploy lab. The test copy pairs, syncs an invented story, and is wiped and restored.
-3. Deploy live, empty. Check that `/v1/health` shows a finished backup the next morning.
-4. Before OK 5, the owner decides how long backups stay after a delete, and turns on strong two-factor sign-in for the Cloudflare account. The reminder to save a file stays on after the server is live, as a copy outside Cloudflare. Deleting in the app also clears the phone and watch.
+3. Deploy live, empty, and open `/v1/health` once, which starts the hourly timer. Check that it shows a finished backup the next morning.
+4. Before OK 5, the owner decides how long backups stay after a delete (`BACKUP_DAYS_AFTER_DELETE` in `server/wrangler.jsonc`), and turns on strong two-factor sign-in for the Cloudflare account. The reminder to save a file stays on after the server is live, as a copy outside Cloudflare. Deleting in the app also clears the phone and watch.
 5. **OK 5:** the real app pairs and sends its data.
 
 - **The app shows** when it last synced and when the last backup finished, and warns after 2 days without either.
