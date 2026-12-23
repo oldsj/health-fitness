@@ -72,7 +72,6 @@ enum Palette {
         case .longRun: Tone(face: RGB(0x80B9FF), ink: RGB(0x103C79))
         case .ride: Tone(face: RGB(0x50CED4), ink: RGB(0x06454C))
         case .walk: Tone(face: RGB(0xBBA4FF), ink: RGB(0x40237A))
-        case .mobility: Tone(face: RGB(0xEB9AD1), ink: RGB(0x722657))
         case .rest: Tone(face: RGB(0xBBCCE1), ink: RGB(0x293F61))
         }
     }

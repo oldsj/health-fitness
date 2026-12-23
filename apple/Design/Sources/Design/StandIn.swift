@@ -1,16 +1,15 @@
 import CoreText
 import SwiftUI
 
-/// TEMPORARY. Long run, mobility, rest and sleep are still being drawn, in
+/// TEMPORARY. Long run, rest and sleep are still being drawn, in
 /// docs/mockups/foundation/. Until then each is its own name in a dashed frame, so nobody
 /// takes it for the finished icon. To swap one, draw it in `Drawing.draw` from its path data.
-/// When all four are there, delete this file.
+/// When all three are there, delete this file.
 enum StandIn {
     static func drawing(_ icon: Icon) -> Path {
         let word =
             switch icon {
             case .longRun: "Long"
-            case .mobility: "Mob"
             case .sleep: "Sleep"
             default: "Rest"
             }

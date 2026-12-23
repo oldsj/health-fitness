@@ -5,13 +5,13 @@
     /// Invented people and weeks, to show every screen without real data. Only in debug builds, and
     /// only when the app is launched with an argument:
     ///
-    ///     -demo race|strength|starting|back|two|six    whose plan
+    ///     -demo race|strength|starting|back|two        whose plan
     ///     -nights short                                short nights, so today is easier
     ///     -step open|done|skipped|finished             how far today, or the week, is
     ///     -screen today|week                           phone only
     ///     -play YES                                    phone only: after two seconds the workout is saved
     enum DemoPlan: String, CaseIterable, Identifiable {
-        case race, strength, starting, back, two, six
+        case race, strength, starting, back, two
 
         var id: Self { self }
         var name: String {
@@ -21,10 +21,10 @@
             case .starting: "Getting started"
             case .back: "Coming back"
             case .two: "Two days"
-            case .six: "Six days"
             }
         }
 
+        /// With five or more training days all seven are here, with fewer only the training days.
         var days: [DayPiece] {
             switch self {
             case .race:
@@ -48,15 +48,13 @@
             case .back:
                 [
                     DayPiece(.monday, .ride, title: "Easy ride", minutes: 20),
-                    DayPiece(.tuesday, .lift, minutes: 25),
+                    DayPiece(.tuesday, .lift, minutes: 25), DayPiece(.wednesday, .rest),
                     DayPiece(.thursday, .ride, title: "Easy ride", minutes: 20),
-                    DayPiece(.friday, .walk, minutes: 20),
+                    DayPiece(.friday, .walk, minutes: 20), DayPiece(.saturday, .rest),
                     DayPiece(.sunday, .ride, title: "Easy ride", minutes: 20),
                 ]
             case .two:
                 [DayPiece(.tuesday, .walk, minutes: 20), DayPiece(.saturday, .lift, minutes: 15)]
-            case .six:
-                DemoPlan.back.days + [DayPiece(.wednesday, .walk, minutes: 20)]
             }
         }
 
@@ -64,7 +62,8 @@
         var now: Int {
             switch self {
             case .strength, .two: 1
-            case .race, .starting, .back, .six: 2
+            case .race, .starting: 2
+            case .back: 3
             }
         }
 
@@ -76,7 +75,6 @@
             case .starting: "Short and easy, as planned."
             case .back: "Easy, because you are coming back."
             case .two: "Your second day this week."
-            case .six: "An easy walk between two rides."
             }
         }
 
@@ -85,7 +83,7 @@
             switch self {
             case .race: (.easyRun, 20)
             case .strength, .starting, .two: (.rest, nil)
-            case .back, .six: (.walk, 10)
+            case .back: (.walk, 10)
             }
         }
     }

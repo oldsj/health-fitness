@@ -2,7 +2,7 @@
 
 What this project protects, from whom, and the rules that follow. The design is in [architecture.md](architecture.md), and the steps are in [plan.md](plan.md).
 
-**Status:** early. The personal-data check and the CI rules work today. The server answers one health route, holds no data and isn't deployed. Everything marked with a step number below is planned, not built.
+**Status:** early. The personal-data check and the CI rules work today. The server works on a Mac with invented data and isn't deployed. Everything marked with a step number below is planned, not built.
 
 ## Report a problem
 
@@ -16,7 +16,7 @@ Only the newest version on `main` is supported.
 
 In this order:
 
-1. **Health data.** Sleep, heart data, workouts, pain and injuries, how the user feels, goals, and every pick, because a pick gives away the rest.
+1. **Health data.** Sleep, heart data, workouts, pain and injuries, how the user feels, goals, and every pick, because a pick gives away the rest. Also video of the user, and of anyone behind them.
 2. **Safe advice.** If a stop for pain is lost or changed, the app could offer a run on an injury.
 3. **The only copy.** Pain check-ins and lifts can't be rebuilt from Apple Health. Losing them is a security problem too.
 4. **The keys to all of that.** Device tokens, the operator key, the deploy token and the signing keys.
@@ -39,7 +39,7 @@ In this order:
 - **An unlocked phone or watch shows the data.** The app has no lock of its own. After the first unlock its files stay readable to the app, so that sets can be saved with the screen locked.
 - **The operator key is a master key.** Whoever holds it can pair a device and read everything that way.
 - **An exported file is not encrypted.** The user decides where it goes, and the app says what is in it.
-- **A deleted account may leave traces for up to 30 days.** Backups are deleted at once, or expire if that fails. We haven't confirmed whether Cloudflare's own restore history goes sooner.
+- **A deleted account may leave traces for up to 30 days.** Backups are deleted at once, and if that fails, the server tries again every hour. We haven't confirmed whether Cloudflare's own restore history goes sooner.
 - **We don't defend against** a phone, a Mac or a Cloudflare or Apple account that someone else already controls, or against a government with a court order.
 
 ## The rules
@@ -51,22 +51,27 @@ In this order:
 | Rule | Enforced by |
 |---|---|
 | The rules that pick a workout run on the devices. The server never needs to understand the data | Now, by design: `packages/Core` has no network code |
-| Upload daily numbers, summaries, check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Apple Health | Step 16, by a schema for each kind of record |
+| Upload daily numbers, summaries, check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Apple Health | Now: `server/src/records.ts` takes only kinds that have a schema, and `server/test/sync.test.ts` checks it |
+| [Video and raw motion](measuring.md#video-and-motion-data) stay on the device that recorded them, or go from the watch to the user's own phone. They are deleted once the result is worked out, unless the user keeps the video in their own Photos, and leftovers go at the next start. Never in sync, a backup, the export or a log. Video has no sound | Steps 33 to 36, with a test |
+| Training a model on one's own clips is a separate choice. It copies them only to the user's own computer. The clips, and any model trained on them, never go into the repo | Step 37, by the file rules and review |
+| Body weight, food answers and the [daily log](food-and-weight.md#optional-logs) stay on the phone. Sync and the server refuse them. Only a copy the user saves by hand has them | Step 41, with a test |
+| Words typed in the daily log are read only by Apple's model on the phone, never by one on a server | Step 43, kept by review |
 | No iCloud, and the database stays out of device backups. Database files use iOS file protection | Step 6 |
-| Never log a request body or a record. Log only IDs, counts and timings | Step 16, with a test |
+| Never log a request body, a record or its ID, or a sender's address or place. Log only store, user and device IDs, counts and timings | Now: `server/src/log.ts`, with `server/test/logs.test.ts`. Cloudflare's request log and traces are off in `server/wrangler.jsonc`. `npm run restore-check` in `server/` also searches everything a running Worker prints |
 | Health data is never sold, used for ads, or sent to anyone else. There is no analytics code | Now: there is none. Kept by review |
-| Delete removes the user's stores, tokens and backups, and nobody else's | Step 16, with a test |
+| Delete removes the user's stores, copies, tokens and backups, and nobody else's | Now: `server/test/delete.test.ts` |
 
 ### Getting in
 
 | Rule | Enforced by |
 |---|---|
-| Every route needs a token, except health, which says nothing about users, and pairing, which needs a code | Step 16 |
-| A pairing code works once, for 10 minutes, and wrong guesses are limited | Step 16 |
-| Each device has its own random token, kept in the Keychain on that device only. The server stores a hash. Any device can be revoked | Step 16 for the server, step 21 for the phone |
+| Every route needs a token, except health, which says nothing about users, and pairing, which needs a code | Now: `server/src/index.ts`, with `server/test/pairing.test.ts` |
+| A pairing code works once, for 10 minutes, and wrong guesses are limited. The limit never refuses a right code or key | Now: `server/src/directory.ts`, with `server/test/pairing.test.ts` |
+| Each device has its own random token, kept in the Keychain on that device only. The server stores a hash. Any device can be revoked | Now on the server, with `server/test/pairing.test.ts`. Step 21 for the phone |
 | The watch holds no token. It syncs through the phone | Step 21, when the phone gets its token |
-| Each user has a separate store, and a request reaches only the store its token belongs to | Step 16, with a test |
-| Operator jobs need a separate key that no device, repo or CI job holds. The server stores a hash, and each use is logged | Step 16 for the server, step 21 for the keys |
+| Each user has a separate store, and a request reaches only the store its token belongs to | Now: `server/test/sync.test.ts` |
+| A backup that is restored to look at gets a user of its own. Nothing leads from there to the real one | Now: `server/test/backup.test.ts` |
+| Operator jobs need a separate key that no device, repo or CI job holds. The server stores a hash, and each use is logged | Now on the server, with `server/test/pairing.test.ts` and `logs.test.ts`. Step 21 for the keys |
 | The Worker has no public address except the one it is given on purpose | Now: `workers_dev` and `preview_urls` are off in `server/wrangler.jsonc` |
 
 ### Not losing or changing data
@@ -74,9 +79,9 @@ In this order:
 | Rule | Enforced by |
 |---|---|
 | Nothing gets around a stop for pain, except a recorded visit or correcting a mis-tap | Step 2 for the rules, step 7 on the devices |
-| Every record that comes in is checked against its schema, whether from a device, a sync or a file | Step 4 for files, step 16 for sync |
-| Nightly backups, kept for 30 days, never overwritten | Step 16, live in step 21 |
-| A restore only fills a new, empty store. Switching to it is a separate step | Step 16, tested on real backups before gate 3 |
+| Every record that comes in is checked against its schema, whether from a device, a sync or a file | Step 4 for files. Now for sync: `server/test/sync.test.ts` |
+| Nightly backups, kept for 30 days, never overwritten. A store that lost its data doesn't count as backed up | Now on the server: `server/test/backup.test.ts`. Live in step 21 |
+| A restore only fills a new, empty store. Switching to it is a separate step | Now: `server/test/backup.test.ts`. Tested on real backups before gate 3 |
 | Until the server is live, the app exports everything to a file and reminds the user | Step 6 |
 
 ### The repo and the builds

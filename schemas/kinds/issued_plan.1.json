@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/issued_plan.1.json",
+  "description": "A run handed to the Workout app. The record's ID is the workout plan's UUID.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "planned_session_id",
+    "spec_hash",
+    "state"
+  ],
+  "properties": {
+    "planned_session_id": {
+      "$ref": "../common.json#/$defs/id"
+    },
+    "spec_hash": {
+      "$ref": "../common.json#/$defs/text"
+    },
+    "state": {
+      "enum": [
+        "issued",
+        "removed",
+        "done"
+      ]
+    },
+    "scheduled_for": {
+      "$ref": "../common.json#/$defs/day"
+    }
+  }
+}

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The pictures of the week, drawn for this app. Never SF Symbols, which mean other things.
 public enum Icon: String, Hashable, Sendable, CaseIterable {
-    case lift, easyRun, hardRun, longRun, ride, walk, mobility, rest
+    case lift, easyRun, hardRun, longRun, ride, walk, rest
     case food, sleep
 
     public init(_ kind: PieceKind) {
@@ -13,7 +13,6 @@ public enum Icon: String, Hashable, Sendable, CaseIterable {
         case .longRun: self = .longRun
         case .ride: self = .ride
         case .walk: self = .walk
-        case .mobility: self = .mobility
         case .rest: self = .rest
         }
     }
@@ -76,7 +75,7 @@ enum Drawing {
             join(
                 line("M4 4V12Q4 17 9 17T14 12V4M9 4V28", 2.65),
                 fill("M26 3Q19 6 19 18L24 19V28Q26 31 28 28V5Q28 2 26 3Z"))
-        case .longRun, .mobility, .rest, .sleep:
+        case .longRun, .rest, .sleep:
             StandIn.drawing(icon)
         }
     }

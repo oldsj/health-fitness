@@ -1,6 +1,6 @@
 /// What a day holds. A planned day off is a kind of its own.
 public enum PieceKind: String, Hashable, Sendable, CaseIterable {
-    case lift, easyRun, hardRun, longRun, ride, walk, mobility, rest
+    case lift, easyRun, hardRun, longRun, ride, walk, rest
 
     public var name: String {
         switch self {
@@ -10,7 +10,6 @@ public enum PieceKind: String, Hashable, Sendable, CaseIterable {
         case .longRun: "Long run"
         case .ride: "Ride"
         case .walk: "Walk"
-        case .mobility: "Mobility"
         case .rest: "Rest"
         }
     }
@@ -83,7 +82,8 @@ public struct DayPiece: Hashable, Sendable, Identifiable {
 
 /// One week as a picture.
 public struct WeekPiece: Hashable, Sendable {
-    /// One for each day in the plan, Monday first. A day that isn't planned isn't here.
+    /// One for each day that is a cell, Monday first. Which days those are is up to the caller:
+    /// docs/ui.md has the rule.
     public let days: [DayPiece]
 
     /// If a day is given twice, the first one counts: extra workouts never add a cell.
