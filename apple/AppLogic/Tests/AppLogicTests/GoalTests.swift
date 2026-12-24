@@ -47,8 +47,10 @@ extension Phone {
     #expect(ahead.pick.goal?.isBestEffort == true && ahead.known.acceptedRisk == text)
     #expect(ahead.known.race == race)
 
-    // Another day asks again.
+    // Another day takes the risk back, and the old text doesn't hold for it.
     race.day = race.day.adding(days: 7)
+    #expect(!race.riskAccepted)
+    race.riskAccepted = true
     #expect(throws: StoreError.self) {
         try phone.store.write(now: now.addingTimeInterval(3)) { [race] in try $0.setRace(race) }
     }

@@ -87,7 +87,7 @@ extension RacePlan {
 
     /// "This build-up needs 20 weeks. There's room for 16."
     var weeksNeeded: String? {
-        guard verdict == .tooTight else { return nil }
+        guard verdict == .tooTight, healingBone == nil, runsAWeek > 0 else { return nil }
         guard let weeksForLeast else {
             return "With this many runs a week, more weeks wouldn't be enough."
         }
