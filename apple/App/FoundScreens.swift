@@ -31,13 +31,14 @@ struct HealthSetup: View {
                 }
             case .health:
                 Page(
-                    title: "Your workouts",
+                    title: "Your workouts and sleep",
                     note: """
-                        The app reads workouts, heart rate, distance and effort from Apple Health, to know what \
-                        you've done. All of it stays on this phone.
+                        The app reads workouts, sleep, heart rate and its variability, distance and effort from \
+                        Apple Health, to know what you've done and how you've recovered. All of it stays on this \
+                        phone.
                         """,
-                    button: model.monthsRead == nil ? "Continue" : "Reading…",
-                    isReady: model.monthsRead == nil
+                    button: model.reading == nil ? "Continue" : "Reading…",
+                    isReady: model.reading == nil
                 ) {
                     Task {
                         await model.readHealth(asking: true)
@@ -45,8 +46,8 @@ struct HealthSetup: View {
                     }
                 } content: {
                     Section {
-                        if let months = model.monthsRead {
-                            ProgressView(value: Double(months), total: Double(HealthImport.months)) {
+                        if let reading = model.reading {
+                            ProgressView(value: reading) {
                                 Text("Reading the last \(HealthImport.months) months, newest first")
                             }
                         } else {
@@ -74,7 +75,7 @@ struct FoundRows: View {
                 Text("No data found. Check permissions.").font(.headline)
                 Button("Open Settings") { openURL(URL(string: UIApplication.openSettingsURLString)!) }
                 Button("Look again") { Task { await model.readHealth(asking: true) } }
-                    .disabled(model.monthsRead != nil)
+                    .disabled(model.reading != nil)
             } footer: {
                 Text(
                     """
@@ -91,6 +92,10 @@ struct FoundRows: View {
                 if known.copies > 0 {
                     LabeledContent("Saved by two apps, counted once", value: "\(known.copies)")
                 }
+                if !model.hasHealthQuestion {
+                    LabeledContent(
+                        "Nights of sleep", value: known.nights.map { "\($0.count)" } ?? "None found")
+                }
             } footer: {
                 if let from = known.log.from {
                     Text(
@@ -103,7 +108,9 @@ struct FoundRows: View {
         }
         if model.runs {
             if known.log.needsLongestRun(on: known.today) { longestRun }
-            running
+            if let running = model.pick.facts.running {
+                Section("Running") { RunningRows(running: running) }
+            }
             runs
         }
     }
@@ -121,22 +128,6 @@ struct FoundRows: View {
 
     private func save(_ km: Double) {
         model.save { try $0.answer(Question.longestRunKm, .number(km), on: known.today) }
-    }
-
-    private var running: some View {
-        Section("Running") {
-            LabeledContent(
-                "Usual week", value: known.log.usualWeekKm(on: known.today).map(unit.text) ?? "Not known yet")
-            LabeledContent(
-                "Longest in 30 days", value: known.log.longestKm(on: known.today).map(unit.text) ?? "None")
-            if let most = model.pick.facts.running?.capKm {
-                LabeledContent(
-                    "The most to run today",
-                    value: model.pick.isDone
-                        ? "Done for today"
-                        : model.pick.limits.allowsNoRun ? "No run" : unit.limit(km: most))
-            }
-        }
     }
 
     @ViewBuilder private var runs: some View {

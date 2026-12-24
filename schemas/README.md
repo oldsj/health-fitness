@@ -42,6 +42,6 @@ A reader accepts any order and spacing.
 
 ## Changing a format
 
-Add `kinds/<kind>.<next number>.json` and leave the old file. Raise `Kind.schema` in `packages/Store`, and bring older bodies up to date in `Record.init(json:)`. Add the file to `server/src/records.ts` too, and deploy that server before the app that sends it. A new kind needs a schema, a table, and a merge rule in both places, but no new `version` of the file.
+Add `kinds/<kind>.<next number>.json` and leave the old file. Raise `Kind.schema` in `packages/Store`, and teach `Kind.upToDate` about the older one. Add a migration, and make its pair in `vectors/store/` with `NEW_FIXTURES=1 make store`. Add the file to `server/src/records.ts` too, and deploy that server before the app that sends it. A new kind needs a schema, a table, and a merge rule in both places, but no new `version` of the file.
 
 `make store` checks that the schemas and the Swift code accept and refuse the same bodies. `make server` checks that the server has every schema and the same merge rules, and gives back the export in `vectors/store/` byte for byte.

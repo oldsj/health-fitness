@@ -19,8 +19,9 @@ struct MorningsScreen: View {
                 } header: {
                     Text(
                         """
-                        Each pick is made from what was known that morning, with the settings you have now. How \
-                        you felt and sore spots are left out, so real mornings are often easier than these.
+                        Each pick is made from the workouts before that morning, with the settings you have now. \
+                        Your sleep, how you felt and sore spots are left out, so real mornings are often easier \
+                        than these.
                         """
                     )
                     .font(.body)
@@ -96,13 +97,18 @@ struct HowItPicks: View {
                 Text("A hard run, a lift or a race in the days before")
                 Text("Several training days in a row")
                 Text("Feeling tired")
+                Text("Low recovery, from your heart while you sleep and from how long you slept")
                 Text("How far you've run in the last weeks, which sets the longest run for today")
                 Text("Little time")
             }
             Section {
                 Text("The strictest one counts, and the reason on Today names it.")
                 Text("What the app doesn't know never counts as fine. Then it stays on the easy side.")
-                Text("It doesn't read sleep and recovery yet.")
+                Text(
+                    """
+                    Recovery compares last night only with your own last 60 days. It takes 14 nights before there \
+                    is a score, and a good night never makes a day harder.
+                    """)
             }
         }
         .navigationTitle("How it picks")

@@ -6,6 +6,9 @@ enum Migrations {
     static var all: DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("1") { db in try db.execute(sql: version1) }
+        migrator.registerMigration("2") { db in
+            try db.execute(sql: "ALTER TABLE daily_metric ADD COLUMN nap_min REAL")
+        }
         return migrator
     }
 

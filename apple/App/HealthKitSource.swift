@@ -2,7 +2,7 @@ import AppLogic
 import Foundation
 import HealthKit
 
-/// Reads workouts from Apple Health. The app never writes there.
+/// Reads workouts from Apple Health. The app asks to save there once a screen records a workout.
 struct HealthKitSource: HealthSource {
     private let store = HKHealthStore()
 
@@ -11,12 +11,22 @@ struct HealthKitSource: HealthSource {
     private static let effort = HKQuantityType(.workoutEffortScore)
     private static let estimatedEffort = HKQuantityType(.estimatedWorkoutEffortScore)
 
-    /// Shows Apple's question. It can't tell us what the user answered.
+    private static let types =
+        HealthKitNights.types.union([.workoutType(), heartRate, distance, effort, estimatedEffort])
+
+    var nights: HealthKitNights { HealthKitNights(store) }
+
+    /// Shows Apple's question about what the user wasn't asked yet. It can't tell us what they answered.
     func askForAccess() async throws {
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        try await store.requestAuthorization(
-            toShare: [],
-            read: [.workoutType(), Self.heartRate, Self.distance, Self.effort, Self.estimatedEffort])
+        try await store.requestAuthorization(toShare: [], read: Self.types)
+    }
+
+    /// Whether there is something that the user was never asked about, such as sleep after an update from
+    /// a version that didn't read it. Reading that is an error until then.
+    func hasNewQuestion() async throws -> Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        return try await store.statusForAuthorizationRequest(toShare: [], read: Self.types) == .shouldRequest
     }
 
     func workouts(from: Date, to: Date) async throws -> [HealthWorkout] {

@@ -287,6 +287,16 @@ Ask for the needed types first and the helpful ones when a feature uses them.
 
 The background delivery entitlement is `com.apple.developer.healthkit.background-delivery`. It does not work in the simulator.
 
+### Nights
+
+`NightImport` in `AppLogic` brings nights in, for both devices. `SleepNight` in `Core` says what a night is.
+
+- **The first time** it reads the last 80 nights, 10 at a time and newest first, and can stop at any point. No night counts before all of them are in, so the usual never comes from a few. The baseline needs 60 days, and the Body screen shows it for the last 14.
+- **After that** it reads last night and the one before each time, because heart readings can arrive after the sleep, and any night that an anchored query names. Health doesn't say from when a deleted sample was, so after one all 80 are read again, last night first.
+- **What isn't there is left out** and named in `missing`: `asleep` if part of the night wasn't recorded, `hrv` and `sleeping_hr`. If Health shows no sleep at all, nothing is deleted here, because the permission may be gone.
+- **The score isn't in `daily_metric`.** It depends on the 60 days before it, so it is worked out when it's needed. Each pick keeps the one it was made with.
+- **An app that was set up before it read sleep** has to ask first: reading a type that the user was never asked about is an error. `statusForAuthorizationRequest` tells, and then Today shows a card with a button.
+
 ### Duplicates and other apps
 
 1. Keep every source workout with its UUID and the source app's bundle ID. Never store, log or send the source *name*, which often contains the owner's first name. The ID of Apple's Workout app ends in a code for the device, so only `com.apple.health` is kept.

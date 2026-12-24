@@ -75,6 +75,8 @@ public struct HealthImport: Sendable {
         public internal(set) var lastRead: Date?
         /// Whether Health ever gave us a workout. Without one, nothing is known about any day.
         public internal(set) var hasFound = false
+        /// `nil` until the app has asked for sleep, which an older version of it didn't.
+        public internal(set) var nights: NightImport.Progress?
 
         public init() {}
 
@@ -123,7 +125,9 @@ public struct HealthImport: Sendable {
         // now shares more than before.
         let sharesMore = progress.sharedFrom.map { before in sharedFrom.map { $0 < before } ?? true } ?? false
         if progress.startedAt == nil || sharesMore || (progress.isComplete && !progress.hasFound) {
+            let nights = progress.nights
             progress = Progress()
+            progress.nights = nights
             // Taken first, so that nothing that changes while we read is missed.
             progress.bookmark = try await source.bookmark()
             progress.startedAt = now
