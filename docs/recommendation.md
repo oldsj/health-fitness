@@ -98,9 +98,16 @@ A run in two parts less than 15 minutes apart is one run. Runs include treadmill
 | `run_cap` | `longest_30 × (1 + run_step)`. If a new longest run was set in the last 6 days: `longest_30 × 1.0`. Never below `run_cap_floor_km`, which is also the cap when there is no run to go by |
 | `base_km` | Median of the last four 7-day running totals, not counting race days. 0 if there was no running, unknown without history |
 | `session_load` | Effort (1–10) × minutes, for runs, rides and lifts. Effort comes from the user's rating, else Apple's estimate, else a default: easy run or ride 3, long 4, quality 7, lift 5. Estimates are marked |
-| `hard_run` | Quality, long or race, or any run or ride with effort ≥ 7 |
+| `hard_run` | Quality, long or race, or any run or ride with effort ≥ 7. Also a run that nobody named or rated, because it may have been one |
 | `heavy_legs` | A lift with at least 4 leg work sets at effort ≥ 7 or not rated, or a lift with unknown content where the user hasn't said "no legs" |
 | `training_day` | A day with a run, a lift or a planned ride. Any other ride counts if it's longer than `rest_ride_max_min` or harder than easy. Walks don't count |
+
+**A run without a kind**, from Health or another app, counts as what it looks like. (Judgment.)
+
+- **Long:** at least 80% of the longest run in the 30 days before that week, and at least 1.2 times the usual one (the median). It's a `hard_run` whatever its effort. With effort ≥ 7 it is the week's quality run too.
+- **Quality:** effort ≥ 7, from the user's rating or Apple's estimate.
+- **Easy:** any other. A long or quality run that the week no longer owes counts as an easy one, as it does with a kind.
+- **Effort unknown:** the careful answer. It is a hard run for the day after, and for a bone's one quality run in 7 days. In the week it counts as an easy run, or as the quality run once the easy ones are done.
 
 The engine works in kilometers. Distances shown or sent to the watch round **down**, to 0.5 km or a quarter mile, so rounding never breaks a cap.
 
@@ -517,7 +524,13 @@ All of this is judgment.
 
 A goal is **none**, or a **distance** (5K to marathon), a **date** and an intent: **just finish** or a **target time**.
 
-**With no goal the week is simply the mix.** Running stays at 90–100% of `base_km`, spread over the runs in the mix, and grows only if asked. Lifts follow [their own rules](#lifting), and rides and walks keep their length. Cutback weeks belong to running that grows, so nothing else has them.
+**With no goal the week is simply the mix.** Running stays at 90–100% of `base_km`, spread over the runs in the mix, and grows only if asked. It is less when [easy runs](#easy-runs-stay-near-the-usual-one) would get much longer. Lifts follow [their own rules](#lifting), and rides and walks keep their length. Cutback weeks belong to running that grows, so nothing else has them.
+
+#### Easy runs stay near the usual one
+
+An easy run is at most `easy_over_usual` (1.15) times the median easy run of the 30 days before this week, or 20 minutes if that's more. Someone who ran five times a week and now asks for three doesn't get all of the old distance in one easy run: what is left over stays unused. (Judgment.)
+
+This only ever shortens an easy run. It doesn't hold where the week has a distance to reach: for a race, on the way back after a break or with a sore joint, and in the run-walk start.
 
 ### What a race adds
 
@@ -926,6 +939,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | Growth back after a stop of 7 days or more | 20% a week. Bone edge and healing bone: 10% | J |
 | `week_step` | 10%, or 1.5 km if more | J |
 | `long_share_max` | 60% of the week | J |
+| `easy_over_usual` | 1.15 times the median easy run of 30 days | J |
 | `cutback_every`, size | 4 weeks; 75% week, 70% long | J |
 | `acwr_high` | 1.5, one caution point | J |
 | `easy_hr_ceiling` | 70% of heart rate reserve | J |

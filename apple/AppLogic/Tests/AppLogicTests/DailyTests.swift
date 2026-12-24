@@ -127,3 +127,31 @@ extension Phone {
     // What was done that day or later doesn't change it.
     #expect(mornings.allSatisfy { !$0.pick.isDone })
 }
+
+/// Four easy runs a week, and never the quality run that the mix asks for.
+@Test func theLastMorningsGiveUpWhatWasMissed() async throws {
+    let phone = try Phone()
+    try phone.setUp(.running) { $0.mix.lift = 0 }
+    let runs = (1..<90).compactMap { ago -> HealthWorkout? in
+        let day = calendar.date(byAdding: .day, value: -ago, to: now)!
+        guard [1, 3, 5, 6].contains(today.adding(days: -ago).weekday) else { return nil }
+        return HealthWorkout(
+            id: UUID(), kind: .run, start: day, end: day.addingTimeInterval(2_100), timeZone: zone,
+            source: "com.apple.health", km: 5.5, effort: 3)
+    }
+    try await phone.read(FakeHealth(runs))
+    let known = try phone.known()
+    let mornings = known.mornings()
+    for monday in mornings where monday.day.weekday == 1 {
+        let planned = try #require(monday.pick.week.days.first { $0.main.kind == .quality }).day
+        let late = mornings.filter {
+            $0.day.weekStart == monday.day && $0.pick.pick.kind == .quality
+                && $0.day > planned.adding(days: 2)
+        }
+        #expect(late.isEmpty, "\(late.map(\.day))")
+    }
+    // The first one shown knows its week too.
+    for count in 1...7 {
+        #expect(known.mornings(count).map(\.pick) == mornings.prefix(count).map(\.pick))
+    }
+}

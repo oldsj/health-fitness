@@ -157,14 +157,16 @@ struct WeekPlanner {
                 hasHardRun: true, hasRun: true, hasHeavyLegs: true, hasLift: planned ?? true, row: row,
                 trained: true)
         }
-        return Self.before(entry, row: row)
+        return before(entry, row: row)
     }
 
-    private static func before(_ entry: TrainingDay, row: Int) -> WeekLayout.Before {
+    private func before(_ entry: TrainingDay, row: Int) -> WeekLayout.Before {
         WeekLayout.Before(
-            hasHardRun: entry.hasHardRun, hasRun: entry.runs > 0, hasHeavyLegs: entry.hasHeavyLegs,
+            hasHardRun: log.hasHardRun(on: entry.day), hasRun: entry.runs > 0,
+            hasHeavyLegs: entry.hasHeavyLegs,
             hasLift: entry.lifts > 0,
-            kinds: Set(entry.kinds.keys).union(entry.unknownRuns > 0 ? [.easy] : []), row: row,
+            kinds: Set(entry.kinds.keys).union(entry.unnamed.map { log.look(of: $0, on: entry.day) }),
+            row: row,
             trained: entry.isTraining)
     }
 
@@ -178,8 +180,8 @@ struct WeekPlanner {
         result.hasCaution = isToday && ask.hasCaution
         for moved in log.days where (0...6).contains(date.days(since: moved.day)) {
             result.runsBefore += moved.runs
-            result.qualityBefore += moved.kinds[.quality] ?? 0
         }
+        result.qualityBefore = log.qualityInWeek(on: date)
         if isToday {
             result.fixed = ask.fixed.map { workouts in
                 // A ride that isn't part of the mix is the user's own on a day off.
@@ -187,7 +189,7 @@ struct WeekPlanner {
                 return Cell(kinds.first ?? .rest, kinds.dropFirst().first)
             }
             if let entry = log[date], !done.kinds(on: date).isEmpty {
-                result.done = Self.before(entry, row: 0)
+                result.done = before(entry, row: 0)
             }
         }
         let limits = isToday ? ask.limits ?? self.limits(on: date, log) : self.limits(on: date, log)
@@ -444,7 +446,7 @@ struct DoneWeek {
     init(_ log: DayLog, on day: LocalDate, mix wanted: Mix) {
         var counts = Mix()
         var extra = 0
-        var unknown: [TrainingDay] = []
+        var unnamed: [(run: UnnamedRun, look: WorkoutKind)] = []
         for entry in log.days where day.weekStart <= entry.day && entry.day <= day {
             for kind in WorkoutKind.allCases {
                 let count = entry.kinds[kind] ?? 0
@@ -455,19 +457,30 @@ struct DoneWeek {
                     if wanted.long > counts.long { counts.long += 1 } else { extra += count }
                 }
             }
-            if entry.unknownRuns > 0 { unknown.append(entry) }
+            for run in entry.unnamed {
+                let look = log.look(of: run, on: entry.day)
+                unnamed.append((run, look))
+                byDay[entry.day, default: []].append(look)
+            }
         }
         for kind in WorkoutKind.allCases { mix[kind] = min(counts[kind], wanted[kind]) }
         extra += max(0, counts.long - wanted.long) + max(0, counts.quality - wanted.quality)
         mix.easy = min(wanted.easy, mix.easy + extra)
-        for entry in unknown {
-            // Nobody said what it was, so it stands for the kind it looks most like.
-            let isLong =
-                entry.longestRunKm >= 0.8 * (log.longestKm(on: day.weekStart.adding(days: -1)) ?? .infinity)
-            let order: [WorkoutKind] = isLong ? [.long, .easy, .quality] : [.easy, .quality, .long]
-            let kind = order.first { mix[$0] < wanted[$0] }
-            if let kind { mix[kind] += 1 }
-            byDay[entry.day, default: []].append(isLong ? .long : .easy)
+        // Nobody said what they were, so each stands for the kind it looks like.
+        func count(_ kind: WorkoutKind) -> Bool {
+            guard mix[kind] < wanted[kind] else { return false }
+            mix[kind] += 1
+            return true
+        }
+        for (run, look) in unnamed where look != .easy {
+            let isCounted = count(look)
+            // A long one that was hard is both, so that the week doesn't owe another hard one.
+            let isBoth = look == .long && run.isHard == true && count(.quality)
+            if !isCounted, !isBoth { _ = count(.easy) }
+        }
+        for (run, look) in unnamed where look == .easy {
+            // With the easy ones done, one that nobody rated may have been the hard one.
+            if !count(.easy), run.isHard == nil { _ = count(.quality) }
         }
         for date in byDay.keys { byDay[date]?.sort { $0.order < $1.order } }
         byDay = byDay.filter { !$0.value.isEmpty }

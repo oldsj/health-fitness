@@ -14,9 +14,12 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     public internal(set) var hasHardRun = false
     /// `heavy_legs`
     public internal(set) var hasHeavyLegs = false
-    /// What counts for the week, by kind. A run of a kind that nobody knows is in `unknownRuns`.
+    /// What counts for the week, by kind. A run of a kind that nobody knows is in `unnamed`.
     public internal(set) var kinds: [WorkoutKind: Int] = [:]
-    public internal(set) var unknownRuns = 0
+    var unnamed: [UnnamedRun] = []
+    public var unknownRuns: Int { unnamed.count }
+    /// Each run that is known to be an easy one, in km.
+    var easyRuns: [Double] = []
     /// Easy and long runs, for the user's own pace.
     public internal(set) var steadyKm = 0.0
     public internal(set) var steadyMinutes = 0.0
@@ -36,12 +39,20 @@ public struct TrainingDay: Hashable, Codable, Sendable {
         hasHardRun = hasHardRun || other.hasHardRun
         hasHeavyLegs = hasHeavyLegs || other.hasHeavyLegs
         kinds.merge(other.kinds, uniquingKeysWith: +)
-        unknownRuns += other.unknownRuns
+        unnamed += other.unnamed
+        easyRuns += other.easyRuns
         steadyKm += other.steadyKm
         steadyMinutes += other.steadyMinutes
         longestRideMinutes = max(longestRideMinutes, other.longestRideMinutes)
         sessions.formUnion(other.sessions)
     }
+}
+
+/// A run that matched no plan, and that nobody gave a kind.
+struct UnnamedRun: Hashable, Codable, Sendable {
+    var km: Double
+    /// `nil` when nobody knows the effort.
+    var isHard: Bool?
 }
 
 /// The user's training by day, and which days are known at all.
@@ -90,8 +101,14 @@ public struct DayLog: Hashable, Codable, Sendable {
                 $0.runs = 1
                 $0.isTraining = true
                 $0.hasHardRun = run.isHard(config)
-                if let kind = run.kind { $0.kinds = [WorkoutKind(kind): 1] } else { $0.unknownRuns = 1 }
-                if run.kind != .race, run.kind != .quality {
+                let isHard = run.effort.map { $0.value >= config.hardEffort }
+                if let kind = run.kind {
+                    $0.kinds = [WorkoutKind(kind): 1]
+                    if kind == .easy, isHard != true { $0.easyRuns = [run.km] }
+                } else {
+                    $0.unnamed = [UnnamedRun(km: run.km, isHard: isHard)]
+                }
+                if run.kind != .race, run.kind != .quality, run.kind != nil || isHard != true {
                     $0.steadyKm = run.km
                     $0.steadyMinutes = run.minutes
                 }
@@ -246,8 +263,38 @@ extension DayLog {
     /// Runs in the 6 days before `day` and on it.
     func runsInWeek(on day: LocalDate) -> Int { window(day, from: 6, to: 0).reduce(0) { $0 + $1.runs } }
 
+    /// The same for quality runs, with the unnamed ones that may have been one.
     func qualityInWeek(on day: LocalDate) -> Int {
-        window(day, from: 6, to: 0).reduce(0) { $0 + ($1.kinds[.quality] ?? 0) }
+        window(day, from: 6, to: 0).reduce(0) {
+            $0 + ($1.kinds[.quality] ?? 0) + $1.unnamed.count { $0.isHard != false }
+        }
+    }
+
+    /// The kind that an unnamed run looks like. A long one is clearly longer than the user's usual
+    /// run, and not far from the longest, in the 30 days before that week.
+    func look(of run: UnnamedRun, on day: LocalDate) -> WorkoutKind {
+        let before = day.weekStart.adding(days: -1)
+        let usual = window(before, from: 29, to: 0).map(\.longestRunKm).filter { $0 > 0 }.sorted()
+        if let longest = longestKm(on: before), run.km >= 0.8 * longest,
+            run.km >= 1.2 * (usual.isEmpty ? 0 : usual[(usual.count - 1) / 2])
+        {
+            return .long
+        }
+        return run.isHard == true ? .quality : .easy
+    }
+
+    /// The median easy run of the 30 days before the week of `day`. `nil` without one.
+    func usualEasyKm(on day: LocalDate) -> Double? {
+        let easy = window(day.weekStart.adding(days: -1), from: 29, to: 0).flatMap { entry in
+            entry.easyRuns + entry.unnamed.filter { look(of: $0, on: entry.day) == .easy }.map(\.km)
+        }.sorted()
+        return easy.isEmpty ? nil : easy[(easy.count - 1) / 2]
+    }
+
+    /// `hard_run` on that day. Whether an unnamed run was a long one, only the runs before it show.
+    func hasHardRun(on day: LocalDate) -> Bool {
+        guard let entry = self[day] else { return false }
+        return entry.hasHardRun || entry.unnamed.contains { look(of: $0, on: day) == .long }
     }
 
     /// `base_km`: the median of the last four 7-day totals, without race days. Uses the weeks

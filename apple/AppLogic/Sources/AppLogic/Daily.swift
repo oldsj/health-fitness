@@ -281,16 +281,39 @@ extension Known {
     /// The newest first, each from only what was known that morning and with the settings of now. How the
     /// user felt and what was sore are left out, so each asks as on a day when they felt fine. A morning
     /// without any history before it isn't here.
+    ///
+    /// Each knows the week's plan from the mornings before it, back to that Monday, so a workout that was
+    /// missed is given up when the app would have.
     public func mornings(_ count: Int = 30) -> [Morning] {
         guard let from = history.from else { return [] }
-        return (1...count).map { today.adding(days: -$0) }.filter { $0 > from }.map { day in
+        let first = today.adding(days: -count)
+        var week: SavedWeek?
+        var mornings: [Morning] = []
+        for day in (0..<today.days(since: first.weekStart)).map({ first.weekStart.adding(days: $0) })
+        where day > from {
+            if week?.start != day.weekStart { week = nil }
             var morning = Today(at: LocalMoment(day: day, hour: 7), trainingThrough: day)
             morning.wellbeing = [WellbeingDay(day: day, feel: FeelAnswer(.fine, at: .distantPast))]
-            return Morning(
-                day: day,
-                pick: DaySnapshot(derive(history.morning(of: day), config: config), config: config)
-                    .decide(morning),
-                done: workouts.filter { $0.body.day.date == day })
+            morning.week = week
+            let pick = DaySnapshot(derive(history.morning(of: day), config: config), config: config)
+                .decide(morning)
+            let plan = pick.week.days.filter { $0.day >= day }.flatMap { ahead in
+                [ahead.main, ahead.second?.workout].compactMap(\.self).filter { $0.kind != .rest }
+                    .map { PlannedWorkout(ahead.day, $0.kind) }
+            }
+            // As first made: with what the first pick moved put back.
+            let made = plan.map { planned in
+                pick.changes.first { $0.kind == planned.kind && $0.to == planned.day }
+                    .map { PlannedWorkout($0.from, $0.kind) } ?? planned
+            }
+            week = SavedWeek(
+                start: day.weekStart, first: week?.first ?? made,
+                latest: (week?.latest.filter { $0.day < day } ?? []) + plan)
+            if day >= first {
+                mornings.append(
+                    Morning(day: day, pick: pick, done: workouts.filter { $0.body.day.date == day }))
+            }
         }
+        return mornings.reversed()
     }
 }

@@ -289,7 +289,7 @@ public struct DailyRules: Hashable, Codable, Sendable {
             let yesterday = log[day.adding(days: -1)]
             var spacing: [RuleReason] = []
             if yesterday == nil { spacing.append(.yesterdayUnknown) }
-            if yesterday?.hasHardRun == true { spacing.append(.hardRunYesterday) }
+            if log.hasHardRun(on: day.adding(days: -1)) { spacing.append(.hardRunYesterday) }
             if yesterday?.hasHeavyLegs == true { spacing.append(.heavyLegsYesterday) }
             if !spacing.isEmpty {
                 var limits = Limits()

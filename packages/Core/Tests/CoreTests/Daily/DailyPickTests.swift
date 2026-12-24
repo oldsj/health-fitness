@@ -551,4 +551,65 @@ private func fine(_ day: LocalDate = today) -> Today {
         #expect(cut.pick.kind == .easy && cut.pick.run?.km == 3)
         #expect(cut.reason.rule == .daily(.painLimits))
     }
+
+    // MARK: A plain history from Health
+
+    @Test func runsWithoutAKindCountForWhatTheyLookLike() {
+        let named = steadyRunner()
+        var plain = named
+        plain.runs = named.runs.map { run in
+            var run = run
+            run.effort = Effort(run.kind == .quality ? 8 : run.kind == .long ? 5 : 3, by: .apple)
+            run.kind = nil
+            return run
+        }
+        for ago in 0..<14 {
+            let day = today.adding(days: -ago)
+            func pick(_ history: History) -> Recommendation {
+                decide(derive(history.morning(of: day), config: Config()), fine(day), config: Config())
+            }
+            #expect(
+                pick(plain).week == pick(named).week && pick(plain).reason == pick(named).reason, "\(day)")
+        }
+        // Without an effort it may have been hard: for the day after, and for a bone.
+        let unrated = DayLog(
+            runs: [run(1, 6, nil)], from: today.adding(days: -30), through: today, config: TrainingConfig())
+        #expect(unrated.hasHardRun(on: today.adding(days: -1)) && unrated.qualityInWeek(on: today) == 1)
+    }
+
+    /// Five runs a week until now, and three in the mix.
+    @Test func anEasyRunDoesNotTakeAllThatIsLeft() {
+        var history = steadyRunner()
+        history.runs = (1...60).compactMap { ago -> Run? in
+            switch today.adding(days: -ago).weekday {
+            case 1, 3, 5: run(ago, 6)
+            case 2: run(ago, 7, .quality)
+            case 7: run(ago, 13, .long)
+            default: nil
+            }
+        }
+        let monday = today.weekStart
+        history = history.morning(of: monday)
+        func easyKm(upTo times: Double) -> Double {
+            var config = Config()
+            config.plan.easyOverUsual = times
+            let week = decide(derive(history, config: config), fine(monday), config: config).week
+            return week.days.first { $0.main.kind == .easy }?.main.run?.km ?? 0
+        }
+        #expect(easyKm(upTo: 1.15) == 6.5 && easyKm(upTo: 100) > 10)
+        // A race sets the distance of its weeks.
+        history.targets = WeekTargets(.finish)
+        history.targets?.weekKm = 38
+        #expect(easyKm(upTo: 1.15) > 10)
+    }
+
+    @Test func someoneWhoSaidTheyAreTiredHasAnswered() {
+        let tuesday = today.adding(days: -3)
+        var now = fine(tuesday)
+        now.wellbeing[0].feel?.feel = .tired
+        let pick = decide(
+            derive(steadyRunner(through: tuesday.adding(days: -1)), config: Config()), now, config: Config())
+        #expect(pick.reason.rule == .daily(.takeItEasy) && pick.reason.text.contains("tired"))
+        #expect(!pick.wouldChange.contains { $0.contains("feel fine") })
+    }
 }
