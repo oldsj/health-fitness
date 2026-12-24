@@ -199,6 +199,14 @@ public struct CheckInAnswers: Hashable, Sendable {
         }
     }
 
+    // One screen at a time doesn't show every sign next to its switch. There, a sign goes only when the user
+    // takes back that one. Otherwise a stop could go without anyone having said so.
+
+    /// "None" to "Any of these?". What was said before stays.
+    public mutating func sayNothingNew() { signs = signs ?? [] }
+    public mutating func say(_ sign: PainSign) { signs = (signs ?? []).union([sign]) }
+    public mutating func takeBack(_ sign: PainSign) { signs?.remove(sign) }
+
     public func isComplete(for ask: CheckInAsk) -> Bool {
         signs != nil && (during != nil || !ask.asksDuring) && (thisMorning != nil || !ask.asksThisMorning)
     }
@@ -239,13 +247,26 @@ extension Known.Spot {
                     asksThisMorning: true, shown: nil))
         }
         if !asks.contains(where: { $0.moment == .afterSession }) {
-            // A workout that Health doesn't have yet.
-            asks.append(
-                CheckInAsk(
-                    moment: .afterSession, day: known.today, session: nil, asksDuring: true,
-                    asksThisMorning: morning == nil, shown: nil))
+            asks.append(askOfNewSession(known))
         }
         return asks
+    }
+
+    /// The check-ins for something that hurts right now. During a run it can only be about that one.
+    ///
+    /// - Parameter runStarted: `LocalState.runStarted`.
+    public func asks(_ known: Known, runStarted: Date?, now: Date) -> [CheckInAsk] {
+        known.isOutOnRun(since: runStarted, now: now) ? [askOfNewSession(known)] : asks(known, now: now)
+    }
+
+    /// About a workout that Health doesn't have yet.
+    private func askOfNewSession(_ known: Known) -> CheckInAsk {
+        let hasMorning = checks.contains {
+            $0.body.moment == .morning && $0.body.day.date == known.today
+        }
+        return CheckInAsk(
+            moment: .afterSession, day: known.today, session: nil, asksDuring: true,
+            asksThisMorning: !hasMorning, shown: nil)
     }
 
     /// To correct a check-in. On the day itself and the next, because later on a mis-tap and a sore spot
@@ -395,9 +416,11 @@ extension Store {
     /// Works out the state of every sore spot from what is known now, and saves what changed. Call it
     /// after every change, when workouts came in, and on a new day. Returns what is known.
     @discardableResult
-    public func refresh(health: HealthImport.Progress, now: Date, in timeZone: TimeZone) throws -> Known {
+    public func refresh(
+        health: HealthImport.Progress, now: Date, in timeZone: TimeZone, sent: SentDay? = nil
+    ) throws -> Known {
         let (known, isCurrent) = try read { reader in
-            let known = try Known(reader, health: health, now: now, in: timeZone)
+            let known = try Known(reader, health: health, now: now, in: timeZone, sent: sent)
             let isCurrent = try known.spots.allSatisfy { spot in
                 try reader.painStates(issue: spot.id) == spot.changes(known)
             }
@@ -405,7 +428,7 @@ extension Store {
         }
         guard !isCurrent else { return known }
         try write(now: now) { writer in
-            let known = try Known(writer.reader, health: health, now: now, in: timeZone)
+            let known = try Known(writer.reader, health: health, now: now, in: timeZone, sent: sent)
             try writer.markPainStatesDue()
             let spots = Dictionary(uniqueKeysWithValues: known.spots.map { ($0.id, $0) })
             // One that isn't here yet stays due.
@@ -415,21 +438,23 @@ extension Store {
                 try writer.savePainStates(try spots[due.issueID]?.changes(known) ?? [], due: due)
             }
         }
-        return known
+        // A new state raises the input counter, and a pick is offered only with the present one.
+        return try read { try Known($0, health: health, now: now, in: timeZone, sent: sent) }
     }
 }
 
 extension Store {
     /// What would be known after a change, which isn't saved.
     public func preview(
-        health: HealthImport.Progress, now: Date, in timeZone: TimeZone, _ change: (Writer) throws -> Void
+        health: HealthImport.Progress, now: Date, in timeZone: TimeZone, sent: SentDay? = nil,
+        _ change: (Writer) throws -> Void
     ) throws -> Known {
         struct Undo: Error {}
         var known: Known?
         do {
             try write(now: now) { writer in
                 try change(writer)
-                known = try Known(writer.reader, health: health, now: now, in: timeZone)
+                known = try Known(writer.reader, health: health, now: now, in: timeZone, sent: sent)
                 throw Undo()
             }
         } catch is Undo {}

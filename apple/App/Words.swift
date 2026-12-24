@@ -360,6 +360,13 @@ extension Core::Workout {
         return kind == .lift ? "Light lift" : "Shorter \(title.lowercased())"
     }
 
+    /// "a quality run, 5 mi, about 45 min"
+    func words(_ unit: WeekSettings.DistanceUnit) -> String {
+        let name = name.lowercased()
+        let article = "aeiou".contains(name.prefix(1)) ? "an" : "a"
+        return ["\(article) \(name)", length(unit)].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     /// "2.5 mi, about 27 min"
     func length(_ unit: WeekSettings.DistanceUnit) -> String {
         guard let minutes else { return "" }
@@ -371,10 +378,12 @@ extension Core::Workout {
     func how(_ unit: WeekSettings.DistanceUnit) -> [String] {
         var lines: [String] = []
         if let run {
-            let steps = run.blocks.compactMap(\.words)
-            lines.append(
-                steps.isEmpty ? "\(unit.limit(km: run.km)), easy" : steps.joined(separator: ", then "))
-            if !steps.isEmpty, let calm = run.blocks.first, calm.words == nil {
+            let steps = run.blocks.compactMap(\.words).joined(separator: ", then ")
+            // A long run with a fast finish is easy until its last part.
+            let hasFinish = !steps.isEmpty && run.blocks.first?.steps.first?.kind == .run && !run.isRunWalk
+            if steps.isEmpty || hasFinish { lines.append("\(unit.limit(km: run.km)), easy") }
+            if !steps.isEmpty { lines.append(hasFinish ? "At the end \(steps)" : steps) }
+            if !steps.isEmpty, !hasFinish, let calm = run.blocks.first, calm.words == nil {
                 lines.append("\(calm.steps[0].words) before and after")
             }
             if run.noHills { lines.append("No hills") }
@@ -393,8 +402,11 @@ extension Core::Workout {
 extension RunDetails.Block {
     /// "6 times 2 minutes hard, 2 minutes easy". `nil` for a plain part.
     fileprivate var words: String? {
-        guard repeats > 1 || steps.contains(where: { $0.kind == .walk }) else { return nil }
-        return "\(repeats) times " + steps.map(\.words).joined(separator: ", ")
+        guard repeats > 1 || steps.contains(where: { $0.kind == .walk || $0.kind == .hard }) else {
+            return nil
+        }
+        let all = steps.map(\.words).joined(separator: ", ")
+        return repeats > 1 ? "\(repeats) times \(all)" : all
     }
 }
 
@@ -436,7 +448,7 @@ extension WeekShift {
 
 extension String {
     /// "on Thursday", but "tomorrow"
-    fileprivate var onDay: String { ["today", "tomorrow", "yesterday"].contains(self) ? self : "on \(self)" }
+    var onDay: String { ["today", "tomorrow", "yesterday"].contains(self) ? self : "on \(self)" }
     fileprivate var withArticle: String { ("aeiou".contains(first ?? " ") ? "an " : "a ") + self }
 }
 
@@ -491,6 +503,8 @@ extension LocalDate {
     init(_ date: Date) { self = LocalMoment(date, in: .current)!.day }
 
     func text() -> String { date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
+    /// Without the weekday.
+    func shortText() -> String { date.formatted(.dateTime.month(.abbreviated).day()) }
 }
 
 /// "1 run", "3 runs"

@@ -1,0 +1,330 @@
+import AppLogic
+import Core
+import Design
+import Store
+import SwiftUI
+
+/// One vertical list of pages, turned with the Crown. It always opens on the pick.
+struct Root: View {
+    @Bindable var model: WatchModel
+    @State private var page = PageName.today
+    @State private var isWrong = false
+    @State private var wasAway = true
+    @Environment(\.scenePhase) private var phase
+
+    private enum PageName: Hashable { case today, steps, feel, spots, change }
+
+    var body: some View {
+        NavigationStack {
+            switch model.phase {
+            case .opening: Color.black
+            case .failed(let error):
+                Message(
+                    title: "Can't open your data",
+                    text: error == .fromNewerApp
+                        ? "Update the app on your watch."
+                        : "Nothing was deleted. Try again, or restart the watch."
+                ) {
+                    Button("Try again") { Task { await model.refresh() } }.buttonStyle(.main)
+                }
+            case .ready:
+                if model.isEmergency {
+                    NoTraining()
+                } else if let known = model.known {
+                    pages(known)
+                } else {
+                    noPlan
+                }
+            }
+        }
+        .environment(model)
+        .fullScreenCover(isPresented: $isWrong) { FeelsWrong().environment(model) }
+        .showsProblem(of: model)
+        .onChange(of: phase, initial: true) {
+            if phase == .background { wasAway = true }
+            guard phase == .active else { return }
+            if wasAway { (page, wasAway) = (.today, false) }
+            Task { await model.refresh() }
+        }
+    }
+
+    private func pages(_ known: Known) -> some View {
+        TabView(selection: $page) {
+            Group {
+                if model.isOutOnRun {
+                    outOnRun
+                } else if let pick = model.pick {
+                    PickPage(known: known, pick: pick)
+                } else {
+                    Message(
+                        title: "Waiting for your phone",
+                        text: "It has news about a sore spot. There is no pick until that is here."
+                    ) {}
+                }
+            }
+            .tag(PageName.today)
+            if let run = model.pick?.pick, run.run != nil, model.pick?.isDone == false {
+                StepsPage(workout: run, unit: model.unit).tag(PageName.steps)
+            }
+            FeelPage { isWrong = true }.tag(PageName.feel)
+            SpotsPage(known: known).tag(PageName.spots)
+            if let pick = model.pick, !pick.isDone {
+                ChangePage(known: known, pick: pick).tag(PageName.change)
+            }
+        }
+        .tabViewStyle(.verticalPage)
+    }
+
+    private var noPlan: some View {
+        Message(
+            title: "No plan yet",
+            text: model.isTooOld
+                ? "Your phone has a newer version. Update the app on your watch."
+                : "Open the app on your phone."
+        ) {
+            Button("Something feels wrong") { isWrong = true }.buttonStyle(.quiet).padding(.top, 8)
+        }
+    }
+
+    /// This app only waits, in case something hurts.
+    private var outOnRun: some View {
+        Message(title: "Out on your run", text: model.starter.whileRunning) {
+            Button("Something feels wrong") { isWrong = true }.buttonStyle(.main)
+            Button("Show today's run") { model.isBack = true }.buttonStyle(.quiet)
+        }
+    }
+}
+
+/// Today's pick.
+private struct PickPage: View {
+    let known: Known
+    let pick: Recommendation
+    @State private var isStarting = false
+    @State private var checking: SpotCheck?
+    /// What was on screen before the workout was saved, until its piece is in.
+    @State private var landing: DayPiece?
+    @State private var isIn = false
+    @Environment(WatchModel.self) private var model
+
+    private var today: DayPiece {
+        known.cells(pick).first { $0.day == known.today }.map(DayPiece.init)
+            ?? DayPiece(Weekday(rawValue: known.today.weekday)!, .rest, state: .done)
+    }
+    private var kind: WorkoutKind { pick.pick.kind }
+    private var isRun: Bool { kind.isRun && !pick.isDone }
+
+    var body: some View {
+        TodayScreen(
+            day: landing ?? today, notes: notes, reason: pick.reason.text, last: last,
+            isSaved: landing != nil, isIn: isIn, next: next,
+            start: onStart, check: check
+        )
+        .disabled(isStarting)
+        .sheet(item: $checking) { CheckIn(spot: $0.spot, ask: $0.ask).environment(model) }
+        .onChange(of: today) { before, now in
+            guard landing == nil, before.id == now.id, before.state == .today, now.state == .done,
+                now.kind != .rest
+            else { return }
+            landing = before
+            withAnimation(.pieceDrop) {
+                isIn = true
+            } completion: {
+                (landing, isIn) = (nil, false)
+            }
+        }
+    }
+
+    /// Nil for a workout that doesn't start here.
+    private var onStart: (() -> Void)? {
+        guard isRun, !model.couldNotStart else { return nil }
+        return { start() }
+    }
+
+    private func start() {
+        isStarting = true
+        Task {
+            await model.start()
+            isStarting = false
+        }
+    }
+
+    private var notes: [String] {
+        if pick.isDone {
+            guard kind.isRun, let run = known.workouts.last(where: { $0.body.type == "run" })?.body,
+                run.day.date == known.today, let km = run.km
+            else { return [] }
+            let minutes = Int(
+                ((run.activeMin ?? run.endedAt.date.timeIntervalSince(run.startedAt.date) / 60)).rounded())
+            return ["\(model.unit.text(km: km)) in \(minutes) min"]
+        }
+        var lines: [String] = []
+        switch kind {
+        case .rest:
+            let next = pick.tomorrow.main
+            lines = [
+                "Tomorrow: "
+                    + [next.name.lowercased(), next.length(model.unit)].filter { !$0.isEmpty }
+                    .joined(separator: ", ")
+            ]
+        case .lift, .ride, .walk: lines = pick.pick.how(model.unit)
+        // The steps are on the next page, unless the user has to start the run by hand.
+        default: lines = model.couldNotStart ? pick.pick.how(model.unit) : []
+        }
+        if let second = pick.second {
+            lines.append("Then: \(second.workout.name.lowercased()), \(second.workout.length(model.unit))")
+        }
+        if model.hasChanged { lines.append("Today has changed. Look again before you start.") }
+        return lines
+    }
+
+    private var last: String? {
+        if known.age > known.config.plan.derivedMaxDays { return "Open the app on your phone." }
+        guard known.age >= known.config.plan.derivedOKDays else { return nil }
+        let day = known.today.adding(days: -known.age)
+        return "Last update \(Weekday(rawValue: day.weekday)!.name)"
+    }
+
+    private var next: [String] {
+        let start: String? =
+            switch kind {
+            case .rest: nil
+            case .lift: "Log it in StrongLifts"
+            case .ride, .walk: "Start it in Workout"
+            default: model.couldNotStart ? model.starter.byHand : nil
+            }
+        let isWaiting = pick.facts.recovery?.status == .waiting
+        return [start, isWaiting ? "Waiting for last night's sleep" : nil].compactMap(\.self)
+    }
+
+    /// The first sore spot that wants to know how the workout went, or how it is this morning.
+    private var check: (name: String, action: () -> Void)? {
+        for spot in known.spots where spot.status.state != .resolved {
+            let asks = spot.asks(known, now: .now)
+            if pick.isDone {
+                // The workout itself may be only on the phone yet.
+                let isAbout = kind == .lift || (kind.isRun && spot.status.area.affectsRunning)
+                let isChecked = spot.checks.contains {
+                    $0.body.moment == .afterSession && $0.body.day.date == known.today
+                }
+                guard isAbout, !isChecked, let ask = asks.first(where: { $0.moment == .afterSession })
+                else { continue }
+                return ("Check your \(spot.name)", { checking = SpotCheck(spot: spot, ask: ask) })
+            } else if spot.status.needsCheckIn, spot.status.state != .stop {
+                return ("How is your \(spot.name)?", { checking = SpotCheck(spot: spot, ask: asks[0]) })
+            }
+        }
+        return nil
+    }
+}
+
+/// Each part of the run. Repeats are one block.
+private struct StepsPage: View {
+    let workout: Core::Workout
+    let unit: WeekSettings.DistanceUnit
+
+    var body: some View {
+        List {
+            ForEach(Array((workout.run?.blocks ?? []).enumerated()), id: \.offset) { _, block in
+                Section {
+                    ForEach(Array(block.steps.enumerated()), id: \.offset) { _, step in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(length(step)).font(.headline)
+                            if let how = how(step) { Text(how).font(.footnote).foregroundStyle(.secondary) }
+                        }
+                    }
+                } header: {
+                    if block.repeats > 1 { Text("\(block.repeats) times") }
+                }
+            }
+            if workout.run?.noHills == true { Text("No hills") }
+        }
+        .navigationTitle("Steps")
+    }
+
+    private func length(_ step: RunDetails.Step) -> String {
+        let how =
+            switch step.kind {
+            case .run: workout.kind == .race ? "" : "run"
+            case .hard: step.role == .quick ? "quick" : "hard"
+            case .easy: "easy"
+            case .walk: "walk"
+            }
+        let length =
+            switch step.length {
+            case .km(let km): unit.limit(km: km)
+            case .seconds(let seconds):
+                seconds % 60 == 0 ? "\(seconds / 60) min" : "\(seconds) sec"
+            case .tap: "Until you tap,"
+            }
+        return "\(length) \(how)"
+    }
+
+    private func how(_ step: RunDetails.Step) -> String? {
+        switch step.kind {
+        case .walk: nil
+        // The effort of a long run isn't that of its quick parts.
+        case .hard where step.role == .quick: "Fast and relaxed"
+        case .hard: workout.run.map { "Effort \($0.effort) of 10" }
+        case .run, .easy: workout.maxHeartRate.map { "Heart rate under \($0)" } ?? "Easy enough to talk"
+        }
+    }
+}
+
+/// Fine, Tired or Ill, and below them the way to report what is wrong, all without scrolling. Ill stays on
+/// until the user says that it has passed.
+private struct FeelPage: View {
+    let onWrong: () -> Void
+    @Environment(WatchModel.self) private var model
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 6) {
+                if model.known?.wellbeing.isIll == true {
+                    Text("You said you're ill. No training until it has passed.").font(.footnote)
+                    if ill.isEmpty {
+                        // The report is still on its way, and only the day says so.
+                        Text("You said this on your phone. Say there when it has passed.").font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Button("It has passed", action: hasPassed).buttonStyle(QuietButton(minHeight: 44))
+                    }
+                } else {
+                    HStack(spacing: 6) {
+                        feel("Fine", .fine)
+                        feel("Tired", .tired)
+                    }
+                    feel("Ill", .ill)
+                }
+                Button("Something feels wrong", action: onWrong).buttonStyle(QuietButton(minHeight: 44))
+            }
+            .multilineTextAlignment(.center)
+            .scenePadding(.horizontal)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .navigationTitle("How do you feel?")
+        .toolbarTitleDisplayMode(.inline)
+    }
+
+    private func feel(_ name: String, _ feel: DayFeel.Feel) -> some View {
+        let isChosen = model.known?.wellbeing.feel?.rawValue == feel.rawValue
+        return Button {
+            model.save { try $0.saveFeel(feel, on: Day(model.day)) }
+        } label: {
+            HStack(spacing: 4) {
+                if isChosen { Image(systemName: "checkmark").font(.footnote.bold()) }
+                Text(name)
+            }
+        }
+        .buttonStyle(QuietButton(minHeight: 44))
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+
+    private var ill: [OpenReport] { model.reports.filter { $0.what == .ill } }
+
+    private func hasPassed() {
+        model.save { writer in
+            try writer.takeBack(ill, because: .passed, undoMinutes: 0, today: Day(model.day))
+            try writer.saveFeel(.fine, on: Day(model.day))
+        }
+    }
+}

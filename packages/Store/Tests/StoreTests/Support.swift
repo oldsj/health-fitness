@@ -141,7 +141,8 @@ enum Samples {
             Notice(key: "welcome", day: day("2026-03-01")),
             DailyMetric(
                 day: day("2026-03-02"), tz: "Europe/Lisbon", hrvRMSSD: 41.37, hrvSDNN: 55.125,
-                sleepingHR: 51.2, asleepMin: 431.5, score: 71, scoreParts: json(#"{"z_hr":-0.31}"#),
+                sleepingHR: 51.2, asleepMin: 431.5, napMin: 25, score: 71,
+                scoreParts: json(#"{"z_hr":-0.31}"#),
                 missing: ["sleep_stages"], methodVersion: 1),
             DailyMetric(
                 day: day("2026-03-03"), tz: "UTC", missing: ["hrv", "sleeping_hr"], methodVersion: 1),
@@ -155,6 +156,25 @@ enum Samples {
             Workout(
                 type: "lift", startedAt: moment("03T06:00"), endedAt: moment("03T06:30"),
                 day: day("2026-03-03"), tz: "UTC", sourceBundle: "com.example.lifts"),
+            RunSession(
+                pickID: other, startedAt: moment("04T06:00"), endedAt: moment("04T06:20"),
+                day: day("2026-03-04"), tz: "Europe/Lisbon", indoor: false, activeSeconds: 1090.5, km: 2.75,
+                mostKm: 6.2, endedAs: .feltWrong,
+                parts: [
+                    .init(
+                        role: .warmUp, seconds: 600, km: 1.4, avgHR: 131.5, target: .heartRate(atMost: 150),
+                        result: .done),
+                    .init(
+                        role: .hard, number: 1, of: 6, seconds: 240, km: 0.65, avgHR: 163,
+                        target: .pace(fastest: 360, slowest: 375), result: .done),
+                    .init(
+                        role: .recovery, number: 1, of: 6, seconds: 120, km: 0.25, target: .feel,
+                        result: .skipped),
+                    .init(role: .hard, number: 2, of: 6, seconds: 130.5, result: .short),
+                ], splits: [.init(km: 1, seconds: 425.5, avgHR: 128), .init(km: 0.75, seconds: 240)]),
+            RunSession(
+                startedAt: moment("05T06:00"), endedAt: moment("05T06:30"), day: day("2026-03-05"),
+                tz: "UTC", indoor: true, activeSeconds: 1800, endedAs: .lost),
             feel, DayFeel(day: day("2026-03-03")),
             issue, PainIssue(area: "shin", tissue: .joint, openedOn: day("2026-03-03")),
             check, PainCheck(issueID: self.issue, day: day("2026-03-03"), moment: .morning), none,

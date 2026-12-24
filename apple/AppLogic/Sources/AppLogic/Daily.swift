@@ -26,6 +26,12 @@ struct PastPicks: Sendable {
     private var last: [LocalDate: Pick] = [:]
     /// The first one this week with the settings of now.
     private var first: Pick?
+    /// Today's last one from before last night was in.
+    private var waiting: Pick?
+    /// The one right after that, once it is kept.
+    private var afterWaiting: Pick?
+    /// The kind of run that each was, by its ID.
+    private var runs: [RecordID: RunKind] = [:]
 
     init(_ reader: Reader, today: LocalDate, configVersion: Int) throws {
         let saved = try reader.all(Store::Pick.self, days: Day(today.adding(days: -Self.days))...Day(today))
@@ -34,6 +40,9 @@ struct PastPicks: Sendable {
         func read(_ pick: Saved<Store::Pick>) -> Pick? {
             try? JSONDecoder().decode(Pick.self, from: Data(pick.body.output.text.utf8))
         }
+        for pick in saved {
+            runs[pick.id] = WorkoutKind(rawValue: pick.body.kind.rawValue)?.runKind
+        }
         for (day, picks) in Dictionary(grouping: saved, by: \.body.day.date) {
             last[day] = picks.last.flatMap(read)
             open[day] = picks.reversed().lazy.compactMap(read).first { !$0.isDone }
@@ -41,6 +50,18 @@ struct PastPicks: Sendable {
         first = saved.first {
             $0.body.day.date >= today.weekStart && $0.body.configVersion == configVersion
         }.flatMap(read)
+        let todays = saved.filter { $0.body.day.date == today }
+        waiting = todays.prefix { !$0.body.hasLastNight }.last.flatMap(read)
+        afterWaiting = todays.first(where: \.body.hasLastNight).flatMap(read)
+    }
+
+    /// What today was for until last night was in, if that changed it.
+    ///
+    /// - Parameter now: The pick with last night in it. What the user chose after that is something else.
+    func changedByLastNight(_ now: Core::Workout) -> Core::Workout? {
+        let after = afterWaiting?.pick ?? now
+        guard let waiting, !waiting.isDone, waiting.pick != after, after.kind == now.kind else { return nil }
+        return waiting.pick
     }
 
     /// What the app had for a day before that day's workout was done, the main one first.
@@ -64,6 +85,9 @@ struct PastPicks: Sendable {
         else { return nil }
         return run.kind.runKind
     }
+
+    /// The kind of a run that was started from a pick. The pick's ID is the ID of the plan.
+    func kind(ofPlan id: RecordID) -> RunKind? { runs[id] }
 
     func has(_ kind: WorkoutKind, on day: LocalDate) -> Bool {
         workouts(on: day).contains { $0.kind == kind }
@@ -103,14 +127,32 @@ struct PastPicks: Sendable {
 // MARK: The pick
 
 extension Known {
+    /// All that is known, for the watch. On the watch it is what the phone sent.
+    public var snapshot: DaySnapshot {
+        sent?.snapshot ?? DaySnapshot(derive(history, config: config), config: config)
+    }
+
     /// Everything `decide` is given. All that the phone knows is in the history, also what is from today.
+    /// The watch adds what is new since the phone sent the day.
     ///
     /// - Parameter choice: What the user chose under Change today.
     public func inputs(choosing choice: Core::Choice?) -> PickInputs {
         var now = Today(at: moment, trainingThrough: history.through)
         now.hasNewSoreSpot = hasNewSoreSpot
         now.choice = choice
-        return PickInputs(DaySnapshot(derive(history, config: config), config: config), now)
+        now.lastNight = lastNight
+        if let sent {
+            let new = sent.newer(in: history)
+            (now.runs, now.lifts, now.rides, now.walks) = (new.runs, new.lifts, new.rides, new.walks)
+            now.trainingThrough = log.through
+            now.checkIns = spots.flatMap(\.record.checkIns)
+            now.visits = spots.flatMap(\.record.visits)
+            now.wellbeing = history.wellbeing.days
+            // The phone's own plan of today is the best there is. On the days after, the picks made since
+            // say more.
+            if sent.snapshot.derived.asOf < today { now.week = history.week }
+        }
+        return PickInputs(snapshot, now)
     }
 
     /// Today's pick, with what the user has chosen.
@@ -129,7 +171,10 @@ extension Writer {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let output = try JSON(parsing: encoder.encode(pick))
         let today = Day(known.today)
-        if let last = try reader.lastPick(on: today)?.body, last.output.text == output.text,
+        // Only this device's own last one. If each answered the other's pick with another one, the phone
+        // and the watch would go on forever.
+        let device: Device = known.sent == nil ? .phone : .watch
+        if let last = try reader.lastPick(on: today, madeOn: device)?.body, last.output.text == output.text,
             last.inputCounter == known.inputCounter
         {
             return
@@ -137,9 +182,19 @@ extension Writer {
         try savePick(
             Pick(
                 day: today, kind: SessionKind(rawValue: pick.pick.kind.rawValue)!, output: output,
-                engineVersion: String(pick.engineVersion), configVersion: pick.configVersion, madeOn: .phone,
-                hasLastNight: false, inputCounter: known.inputCounter),
+                engineVersion: String(pick.engineVersion), configVersion: pick.configVersion, madeOn: device,
+                hasLastNight: known.hasLastNight(in: pick), inputCounter: known.inputCounter),
             inputs: JSON(parsing: known.inputs(choosing: known.choice).encoded()))
+    }
+
+    /// Returns the ID of the pick.
+    fileprivate func start(_ pick: Recommendation, _ known: Known) throws -> UUID {
+        try keep(pick, known)
+        guard let id = try reader.lastPick(on: Day(known.today), madeOn: .watch)?.id,
+            let plan = UUID(uuidString: id.text)
+        else { throw StoreError.refused("no pick to start") }
+        try start(pick: id)
+        return plan
     }
 
     /// Saves what the user chose under Change today. `nil` goes back to the app's own pick.
@@ -160,9 +215,25 @@ extension Writer {
     }
 }
 
+extension Store {
+    /// The user starts today's run on the watch. Returns the ID that the finished run has to carry, so
+    /// that it says which pick it was.
+    ///
+    /// The database keeps only the first start of a pick, so the time of the last one is in `file`.
+    public func startRun(
+        _ pick: Recommendation, _ known: Known, file: LocalStateFile, now: Date
+    ) throws -> UUID {
+        var id: UUID?
+        try write(now: now) { id = try $0.start(pick, known) }
+        try file.update { $0.runStarted = now }
+        return id!
+    }
+}
+
 extension Reader {
-    fileprivate func lastPick(on day: Day) throws -> Saved<Pick>? {
-        try all(Pick.self, days: day...day).max { ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID) }
+    fileprivate func lastPick(on day: Day, madeOn device: Device? = nil) throws -> Saved<Pick>? {
+        try all(Pick.self, days: day...day).filter { device == nil || $0.body.madeOn == device }
+            .max { ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID) }
     }
 
     /// What the user last chose for a day.

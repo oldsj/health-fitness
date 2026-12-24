@@ -375,7 +375,7 @@ None of them stops the first wrist version.
 
 ### 8. Last night
 
-- **Builds:** one [sleep night](learnings.md#sleep-nights) function used everywhere, RMSSD with SDNN as the fallback (first look at [Apple's new RMSSD type](learnings.md#hrv)), sleeping heart rate, naps, baselines, the [recovery score](recommendation.md#recovery-score) with sleep as its third part (the math is in `Core`; `Store` still needs `nap_min`), the 7-night trend, and "waiting for last night". Recovery and running load on the Body screen. The math needs no Xcode and can start after step 3. Reading on the watch follows what S4 showed.
+- **Builds:** one [sleep night](learnings.md#sleep-nights) function used everywhere, RMSSD with SDNN as the fallback (first look at [Apple's new RMSSD type](learnings.md#hrv)), sleeping heart rate, naps, baselines, the [recovery score](recommendation.md#recovery-score) with sleep as its third part (the math is in `Core`), the 7-night trend, and "waiting for last night". Recovery and running load on the Body screen. The math needs no Xcode and can start after step 3. Reading on the watch follows what S4 showed.
 - **Done when:** all invented nights in [learnings.md](learnings.md#test-data) pass. Worked examples 1 to 3 score 81, 28 and 12, and Z1 to Z11 pass. A missing night gives no score, never yesterday's. On three mornings the watch shows a score with the phone still locked, or does what the S4 row above says.
 
 ### 9. Check against real history, on the phone

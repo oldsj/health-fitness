@@ -55,7 +55,7 @@ fi
 ```sh
 cat >.wrangler/verify/ask.sh <<'EOF'
 run=.wrangler/verify
-records=../vectors/store/export-1.json   # invented, one of every kind
+records=../vectors/store/export-4.json   # invented, one of every kind
 ask() { curl -sS -w '%{stderr}\n%{http_code}\n' -X "$1" "$(cat $run/url)/v1/$2" -H "authorization: Bearer $3" -d "${4-}"; }
 ops() { ask "$1" "ops/$2" "$(cat $run/operator-key)" "${3-}"; }
 phone() { ask "$1" "$2" "$(jq -r .token $run/phone)" "${3-}"; }
@@ -195,14 +195,34 @@ xcrun simctl io $phone screenshot <file in your scratch folder>.png
 ```
 
 - **Without `-invented`** the app asks the simulator's Health, which is empty: "No data found. Check permissions."
-- **Settings, "Test copy"** switches the invented person, loads a sore spot from `vectors/pain.json`, does today's workout after 4 seconds, so that you can watch the piece go in, or starts over.
+- **`-lastNight poor`** (or `short`, `missing`, `batteryRanOut`, `withoutHeart`) changes the last invented night. `SIMCTL_CHILD_TZ=<zone>` before `xcrun simctl launch`, with a zone where it is 5 to 10 AM now, shows "Waiting for last night's sleep".
+- **Settings, "Test copy"** switches the invented person and last night, loads a sore spot from `vectors/pain.json`, does today's workout after 4 seconds, so that you can watch the piece go in, or starts over.
 - **To tap through it,** use a small UI test project in your scratch folder, not in the repo.
-- **Go through:** setup with each mix up to Today, and only Running mentions a long run. Fine, Tired and back, Change today with Undo, "Not today" and back, the week, and the last 30 mornings. Today's workout done, once from the menu and once saved to Health by another app. A sore spot opened, checked in, corrected, stopped and looked at. Each emergency sign. A copy saved, everything deleted, and the copy brought in again. Light, dark and the largest text.
+- **Go through:** setup with each mix up to Today, and only Running mentions a long run. Fine, Tired and back, Change today with Undo, "Not today" and back, the week, and the last 30 mornings. Today's workout done, once from the menu and once saved to Health by another app. A sore spot opened, checked in, corrected, stopped and looked at. Each emergency sign. A copy saved, everything deleted, and the copy brought in again. Last night of each kind, on Today and Body. An update: the version from before, set up on nights in the simulator's Health, and the new one installed over it. Light, dark and the largest text.
 - **Clean up:** `xcrun simctl delete $phone`. Delete only your own.
 
 ## The watch simulator
 
-Not written yet. Step 7 adds it with the watch app.
+The build above holds the watch app too. Use a phone and watch of your own, paired with each other. The smallest and the largest watch show most layout mistakes.
+
+```sh
+phone=$(xcrun simctl create my-phone "iPhone 17" iOS27.3)
+watch=$(xcrun simctl create my-watch "Apple Watch SE 3 (40mm)" watchOS27.3)   # and "Apple Watch Ultra 4 (49mm)"
+xcrun simctl pair $watch $phone && xcrun simctl boot $phone && xcrun simctl boot $watch
+products=apple/DerivedData/Build/Products
+xcrun simctl install $phone $products/Debug-iphonesimulator/App.app
+xcrun simctl install $watch $products/Debug-watchsimulator/WatchApp.app
+link=<an empty folder in your scratch folder>
+xcrun simctl launch $phone com.example.app.dev -invented runner -link $link   # go through setup, or there is no day to send
+xcrun simctl launch $watch com.example.app.dev.watchkitapp -invented YES -link $link   # YES leaves its Health alone
+```
+
+- **`-link` stands in for WatchConnectivity,** which doesn't work here: the phone's simulator has no `appconduitd`, so its session never activates. The files in the folder are what would be sent, and they wait until the other app runs. So this proves what is sent and what each side does with it, never the sending itself. Shut down any other watch that uses the folder, or it takes the messages.
+- **With the phone off:** terminate the phone's app, answer on the watch, and launch it again. The answer has to be there once.
+- **An old day:** Settings, "Test copy", "The watch's day". 4 days old says "Last update" with the weekday, 8 days old offers only easy, light or rest.
+- **Start** ends in "Start an outdoor run in Workout" there after some seconds, because the simulator's Workout app doesn't take a plan. "Do today's workout in 4 seconds" on the phone finishes the day.
+- **Go through:** the watch before the phone's setup, then each kind of day, Steps, each feel, a check-in with None, with a sign that stops and with one that doesn't, Change today with Undo, a new sore spot, and each emergency sign up to "A doctor says I can train". Do each stop once on the watch and once on the phone, and look at both.
+- **Clean up:** `xcrun simctl delete $watch $phone`.
 
 ## What only a real watch can prove
 

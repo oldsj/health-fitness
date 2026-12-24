@@ -82,7 +82,8 @@ struct TodayPage: View {
 
     private var today: some View {
         let now = Shown(
-            day: known.today, week: model.picture(), how: pick.pick.how(unit), reason: pick.reason.text,
+            day: known.today, week: model.picture(), how: pick.pick.how(unit) + night,
+            reason: pick.reason.text,
             next: next)
         let shown = landing ?? now
         return TodayScreen(
@@ -92,6 +93,12 @@ struct TodayPage: View {
             more
         }
         .safeAreaInset(edge: .bottom) { feel }
+        .task(id: model.isWaitingForLastNight) {
+            // It comes in a few minutes after waking up, often while the app is open.
+            while model.isWaitingForLastNight, (try? await Task.sleep(for: .seconds(60))) != nil {
+                await model.readHealth()
+            }
+        }
         .onChange(of: now) { before, now in
             guard landing == nil, before.day == now.day, let open = before.week.today,
                 let done = now.week.days.first(where: { $0.id == open.id }), done.state == .done,
@@ -108,6 +115,16 @@ struct TodayPage: View {
         }
     }
 
+    /// Last night in a small line, and what today was before it was in. A poor night before a race is
+    /// normal and changes nothing, so then there is no word about it.
+    private var night: [String] {
+        guard pick.pick.kind != .race, !pick.isDone else { return [] }
+        let before = known.beforeLastNight(pick).map { was in
+            "Last night is in. Before that, today was \(was.kind == .rest ? "a day of rest" : was.words(unit))."
+        }
+        return [pick.facts.recovery?.line, before].compactMap(\.self)
+    }
+
     /// Below the name of a day of rest.
     private var rest: String {
         if let optional = pick.optional {
@@ -117,11 +134,13 @@ struct TodayPage: View {
         return pick.limits.allowsWalk ? "Nothing to do. A walk is fine." : "Nothing to do."
     }
 
-    /// There is no app on the watch yet, so everything starts elsewhere.
+    /// Nothing starts on the phone.
     private var next: String? {
         switch pick.pick.kind {
         case .rest: nil
         case .lift: "Log it in StrongLifts. It shows up here by itself."
+        case let kind where kind.isRun && model.hasWatch:
+            "Ready on your watch. Open the app there and tap Start."
         default: "Start it in the Workout app. It shows up here by itself."
         }
     }
@@ -157,6 +176,12 @@ struct TodayPage: View {
                     ].joined(separator: ", "))
             }
             rows
+            if model.hasHealthQuestion || model.isReadingNights {
+                AskForNights()
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.quietFill, in: .rect(cornerRadius: 16))
+            }
             ForEach(known.spots.filter { $0.status.state == .worse }) { GettingWorse(spot: $0) }
             if !pick.isDone {
                 Button("Change today") { sheet = .change }
@@ -173,6 +198,10 @@ struct TodayPage: View {
         .padding(.bottom, 24)
         VStack(alignment: .leading, spacing: 24) {
             group("What went into this") {
+                if let recovery = pick.facts.recovery, pick.pick.kind != .race {
+                    detail("Recovery", recovery.title)
+                    detail("Sleep", recovery.sleepWords)
+                }
                 fact("This week", done)
                 if let running = pick.facts.running { facts(running) }
                 ForEach(known.spots.filter { $0.status.state != .resolved }) { spot in
@@ -203,6 +232,16 @@ struct TodayPage: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A row that opens the page about last night.
+    private func detail(_ title: String, _ text: String) -> some View {
+        NavigationLink {
+            RecoveryScreen()
+        } label: {
+            fact(title, text, isLink: true)
+        }
+        .buttonStyle(.plain)
     }
 
     private var done: String {

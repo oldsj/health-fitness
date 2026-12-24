@@ -50,6 +50,7 @@ extension IssuedPlan: PlainBody {}
 extension Notice: PlainBody {}
 extension DailyMetric: PlainBody {}
 extension Workout: PlainBody {}
+extension RunSession: PlainBody {}
 extension DayFeel: PlainBody {}
 extension Visit: PlainBody {}
 extension Answer: PlainBody {}

@@ -15,6 +15,8 @@ public enum Kind: String, CaseIterable, Sendable {
     // Worked out from Health
     case dailyMetric = "daily_metric"
     case workout
+    // Recorded by our app
+    case runSession = "run_session"
     // Only the user knows
     case dayFeel = "day_feel"
     case painIssue = "pain_issue"
@@ -38,6 +40,7 @@ public enum Kind: String, CaseIterable, Sendable {
         case .notice: Notice.self
         case .dailyMetric: DailyMetric.self
         case .workout: Workout.self
+        case .runSession: RunSession.self
         case .dayFeel: DayFeel.self
         case .painIssue: PainIssue.self
         case .painCheck: PainCheck.self
@@ -58,8 +61,17 @@ public enum Kind: String, CaseIterable, Sendable {
     }
 
     /// The version of the body's format that this app writes. Raise it with a new schema file, and
-    /// teach `Record.init(json:)` to bring older bodies up to date.
-    public var schema: Int { 1 }
+    /// teach `upToDate` about the older one.
+    public var schema: Int { self == .dailyMetric ? 2 : 1 }
+
+    /// A body from an older format, as this app writes it.
+    fileprivate func upToDate(_ body: JSON, from schema: Int) throws -> JSON {
+        // Format 2 added the naps. A body without them is the same in both.
+        if self == .dailyMetric, schema == 1, case .object(let fields) = body, fields["nap_min"] != nil {
+            throw StoreError.damaged("unknown field")
+        }
+        return body
+    }
 }
 
 /// What happens when two versions of one record meet. Every rule gives the same result in any
@@ -159,13 +171,14 @@ public struct Record: Hashable, Sendable {
             let schema = values["schema"].flatMap(Int.init(json:))
         else { throw StoreError.damaged("kind or schema") }
         guard let kind = Kind(rawValue: name), schema <= kind.schema else { throw StoreError.fromNewerApp }
-        guard schema == kind.schema, let fields = Fields(json, keys: Self.keys) else {
+        guard schema >= 1, let fields = Fields(json, keys: Self.keys) else {
             throw StoreError.damaged("\(name): unknown field or schema")
         }
         do {
             self.init(
                 kind: kind, id: try fields.need("id"), editedAt: try fields.need("edited_at"),
-                deviceID: try fields.need("device_id"), body: values["body"])
+                deviceID: try fields.need("device_id"),
+                body: try values["body"].map { try kind.upToDate($0, from: schema) })
             let deleted: Bool? = try fields.maybe("deleted")
             guard deleted == (body == nil ? true : nil) else { throw StoreError.damaged("deleted") }
             if let body {

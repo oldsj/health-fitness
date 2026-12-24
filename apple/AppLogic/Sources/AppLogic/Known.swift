@@ -58,19 +58,32 @@ public struct Known: Sendable {
     public let hasNewSoreSpot: Bool
     /// What the user chose for today under Change today.
     public let choice: Core::Choice?
-    /// What the pick is made from.
+    /// What the pick is made from. On the watch only what it saw itself.
     public let history: History
     /// Its training, day by day.
     public let log: DayLog
+    /// The last 80 nights that Health has, oldest first. `nil` until all of them were read, and as long
+    /// as there is none.
+    public let nights: [NightValues]?
+    /// On the watch: the day that the phone sent, which everything here is on top of.
+    public let sent: SentDay?
+    /// On the watch: what was said about a sore spot isn't the same here and in the day from the phone. A
+    /// pick could leave out a stop, so there is none until both have arrived.
+    public let isBehind: Bool
     let past: PastPicks
     let inputCounter: Int
 
-    public init(_ reader: Reader, health: HealthImport.Progress, now: Date, in timeZone: TimeZone) throws {
+    /// - Parameter sent: On the watch, the day from the phone.
+    public init(
+        _ reader: Reader, health: HealthImport.Progress, now: Date, in timeZone: TimeZone,
+        sent: SentDay? = nil
+    ) throws {
         guard let moment = LocalMoment(now, in: timeZone) else { throw StoreError.damaged("the date") }
         self.moment = moment
         let today = moment.day
         let profile = try reader.profile()?.body
-        let config = try Core::Config(reader.config()?.body, profile)
+        let config = try sent?.snapshot.config ?? Core::Config(reader.config()?.body, profile)
+        self.sent = sent
         self.config = config
         inputCounter = try reader.inputCounter()
         choice = try reader.choice(on: Day(today))
@@ -115,8 +128,11 @@ public struct Known: Sendable {
         let runsOfDay = Dictionary(grouping: workouts.filter { $0.body.type == "run" }) { $0.body.day.date }
         history.runs = workouts.filter { $0.body.type == "run" }.map { run in
             let day = run.body.day.date
-            // Two on a day, and nobody knows which one was meant.
-            let kind = runsOfDay[day]?.count == 1 ? past.kind(ofRunOn: day, km: run.body.km) : nil
+            // Its plan says it, or else the pick of its day. With two on a day, nobody knows which one
+            // was meant.
+            let kind =
+                run.body.plannedSessionID.flatMap(past.kind(ofPlan:))
+                ?? (runsOfDay[day]?.count == 1 ? past.kind(ofRunOn: day, km: run.body.km) : nil)
             return Run(run, isRace: races.contains(run.id), orElse: kind)
         }
         history.lifts = workouts.filter { $0.body.type == "lift" }.map { lift in
@@ -131,29 +147,46 @@ public struct Known: Sendable {
                 id: $0.id.text, day: $0.body.day.date, minutes: $0.body.minutes,
                 isPlanned: past.has(.walk, on: $0.body.day.date))
         }
+        let nights =
+            health.nights?.isComplete == true
+            ? try reader.all(
+                DailyMetric.self, days: Day(today.adding(days: -NightImport.nights))...Day(today)
+            ).map { NightValues($0.body) } : []
+        self.nights = nights.isEmpty ? nil : nights
+        history.nights = self.nights
         let stated = answers.last { $0.body.question == Question.longestRunKm }?.body.value
         history.statedLongestKm = stated.flatMap(Double.init(json:))
-        let log = derive(history, config: config).log
+        let log = sent?.log(with: history, health, on: today) ?? derive(history, config: config).log
         self.log = log
 
         // Sore spots.
         let visits = try reader.visits()
         self.visits = visits
         let coreVisits = try visits.map { try Core::Visit($0, among: visits) }
+        let sentPain = Dictionary(
+            uniqueKeysWithValues: (sent?.snapshot.derived.pain ?? []).map { ($0.issue.id, $0) })
         let loading = all.sorted { $0.body.startedAt < $1.body.startedAt }.filter(\.body.loadsBody)
         spots = try reader.issues().filter { $0.body.closedOn == nil }.map { issue in
             let checks = try reader.painChecks(issue: issue.id)
-            let record = PainRecord(
-                issue: try Core::PainIssue(issue),
+            // The day from the phone can have check-ins that haven't arrived by themselves yet.
+            var record = try sentPain[issue.id.text] ?? PainRecord(issue: Core::PainIssue(issue))
+            record.add(
                 checkIns: try checks.map { try PainCheckIn($0, workouts: loading) }, visits: coreVisits)
             return Spot(
                 issue: issue, checks: checks, record: record,
                 status: record.status(on: today, log: log, config: config))
         }
 
+        // One that is described again keeps its ID, so the ID alone isn't enough.
+        isBehind =
+            try sent != nil
+            && !spots.allSatisfy { try sentPain[$0.id.text]?.issue == Core::PainIssue($0.issue) }
+
         // How the user feels.
         reports = try reader.openReports()
-        let feel = WellbeingLog(days: try reader.all(DayFeel.self).map(WellbeingDay.init))
+        let feel = WellbeingLog(
+            days: (sent?.snapshot.derived.wellbeing.days ?? [])
+                + (try reader.all(DayFeel.self).map(WellbeingDay.init)))
         wellbeing = feel.status(on: today, training: log, config: config.pain)
         hasNewSoreSpot =
             try reader.answer(to: Answer.newSoreSpot, on: Day(today))?.body.value == .bool(true)

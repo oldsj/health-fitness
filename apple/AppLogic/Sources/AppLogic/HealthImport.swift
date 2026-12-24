@@ -24,12 +24,14 @@ public struct HealthWorkout: Hashable, Sendable {
     public var isUsersEffort: Bool
     /// Saved by the test app, so it never counts.
     public var isTest: Bool
+    /// The plan it was started from, if it was one of ours. It is the ID of the pick.
+    public var planID: UUID?
 
     public init(
         id: UUID, kind: Kind, start: Date, end: Date, timeZone: TimeZone, source: String,
         isIndoor: Bool? = nil, km: Double? = nil, activeMinutes: Double? = nil,
         averageHeartRate: Double? = nil,
-        effort: Double? = nil, isUsersEffort: Bool = false, isTest: Bool = false
+        effort: Double? = nil, isUsersEffort: Bool = false, isTest: Bool = false, planID: UUID? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -44,6 +46,7 @@ public struct HealthWorkout: Hashable, Sendable {
         self.effort = effort
         self.isUsersEffort = isUsersEffort
         self.isTest = isTest
+        self.planID = planID
     }
 }
 
@@ -75,6 +78,8 @@ public struct HealthImport: Sendable {
         public internal(set) var lastRead: Date?
         /// Whether Health ever gave us a workout. Without one, nothing is known about any day.
         public internal(set) var hasFound = false
+        /// `nil` until the app has asked for sleep, which an older version of it didn't.
+        public internal(set) var nights: NightImport.Progress?
 
         public init() {}
 
@@ -123,7 +128,9 @@ public struct HealthImport: Sendable {
         // now shares more than before.
         let sharesMore = progress.sharedFrom.map { before in sharedFrom.map { $0 < before } ?? true } ?? false
         if progress.startedAt == nil || sharesMore || (progress.isComplete && !progress.hasFound) {
+            let nights = progress.nights
             progress = Progress()
+            progress.nights = nights
             // Taken first, so that nothing that changes while we read is missed.
             progress.bookmark = try await source.bookmark()
             progress.startedAt = now
@@ -213,6 +220,7 @@ extension Store::Workout {
         avgHR = found.averageHeartRate
         effort = found.effort
         effortSource = found.effort.map { _ in found.isUsersEffort ? .user : .apple }
+        plannedSessionID = found.planID.map(RecordID.init) ?? plannedSessionID
     }
 
     /// Which of two copies counts: our own lift, then Apple's Workout app, then others.

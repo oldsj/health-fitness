@@ -1,0 +1,109 @@
+// The steps of the runs that have some: quality runs, and the fast finish of a long run.
+
+extension WeekPlanner {
+    /// What easy running holds on to, whatever run it is in.
+    var calmTarget: RunDetails.Step.Target {
+        config.plan.easyMaxHeartRate.map { .heartRate(atMost: $0) } ?? .feel
+    }
+
+    private func calm(_ role: RunDetails.Step.Role, minutes: Int) -> RunDetails.Block {
+        .init(
+            repeats: 1,
+            steps: [.init(kind: .easy, length: .seconds(minutes * 60), role: role, target: calmTarget)])
+    }
+
+    private func block(
+        _ set: QualitySession.Repeats, isQuick: Bool, _ target: RunDetails.Step.Target
+    ) -> RunDetails.Block {
+        var steps = [
+            RunDetails.Step(kind: .hard, length: set.hard, role: isQuick ? .quick : nil, target: target)
+        ]
+        if set.easySeconds > 0 {
+            steps.append(
+                .init(kind: .easy, length: .seconds(set.easySeconds), role: .recovery, target: calmTarget))
+        }
+        return .init(repeats: set.count, steps: steps)
+    }
+
+    /// The session that a race or a sore spot sets, or else the kind done longest ago that has room.
+    func quality(
+        on date: LocalDate, _ limits: Limits, most: Double, minutes: Int?, _ log: DayLog
+    ) -> Workout? {
+        func run(_ session: QualitySession, isLast: Bool) -> Workout? {
+            let own = session.kind.map {
+                log.target(for: $0, on: date, feelBefore: bounds.feelBefore, config: config)
+            }
+            return quality(
+                session, session.target ?? own ?? .feel, limits, most: most, minutes: minutes,
+                isLast: isLast)
+        }
+        if limits.qualityPerWeek != nil { return run(.light, isLast: true) }
+        if let session = lengths.session { return run(session, isLast: true) }
+        for kind in log.hardSessions(on: date) {
+            if let workout = run(log.session(kind, on: date), isLast: false) { return workout }
+        }
+        return run(.light, isLast: true)
+    }
+
+    /// Less of it when the day has less room. With too little left it isn't a quality run.
+    ///
+    /// - Parameter isLast: Nothing else is tried after it, so in a small week its shortest form may be
+    ///   more than the share that quality has.
+    private func quality(
+        _ session: QualitySession, _ target: RunDetails.Step.Target, _ limits: Limits, most: Double,
+        minutes: Int?, isLast: Bool
+    ) -> Workout? {
+        let easy = RunLengths.easyBeforeQuality
+        func km(_ size: QualitySession) -> Double {
+            (Double(2 * easy) + size.easyMinutes(pace: lengths.pace, target: target)) / lengths.pace
+        }
+        func length(_ size: QualitySession) -> Int {
+            2 * easy + Int((size.minutes(pace: lengths.pace) - 1e-9).rounded(.up))
+        }
+        let sizes = session.sizes
+        guard
+            let size = sizes.first(where: {
+                km($0) <= most && length($0) <= minutes ?? .max
+                    && (km($0) <= lengths.qualityKm || (isLast && $0 == sizes.last))
+            })
+        else { return nil }
+        let blocks = size.sets.map { block($0, isQuick: size.kind == .quick, target) }
+        var workout = Workout(.quality, title: "Quality run", minutes: length(size))
+        workout.run = RunDetails(
+            km: (km(size) * 10).rounded(.down) / 10,
+            blocks: [calm(.warmUp, minutes: easy)] + blocks + [calm(.coolDown, minutes: easy)],
+            effort: size.effort, noHills: limits.noHills, mostKm: most.isFinite ? most : nil,
+            session: size.kind)
+        return workout
+    }
+
+    // MARK: The fast finish
+
+    /// Whether a long run on `date` ends with a few quick parts. Never on a day that rules out a quality
+    /// run, never on a healing bone, and once a week.
+    func hasFastFinish(on date: LocalDate, _ limits: Limits, _ log: DayLog) -> Bool {
+        config.plan.fastFinish && limits.allows(.quality) && !limits.isRunWalk
+            && limits.qualityPerWeek == nil && bounds.later.qualityPerWeek == nil
+            && log.isQualityDue(inWeekOf: date, config: config.plan)
+            && !log.days.contains {
+                date.weekStart <= $0.day && $0.day <= date && $0.kinds[.long] ?? 0 > 0
+            }
+    }
+
+    /// The same distance, with a few quick parts and a cool-down in place of its last part. A run that
+    /// would be mostly finish stays as it is, and so does one with walking breaks.
+    func withFastFinish(_ run: RunDetails) -> RunDetails {
+        let finish = QualitySession([.init(6, .seconds(20), easySeconds: 60)], effort: run.effort)
+        let coolDown = 5
+        let finishKm = (finish.easyMinutes(pace: lengths.pace) + Double(coolDown)) / lengths.pace
+        guard run.blocks.count == 1, var main = run.blocks.first, main.repeats == 1, main.steps.count == 1,
+            case .km(let km) = main.steps[0].length, finishKm <= km / 2
+        else { return run }
+        main.steps[0].length = .km(((km - finishKm) * 10).rounded(.down) / 10)
+        var run = run
+        run.blocks =
+            [main] + finish.sets.map { block($0, isQuick: true, .feel) }
+            + [calm(.coolDown, minutes: coolDown)]
+        return run
+    }
+}

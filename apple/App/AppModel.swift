@@ -28,8 +28,10 @@ final class AppModel {
     /// `nil` before setup.
     private(set) var week: WeekSettings?
     private(set) var local: LocalState!
-    /// How many months of Health were read, while it is being read.
-    private(set) var monthsRead: Int?
+    /// How much of Health was read, from 0 to 1, while it is being read.
+    private(set) var reading: Double?
+    /// The user set the app up before it read sleep, and wasn't asked about that yet.
+    private(set) var hasHealthQuestion = false
     var problem: Problem?
     /// The day on which the user was last asked whether they want a harder workout than the pick.
     var warnedOn: LocalDate?
@@ -40,30 +42,20 @@ final class AppModel {
 
     @ObservationIgnored private var store: Store!
     @ObservationIgnored private var file: LocalStateFile!
-
-    /// Everything the app keeps is in this folder.
-    static var folder: URL {
-        .applicationSupportDirectory.appending(path: "Data", directoryHint: .isDirectory)
-    }
+    @ObservationIgnored private var exchange: Exchange!
+    @ObservationIgnored private let link = Link()
+    /// There is a watch with the app, so a run starts there.
+    private(set) var hasWatch = false
 
     // MARK: Opening
 
     func open() {
         guard phase != .ready else { return }
         do {
-            var folder = Self.folder
-            // Readable after the first unlock, so that the watch and Health can be answered later on
-            // while the phone is locked. New files in the folder get the same protection.
-            try FileManager.default.createDirectory(
-                at: folder, withIntermediateDirectories: true,
-                attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try folder.setResourceValues(values)
-
-            let url = folder.appending(path: "app.sqlite")
+            let url = try DataFolder.make().appending(path: "app.sqlite")
             store = try Store(url: url, as: .phone)
             file = LocalStateFile(beside: url, of: store, now: .now)
+            exchange = Exchange(store, file: file)
             try load(isReading: true)
             phase = .ready
         } catch {
@@ -80,6 +72,7 @@ final class AppModel {
         week = try store.read { try WeekSettings($0) }
         pick = known.decide()
         if local.isSetUp, !isReading { try store.write(now: .now) { try $0.keep(pick, known) } }
+        sendToWatch(day: !isReading)
     }
 
     /// The week that a pick belongs to, as a picture.
@@ -94,7 +87,19 @@ final class AppModel {
     }
 
     /// Health is being read and has something to say about today, so there is no pick yet.
-    var isCatchingUp: Bool { monthsRead != nil && known.history.through < known.today }
+    var isCatchingUp: Bool {
+        reading != nil && (known.history.through < known.today || known.nights != nil && !hasReadLastNight)
+    }
+
+    private var hasReadLastNight: Bool { local.health.nights?.lastRead == known.today }
+
+    /// All nights are being read, for the first time.
+    var isReadingNights: Bool {
+        reading != nil && !hasHealthQuestion && local.health.nights?.isComplete != true
+    }
+
+    /// The night isn't in Health yet, and may still come.
+    var isWaitingForLastNight: Bool { pick.facts.recovery?.status == .waiting }
 
     // MARK: Changing something
 
@@ -104,7 +109,7 @@ final class AppModel {
     func save(_ change: (Writer) throws -> Void) -> Bool {
         attempt("That wasn't saved") {
             try store.write(now: .now, change)
-            try load(isReading: monthsRead != nil)
+            try load(isReading: reading != nil)
         }
     }
 
@@ -132,33 +137,44 @@ final class AppModel {
 
     // MARK: Health
 
-    private var source: any HealthSource {
-        #if DEBUG
-            if let invented = TestData.health { return invented }
-        #endif
-        return HealthKitSource()
-    }
-
     /// Asks for access if that hasn't happened, and reads what is new.
     func readHealth(asking: Bool = false) async {
-        guard phase == .ready, monthsRead == nil else { return }
-        monthsRead = local.health.monthsDone
-        do {
-            if asking, let source = source as? HealthKitSource {
+        guard phase == .ready, reading == nil else { return }
+        showProgress()
+        let health = HealthKitSource()
+        var sources: (workouts: any HealthSource, nights: any NightSource) = (health, health.nights)
+        var isInvented = false
+        #if DEBUG
+            if let invented = TestData.health { (sources, isInvented) = (invented, true) }
+        #endif
+        // Without access, or while the phone is locked, what is here stays as it is. The screens show
+        // when Health was last read.
+        if !isInvented {
+            if asking {
                 isAskingHealth = true
-                defer { isAskingHealth = false }
-                try await source.askForAccess()
+                try? await health.askForAccess()
+                isAskingHealth = false
             }
-            let reading = HealthImport(into: store, from: source, file: file)
-            try await reading.run(now: .now, in: .current) { done in
-                await MainActor.run { self.monthsRead = done }
-            }
-        } catch {
-            // Without access, or while the phone is locked, what is here stays as it is. The screens
-            // show when Health was last read.
+            hasHealthQuestion = (try? await health.hasNewQuestion()) ?? hasHealthQuestion
         }
-        monthsRead = nil
+        try? await HealthImport(into: store, from: sources.workouts, file: file).run(
+            now: .now, in: .current
+        ) { _ in await self.showProgress() }
+        if !hasHealthQuestion {
+            try? await NightImport(into: store, from: sources.nights, file: file).run(
+                now: .now, in: .current
+            ) { _ in await self.showProgress() }
+        }
+        reading = nil
         _ = attempt("Something can't be read") { try load() }
+    }
+
+    private func showProgress() {
+        let health = file.state.health
+        let done = health.monthsDone + (health.nights?.partsDone ?? 0)
+        reading = Double(done) / Double(HealthImport.months + NightImport.parts)
+        // Last night is in, and older ones may still take a while.
+        if isCatchingUp, health.nights?.lastRead == known.today { try? load(isReading: true) }
     }
 
     /// When the app comes to the front, and on a new day.
@@ -173,6 +189,54 @@ final class AppModel {
     var daysLeft: Int? {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
             .flatMap { AppLogic.daysLeft(ofBuild: $0, today: known.today) }
+    }
+
+    // MARK: The watch
+
+    /// Call it when the app starts, also in the background, where the watch can wake it.
+    func connectWatch() {
+        link.onMessage = { [weak self] in self?.receive($0) }
+        link.onDayLost = { [weak self] in try? self?.exchange?.dayWasLost() }
+        link.onReady = { [weak self] in self?.sendToWatch(day: self?.reading == nil) }
+        link.start()
+    }
+
+    /// What the watch hasn't confirmed yet, and the day if it says something new.
+    ///
+    /// - Parameter again: The watch asked for the day.
+    private func sendToWatch(day: Bool, again: Bool = false) {
+        hasWatch = link.isReady
+        guard hasWatch, phase == .ready, local.isSetUp else { return }
+        // What can't be sent now stays on the list.
+        if let records = try? exchange.unsent(), !records.isEmpty { link.send(records) }
+        guard day, let new = try? dayToSend(again: again) else { return }
+        if link.send(day: new.data) { try? exchange.sent(new.sent) }
+    }
+
+    private func dayToSend(again: Bool) throws -> (data: Data, sent: LocalState.LastDay)? {
+        #if DEBUG
+            if let old = TestData.oldDay(known) { return try exchange.day(old, again: again, now: .now) }
+        #endif
+        return try exchange.day(known.snapshot, lastNight: known.lastNight, again: again, now: .now)
+    }
+
+    private func receive(_ message: Data) {
+        open()
+        guard phase == .ready, let received = try? exchange.receive(message, now: .now) else { return }
+        if let reply = received.reply { link.send(receipts: reply) }
+        if received.hasChanges {
+            _ = attempt("Something can't be read") { try load(isReading: reading != nil) }
+        } else if received.isNewDevice {
+            sendToWatch(day: false)
+        }
+        guard received.asksForDay, local.isSetUp else { return }
+        Task {
+            // In the background the system stops the app as soon as it has nothing to do.
+            let task = UIApplication.shared.beginBackgroundTask()
+            await readHealth()
+            sendToWatch(day: true, again: true)
+            UIApplication.shared.endBackgroundTask(task)
+        }
     }
 
     // MARK: Copies
@@ -229,10 +293,14 @@ final class AppModel {
             }
         }
 
-        /// Deletes everything and opens an empty database.
+        /// Sends the watch another day, after `TestData.dayAge` changed.
+        func sendDay() { sendToWatch(day: true, again: true) }
+
+        /// Deletes everything and opens an empty database. The test copy on the watch does the same when it
+        /// gets a day from the new one.
         func startOver() {
-            (store, file, phase) = (nil, nil, .opening)
-            try? FileManager.default.removeItem(at: Self.folder)
+            (exchange, store, file, phase) = (nil, nil, nil, .opening)
+            try? FileManager.default.removeItem(at: DataFolder.url)
             open()
         }
     #endif
