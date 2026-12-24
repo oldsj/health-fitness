@@ -21,6 +21,9 @@ public struct RaceConfig: Hashable, Codable, Sendable {
     public var cutbackWeekShare = 0.75
     public var cutbackLongShare = 0.7
 
+    /// What is left of the usual week in the easy weeks after another race.
+    public var recoverWeekShare = 0.75
+
     /// Build weeks without a quality run for someone who only wants to finish.
     public var finishQualityAfterWeeks = 4
     // A second quality run a week takes this much.
@@ -136,6 +139,7 @@ public struct RaceConfig: Hashable, Codable, Sendable {
         check("injuredWeeks", injuredWeeks >= normal.injuredWeeks)
         check("cutbackWeekShare", cutbackWeekShare <= normal.cutbackWeekShare)
         check("cutbackLongShare", cutbackLongShare <= normal.cutbackLongShare)
+        check("recoverWeekShare", recoverWeekShare <= normal.recoverWeekShare)
         check("finishQualityAfterWeeks", finishQualityAfterWeeks >= normal.finishQualityAfterWeeks)
         check("secondQualityRuns", secondQualityRuns >= normal.secondQualityRuns)
         check("secondQualityWeekKm", secondQualityWeekKm >= normal.secondQualityWeekKm)

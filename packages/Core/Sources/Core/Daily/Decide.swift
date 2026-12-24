@@ -51,26 +51,32 @@ struct Decision {
 
         var log = derived.log
         log.add(
-            runs: today.runs, lifts: today.lifts, rides: today.rides, walks: today.walks,
+            runs: derived.race?.goal.marked(today.runs) ?? today.runs, lifts: today.lifts, rides: today.rides,
+            walks: today.walks,
             config: config.training)
         log.through = max(log.through, today.trainingThrough ?? log.through)
         log.forget(before: day.adding(days: -89))
         self.log = log
         var wellbeing = derived.wellbeing
         wellbeing.days += today.wellbeing
-        pain = derived.pain.map { record in
+        let pain = derived.pain.map { record in
             var record = record
             record.add(checkIns: today.checkIns, visits: today.visits)
             return record
         }
+        self.pain = pain
         saved = (today.week ?? derived.week).flatMap { $0.start == day.weekStart ? $0 : nil }
         // While a race is on, its week takes the place of the user's own.
+        let isStopped =
+            derived.race == nil
+            ? false : pain.contains { $0.status(on: day, log: log, config: config).stopsRacePlan }
+        let outlook = isStopped ? derived.race?.onHold : derived.race
         targetsOf = { day, log in
-            guard let race = derived.race else { return derived.targets }
-            return race.targets(on: day, log: log, asOf: derived.asOf, config: config)
+            guard let outlook else { return derived.targets }
+            return outlook.targets(on: day, log: log, asOf: derived.asOf, config: config)
         }
         targets = targetsOf(day, log)
-        goal = derived.race.flatMap { race in
+        goal = outlook.flatMap { race in
             guard day <= race.goal.day else { return nil }
             return GoalFacts(
                 km: race.goal.km, name: race.goal.name, day: race.goal.day, verdict: race.verdict,

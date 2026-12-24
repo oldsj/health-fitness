@@ -32,7 +32,9 @@ public struct History: Hashable, Codable, Sendable {
     /// The plan the app saved for this week. Without it the pick still works, but a missed workout
     /// isn't known as one.
     public var week: SavedWeek?
-    /// The race the user trains for. The weeks until then follow from it.
+    /// The race the user trains for. The weeks until then follow from it. Leave it here for 30 days after
+    /// the race too, unless its run is marked as one: until then a run of that day counts for the
+    /// distance cap.
     public var race: RaceGoal?
     /// What a wish for a longer run asks of the week. Not used while there is a race.
     public var targets: WeekTargets?
@@ -60,7 +62,7 @@ public struct History: Hashable, Codable, Sendable {
     /// it nobody knows that a quality run was missed, and it comes back day after day.
     public func morning(of day: LocalDate) -> History {
         var past = History(from: from, through: day.adding(days: -1), timeZone: timeZone)
-        past.runs = runs.filter { $0.day < day }
+        past.runs = markedRuns.filter { $0.day < day }
         past.lifts = lifts.filter { $0.day < day }
         past.rides = rides.filter { $0.day < day }
         past.walks = walks.filter { $0.day < day }
@@ -69,6 +71,9 @@ public struct History: Hashable, Codable, Sendable {
         past.statedLongestKm = statedLongestKm
         return past
     }
+
+    /// With the run on the day of the race as one.
+    var markedRuns: [Run] { race?.marked(runs) ?? runs }
 }
 
 /// One workout on one day of a plan. A day with two has two of these, the first one first.
