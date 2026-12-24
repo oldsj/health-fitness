@@ -65,10 +65,15 @@ private struct Root: View {
 
 /// The rest of the tabs in docs/ui.md come with their steps. One with nothing in it isn't shown.
 private struct Tabs: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         TabView {
             Tab("Today", systemImage: "hexagon") { TodayPage() }
             Tab("Body", systemImage: "figure.arms.open") { BodyScreen() }
+            if model.week?.mix.lift ?? 0 > 0 || !model.lifting.workouts.isEmpty {
+                Tab("Lift", systemImage: "dumbbell") { LiftScreen() }
+            }
         }
     }
 }

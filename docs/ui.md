@@ -220,9 +220,11 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 
 ### Lift
 
-**Workouts.** A and B as tabs, the shape of the whole workout, exercises that can be dragged, hard sets for each muscle group, and which workout is next and why.
+**Workouts.** The workouts in the user's order, their gym, and past lifts until History has them. A workout opens on one page: its exercises, which can be dragged, each with its sets and next weight, and how long it takes. "Start with a simple A and B" makes two to begin from. Not built yet: the shape of the whole workout and hard sets for each muscle group. Which workout is next and why is on Today.
 
-**Exercise settings.** Straight, Top set or Ramp, drawn as blocks at their real proportions. Then sets, reps, back-off drop, step, what happens after three misses, rests, and swaps for a sore spot. The swap list leaves out exercises that load the same area.
+**Your gym.** Pounds or kilograms, the bar, pairs of each plate, and dumbbells. The usual ones are filled in. A machine's weights and how much an assisted exercise can help belong to the exercise. A weight that can't be loaded says so while it's typed, with the nearest one that can.
+
+**Exercise settings.** Straight, Top set or Ramp, later drawn as blocks at their real proportions. Then sets, reps, back-off drop, step, what happens after three misses, rests, and swaps for a sore spot. The swap list leaves out exercises that load all the same areas, and says what each one spares.
 
 **A lift in progress.** Every set of every exercise is a block, and the blocks are the buttons.
 
