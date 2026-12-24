@@ -240,7 +240,7 @@ extension DayLog {
 
     /// What the user said, while it still counts. An old answer must not come back when the last
     /// days haven't synced.
-    private func statedKm(on day: LocalDate) -> Double? {
+    func statedKm(on day: LocalDate) -> Double? {
         from.map { day.days(since: $0) >= 29 } ?? false ? nil : statedLongestKm
     }
 

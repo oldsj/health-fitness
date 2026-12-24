@@ -35,7 +35,9 @@ extension RacePlanner {
     func offers(for plan: RacePlan) -> [RaceOffer] {
         guard plan.verdict == .tooTight else { return [] }
         func offer(_ kind: RaceOffer.Kind, _ goal: RaceGoal) -> RaceOffer {
-            let other = RacePlanner(goal, on: day, log: log, pain: pain.map(\.record), config: own).plan()
+            let other = RacePlanner(
+                goal, on: day, log: log, pain: pain.map(\.record), config: own, rooms: rooms
+            ).plan()
             return RaceOffer(
                 kind: kind, goal: goal, verdict: other.verdict, longestKm: other.reached.longKm)
         }
@@ -69,7 +71,7 @@ extension RacePlanner {
             return (order.firstIndex(of: a.element.kind)!, a.offset)
                 < (order.firstIndex(of: b.element.kind)!, b.offset)
         }.map(\.element)
-        if !goal.riskAccepted {
+        if !goal.riskAccepted, plan.healingBone == nil {
             var ahead = same
             ahead.riskAccepted = true
             offers.append(offer(.goAhead, ahead))
@@ -100,13 +102,22 @@ extension RacePlan {
     /// The number behind "too tight", in one or two sentences. `nil` for any other verdict.
     public func warning(in unit: DistanceUnit) -> String? {
         guard verdict == .tooTight else { return nil }
+        if let refusal = goal.refusal { return refusal }
+        if healingBone != nil {
+            return "A healing bone rules out a race until it has closed."
+        }
+        guard runsAWeek > 0 else { return "Your weeks before the race have no run in them." }
         guard let ratio else { return "There's no time left for a run before the race." }
+        let room =
+            runsLeftOut == 0
+            ? "" : "Your free days have room for \(runsAWeek) of the \(runsAWeek + runsLeftOut) runs a week. "
         guard reached.longKm < least.longKm else {
-            return
-                "Your biggest week before the race would be about \(unit.short(km: reached.weekKm)). "
+            return room
+                + "Your biggest week before the race would be about \(unit.short(km: reached.weekKm)). "
                 + "This race asks for \(unit.short(km: least.weekKm))."
         }
-        let longest = "Your longest run by race week would be about \(unit.short(km: reached.longKm)). "
+        let longest =
+            room + "Your longest run by race week would be about \(unit.short(km: reached.longKm)). "
         // The study has no number for a race that isn't much further than that.
         if ratio > 2 {
             return longest

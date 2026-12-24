@@ -151,6 +151,9 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         let history = History(from: monday.adding(days: -89), through: monday, timeZone: "UTC")
         let plan = racePlan(for: race(5, weeks: 12), history, config: config)
         #expect(plan.verdict == .thin && plan.withAnotherRun == nil)
+        var soon = race(5, weeks: 4)
+        soon.riskAccepted = true
+        #expect(racePlan(for: soon, history, config: config).walkBreaks == .init(run: 1, walk: 1))
         #expect(
             text(plan.weeks.dropFirst(4).prefix(7)) == [
                 "6.0/3.0", "6.6/3.3", "7.2/3.6", "5.4/2.5C", "7.8/3.9", "8.4/4.2", "9.2/4.6",
@@ -212,12 +215,152 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         check(Mix(easy: 5, lift: 1), 10, 3000, Mix(long: 1, quality: 1, easy: 3, lift: 1))
     }
 
+    /// Lifts take two of three free days, and a run in 60 minutes doesn't get far.
+    @Test func onlyRunsThatFitCount() {
+        var config = Config()
+        config.plan.freeDays = [2, 4, 7].map { .init(weekday: $0) }
+        let few = racePlan(for: race(half, weeks: 14), runner(24, 10), config: config)
+        #expect(few.verdict == .tooTight && few.runsAWeek == 1 && few.runsLeftOut == 2)
+        #expect(few.weeks.dropLast().allSatisfy { $0.mix.runs == 1 && $0.mix.lift == 2 })
+
+        config.plan.freeDays = (1...7).map { .init(weekday: $0, minutes: 60) }
+        let short = racePlan(for: race(marathon, weeks: 24), runner(30, 8), config: config)
+        #expect(short.verdict == .tooTight && short.reached.longKm == 8.5)
+
+        config.plan.ridesForRuns = true
+        let rides = racePlan(for: race(10, weeks: 14), runner(24, 10), config: config)
+        #expect(rides.verdict == .tooTight && rides.weeks.allSatisfy { $0.weekKm == 0 })
+    }
+
+    @Test func leavingOutTheLongRunCosts() {
+        var goal = race(half, weeks: 14)
+        #expect(racePlan(for: goal, runner(24, 10), config: Config()).verdict == .onTrack)
+        goal.mix = Mix(easy: 3, lift: 2)
+        // A third of the week, and no more than an hour.
+        let plan = racePlan(for: goal, runner(24, 10), config: Config())
+        #expect(plan.verdict == .tooTight && plan.reached == RaceLevel(longKm: 8.5, weekKm: 25.5))
+    }
+
+    @Test func aBreakInTheTaperKeepsTheTaper() {
+        var goal = race(marathon, weeks: 3)
+        goal.setOn = monday.adding(days: -70)
+        var history = runner(50, 29)
+        #expect(racePlan(for: goal, history, config: Config()).verdict == .onTrack)
+        // The first of three weeks without a run: 60% of 50 and 29, and 75% of that.
+        history.through = monday.adding(days: 7)
+        let plan = racePlan(for: goal, history, config: Config())
+        #expect(plan.verdict == .thin && text(plan.weeks.prefix(1)) == ["22.5/13.0"])
+    }
+
+    @Test func theWeekAfterABreakStaysTheSame() {
+        // 10 days off, and back on Thursday. So last week was the first one back, at 75%, and this one may
+        // be 20% more.
+        var history = runner(24, 10)
+        history.runs.removeAll { $0.day > monday.adding(days: -15) }
+        history.runs += [-4, 1, 3].map { run(monday.adding(days: $0), 5, .easy) }
+        for offset in 0...6 {
+            history.through = monday.adding(days: offset)
+            let past = history.morning(of: history.through.adding(days: 1))
+            let plan = racePlan(for: race(half, weeks: 14), past, config: Config())
+            #expect(text(plan.weeks.prefix(1)) == ["21.6/9.0"], "\(offset)")
+        }
+    }
+
+    @Test func aRaceSoonAfterAnother() {
+        // A marathon yesterday: 7 days of rest, then easy until day 21.
+        var history = runner(50, 29)
+        history.runs.removeAll { $0.day == monday.adding(days: -1) }
+        history.runs.append(run(monday.adding(days: -1), marathon, .race))
+        #expect(racePlan(for: race(10, weeks: 4), history, config: Config()).verdict == .thin)
+        let weeks = racePlan(for: race(half, weeks: 10), history, config: Config()).weeks.prefix(4)
+        #expect(weeks.map(\.phase) == [.recover, .recover, .recover, .build])
+        #expect(text(weeks) == ["0.0/0.0", "25.5/8.5", "25.5/8.5", "27.9/9.3"])
+        #expect(weeks.prefix(3).allSatisfy { $0.mix.easy == 3 && $0.mix.long + $0.mix.quality == 0 })
+    }
+
+    /// It must not raise the distance cap.
+    @Test func aRaceThatNobodyNamed() {
+        var history = runner(24, 10)
+        history.race = race(half, weeks: 1)
+        let day = history.race!.day
+        var (warmUp, unnamed) = (run(day, 2, .easy), run(day, 21.3, .long))
+        warmUp.id = "warm-up"
+        (warmUp.kind, unnamed.kind) = (nil, nil)
+        history.runs += [warmUp, unnamed]
+        history.through = day.adding(days: 1)
+        let log = derive(history, config: Config()).log
+        #expect(log.longestKm(on: history.through) == 10 && log[day]?.raceKm == 21.3)
+    }
+
+    @Test func aHealingBoneRulesOutARaceUntilItHasClosed() {
+        // 30% of this week is enough for a 5K, so only the bone rules it out.
+        var history = runner(60, 20)
+        let opened = monday.adding(days: -5)
+        let issue = PainIssue(
+            id: "foot", area: .foot, openedOn: opened, signs: [:], tissueAnswer: .no,
+            before: DayLog(history, TrainingConfig()).runningBefore(opened))
+        let visit = Visit(
+            id: "v", issueID: "foot", date: monday.adding(days: -1), at: RandomHistory.start, seenBy: .doctor,
+            painThatDay: 0, result: .ok, tissue: .boneStress, signs: [])
+        history.pain = [PainRecord(issue: issue, visits: [visit])]
+        history.runs.removeAll { $0.day > opened }
+        let soon = racePlan(for: race(5, weeks: 2), history, config: Config())
+        #expect(soon.verdict == .tooTight && soon.healingBone == .foot)
+        #expect(soon.warning(in: .km) == "A healing bone rules out a race until it has closed.")
+        #expect(soon.offers.map(\.kind) == [.laterDate] && soon.offers.first?.verdict == .thin)
+        #expect(racePlan(for: race(5, weeks: 30), history, config: Config()).verdict == .thin)
+    }
+
+    @Test func aStopOnTheWatchPutsTheGoalOnHold() {
+        var history = runner(24, 10)
+        history.race = race(half, weeks: 14)
+        let issue = PainIssue(
+            id: "knee", area: .knee, openedOn: monday.adding(days: -1), signs: [:], tissueAnswer: .notSure,
+            before: DayLog(history, TrainingConfig()).runningBefore(monday.adding(days: -1)))
+        history.pain = [PainRecord(issue: issue)]
+        let report = Report(at: RandomHistory.start, deviceID: "watch")
+        let checkIn = PainCheckIn(
+            issueID: "knee", day: monday, moment: .morning, signsAnswered: true,
+            signs: [.cantBearWeight: [report]])
+        var today = Today(at: LocalMoment(day: monday, hour: 7), trainingThrough: monday)
+        let derived = derive(history, config: Config())
+        #expect(decide(derived, today, config: Config()).goal?.verdict != .onHold)
+        today.checkIns = [checkIn]
+        let pick = decide(derived, today, config: Config())
+        #expect(pick.goal?.verdict == .onHold && pick.pick.run == nil)
+    }
+
+    @Test func anotherRaceIsAnotherRisk() {
+        var goal = race(half, weeks: 8, target: 7000)
+        goal.riskAccepted = true
+        let changes: [(inout RaceGoal) -> Void] = [
+            { $0.km = 10 }, { $0.day = $0.day.adding(days: 7) }, { $0.targetSeconds = nil },
+        ]
+        for change in changes {
+            var other = goal
+            change(&other)
+            #expect(!other.riskAccepted && other.setOn == goal.setOn)
+        }
+        (goal.km, goal.mix) = (half, .running)
+        #expect(goal.riskAccepted)
+    }
+
+    @Test func nothingLongerThanAMarathon() {
+        var history = runner(50, 29)
+        history.race = race(50, weeks: 12)
+        #expect(history.race?.refusal != nil && race(marathon, weeks: 12).refusal == nil)
+        #expect(derive(history, config: Config()).race == nil)
+    }
+
     struct Way: Sendable {
         var weekKm: Double
         var longKm: Double
         var km: Double
         var weeks: Int
         var isAccepted = false
+        var mix = Mix.running
+        /// 1 is Monday.
+        var freeDays = Array(1...7)
     }
 
     static let ways: [Way] = [
@@ -225,6 +368,8 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         Way(weekKm: 14, longKm: 6, km: 21.0975, weeks: 8, isAccepted: true),
         Way(weekKm: 20, longKm: 8, km: 10, weeks: 9),
         Way(weekKm: 30, longKm: 12, km: 42.195, weeks: 18),
+        Way(weekKm: 24, longKm: 8, km: 21.0975, weeks: 10, mix: Mix(easy: 3, lift: 2)),
+        Way(weekKm: 24, longKm: 10, km: 21.0975, weeks: 10, freeDays: [2, 4, 7]),
     ]
 
     /// Follows the plan from the first Monday to three weeks after the race, one morning at a time.
@@ -233,8 +378,10 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         var history = runner(way.weekKm, way.longKm)
         var goal = race(way.km, weeks: way.weeks)
         goal.riskAccepted = way.isAccepted
+        goal.mix = way.mix
         history.race = goal
-        let config = Config()
+        var config = Config()
+        config.plan.freeDays = way.freeDays.map { .init(weekday: $0) }
         let promised = racePlan(for: goal, history, config: config)
         var longs: [Double] = []
         for offset in 0..<(7 * way.weeks + 28) {
@@ -254,7 +401,9 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
                 #expect(planned.km <= cap + 1e-6, "\(day)")
             }
             if (1...2).contains(goal.day.days(since: day)) { #expect(pick.pick.kind != .lift) }
-            if pick.pick.kind == .long { longs.append(planned?.km ?? 0) }
+            if pick.pick.kind == .long || (way.mix.long == 0 && day < goal.day) {
+                longs.append(planned?.km ?? 0)
+            }
             #expect(pick.goal?.verdict == (day <= goal.day ? promised.verdict : nil), "\(day)")
             if offset > 7 * way.weeks + 24 { #expect(pick.facts.mix.long == 1 && pick.goal == nil) }
             if let planned, let kind = pick.pick.kind.runKind {

@@ -1,14 +1,14 @@
-/// A race on a date, from 5K to a marathon.
+/// A race on a date, from 5K to a marathon. When the user changes their goal, change this one.
 public struct RaceGoal: Hashable, Codable, Sendable {
-    public var km: Double
-    public var day: LocalDate
+    public var km: Double { didSet { if km != oldValue { riskAccepted = false } } }
+    public var day: LocalDate { didSet { if day != oldValue { riskAccepted = false } } }
     /// The time to beat. `nil` is "just finish".
-    public var targetSeconds: Int?
-    /// The day the goal was set. The build-up starts in its week, or on the next Monday from a
-    /// Friday on, and lighter weeks are counted from there.
+    public var targetSeconds: Int? { didSet { if targetSeconds != oldValue { riskAccepted = false } } }
+    /// The day the build-up began: in this week, or on the next Monday from a Friday on. Lighter weeks
+    /// are counted from there, so keep it when anything else about the goal changes.
     public var setOn: LocalDate
-    /// The user saw the risk of too short a build-up and goes ahead. Asks again when the date, the
-    /// distance or the aim changes: make a new goal then.
+    /// The user saw the risk of too short a build-up and goes ahead. A change of the date, the distance
+    /// or the aim takes it back, because it is another risk then.
     public var riskAccepted = false
     /// The week as the user changed it while this race is on. `nil` is their own week with what the
     /// race adds (`raceMix`).
@@ -22,6 +22,25 @@ public struct RaceGoal: Hashable, Codable, Sendable {
     }
 
     var isTarget: Bool { targetSeconds != nil }
+
+    /// Why there is no plan for this race. `nil` if there is one.
+    public var refusal: String? {
+        // A few meters over is still a marathon.
+        km > 42.195 * 1.01 ? "The app plans for races up to a marathon." : nil
+    }
+
+    /// A run on race day that went about as far is the race, unless something says what else it was. With
+    /// a warm-up of its own nobody else can tell, and it must not count as a long training run.
+    func marked(_ runs: [Run]) -> [Run] {
+        let couldBe = runs.indices.filter { runs[$0].day == day && runs[$0].km >= 0.8 * km }
+        guard !couldBe.contains(where: { runs[$0].kind == .race }),
+            let race = couldBe.filter({ runs[$0].kind == nil })
+                .min(by: { abs(runs[$0].km - km) < abs(runs[$1].km - km) })
+        else { return runs }
+        var runs = runs
+        runs[race].kind = .race
+        return runs
+    }
 
     /// The Monday that the build-up starts on.
     var firstMonday: LocalDate { setOn.weekStart.adding(days: setOn.weekday <= 4 ? 0 : 7) }
@@ -75,7 +94,8 @@ public enum RaceVerdict: String, Hashable, Codable, Sendable, CaseIterable, Comp
 
 /// One week on the way to a race.
 public struct RaceWeek: Hashable, Codable, Sendable {
-    /// `steady`: before the build-up starts, or without growth because of a sore spot.
+    /// `steady`: before the build-up starts, or without growth because of a sore spot. `recover`: easy
+    /// runs only, after another race.
     public enum Phase: String, Hashable, Codable, Sendable {
         case steady, build, cutback, taper, race, recover
     }
@@ -110,6 +130,11 @@ public struct RacePlan: Hashable, Codable, Sendable {
     public var weeksLeft: Int
     /// Sore spots that slow the build-up down or stop it.
     public var heldBackBy: [BodyArea]
+    /// It can't have closed by race day, and until then it rules out a race.
+    public var healingBone: BodyArea? = nil
+    /// The runs a week that fit on the free days, and how many of the race's don't.
+    public var runsAWeek: Int
+    public var runsLeftOut: Int
 
     // Only from `racePlan(for:_:config:)`.
     /// Weeks it takes to reach `least` and `good`. `nil` if no number of weeks does: with few runs
@@ -128,9 +153,10 @@ public struct RacePlan: Hashable, Codable, Sendable {
     public var ratio: Double? { reached.longKm > 0 ? goal.km / reached.longKm : nil }
 
     /// With the risk accepted: walking breaks for every long run and the race, from the first minutes
-    /// on. The further the race is past the longest run, the more of them.
+    /// on. The further the race is past the longest run, the more of them, and the most without one.
     public var walkBreaks: PlanConfig.RunWalk? {
-        guard goal.riskAccepted, let ratio else { return nil }
+        guard goal.riskAccepted else { return nil }
+        let ratio = ratio ?? .infinity
         return ratio <= 1.5
             ? .init(run: 4, walk: 1) : ratio <= 2 ? .init(run: 2, walk: 1) : .init(run: 1, walk: 1)
     }

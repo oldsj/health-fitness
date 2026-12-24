@@ -2,10 +2,10 @@
 /// from this one on ask for.
 public struct RaceOutlook: Hashable, Codable, Sendable {
     public let goal: RaceGoal
-    public let verdict: RaceVerdict
-    public let isBestEffort: Bool
+    public private(set) var verdict: RaceVerdict
+    public private(set) var isBestEffort: Bool
     /// This week and the two after it, enough for as long as a snapshot is used.
-    public let weeks: [RaceWeek]
+    public private(set) var weeks: [RaceWeek]
     /// With a best-effort plan: for the long runs and the race.
     public let walkBreaks: PlanConfig.RunWalk?
 
@@ -15,6 +15,13 @@ public struct RaceOutlook: Hashable, Codable, Sendable {
         isBestEffort = plan.isBestEffort
         weeks = Array(plan.weeks.prefix(3))
         walkBreaks = plan.walkBreaks
+    }
+
+    /// With a `stop` that came after the plan was made, on the watch for example.
+    var onHold: RaceOutlook {
+        var race = self
+        (race.verdict, race.isBestEffort, race.weeks) = (.onHold, false, [])
+        return race
     }
 
     /// What the week of `day` should come to. `nil` once the race and its easy days are over: then the
@@ -45,6 +52,8 @@ public struct RaceOutlook: Hashable, Codable, Sendable {
         targets.weekKm = week.weekKm
         targets.longKm = week.longKm
         if week.start > asOf, week.phase == .build,
+            // What was run in the easy weeks after a race says nothing.
+            weeks.first(where: { $0.start == week.start.adding(days: -7) })?.phase != .recover,
             let last = [1, 2].compactMap({ log.calendarWeekKm($0, before: week.start) }).max(),
             config.training.isUsualWeek(last)
         {

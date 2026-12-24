@@ -43,8 +43,11 @@ public func derive(_ history: History, config: Config) -> Derived {
                 recentNights: recent.recentNights, recentScores: recent.recentScores)
         },
         pain: history.pain, wellbeing: history.wellbeing, week: history.week, targets: history.targets,
-        race: history.race.map {
-            RaceOutlook(RacePlanner($0, on: last, log: log, pain: history.pain, config: config).plan())
+        // Nobody can ask for a race that has no plan.
+        race: history.race.flatMap {
+            $0.refusal != nil
+                ? nil
+                : RaceOutlook(RacePlanner($0, on: last, log: log, pain: history.pain, config: config).plan())
         })
 }
 
@@ -55,7 +58,8 @@ extension DayLog {
         let first = last.adding(days: -89)
         func isRecent(_ day: LocalDate) -> Bool { first <= day && day <= last }
         self.init(
-            runs: history.runs.filter { isRecent($0.day) }, lifts: history.lifts.filter { isRecent($0.day) },
+            runs: history.markedRuns.filter { isRecent($0.day) },
+            lifts: history.lifts.filter { isRecent($0.day) },
             rides: history.rides.filter { isRecent($0.day) },
             walks: history.walks.filter { isRecent($0.day) },
             from: history.from.map { max($0, first) }, through: last,
