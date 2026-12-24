@@ -119,6 +119,7 @@ const BODIES = [
   ["done_at", "set_id"],
   ["ended_at", "session_id"],
   ["started_at", "session_id"],
+  ["day", "session_id"],
 ].map(([date, ...others]) => [
   new RegExp(String.raw`\\*"${date}\\*"\s*:\s*\\*"\d{4}-\d\d-\d\d`),
   ...others.map((name) => new RegExp(String.raw`\\*"${name}\\*"\s*:`)),

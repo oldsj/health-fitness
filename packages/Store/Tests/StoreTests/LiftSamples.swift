@@ -75,15 +75,19 @@ extension Samples {
         let events: [LiftEvent.What] = [
             .started(start), .weightChanged([id(71)], to: .kg(82.5), backoffs: .kg(72.5)), .setLogged(top),
             .setLogged(LoggedSet(setID: id(72), reps: 0)), .setEdited(LoggedSet(setID: id(72), reps: 7)),
-            .setAdded(added, exercise: id(61)), .setsDropped([id(74)], .tired),
+            .setAdded(added, exercise: id(61), insteadOf: nil), .setsDropped([id(74)], .tired),
             .setReopened(id(74), undoes: []), .setReopened(id(72), undoes: [id(999)]),
             .setsDropped([id(74)], nil), .weightChanged([id(74)], to: .kg(60), backoffs: nil),
             .exerciseSkipped(id(61), .pain), .exerciseSkipped(id(61), nil), .exerciseResumed(id(61)),
             .noteChanged("Slow \"down\"", exercise: id(61)), .noteChanged("", exercise: nil),
             .finished(at: moment("02T06:40")), .resumed, .discarded(seen: [id(103)]), .kept,
             .detailsChanged(
-                startedAt: moment("02T06:01"), endedAt: moment("02T06:41"), effort: 7.5, healthID: device),
-            .detailsChanged(startedAt: nil, endedAt: nil, effort: nil, healthID: nil),
+                startedAt: moment("02T06:01"), endedAt: moment("02T06:41"), day: day("2026-03-02"),
+                effort: 7.5, healthID: device),
+            .detailsChanged(startedAt: nil, endedAt: nil, day: nil, effort: nil, healthID: nil),
+            // From a merged lift, in the place of a set that is still open.
+            .setAdded(added.with(id: id(75)), exercise: id(61), insteadOf: id(74)),
+            .setLogged(LoggedSet(setID: id(75), reps: 8, doneAt: moment("02T06:20"))),
             .finished(at: moment("02T06:42")),
         ]
         let records: [(RecordID, any RecordBody)] = [

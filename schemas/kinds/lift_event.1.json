@@ -119,6 +119,10 @@
             },
             "set": {
               "$ref": "#/$defs/set_plan"
+            },
+            "instead_of": {
+              "description": "For a set from a merged lift: the open set whose place it takes, until that one is logged too.",
+              "$ref": "../common.json#/$defs/id"
             }
           }
         }
@@ -298,6 +302,9 @@
             },
             "ended_at": {
               "$ref": "../common.json#/$defs/moment"
+            },
+            "day": {
+              "$ref": "../common.json#/$defs/day"
             },
             "effort": {
               "type": "number",

@@ -13,18 +13,21 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
         public internal(set) var sets: [LiftSession.Set]
         /// No set of it is done, and the user doesn't want to do it today. Its sets stay open.
         public internal(set) var isSkipped = false
-        /// Why it was skipped or stopped early.
+        /// Why it was skipped or stopped early. Pain stays until `resumeExercise`, whatever is logged, and
+        /// keeps the exercise from changing the next weight.
         public internal(set) var reason: LiftEvent.Reason?
         public internal(set) var note: String?
 
         public var id: RecordID { plan.id }
         public var openSets: [LiftSession.Set] { sets.filter { $0.state == .open } }
-        /// There is work left in it.
-        var isUnfinished: Bool { !isSkipped && openSets.contains { $0.role != .warmup } }
+        /// There is work left in it. Not after pain: then the lift goes on with the rest.
+        var isUnfinished: Bool {
+            !isSkipped && reason != .pain && openSets.contains { $0.role != .warmup }
+        }
 
         /// Once all events are in. `backoff` is for a top set that is still open.
         fileprivate mutating func settle(
-            _ weights: [RecordID: Weight], backoff: Weight?, skip: LiftEvent.Reason??
+            _ weights: [RecordID: Weight], backoff: Weight?, skip: LiftEvent.Reason??, hurts: Bool
         ) {
             // Back-off sets follow the top set, except those the user changed.
             let top = sets.first { $0.role == .top }
@@ -41,6 +44,7 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
             }
             isSkipped = skip != nil && !sets.contains { $0.state == .done }
             reason = isSkipped ? skip.flatMap(\.self) : sets.lazy.compactMap(\.reason).first
+            if hurts { reason = .pain }
         }
     }
 
@@ -48,7 +52,7 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
         public enum State: String, Sendable { case open, done, dropped }
 
         public let plan: SetPlan
-        /// Put in by the user, so not part of the plan.
+        /// Put in by the user or from a merged lift, so not part of the plan.
         public let isAdded: Bool
         public internal(set) var state = State.open
         /// The weight to show: what was lifted, or else what to load now.
@@ -77,6 +81,8 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
     /// The device it was started on.
     public let deviceID: RecordID
     public private(set) var startedAt: Moment
+    /// The day it counts for. Not `start.day`, which stays what it was when the user corrects the start.
+    public private(set) var day: Day
     public private(set) var endedAt: Moment?
     public private(set) var state = State.live
     /// It was discarded on one device, and there are sets that the user didn't see there. Ask, and call
@@ -90,6 +96,8 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
     public private(set) var exercises: [Exercise]
     /// The set that was logged last and not taken back. Undo takes back this one.
     public private(set) var lastLogged: Set?
+    /// Sets of the plan that one from a merged lift stands in for, with that one.
+    private var covered: [RecordID: RecordID] = [:]
 
     /// `nil` until its first event has arrived.
     init?(_ id: RecordID, _ log: [Saved<LiftEvent>]) {
@@ -104,27 +112,47 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
         self.start = start
         deviceID = startEvent.deviceID
         startedAt = startEvent.editedAt
+        day = start.day
         exercises = start.exercises.map { plan in
             Exercise(plan: plan, sets: plan.sets.map { Set(plan: $0, isAdded: false) })
         }
 
-        // What was taken back, and sets put in by hand, whatever the order.
+        // What was taken back, and which sets are logged, whatever the order.
         var undone: Swift.Set<RecordID> = []
         for event in log {
+            if case .setReopened(_, let undoes) = event.body.what { undone.formUnion(undoes) }
+        }
+        var logged: Swift.Set<RecordID> = []
+        for event in log where !undone.contains(event.id) {
             switch event.body.what {
-            case .setReopened(_, let undoes): undone.formUnion(undoes)
-            case .setAdded(let plan, let exercise):
-                guard place(of: plan.id) == nil,
-                    let index = exercises.firstIndex(where: { $0.id == exercise })
-                else { continue }
-                exercises[index].sets.append(Set(plan: plan, isAdded: true))
+            case .setLogged(let set), .setEdited(let set): logged.insert(set.setID)
             default: break
             }
+        }
+        for event in log {
+            guard case .setAdded(let plan, let exercise, let insteadOf) = event.body.what,
+                place(of: plan.id) == nil, let index = exercises.firstIndex(where: { $0.id == exercise })
+            else { continue }
+            if let insteadOf {
+                // Taken back, so the set of the plan is open again.
+                guard logged.contains(plan.id) else { continue }
+                // Its own ID keeps it apart from a log of that set on the other device: then both show.
+                if !logged.contains(insteadOf), let (exercise, set) = place(of: insteadOf) {
+                    let old = exercises[exercise].sets[set]
+                    exercises[exercise].sets[set] = Set(
+                        plan: old.plan.with(id: plan.id), isAdded: old.isAdded)
+                    covered[insteadOf] = plan.id
+                    continue
+                }
+            }
+            exercises[index].sets.append(Set(plan: plan, isAdded: true))
         }
 
         var weights: [RecordID: Weight] = [:]
         var backoffs: [RecordID: Weight] = [:]
         var skips: [RecordID: LiftEvent.Reason?] = [:]
+        // For each exercise, what was left out for pain: sets, or all of it. A log doesn't end that.
+        var pain: [RecordID: Swift.Set<RecordID>] = [:]
         var logs: Swift.Set<RecordID> = []
         var seen: Swift.Set<RecordID>?
         var end: Moment?
@@ -145,19 +173,26 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
                     exercises[exercise].sets[index].loggedAt = set.doneAt ?? event.editedAt
                     lastLogged = exercises[exercise].sets[index]
                 }
-            case .setReopened(let set, _):
+            case .setReopened(let set, let undoes):
                 edit(set) { if $0.state == .dropped { ($0.state, $0.reason) = (.open, nil) } }
+                // Takes back that it was left out, not a log.
+                if undoes.isEmpty, let exercise = exercise(with: set) { pain[exercise]?.remove(set) }
             case .setsDropped(let sets, let reason):
                 for set in sets {
                     edit(set) { if $0.state != .done { ($0.state, $0.reason) = (.dropped, reason) } }
+                    if reason == .pain, let exercise = exercise(with: set) {
+                        pain[exercise, default: []].insert(set)
+                    }
                 }
             case .weightChanged(let sets, let weight, let lighter):
                 for set in sets { weights[set] = weight }
                 if let lighter, let (exercise, _) = sets.first.flatMap(place) {
                     backoffs[exercises[exercise].id] = lighter
                 }
-            case .exerciseSkipped(let exercise, let reason): skips[exercise] = .some(reason)
-            case .exerciseResumed(let exercise): skips[exercise] = nil
+            case .exerciseSkipped(let exercise, let reason):
+                skips[exercise] = .some(reason)
+                if reason == .pain { pain[exercise, default: []].insert(exercise) }
+            case .exerciseResumed(let exercise): (skips[exercise], pain[exercise]) = (nil, nil)
             case .noteChanged(let note, let exercise):
                 let note = note.isEmpty ? nil : note
                 if let exercise {
@@ -169,8 +204,9 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
                 }
             case .finished(let at): (end, fixedEnd) = (at, nil)
             case .resumed: (end, fixedEnd) = (nil, nil)
-            case .detailsChanged(let startedAt, let endedAt, let effort, let healthID):
+            case .detailsChanged(let startedAt, let endedAt, let day, let effort, let healthID):
                 self.startedAt = startedAt ?? self.startedAt
+                self.day = day ?? self.day
                 fixedEnd = endedAt ?? fixedEnd
                 self.effort = effort ?? self.effort
                 self.healthID = healthID ?? self.healthID
@@ -181,7 +217,8 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
 
         for index in exercises.indices {
             let id = exercises[index].id
-            exercises[index].settle(weights, backoff: backoffs[id], skip: skips[id])
+            exercises[index].settle(
+                weights, backoff: backoffs[id], skip: skips[id], hurts: pain[id]?.isEmpty == false)
         }
         // The last one that still counts, with what a later edit made of it.
         lastLogged = lastLogged.flatMap { last in place(of: last.id).map { exercises[$0].sets[$1] } }
@@ -201,6 +238,15 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
             if let found = exercise.sets.firstIndex(where: { $0.id == set }) { return (index, found) }
         }
         return nil
+    }
+
+    /// Where to log a set. If one from a merged lift has taken its place since the user saw it, that place.
+    func placeToLog(_ set: RecordID) -> (exercise: Int, set: Int)? {
+        place(of: set) ?? covered[set].flatMap(place)
+    }
+
+    private func exercise(with set: RecordID) -> RecordID? {
+        placeToLog(set).map { exercises[$0.exercise].id }
     }
 
     private mutating func edit(_ set: RecordID, _ change: (inout Set) -> Void) {
@@ -250,7 +296,7 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
     /// For `countsAsDone` in `Core`: "8 of 12 sets done. That counts as a full lift."
     public var asPastLift: PastLift {
         PastLift(
-            workoutID: start.workoutID.text, date: start.day.date, plannedSets: plannedSets,
+            workoutID: start.workoutID.text, date: day.date, plannedSets: plannedSets,
             doneSets: doneSets, departure: start.departure)
     }
 
