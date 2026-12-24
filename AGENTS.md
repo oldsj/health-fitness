@@ -1,6 +1,6 @@
 # Working rules
 
-An iPhone and Apple Watch app that picks today's workout, with a small sync server. "App" is a placeholder name.
+An iPhone and Apple Watch app that picks today's workout, with a small sync server. It is called "Training" under its icon. In code it stays `App`.
 
 Read your step in [docs/plan.md](docs/plan.md) before you start. What the app is for is in [docs/product.md](docs/product.md). The rules of the app are in [docs/recommendation.md](docs/recommendation.md), how it is built in [docs/architecture.md](docs/architecture.md), the pitfalls in [docs/learnings.md](docs/learnings.md) and the screens in [docs/ui.md](docs/ui.md). What we protect, and the rules for it, are in [docs/SECURITY.md](docs/SECURITY.md). If a doc turns out to be wrong, fix it in the same pull request.
 

@@ -2,7 +2,7 @@
 
 Checked against public documentation on December 23, 2026 (iOS and watchOS 27.3, Xcode 27.3). The app requires iOS 27 and watchOS 27 or later. Every example value here is invented. **[Not confirmed]** marks a claim that Apple, Cloudflare or StrongLifts does not document clearly. **[S1]** to **[S10]** always mean the [real-device tests](#real-device-tests). Release numbers are those in [Releases](#releases).
 
-"The app" is a placeholder name. See [Renaming](#repo-config-and-renaming).
+It is called "Training" under its icon. See [Renaming](#repo-config-and-renaming).
 
 Related docs: [recommendation.md](recommendation.md) defines the rules that pick a workout, plan toward a goal and suggest the next weight. [learnings.md](learnings.md) covers how to compute sleep nights, HRV and run efforts, and the pitfalls of the StrongLifts file. This doc defines where those rules run and what they can read and store.
 
