@@ -15,6 +15,8 @@ public enum Kind: String, CaseIterable, Sendable {
     // Worked out from Health
     case dailyMetric = "daily_metric"
     case workout
+    // Recorded by our app
+    case runSession = "run_session"
     // Only the user knows
     case dayFeel = "day_feel"
     case painIssue = "pain_issue"
@@ -38,6 +40,7 @@ public enum Kind: String, CaseIterable, Sendable {
         case .notice: Notice.self
         case .dailyMetric: DailyMetric.self
         case .workout: Workout.self
+        case .runSession: RunSession.self
         case .dayFeel: DayFeel.self
         case .painIssue: PainIssue.self
         case .painCheck: PainCheck.self

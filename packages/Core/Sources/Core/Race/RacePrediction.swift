@@ -1,17 +1,6 @@
 import Foundation
 
-/// A result to predict from: a race, a typed time, or the best stretch inside a run.
-public struct BestResult: Hashable, Codable, Sendable {
-    public var day: LocalDate
-    public var km: Double
-    public var seconds: Double
-
-    public init(day: LocalDate, km: Double, seconds: Double) {
-        self.day = day
-        self.km = km
-        self.seconds = seconds
-    }
-
+extension BestResult {
     /// The same effort over another distance: time × (distance ratio)^1.06 up to a half marathon, and
     /// ^1.12 from there, where the usual formula is too hopeful for about half of runners.
     public func seconds(over other: Double) -> Double {
@@ -32,10 +21,11 @@ public struct RacePrediction: Hashable, Codable, Sendable {
 }
 
 extension RacePlanner {
-    /// From the best result of the last 84 days, with a little for each build week still to come.
+    /// From the best result of the last 84 days over a mile or more, with a little for each build week
+    /// still to come.
     func prediction(from results: [BestResult]) -> RacePrediction? {
         let recent = results.filter {
-            $0.km > 0 && $0.seconds > 0 && (0..<config.race.predictDays).contains(day.days(since: $0.day))
+            $0.km >= 1.6 && $0.seconds > 0 && (0..<config.race.predictDays).contains(day.days(since: $0.day))
         }
         guard let best = recent.min(by: { $0.seconds(over: goal.km) < $1.seconds(over: goal.km) }) else {
             return nil

@@ -179,6 +179,12 @@ struct Decision {
         _ rules: DailyRules, _ pain: [PainRecord], _ log: DayLog, _ config: Config
     ) -> WeekPlanner.Bounds {
         var bounds = WeekPlanner.Bounds(later: rules.later)
+        for status in rules.pain where status.area.affectsRunning {
+            // While one is open, its two weeks have yet to start.
+            let from = status.state == .resolved ? status.since : rules.day
+            let until = from.adding(days: DayLog.feelDaysAfterBreak)
+            bounds.feelBefore = max(bounds.feelBefore ?? until, until)
+        }
         for (record, status) in zip(pain, rules.pain) where status.state != .resolved {
             if let km = status.laterLimits.maxWeekKm { bounds.weekCaps.append((km, status.weekCapFrom)) }
             if status.laterLimits.maxShareOfWeek != nil, let usual = record.issue.before.usualWeekKm {
@@ -299,6 +305,8 @@ struct Decision {
     func byHand(_ kind: WorkoutKind) -> Limits {
         var limits = normalRules.byHand
         if limits.lift != .none { limits.lift = max(limits.lift, min(normalRules.limits.lift, .light)) }
+        // A long run may still be chosen on a day without quality, but then it has no fast finish.
+        if kind == .long, !normalRules.limits.allows(.quality) { limits.blockedRuns.insert(.quality) }
         guard kind == .race else { return limits }
         // The app writes no race. Its advice is in the reason. Only an emergency with the easy day after
         // it, `stop`, a new sore spot that nobody has described yet, a healing bone and what someone

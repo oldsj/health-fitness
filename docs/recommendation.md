@@ -583,11 +583,11 @@ Quality sessions, each with 10–15 easy minutes before and after:
 | 5K, 10K target | 6 × 2 min hard (effort 8), 2 min easy between | 5 × 4 min |
 | Half, marathon target | 3 × 8 min at effort 7, 2 min easy between | 3 × 12 min; marathon: 2 × 20 min at goal effort |
 | Finish | 6 × 30 s quick and relaxed | 15–20 min steady at effort 6 |
-| No goal | 6 × 30 s quick and relaxed | [All kinds in turn](running.md#which-hard-session) (step 46) |
+| No goal | 6 × 30 s quick and relaxed | [All kinds in turn](running.md#which-hard-session) |
 
 All kinds of sessions, and how their paces follow from the user's own runs, are in [running.md](running.md#kinds-of-runs).
 
-With less room (a cap, little time, or a week where this would be over 40% of the distance) a quality run has fewer repeats. With room for fewer than 3 it is an easy run. So is a long run that a limit leaves shorter than an easy one, with that limit as the reason. (Judgment.)
+With less room (a cap, little time, or a week where this would be over 40% of the distance) a quality run has fewer repeats, or shorter ones. With room for fewer than 3 it is another kind, and in the end an easy run. So is a long run that a limit leaves shorter than an easy one, with that limit as the reason. (Judgment.)
 
 **Easy** means heart rate under `easy_hr_ceiling` *or* able to speak in full sentences. If they disagree, talking wins. The default ceiling is resting + 70% of (highest − resting), and the user can set it. A fixed percentage of maximum heart rate fits few people, which is why the talk test wins.
 
@@ -683,7 +683,7 @@ This covers any run the user marks as a race, not only the goal. A race counts a
 
 ### Keeping the plan current
 
-**Target times.** Predict from the best effort in the last 84 days: time × (distance ratio)^1.06 up to a half, and ^1.12 from half to marathon, since the usual formula is too hopeful there for about half of runners. Allow 0.3% improvement per build week, 5% at most. If the target is faster than that, call it "a stretch" and show the predicted time. It doesn't block anything.
+**Target times.** Predict from the best effort in the last 84 days, over a mile or more: time × (distance ratio)^1.06 up to a half, and ^1.12 from half to marathon, since the usual formula is too hopeful there for about half of runners. Allow 0.3% improvement per build week, 5% at most. If the target is faster than that, call it "a stretch" and show the predicted time. It doesn't block anything.
 
 **Falling behind.** Each new week starts from the larger of the last two *actual* weeks (race days left out), not from the plan. After a gap: 7–13 days off → 75% of the old volume; 14–27 → 50%; 28 or more → a run-walk restart at about 30%.
 
@@ -971,6 +971,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `missed_sleep_h` | 2 hours more from another source | J |
 | `caution_easy` / `caution_rest` | 2 / 4 | J |
 | `key_move_days` | 2 | J |
+| `fast_finish` | on: [a long run ends with a few quick parts](running.md#kinds-of-runs) | J |
 | `tendon_pain_max` | 4 (studied: 5) | E/J |
 | `muscle_pain_max`, `joint_pain_max` | 2 | J; joint E |
 | `muscle_strain_days` | 5 | E/J |

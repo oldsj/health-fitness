@@ -15,6 +15,7 @@ extension RunSpec {
                 case .km(let km) where workout.kind == .race: .distance(km, .kilometers)
                 case .km(let km): .distance(unit.amount(ofKm: km), unit == .km ? .kilometers : .miles)
                 case .seconds(let seconds): .time(seconds: Double(seconds))
+                case .tap: .open
                 }
             // Hard parts are meant to go over it, and walking breaks bring it down.
             let hasLimit = step.kind == .run || step.kind == .easy

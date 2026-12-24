@@ -1,7 +1,7 @@
 import Foundation
 
 /// The version of the rules. Goes up when the same input can give another answer.
-public let engineVersion = 3
+public let engineVersion = 4
 
 /// What `derive` hands on. Together with what is new today it is all that `decide` needs, so a
 /// watch can pick without the phone.
@@ -60,6 +60,8 @@ extension DayLog {
             walks: history.walks.filter { isRecent($0.day) },
             from: history.from.map { max($0, first) }, through: last,
             statedLongestKm: history.statedLongestKm, config: config)
+        add(hardRuns: history.hardRuns.filter { isRecent($0.day) })
+        best = BestResult.best(of: history.results, on: last)
     }
 }
 
