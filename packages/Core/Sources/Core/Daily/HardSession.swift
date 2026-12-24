@@ -142,14 +142,14 @@ public struct QualitySession: Hashable, Codable, Sendable {
 
     /// How long easy running takes to go as far.
     ///
-    /// - Parameter target: With a pace, the furthest it allows counts if that is more, so that a run
-    ///   inside its range stays inside the day's limit.
-    func easyMinutes(pace: Double, target: RunDetails.Step.Target = .feel) -> Double {
+    /// - Parameter hardPace: The fastest the hard parts are likely to be, in seconds a km. It counts if
+    ///   that goes further, so that the run stays inside the day's limit.
+    func easyMinutes(pace: Double, hardPace: Double?) -> Double {
         sets.reduce(0) { sum, set in
             // Hard parts go further in a minute.
             var hard = set.hardMinutes(pace: pace) / Self.hardPaceShare
-            if case .pace(let fastest, _) = target, case .seconds(let seconds) = set.hard {
-                hard = max(hard, Double(seconds) / Double(fastest) * pace)
+            if let hardPace, case .seconds(let seconds) = set.hard {
+                hard = max(hard, Double(seconds) / hardPace * pace)
             }
             return sum + Double(set.count) * (hard + Double(set.easySeconds) / 60)
         }

@@ -316,7 +316,7 @@ A finished run links to its plan by `workoutPlan` ID, which is the ID of the pic
 
 Both devices use SQLite through [GRDB](https://github.com/groue/GRDB.swift). It gives plain SQL, explicit migrations and tests that run on a Mac without Xcode (checked: 7.12.1 builds and runs). SwiftData would hide the queries that charts and merging depend on.
 
-Release 1 tables are in `packages/Store` (`Migrations.swift`). Each synced table also has three columns that the lists below leave out: `id`, `edited_at` (UTC, with milliseconds) and `device_id` (where it was last edited). Of two edits, the later one has the later `edited_at`, then the higher `device_id`. An edit always gets a time after the version it replaces, even if the clock was set back.
+The tables are in `packages/Store` (`Migrations.swift`, and `LiftTables.swift` for lifting). Each synced table also has three columns that the lists below leave out: `id`, `edited_at` (UTC, with milliseconds) and `device_id` (where it was last edited). Of two edits, the later one has the later `edited_at`, then the higher `device_id`. An edit always gets a time after the version it replaces, even if the clock was set back.
 
 - **IDs.** A UUID in lower case. Where only one row may exist, such as one check-in per issue and morning, the ID is a hash of those parts, so two devices write to the same row. An ID never spells out a body part, but a hash of a few known values can be guessed, so record IDs aren't logged either.
 - **Nothing is saved that can't be read back.** `Store` refuses whole numbers past 2^53 − 1, infinity, NaN, and JSON more than 100 levels deep.
@@ -459,65 +459,63 @@ unsent         (peer_id, kind, id, number)                        -- not confirm
 | Messages shown once | `notice` |
 | Session load, effort, hard run, heavy legs | `workout` |
 | Best stretches of a run, such as the mile or 5K | `run_effort` |
-| Light and maintain days | `planned_session.light`, `lift_session.mode`, `session_exercise.mode` |
-| Trims for time | `lift_session.trims_json`, and `trimmed` on each set |
-| Swaps and skips | `session_exercise`: `swapped_from_id`, `state`, `reason` |
-| Why the A/B order changed | `lift_session.order_reason` |
+| Light and maintain days | `planned_session.light`, `lift_session.mode`, `session_exercise.is_light` |
+| Trims for time, and exercises left out for pain | The `started` event of the lift |
+| Swaps and skips | `session_exercise`: `state`, `reason`. After a swap, the exercise differs from its slot's in the `started` event |
+| Why the A/B order changed | `lift_session.departure_json` |
 | Current weight, misses in a row and the other counts | `track_state` |
 | Weights the user set | `track_event`, or `lift_set` during a workout |
 | Overrides | `user_override` |
 
 ### Lifting
 
+Only the first five tables are records. They are synced and exported. The others are worked out from them on each device, in the same transaction as the change.
+
 ```sql
-gym            (id, name, unit, bars_json, plates_json, dumbbells_json, pins_json)
-exercise       (id, name, equipment, load_kind, one_sided, step_milli, unit,
-                rest_ok_s, rest_miss_s, track_scope, note, archived)
-               -- load_kind: external | per_hand | added
+gym            (name, gear_json)                  -- bar, plates, dumbbells, pins, assistance
+exercise       (name, rules_json, track_scope, note, archived)
+               -- rules_json: equipment, muscles, loaded areas, swaps, step, rests, one-sided
                -- track_scope: auto | shared | per_workout
-exercise_area  (exercise_id, area, level)                     -- high | low, for pain
-exercise_muscle(exercise_id, muscle_group, share)             -- 1 | 0.5, for hard sets
-exercise_swap  (exercise_id, substitute_id, position)
+routine_version(number, workouts_json)            -- never edited, the latest one counts
+               -- each workout: id, name, minutes, slots. The IDs stay the same between versions
+               -- each slot: exercise, track, rep target, scheme, size, optional, back-off drop
+track_event    (track_id, kind, weight_json, from_track_id)
+               -- kind: weight_set | usual_backoff_drop | copied
+lift_event     (session_id, counter, kind, payload_json)          -- see "Lift log"
 
-routine        (id, name, active_version_id)
-routine_version(id, routine_id, number, created_at)           -- never edited
-template       (id, routine_version_id, key, position, time_budget_min)   -- key: A, B, ...
-template_exercise(id, template_id, exercise_id, position, track_id, size, optional,
-                paired_with)
-               -- size: main | smaller     paired_with: done in turns, to save time
-template_set   (id, template_exercise_id, position, role, reps_min, reps_max, seconds,
-                weight_rule_json)
-
-track          (id, exercise_id, style, params_json)          -- one line of progression
-track_event    (id, track_id, kind, value_json, device_id, at)    -- set by the user
-track_state    (track_id, after_session_id, milli, unit, misses, counters_json,
-                last_done_on, rule_version)
-
-lift_session   (id, planned_session_id, template_id, gym_id, state, mode, order_reason,
-                started_at, ended_at, tz, time_budget_min, trims_json, effort, note,
-                hk_uuid, source, import_id)                   -- mode: normal | light | maintain | taper
-session_exercise(id, session_id, exercise_id, track_id, position, state, reason, mode,
-                swapped_from_id, result, note)
-               -- state: active | skipped
-               -- result: success | missed | fewer | skipped | held
-lift_set       (id, session_exercise_id, position, role, state, reason,
-                reps_min, reps_max, target_milli, target_unit, target_seconds,
-                actual_reps, other_side_reps, actual_milli, actual_unit, actual_seconds,
-                effort, weight_rule_json, suggestion_json, logged_at, rest_target_s)
+-- worked out, on each device
+lift_session   (id, started_at, ended_at, day, device_id, state, asks_about_discard,
+                planned_session_id, workout_id, workout_name, gym_id, mode, departure_json,
+                planned_sets, done_sets, logged_sets)
+               -- state: live | finished | discarded
+               -- mode: normal | light | maintain | taper
+session_exercise(session_id, position, id, exercise_id, track_id, state, reason,
+                is_seconds, is_light)              -- state: active | skipped
+lift_set       (session_id, exercise_position, position, id, role, state, reason,
+                planned_milli, planned_unit, milli, unit, reps, other_side_reps, effort,
+                logged_at)
                -- role: warmup | work | top | backoff | ramp
-               -- state: open | done | dropped | trimmed
-lift_event     (id, session_id, counter, device_id, kind, payload_json, at)
+               -- state: open | done | dropped
+track_state    (track_id, at, source_id, position, state_json, outcome, suggestions_json)
+               -- one row for each lift and track event that changed the track
+               -- outcome: success | missed | fewer | skipped | held
+
+-- with the import (step 17)
 exercise_alias (source, source_name, exercise_id)
-import_batch   (id, source, file_sha256, parser_version, at, counts_json)
+import_batch   (source, file_sha256, parser_version, at, counts_json)
 ```
 
-**Versions.** Editing a routine creates a new `routine_version`. A session keeps the version it started from, so history never changes when the routine does.
+**Versions.** Editing a routine creates a new `routine_version`. A session starts with a copy of everything it needs: the exercises and their rules, the slots, the gym, the settings and the plan. So history never changes when any of them does.
 
-**Which workout is next.** The one done longest ago, with ties in list order. A session counts as done when at least half of its planned work sets were done (`workout_done_share`), counted after any trimming. Below that, the same workout stays next. This is worked out from past sessions, so there is no counter to get out of sync, and a workout that was passed over comes up next by itself. `order_reason` records why the engine left the order, because two of its reasons can't pass over the same workout twice in a row.
+**Which workout is next.** The one done longest ago, with ties in list order. A session counts as done when at least half of its planned work sets were done (`workout_done_share`), counted after any trimming. Below that, the same workout stays next. This is worked out from past sessions, so there is no counter to get out of sync, and a workout that was passed over comes up next by itself. `departure_json` records why the engine left the order, because two of its reasons can't pass over the same workout twice in a row.
 
-**The same exercise in both A and B.** Progression belongs to a `track`. Shared progression means both templates point to one track. Progression per workout means each has its own. `track_scope` is `auto` by default, which shares when the style and rep target match. Going from shared to separate copies the current state into two tracks. Going back asks which one to keep.
+**The same exercise in both A and B.** Progression belongs to a `track`. Shared progression means the slots of both workouts point to one track. Progression per workout means each has its own. `track_scope` is `auto` by default, which shares when the style and rep target match. `Writer.saveRoutine` decides this for every slot. Going from shared to separate copies the current state into two tracks, with a `track_event`. Going back asks which one to keep. An exercise that comes back to the routine goes on with its last track.
 
-**Top set and back-off sets.** Each set has its own target, role and weight rule. A back-off set stores a rule such as "10% below the top set". The result is rounded to the nearest weight the user can load, ties down, and is always below the top set. For example, the plan is a top set at 200 lb with back-offs at 180. The user does 195, and 10% less is 175.5, so the watch changes the open back-offs to 175. Sets already done, or weights the user changed by hand, stay as they are.
+**Top set and back-off sets.** Each set has its own target and role, and the slot has the back-off drop, such as 10% below the top set. The result is rounded to the nearest weight the user can load, ties down, and is always below the top set. For example, the plan is a top set at 200 lb with back-offs at 180. The user does 195, and 10% less is 175.5, so the watch changes the open back-offs to 175. Sets already done, or weights the user changed by hand, stay as they are.
+
+**Exercises to choose from.** `AppLogic` has a list of common exercises with their muscles, loaded areas and swaps. Each has a fixed ID, so two devices never make two squats, and becomes an `exercise` record once it is in a workout or stands in for one that is. For an exercise the user makes up, the loaded areas are guessed from its muscles on the careful side, because a sore spot must count from the first day.
+
+**What the user asks of today's lift,** such as another workout, other minutes or a cut put back, holds for that day. It is in the phone's `LocalState` and doesn't go to the watch yet.
 
 **What happened to a set or exercise.** The rules in `recommendation.md` can treat each of these differently:
 
@@ -526,18 +524,18 @@ import_batch   (id, source, file_sha256, parser_version, at, counts_json)
 | Done as planned | Set `done`, actual reps at or above target |
 | Missed reps | Set `done`, actual reps below target. 0 is allowed |
 | Fewer sets than planned, on purpose | Remaining sets `dropped`, with an optional reason: time, tired, pain, other |
-| Cut by the app before the start, to fit the time | Sets `trimmed`. They are not part of today's plan, so finishing the rest is a full success |
+| Cut by the app before the start, to fit the time | Not among the sets, because they are not part of today's plan, so finishing the rest is a full success. The start event lists the cuts |
 | Exercise skipped | Exercise `skipped`, with an optional reason. Its sets stay `open`, and its track does not change |
-| Light day, or stopped for pain | Exercise result `held`. The track does not change |
+| Light day, or stopped for pain | Outcome `held`. The track does not change |
 | Never logged | Sets still `open` after the finish. The finish screen offers to log, drop or leave them |
 
 **Weights.** Store a whole number of thousandths plus the unit entered: 2.5 lb is `2500, lb` and 1.25 kg is `1250, kg`. Never convert a stored weight. Convert only to display or compare, and mark converted numbers as such. Changing units rounds the *next* target to a weight the user can load and leaves history alone.
 
 **Bodyweight, added weight and assistance.** For `added` exercises the stored weight is one signed number: positive is added, 0 is plain bodyweight, and negative is assistance. A pull-up with 20 kg of help is `-20000, kg`, and one 1.25 kg step of progress makes it `-18750, kg`. Other kinds can't be negative. Charts that need total load use body mass from Health in the 60 days up to that session ([which reading](food-and-weight.md#for-builders)), or show reps only.
 
-**Time budget.** Optional on a template and changeable for today. `decide` trims the workout to fit, in the order set by the rules, and the start screen shows the trimmed workout with each cut listed. Any cut can be undone there, which puts its sets back to `open`. Once the workout has started, the app only suggests further cuts. If the user agrees, those sets are `dropped` with the reason "time".
+**Time budget.** Optional on a workout and changeable for today. `decide` trims the workout to fit, in the order set by the rules, and the start screen shows the trimmed workout with each cut listed. Any cut can be undone there, which plans the lift again without it. Once the workout has started, the app only suggests further cuts. If the user agrees, those sets are `dropped` with the reason "time".
 
-**Tracks.** `track_state` is saved after every session. `counters_json` holds the other counts the rules need, such as successes at this weight, back-off misses and the weight to return to after a gap. A weight the user sets between workouts is a `track_event` and is applied in order with the sessions. When the rules change, tracks carry on from their last state, and old sessions are not judged again. Editing an old session recalculates its track from that point.
+**Tracks.** `track_state` gets a row after every session. `state_json` is `LiftTrack` in `Core`, with the counts the rules need, such as successes at this weight, back-off misses and the weight to return to after a gap. A weight the user sets between workouts is a `track_event` and is applied in order with the sessions. When the rules change, tracks carry on from their last state, and old sessions are not judged again. Editing an old session, or one that arrives late, recalculates its tracks from that point, with that session's own copy of the plan. Each later session is still judged from the weight it was planned with, and the next weight follows from there. The table is not in the export, so bringing a file into an empty database judges every session with the rules of that version.
 
 **Computed on the device, offline:** next workout and weights, workout length, history list and calendar, per-exercise charts (top weight, estimated one-rep max, volume, reps at a weight), hard sets per muscle group, records, and last time's numbers. All can be rebuilt from sessions and track events.
 
@@ -545,20 +543,24 @@ import_batch   (id, source, file_sha256, parser_version, at, counts_json)
 
 ### Lift log
 
-The live workout is an append-only list of events: set logged, set edited, set reopened, weight changed, exercise skipped, sets dropped, note changed, finished. `lift_session`, `session_exercise` and `lift_set` are built from it.
+A lift is an append-only list of events (`lift_event`): started, set logged, set edited, set reopened, set added, sets dropped, weight changed, exercise skipped, exercise resumed, note changed, finished, resumed, details changed, discarded, kept. `LiftSession` in `packages/Store` works out the lift from them, and `lift_session`, `session_exercise` and `lift_set` are built from that. Editing an old lift adds events too.
 
-- Set IDs are fixed when the session starts. Two devices that log set 2 are talking about the same set and can't create two.
+- Set IDs are fixed when the session starts, in the `started` event with the whole plan. Two devices that log set 2 are talking about the same set and can't create two.
 - Each event has a counter that is one higher than any the device has seen. Order is by counter, then device ID, so both devices reach the same result in any arrival order. Wall-clock time is not used for order.
-- Merging means keeping all events from both sides. Applying one twice does nothing.
+- Merging means keeping all events from both sides. Applying one twice does nothing. A lift shows up once its `started` event has arrived.
+- Undo and discard name the logs that the user saw. A log they didn't see stays.
+- Pain holds an exercise until the user resumes it, whatever else is logged in it, before or after, on either device. Its outcome is `held`, and the lift goes on with the other exercises.
+- A set from a merged lift has its own ID, and names the open set whose place it takes (`instead_of`). If that one is logged too, both are shown.
+- An event's time is only for the rest timer and the end of the lift.
 
 | Phone and watch disagree | Result |
 |---|---|
 | Both log or edit the same set | One set. The later event wins and the earlier stays in the log |
 | One changes the weight while the other logs | The logged set keeps the weight it was logged with |
-| One skips an exercise, the other logs a set in it | The exercise is not skipped. A logged set is never hidden |
+| One skips an exercise, the other logs a set in it | The exercise is not skipped. A logged set is never hidden. If it was skipped for pain, its weight still doesn't change |
 | One finishes, then a late set arrives | The set is added and the end time moves if needed |
-| One discards, the other has newer sets | Nothing is discarded. Ask the user |
-| Both start the same planned lift while apart | Two sessions. If one has no logged sets it is dropped, otherwise offer to merge |
+| One discards, the other has newer sets, or logs one later | Nothing is discarded. Ask the user |
+| Both start the same planned lift while apart | Two sessions. One without logged sets isn't shown, otherwise offer to merge. Merging copies the sets of one into the other, and none is left out. Pain, notes, effort and the workout in Health go along. Without a plan, the same workout on the same day counts as the same lift |
 
 ### Everything else
 
@@ -870,7 +872,7 @@ So the engine, planner, lift log, merging, next weights, import parser, database
 | Engine, planner, lift rules | Swift Testing plus JSON vectors in `vectors/`: input, expected output, reason. The worked examples in `recommendation.md` come first | Linux and macOS |
 | Engine split | The last 3 days go through `derive`, or reach `decide` as new events, and give the same answer with baselines held fixed. Also with the snapshot encoded and decoded, and at 3, 4, 7 and 8 days old | Linux and macOS |
 | Pain | The pain state tables in `recommendation.md`, for new and already-had issues, corrected check-ins, visits, and check-ins merged from two devices | Linux and macOS |
-| Lift log | Apply the same events in random order and twice, and expect one result. Stop after every event, reload, and lose nothing | Linux and macOS |
+| Lift log | Apply the same events in random order and twice, and expect one result. Stop after every event, reload, and lose nothing | macOS |
 | Weights | Pounds and kilograms, small steps, back-off rounding, no drift after many sessions | Linux and macOS |
 | Import | Invented files: duplicate exercise, odd columns, missing sets, second run | Linux and macOS |
 | Database | Migrations from every released version. Export, import, and compare | macOS |

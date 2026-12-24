@@ -211,6 +211,395 @@
           }
         }
       }
+    },
+    "weight": {
+      "description": "A weight as it was entered, in whole thousandths of its unit. Never converted. Assistance on a bodyweight exercise is negative.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "milli",
+        "unit"
+      ],
+      "properties": {
+        "milli": {
+          "type": "integer",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "unit": {
+          "enum": [
+            "kg",
+            "lb"
+          ]
+        }
+      }
+    },
+    "gym_gear": {
+      "description": "What there is to lift, in thousandths of the unit.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unit",
+        "bar",
+        "plates",
+        "dumbbells",
+        "other_bars",
+        "pins",
+        "assistance"
+      ],
+      "properties": {
+        "unit": {
+          "enum": [
+            "kg",
+            "lb"
+          ]
+        },
+        "bar": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000000
+        },
+        "plates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "weight",
+              "pairs"
+            ],
+            "properties": {
+              "weight": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000000
+              },
+              "pairs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 99
+              }
+            }
+          }
+        },
+        "dumbbells": {
+          "description": "Weight of one dumbbell.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          }
+        },
+        "other_bars": {
+          "description": "By exercise.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          }
+        },
+        "pins": {
+          "description": "By exercise: the weights of a machine.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000000
+            }
+          }
+        },
+        "assistance": {
+          "description": "By exercise: how much help there is, as positive numbers.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000000
+            }
+          }
+        }
+      }
+    },
+    "exercise_rules": {
+      "description": "What the lifting rules know about an exercise.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "equipment",
+        "main_muscles",
+        "helper_muscles",
+        "areas",
+        "swaps",
+        "one_sided",
+        "warms_up"
+      ],
+      "properties": {
+        "equipment": {
+          "enum": [
+            "barbell",
+            "dumbbells",
+            "machine",
+            "added"
+          ]
+        },
+        "main_muscles": {
+          "description": "Sorted, each once. So are the helpers.",
+          "type": "array",
+          "items": {
+            "enum": [
+              "quads",
+              "hamstrings",
+              "glutes",
+              "calves",
+              "chest",
+              "shoulders",
+              "triceps",
+              "back",
+              "biceps",
+              "core"
+            ]
+          }
+        },
+        "helper_muscles": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "quads",
+              "hamstrings",
+              "glutes",
+              "calves",
+              "chest",
+              "shoulders",
+              "triceps",
+              "back",
+              "biceps",
+              "core"
+            ]
+          }
+        },
+        "areas": {
+          "description": "How much it loads a body area.",
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "foot",
+              "back_of_heel",
+              "ankle",
+              "shin",
+              "calf",
+              "knee",
+              "front_of_thigh",
+              "back_of_thigh",
+              "hip",
+              "groin",
+              "buttock",
+              "lower_back",
+              "upper_back",
+              "shoulder",
+              "elbow",
+              "wrist"
+            ]
+          },
+          "additionalProperties": {
+            "enum": [
+              "low",
+              "high"
+            ]
+          }
+        },
+        "swaps": {
+          "description": "What to do instead when it hurts, in order.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "exercise_id",
+              "track_id"
+            ],
+            "properties": {
+              "exercise_id": {
+                "$ref": "#/$defs/id"
+              },
+              "track_id": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          }
+        },
+        "one_sided": {
+          "type": "boolean"
+        },
+        "warms_up": {
+          "type": "boolean"
+        },
+        "step": {
+          "$ref": "#/$defs/weight"
+        },
+        "successes_per_step": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 99
+        },
+        "rest_s": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "rest_miss_s": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600
+        }
+      }
+    },
+    "rep_target": {
+      "description": "Reps, or seconds for a hold.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "low",
+        "seconds"
+      ],
+      "properties": {
+        "low": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "seconds": {
+          "type": "boolean"
+        },
+        "high": {
+          "description": "Only for a range, and then more than low.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        }
+      }
+    },
+    "lift_slot": {
+      "description": "One exercise's place in a workout.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "exercise_id",
+        "track_id",
+        "target",
+        "scheme",
+        "optional"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "exercise_id": {
+          "$ref": "#/$defs/id"
+        },
+        "track_id": {
+          "$ref": "#/$defs/id"
+        },
+        "target": {
+          "$ref": "#/$defs/rep_target"
+        },
+        "scheme": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "style",
+                "sets"
+              ],
+              "properties": {
+                "style": {
+                  "const": "straight"
+                },
+                "sets": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 99
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "style",
+                "sets",
+                "target"
+              ],
+              "properties": {
+                "style": {
+                  "const": "top_backoff"
+                },
+                "sets": {
+                  "description": "Of the back-off sets.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 99
+                },
+                "target": {
+                  "$ref": "#/$defs/rep_target"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "style",
+                "percents"
+              ],
+              "properties": {
+                "style": {
+                  "const": "ramp"
+                },
+                "percents": {
+                  "description": "Of the last set, for the sets before it.",
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 99
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "size": {
+          "enum": [
+            "main",
+            "smaller"
+          ]
+        },
+        "backoff_drop": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99
+        }
+      }
     }
   }
 }

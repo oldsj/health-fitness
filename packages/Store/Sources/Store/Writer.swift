@@ -35,7 +35,11 @@ public final class Writer {
     }
     private var order: [Key] = []
     private var changed: [Key: Record] = [:]
-    private var db: Database { reader.db }
+    /// What `settleLifts` still has to do.
+    var unsettled = Unsettled()
+    /// Lifts as `settleLifts` left them, so that one tap doesn't work a lift out again and again.
+    var settled: [RecordID: LiftSession] = [:]
+    var db: Database { reader.db }
 
     init(db: Database, now: Moment, deviceID: RecordID, role: Store.Role) {
         reader = Reader(db: db)
@@ -473,6 +477,7 @@ public final class Writer {
             }
             try afterEach(index + 1)
         }
+        try settleLifts()
         if result.hasNewInput { try raiseInputCounter() }
         return result
     }
@@ -548,7 +553,7 @@ public final class Writer {
     }
 
     @discardableResult
-    private func put<Body: RecordBody>(
+    func put<Body: RecordBody>(
         _ body: Body, id: RecordID, laterThan others: [Moment] = [], at: Moment? = nil
     ) throws -> RecordID {
         let json = body.json
@@ -609,6 +614,7 @@ public final class Writer {
                 try markDue(issue)
             }
         case .visit: try markDue(visit: record.id)
+        case .liftEvent, .trackEvent: try unsettled.add(record)
         default: break
         }
     }
