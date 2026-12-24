@@ -284,9 +284,19 @@ struct RacePlanner {
                 ?? Built(phase: .steady, level: level)
         }
         var (restart, held, runWalk) = (start.restart, start.weeksHeld, start.runWalkWeeks)
-        /// With the quality run of that week.
+        /// With the quality run of that week. Short days leave less beside the long run, and then that is
+        /// shorter too, to stay inside its share of what is left.
         func fitted(_ level: RaceLevel) -> RaceLevel {
-            week(.build, level, at: weeks.count, of: count, start, starts.mix).level
+            var level = level
+            while true {
+                let left = week(.build, level, at: weeks.count, of: count, start, starts.mix).level
+                level = left
+                level.longKm = min(
+                    left.longKm,
+                    unit.roundedDown(
+                        km: room.mostLongKm(beside: left.weekKm - left.longKm), isGrowing: true))
+                if level == left { return left }
+            }
         }
         /// The cap on a single run knows the last 30 days only, so after a break or easy weeks it is lower.
         /// A sore spot has its own way back.

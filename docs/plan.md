@@ -445,8 +445,8 @@ Two pull requests. The first needs no Xcode and can start now:
   - From the review, still to look at: weeks that shrink while a bone heals (cause unknown), sore spots left out of the forecast's cap, free days from Monday to Friday only, the 30-day cap after a marathon, only the latest race counting for easy weeks, and 20% growth after an old break.
   - The first session at race pace shows a pace, though [running.md](running.md#paces-from-your-own-runs) says the first two of a kind go by feel.
   - In a rare case after a break, a verdict gets better with fewer runs.
-  - With little time on weekdays, a marathon plan can promise a long run of more than 60% of its week, which the picks don't give: 32 km against 29.8 with a target time and 60 minutes a day. The verdict then gets worse on the way.
-  - The app shows a distance such as 4.4 km as 4 (`apple/App/Words.swift`).
+  - The quality run takes the first day it may, not one with more time. With 20 minutes on weekdays it ends up on the weekend, and the long run on a short day.
+  - `isLate` counts the weeks before a session with `calendar.builds`, also when `addWeeksNeeded` tries another number of weeks.
 
 ### 12. Goal and week screens
 
