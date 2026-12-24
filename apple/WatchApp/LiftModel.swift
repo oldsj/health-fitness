@@ -498,9 +498,9 @@ final class LiftModel {
     import Invented
 
     extension LiftModel {
-        /// The test copy has invented workouts until the phone can make some. `-lifts none` leaves them out.
+        /// With `-lifts invented`, for a watch whose phone has no workouts.
         fileprivate func saveInventedWorkouts(in store: Store, now: Date) throws {
-            guard UserDefaults.standard.string(forKey: "lifts") != "none",
+            guard UserDefaults.standard.string(forKey: "lifts") == "invented",
                 try store.read({ try $0.workouts() }).isEmpty
             else { return }
             try store.write(now: now) { try InventedLifts.save($0) }

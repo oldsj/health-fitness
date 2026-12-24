@@ -33,9 +33,10 @@ struct Pair {
     func sendDay(at time: Date = now) throws -> Bool {
         let known = try phone.known(at: time)
         try phone.store.write(now: time) { try $0.keep(known.decide(), known) }
-        guard let day = try phoneSide.day(known.snapshot, lastNight: known.lastNight, now: time) else {
-            return false
-        }
+        guard
+            let day = try phoneSide.day(
+                known.snapshot, lastNight: known.lastNight, wishes: phone.file.state.liftWishes, now: time)
+        else { return false }
         #expect(day.data.count < Exchange.mostBytes)
         try phoneSide.sent(day.sent)
         return try watchSide.receive(day: day.data, into: days, now: time)

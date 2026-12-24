@@ -88,19 +88,23 @@ extension LiftSession.Set {
 
 extension LiftToday {
     /// Short, so that Start is on the screen too.
-    var summary: String { "\(name), \(exercises.count == 1 ? "1 exercise" : "\(exercises.count) exercises")" }
+    var summary: String {
+        let count = lift.plan.exercises.count
+        return "\(name), \(count == 1 ? "1 exercise" : "\(count) exercises")"
+    }
 
     /// Why it is this workout and these exercises, in short.
     var notes: [String] {
-        var notes: [String] = []
-        switch departure?.reason {
+        let plan = lift.plan
+        var notes = canStart ? [] : ["Nothing in it is fine to do today"]
+        switch lift.departure?.reason {
         case .pain: notes.append("The other one loads what is sore")
         case .keyRunTomorrow: notes.append("Easy on your legs, for tomorrow's run")
         case .sameMuscles: notes.append("The other one works the same muscles as last time")
         case nil: break
         }
         let areas = Set(plan.skipped.compactMap(\.area)).sorted()
-        if !plan.skipped.isEmpty {
+        if canStart, !plan.skipped.isEmpty {
             let what = areas.isEmpty ? "what you were told to avoid" : "what loads your \(areas[0].name)"
             notes.append("Without \(what)")
         }

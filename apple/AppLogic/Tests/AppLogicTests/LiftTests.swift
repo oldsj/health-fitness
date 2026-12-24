@@ -80,6 +80,26 @@ extension Pair {
     #expect(try pair.phone.store.read { try $0.lift(second.id) } == second)
 }
 
+@Test func aSwapForASoreSpotOnThePhoneHoldsOnTheWatch() async throws {
+    let pair = try await Pair().withWorkouts()
+    #expect(try pair.liftDay(at: now).0.lift.plan.exercises[0].exerciseID == InventedLifts.frontSquat.text)
+
+    var wishes = LiftWishes(day: today)
+    wishes.swapped = [InventedLifts.frontSquat.text]
+    try pair.phone.file.update { $0.liftWishes = wishes }
+    try pair.sendDay()
+    let (watch, pick, _) = try pair.liftDay(at: now)
+    #expect(watch.lift.plan.exercises[0].exerciseID == InventedLifts.legPress.text)
+    let phone = try pair.phone.store.read {
+        try $0.nextLift(Lifting($0), for: pick, wishes: wishes, now: now)
+    }
+    #expect(phone?.plan == watch.lift.plan)
+
+    // Only for that day.
+    let next = try pair.liftDay(at: now + 86_400).0
+    #expect(next.lift.plan.exercises[0].exerciseID == InventedLifts.frontSquat.text)
+}
+
 // MARK: Not losing a set
 
 @Test func aCrashAfterAnyTapGoesOnWithEverySet() async throws {

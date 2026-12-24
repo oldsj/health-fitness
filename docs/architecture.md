@@ -519,7 +519,7 @@ import_batch   (source, file_sha256, parser_version, at, counts_json)
 
 **Exercises to choose from.** `AppLogic` has a list of common exercises with their muscles, loaded areas and swaps. Each has a fixed ID, so two devices never make two squats, and becomes an `exercise` record once it is in a workout or stands in for one that is. For an exercise the user makes up, the loaded areas are guessed from its muscles on the careful side, because a sore spot must count from the first day.
 
-**What the user asks of today's lift,** such as another workout, other minutes or a cut put back, holds for that day. It is in the phone's `LocalState` and doesn't go to the watch yet.
+**What the user asks of today's lift,** such as another workout, other minutes or a cut put back, holds for that day. It is in the phone's `LocalState` and goes to the watch with the day. Both plan with `Reader.nextLift`, so they show the same lift.
 
 **What happened to a set or exercise.** The rules in `recommendation.md` can treat each of these differently:
 

@@ -138,7 +138,10 @@ private struct PickPage: View {
 
     /// Nil for a workout that doesn't start here.
     private var onStart: (() -> Void)? {
-        if model.lifting.next != nil { return { model.startLift() } }
+        if let lift = model.lifting.next {
+            guard lift.canStart else { return nil }
+            return { model.startLift() }
+        }
         guard isRun, !model.couldNotStart else { return nil }
         return { start() }
     }
@@ -193,7 +196,7 @@ private struct PickPage: View {
         let start: String? =
             switch kind {
             case .rest: nil
-            case .lift: model.lifting.next == nil ? "Log it in StrongLifts" : nil
+            case .lift: model.lifting.next == nil ? "Add your workouts on your phone" : nil
             case .ride, .walk: "Start it in Workout"
             default: model.couldNotStart ? model.starter.byHand : nil
             }

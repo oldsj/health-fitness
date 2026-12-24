@@ -110,7 +110,7 @@ From top to bottom:
 | First runs | "Run 1 minute, walk 2, seven times." The reason says which week of the start it is |
 | Ride or walk | The minutes, and for a ride the heart rate limit |
 | Rest | "Nothing to do. A walk is fine.", the week, then tomorrow. Today is already in place. "A walk is fine" is left out when the rules don't allow one |
-| Lift, releases 1 and 2 | "Lift", the user's own minutes, "as usual" or "light". If the rules send `avoid` or `go_easy`, that line comes before the reason. "Log it in StrongLifts. It shows up here by itself." Afterwards one question: "Did you train legs?" |
+| Lift, releases 1 and 2 | "Lift", the user's own minutes, "as usual" or "light". If the rules send `avoid` or `go_easy`, that line comes before the reason. "Ready on your watch. Open the app there and tap Start.", and below it today's workout. Without workouts in this app: "Add your workouts under Lift to log it on your watch. From another app it shows up here by itself.", and afterwards one question: "Did you train legs?" |
 | Lift, release 3 | Each exercise with its weight and why, and "Time you have" with the cuts shown before the start |
 | Getting worse | No run. The reason says which spot, with the user's own numbers. See [below](#a-day-thats-getting-worse) |
 | Stop | No run anywhere, and no ride unless a visit allows it. A red sign, the reason and "I saw someone" |

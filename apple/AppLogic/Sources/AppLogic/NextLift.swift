@@ -13,12 +13,15 @@ public struct Lifting: Sendable {
     /// Finished lifts, the newest first.
     public let past: [LiftSummary]
 
-    public init(_ reader: Reader) throws {
+    /// - Parameter config: On the watch, which has the settings only in the day from the phone.
+    public init(_ reader: Reader, config: LiftConfig? = nil) throws {
         gym = try reader.usualGym().flatMap { try reader.find(SavedGym.self, $0) }
         exercises = Dictionary(
             uniqueKeysWithValues: try reader.all(SavedExercise.self).map { ($0.id, $0.body) })
         workouts = try reader.workouts()
-        book = try gym.flatMap { try reader.liftBook(gym: $0.id) }
+        var book = try gym.flatMap { try reader.liftBook(gym: $0.id) }
+        if let config { book?.config = config }
+        self.book = book
         past = try reader.lifts().filter { $0.state == .finished }.reversed()
     }
 
@@ -37,7 +40,7 @@ public struct Lifting: Sendable {
     }
 }
 
-/// What the user asked of today's lift. Only for that day, and only on this device.
+/// What the user asked of today's lift on the phone. Only for that day. The watch gets it with the day.
 public struct LiftWishes: Codable, Equatable, Sendable {
     public var day: LocalDate
     /// A workout other than the next one.
@@ -52,7 +55,7 @@ public struct LiftWishes: Codable, Equatable, Sendable {
 }
 
 /// Today's lift, planned from everything that is known, with weights that the gym has.
-public struct NextLift: Sendable {
+public struct NextLift: Equatable, Sendable {
     public let plan: LiftPlan
     /// The app left the order, and why.
     public let departure: Departure?
