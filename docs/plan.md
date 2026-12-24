@@ -448,6 +448,7 @@ Two pull requests. The first needs no Xcode and can start now:
 
 - **Builds:** the [week and past weeks](ui.md#the-honeycomb) and Rearrange, adding a goal and seeing what it adds to the week, the verdict with its number and offers, accepting the risk with the exact text shown, the week on phone and watch, moving a session, and race week and race day on the watch.
 - **Done when:** invented stories for on track, thin, too tight, on hold and best effort can each be opened on both devices, and so can a week and past weeks with no runs in them. Changing the date asks for the risk again. A missed long run moves by at most 2 days, or is dropped with a reason.
+- **Left over:** past weeks, "Training for a race?" in setup, dragging in Rearrange (a button and a list do it now), and a notice when the verdict changes.
 
 ### 13. Dropped
 
