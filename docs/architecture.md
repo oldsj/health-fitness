@@ -793,7 +793,7 @@ A one-time import on the phone. The user exports in StrongLifts under [Settings 
 
 `make testflight APP=probe`, or `APP=app`, builds the app with its watch app in Release and uploads it. It refuses placeholder IDs, uncommitted changes and a commit that isn't on `main`. `make testflight-archive` does the same build and checks, and sends nothing.
 
-- **No device or certificate is needed.** Archiving with automatic signing needs a development profile, which needs a registered device. So the archive only gets a local signature that holds the entitlements. The export signs again for the App Store, with a [certificate that Apple keeps](https://developer.apple.com/help/account/certificates/cloud-managed-certificates/), through the account in Xcode. **[Not confirmed]** until the first upload.
+- **No device or certificate is needed.** Archiving with automatic signing needs a development profile, which needs a registered device. So the archive only gets a local signature that holds the entitlements. The export signs again for the App Store, with a [certificate that Apple keeps](https://developer.apple.com/help/account/certificates/cloud-managed-certificates/), through the account in Xcode. The first upload, of the test app on 2026-12-23, worked this way.
 - **The build number** is the time in UTC, such as `202603011530`, so it always goes up and says when the 90 days end.
 - **Builds are marked internal only,** so none can go to outside testers or the App Store.
 - **Encryption:** the apps use only Apple's own, so `ITSAppUsesNonExemptEncryption` is `NO`. Check that again before adding a library that brings its own.
