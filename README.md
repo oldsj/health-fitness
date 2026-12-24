@@ -30,3 +30,7 @@ To build the apps, copy `apple/Config/Local.xcconfig.example` to `Local.xcconfig
 ## Security
 
 [docs/SECURITY.md](docs/SECURITY.md) says what the project protects, what it accepts, and how to report a problem privately.
+
+## License
+
+Source-available under the [Business Source License 1.1](LICENSE). You may use, modify and self-host it, including for your own household, family, school or organization. You may not offer it to others as a hosted or managed service. Each version becomes available under the Apache License 2.0 four years after it is published.

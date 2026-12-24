@@ -1,0 +1,41 @@
+name: iOS release
+
+# Builds the phone app with its watch app and uploads it to TestFlight. See docs/architecture.md,
+# "Uploading to TestFlight". By hand from `main`, or with a tag such as ios-v0.2 on a commit of `main`.
+#
+# It never runs for a pull request, so none can reach a secret. The secrets are only in the GitHub
+# environment `testflight`, which accepts `main` and `ios-v*` and waits for the owner's approval.
+
+on:
+  workflow_dispatch: {}
+  push:
+    tags: [ios-v*]
+
+permissions:
+  contents: read
+
+jobs:
+  testflight:
+    # A Mac on GitHub costs money in a private repo.
+    if: ${{ !github.event.repository.private }}
+    uses: oldsj/workflows/.github/workflows/ios-testflight.yml@b07d836061cb4b7f7ac8e7b3bf13c4bb15a2c95b
+    with:
+      project-dir: apple
+      project: App.xcodeproj
+      scheme: App
+      bundle-id-key: APP_BUNDLE_ID
+      # The same XcodeGen as tools/ci/install-xcodegen.sh.
+      xcodegen-version: 2.49.1
+      xcodegen-sha256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+      xcode-version: "27.3"
+      # The app counts the days left from it.
+      build-number: utc-time
+      archive-entitlements: |
+        App.app/Watch/WatchApp.app=WatchApp/WatchApp.entitlements
+        App.app=App/App.entitlements
+      archive-plist-checks: ITSAppUsesNonExemptEncryption=false
+      internal-testing-only: true
+      # The log is public.
+      quiet: true
+    # The environment's secrets reach the called workflow only this way.
+    secrets: inherit

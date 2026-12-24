@@ -146,7 +146,7 @@ Work stops at each one until the owner says yes. An agent's message is never a y
 
 | | Point | What is at stake |
 |---|---|---|
-| **OK 1** | The first push to a public repo, in step 1 | Everything in it is public for good |
+| **OK 1** | The repo goes public. **Given by the owner on 2026-12-24,** if the full check of its content and history is clean | Everything in it is public for good |
 | **OK 2** | The test app reads real Health data, in step 5. **Given by the owner on 2026-12-23,** for reading on the owner's own devices, with nothing sent | It shows counts and times on the devices and stores nothing |
 | **OK 3** | The first wrist version loads real history, in step 7 | It stays on the phone and watch |
 | **OK 4** | The first deploy to Cloudflare, in step 21 | Invented data only |
@@ -163,7 +163,7 @@ Each goes ahead as recommended unless the owner says otherwise.
 | Question | Recommended |
 |---|---|
 | Can the first wrist version come without a recovery score? | Yes. It arrives one step later, once S4 has its three nights |
-| When does the repo go public? | After step 1, when the personal-data check works. Not before |
+| When does the repo go public? | Once the personal-data check is clean for everything that becomes public: every commit, pull request, comment and log |
 | Must every test deploy with invented data wait for the owner? | Only the first one (OK 4) |
 | Can the app plan more than 3 lifts a week? | Not yet. Lifts need a day between them, because until step 14 the app can't tell whether two lifts work the same muscles. A 4th done by hand counts. Ask again after step 14 |
 | Can it plan hard or long rides? | No, until someone asks. Rides are easy and as long as the user sets. A harder one done by hand counts |
@@ -689,10 +689,10 @@ GitHub-hosted runners only, which cost nothing for a public repo.
 | Every pull request, on macOS | Storage tests. From step 5, tests of the run plan code and unsigned builds of the phone and watch apps |
 | By hand, from `main` | Deploy to lab or live. The job waits for the owner's approval in GitHub, and only its last step sees the token |
 
-- While the repo is private, macOS minutes cost extra, so the macOS job is skipped and `make check` on the Mac covers it. It starts by itself once the repo is public.
+- The macOS jobs run only while the repo is public, because macOS minutes cost extra in a private one. If it is private, `make check-mac` covers them.
 - GitHub doesn't have the private word list, so CI checks everything but the words.
 - Outside contributors' workflows need approval before they run. `pull_request_target` is never used. Actions are pinned by commit.
-- Builds go to TestFlight from the Mac, so GitHub has no signing keys.
+- [Builds go to TestFlight](architecture.md#uploading-to-testflight) from a GitHub Mac, from `main` or a release tag, after the owner approves the run. Only that job can read the upload key.
 - Before each TestFlight build: `make check` passes, and an export from the last version opens in the new one.
 - Before each live deploy: a backup has just finished.
 - If CI can't start, run the same checks on the Mac and say so in the pull request.
