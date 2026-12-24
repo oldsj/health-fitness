@@ -51,7 +51,9 @@ struct MorningsScreen: View {
                     Text("Pick").foregroundStyle(.quietText)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(words(morning.pick.pick))
-                        if let second = morning.pick.second { Text("Then \(words(second.workout).lowercased())") }
+                        if let second = morning.pick.second {
+                            Text("Then \(words(second.workout).lowercased())")
+                        }
                         Text(morning.pick.reason.text).font(.subheadline).foregroundStyle(.quietText)
                     }
                 }
@@ -84,7 +86,9 @@ struct HowItPicks: View {
     var body: some View {
         List {
             Section {
-                Text("Every morning the app lays out your week again, from what you did and what is left of it.")
+                Text(
+                    "Every morning the app lays out your week again, from what you did and what is left of it."
+                )
                 Text("Then it checks today. Each of these can make the day easier or a day of rest:")
             }
             Section {

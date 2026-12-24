@@ -372,7 +372,8 @@ extension Core::Workout {
         var lines: [String] = []
         if let run {
             let steps = run.blocks.compactMap(\.words)
-            lines.append(steps.isEmpty ? "\(unit.limit(km: run.km)), easy" : steps.joined(separator: ", then "))
+            lines.append(
+                steps.isEmpty ? "\(unit.limit(km: run.km)), easy" : steps.joined(separator: ", then "))
             if !steps.isEmpty, let calm = run.blocks.first, calm.words == nil {
                 lines.append("\(calm.steps[0].words) before and after")
             }
@@ -447,11 +448,13 @@ extension Known.Spot {
             during.map { check in
                 // A morning asks about the last training before it, and only the check-in knows its day.
                 let day = check.body.moment == .afterSession ? check.body.day.date.name(on: today).onDay : nil
-                return "at \(check.body.during!.value) \(["when you trained", day].compactMap(\.self).joined(separator: " "))"
+                return
+                    "at \(check.body.during!.value) \(["when you trained", day].compactMap(\.self).joined(separator: " "))"
             },
             morning.map { check in
                 let day = check.body.day.date
-                return "at \(check.body.thisMorning!.value) \(day == today ? "this morning" : "on the morning of \(day.text())")"
+                return
+                    "at \(check.body.thisMorning!.value) \(day == today ? "this morning" : "on the morning of \(day.text())")"
             },
         ].compactMap(\.self)
         return parts.isEmpty ? nil : "It was " + parts.joined(separator: ", and ") + "."

@@ -797,7 +797,7 @@ A one-time import on the phone. The user exports in StrongLifts under [Settings 
 - **The build number** is the time in UTC, such as `202603011530`, so it always goes up and says when the 90 days end.
 - **Builds are marked internal only,** so none can go to outside testers or the App Store.
 - **Encryption:** the apps use only Apple's own, so `ITSAppUsesNonExemptEncryption` is `NO`. Check that again before adding a library that brings its own.
-- **Privacy manifest:** the test app declares `UserDefaults`. The main app needs one as soon as its release build uses [an API on Apple's list](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
+- **Privacy manifest:** the test app declares `UserDefaults`. The main app and its watch app have none, because their release builds use no API on the list (checked with `nm -u` on 2026-12-23), and GRDB brings its own. Add one as soon as a release build uses [an API on Apple's list](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
 
 #### What Apple must know before the first upload
 

@@ -65,7 +65,9 @@ struct PastPicks: Sendable {
         return run.kind.runKind
     }
 
-    func has(_ kind: WorkoutKind, on day: LocalDate) -> Bool { workouts(on: day).contains { $0.kind == kind } }
+    func has(_ kind: WorkoutKind, on day: LocalDate) -> Bool {
+        workouts(on: day).contains { $0.kind == kind }
+    }
 
     /// This week for the rules. `nil` before the first pick of the week.
     func week(on today: LocalDate) -> SavedWeek? {

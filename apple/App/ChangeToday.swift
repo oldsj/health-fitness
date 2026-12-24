@@ -81,7 +81,8 @@ struct ChangeToday: View {
                 row("Back to the app's pick", line(own.pick), own.pick.kind) { choose(nil) }
             }
             ForEach(pick.alternatives, id: \.self) { option in
-                row(option.choice.isLight ? "Easier" : option.workout.name, line(option), option.choice.kind) {
+                row(option.choice.isLight ? "Easier" : option.workout.name, line(option), option.choice.kind)
+                {
                     choose(option)
                 }
             }

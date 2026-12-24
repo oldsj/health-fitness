@@ -14,11 +14,17 @@ struct HealthSetup: View {
     var body: some View {
         NavigationStack {
             switch step {
-            case .found: Page(title: "What I found") { step = .week } content: { FoundRows() }
+            case .found:
+                Page(title: "What I found") {
+                    step = .week
+                } content: {
+                    FoundRows()
+                }
             case .week:
                 Page(
                     title: "Your first week",
-                    note: "It starts today. The app lays out the days ahead again every day, from what you did.",
+                    note:
+                        "It starts today. The app lays out the days ahead again every day, from what you did.",
                     button: "Start", action: model.finishSetup
                 ) {
                     Section { WeekPicture(week: model.picture()).padding(.vertical, 8) }

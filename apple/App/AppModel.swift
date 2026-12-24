@@ -222,7 +222,8 @@ final class AppModel {
                 try writer.save(
                     Store::Workout(
                         type: kind.isRun ? "run" : kind.rawValue,
-                        startedAt: Moment(.now.addingTimeInterval(-Double(minutes) * 60)), endedAt: Moment(.now),
+                        startedAt: Moment(.now.addingTimeInterval(-Double(minutes) * 60)),
+                        endedAt: Moment(.now),
                         day: Day(known.today), tz: TimeZone.current.identifier,
                         sourceBundle: "com.example.test", km: pick.pick.run?.km))
             }

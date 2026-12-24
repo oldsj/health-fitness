@@ -111,7 +111,8 @@ struct TodayPage: View {
     /// Below the name of a day of rest.
     private var rest: String {
         if let optional = pick.optional {
-            return "Nothing to do. If you like, \(optional.kind == .ride ? "an easy ride" : "a walk") of \(optional.length(unit))."
+            return
+                "Nothing to do. If you like, \(optional.kind == .ride ? "an easy ride" : "a walk") of \(optional.length(unit))."
         }
         return pick.limits.allowsWalk ? "Nothing to do. A walk is fine." : "Nothing to do."
     }
@@ -136,6 +137,8 @@ struct TodayPage: View {
             Button("Something feels wrong") { sheet = .wrong }
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
+        // One line each at the largest text, or the pick would have less than half of the screen.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 22)
         .padding(.top, 8)
         .background(.paper)
@@ -163,7 +166,8 @@ struct TodayPage: View {
             }
             if pick.isDone || isRest {
                 let next = pick.tomorrow.main
-                fact("Tomorrow", [next.name, next.length(unit)].filter { !$0.isEmpty }.joined(separator: ", "))
+                fact(
+                    "Tomorrow", [next.name, next.length(unit)].filter { !$0.isEmpty }.joined(separator: ", "))
             }
         }
         .padding(.bottom, 24)
@@ -212,7 +216,9 @@ struct TodayPage: View {
         let usual = running.usualWeekKm.map { ", usually \(unit.text(km: $0))" } ?? ""
         fact("Running, last 7 days", running.weekKm.map { unit.text(km: $0) + usual } ?? "Not known")
         if !pick.isDone, !pick.limits.allowsNoRun {
-            fact("The most to run today", unit.limit(km: min(running.capKm, pick.limits.maxRunKm ?? .infinity)))
+            fact(
+                "The most to run today", unit.limit(km: min(running.capKm, pick.limits.maxRunKm ?? .infinity))
+            )
         }
     }
 

@@ -70,7 +70,8 @@ extension Phone {
         try phone.store.write(now: at) { writer in
             try writer.save(
                 Store::Workout(
-                    type: "run", startedAt: Moment(at.addingTimeInterval(-2_000)), endedAt: Moment(at), day: day,
+                    type: "run", startedAt: Moment(at.addingTimeInterval(-2_000)), endedAt: Moment(at),
+                    day: day,
                     tz: zone.identifier, sourceBundle: "com.example.runs", km: km),
                 id: RecordID("0c0c0c0c-0000-4000-8000-0000000000aa")!)
         }
