@@ -4,7 +4,7 @@ name: iOS release
 # "Uploading to TestFlight". By hand from `main`, or with a tag such as ios-v0.2 on a commit of `main`.
 #
 # It never runs for a pull request, so none can reach a secret. The secrets are only in the GitHub
-# environment `testflight`, which accepts `main` and `ios-v*` and waits for the owner's approval.
+# environment `testflight`, which only runs from `main` and `ios-v*` tags can use.
 
 on:
   workflow_dispatch: {}

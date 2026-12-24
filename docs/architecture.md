@@ -830,7 +830,7 @@ A one-time import on the phone. The user exports in StrongLifts under [Settings 
 
 ### Uploading to TestFlight
 
-**From GitHub.** Run [`ios-release.yml`](../.github/workflows/ios-release.yml) from `main`, or push a tag such as `ios-v0.2`, and approve the run. It calls the [shared workflow](https://github.com/oldsj/workflows) on a GitHub Mac, which costs nothing for a public repo. The environment `testflight` holds five secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID` and `IOS_BUNDLE_ID`, the full ID of the phone app. All five are secrets, so that GitHub hides them in the log, which anyone can read. It uploads the main app only.
+**From GitHub.** Run [`ios-release.yml`](../.github/workflows/ios-release.yml) from `main`, or push a tag such as `ios-v0.2`. It calls the [shared workflow](https://github.com/oldsj/workflows) on a GitHub Mac, which costs nothing for a public repo. The environment `testflight` holds five secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID` and `IOS_BUNDLE_ID`, the full ID of the phone app. All five are secrets, so that GitHub hides them in the log, which anyone can read. It uploads the main app only.
 
 **From the Mac,** as the fallback and for the test app: `make testflight APP=probe`, or `APP=app`, builds the app with its watch app in Release and uploads it. It refuses placeholder IDs, uncommitted changes and a commit that isn't on `main`. `make testflight-archive` does the same build and checks, and sends nothing. `make testflight-send` uploads that archive later.
 
@@ -933,7 +933,7 @@ docs/
 - `xcode-27`: database tests and unsigned builds. The [image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) defaults to Xcode 27.1, so select 27.3.
 - Pin actions by commit. Never use `pull_request_target`.
 - Deploy the Worker from `main` only, after tests, using a token from a protected GitHub environment. Only the deploy step sees it.
-- TestFlight uploads run from `main` or a release tag, in an environment that waits for the owner's approval.
+- TestFlight uploads run only from `main` or a release tag, in an environment that no other branch can use.
 
 ## Releases
 

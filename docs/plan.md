@@ -692,7 +692,7 @@ GitHub-hosted runners only, which cost nothing for a public repo.
 - The macOS jobs run only while the repo is public, because macOS minutes cost extra in a private one. If it is private, `make check-mac` covers them.
 - GitHub doesn't have the private word list, so CI checks everything but the words.
 - Outside contributors' workflows need approval before they run. `pull_request_target` is never used. Actions are pinned by commit.
-- [Builds go to TestFlight](architecture.md#uploading-to-testflight) from a GitHub Mac, from `main` or a release tag, after the owner approves the run. Only that job can read the upload key.
+- [Builds go to TestFlight](architecture.md#uploading-to-testflight) from a GitHub Mac, from `main` or a release tag. Only that job can read the upload key.
 - Before each TestFlight build: `make check` passes, and an export from the last version opens in the new one.
 - Before each live deploy: a backup has just finished.
 - If CI can't start, run the same checks on the Mac and say so in the pull request.
