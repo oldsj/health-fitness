@@ -232,6 +232,23 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         #expect(rides.verdict == .tooTight && rides.weeks.allSatisfy { $0.weekKm == 0 })
     }
 
+    /// 18 km every Sunday and no other run. 70% of it in the fourth week, and two weeks before a half.
+    @Test(arguments: [(3, 10), (12, 2)])
+    func aSingleRunIsShorterInALighterWeek(weeksAgo: Int, weeksLeft: Int) {
+        var config = Config()
+        config.plan.freeDays = [2, 4, 7].map { .init(weekday: $0) }
+        var history = History(from: monday.adding(days: -80), through: monday, timeZone: "UTC")
+        history.runs = (1...10).map { run(monday.adding(days: 6 - 7 * $0), 18, .long) }
+        history.race = race(half, weeks: weeksLeft)
+        history.race?.setOn = monday.adding(days: -7 * weeksAgo)
+        let derived = derive(history, config: config)
+        #expect(derived.race?.weeks.first.map { [$0.weekKm, $0.longKm] } == [12.6, 12.6])
+        var today = Today(at: LocalMoment(day: monday, hour: 7), trainingThrough: monday)
+        today.wellbeing = [WellbeingDay(day: monday, feel: FeelAnswer(.fine, at: RandomHistory.start))]
+        let week = decide(derived, today, config: config).week
+        #expect(week.days.compactMap(\.main.run?.km) == [12.6])
+    }
+
     @Test func leavingOutTheLongRunCosts() {
         var goal = race(half, weeks: 14)
         #expect(racePlan(for: goal, runner(24, 10), config: Config()).verdict == .onTrack)

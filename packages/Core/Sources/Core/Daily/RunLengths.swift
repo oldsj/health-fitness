@@ -84,9 +84,10 @@ struct RunLengths {
         weekKm = week
         shareOfKm = week
         qualityKm = week * Self.qualityShare
+        // A single run is the whole week. A race also asks for shorter ones than the last.
         longKm =
             mix.runs == 1
-            ? max(week, longest)
+            ? max(week, targets?.weekKm == nil ? longest : startKm)
             : max(min(max(targets?.longKm ?? longest, week / runs), week * plan.longShareMax), startKm)
         let mostEasy = mix.long > 0 ? longKm : plan.noLongMaxMinutes / pace
         if mix.easy > 0 {
