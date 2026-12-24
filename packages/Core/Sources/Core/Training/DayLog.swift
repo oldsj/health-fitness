@@ -463,7 +463,7 @@ extension DayLog {
 
     /// The break that is still going on or just ended, and the last run before it. No `match`
     /// means that nobody knows of an earlier run: there may have been a break.
-    private func lastBreak(
+    func lastBreak(
         on day: LocalDate, _ config: TrainingConfig
     ) -> (lastRun: LocalDate?, daysOff: Int, match: TrainingConfig.Break?)? {
         let runDays = days.filter { $0.runs > 0 && $0.day <= day }.map(\.day)

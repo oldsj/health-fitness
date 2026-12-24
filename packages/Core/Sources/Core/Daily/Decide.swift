@@ -8,7 +8,9 @@ public func decide(_ derived: Derived, _ today: Today, config: Config) -> Recomm
 
 /// Everything known about today, with the rules and the week around it.
 struct Decision {
+    /// With the race's mix in place of the user's own.
     let config: Config
+    let own: Config
     let today: Today
     let day: LocalDate
     /// With what is new today.
@@ -16,7 +18,10 @@ struct Decision {
     let pain: [PainRecord]
     let hasRecovery: Bool
     let saved: SavedWeek?
+    let goal: GoalFacts?
     let targets: WeekTargets?
+    /// What the week of a day asks for. For tomorrow, when that is in the next week.
+    let targetsOf: (LocalDate, DayLog) -> WeekTargets?
     let recovery: RecoveryReport?
     /// How old `Derived` is, in days.
     let age: Int
@@ -40,7 +45,6 @@ struct Decision {
     let planner: WeekPlanner
 
     init(_ derived: Derived, _ today: Today, _ config: Config) {
-        self.config = config
         self.today = today
         let day = today.day
         self.day = day
@@ -60,7 +64,23 @@ struct Decision {
             return record
         }
         saved = (today.week ?? derived.week).flatMap { $0.start == day.weekStart ? $0 : nil }
-        targets = derived.targets
+        // While a race is on, its week takes the place of the user's own.
+        targetsOf = { day, log in
+            guard let race = derived.race else { return derived.targets }
+            return race.targets(on: day, log: log, asOf: derived.asOf, config: config)
+        }
+        targets = targetsOf(day, log)
+        goal = derived.race.flatMap { race in
+            guard day <= race.goal.day else { return nil }
+            return GoalFacts(
+                km: race.goal.km, name: race.goal.name, day: race.goal.day, verdict: race.verdict,
+                isBestEffort: race.isBestEffort, daysLeft: race.goal.day.days(since: day),
+                phase: race.weeks.first { $0.start == day.weekStart }?.phase)
+        }
+        let own = config
+        let config = own.with(targets)
+        self.own = own
+        self.config = config
         hasRecovery = derived.recovery != nil
         recovery = derived.recovery.map {
             RecoveryReport(at: today.moment, lastNight: today.lastNight, history: $0, config: config.recovery)
@@ -68,7 +88,7 @@ struct Decision {
         age = max(0, day.days(since: derived.asOf))
         usualMinutes = config.plan.freeDay(day)?.minutes
         minutes = today.minutes ?? usualMinutes
-        isRaceDay = today.isRaceDay || derived.targets?.raceDay == day
+        isRaceDay = today.isRaceDay || targets?.raceDay == day
 
         // The rules need to know what the plan has for today, and the plan needs a few of the rules.
         var input = DailyInput(
@@ -76,6 +96,8 @@ struct Decision {
             plannedKm: 0)
         input.recovery = recovery
         input.daysSinceDerived = age
+        input.riskAccepted = targets?.isBestEffort == true
+        input.daysToRace = targets?.raceDay?.days(since: day)
         let first = DailyRules(input, config: config)
         plain = WeekPlanner(
             day: day, log: log, bounds: .init(), startWeek: first.startWeek, saved: saved, targets: targets,
@@ -235,7 +257,8 @@ struct Decision {
             reason: chosen.map { byHandReason($0, changes) }
                 ?? reason(pick, changes, laid, tomorrow),
             changes: changes, wouldChange: chosen == nil ? wouldChange(pick, changes) : [],
-            alternatives: options.near, somethingElse: options.other, facts: facts, rulesFired: rulesFired,
+            alternatives: options.near, somethingElse: options.other, facts: facts, goal: goal,
+            rulesFired: rulesFired,
             limits: limits, pain: rules.pain, confidence: confidence, missing: missing, week: week,
             tomorrow: tomorrow)
         if pick.kind == .rest, !result.isDone, chosen == nil { result.optional = restActivity(on: day) }
@@ -389,6 +412,8 @@ struct Decision {
         // It is Sunday: lay out the next week from what this one will have come to.
         var log = laid.log
         log.through = max(log.through, day)
+        let targets = targetsOf(date, log)
+        let config = own.with(targets)
         let start = log.runWalkStart(on: date, pain: pain, statuses: rules.pain, config: config)
         let next = WeekPlanner(
             day: date, log: log, bounds: planner.bounds, startWeek: start, saved: nil, targets: targets,
@@ -438,6 +463,16 @@ struct Decision {
             }
         }
         return doubts == 0 ? .high : doubts == 1 ? .medium : .low
+    }
+}
+
+extension Config {
+    /// With the week that a race asks for.
+    fileprivate func with(_ targets: WeekTargets?) -> Config {
+        guard let mix = targets?.mix else { return self }
+        var config = self
+        config.plan.mix = mix
+        return config
     }
 }
 

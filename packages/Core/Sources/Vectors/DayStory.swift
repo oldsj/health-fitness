@@ -19,6 +19,10 @@ public struct DayStory: Decodable, Sendable {
         public let week: [Session]
         /// On top of those.
         public let also: [Session]?
+        /// How many days before today are known. 89 if left out.
+        public let knownDays: Int?
+        /// What the user said their longest run of the past month was.
+        public let statedLongestKm: Double?
     }
 
     public struct Settings: Decodable, Sendable {
@@ -44,6 +48,16 @@ public struct DayStory: Decodable, Sendable {
         public let intent: WeekTargets.Intent?
         public let weekKm: Double?
         public let longKm: Double?
+    }
+
+    public struct Race: Decodable, Sendable {
+        public let km: Double
+        /// It is on the Sunday of the last of this many weeks, this one included.
+        public let weeks: Int
+        public let targetSeconds: Int?
+        /// Set today if left out.
+        public let setDaysAgo: Int?
+        public let riskAccepted: Bool?
     }
 
     public struct Night: Decodable, Sendable {
@@ -79,6 +93,8 @@ public struct DayStory: Decodable, Sendable {
         public let reason: String?
         public let rule: String?
         public let score: Int?
+        /// Of the race.
+        public let verdict: RaceVerdict?
         /// Monday to Sunday, done or planned. Two on a day are joined with a plus sign.
         public let week: [String]
         /// Minutes of the workouts still to come, by weekday.
@@ -90,6 +106,8 @@ public struct DayStory: Decodable, Sendable {
     public let today: String
     public let settings: Settings?
     public let goal: Goal?
+    /// Instead of `goal`: the week's targets are worked out from it.
+    public let race: Race?
     public let history: History
     /// The week as it was planned, Monday to Sunday, in the same words as in `expect`.
     public let plan: [String]?
@@ -135,7 +153,9 @@ public struct DayStory: Decodable, Sendable {
         }
         config.plan.unit = settings?.unit ?? .km
 
-        var past = Core.History(from: day.adding(days: -89), through: day, timeZone: "UTC")
+        var past = Core.History(
+            from: day.adding(days: -(history.knownDays ?? 89)), through: day, timeZone: "UTC")
+        past.statedLongestKm = history.statedLongestKm
         func add(_ sessions: [Session], weeksAgo: Int) {
             for session in sessions {
                 let date =
@@ -178,6 +198,14 @@ public struct DayStory: Decodable, Sendable {
             targets.weekKm = $0.weekKm
             targets.longKm = $0.longKm
             return targets
+        }
+
+        past.race = race.map {
+            var goal = RaceGoal(
+                km: $0.km, day: day.weekStart.adding(days: 7 * $0.weeks - 1),
+                targetSeconds: $0.targetSeconds, setOn: day.adding(days: -($0.setDaysAgo ?? 0)))
+            goal.riskAccepted = $0.riskAccepted ?? false
+            return goal
         }
 
         var derived = derive(past, config: config)

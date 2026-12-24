@@ -237,7 +237,11 @@ struct WeekPlanner {
     func limits(on date: LocalDate, _ log: DayLog) -> Limits {
         var limits = bounds.later
         var cap = Limits()
-        cap.maxRunKm = log.runCapKm(on: date, step: limits.runStep, config: config.training)
+        cap.maxRunKm = log.runCapKm(
+            on: date,
+            step: limits.runStep
+                ?? (targets?.isBestEffort == true ? config.training.runStepRiskAccepted : nil),
+            config: config.training)
         for week in bounds.weekCaps {
             cap.maxRunKm = min(cap.maxRunKm!, log.kmLeft(on: date, of: week.km, since: week.from))
         }
@@ -245,6 +249,9 @@ struct WeekPlanner {
         if date == bounds.easyDay { limits.tighten(with: .easy) }
         if let after = log.afterRace(on: date, config: config.training) {
             limits.tighten(with: after.isRest ? .rest : .easy)
+        }
+        if let days = targets?.raceDay?.days(since: date), (1...7).contains(days) {
+            limits.tighten(with: .raceWeek(days: days))
         }
         return limits
     }
@@ -280,7 +287,12 @@ struct WeekPlanner {
 
     /// A long run that a limit leaves shorter than an easy one. It is an easy run then.
     func isCutShort(_ workout: Workout) -> Bool {
-        workout.kind == .long && workout.run?.km ?? 0 < plan.unit.roundedDown(km: lengths.easyKm)
+        workout.kind == .long && workout.run?.km ?? 0 < rounded(lengths.easyKm)
+    }
+
+    /// On the way to a race the steps are finer.
+    private func rounded(_ km: Double) -> Double {
+        plan.unit.roundedDown(km: km, isGrowing: targets?.mix != nil)
     }
 
     /// One workout inside `limits`. `nil` if there is too little left of it.
@@ -299,8 +311,10 @@ struct WeekPlanner {
             var race = Workout(.race, title: "Race")
             race.run = targets?.raceKm.map {
                 RunDetails(
-                    km: $0, blocks: [.init(repeats: 1, steps: [.init(kind: .run, length: .km($0))])],
-                    effort: 8, noHills: limits.noHills)
+                    km: $0, blocks: steady($0, targets?.walkBreaks).blocks,
+                    // Just finishing is an easy effort for the first half.
+                    effort: targets?.walkBreaks == nil ? 8 : Int(config.training.longEffort),
+                    noHills: limits.noHills)
             }
             return race
         case .lift:
@@ -354,17 +368,45 @@ struct WeekPlanner {
             workout.run?.noHills = limits.noHills
             return workout
         }
-        let fitting = plan.unit.roundedDown(km: min(km, minutes.map { Double($0) / pace } ?? km))
+        let fitting = rounded(min(km, minutes.map { Double($0) / pace } ?? km))
         guard fitting >= RunLengths.shortestKm else { return nil }
-        workout.minutes = Int((fitting * pace - 1e-9).rounded(.up))
+        let breaks = kind == .long ? targets?.walkBreaks : nil
+        if breaks != nil { workout.title = "Long run with walking breaks" }
+        let steady = steady(fitting, breaks)
+        workout.minutes = steady.minutes
         workout.run = RunDetails(
-            km: fitting, blocks: [.init(repeats: 1, steps: [.init(kind: .run, length: .km(fitting))])],
+            km: fitting, blocks: steady.blocks,
             effort: kind == .long ? Int(config.training.longEffort) : Int(config.training.easyEffort),
             noHills: limits.noHills)
         return workout
     }
 
     private var plan: PlanConfig { config.plan }
+
+    /// All of `km` at one effort, with a walking break after each stretch if there are any.
+    private func steady(_ km: Double, _ breaks: PlanConfig.RunWalk?) -> (
+        blocks: [RunDetails.Block], minutes: Int
+    ) {
+        var blocks: [RunDetails.Block] = []
+        var (rest, minutes) = (km, 0.0)
+        if let breaks {
+            let round = Double(breaks.run) / lengths.pace + Double(breaks.walk) / RunLengths.walkPace
+            let rounds = Int(km / round + 1e-9)
+            if rounds > 0 {
+                blocks.append(
+                    .init(
+                        repeats: rounds,
+                        steps: [
+                            .init(kind: .run, length: .seconds(breaks.run * 60)),
+                            .init(kind: .walk, length: .seconds(breaks.walk * 60)),
+                        ]))
+            }
+            rest = ((km - Double(rounds) * round) * 100).rounded() / 100
+            minutes = Double(rounds * (breaks.run + breaks.walk))
+        }
+        if rest > 0 { blocks.append(.init(repeats: 1, steps: [.init(kind: .run, length: .km(rest))])) }
+        return (blocks, Int((minutes + rest * lengths.pace - 1e-9).rounded(.up)))
+    }
 
     /// Fewer repeats when the day has less room. With too few left it isn't a quality run.
     private func quality(_ limits: Limits, most: Double, minutes: Int?) -> Workout? {

@@ -311,7 +311,6 @@ None of them stops the first wrist version.
 - **Not in here:** race week (R13, step 11), and "one lift a week for at most 2 weeks" (`lift_floor_per_week`), which needs the plans of earlier weeks.
 - **Left over:**
   - Bone edge after a long layoff starts from the week that was really run. That is lost once the break is no longer in the 90 days of the log, and the limit on the week goes back to 50% of the old week. Keep that week with the issue.
-  - `longShareMax`, `runWalkWeeks` and `startRunMinutes` have no bound yet in `ConfigBounds.swift`, so a saved setting could loosen them.
 - **Until step 14,** a lift pick has no exercises. It carries the minutes, normal or light, legs as usual or light, and the areas to avoid or go easy on ([details](recommendation.md#lift-days-before-the-app-logs-lifts)).
 - **Done when:** worked examples 1 to 8 and 12 to 14 pass, with the week's targets given as input and lift contents left out. No mix gets a kind it doesn't have. For a mix without runs, no reason, question or missing input is about running. The [split test](recommendation.md#engine-contract) holds, including after the snapshot is encoded and decoded, and at 3, 4, 7 and 8 days old. Random weeks (some tens of fixed seeds), from random mixes with zeros in them, never break any of the seven rules under "Never broken". Adding a kind at any point never plans more than its start allows.
 
@@ -437,7 +436,7 @@ Two pull requests. The first needs no Xcode and can start now:
 
 ### 11. Race plan rules
 
-- **Rounding:** the forecast uses the same rounded distances as real runs. Extra miles do raise the next week's start, within the caps, because each week starts from what was actually done.
+- **Rounding:** the forecast uses the same rounded distances as real runs, and on the way to a race those are [finer](recommendation.md#quantities). Extra miles do raise the next week's start, within the caps, because each week starts from what was actually done.
 - **Builds:** race needs, [what a race adds](recommendation.md#what-a-race-adds) to the mix, the build-up, also for someone who has never run, cutbacks, taper, verdicts and offers, injuries in the forecast, best-effort plans, race day, R13, predicted times, and falling behind. The best efforts it predicts from are an input, worked out in [step 27](#27-record-rules).
 - **Done when:** the [build-weeks table](recommendation.md#is-there-enough-time), worked examples 9 to 11 and 15, and the finish-or-target table pass. A race never adds more than its table says, and the mix is unchanged after it. No rule shortens a race. No training run breaks the cap. Adding an injury never improves a verdict. With a `stop`, no race plan is written.
 

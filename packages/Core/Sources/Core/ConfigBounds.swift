@@ -93,6 +93,21 @@ extension Config {
             return mine.restDays >= normal.restDays && mine.easyUntilDay >= normal.easyUntilDay
         }
         if !isEveryRaceCovered { loose.append("races") }
+
+        let (week, usualWeek) = (plan, PlanConfig())
+        atMost("weekStep", week.weekStep, usualWeek.weekStep)
+        atMost("weekStepKm", week.weekStepKm, usualWeek.weekStepKm)
+        atMost("longShareMax", week.longShareMax, usualWeek.longShareMax)
+        atMost("startRunMinutes", week.startRunMinutes, usualWeek.startRunMinutes)
+        atLeast("qualityDueWeeks", week.qualityDueWeeks, usualWeek.qualityDueWeeks)
+        // As many weeks at least, and none with a bigger share of running.
+        let isEveryStartCovered =
+            week.runWalkWeeks.count >= usualWeek.runWalkWeeks.count
+            && zip(week.runWalkWeeks, usualWeek.runWalkWeeks).allSatisfy {
+                $0.run > 0 && $0.walk > 0 && $0.run * $1.walk <= $1.run * $0.walk
+            }
+        if !isEveryStartCovered { loose.append("runWalkWeeks") }
+        loose += race.looseSettings.map { "race.\($0)" }
         return loose
     }
 }

@@ -129,14 +129,21 @@ extension Decision {
     private func planReason(_ pick: Workout, _ laid: LaidWeek, _ tomorrow: WeekDay) -> Reason {
         switch pick.kind {
         case .rest: return restReason(laid, tomorrow)
-        case .quality:
+        case .quality, .long:
+            if let goal {
+                return Reason(
+                    text: "\(pick.kind == .long ? "Long run" : "Quality") day: \(goal.countdown).",
+                    rule: .plan, uses: [.week, .race])
+            }
+            guard pick.kind == .quality else {
+                return Reason(text: "This is your long run day.", rule: .plan, uses: [.week])
+            }
             // Sleep alone can't say that.
             let isReady = recovery?.score?.band == .ready && recovery?.score?.heartBand != nil
             return Reason(
                 text: isReady
                     ? "You're recovered, and this is your quality day." : "This is your quality day.",
                 rule: .plan, uses: isReady ? [.recovery, .week] : [.week])
-        case .long: return Reason(text: "This is your long run day.", rule: .plan, uses: [.week])
         case .easy where rules.startWeek != nil: return startReason(week: rules.startWeek ?? 1)
         case .lift where pick.isLight && rules.limits.lift == .normal:
             return Reason(
@@ -236,6 +243,8 @@ extension Decision {
                         ?? "There's no recent running to go by", [.running]
                 )
             case .runWalkStart: return ("You're just starting to run", [.running])
+            case .raceSoon(let days):
+                return (days == 1 ? "Your race is tomorrow" : "Your race is in \(days) days", [.race])
             case .shortOfTime(let minutes, _): return ("You have \(minutes) minutes today", [.time])
             case .oldData(let days):
                 return ("Your training was last updated \(Words.days(days)) ago", [.training])

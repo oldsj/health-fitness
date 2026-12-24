@@ -3,7 +3,7 @@ import Foundation
 import Testing
 import Vectors
 
-/// The day examples 1 to 8 and 12 to 14 of `docs/recommendation.md`, from `vectors/days.json`.
+/// The day examples 1 to 15 of `docs/recommendation.md`, from `vectors/days.json`.
 @Test(arguments: try dayStories())
 func dayStory(_ story: DayStory) throws {
     let inputs = try story.inputs()
@@ -16,6 +16,7 @@ func dayStory(_ story: DayStory) throws {
     if let light = expect.light { #expect(pick.pick.isLight == light) }
     if let reason = expect.reason { #expect(pick.reason.text == reason) }
     if let rule = expect.rule { #expect(pick.reason.rule.name == rule) }
+    #expect(pick.goal?.verdict == expect.verdict)
     if let score = expect.score { #expect(pick.facts.recovery?.score?.value == score) }
 
     let week = pick.week.days.map { day in
@@ -28,7 +29,9 @@ func dayStory(_ story: DayStory) throws {
     }
 
     // For a mix without runs nothing is about running, unless the user picks a run.
-    if story.settings?.mix != nil, inputs.snapshot.config.plan.mix.runs == 0, story.choice == nil {
+    if story.settings?.mix != nil, inputs.snapshot.config.plan.mix.runs == 0, story.choice == nil,
+        story.race == nil
+    {
         #expect(pick.facts.running == nil && !pick.missing.contains(.longestRun))
         #expect(!([pick.reason.text] + pick.wouldChange).joined().contains("run"))
         #expect(!(pick.alternatives + pick.somethingElse).contains { $0.choice.kind.isRun })

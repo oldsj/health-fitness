@@ -20,13 +20,18 @@ public struct History: Hashable, Codable, Sendable {
     /// against the pick's confidence.
     public var nights: [NightValues]?
     public var wellbeing = WellbeingLog()
-    /// Every open issue.
+    /// Every open issue. With a race also the ones that closed in the last 8 weeks, because the way to
+    /// it has more lighter weeks then.
     public var pain: [PainRecord] = []
 
     /// The plan the app saved for this week. Without it the pick still works, but a missed workout
     /// isn't known as one.
     public var week: SavedWeek?
-    /// What a race, or a wish for a longer run, asks of the week. Step 11 fills it for a race.
+    /// The race the user trains for. The weeks until then follow from it.
+    public var race: RaceGoal?
+    /// Results to predict a race time from. The rules for records say which stretches count (step 27).
+    public var results: [BestResult] = []
+    /// What a wish for a longer run asks of the week. Not used while there is a race.
     public var targets: WeekTargets?
 
     public init(from: LocalDate?, through: LocalDate, timeZone: String) {
@@ -120,6 +125,12 @@ public struct WeekTargets: Hashable, Codable, Sendable {
     public var longKm: Double?
     /// `nil` takes the light one for `finish` and 6 × 2 minutes for `target`.
     public var quality: QualitySession?
+    /// The week with what the race adds to it. `nil` keeps the user's own.
+    public var mix: Mix?
+    /// The user accepted the risk of a short build-up, so the long run may take bigger steps.
+    public var isBestEffort = false
+    /// Walking breaks for the long runs and the race, from the first minutes on.
+    public var walkBreaks: PlanConfig.RunWalk?
 
     public init(_ intent: Intent?, raceDay: LocalDate? = nil, raceKm: Double? = nil) {
         self.intent = intent

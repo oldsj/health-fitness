@@ -1,5 +1,4 @@
-/// The daily rules, in the order of the table in `docs/recommendation.md`. R13, race week,
-/// comes with the race plan.
+/// The daily rules, in the order of the table in `docs/recommendation.md`.
 public enum RuleID: String, Hashable, Codable, Sendable, CaseIterable, Comparable {
     case emergency = "R0"
     case ill = "R1"
@@ -48,6 +47,7 @@ public enum RuleReason: Hashable, Codable, Sendable {
     case backFromBreak(DayLog.RunBreak)
     /// Which of the weeks of the run-walk start this is, from 1.
     case runWalkStart(week: Int)
+    case raceSoon(days: Int)
     case shortOfTime(minutes: Int, needed: Int)
     case oldData(days: Int)
 }
@@ -103,6 +103,8 @@ public struct DailyInput: Hashable, Sendable {
     public var isDone = false
     /// The user accepted the risk of a short build-up.
     public var riskAccepted = false
+    /// Days until the race that the user trains for.
+    public var daysToRace: Int?
     public var minutesAvailable: Int?
     public var minutesNeeded: Int?
     /// How old `Derived` is.
@@ -317,6 +319,11 @@ public struct DailyRules: Hashable, Codable, Sendable {
                 // would rule out running for good.
                 limits.spaceRuns(on: day, log, unknownWasRun: log.from.map { $0 < day } ?? false)
                 fire(.backFromBreak, startReasons, limits)
+            }
+            // R13. The week's distances are the taper's. Until the app knows what is in a lift, every one
+            // counts as leg lifting.
+            if let days = input.daysToRace, (1...7).contains(days) {
+                fire(.raceWeek, [.raceSoon(days: days)], .raceWeek(days: days))
             }
             // R14
             if let available = input.minutesAvailable, let needed = input.minutesNeeded, available < needed {
