@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>This week</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="snap.css">
+  <script defer src="icons.js"></script>
+  <script defer src="honeycomb.js"></script>
+  <script defer src="snap.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <defs>
+      <linearGradient id="gloss" x2="100%" y2="40%">
+        <stop stop-color="white" stop-opacity=".12"/>
+        <stop offset="1" stop-color="white" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+  </svg>
+  <main>
+    <header>
+      <h1>This week</h1>
+      <button id="theme" aria-label="Dark mode" aria-pressed="false">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/>
+          <path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/>
+        </svg>
+      </button>
+    </header>
+
+    <div class="choices" id="edges" role="group" aria-label="How the pieces fit">
+      <button value="A" aria-pressed="false"><span>A</span> Plain</button>
+      <button value="B" aria-pressed="true"><span>B</span> Small tabs</button>
+      <button value="C" aria-pressed="false"><span>C</span> Tabs below</button>
+    </div>
+
+    <section aria-label="Seven days">
+      <div id="week"></div>
+      <div class="caption" aria-live="polite">
+        <p id="hint">Tap or drag Friday into place.</p>
+        <p id="reason" hidden>Four short nights, so Thursday is easy.</p>
+      </div>
+      <div class="actions">
+        <button id="again">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 10a8.4 8.4 0 1 1 1.7 7.5M4 4v6h6"/>
+          </svg>Again
+        </button>
+        <button id="build">Build the week</button>
+      </div>
+    </section>
+
+    <div class="examples">
+      <figure><div id="three"></div><figcaption>Three workouts</figcaption></figure>
+      <figure><div id="five"></div><figcaption>Five workouts</figcaption></figure>
+    </div>
+    <div id="scenario" class="choices" role="group" aria-label="Example">
+      <button value="usual" aria-pressed="true">Usual week</button>
+      <button value="short" aria-pressed="false">Short nights</button>
+    </div>
+  </main>
+
+  <dialog aria-labelledby="day">
+    <form method="dialog">
+      <button aria-label="Close" autofocus>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </form>
+    <h2 id="day"></h2>
+    <p id="workout"></p>
+    <div id="piece"></div>
+    <div id="key"></div>
+  </dialog>
+</body>
+</html>
