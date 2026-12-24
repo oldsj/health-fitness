@@ -124,6 +124,21 @@ public struct DayLog: Hashable, Codable, Sendable {
         days = byDay.values.sorted { $0.day < $1.day }
     }
 
+    mutating func add(_ entry: TrainingDay) {
+        if let index = days.firstIndex(where: { $0.day == entry.day }) {
+            days[index].add(entry)
+        } else {
+            days.append(entry)
+            days.sort { $0.day < $1.day }
+        }
+    }
+
+    /// Leaves out what is older, so that it makes no difference how old the log is.
+    mutating func forget(before day: LocalDate) {
+        from = from.map { max($0, day) }
+        days.removeAll { $0.day < day }
+    }
+
     /// `nil` when the day is unknown. A known day without training comes back empty.
     public subscript(day: LocalDate) -> TrainingDay? {
         if let entry = days.last(where: { $0.day <= day }), entry.day == day { return entry }
@@ -189,6 +204,9 @@ extension DayLog {
         [window(day, from: first, to: last).map(\.longestRunKm).max(), statedKm(on: day)]
             .compactMap(\.self).filter { $0 > 0 }.max()
     }
+
+    /// They said they run, and that answer still counts.
+    func saysTheyRun(on day: LocalDate) -> Bool { statedKm(on: day) ?? 0 > 0 }
 
     /// What the user said, while it still counts. An old answer must not come back when the last
     /// days haven't synced.
@@ -333,6 +351,13 @@ extension DayLog {
         return min(shortest, floor)
     }
 
+    /// Training days in a row up to yesterday, for the rest that is due. When none of the last days
+    /// is known there is no row to go by, or it would be rest every day until the next sync.
+    func daysInRow(before day: LocalDate, config: TrainingConfig) -> Int {
+        let isAnyKnown = (1...max(1, config.maxDaysInRow)).contains { isKnown(day.adding(days: -$0)) }
+        return isAnyKnown ? daysInRow(through: day.adding(days: -1)) : 0
+    }
+
     func hasTrained(from first: LocalDate, before last: LocalDate) -> Bool {
         days.contains { first <= $0.day && $0.day < last && $0.isTraining }
     }
@@ -362,6 +387,27 @@ extension DayLog {
                 isRunWalk: last.match?.isRunWalk == true || (!config.isUsualWeek(usualKm) && !hasRunLately),
                 maxWeekKm: last.match.flatMap { config.weekKm($0.share, of: usualKm) })
         }
+    }
+
+    /// Running since the last break of 7 days or more, from the second week back on.
+    ///
+    /// `mostKm` is the most in 7 days, leaving out the last 7, so it can grow by one step a week and
+    /// not by one a day. `nil` without a break in what is known, and in the first week back, when
+    /// `runBreak` has the limit.
+    func weekAfterBreak(
+        on day: LocalDate, config: TrainingConfig
+    ) -> (first: LocalDate, oldKm: Double?, mostKm: Double)? {
+        let runDays = days.filter { $0.runs > 0 && $0.day <= day }.map(\.day)
+        guard
+            let back = Array(zip(runDays, runDays.dropFirst())).last(where: { before, run in
+                config.breakRule(daysOff: run.days(since: before) - 1) != nil
+            }), day.days(since: back.1) >= 7
+        else { return nil }
+        let ends =
+            [back.1.adding(days: 6)]
+            + (0...max(0, day.days(since: back.1) - 7)).map { back.1.adding(days: $0) }
+        let most = ends.map { km(from: $0.adding(days: -6), through: $0, races: false) }.max() ?? 0
+        return (back.1, baseKm(on: back.0), most)
     }
 
     /// The break that is still going on or just ended, and the last run before it. No `match`

@@ -1,7 +1,7 @@
 /// What is new since `derive` ran, and what the user says today. The other input of `decide`.
 public struct Today: Hashable, Codable, Sendable {
     /// The user's local date and hour.
-    public var now: LocalMoment
+    public var moment: LocalMoment
     /// The last day whose training is all in here or in `derived`. On the watch and the phone that
     /// is today, once Health has answered. `nil` when nothing newer than `derived` is known: the
     /// days since then may have had a run, and count that way.
@@ -36,12 +36,12 @@ public struct Today: Hashable, Codable, Sendable {
     /// A newer plan than the one in `derived`.
     public var week: SavedWeek?
 
-    public init(now: LocalMoment, trainingThrough: LocalDate?) {
-        self.now = now
+    public init(at moment: LocalMoment, trainingThrough: LocalDate?) {
+        self.moment = moment
         self.trainingThrough = trainingThrough
     }
 
-    public var day: LocalDate { now.day }
+    public var day: LocalDate { moment.day }
 }
 
 /// What the user chose instead of the pick.

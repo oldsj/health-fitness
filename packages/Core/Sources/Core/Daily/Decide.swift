@@ -20,7 +20,7 @@ public func decide(_ derived: Derived, _ today: Today, config: Config) -> Recomm
         day: day, log: log, wellbeing: wellbeing, pain: pain, hasNewSoreSpot: today.hasNewSoreSpot,
         plannedKm: 0)
     input.recovery = derived.recovery.map {
-        RecoveryReport(at: today.now, lastNight: today.lastNight, history: $0, config: config.recovery)
+        RecoveryReport(at: today.moment, lastNight: today.lastNight, history: $0, config: config.recovery)
     }
     input.isRaceDay = today.isRaceDay
     let rules = DailyRules(input, config: config)

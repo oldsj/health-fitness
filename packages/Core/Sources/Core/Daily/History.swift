@@ -26,7 +26,7 @@ public struct History: Hashable, Codable, Sendable {
     /// The plan the app saved for this week. Without it the pick still works, but a missed workout
     /// isn't known as one.
     public var week: SavedWeek?
-    /// What a race asks of the week. `nil` without a race. Step 11 fills it.
+    /// What a race, or a wish for a longer run, asks of the week. Step 11 fills it for a race.
     public var targets: WeekTargets?
 
     public init(from: LocalDate?, through: LocalDate, timeZone: String) {
@@ -43,7 +43,7 @@ public struct History: Hashable, Codable, Sendable {
     ///
     /// ```
     /// let derived = derive(history.morning(of: day), config: config)
-    /// var today = Today(now: LocalMoment(day: day, hour: 7), trainingThrough: day)
+    /// var today = Today(at: LocalMoment(day: day, hour: 7), trainingThrough: day)
     /// today.wellbeing = [WellbeingDay(day: day, feel: FeelAnswer(.fine, at: anyMoment))]
     /// let pick = decide(derived, today, config: config)
     /// ```
@@ -104,12 +104,12 @@ public struct WeekMove: Hashable, Codable, Sendable {
     }
 }
 
-/// What the race plan wants from this week.
+/// What this week should come to. Without it running stays at the usual week.
 public struct WeekTargets: Hashable, Codable, Sendable {
     public enum Intent: String, Hashable, Codable, Sendable { case finish, target }
 
-    /// Decides what gives way first when the week is too full.
-    public var intent: Intent
+    /// Decides what gives way first when the week is too full. `nil` without a race.
+    public var intent: Intent?
     public var raceDay: LocalDate?
     public var raceKm: Double?
     /// All running this week. `nil` keeps the usual week.
@@ -118,7 +118,7 @@ public struct WeekTargets: Hashable, Codable, Sendable {
     /// `nil` takes the light one for `finish` and 6 × 2 minutes for `target`.
     public var quality: QualitySession?
 
-    public init(_ intent: Intent, raceDay: LocalDate? = nil, raceKm: Double? = nil) {
+    public init(_ intent: Intent?, raceDay: LocalDate? = nil, raceKm: Double? = nil) {
         self.intent = intent
         self.raceDay = raceDay
         self.raceKm = raceKm
