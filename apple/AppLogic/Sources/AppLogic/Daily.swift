@@ -16,6 +16,12 @@ struct PastPicks: Sendable {
         var isDone: Bool
         var changes: [WorkoutChange]
         var week: WeekPlan
+
+        /// What it has for a day, the main one first.
+        func workouts(on day: LocalDate) -> [Core::Workout] {
+            guard let entry = week[day] else { return [] }
+            return [entry.main, entry.second?.workout].compactMap(\.self).filter { $0.kind != .rest }
+        }
     }
 
     static let days = 14
@@ -24,8 +30,12 @@ struct PastPicks: Sendable {
     private var open: [LocalDate: Pick] = [:]
     /// The last of each day.
     private var last: [LocalDate: Pick] = [:]
-    /// The first one this week with the settings of now.
+    /// The first one this week with the settings and the race of now.
     private var first: Pick?
+    /// What the user put on another day this week.
+    private var moves: [WeekMove] = []
+    /// Today's first one after the last move, if that was today. The days ahead are as they are there.
+    private var moved: Pick?
     /// Today's last one from before last night was in.
     private var waiting: Pick?
     /// The one right after that, once it is kept.
@@ -47,10 +57,23 @@ struct PastPicks: Sendable {
             last[day] = picks.last.flatMap(read)
             open[day] = picks.reversed().lazy.compactMap(read).first { !$0.isDone }
         }
+        let goalSet = try reader.goalChangedAt()
         first = saved.first {
             $0.body.day.date >= today.weekStart && $0.body.configVersion == configVersion
+                && goalSet.map { set in $0.editedAt >= set } ?? true
         }.flatMap(read)
         let todays = saved.filter { $0.body.day.date == today }
+        let handMoves = try reader.handMoves(weekStart: Day(today.weekStart)).sorted {
+            ($0.editedAt, $0.id) < ($1.editedAt, $1.id)
+        }
+        moves = handMoves.compactMap { move in
+            WorkoutKind(rawValue: move.body.kind.rawValue).map {
+                WeekMove($0, from: move.body.fromDate.date, to: move.body.toDate.date)
+            }
+        }
+        if let last = handMoves.last {
+            moved = todays.first { $0.editedAt >= last.editedAt }.flatMap(read)
+        }
         waiting = todays.prefix { !$0.body.hasLastNight }.last.flatMap(read)
         afterWaiting = todays.first(where: \.body.hasLastNight).flatMap(read)
     }
@@ -73,8 +96,7 @@ struct PastPicks: Sendable {
     /// What an earlier day of the same week had for it.
     private func planned(for day: LocalDate, before end: LocalDate) -> [Core::Workout] {
         let earlier = last.keys.filter { day.weekStart <= $0 && $0 < end }.max()
-        guard let entry = earlier.flatMap({ last[$0]?.week[day] }) else { return [] }
-        return [entry.main, entry.second?.workout].compactMap(\.self).filter { $0.kind != .rest }
+        return earlier.flatMap { last[$0]?.workouts(on: day) } ?? []
     }
 
     /// The kind of a run that nobody named, from the pick of its day. `nil` if its length says that it
@@ -97,11 +119,11 @@ struct PastPicks: Sendable {
     func week(on today: LocalDate) -> SavedWeek? {
         let start = today.weekStart
         let latest = (0..<7).map { start.adding(days: $0) }.flatMap { day in
-            (day < today ? workouts(on: day) : planned(for: day, before: today))
+            (day < today ? workouts(on: day) : moved?.workouts(on: day) ?? planned(for: day, before: today))
                 .map { PlannedWorkout(day, $0.kind) }
         }
         guard first != nil || !latest.isEmpty else { return nil }
-        return SavedWeek(start: start, first: firstPlan, latest: latest)
+        return SavedWeek(start: start, first: firstPlan, latest: latest, moves: moves)
     }
 
     /// The week as first made. If the first pick already moved something, it is put back.

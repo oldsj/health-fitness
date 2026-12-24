@@ -176,6 +176,7 @@ struct TodayPage: View {
                     ].joined(separator: ", "))
             }
             rows
+            GoalRows()
             if model.hasHealthQuestion || model.isReadingNights {
                 AskForNights()
                     .padding(14)
@@ -256,7 +257,9 @@ struct TodayPage: View {
         fact("Running, last 7 days", running.weekKm.map { unit.text(km: $0) + usual } ?? "Not known")
         if !pick.isDone, !pick.limits.allowsNoRun {
             fact(
-                "The most to run today", unit.limit(km: min(running.capKm, pick.limits.maxRunKm ?? .infinity))
+                "The most to run today",
+                unit.limit(
+                    km: min(running.capKm, pick.limits.maxRunKm ?? .infinity), isGrowing: pick.goal != nil)
             )
         }
     }

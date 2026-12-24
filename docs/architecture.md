@@ -333,12 +333,9 @@ config         (version, values_json)                         -- a new row per c
 availability   (date, minutes, two_sessions_ok)               -- when a date differs from the pattern
 
 -- release 2
-goal           (id, kind, distance_m, race_date, intent, target_time_s, state)
-               -- kind: race | none     intent: finish | target
-goal_check     (id, goal_id, at, trigger, verdict, best_effort, long_km, week_km,
-                predicted_time_s, stretch, offers_json, config_version)
-               -- verdict: on_track | thin | too_tight | on_hold
-risk_accepted  (id, goal_id, goal_check_id, shown_text, at, withdrawn_at)
+goal           (set_on, race_day, km, target_seconds, mix_json, risk_json, state)
+               -- no target_seconds: just finish     state: active | ended
+               -- risk: shown_text, at
 
 -- release 1
 plan_week      (goal_id, week_start, revision, phase, target_km, long_km,
@@ -358,15 +355,15 @@ notice         (key, subject_id, day)                         -- things to say o
 
 - **The week as first made.** The first time a week's plan changes after its Monday has begun, `Store` keeps the plan it had until then in `first_plan`. Changes made before the week begins don't count, so a week that was planned months ahead for another goal isn't compared with that. For someone who starts in the middle of a week it is that week's first plan. The wall takes a row's height and "Changed" from it.
 - **One plan per week.** `session_ids_json` lists the sessions of the plan. If a week was planned twice, for example on a new phone before importing the old file, the later plan counts as a whole and the other's sessions aren't added to it. A session that was started or done stays, because it happened. Planning a week again doesn't delete the sessions it leaves out, because the watch may have done one that the phone hasn't heard of yet.
-- **Until the week can be rearranged** (step 11), nothing is written to these tables. The rules need to know what each day of this week was for, and the app reads that back from the picks it showed: the last one on that day, or else on a day before it. Today's own picks don't count for today, or a day that "Tired" made easy would stay easy after "Fine".
-- **Moves by hand.** One row per workout the user dragged, with the day the plan had it on and the day they chose. It keeps the kind of workout, because a new layout can replace the session. The layout reads these rows as wishes and still follows the rules. "Put back" deletes the row. What else had to move isn't a move by hand.
+- **The week is read back from the picks.** Nothing is written to `plan_week`, `planned_session` and `first_plan` yet. The rules need to know what each day of this week was for, and the app takes that from the picks it showed: the last one on that day, or else on a day before it. Today's own picks don't count for today, or a day that "Tired" made easy would stay easy after "Fine". Two things start it again: a changed setting or race makes the next pick the week's first plan, and after a move by hand the days ahead are those of the first pick after it.
+- **Moves by hand.** One row per move, with the kind of workout, its day and the day the user chose. While the week isn't in `planned_session`, each move has an ID of its own there. The layout reads these rows as wishes and still follows the rules. "Put everything back" deletes the week's rows. What else had to move isn't a move by hand. The watch gets the moves in the day snapshot.
 
-- **Verdict history.** Each check adds a `goal_check` row and never edits one. The app speaks up only when the verdict differs from the row before. Checks run on the phone when a week rolls over, two key sessions are missed, 7 days pass without a run, a pain issue changes state, or the goal changes.
-- **Accepted risk** belongs to the verdict the user saw, with the exact text shown. It turns the plan into a best-effort plan, and `goal_check.best_effort` changes the label from "too tight". The user's own target time stays on `goal`, so it comes back if the risk is withdrawn. If the goal's date, distance or intent changes, the app asks again.
+- **One race at a time.** The latest `goal` that is `active` counts. Another date, distance or aim is a new row, and the old one ends. `set_on` stays, because lighter weeks are counted from it. The verdict isn't saved on its own: it's worked out from the goal, and every pick holds the one of its day (`output_json`).
+- **Accepted risk** is kept on the goal it was shown for, with the exact text and the time. `Writer.setRace` refuses a best-effort goal without a text. It changes the label from "too tight" to "best effort", and the user's own target time stays on the goal. If the date, distance or aim changes, the app asks again.
 - **Race day.** The run-walk pattern is in the race session's `spec_json`.
 - **Notices** record what the app must say only once, such as the race-week risk or "still there after 6 weeks", so the phone and watch don't both say it.
 - **A config saved by another version** stays readable: a setting it doesn't have gets its default, and one this version doesn't know is ignored. A value that can't be read is an error, never a silent default.
-- **The mix** is in `config`, because it's a setting. A week's sessions come from it and from the race. `lift_min` is the number of lifts in it for that week, and with any lifts at all a crowded week keeps at least 1. While a race is the goal, the week with [what the race adds](recommendation.md#what-a-race-adds) is kept on the goal (`mix_json`, release 2), so the user's own mix comes back untouched.
+- **The mix** is in `config`, because it's a setting. A week's sessions come from it and from the race. `lift_min` is the number of lifts in it for that week, and with any lifts at all a crowded week keeps at least 1. While a race is the goal, the week with [what the race adds](recommendation.md#what-a-race-adds) is worked out from it, and kept on the goal only if the user changed it (`mix_json`), so the user's own mix comes back untouched.
 - **Two sessions in a day** are two rows with a `day_order`.
 - **Replanning** raises `revision` and replaces only sessions still in `planned` or `issued`. `Store` refuses a plan that changes one that was started, done, missed or dropped, or that uses the ID of a session in another week. A session that moves keeps its ID and notes the old date in `moved_from`.
 
@@ -448,8 +445,8 @@ unsent         (peer_id, kind, id, number)                        -- not confirm
 | `date`, `engine_version`, `config_version`, `inputs_hash` | Columns on `pick`. What `decide` was given is about 70 KB, so it stays in `pick_inputs` on the device that made the pick, for 30 days. After that the output still says what was shown and why |
 | `derived` | Not stored. Rebuilt from the tables here, and sent to the watch as the snapshot |
 | Moved and dropped sessions | `planned_session`: `moved_from`, `state`, `reason` |
-| Verdict, offers, predicted time | `goal_check` |
-| `risk_accepted`, "best effort" | `risk_accepted`, `goal_check.best_effort` |
+| Verdict | In `pick.output_json` (`goal`). Offers and the predicted time are worked out when they are shown |
+| `risk_accepted`, "best effort" | `goal.risk_json` |
 | How an issue was opened, and the answers | `pain_issue` |
 | Pain states, visits, quiet signs | `pain_state`, `visit` |
 | Messages shown once | `notice` |
