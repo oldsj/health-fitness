@@ -1,0 +1,229 @@
+import Core
+import CryptoKit
+import Foundation
+import Store
+
+/// The day snapshot as it goes from the phone to the watch.
+public struct SentDay: Codable, Equatable, Sendable {
+    /// The phone's database.
+    public var phone: String
+    /// Later than any the phone sent before, even if its clock was set back.
+    public var made: Date
+    public var snapshot: DaySnapshot
+    /// The night that ended on the day of the snapshot, which holds only those before it. `nil` as long as
+    /// the phone doesn't have it.
+    public var lastNight: NightValues?
+
+    public init(phone: RecordID, made: Date, snapshot: DaySnapshot, lastNight: NightValues? = nil) {
+        self.phone = phone.text
+        self.made = made
+        self.snapshot = snapshot
+        self.lastNight = lastNight
+    }
+
+    /// Reads what `Exchange.day` made. Throws if a newer version of the app made it.
+    public init(_ data: Data) throws {
+        do {
+            self = try JSONDecoder().decode(Self.self, from: data.unpacked())
+        } catch {
+            throw StoreError.fromNewerApp
+        }
+    }
+}
+
+/// What the phone and the watch tell each other besides the day.
+struct Message {
+    var from: RecordID
+    var records: [Record] = []
+    var receipts: [Receipt] = []
+    /// The watch has no day, or an old one.
+    var asksForDay = false
+
+    func data() throws -> Data {
+        let json = JSON.object([
+            "from": from.json, "records": .array(records.map(\.json)),
+            "receipts": .array(receipts.map(\.json)), "asks_for_day": .bool(asksForDay),
+        ])
+        return try Data(json.text.utf8).packed()
+    }
+}
+
+extension Message {
+    /// A record or receipt that can't be read, from a newer version of the app, is left out. Nobody
+    /// confirms it, so it is sent again until this app is updated too.
+    init(_ data: Data) throws {
+        guard case .object(let fields) = try JSON(parsing: data.unpacked()),
+            let from = fields["from"].flatMap(RecordID.init(json:))
+        else { throw StoreError.damaged("message") }
+        func list(_ name: String) -> [JSON] {
+            if case .array(let list) = fields[name] { list } else { [] }
+        }
+        self.from = from
+        records = list("records").compactMap { try? Record(json: $0) }
+        receipts = list("receipts").compactMap(Receipt.init(json:))
+        asksForDay = fields["asks_for_day"] == .bool(true)
+    }
+}
+
+/// Brings the databases of the phone and the watch together, over a connection that can lose a message,
+/// repeat it, or bring it late or in another order. What still has to go is kept by `Store`, and stays
+/// there until the other device has confirmed it.
+///
+/// It only makes and reads messages. The app sends them.
+public struct Exchange: Sendable {
+    /// What each of the two sends to the other. Workouts and settings aren't here: the watch gets what it
+    /// needs of them in the day, and reads its own Health.
+    static let kinds: Set<Kind> = [
+        .painIssue, .painCheck, .visit, .dayFeel, .answer, .userOverride, .pick, .pickStart,
+    ]
+    /// The most in one message. Apple doesn't say where its limit is.
+    public static let mostBytes = 40_000
+
+    let store: Store
+    let file: LocalStateFile
+
+    public init(_ store: Store, file: LocalStateFile) {
+        self.store = store
+        self.file = file
+    }
+
+    private var peer: RecordID? { file.state.peer.flatMap(RecordID.init) }
+
+    // MARK: Sending
+
+    /// Everything the other device hasn't confirmed, in the order it was saved and in parts that fit.
+    /// Empty before the two have heard of each other.
+    public func unsent() throws -> [Data] {
+        guard let peer else { return [] }
+        return try parts(store.read { try $0.unsent(to: peer, limit: .max) })
+    }
+
+    private func parts(_ records: [Record]) throws -> [Data] {
+        guard !records.isEmpty else { return [] }
+        let data = try Message(from: store.deviceID, records: records).data()
+        guard data.count > Self.mostBytes, records.count > 1 else { return [data] }
+        let half = records.count / 2
+        return try parts(Array(records[..<half])) + parts(Array(records[half...]))
+    }
+
+    /// The watch says that it is there, and asks for a new day if it needs one.
+    public func hello(asksForDay: Bool) throws -> Data {
+        try Message(from: store.deviceID, asksForDay: asksForDay).data()
+    }
+
+    /// The day for the watch, or `nil` if the last one said the same. Call `sent` once it is on its way.
+    ///
+    /// - Parameter again: The watch asked for it.
+    public func day(
+        _ snapshot: DaySnapshot, lastNight: NightValues? = nil, again: Bool = false, now: Date
+    ) throws -> (data: Data, sent: LocalState.LastDay)? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        var said = SHA256()
+        said.update(data: try encoder.encode(snapshot))
+        said.update(data: try encoder.encode(lastNight))
+        let hash = said.finalize().map { String(format: "%02x", $0) }.joined()
+        let last = file.state.lastDay
+        if !again, last?.hash == hash { return nil }
+        let made = max(now, last?.made.addingTimeInterval(0.001) ?? now)
+        let day = SentDay(phone: store.deviceID, made: made, snapshot: snapshot, lastNight: lastNight)
+        return (try encoder.encode(day).packed(), LocalState.LastDay(made: made, hash: hash))
+    }
+
+    public func sent(_ day: LocalState.LastDay) throws { try file.update { $0.lastDay = day } }
+
+    /// The last day never arrived, so it goes out again the next time.
+    public func dayWasLost() throws { try file.update { $0.lastDay?.hash = "" } }
+
+    // MARK: Receiving
+
+    public struct Received: Equatable, Sendable {
+        /// Something is new here, so everything has to be worked out again.
+        public var hasChanges = false
+        /// The receipts to send back.
+        public var reply: Data?
+        public var asksForDay = false
+        /// It is the first message from this device, so what waits here can go to it now.
+        public var isNewDevice = false
+    }
+
+    public func receive(_ data: Data, now: Date) throws -> Received {
+        let message = try Message(data)
+        guard message.from != store.deviceID else { return Received() }
+        var received = Received(asksForDay: message.asksForDay, isNewDevice: message.from != peer)
+        try connect(to: message.from, now: now)
+
+        func merge(_ records: [Record]) throws {
+            try store.write(now: now) { writer in
+                let result = try writer.merge(records, from: message.from)
+                received.hasChanges = received.hasChanges || result.added + result.updated > 0
+            }
+        }
+        var merged = message.records
+        if !merged.isEmpty {
+            do {
+                try merge(merged)
+            } catch {
+                // One that can't be merged must not hold up the others.
+                merged = merged.filter { (try? merge([$0])) != nil }
+            }
+        }
+        if !merged.isEmpty {
+            received.reply = try Message(from: store.deviceID, receipts: merged.map(Receipt.init)).data()
+        }
+        if !message.receipts.isEmpty {
+            try store.write(now: now) { try $0.confirm(message.receipts, from: message.from) }
+        }
+        return received
+    }
+
+    /// On the watch. Returns whether this day takes the place of the one that was here.
+    public func receive(day data: Data, into days: SentDayFile, now: Date) throws -> Bool {
+        let isNew = try days.keep(data)
+        if isNew, let phone = (try? days.day())?.flatMap({ RecordID($0.phone) }) {
+            try connect(to: phone, now: now)
+        }
+        return isNew
+    }
+
+    /// From now on sends to this device, starting with everything there is. There is one phone and one
+    /// watch at a time. If the app stops halfway, it all happens again, which does no harm.
+    private func connect(to other: RecordID, now: Date) throws {
+        guard peer != other else { return }
+        try store.write(now: now) { writer in
+            if let peer { try writer.disconnect(from: peer) }
+            try writer.connect(to: other, sending: Self.kinds)
+        }
+        try file.update { $0.peer = other.text }
+    }
+}
+
+/// The last day that the phone sent, in a file beside the watch's database.
+public struct SentDayFile: Sendable {
+    private let url: URL
+
+    public init(beside database: URL) {
+        url = database.deletingPathExtension().appendingPathExtension("day")
+    }
+
+    /// `nil` before the first one. Throws if a newer version of the app made it.
+    public func day() throws -> SentDay? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return try SentDay(Data(contentsOf: url))
+    }
+
+    /// Returns whether it was kept. One older than what is here isn't. One that can't be read is, because
+    /// then the day here is out of date, and the watch must not pick from it as if nothing had changed.
+    func keep(_ data: Data) throws -> Bool {
+        if let new = try? SentDay(data), let old = try? day(), old.phone == new.phone, new.made <= old.made {
+            return false
+        }
+        try data.write(to: url, options: .atomic)
+        return true
+    }
+}
+
+extension Data {
+    fileprivate func packed() throws -> Data { try (self as NSData).compressed(using: .lzfse) as Data }
+    fileprivate func unpacked() throws -> Data { try (self as NSData).decompressed(using: .lzfse) as Data }
+}
