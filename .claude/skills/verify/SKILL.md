@@ -7,6 +7,7 @@ description: Prove that a change works end to end by running the real thing on i
 
 Run the changed thing the way its user would, then try to break it. A proof has three parts: it does what the step's "Done when" in [docs/plan.md](../../../docs/plan.md) says, it refuses what it must refuse, and the logs show nothing they shouldn't.
 
+- Check what you changed and what depends on it. The "Go through" lists below are to pick from, not to do in full each time.
 - Use invented data only. Nothing here touches Cloudflare, a login, a real device or anyone's exports.
 - The Mac is shared. Run builds with `nice -n 10`, and only one heavy job at a time across all worktrees.
 
@@ -223,6 +224,7 @@ xcrun simctl launch $watch com.example.app.dev.watchkitapp -invented YES -link $
 - **An old day:** Settings, "Test copy", "The watch's day". 4 days old says "Last update" with the weekday, 8 days old offers only easy, light or rest.
 - **Start** ends in "Start an outdoor run in Workout" there after some seconds, because the simulator's Workout app doesn't take a plan. "Do today's workout in 4 seconds" on the phone finishes the day.
 - **Go through:** the watch before the phone's setup, then each kind of day, Steps, each feel, a check-in with None, with a sign that stops and with one that doesn't, Change today with Undo, a new sore spot, and each emergency sign up to "A doctor says I can train". Do each stop once on the watch and once on the phone, and look at both.
+- **A lift:** make workouts on the phone under Lift, or start the watch with `-lifts invented` for two invented ones. `-rest 5` makes every rest 5 seconds. Choose Lift under Change today if it isn't a lift day. Close the app with `simctl terminate` in the middle: the next launch has to show the same set or rest. Without `-invented` it records with this simulator's Health, which should end up with one workout. `xcrun simctl spawn $watch log show --last 5m --predicate 'subsystem == "lift"'` has the time from each tap until it was on disk.
 - **Clean up:** `xcrun simctl delete $watch $phone`.
 
 ## What only a real watch can prove

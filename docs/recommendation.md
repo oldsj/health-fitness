@@ -812,7 +812,7 @@ The user can set minutes per workout, and change it for today. Estimated time is
 
 No rest is counted between warm-ups, or after an exercise's last set (the change covers it). Rests are the ones for a good set, not a miss. After 3 sessions the user's own averages replace these numbers. Compare in seconds; show whole minutes.
 
-The first two exercises are "main" and the rest "smaller", unless the user says otherwise. Trim in this order and stop as soon as it fits. Step 1 is one cut; in the other steps each exercise or set is its own cut. [L9](#lifting-1) works one through.
+The first two exercises are "main" and the rest "smaller", unless the user says otherwise. Without a time limit nothing is trimmed. A limit is the workout's own, the minutes that the user has today, or what the rules leave. Then trim in this order and stop as soon as it fits. Step 1 is one cut; in the other steps each exercise or set is its own cut. [L9](#lifting-1) works one through.
 
 1. Rests: smaller exercises to 90 s, back-off sets to 2 minutes.
 2. Anything the user marked optional, last one first.
@@ -1000,7 +1000,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | Runs a race adds | Table above | J |
 | `lift_floor_per_week` | 1, or 0 with no lifts in the mix. At 1 for at most 2 weeks | E/J |
 | `min_sets_per_group` | 4 a week | E |
-| `lift_minutes` | 40 | J |
+| `lift_minutes` | 40. What the week is planned with. It never shortens a workout | J |
 | `step` | 2.5 kg or 5 lb barbell; next dumbbell or pin; 1.25 kg or 2.5 lb added to bodyweight | S / J |
 | `successes_per_step` | 1 | S |
 | `miss_limit`, `deload` | 3, 10% | S |

@@ -11,7 +11,7 @@ extension Writer {
         let gym = next.book.gym
         var lift = try startLift(
             next.plan, from: next.book, gym: next.gymID, mode: next.needs.mode, departure: next.departure,
-            minutes: next.needs.minutes, day: day, tz: TimeZone.current.identifier)
+            minutes: next.minutes, day: day, tz: TimeZone.current.identifier)
         let short = missing ? lift.exercises.first?.sets.last?.id : nil
         for exercise in lift.exercises {
             let rules = exercise.plan.exercise

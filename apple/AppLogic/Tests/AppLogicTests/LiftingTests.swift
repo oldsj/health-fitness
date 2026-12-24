@@ -71,6 +71,30 @@ extension NextLift {
     }
 }
 
+@Test func nothingIsCutWithoutATimeLimit() throws {
+    let phone = try Phone()
+    try phone.store.write(now: now) { writer in
+        var draft = WorkoutDraft(in: try Lifting(writer.reader), unit: .kg)
+        for number in [1, 20, 40] {
+            let slot = draft.add(KnownExercise.number(number).id)
+            let index = try #require(draft.slots.firstIndex { $0.id == slot })
+            (draft.slots[index].target, draft.slots[index].scheme) = (RepTarget(5), .straight(sets: 5))
+        }
+        try writer.save(draft)
+    }
+    let next = try #require(try phone.next(phone.liftDay()))
+    #expect(next.plan.exercises.map(\.sets.count) == [5, 5, 5] && next.plan.cuts.isEmpty)
+    #expect(next.minutes == nil && next.plan.minutes > 40)
+
+    // The user has less time today, or the day has.
+    var wishes = LiftWishes(day: today)
+    wishes.minutes = 30
+    let short = try #require(try phone.next(phone.liftDay(), wishes))
+    #expect(short.minutes == 30 && short.plan.workSets < 15 && short.allSets == 15)
+    let ruled = try #require(try phone.next(phone.liftDay { $0.limits.maxMinutes = 30 }))
+    #expect(ruled.plan == short.plan)
+}
+
 @Test func aWholeRoutineIsSavedAsTyped() throws {
     let phone = try Phone()
     var draft = WorkoutDraft(in: try phone.lifting(), unit: .lb)

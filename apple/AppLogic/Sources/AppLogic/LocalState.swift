@@ -18,6 +18,9 @@ public struct LocalState: Codable, Equatable, Sendable {
     public var firstOpened: Date
     /// The database on the phone or watch that this one exchanges with.
     var peer: String?
+    /// The kinds of records that it was last brought up to date with. `nil` from a version that didn't
+    /// remember them.
+    var peerKinds: [String]?
     /// On the phone, the last day that went to the watch.
     var lastDay: LastDay?
     /// On the watch, when a run was last started. `nil` again if that failed.

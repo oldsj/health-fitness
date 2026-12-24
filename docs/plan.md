@@ -24,7 +24,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | Start, which opens a run in Apple's Workout app until [our recorder](running.md) is there (step 44). A ride or walk is started there by hand | Goals, races and the Plan screen (steps 11 and 12). The phone shows this week as one picture |
 | Feel: fine, tired, ill, or an emergency sign | Runs recorded by our own app (steps 44 and 45) |
 | All the pain rules: opening an issue on the phone, check-ins on the watch, "stop and see someone", visits | Opening a pain issue on the watch. A new sore spot reported there, under "Something feels wrong", takes running off for today until it is described on the phone |
-| Change today: easier, something else, or not today | Sets and weights. On a lift day it says "Lift", names any sore area to avoid, and the owner logs in StrongLifts (step 20) |
+| Change today: easier, something else, or not today | Sets and weights. On a lift day it says "Lift", names any sore area to avoid, and the owner logs in StrongLifts. The lift logger (step 20) takes over once there are workouts in the app |
 | Works with the phone locked or off, once the phone has synced | Notifications, charts, server backup. A file export covers backup until step 21 |
 
 **Why no recovery score yet.** The rules already say what to do without one: use feel, pain, spacing and distance. The score depends on test S4, which takes three nights, and this way nobody waits for them.
@@ -550,6 +550,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 - **Builds:** everything in the [speed table](architecture.md#speed-requirements): log, missed reps, rest, weight change, undo, skip, stop early, finish. Also crash recovery, the workout and effort saved to Health, and working out the next workout with no phone.
 - **Done when,** in the test copy: a whole invented workout takes one tap per set done as planned. With the phone off, A then B can be done, and both arrive later. A forced crash loses no set. The workout appears in Health once. Each set is on disk before the haptic, within 100 ms on the owner's watch.
+- **Left over for the next build:** one more set than planned, the exercises and "Do the other one" before Start, times that VoiceOver reads well, and the Action button. Also from the review: a workout of another app that overlaps a lift for only a minute, one recorder for lifts and runs with one recovery, an effort that is changed after it went to Health, a day with less time than the lift takes that doesn't say so, and a haptic for a tap that was ignored.
 
 ### 21. Server live, phone syncing, restore tested
 

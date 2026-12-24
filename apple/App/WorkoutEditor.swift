@@ -77,8 +77,8 @@ struct WorkoutEditor: View {
                     Text(
                         """
                         If it takes longer, the app shortens rests first, then leaves out the least important \
-                        sets. You see each cut before you start and can put it back. Without a limit here it \
-                        uses the time for a lift from Settings, \(model.week?.liftMinutes ?? 40) min.
+                        sets. You see each cut before you start and can put it back. Without a limit here \
+                        nothing is cut, unless you have less time on the day.
                         """)
                 }
             }

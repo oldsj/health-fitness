@@ -151,7 +151,10 @@ struct TodayPage: View {
     private var next: String? {
         switch pick.pick.kind {
         case .rest: nil
-        case .lift: "Log it in StrongLifts. It shows up here by itself."
+        case .lift where model.nextLift == nil:
+            "Add your workouts under Lift to log it on your watch. From another app it shows up here by itself."
+        case .lift where !model.hasWatch: "You log it on your watch, in this app."
+        case .lift: "Ready on your watch. Open the app there and tap Start."
         case let kind where kind.isRun && model.hasWatch:
             "Ready on your watch. Open the app there and tap Start."
         default: "Start it in the Workout app. It shows up here by itself."

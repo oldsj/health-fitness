@@ -18,13 +18,14 @@ let today = LocalDate("2026-03-18")!
 
 /// A database in a folder of its own.
 struct Phone {
+    let url: URL
     let store: Store
     let file: LocalStateFile
 
     init(as role: Store.Role = .phone) throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "logic-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appending(path: "app.sqlite")
+        url = folder.appending(path: "app.sqlite")
         store = try Store(url: url, as: role)
         file = LocalStateFile(beside: url, of: store, now: now)
     }
