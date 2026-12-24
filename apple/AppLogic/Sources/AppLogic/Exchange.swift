@@ -13,12 +13,18 @@ public struct SentDay: Codable, Equatable, Sendable {
     /// The night that ended on the day of the snapshot, which holds only those before it. `nil` as long as
     /// the phone doesn't have it.
     public var lastNight: NightValues?
+    /// Without it the watch could offer what the user swapped for a sore spot.
+    public var liftWishes: LiftWishes?
 
-    public init(phone: RecordID, made: Date, snapshot: DaySnapshot, lastNight: NightValues? = nil) {
+    public init(
+        phone: RecordID, made: Date, snapshot: DaySnapshot, lastNight: NightValues? = nil,
+        liftWishes: LiftWishes? = nil
+    ) {
         self.phone = phone.text
         self.made = made
         self.snapshot = snapshot
         self.lastNight = lastNight
+        self.liftWishes = liftWishes
     }
 
     /// Reads what `Exchange.day` made. Throws if a newer version of the app made it.
@@ -73,19 +79,26 @@ extension Message {
 public struct Exchange: Sendable {
     /// What each of the two sends to the other. Workouts and settings aren't here: the watch gets what it
     /// needs of them in the day, and reads its own Health.
+    ///
+    /// To send another kind, add it here. After the update everything there is of it goes out too.
     static let kinds: Set<Kind> = [
         .painIssue, .painCheck, .visit, .dayFeel, .answer, .userOverride, .pick, .pickStart,
-        .runSession,
+        .gym, .exercise, .routineVersion, .trackEvent, .liftEvent, .runSession,
     ]
     /// The most in one message. Apple doesn't say where its limit is.
     public static let mostBytes = 40_000
 
     let store: Store
     let file: LocalStateFile
+    private let sends: Set<Kind>
 
-    public init(_ store: Store, file: LocalStateFile) {
+    public init(_ store: Store, file: LocalStateFile) { self.init(store, file: file, sends: Self.kinds) }
+
+    /// Other kinds than those of this version are only for tests.
+    init(_ store: Store, file: LocalStateFile, sends: Set<Kind>) {
         self.store = store
         self.file = file
+        self.sends = sends
     }
 
     private var peer: RecordID? { file.state.peer.flatMap(RecordID.init) }
@@ -96,7 +109,15 @@ public struct Exchange: Sendable {
     /// Empty before the two have heard of each other.
     public func unsent() throws -> [Data] {
         guard let peer else { return [] }
+        try connect(to: peer, now: .now)
         return try parts(store.read { try $0.unsent(to: peer, limit: .max) })
+    }
+
+    /// Only what was just saved, so that a set is on its way at once and a long lift isn't sent again with
+    /// each of its sets. Until it is confirmed, `unsent` has it too.
+    public func messages(with records: [Record]) throws -> [Data] {
+        guard peer != nil else { return [] }
+        return try parts(records.filter { sends.contains($0.kind) })
     }
 
     private func parts(_ records: [Record]) throws -> [Data] {
@@ -116,18 +137,22 @@ public struct Exchange: Sendable {
     ///
     /// - Parameter again: The watch asked for it.
     public func day(
-        _ snapshot: DaySnapshot, lastNight: NightValues? = nil, again: Bool = false, now: Date
+        _ snapshot: DaySnapshot, lastNight: NightValues? = nil, wishes: LiftWishes? = nil,
+        again: Bool = false, now: Date
     ) throws -> (data: Data, sent: LocalState.LastDay)? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         var said = SHA256()
         said.update(data: try encoder.encode(snapshot))
         said.update(data: try encoder.encode(lastNight))
+        // Only with wishes, so that an update alone doesn't make a day look new.
+        if let wishes { said.update(data: try encoder.encode(wishes)) }
         let hash = said.finalize().map { String(format: "%02x", $0) }.joined()
         let last = file.state.lastDay
         if !again, last?.hash == hash { return nil }
         let made = max(now, last?.made.addingTimeInterval(0.001) ?? now)
-        let day = SentDay(phone: store.deviceID, made: made, snapshot: snapshot, lastNight: lastNight)
+        let day = SentDay(
+            phone: store.deviceID, made: made, snapshot: snapshot, lastNight: lastNight, liftWishes: wishes)
         return (try encoder.encode(day).packed(), LocalState.LastDay(made: made, hash: hash))
     }
 
@@ -189,13 +214,18 @@ public struct Exchange: Sendable {
 
     /// From now on sends to this device, starting with everything there is. There is one phone and one
     /// watch at a time. If the app stops halfway, it all happens again, which does no harm.
+    ///
+    /// It happens again too when this version of the app sends other kinds than the one that connected.
+    /// `Store` makes no list for a kind that wasn't connected, so only this way does what was saved before
+    /// the update go out.
     private func connect(to other: RecordID, now: Date) throws {
-        guard peer != other else { return }
+        let kinds = sends.map(\.rawValue).sorted()
+        guard peer != other || file.state.peerKinds != kinds else { return }
         try store.write(now: now) { writer in
-            if let peer { try writer.disconnect(from: peer) }
-            try writer.connect(to: other, sending: Self.kinds)
+            if let peer, peer != other { try writer.disconnect(from: peer) }
+            try writer.connect(to: other, sending: sends)
         }
-        try file.update { $0.peer = other.text }
+        try file.update { ($0.peer, $0.peerKinds) = (other.text, kinds) }
     }
 }
 

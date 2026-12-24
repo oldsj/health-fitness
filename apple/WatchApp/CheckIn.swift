@@ -15,6 +15,7 @@ struct SpotCheck: Identifiable {
 /// the phone.
 struct CheckIn: View {
     let spot: Known.Spot
+    private let onSaved: () -> Void
     @State private var ask: CheckInAsk
     @State private var answers: CheckInAnswers
     @State private var path: [Step] = []
@@ -27,8 +28,9 @@ struct CheckIn: View {
         case more, result
     }
 
-    init(spot: Known.Spot, ask: CheckInAsk) {
+    init(spot: Known.Spot, ask: CheckInAsk, onSaved: @escaping () -> Void = {}) {
         self.spot = spot
+        self.onSaved = onSaved
         _ask = State(initialValue: ask)
         _answers = State(initialValue: CheckInAnswers(ask.shown?.body))
     }
@@ -173,6 +175,7 @@ struct CheckIn: View {
             id = try $0.saveCheckIn(answers, to: ask, issue: spot.id, config: model.config, today: model.day)
         }
         guard isSaved else { return }
+        onSaved()
         // From here on, it is a correction of what was just saved.
         if let known = model.known, let now = known.spots.first(where: { $0.id == spot.id }),
             let saved = now.checks.first(where: { $0.id == id }), let change = now.change(saved, known)

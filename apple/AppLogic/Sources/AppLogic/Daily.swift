@@ -188,7 +188,7 @@ extension Writer {
     }
 
     /// Returns the ID of the pick.
-    fileprivate func start(_ pick: Recommendation, _ known: Known) throws -> UUID {
+    func start(_ pick: Recommendation, _ known: Known) throws -> UUID {
         try keep(pick, known)
         guard let id = try reader.lastPick(on: Day(known.today), madeOn: .watch)?.id,
             let plan = UUID(uuidString: id.text)
@@ -297,9 +297,11 @@ extension Known {
         if let done = day.done.first {
             var minutes = workouts.filter { $0.body.day.date == day.day && $0.body.isKind(done) }
                 .reduce(0) { $0 + $1.body.minutes }
+            // Ours, before Health has it.
             if minutes == 0, done.isRun {
-                // Ours, before Health has it.
                 minutes = history.runs.filter { $0.day == day.day }.reduce(0) { $0 + $1.minutes }
+            } else if minutes == 0, done == .lift {
+                minutes = history.lifts.filter { $0.day == day.day }.reduce(0) { $0 + ($1.minutes ?? 0) }
             }
             return WeekCell(day: day.day, kind: done, minutes: Int(minutes.rounded()), state: .done)
         }

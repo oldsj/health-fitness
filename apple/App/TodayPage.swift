@@ -82,7 +82,7 @@ struct TodayPage: View {
 
     private var today: some View {
         let now = Shown(
-            day: known.today, week: model.picture(), how: pick.pick.how(unit) + night,
+            day: known.today, week: model.picture(), how: how(pick.pick) + night,
             reason: pick.reason.text,
             next: next)
         let shown = landing ?? now
@@ -125,6 +125,19 @@ struct TodayPage: View {
         return [pick.facts.recovery?.line, before].compactMap(\.self)
     }
 
+    /// Today's lift, while the pick has one that isn't done.
+    private var lift: NextLift? {
+        guard !pick.isDone, pick.pick.kind == .lift || pick.second?.workout.kind == .lift else { return nil }
+        return model.nextLift
+    }
+
+    private func how(_ workout: Core::Workout) -> [String] {
+        guard workout.kind == .lift, let lift else { return workout.how(unit) }
+        let exercises = lift.plan.exercises.map { model.lifting.name($0.exerciseID) }
+        return ["\(model.lifting.workoutName(lift.plan.workoutID)): \(exercises.joined(separator: ", "))"]
+            + (lift.needs.mode == .light ? ["About 10% lighter, a third fewer sets"] : [])
+    }
+
     /// Below the name of a day of rest.
     private var rest: String {
         if let optional = pick.optional {
@@ -138,7 +151,10 @@ struct TodayPage: View {
     private var next: String? {
         switch pick.pick.kind {
         case .rest: nil
-        case .lift: "Log it in StrongLifts. It shows up here by itself."
+        case .lift where model.nextLift == nil:
+            "Add your workouts under Lift to log it on your watch. From another app it shows up here by itself."
+        case .lift where !model.hasWatch: "You log it on your watch, in this app."
+        case .lift: "Ready on your watch. Open the app there and tap Start."
         case let kind where kind.isRun && model.hasWatch:
             "Ready on your watch. Open the app there and tap Start."
         default: "Start it in the Workout app. It shows up here by itself."
@@ -174,6 +190,10 @@ struct TodayPage: View {
                         second.workout.length(unit),
                         second.hoursAfter.map { "at least \($0) hours later" } ?? "right after is fine",
                     ].joined(separator: ", "))
+            }
+            if let lift { LiftCard(next: lift) }
+            if pick.pick.kind == .lift, !pick.isDone, model.lifting.workouts.isEmpty {
+                fact("Your workouts", "Add them under Lift, and today's weights show here.")
             }
             rows
             if model.hasHealthQuestion || model.isReadingNights {

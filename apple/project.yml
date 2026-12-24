@@ -83,7 +83,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: WatchApp/WatchApp.entitlements
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: $(APP_BUNDLE_ID)
         INFOPLIST_KEY_NSHealthShareUsageDescription: Reads your workouts, heart rate, distance and effort, to pick today's workout without the phone. All of it stays on your watch and phone.
-        INFOPLIST_KEY_NSHealthUpdateUsageDescription: Saves the runs you record on your watch as workouts, with their distance, route and how hard they were, so they count in Fitness and your other apps.
+        INFOPLIST_KEY_NSHealthUpdateUsageDescription: Saves the runs and lifts you do on your watch as workouts, with how hard they were and the distance and route of a run, so they count in Fitness and your other apps.
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Records the route of your run, only while it is going on. The route goes to Health and nowhere else.
         # Only the background modes. The other keys are made from the settings here.
         INFOPLIST_FILE: WatchApp/Info.plist
@@ -92,7 +92,7 @@ targets:
       - package: Store
       - package: Design
       - package: AppLogic
-        products: [AppLogic]
+        products: [AppLogic, Invented]
       - package: RunPlan
       - package: RunRecorder
         products: [RunFollowing, RunRecorder]

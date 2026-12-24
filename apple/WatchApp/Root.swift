@@ -9,6 +9,7 @@ struct Root: View {
     @Bindable var model: WatchModel
     @State private var page = PageName.today
     @State private var isWrong = false
+    @State private var isSore = false
     @State private var wasAway = true
     @Environment(\.scenePhase) private var phase
 
@@ -30,8 +31,11 @@ struct Root: View {
             case .ready:
                 if model.isEmergency {
                     NoTraining()
-                } else if model.recorder.isOn {
+                    // A lift can come from the phone during a run. A question about an older run can wait.
+                } else if model.isRunning || (model.recorder.isOn && !model.lifting.isOn) {
                     RunScreens(recorder: model.recorder, isWrong: $isWrong)
+                } else if model.lifting.isOn {
+                    LiftScreens(lifting: model.lifting, isWrong: $isWrong, isSore: $isSore)
                 } else if model.explainsRun {
                     BeforeFirstRun(goOn: model.goOn, notNow: model.notNow)
                 } else if let known = model.known {
@@ -42,7 +46,7 @@ struct Root: View {
             }
         }
         .environment(model)
-        .fullScreenCover(isPresented: $isWrong) { FeelsWrong().environment(model) }
+        .fullScreenCover(isPresented: $isWrong) { FeelsWrong(isSore: $isSore).environment(model) }
         .showsProblem(of: model)
         .alert("A run can't be read", isPresented: .constant(model.recorder.hasUnreadRun)) {
             Button("OK") { model.recorder.noted() }
@@ -109,6 +113,8 @@ private struct PickPage: View {
     let known: Known
     let pick: Recommendation
     @State private var isStarting = false
+    /// Before the first lift.
+    @State private var isAsking = false
     @State private var checking: SpotCheck?
     /// What was on screen before the workout was saved, until its piece is in.
     @State private var landing: DayPiece?
@@ -116,8 +122,12 @@ private struct PickPage: View {
     @Environment(WatchModel.self) private var model
 
     private var today: DayPiece {
-        known.cells(pick).first { $0.day == known.today }.map(DayPiece.init)
+        var today =
+            known.cells(pick).first { $0.day == known.today }.map(DayPiece.init)
             ?? DayPiece(Weekday(rawValue: known.today.weekday)!, .rest, state: .done)
+        // What this lift takes, not what the week is planned with.
+        if let lift = model.lifting.next?.lift { today.minutes = lift.plan.minutes }
+        return today
     }
     private var kind: WorkoutKind { pick.pick.kind }
     private var isRun: Bool { kind.isRun && !pick.isDone }
@@ -131,6 +141,12 @@ private struct PickPage: View {
         )
         .disabled(isStarting)
         .sheet(item: $checking) { CheckIn(spot: $0.spot, ask: $0.ask).environment(model) }
+        .sheet(isPresented: $isAsking) {
+            LiftAccess(lifting: model.lifting) {
+                isAsking = false
+                model.startLift()
+            }
+        }
         .onChange(of: today) { before, now in
             guard landing == nil, before.id == now.id, before.state == .today, now.state == .done,
                 now.kind != .rest
@@ -146,6 +162,10 @@ private struct PickPage: View {
 
     /// Nil for a workout that doesn't start here.
     private var onStart: ((_ isIndoor: Bool) -> Void)? {
+        if let lift = model.lifting.next {
+            guard lift.canStart else { return nil }
+            return { _ in startLift() }
+        }
         guard isRun, !model.couldNotStart else { return nil }
         return start
     }
@@ -154,6 +174,14 @@ private struct PickPage: View {
         isStarting = true
         Task {
             await model.start(isIndoor: isIndoor)
+            isStarting = false
+        }
+    }
+
+    private func startLift() {
+        isStarting = true
+        Task {
+            if await model.lifting.hasToAsk() { isAsking = true } else { model.startLift() }
             isStarting = false
         }
     }
@@ -173,6 +201,8 @@ private struct PickPage: View {
                     + [next.name.lowercased(), next.length(model.unit)].filter { !$0.isEmpty }
                     .joined(separator: ", ")
             ]
+        case .lift where model.lifting.next != nil:
+            lines = model.lifting.next.map { [$0.summary] + $0.notes } ?? []
         case .lift, .ride, .walk: lines = pick.pick.how(model.unit)
         // The steps are on the next page, unless the user has to start the run by hand.
         default: lines = model.couldNotStart ? pick.pick.how(model.unit) : []
@@ -195,7 +225,7 @@ private struct PickPage: View {
         let start: String? =
             switch kind {
             case .rest: nil
-            case .lift: "Log it in StrongLifts"
+            case .lift: model.lifting.next == nil ? "Add your workouts on your phone" : nil
             case .ride, .walk: "Start it in Workout"
             default: model.couldNotStart ? model.starter.byHand : nil
             }
@@ -293,7 +323,7 @@ private struct FeelPage: View {
                         Text("You said this on your phone. Say there when it has passed.").font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
-                        Button("It has passed", action: hasPassed).buttonStyle(QuietButton(minHeight: 44))
+                        Button("It has passed") { model.saysNotIll() }.buttonStyle(QuietButton(minHeight: 44))
                     }
                 } else {
                     HStack(spacing: 6) {
@@ -328,10 +358,4 @@ private struct FeelPage: View {
 
     private var ill: [OpenReport] { model.reports.filter { $0.what == .ill } }
 
-    private func hasPassed() {
-        model.save { writer in
-            try writer.takeBack(ill, because: .passed, undoMinutes: 0, today: Day(model.day))
-            try writer.saveFeel(.fine, on: Day(model.day))
-        }
-    }
 }

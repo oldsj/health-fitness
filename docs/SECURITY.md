@@ -60,7 +60,7 @@ In this order:
 | Words typed in the daily log are read only by Apple's model on the phone, never by one on a server | Step 43, kept by review |
 | No iCloud, and the database stays out of device backups. Database files use iOS file protection | Now, on the phone and the watch: `apple/Shared/DataFolder.swift` |
 | The app switcher shows a plain cover in place of the app | Now on the phone: `Cover` in `apple/App/Look.swift` |
-| The test copy never reads Health on a real device | Now: `apple/App/TestData.swift` and `apple/WatchApp/WatchModel.swift` |
+| The test copy never reads or saves to Health on a real device | Now: `apple/App/TestData.swift` and `apple/WatchApp/WatchModel.swift` |
 | Never log a request body, a record or its ID, or a sender's address or place. Log only store, user and device IDs, counts and timings | Now: `server/src/log.ts`, with `server/test/logs.test.ts`. Cloudflare's request log and traces are off in `server/wrangler.jsonc`. `npm run restore-check` in `server/` also searches everything a running Worker prints |
 | Health data is never sold, used for ads, or sent to anyone else. There is no analytics code | Now: there is none. Kept by review |
 | Delete removes the user's stores, copies, tokens and backups, and nobody else's | Now: `server/test/delete.test.ts` |

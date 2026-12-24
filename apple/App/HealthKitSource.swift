@@ -95,7 +95,8 @@ struct HealthKitSource: HealthSource {
                     averageHeartRate: try await averageHeartRate(during: workout),
                     effort: effort?.value, isUsersEffort: effort?.isUsers == true,
                     isTest: workout.metadata?["TestWorkout"] != nil,
-                    planID: kind == .run ? await plan(of: workout) : nil))
+                    planID: kind == .run ? await plan(of: workout) : nil,
+                    liftID: kind == .lift ? liftID(of: workout) : nil))
         }
         return result
     }
@@ -109,6 +110,12 @@ struct HealthKitSource: HealthSource {
             return pick
         }
         return try? await run.workoutPlan?.id
+    }
+
+    /// Only from this app, on the watch or the phone. Others use the same key for IDs of their own.
+    private func liftID(of workout: HKWorkout) -> UUID? {
+        guard isOurs(workout.sourceRevision.source.bundleIdentifier) else { return nil }
+        return (workout.metadata?[HKMetadataKeyExternalUUID] as? String).flatMap(UUID.init(uuidString:))
     }
 
     /// From the samples of that time, because other apps don't tie them to the workout.

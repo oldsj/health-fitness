@@ -7,6 +7,9 @@ import SwiftUI
 /// The only place to report an emergency sign. Those come first, then the everyday ones, all on one screen.
 /// Double Tap does nothing here.
 struct FeelsWrong: View {
+    /// Whether something was said to be sore. A lift under way asks which exercise it was.
+    var isSore: Binding<Bool> = .constant(false)
+
     private enum Step { case choices, stop, spots, moments, newSpot }
 
     @State private var step = Step.choices
@@ -30,7 +33,7 @@ struct FeelsWrong: View {
             }
         }
         .sheet(item: $checking, onDismiss: { dismiss() }) {
-            CheckIn(spot: $0.spot, ask: $0.ask).environment(model)
+            CheckIn(spot: $0.spot, ask: $0.ask) { isSore.wrappedValue = true }.environment(model)
         }
         // Nothing may cover "Stop now", so there it is a line of text.
         .showsProblem(of: model, if: step != .stop)
@@ -94,7 +97,7 @@ struct FeelsWrong: View {
 
     private func ask(about spot: Known.Spot) {
         // "Stop running and walk back" comes first, and the numbers after the run.
-        if model.recorder.isOn {
+        if model.isRunning {
             model.soreOnRun = spot.id
             return dismiss()
         }
@@ -121,7 +124,8 @@ struct FeelsWrong: View {
     private func reportNewSpot() {
         isFirstReport = model.known?.hasNewSoreSpot == false
         guard model.save({ try $0.answer(Answer.newSoreSpot, .bool(true), on: model.day) }) else { return }
-        if model.recorder.isOn { dismiss() } else { step = .newSpot }
+        if model.isRunning { return dismiss() }
+        (step, isSore.wrappedValue) = (.newSpot, true)
     }
 
     /// It can't be described here, so there is no run today.
@@ -134,6 +138,7 @@ struct FeelsWrong: View {
             if isFirstReport {
                 Button("I tapped this by mistake") {
                     if model.save({ try $0.answer(Answer.newSoreSpot, .bool(false), on: model.day) }) {
+                        isSore.wrappedValue = false
                         dismiss()
                     }
                 }
@@ -212,9 +217,10 @@ struct NoTraining: View {
     var body: some View {
         Message(
             title: "No more today",
-            text: isCleared
-                ? "Tomorrow starts with an easy day."
-                : "Talk to a doctor before you train again, even if you feel fine now."
+            text: (model.lifting.isOn ? "Your sets are saved. " : "")
+                + (isCleared
+                    ? "Tomorrow starts with an easy day."
+                    : "Talk to a doctor before you train again, even if you feel fine now.")
         ) {
             if !isCleared, emergencies.isEmpty {
                 Text("You said this on your phone. Once a doctor says you can train, say it there.")

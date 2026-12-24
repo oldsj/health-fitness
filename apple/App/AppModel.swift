@@ -28,6 +28,10 @@ final class AppModel {
     /// `nil` before setup.
     private(set) var week: WeekSettings?
     private(set) var local: LocalState!
+    /// The user's workouts, gym and lifts.
+    private(set) var lifting: Lifting!
+    /// Today's lift. `nil` without workouts, or when no lift is allowed.
+    private(set) var nextLift: NextLift?
     /// How much of Health was read, from 0 to 1, while it is being read.
     private(set) var reading: Double?
     /// The user set the app up before it read sleep, and wasn't asked about that yet.
@@ -71,13 +75,25 @@ final class AppModel {
         known = try store.refresh(health: local.health, now: .now, in: .current)
         week = try store.read { try WeekSettings($0) }
         pick = known.decide()
+        try store.read { reader in
+            lifting = try Lifting(reader)
+            nextLift = try reader.nextLift(lifting, for: pick, wishes: local.liftWishes, now: .now)
+        }
         if local.isSetUp, !isReading { try store.write(now: .now) { try $0.keep(pick, known) } }
         sendToWatch(day: !isReading)
     }
 
     /// The week that a pick belongs to, as a picture.
     func picture(_ pick: Recommendation? = nil) -> WeekPiece {
-        WeekPiece(days: known.cells(pick ?? self.pick).map(DayPiece.init))
+        WeekPiece(
+            days: known.cells(pick ?? self.pick).map { cell in
+                var day = DayPiece(cell)
+                // What today's lift takes, not what the week is planned with.
+                if pick == nil, cell.kind == .lift, day.state == .today, let nextLift {
+                    day.minutes = nextLift.plan.minutes
+                }
+                return day
+            })
     }
 
     /// This week with other settings.
@@ -126,6 +142,40 @@ final class AppModel {
             problem = Problem(title: title, text: error.words)
             return false
         }
+    }
+
+    // MARK: Lifting
+
+    /// Saves a workout with its exercises, weights and gym. Throws only `WeightQuestion`, when there is
+    /// something to ask first.
+    func save(_ draft: WorkoutDraft, keeping: Set<RecordID>) throws(WeightQuestion) -> Bool {
+        var question: WeightQuestion?
+        let isSaved = attempt("That wasn't saved") {
+            do {
+                try store.write(now: .now) { try $0.save(draft, keeping: keeping) }
+                try load(isReading: reading != nil)
+            } catch let open as WeightQuestion {
+                question = open
+            }
+        }
+        if let question { throw question }
+        return isSaved
+    }
+
+    /// Changes what the user asked of today's lift.
+    func wish(_ change: (inout LiftWishes) -> Void) {
+        var wishes =
+            local.liftWishes.flatMap { $0.day == known.today ? $0 : nil } ?? LiftWishes(day: known.today)
+        change(&wishes)
+        _ = attempt("That wasn't saved") {
+            try file.update { $0.liftWishes = wishes }
+            try load(isReading: reading != nil)
+        }
+    }
+
+    /// A lift with every set, and what it did to the weights.
+    func lift(_ id: RecordID) -> (LiftSession, [LiftResult])? {
+        try? store.read { reader in try reader.lift(id).map { ($0, try reader.results(of: id)) } }
     }
 
     func finishSetup() {
@@ -217,7 +267,8 @@ final class AppModel {
         #if DEBUG
             if let old = TestData.oldDay(known) { return try exchange.day(old, again: again, now: .now) }
         #endif
-        return try exchange.day(known.snapshot, lastNight: known.lastNight, again: again, now: .now)
+        return try exchange.day(
+            known.snapshot, lastNight: known.lastNight, wishes: local.liftWishes, again: again, now: .now)
     }
 
     private func receive(_ message: Data) {
@@ -291,6 +342,12 @@ final class AppModel {
                         day: Day(known.today), tz: TimeZone.current.identifier,
                         sourceBundle: "com.example.test", km: pick.pick.run?.km))
             }
+        }
+
+        /// As if the next lift had been done, with every rep or with the last set short.
+        func doNextLift(missing: Bool) {
+            guard let next = nextLift else { return }
+            save { try $0.doLift(next, missing: missing, day: Day(known.today)) }
         }
 
         /// Sends the watch another day, after `TestData.dayAge` changed.

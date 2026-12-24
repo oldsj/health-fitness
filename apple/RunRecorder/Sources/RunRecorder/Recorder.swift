@@ -147,6 +147,17 @@
             follow(RunFollower(script), from: source)
         }
 
+        /// Another kind of workout is about to start, and the watch has one session at a time. Returns whether no
+        /// run is in its way. One that waits to be saved is saved first.
+        public func makeRoom() async -> Bool {
+            while isRecovering || phase == .saving { try? await Task.sleep(for: .milliseconds(100)) }
+            if source != nil { await recover(after: .again) }
+            return switch phase {
+            case .starting, .countdown: false
+            default: source == nil
+            }
+        }
+
         /// Nothing is going on, so a run can start.
         var isFree: Bool {
             guard !isRecovering, source == nil else { return false }
@@ -379,6 +390,7 @@
             logger.notice("Called after \(call.rawValue, privacy: .public)")
             guard !isRecovering else {
                 nextCall = call
+                while isRecovering { try? await Task.sleep(for: .milliseconds(100)) }
                 return
             }
             guard canLook else {

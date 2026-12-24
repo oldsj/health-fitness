@@ -37,6 +37,8 @@ final class WatchModel {
     /// The day on which the user was last asked whether they want a harder workout than the pick.
     var warnedOn: LocalDate?
 
+    let lifting = LiftModel()
+
     /// Before the first run: why the watch is about to ask for Health and location.
     private(set) var explainsRun = false
     /// The sore spot that the user stopped the run for.
@@ -84,7 +86,10 @@ final class WatchModel {
 
     /// The check-ins for a sore spot that hurts right now.
     func asksNow(_ spot: Known.Spot) -> [CheckInAsk] {
-        known.map { spot.asks($0, runStarted: file.state.runStarted, now: .now) } ?? []
+        known.map {
+            spot.asks(
+                $0, runStarted: file.state.runStarted, isLifting: lifting.lift?.state == .live, now: .now)
+        } ?? []
     }
 
     // MARK: Opening
@@ -97,9 +102,14 @@ final class WatchModel {
             file = LocalStateFile(beside: url, of: store, now: .now)
             days = SentDayFile(beside: url)
             exchange = Exchange(store, file: file)
+            lifting.open(
+                store, recorder: source == nil ? nil : LiftRecorder(),
+                mayRecord: { [weak self] in await self?.recorder.makeRoom() ?? false },
+                send: { [weak self] in self?.send($0) },
+                hasChanged: { [weak self] in self?.reload() })
             phase = .ready
             try load()
-            Task { await recoverRun(after: .launch) }
+            Task { await recoverWorkout(after: .launch) }
         } catch {
             phase = .failed(error as? StoreError)
         }
@@ -116,6 +126,7 @@ final class WatchModel {
             (today, isTooOld) = (nil, true)
         }
         reports = try store.read { try $0.openReports() }
+        try lifting.update(today, isEmergency: isEmergency)
         link.send(try exchange.unsent())
     }
 
@@ -134,9 +145,23 @@ final class WatchModel {
         if case .saved(let run, _) = recorder.phase, LocalDate(run.endedAt) != LocalDate(.now) {
             recorder.done()
         }
+        if lifting.lift?.state == .live, !isEmergency { return lifting.look() }
         reload()
         askForDay()
+        await lifting.saveLeftRecording()
         await readHealth()
+    }
+
+    /// After a launch, and when the system says that there is a workout to go on with. The watch has one session
+    /// at a time, so the runs and the lifts look one after the other.
+    func recoverWorkout(after call: Recorder.Call) async {
+        open()
+        guard phase == .ready else { return }
+        // Someone in the middle of a lift doesn't wait for the runs.
+        let isLifting = lifting.lift?.state == .live
+        if isLifting { await lifting.recover() }
+        await recoverRun(after: call)
+        if !isLifting, !isRunning { await lifting.recover() }
     }
 
     // MARK: Changing something
@@ -153,6 +178,20 @@ final class WatchModel {
         (hasChanged, couldNotStart) = (false, false)
         reload()
         return true
+    }
+
+    /// On its way at once. What waits from before stays on its way too.
+    private func send(_ records: [Record]) {
+        if let messages = try? exchange.messages(with: records) { link.sendToo(messages) }
+    }
+
+    /// Being ill has passed, or was a mistake.
+    func saysNotIll() {
+        save { writer in
+            try writer.takeBack(
+                reports.filter { $0.what == .ill }, because: .passed, undoMinutes: 0, today: Day(day))
+            try writer.saveFeel(.fine, on: Day(day))
+        }
     }
 
     /// What the rules would say after a change, without saving it.
@@ -262,6 +301,8 @@ final class WatchModel {
             explainsRun = true
             return
         }
+        // Its recording would end with the start of ours.
+        await lifting.saveLeftRecording()
         let shown = pick?.pick
         (couldNotStart, hasChanged, soreOnRun) = (false, false, nil)
         // An answer, a message or midnight may have come since.
@@ -297,17 +338,15 @@ final class WatchModel {
     // MARK: Our own recorder
 
     /// The run is going on or is being saved. Nothing else has to happen then.
-    private var isRunning: Bool {
+    var isRunning: Bool {
         switch recorder.phase {
         case .starting, .countdown, .running, .saving: true
         default: false
         }
     }
 
-    /// At launch, and when the system says that there is a workout to go on with.
-    func recoverRun(after call: Recorder.Call) async {
-        open()
-        guard phase == .ready, source != nil else { return }
+    private func recoverRun(after call: Recorder.Call) async {
+        guard source != nil else { return }
         await recorder.recover(
             after: call,
             orElse: RunScript(
@@ -333,5 +372,20 @@ final class WatchModel {
         recorder.drop()
         try? file.update { $0.runStarted = nil }
         reload()
+    }
+
+    // MARK: A lift
+
+    /// Starts today's lift, if it is still the one on the screen.
+    func startLift() {
+        let shown = lifting.next
+        hasChanged = false
+        reload()
+        guard phase == .ready, !isEmergency, let known, let pick, let lift = lifting.next, lift == shown
+        else {
+            hasChanged = true
+            return
+        }
+        do { try lifting.start(lift, pick, known) } catch { hasProblem = true }
     }
 }

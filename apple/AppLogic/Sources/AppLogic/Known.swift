@@ -148,10 +148,23 @@ public struct Known: Sendable {
         }
         history.hardRuns = try recorded.filter { !isLeftOut.contains($0.workout?.id ?? $0.session.id) }
             .compactMap { try $0.hardRun(reader) }
+
+        // On the watch the day from the phone has the older ones.
+        let firstLift = sent?.snapshot.derived.asOf ?? today.adding(days: -HealthImport.months * 30)
+        let logged = try reader.lifts(days: Day(min(firstLift, today))...Day(today))
+            .filter { $0.state == .finished && $0.doneSets > 0 }.compactMap { try reader.lift($0.id) }
         history.lifts = workouts.filter { $0.body.type == "lift" }.map { lift in
+            if let id = lift.body.liftSessionID, let ours = logged.first(where: { $0.id == id }) {
+                return Lift(ours, minutes: lift.body.minutes, effort: Effort(lift.body))
+            }
             let legs = reply(Question.trainedLegs, about: lift.id).flatMap(Bool.init(json:))
             return Lift(lift, trainedLegs: legs ?? (profile?.liftsTrainLegs == true ? true : nil))
         }
+        // Our own lifts count from the finish, also when Health doesn't have them yet or never gets them.
+        history.lifts += logged.filter { lift in
+            !all.contains { $0.body.liftSessionID == lift.id }
+                && !workouts.contains { $0.body.type == "lift" && lift.overlaps($0.body) }
+        }.map { Lift($0) }
         history.rides = workouts.filter { $0.body.type == "ride" }.map {
             Ride($0, isPlanned: past.has(.ride, on: $0.body.day.date))
         }
@@ -259,12 +272,30 @@ extension Run {
 }
 
 extension Lift {
+    /// From our log, which knows what was in it. It has the same ID on the phone and the watch, whichever of
+    /// them has the workout from Health already, so it counts once.
+    fileprivate init(_ lift: LiftSession, minutes: Double? = nil, effort: Effort? = nil) {
+        let end = lift.endedAt ?? lift.lastActivity
+        self.init(
+            id: lift.id.text, day: lift.day.date,
+            minutes: minutes ?? end.date.timeIntervalSince(lift.startedAt.date) / 60,
+            effort: lift.effort.map { Effort($0, by: .user) } ?? effort, legs: .hardSets(lift.hardLegSets))
+    }
+
     fileprivate init(_ saved: Saved<Store::Workout>, trainedLegs: Bool?) {
         self.init(
-            id: saved.id.text, day: saved.body.day.date, minutes: saved.body.minutes,
+            id: (saved.body.liftSessionID ?? saved.id).text, day: saved.body.day.date,
+            minutes: saved.body.minutes,
             effort: Effort(saved.body),
             legs: trainedLegs.map { $0 ? .trained : .none } ?? .unknown,
             isFromOtherApp: saved.body.liftSessionID == nil)
+    }
+}
+
+extension LiftSession {
+    /// The user logged it in another app too, or recorded it there.
+    fileprivate func overlaps(_ workout: Store::Workout) -> Bool {
+        workout.startedAt < endedAt ?? lastActivity && startedAt < workout.endedAt
     }
 }
 
