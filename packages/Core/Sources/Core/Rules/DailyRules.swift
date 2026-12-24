@@ -95,7 +95,8 @@ public struct DailyInput: Hashable, Sendable {
     public var plannedKm: Double
     /// `nil` when nothing could be read. A report for another day is not used.
     public var recovery: RecoveryReport?
-    /// The user marked today's run as a race. Nothing may shorten it.
+    /// The user marked today's run as a race. Nothing may shorten it, so these are the rules for the
+    /// race alone. Anything else on that day goes by the rules without this.
     public var isRaceDay = false
     /// Today's planned sessions are all done.
     public var isDone = false
@@ -182,6 +183,8 @@ public struct DailyRules: Hashable, Codable, Sendable {
                 .emergency, [.emergency(wellbeing.emergencies, isCleared: wellbeing.isCleared)], limits)
         }
         // R1. A race can still be run against this advice.
+        var easyDay = Limits.easy
+        easyDay.blockedRuns.insert(.race)
         if wellbeing.isIll {
             var limits = Limits.rest
             limits.blockedRuns = .all
@@ -189,9 +192,7 @@ public struct DailyRules: Hashable, Codable, Sendable {
             limits.allowsWalk = false
             fire(.ill, [.ill], limits)
         } else if wellbeing.needsEasyDay {
-            var limits = Limits.easy
-            limits.blockedRuns.insert(.race)
-            fire(.ill, [wellbeing.wasEmergency ? .easyDayAfterEmergency : .easyDayAfterIll], limits)
+            fire(.ill, [wellbeing.wasEmergency ? .easyDayAfterEmergency : .easyDayAfterIll], easyDay)
         }
         // R2
         fire(.stop, for: pain.filter { $0.state == .stop })
@@ -343,15 +344,18 @@ public struct DailyRules: Hashable, Codable, Sendable {
                     return entry.limits
                 case .gettingWorse:
                     var limits = entry.limits
-                    // One short easy run at most.
-                    if undescribed == nil, pain.allSatisfy({ $0.state != .worse || $0.allowsShortRunByHand })
+                    // One short easy run at most, if what someone qualified said has room for it.
+                    let worse = pain.filter { $0.state == .worse && $0.area.affectsRunning }
+                    if undescribed == nil, !worse.isEmpty, worse.allSatisfy(\.allowsShortRunByHand),
+                        !limits.isWeekFull(on: day, log)
                     {
                         limits.blockedRuns = [.long, .quality, .race]
                     }
                     return limits
                 case .ill:
-                    // The easy day after an emergency sign is the end of that, not of being ill.
-                    return wellbeing.wasEmergency && !wellbeing.isIll ? entry.limits : nil
+                    // The easy day after an emergency sign is the end of that, also for someone who is
+                    // ill by now. Being ill is advice.
+                    return wellbeing.wasEmergency ? easyDay : nil
                 case .alreadyTrained, .afterRace, .restDue, .runDown, .takeItEasy, .spacing, .oldData:
                     return nil
                 }

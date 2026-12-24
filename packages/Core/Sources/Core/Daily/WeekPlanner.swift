@@ -288,7 +288,7 @@ struct WeekPlanner {
             race.run = targets?.raceKm.map {
                 RunDetails(
                     km: $0, blocks: [.init(repeats: 1, steps: [.init(kind: .run, length: .km($0))])],
-                    effort: 8)
+                    effort: 8, noHills: limits.noHills)
             }
             return race
         case .lift:
