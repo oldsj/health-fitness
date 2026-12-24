@@ -10,6 +10,7 @@ public struct Config: Hashable, Codable, Sendable {
     public var pain = PainConfig()
     public var recovery = RecoveryConfig()
     public var lifting = LiftConfig()
+    public var plan = PlanConfig()
 
     public init() {}
 
@@ -29,6 +30,7 @@ public struct Config: Hashable, Codable, Sendable {
         pain = try saved.settings(.pain, or: pain)
         recovery = try saved.settings(.recovery, or: recovery)
         lifting = try saved.settings(.lifting, or: lifting)
+        plan = try saved.settings(.plan, or: plan)
         guard looseSettings.isEmpty else {
             throw DecodingError.dataCorrupted(
                 .init(
@@ -76,6 +78,8 @@ public struct TrainingConfig: Hashable, Codable, Sendable {
     public var heavyLegSets = 4
     /// A strength workout from another app counts from this length.
     public var otherAppLiftMinutes = 20.0
+    /// A ride or walk that wasn't planned counts as one of the week's from this length.
+    public var countsFromMinutes = 15.0
 
     /// `start_runs_per_week`: the most runs in 7 days, with a day between them, for someone
     /// without a usual week.

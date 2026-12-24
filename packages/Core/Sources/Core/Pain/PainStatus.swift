@@ -32,6 +32,14 @@ public struct PainStatus: Hashable, Codable, Sendable {
     public let allowsWeightIncrease: Bool
     public let suggestions: [Suggestion]
     public let limits: Limits
+    /// What the week is laid out with for the days after today, as long as nothing changes. Without
+    /// what is only about today: a missing check-in, yesterday's run, a week that is used up.
+    public let laterLimits: Limits
+    /// The cap on 7 days counts running from this day on.
+    public let weekCapFrom: LocalDate
+    /// In `worse`, the user may still choose one short easy run by hand, up to `limits.maxRunKm`.
+    /// Not on a bone, not right after a strain, and not when walking hurts.
+    public let allowsShortRunByHand: Bool
     /// What still holds for a race in `watch` or `managed`. The app's own limits don't shorten one.
     public let raceLimits: Limits
 }
@@ -113,12 +121,19 @@ extension PainStatus {
                 case .managed, .resolved: allowsWeightIncrease ? nil : .noIncrease
                 }
             limits.avoidExercises = fold.limits(on: fold.day)?.avoidExercises ?? []
-            if issue.area.affectsRunning {
-                limits.tighten(
-                    with: Self.runLimits(fold, context, config, needsCheckIn: needsCheckIn))
-            }
+        }
+        var laterLimits = limits
+        if fold.state != .resolved, issue.area.affectsRunning {
+            limits.tighten(with: Self.runLimits(fold, context, config, needsCheckIn: needsCheckIn))
+            laterLimits.tighten(
+                with: Self.runLimits(fold, context, config, needsCheckIn: false, isToday: false))
         }
         self.limits = limits
+        self.laterLimits = laterLimits
+        weekCapFrom = fold.isHeld ? issue.openedOn : fold.start
+        allowsShortRunByHand =
+            fold.state == .worse && fold.tissue != .boneStress && fold.tissue != .boneEdge
+            && !fold.isStrained(issue, pain) && !fold.walkingHurts && !fold.limpsRunning
         var raceLimits = limits.liftPart
         if fold.state != .resolved, issue.area.affectsRunning {
             raceLimits.tighten(with: Self.raceLimits(fold, context))
@@ -141,7 +156,7 @@ extension PainStatus {
 
     /// R2, R4 and R10 for one issue in the back, hip or legs.
     private static func runLimits(
-        _ fold: PainFold, _ context: PainContext, _ config: Config, needsCheckIn: Bool
+        _ fold: PainFold, _ context: PainContext, _ config: Config, needsCheckIn: Bool, isToday: Bool = true
     ) -> Limits {
         let pain = config.pain
         let issue = context.issue
@@ -152,6 +167,17 @@ extension PainStatus {
         limits.runStep = pain.step
         limits.allowsWalk = fold.state != .stop && !fold.walkingHurts
         limits.ride = fold.ride
+        // Halving a short run again and again would end at 0 km, and nobody could show it is over.
+        let floor = config.training.runCapFloorKm
+        let shortestKm = floor * pain.afterWorseShare
+        func firstRunKm(from first: LocalDate) -> Double {
+            let fine = log.lastFineKm(before: first, floor: floor) { day in
+                day < issue.openedOn
+                    ? !fold.badRunDays.contains(day) && day != issue.strainedOn
+                    : fold.goodRunDays.contains(day)
+            }
+            return max(fine * pain.afterWorseShare, shortestKm)
+        }
 
         switch fold.state {
         case .stop:
@@ -161,6 +187,11 @@ extension PainStatus {
         case .worse:
             limits.blockedRuns = .all
             limits.plannedShare = pain.watchShare
+            // Only for a run that the user chooses all the same.
+            limits.maxRunKm = min(
+                firstRunKm(from: fold.day.adding(days: 1)), visit?.longestRunKm ?? .infinity)
+            limits.runsPerWeek = visit?.runsPerWeek
+            limits.noHills = visit?.noHills == true
             return limits
         case .watch:
             limits.blockedRuns = .hard
@@ -203,7 +234,6 @@ extension PainStatus {
         limits.blockedRuns.formUnion(raceLimits(fold, context).blockedRuns.intersection(.race))
 
         // How far.
-        let floor = config.training.runCapFloorKm
         limits.maxRunKm = visit?.longestRunKm
         limits.runsPerWeek = visit?.runsPerWeek
         if fold.tissue == .boneStress {
@@ -221,8 +251,6 @@ extension PainStatus {
             // On the way back to the old week.
             limits.weekStep = isBone ? pain.boneReturnStep : pain.returnStep
         }
-        // Halving a short run again and again would end at 0 km, and nobody could show it is over.
-        let shortestKm = floor * pain.afterWorseShare
         if fold.tissue == .boneEdge, !fold.overLimitRunDays.isEmpty {
             // Unknown distance: go by the floor.
             for day in fold.overLimitRunDays {
@@ -233,23 +261,20 @@ extension PainStatus {
         }
         if isBone { limits.tightenBoneWeek(fold, context, config) }
         if let from = fold.limitsFirstRunFrom, !log.hasRun(from: from, through: fold.day) {
-            let fine = log.lastFineKm(before: from, floor: floor) { day in
-                day < issue.openedOn
-                    ? !fold.badRunDays.contains(day) && day != issue.strainedOn
-                    : fold.goodRunDays.contains(day)
-            }
-            limits.tighten(maxRunKm: max(fine * pain.afterWorseShare, shortestKm))
+            limits.tighten(maxRunKm: firstRunKm(from: from))
         }
 
-        if let week = limits.maxWeekKm {
+        if isToday, let week = limits.maxWeekKm {
             let since = fold.isHeld ? issue.openedOn : fold.start
             limits.tighten(maxRunKm: log.kmLeft(on: fold.day, of: week, since: since))
         }
 
         // Whether to run at all.
-        if limits.maxRunKm == 0 { limits.blockedRuns.formUnion(.training) }
-        // Yesterday may not have synced. A day before anything is known would rule out running for good.
-        limits.spaceRuns(on: fold.day, log, unknownWasRun: log.from.map { $0 < fold.day } ?? false)
+        if isToday {
+            if limits.maxRunKm == 0 { limits.blockedRuns.formUnion(.training) }
+            // Yesterday may not have synced. A day before anything is known would rule out running for good.
+            limits.spaceRuns(on: fold.day, log, unknownWasRun: log.from.map { $0 < fold.day } ?? false)
+        }
         if fold.tissue == .boneStress, !fold.walksPainFree { limits.blockedRuns.formUnion(.training) }
         if issue.waitsUntilPainFree, !fold.isPainFreeFortnight(pain) {
             limits.blockedRuns.formUnion(.training)
@@ -302,6 +327,10 @@ extension Limits {
             let isSteady = fold.day.days(since: fold.since) >= 20
             let real = max(week(endingDaysAgo: 7), isSteady ? week(endingDaysAgo: 14) : 0)
             start = max(start, real * (1 + (weekStep ?? 0)))
+        }
+        // Back from a break, the old week isn't the one to take a share of yet.
+        if let back = context.log.weekAfterBreak(on: fold.day, config: training) {
+            start = min(start, max(back.mostKm * (1 + (weekStep ?? 0)), training.runCapFloorKm))
         }
         tighten(maxWeekKm: start)
     }

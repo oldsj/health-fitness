@@ -1,0 +1,214 @@
+import Core
+import Foundation
+
+/// One invented day from `vectors/days.json`: what is known that morning, and the pick it must
+/// give. The format is described in `vectors/README.md`.
+public struct DayStory: Decodable, Sendable {
+    public struct Session: Decodable, Sendable {
+        public let kind: WorkoutKind
+        /// 1 is Monday. Or `daysAgo`.
+        public let weekday: Int?
+        public let daysAgo: Int?
+        public let km: Double?
+        public let minutes: Double?
+    }
+
+    public struct History: Decodable, Sendable {
+        /// Full weeks like `week` before this one. The days before those had nothing.
+        public let weeks: Int
+        public let week: [Session]
+        /// On top of those.
+        public let also: [Session]?
+    }
+
+    public struct Settings: Decodable, Sendable {
+        /// Sessions a week by kind. The Running mix if left out.
+        public struct Week: Decodable, Sendable {
+            public let long: Int?
+            public let quality: Int?
+            public let easy: Int?
+            public let ride: Int?
+            public let lift: Int?
+            public let walk: Int?
+        }
+
+        public let mix: Week?
+        /// The weekdays that are free. All of them if left out.
+        public let free: [Int]?
+        /// Weekdays with room for two sessions.
+        public let two: [Int]?
+        public let unit: DistanceUnit?
+    }
+
+    public struct Goal: Decodable, Sendable {
+        public let intent: WeekTargets.Intent?
+        public let weekKm: Double?
+        public let longKm: Double?
+    }
+
+    public struct Night: Decodable, Sendable {
+        public let hrv: Double
+        public let usualHrv: Double
+        /// Of the natural logs.
+        public let hrvSd: Double
+        public let heart: Double
+        public let usualHeart: Double
+        public let heartSd: Double
+        public let hours: Double
+        public let yesterdayHrv: Double?
+        public let yesterdayHeart: Double?
+    }
+
+    public struct Spot: Decodable, Sendable {
+        public let openedDaysAgo: Int
+        /// Days in it are counted from the day it was opened.
+        public let story: PainStory
+    }
+
+    public struct Expected: Decodable, Sendable {
+        public let pick: WorkoutKind
+        public let second: WorkoutKind?
+        public let km: Double?
+        public let minutes: Int?
+        public let light: Bool?
+        public let reason: String?
+        public let rule: String?
+        public let score: Int?
+        /// Monday to Sunday, done or planned. Two on a day are joined with a plus sign.
+        public let week: [String]
+        /// Minutes of the workouts still to come, by weekday.
+        public let weekMinutes: [String: Int]?
+    }
+
+    public let id: String
+    public let title: String
+    public let today: String
+    public let settings: Settings?
+    public let goal: Goal?
+    public let history: History
+    /// The week as it was planned, Monday to Sunday, in the same words as in `expect`.
+    public let plan: [String]?
+    /// This week's finished sessions.
+    public let soFar: [Session]?
+    public let night: Night?
+    public let feel: Feel?
+    public let spots: [Spot]?
+    /// What the user chose under Change today.
+    public let choice: WorkoutKind?
+    public let expect: Expected
+
+    /// Reads a whole file.
+    public static func read(_ data: Data) throws -> [DayStory] {
+        struct File: Decodable {
+            let format: Int
+            let days: [DayStory]
+        }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let file = try decoder.decode(File.self, from: data)
+        guard file.format == 1 else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Unknown format"))
+        }
+        return file.days
+    }
+
+    /// What the app would pass to `decide` that morning.
+    public func inputs() throws -> PickInputs {
+        guard let day = LocalDate(today) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Not a date: \(today)"))
+        }
+        // Only the order of the times matters.
+        let midnight = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        var config = Config()
+        if let mix = settings?.mix {
+            config.plan.mix = Mix(
+                long: mix.long ?? 0, quality: mix.quality ?? 0, easy: mix.easy ?? 0, ride: mix.ride ?? 0,
+                lift: mix.lift ?? 0, walk: mix.walk ?? 0)
+        }
+        config.plan.freeDays = (settings?.free ?? Array(1...7)).map {
+            PlanConfig.FreeDay(weekday: $0, allowsTwo: settings?.two?.contains($0) ?? false)
+        }
+        config.plan.unit = settings?.unit ?? .km
+
+        var past = Core.History(from: day.adding(days: -89), through: day, timeZone: "UTC")
+        func add(_ sessions: [Session], weeksAgo: Int) {
+            for session in sessions {
+                let date =
+                    session.daysAgo.map { day.adding(days: -$0) }
+                    ?? day.weekStart.adding(days: (session.weekday ?? 1) - 1 - 7 * weeksAgo)
+                let id = "\(session.kind.rawValue)-\(date.year)-\(date.month)-\(date.day)"
+                let start = midnight.addingTimeInterval(Double(date.days(since: day)) * 86_400 + 61_200)
+                if let kind = session.kind.runKind {
+                    let km = session.km ?? 5
+                    past.runs.append(
+                        Run(
+                            id: id, day: date, start: start, minutes: session.minutes ?? km * 7, km: km,
+                            kind: kind))
+                } else if session.kind == .lift {
+                    // From another app, and nobody answered "Did you train legs?".
+                    past.lifts.append(
+                        Lift(
+                            id: id, day: date, minutes: session.minutes ?? 45, legs: .unknown,
+                            isFromOtherApp: true))
+                } else if session.kind == .ride {
+                    past.rides.append(
+                        Ride(id: id, day: date, minutes: session.minutes ?? 45, isPlanned: true))
+                } else if session.kind == .walk {
+                    past.walks.append(
+                        Walk(id: id, day: date, minutes: session.minutes ?? 30, isPlanned: true))
+                }
+            }
+        }
+        for week in 0..<history.weeks { add(history.week, weeksAgo: week + 1) }
+        add(history.also ?? [], weeksAgo: 0)
+        add(soFar ?? [], weeksAgo: 0)
+        past.pain = (spots ?? []).map { spot in
+            spot.story.record(
+                openedOn: day.adding(days: -spot.openedDaysAgo),
+                midnight: midnight.addingTimeInterval(Double(-spot.openedDaysAgo) * 86_400),
+                through: spot.openedDaysAgo)
+        }
+        past.targets = goal.map {
+            var targets = WeekTargets($0.intent)
+            targets.weekKm = $0.weekKm
+            targets.longKm = $0.longKm
+            return targets
+        }
+
+        var derived = derive(past, config: config)
+        var now = Today(at: LocalMoment(day: day, hour: 7), trainingThrough: day)
+        if let night {
+            let baselines = RecoveryBaselines(
+                rmssd: Baseline(mean: log(night.usualHrv), sd: night.hrvSd, nights: 60), sdnn: nil,
+                heartRate: Baseline(mean: night.usualHeart, sd: night.heartSd, nights: 60))
+            func values(_ date: LocalDate, _ hrv: Double, _ heart: Double) -> NightValues {
+                NightValues(
+                    day: date, hoursAsleep: night.hours, rmssd: hrv, sdnn: nil, sleepingHeartRate: heart)
+            }
+            let before = night.yesterdayHrv.flatMap { hrv in
+                RecoveryScore(
+                    night: values(day.adding(days: -1), hrv, night.yesterdayHeart ?? night.usualHeart),
+                    baselines: baselines)
+            }
+            derived.recovery = RecoveryHistory(
+                baselines: baselines, recentNights: [], recentScores: before.map { [$0] } ?? [])
+            now.lastNight = values(day, night.hrv, night.heart)
+        }
+        if let feel {
+            now.wellbeing = [
+                WellbeingDay(day: day, feel: FeelAnswer(feel, at: midnight.addingTimeInterval(25_200)))
+            ]
+        }
+        now.choice = choice.map { Choice($0) }
+        now.week = plan.map { plan in
+            let workouts = plan.enumerated().flatMap { offset, kinds in
+                kinds.split(separator: "+").compactMap { WorkoutKind(rawValue: String($0)) }.filter {
+                    $0 != .rest
+                }
+                .map { PlannedWorkout(day.weekStart.adding(days: offset), $0) }
+            }
+            return SavedWeek(start: day.weekStart, first: workouts, latest: workouts)
+        }
+        return PickInputs(DaySnapshot(derived, config: config), now)
+    }
+}

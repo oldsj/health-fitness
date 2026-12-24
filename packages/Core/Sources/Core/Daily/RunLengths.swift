@@ -1,0 +1,102 @@
+/// How far the runs of a week go, before any limit of a single day.
+struct RunLengths {
+    /// What the week comes to.
+    var weekKm = 0.0
+    var longKm = 0.0
+    var easyKm = 0.0
+    /// Minutes a km.
+    var pace: Double
+    var session: QualitySession
+    /// Quality stays under this, so that a small week isn't all hard.
+    var qualityKm = 0.0
+    /// What `Limits.maxShareOfWeek` is a share of.
+    var shareOfKm = 0.0
+
+    /// A brisk walk, for the distance of a run with walking breaks.
+    static let walkPace = 12.0
+    /// Easy minutes before and after the hard part.
+    static let easyBeforeQuality = 10
+    static let fewestRepeats = 3
+    static let qualityShare = 0.4
+    /// A shorter run isn't worth going out for.
+    static let shortestKm = 1.0
+
+    /// - Parameter mix: Gets fewer runs if the week is too short for that many.
+    init(
+        _ mix: inout Mix, on day: LocalDate, log: DayLog, limits: Limits, startWeek: Int?,
+        targets: WeekTargets?, jointWeekKm: Double?, config: Config
+    ) {
+        let plan = config.plan
+        pace = log.paceMinutes(on: day, config: plan)
+        // A bone gets light ones only, whatever the race asks for.
+        session =
+            limits.qualityPerWeek != nil
+            ? .light : targets?.quality ?? (targets?.intent == .target ? .short : .light)
+        let startKm = plan.startRunMinutes / pace
+        let shortKm = plan.runMinutes / pace
+        let count = mix.runs
+        let longest = log.longestKm(on: day) ?? 0
+        let usual = log.baseKm(on: day.weekStart.adding(days: -1)).flatMap {
+            config.training.isUsualWeek($0) ? $0 : nil
+        }
+
+        var week = targets?.weekKm ?? usual ?? 0
+        let back = log.weekAfterBreak(on: day, config: config.training).flatMap {
+            day.days(since: $0.first) < DayLog.newAfterDays ? $0 : nil
+        }
+        if targets?.weekKm == nil {
+            if let back { week = max(week, min(back.oldKm ?? 0, back.mostKm * (1 + config.pain.returnStep))) }
+            if usual == nil || log.newRunner(on: day, config: config) != nil {
+                week = max(week, Double(count) * startKm, count > 1 ? longest / plan.longShareMax : longest)
+            }
+        }
+        if let jointWeekKm, limits.maxShareOfWeek != nil, (1...2).contains(count) {
+            // 40% of the week for each of two runs makes the next week smaller, and so on.
+            week = max(week, jointWeekKm)
+        }
+        if let step = limits.weekStep {
+            let real = max(back?.mostKm ?? usual ?? 0, jointWeekKm ?? 0)
+            week = min(week, max(real * (1 + step), Double(min(3, count)) * config.training.runCapFloorKm))
+        }
+        week = min(week, limits.maxWeekKm ?? .infinity)
+
+        if startWeek == nil, count > 1 {
+            let grown =
+                week + (limits.weekStep.map { $0 * week } ?? max(week * plan.weekStep, plan.weekStepKm))
+            let most = min(grown, limits.maxWeekKm ?? .infinity)
+            let fits = max(1, Int(most / shortKm + 1e-9))
+            if fits < count {
+                week = most
+                for kind in [WorkoutKind.easy, .quality, .long] {
+                    mix[kind] -= min(mix[kind], mix.runs - fits)
+                }
+            } else {
+                week = max(week, Double(count) * shortKm)
+            }
+        }
+
+        let runs = Double(max(1, mix.runs))
+        weekKm = week
+        shareOfKm = week
+        qualityKm = week * Self.qualityShare
+        longKm =
+            mix.runs == 1
+            ? max(week, longest)
+            : max(min(max(targets?.longKm ?? longest, week / runs), week * plan.longShareMax), startKm)
+        let mostEasy = mix.long > 0 ? longKm : plan.noLongMaxMinutes / pace
+        if mix.easy > 0 {
+            let minutes = Double(Self.easyBeforeQuality * 2) + session.minutes
+            let quality = min(minutes / pace, qualityKm) * Double(mix.quality)
+            easyKm = (week - (mix.long > 0 ? longKm : 0) - quality) / Double(mix.easy)
+        } else {
+            // Only for one that the user adds by hand.
+            easyKm = week / max(3, runs)
+        }
+        easyKm = min(max(easyKm, mix.easy > 0 ? shortKm : startKm), mostEasy)
+    }
+}
+
+extension QualitySession {
+    /// The hard part, with the easy minutes between.
+    var minutes: Double { Double(repeats * (hardSeconds + easySeconds)) / 60 }
+}

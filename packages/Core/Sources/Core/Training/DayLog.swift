@@ -14,6 +14,13 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     public internal(set) var hasHardRun = false
     /// `heavy_legs`
     public internal(set) var hasHeavyLegs = false
+    /// What counts for the week, by kind. A run of a kind that nobody knows is in `unknownRuns`.
+    public internal(set) var kinds: [WorkoutKind: Int] = [:]
+    public internal(set) var unknownRuns = 0
+    /// Easy and long runs, for the user's own pace.
+    public internal(set) var steadyKm = 0.0
+    public internal(set) var steadyMinutes = 0.0
+    public internal(set) var longestRideMinutes = 0.0
     /// The IDs of what is in here, so nothing is added twice.
     @Sorted var sessions: Set<String> = []
 
@@ -28,6 +35,11 @@ public struct TrainingDay: Hashable, Codable, Sendable {
         isTraining = isTraining || other.isTraining
         hasHardRun = hasHardRun || other.hasHardRun
         hasHeavyLegs = hasHeavyLegs || other.hasHeavyLegs
+        kinds.merge(other.kinds, uniquingKeysWith: +)
+        unknownRuns += other.unknownRuns
+        steadyKm += other.steadyKm
+        steadyMinutes += other.steadyMinutes
+        longestRideMinutes = max(longestRideMinutes, other.longestRideMinutes)
         sessions.formUnion(other.sessions)
     }
 }
@@ -47,19 +59,20 @@ public struct DayLog: Hashable, Codable, Sendable {
     public var statedLongestKm: Double?
 
     public init(
-        runs: [Run] = [], lifts: [Lift] = [], rides: [Ride] = [], from: LocalDate?, through: LocalDate,
-        statedLongestKm: Double? = nil, config: TrainingConfig
+        runs: [Run] = [], lifts: [Lift] = [], rides: [Ride] = [], walks: [Walk] = [], from: LocalDate?,
+        through: LocalDate, statedLongestKm: Double? = nil, config: TrainingConfig
     ) {
         self.from = from
         self.through = through
         self.statedLongestKm = statedLongestKm
-        add(runs: runs, lifts: lifts, rides: rides, config: config)
+        add(runs: runs, lifts: lifts, rides: rides, walks: walks, config: config)
     }
 
     /// Adds sessions. One whose ID is already in here is skipped, so adding it again changes
     /// nothing. To correct a session, or to join a part to a run that is in here, make a new log.
     public mutating func add(
-        runs: [Run] = [], lifts: [Lift] = [], rides: [Ride] = [], config: TrainingConfig
+        runs: [Run] = [], lifts: [Lift] = [], rides: [Ride] = [], walks: [Walk] = [],
+        config: TrainingConfig
     ) {
         var byDay = Dictionary(uniqueKeysWithValues: days.map { ($0.day, $0) })
         var seen = days.reduce(into: Set()) { $0.formUnion($1.sessions) }
@@ -77,24 +90,53 @@ public struct DayLog: Hashable, Codable, Sendable {
                 $0.runs = 1
                 $0.isTraining = true
                 $0.hasHardRun = run.isHard(config)
+                if let kind = run.kind { $0.kinds = [WorkoutKind(kind): 1] } else { $0.unknownRuns = 1 }
+                if run.kind != .race, run.kind != .quality {
+                    $0.steadyKm = run.km
+                    $0.steadyMinutes = run.minutes
+                }
             }
         }
         for lift in lifts where lift.counts(config) && seen.insert(lift.id).inserted {
             add(lift.day) {
                 $0.sessions = [lift.id]
                 $0.lifts = 1
+                $0.kinds = [.lift: 1]
                 $0.isTraining = true
                 $0.hasHeavyLegs = lift.isHeavyOnLegs(config)
             }
         }
-        for ride in rides where ride.isTraining(config) && seen.insert(ride.id).inserted {
+        for ride in rides where seen.insert(ride.id).inserted {
             add(ride.day) {
                 $0.sessions = [ride.id]
-                $0.isTraining = true
+                $0.isTraining = ride.isTraining(config)
                 $0.hasHardRun = ride.isHard(config)
+                $0.longestRideMinutes = ride.minutes
+                if ride.countsForWeek(config) { $0.kinds = [.ride: 1] }
+            }
+        }
+        for walk in walks where walk.countsForWeek(config) && seen.insert(walk.id).inserted {
+            add(walk.day) {
+                $0.sessions = [walk.id]
+                $0.kinds = [.walk: 1]
             }
         }
         days = byDay.values.sorted { $0.day < $1.day }
+    }
+
+    mutating func add(_ entry: TrainingDay) {
+        if let index = days.firstIndex(where: { $0.day == entry.day }) {
+            days[index].add(entry)
+        } else {
+            days.append(entry)
+            days.sort { $0.day < $1.day }
+        }
+    }
+
+    /// Leaves out what is older, so that it makes no difference how old the log is.
+    mutating func forget(before day: LocalDate) {
+        from = from.map { max($0, day) }
+        days.removeAll { $0.day < day }
     }
 
     /// `nil` when the day is unknown. A known day without training comes back empty.
@@ -163,6 +205,9 @@ extension DayLog {
             .compactMap(\.self).filter { $0 > 0 }.max()
     }
 
+    /// They said they run, and that answer still counts.
+    func saysTheyRun(on day: LocalDate) -> Bool { statedKm(on: day) ?? 0 > 0 }
+
     /// What the user said, while it still counts. An old answer must not come back when the last
     /// days haven't synced.
     private func statedKm(on day: LocalDate) -> Double? {
@@ -200,6 +245,10 @@ extension DayLog {
 
     /// Runs in the 6 days before `day` and on it.
     func runsInWeek(on day: LocalDate) -> Int { window(day, from: 6, to: 0).reduce(0) { $0 + $1.runs } }
+
+    func qualityInWeek(on day: LocalDate) -> Int {
+        window(day, from: 6, to: 0).reduce(0) { $0 + ($1.kinds[.quality] ?? 0) }
+    }
 
     /// `base_km`: the median of the last four 7-day totals, without race days. Uses the weeks
     /// that are known. `nil` if none is.
@@ -306,6 +355,13 @@ extension DayLog {
         return min(shortest, floor)
     }
 
+    /// Training days in a row up to yesterday, for the rest that is due. When none of the last days
+    /// is known there is no row to go by, or it would be rest every day until the next sync.
+    func daysInRow(before day: LocalDate, config: TrainingConfig) -> Int {
+        let isAnyKnown = (1...max(1, config.maxDaysInRow)).contains { isKnown(day.adding(days: -$0)) }
+        return isAnyKnown ? daysInRow(through: day.adding(days: -1)) : 0
+    }
+
     func hasTrained(from first: LocalDate, before last: LocalDate) -> Bool {
         days.contains { first <= $0.day && $0.day < last && $0.isTraining }
     }
@@ -335,6 +391,27 @@ extension DayLog {
                 isRunWalk: last.match?.isRunWalk == true || (!config.isUsualWeek(usualKm) && !hasRunLately),
                 maxWeekKm: last.match.flatMap { config.weekKm($0.share, of: usualKm) })
         }
+    }
+
+    /// Running since the last break of 7 days or more, from the second week back on.
+    ///
+    /// `mostKm` is the most in 7 days, leaving out the last 7, so it can grow by one step a week and
+    /// not by one a day. `nil` without a break in what is known, and in the first week back, when
+    /// `runBreak` has the limit.
+    func weekAfterBreak(
+        on day: LocalDate, config: TrainingConfig
+    ) -> (first: LocalDate, oldKm: Double?, mostKm: Double)? {
+        let runDays = days.filter { $0.runs > 0 && $0.day <= day }.map(\.day)
+        guard
+            let back = Array(zip(runDays, runDays.dropFirst())).last(where: { before, run in
+                config.breakRule(daysOff: run.days(since: before) - 1) != nil
+            }), day.days(since: back.1) >= 7
+        else { return nil }
+        let ends =
+            [back.1.adding(days: 6)]
+            + (0...max(0, day.days(since: back.1) - 7)).map { back.1.adding(days: $0) }
+        let most = ends.map { km(from: $0.adding(days: -6), through: $0, races: false) }.max() ?? 0
+        return (back.1, baseKm(on: back.0), most)
     }
 
     /// The break that is still going on or just ended, and the last run before it. No `match`

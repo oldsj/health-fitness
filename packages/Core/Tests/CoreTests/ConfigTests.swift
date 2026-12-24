@@ -48,6 +48,7 @@ import Testing
             case "pain": expected.pain = PainConfig()
             case "recovery": expected.recovery = RecoveryConfig()
             case "lifting": expected.lifting = LiftConfig()
+            case "plan": expected.plan = PlanConfig()
             default: Issue.record("\(name) isn't covered here")
             }
             #expect(without == expected, "\(name)")

@@ -1,0 +1,113 @@
+/// What a day, or one of its two parts, is for. The raw values are the ones that `Store` saves.
+public enum WorkoutKind: String, Hashable, Codable, Sendable, CaseIterable, CodingKeyRepresentable {
+    // In the order that breaks a tie between two ways to lay out the week.
+    case quality = "run_quality"
+    case long = "run_long"
+    case race
+    case lift
+    case easy = "run_easy"
+    case ride, walk, rest
+
+    public var isRun: Bool { runKind != nil }
+    /// A quality run, a long run or a race. Two of them never come on two days in a row.
+    public var isHardRun: Bool { [.quality, .long, .race].contains(self) }
+    /// Uses up a training day. Walks and rest don't.
+    public var isTraining: Bool { self != .walk && self != .rest }
+
+    public var runKind: RunKind? {
+        switch self {
+        case .quality: .quality
+        case .long: .long
+        case .race: .race
+        case .easy: .easy
+        case .lift, .ride, .walk, .rest: nil
+        }
+    }
+
+    init(_ run: RunKind) {
+        self =
+            switch run {
+            case .easy: .easy
+            case .long: .long
+            case .quality: .quality
+            case .race: .race
+            }
+    }
+}
+
+/// One workout as the app shows it. Rest is one too.
+public struct Workout: Hashable, Codable, Sendable {
+    public var kind: WorkoutKind
+    /// "Easy run", "Lift", "Rest".
+    public var title: String
+    /// The planned time. For a run it comes from the user's own recent pace, for a lift it is the
+    /// time the user has. `nil` for rest and a race.
+    public var minutes: Int?
+    /// Lighter or shorter than usual.
+    public var isLight = false
+    /// Stay under this. For easy and long runs and for rides, once the app knows the limit.
+    public var maxHeartRate: Int?
+    /// Only for a run.
+    public var run: RunDetails?
+    /// Only for a lift.
+    public var lift: LiftDay?
+
+    init(_ kind: WorkoutKind, title: String, minutes: Int? = nil) {
+        self.kind = kind
+        self.title = title
+        self.minutes = minutes
+    }
+
+    static let rest = Workout(.rest, title: "Rest")
+}
+
+/// How far a run goes, and its steps. The `RunPlan` package turns it into Apple's plan.
+public struct RunDetails: Hashable, Codable, Sendable {
+    /// Rounded down in the user's unit, so it never goes past a cap. A run in steps of time has
+    /// the distance it comes to at the user's pace.
+    public var km: Double
+    /// Done in order.
+    public var blocks: [Block]
+    /// From 1 to 10.
+    public var effort: Int
+    public var noHills = false
+
+    /// Walking breaks from the first minutes on.
+    public var isRunWalk: Bool { blocks.contains { $0.steps.contains { $0.kind == .walk } } }
+
+    public struct Block: Hashable, Codable, Sendable {
+        public var repeats: Int
+        public var steps: [Step]
+    }
+
+    public struct Step: Hashable, Codable, Sendable {
+        public enum Kind: String, Hashable, Codable, Sendable { case run, hard, easy, walk }
+
+        public var kind: Kind
+        public var length: Length
+    }
+
+    public enum Length: Hashable, Codable, Sendable {
+        case km(Double)
+        case seconds(Int)
+    }
+}
+
+/// A lift, for as long as the app doesn't know the exercises (until step 14).
+public struct LiftDay: Hashable, Codable, Sendable {
+    /// `light`: "About 10% lighter, a third fewer sets, nothing harder than 6 out of 10".
+    public var mode: LiftMode
+    /// Leg exercises go light, because a quality or long run is tomorrow and this is the week's
+    /// only lift. Log such a lift with `LegWork.none`, or tomorrow's run is taken for too soon.
+    public var hasLightLegs = false
+    /// "Skip anything that works your knee."
+    public var avoid: [BodyArea] = []
+    /// "Go lighter on your calf, and don't add weight."
+    public var goEasy: [BodyArea] = []
+
+    init(_ limits: Limits, isLight: Bool) {
+        mode = isLight || limits.lift != .normal ? .light : .normal
+        avoid = limits.areas.filter { $0.value >= .avoid }.keys.sorted()
+        goEasy = limits.areas.filter { $0.value == .goEasy }.keys.sorted()
+    }
+}

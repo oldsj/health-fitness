@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Only the zone's offset comes from Foundation. The date is worked out here, so no
 /// calendar or locale is involved and Linux gives the same answer.
-public struct LocalMoment: Hashable, Sendable {
+public struct LocalMoment: Hashable, Codable, Sendable {
     public let day: LocalDate
     /// 0 to 23.
     public let hour: Int

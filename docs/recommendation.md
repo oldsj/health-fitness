@@ -30,10 +30,9 @@ recommendation = decide(derived, today, config)
 | --- | --- |
 | Stamp | Last day covered (`as_of`), time zone, engine and config versions, hash |
 | Baselines | Mean, standard deviation and number of nights for RMSSD, SDNN and sleeping heart rate; the last 7 nights' HRV; the last 2 scores. Usual hours asleep, the last 7 nights' sleep, and on which of the last 28 days [several short nights](#several-short-nights) was true |
-| Running | Km, longest run and race km for each of the last 34 days, `base_km`, last run that felt fine, the week of a [run-walk start](#the-run-walk-start), whether quality runs are due |
-| Recent days | For the last 7 days: trained or not, `hard_run`, `heavy_legs`, muscles lifted. For the last 30: lifts, and minutes of the longest ride. The last feel (fine, tired, ill) |
+| Training | One row for each of the last 90 days that had any: km, longest run and race km, what was done by kind, trained or not, `hard_run`, `heavy_legs`, minutes of the longest ride. `base_km`, the caps, the week of a [run-walk start](#the-run-walk-start) and whether quality runs are due are worked out from these rows. How the user felt, and being ill |
 | Pain | Each open issue: area, tissue, how it was opened, state and since when, limits, last 14 days of check-ins, average of the first 7 days (for the 21-day `watch` rule), last visit |
-| Plan | Next 14 days as laid out, sessions of each kind still owed, phase, race date and intent, goal verdict, `risk_accepted` |
+| Plan | This week as the app saved it: as first made, as it last stood, and the moves by hand. What a race asks of this week (km, long run, quality session), its date and intent, `risk_accepted`. The days ahead aren't in here, because `decide` lays them out again |
 | Lifting | Workouts and when each was last done, tracks (weight, misses, last time), each exercise's loaded areas and substitutes, usual set times, plates and dumbbells |
 
 | `today` holds | Contents |
@@ -66,7 +65,7 @@ If `derived` is more than `derived_ok_days` (3) old, confidence drops and the an
 | R3 | Already trained | Today's planned session is done | "Done for today", and tomorrow's pick. A second session only if the layout had two |
 | R4 | Getting worse | A pain issue is `worse` | No run today. Lift away from the area. Next run at most half the last run that felt fine, or half of a shorter one since then, but never under 1.5 km |
 | R5 | After a race | Within the recovery days for that distance | Rest first, then easy only |
-| R6 | Rest due | `max_days_in_row` training days in a row | Rest |
+| R6 | Rest due | `max_days_in_row` training days in a row. A day that hasn't synced counts, unless none of them has | Rest |
 | R7 | Run down | Caution points ≥ `caution_rest` | Rest or a walk |
 | R8 | Take it easy | Caution points ≥ `caution_easy`, or [several short nights](#several-short-nights) | Easy running at normal easy distance, or a light lift. No quality or long run |
 | R9 | Spacing | Hard run or heavy leg lifting yesterday | No quality or long run today |
@@ -81,7 +80,7 @@ If `derived` is more than `derived_ok_days` (3) old, confidence drops and the an
 - **Limits on runs are worked out every day, also for someone who never runs.** They change nothing until a run is added or picked by hand, and then they hold at once. They are never the reason given for another kind of workout.
 - **Rides are easy, so R8 and R9 leave them.** R0, R1, R2 and R7 rule out every ride. R3, R4, R6 and the rest days of R5 rule out a planned one, and leave the [optional ride](#placing-the-sessions) of a day off. [Sore spots](#without-running) have more.
 - **A walk** stays, except with R0, R1 and R2, or when walking hurts.
-- **No usual week to go by** (R12 with a `base_km` of 0 or unknown): at most `start_runs_per_week` runs in any 7 days, a day between them, each within `run_cap`, and run-walk unless the user said how long their longest run was. That answer counts only while there are under 30 days of history, as for `longest_30`, and "I haven't run" means run-walk. A share of nothing would be a ban, and no history must not mean no limit.
+- **No usual week to go by** (R12 with a `base_km` of 0 or unknown): at most `start_runs_per_week` runs in any 7 days, a day between them, each within `run_cap`, no more than 9 km in those 7 days (three short runs) or the longest run ÷ 60% if that is more, and run-walk unless the user said how long their longest run was. That answer counts only while there are under 30 days of history, as for `longest_30`, and "I haven't run" means run-walk. A share of nothing would be a ban, and no history must not mean no limit.
 - **A share of a small old week** (R12, bone edge and healing bone) is never less than one short run, `run_cap_floor_km`, and never more than the old week itself. An old week under 1 km counts as none. (Judgment.)
 - **What nobody knows yet** counts as the careful answer: a day that hasn't synced may have had a run. If no history can be read at all, that would rule out running for good, so then only the cap on each run holds. (Judgment.)
 - **A new sore spot reported on the watch** (`new_sore_spot`) rules out a run that day, until it is described on the phone.
@@ -289,7 +288,7 @@ A check-in after a session belongs to the day of the session, also when it is sa
 
 Back pain with numbness, weakness or tingling in both legs, numbness around the genitals, or new bladder or bowel trouble is an emergency (R0).
 
-**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill. Feeling fine again isn't enough. A mis-tap can be taken back within 10 minutes; after that, only a doctor's OK counts.
+**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill, and it holds for a race too: a race is the hardest effort there is, so it waits until an easy day has gone well. Feeling fine again isn't enough. A mis-tap can be taken back within 10 minutes; after that, only a doctor's OK counts.
 
 **Signs that mean `worse`:** limping while running, any swelling, a dull spread ache when hopping, or, outside the bone areas, pain when walking.
 
@@ -336,8 +335,9 @@ A weekly limit, such as "half the usual week", counts from the day it begins. Ru
 - **New, or coming back from `worse`:** half the usual week, easy only. One that opens as `managed` holds its current distance instead. A day without running between runs.
 - **Pain:** up to 3 during and after, 2 or less next morning. The graded running trial we follow let people carry on below 4.
 - **One run over the limit that settles by morning:** the next run is 20% shorter (never under 1.5 km), and distance holds until 2 runs are within the limit. Otherwise it's `worse`, as above.
+- **Back from a break of 7 days or more,** the week also stays within one step of what was really run since. Half of an old week from before a long layoff would be a jump.
 - **Once `managed`:** back toward the old volume at 10% a week, then 5% steps, as a limit on every 7 days; cutback every 3rd week. The day between runs stays.
-- **Speed and hills last:** after 21 days in a row `managed`, counted from logged check-ins, one light quality run a week.
+- **Speed and hills last:** after 21 days in a row `managed`, counted from logged check-ins, one light quality run in 7 days, also before a race.
 - **Flat and even ground** where there's a choice. Cycling or swimming is offered for a dropped run.
 - **Any yes to the four bone questions is `stop`, at once.** A strip shorter than a hand's width (10 cm) is less clear-cut, so there the app asks for the hop check before every run.
 
@@ -460,17 +460,18 @@ The week owes the mix and what a race adds. A day holds one session or rest. Whe
 - W6. No leg lifting within 2 days before a race.
 - W7. Only on days the user has.
 
-W1 to W3 also look back at yesterday, even across weeks. W5 counts the days already trained this week; if that's already at the limit, the days left are rest.
+W1 to W3 also look back at yesterday, even across weeks, and a race early next week counts for W1 and W6. W5 counts the days already trained this week; if that's already at the limit, the days left are rest.
 
 Until the app logs lifts itself, it can't know what a lift contains, so every planned lift counts as leg lifting here. See [Lift days before the app logs lifts](#lift-days-before-the-app-logs-lifts).
 
 Go through every allowed arrangement of the days left and take the lowest cost, comparing these in turn:
 
 1. Sessions dropped, most protected first (table below).
-2. Number of two-session days.
-3. Long runs not on a preferred day.
-4. Number of times the same kind comes on two days in a row, so that three walks or two runs are spread out.
-5. Tie-break, so the answer is always the same: compare day by day with the order quality, long, lift, easy run, ride, walk, rest. On a caution day, an easy run or ride comes before a lift for today.
+2. Only if the user moved something by hand this week: workouts that aren't where the user's week has them.
+3. Number of two-session days.
+4. Long runs not on a preferred day.
+5. Number of times the same kind comes on two days in a row, so that three walks or two runs are spread out.
+6. Tie-break, so the answer is always the same: compare day by day with the order quality, long, lift, easy run, ride, walk, rest. On a caution day, an easy run or ride comes before a lift for today.
 
 At most 7 days, and only the sessions still owed, so a plain search is fast enough.
 
@@ -492,6 +493,8 @@ A kind that isn't in the mix is skipped. **Last cardio** is the week's only run 
 
 **Missed sessions are not crammed in.** A missed easy run, ride or walk is gone. A missed lift moves to a later day this week if one fits. A missed quality or long run can move up to 2 days if spacing holds; otherwise it's dropped and the plan carries on from what was done.
 
+**Moved by hand.** Two days of the week trade places. It fits when W1 to W7 and the limits on that day hold, also further than 2 days from where a quality or long run was. If not, the app names the first rule that stopped it, and nothing changes.
+
 ### Starting something new
 
 Adding a kind later gets the same careful start as beginning with it. Unknown history counts as new until the user says otherwise.
@@ -512,6 +515,7 @@ Adding a kind later gets the same careful start as beginning with it. Unknown hi
 | Run / walk, in minutes | 1 / 2 | 1 / 1 | 2 / 1 | 4 / 1 | Easy runs of 20 minutes |
 
 - Each run is about 20 minutes, in whole rounds. At most `start_runs_per_week` (3) a week, with a day between them, each within `run_cap`.
+- **Who starts here:** someone with no run before the first one in the history. Not someone who says how long their longest run is, or whose usual week is 9 km or more already. After 28 days or more off, someone with an old week comes back under R12 with the pattern of week 4. A healing bone goes through all four weeks.
 - **A week counts** when 2 runs were done (or the only one in the mix) and none went over a sore spot's limit. Otherwise it's repeated. After 28 days without a run it starts again.
 - **While growth is held to 5%** (an open sore spot, or a [cut](food-and-weight.md#what-a-cut-changes-in-training)), each week is done twice.
 - After it, runs get longer only if asked, or for a race.
@@ -575,6 +579,8 @@ Quality sessions, each with 10–15 easy minutes before and after:
 | 5K, 10K target | 6 × 2 min hard (effort 8), 2 min easy between | 5 × 4 min |
 | Half, marathon target | 3 × 8 min at effort 7, 2 min easy between | 3 × 12 min; marathon: 2 × 20 min at goal effort |
 | Finish, or no goal | 6 × 30 s quick and relaxed | 15–20 min steady at effort 6 |
+
+With less room (a cap, little time, or a week where this would be over 40% of the distance) a quality run has fewer repeats. With room for fewer than 3 it is an easy run. So is a long run that a limit leaves shorter than an easy one, with that limit as the reason. (Judgment.)
 
 **Easy** means heart rate under `easy_hr_ceiling` *or* able to speak in full sentences. If they disagree, talking wins. The default ceiling is resting + 70% of (highest − resting), and the user can set it. A fixed percentage of maximum heart rate fits few people, which is why the talk test wins.
 
@@ -659,11 +665,13 @@ When the user accepts the risk (`risk_accepted`), they get a real plan for the w
 - ill, or not yet back to an easy run after being ill
 - a half marathon or longer that is more than 2× the longest run (3× for shorter races)
 
-It says why, once, and offers the later date. The user can still go, and gets the run-walk plan, except with a `stop` issue: there the app writes no race plan. If the last point is already clear when the goal is set, the app says it then.
+It says why, once, and offers the later date. The user can still go, and gets the run-walk plan, except with a `stop` issue: there the app writes no race plan. After an emergency sign the easy day comes first, whatever the user chooses. If the last point is already clear when the goal is set, the app says it then.
 
 ### Race day
 
 A race is its own kind of session. **`run_cap`, the 10% steps, spacing and caution points don't apply to it,** so nothing shortens the race. Recovery changes nothing, and the app doesn't mention a poor night: one before a race is normal, and hearing about it can't help. Only R0, R1, R2 and R4 speak up, with the advice above. A healing bone rules out a race the way `worse` does, also when it is `managed`, and [limits from a visit](#after-seeing-someone) hold.
+
+Only the race itself is free of the other rules. Anything else on that day, chosen by hand or because the race is ruled out, goes by all of them.
 
 This covers any run the user marks as a race, not only the goal. A race counts as a hard run for spacing and in the 7-day total. It doesn't count in `longest_30` or `base_km`, so one 21 km race doesn't allow 23 km training runs the week after.
 
@@ -867,7 +875,9 @@ Volume is only compared within one exercise. Light days show as hollow points an
 ## Override
 
 - **Easier**, **swap** (up to 2 alternatives), **something else**, or **not today**. One tap, no reason needed.
-- Harder than suggested is allowed too, with the reason shown once. Only R0 and R2 can't be overridden for running.
+- Harder than suggested is allowed too, with the reason shown once. That covers rest days, spacing, caution points, being ill, the days after a race and an old `derived` (R1, R3, R5 to R9).
+- **What protects a sore spot or limits distance holds for a workout chosen by hand too:** R0 and R2 allow no run at all. The easy day after an emergency sign stays easy, also for someone who is ill by then. R4 leaves one short easy run, and none on a bone, in the first 5 days after a strain, when walking hurts, after limping on a run, before a new sore spot is described, or when a doctor's runs for the week are used up. R10, R11, R12 and R14 keep their kinds, distances and minutes, and a bone its one quality run in 7 days. A lift on a day without one is light. (Judgment.)
+- A race chosen by hand is stopped only by R0 with the easy day after it, R2, a new sore spot that isn't described yet, a healing bone and [limits from a visit](#after-seeing-someone). The rest is advice.
 - What the user did replaces the plan, and the week is laid out again.
 - Three overrides the same way in 14 days: suggest a setting ("You've made 3 long runs shorter. Move the long run to Sunday?" or "You've swapped 3 runs for rides. Change your week?"). Never change it silently.
 
@@ -884,7 +894,7 @@ Volume is only compared within one exercise. Light days show as hollow points an
 | `would_change` | Up to 2 lines: "If your knee is swollen tomorrow, no run" |
 | `alternatives` | Up to 2, inside the same limits |
 | `confidence`, `missing` | High, medium or low, and why |
-| `week` | The rest of the week as laid out |
+| `week` | Monday to Sunday: what was done, and the rest as laid out. A day without a workout is a day of rest, and nothing is missing then |
 | `goal` | Verdict and weeks to go |
 
 **A lift pick** has the workout name, estimated minutes, and for each exercise: warm-ups; sets with kind (top, back-off, work), weight, reps and rest; plates per side; last time's date and sets; why this weight ("+2.5 kg: all sets done last time"); and any swap, light or trim note.
@@ -988,7 +998,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 
 ## Worked examples
 
-All people, numbers and injuries are invented. Each is a test case.
+All people, numbers and injuries are invented. Each is a test case. `swift run pick ../../vectors/days.json` in `packages/Core` prints the day examples 1 to 8 and 12 to 14.
 
 Day examples use the [defaults](#config) and the Running mix (1 long, 1 quality and 1 easy run, 2 lifts) unless they say otherwise: at most 5 training days, long run on Saturday or Sunday, every day free, one session a day, and at least 2 runs and a lift in each of the last 6 weeks. Weeks start on Monday, and "so far" lists this week's finished days in order.
 
@@ -1004,16 +1014,16 @@ Day examples use the [defaults](#config) and the Running mix (1 long, 1 quality 
 → 2 + 2 = 4, R7. Pick: **rest or a walk**. Week: lift on Friday, rest, long on Sunday. Quality is dropped: with 5 training days it doesn't fit beside the 2nd lift, which counts for more without a goal. Would change it: "One normal night brings back easy running."
 
 **4. A managed niggle keeps the long run.** Noor, half marathon. Kneecap tendon, `managed` for 3 weeks: 2–3 during runs, 1 by morning. Saturday, long run planned. So far: lift, easy, lift, easy, rest; no quality this week. Longest in 30 days 12 km. Score 63.
-→ No caution points: a managed issue adds none. Cap 12 × 1.05 = 12.6. Pick: **long run, 12.5 km easy**, no hills. Reason: "Your knee tendon has settled by each morning, so the long run stays, growing slowly." Would change it: "Over 4 out of 10 during the run, or sore tomorrow morning."
+→ No caution points: a managed issue adds none. Cap 12 × 1.05 = 12.6. Pick: **long run, 12.5 km easy**, no hills. Reason: "Your knee has settled by each morning, so the long run stays, growing slowly." Would change it: "Over 4 out of 10 during the run, or sore tomorrow morning."
 
 **5. Getting worse.** Luca, 10K target. Outer knee (joint), 4 during yesterday's run, 4 this morning, slightly swollen. Tuesday, quality planned. So far: easy run.
-→ `worse`, R4. Pick: **lift**, with squats swapped for the first substitute that doesn't load the knee high, or skipped. In releases 1 and 2: lift, normal, avoid the knee. If tomorrow is back to 2 or less and the swelling is gone: easy run at half the last comfortable distance.
+→ `worse`, R4. Pick: **lift**, with squats swapped for the first substitute that doesn't load the knee high, or skipped. In releases 1 and 2: lift, normal, avoid the knee. If it is back to 2 or less on the next two mornings and the swelling is gone: easy run at half the last comfortable distance.
 
 **6. Stop and see someone.** Imani, 10K target in 8 weeks. Top of the foot, one sore spot on the bone, aches at night. Wednesday. So far: lift, easy run.
 → `stop`, R2, goal **on hold**. No run offered, no override. Pick: **upper-body lift** seated, or rest. In releases 1 and 2: lift, normal, avoid the foot. No runs for the rest of the week. Text: "This pattern can be a bone stress injury. Please see a doctor or physio before you run again."
 
 **7. A high ratio alone doesn't block; the single-run cap does.** Kofi, no goal, wants 12 km. Sunday, long run planned. So far: easy, quality, lift, rest, lift, rest. Longest in 30 days 8.0 km, two weeks ago. Last six days 15 km, usual week 15 km. Score 80.
-→ Cap 8.8, rounded down to **8.5 km**. ACWR about 1.6, one caution point, no effect. Reason: "8.5 km today: about 10% past your longest run this month."
+→ Cap 8.8, rounded down to **8.5 km**. ACWR about 1.6, one caution point, no effect. Reason: "8.5 km today: a little past your longest run this month."
 
 **8. Crowded week.** Mei, half marathon target. **Settings: 2 easy runs, so 4 runs a week; free only Tuesday, Thursday (two sessions fine), Saturday and Sunday.** Tuesday; Sunday was the long run. So far: rest. Owes 1 quality, 1 long, 2 easy, 2 lifts.
 → Tuesday **quality**, Thursday **lift then easy run**, Saturday **long**, Sunday **lift**. One easy run dropped. With "just finish" instead, quality is dropped and both easy runs stay: lift, lift + easy, long, easy. With the default 3 runs nothing is dropped.

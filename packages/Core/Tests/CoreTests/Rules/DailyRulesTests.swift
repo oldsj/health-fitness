@@ -320,7 +320,9 @@ extension DailyRules {
             let limits = DailyRules(day).limits
             let place = "\(known.map(String.init) ?? "nothing") known, runs \(runs)"
             #expect(!limits.allowsNoRun && limits.km(planned: 3) == 3, "\(place)")
-            #expect(limits.maxWeekKm == nil && limits.runsPerWeek == 3, "\(place)")
+            // Three short runs, or the week that the longest one is 60% of.
+            #expect(limits.maxWeekKm == max(9, (stated == 8 && known ?? 0 < 29 ? 8 : 0) / 0.6), "\(place)")
+            #expect(limits.runsPerWeek == 3, "\(place)")
             #expect(limits.restDayBetweenRuns && limits.blockedRuns.contains(.quality), "\(place)")
             #expect(limits.isRunWalk == isRunWalk, "\(place)")
         }

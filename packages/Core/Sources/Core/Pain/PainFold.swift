@@ -65,6 +65,9 @@ struct PainFold: Sendable {
     private(set) var lastLiftWentWell = false
     // From the last answer about it. No answer today doesn't mean it's over.
     private(set) var walkingHurts = false
+    /// Limping when running, since it got `worse`. Only a run could show that it's over, so this
+    /// holds until `worse` ends.
+    private(set) var limpsRunning = false
     private var isSwollen = false
     private var lastRideWasOver = false
 
@@ -178,6 +181,7 @@ struct PainFold: Sendable {
             stopSigns[.severePain] = .distantPast
         }
         walkingHurts = signs.keys.contains(where: \.hurtsWalking)
+        limpsRunning = signs.keys.contains(.limpRunning)
         isSwollen = signs.keys.contains(where: \.isSwelling)
 
         if let had {
@@ -275,7 +279,7 @@ struct PainFold: Sendable {
             countSpells(context)
         }
         if isStopped { enterStop() }
-        if state >= .worse { (hasBeenWorse, isBackFromTimeOff) = (true, false) }
+        if state >= .worse { (hasBeenWorse, isBackFromTimeOff) = (true, false) } else { limpsRunning = false }
     }
 
     private var isStopped: Bool {
@@ -419,6 +423,7 @@ struct PainFold: Sendable {
                 recent[now].hurtsWalking = true
             }
             if checkIn.signs.keys.contains(where: \.isSwelling) { recent[now].isSwollen = true }
+            if checkIn.signs.keys.contains(.limpRunning) { limpsRunning = true }
         }
         if !stopSigns.isEmpty { enterStop() }
 
@@ -691,7 +696,7 @@ struct PainFold: Sendable {
     }
 
     /// A visit after the strain replaces the 5 days.
-    private func isStrained(_ issue: PainIssue, _ config: PainConfig) -> Bool {
+    func isStrained(_ issue: PainIssue, _ config: PainConfig) -> Bool {
         guard let strainedOn = issue.strainedOn, !hasStartedOver else { return false }
         return day.days(since: strainedOn) < config.muscleStrainDays
     }

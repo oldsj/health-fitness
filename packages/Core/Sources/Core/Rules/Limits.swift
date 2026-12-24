@@ -161,11 +161,13 @@ public struct Limits: Hashable, Codable, Sendable {
             && tight(maxMinutes, other.maxMinutes) && implies(!other.allowsWalk, !allowsWalk)
     }
 
-    /// Rules out a run today when the last 7 days are full, or when a day between runs is due.
+    /// Rules out a run today when the last 7 days are full, or when a day between runs is due. And
+    /// a quality run when they have had as many as a bone allows.
     ///
     /// - Parameter unknownWasRun: Whether there may have been a run yesterday if nobody knows.
     mutating func spaceRuns(on day: LocalDate, _ log: DayLog, unknownWasRun: Bool) {
         if isWeekFull(on: day, log) { blockedRuns.formUnion(.training) }
+        if let qualityPerWeek, log.qualityInWeek(on: day) >= qualityPerWeek { blockedRuns.insert(.quality) }
         if restDayBetweenRuns,
             log.hasRun(from: day, through: day)
                 || log[day.adding(days: -1)].map({ $0.runs > 0 }) ?? unknownWasRun
@@ -201,5 +203,51 @@ public struct Limits: Hashable, Codable, Sendable {
     private static func lower<Number: Comparable>(_ a: Number?, _ b: Number?) -> Number? {
         guard let a, let b else { return a ?? b }
         return min(a, b)
+    }
+
+    static func lowest(_ a: Double?, _ b: Double?) -> Double? { lower(a, b) }
+}
+
+// MARK: - The last check
+
+extension Limits {
+    /// The last check that every workout has to pass before it is shown, the pick and one chosen by
+    /// hand alike. Whatever goes wrong before this, nothing outside the limits gets out.
+    ///
+    /// - Parameter isOptional: A ride that nobody planned, on a day off or by the user's choice.
+    func allows(_ workout: Workout, isOptional: Bool = false) -> Bool {
+        if let most = maxMinutes, let minutes = workout.minutes, workout.kind != .race, minutes > most {
+            return false
+        }
+        if let kind = workout.kind.runKind {
+            guard !forbidsRuns, !blockedRuns.contains(RunKinds(kind)) else { return false }
+            guard let run = workout.run else { return maxRunKm == nil }
+            return run.km > 0 && run.km <= (maxRunKm ?? .infinity) + 1e-6
+                && (kind == .race || run.isRunWalk || !isRunWalk) && (run.noHills || !noHills)
+        }
+        switch workout.kind {
+        case .lift:
+            guard !forbidsLifts, self.lift != .none, let day = workout.lift else { return false }
+            return (self.lift == .normal || day.mode == .light)
+                && areas.allSatisfy { area, limit in
+                    limit >= .avoid
+                        ? day.avoid.contains(area) : limit != .goEasy || day.goEasy.contains(area)
+                }
+        case .ride: return ride == .planned || (isOptional && ride == .optional)
+        case .walk: return allowsWalk
+        default: return true
+        }
+    }
+}
+
+extension RunKinds {
+    init(_ kind: RunKind) {
+        self =
+            switch kind {
+            case .easy: .easy
+            case .long: .long
+            case .quality: .quality
+            case .race: .race
+            }
     }
 }
