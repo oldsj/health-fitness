@@ -1,0 +1,239 @@
+//! The sync server. Every request comes in here, and gets past `route` only with what its route needs:
+//! nothing, a device's token or the operator's key.
+mod crash;
+mod database;
+mod directory;
+mod fault;
+mod file;
+mod http;
+mod log;
+mod object;
+mod routes;
+mod runtime;
+mod store;
+
+use directory::{Call, Caller, ask, now};
+use fault::{Answer, Outcome, answer, bad_request, refuse, respond};
+use http::{need_id, read_object, source};
+use log::Facts;
+use records::json::Value;
+use routes::{Device, Open, Operator, Route};
+use serde_json::json;
+use worker::{Env, Request, Response, Result};
+
+// `event` writes code that logs the text of an error. `answer` has none.
+#[expect(clippy::disallowed_macros, reason = "the code that `event` writes")]
+mod entry {
+    use worker::{Context, Env, Request, Response, Result, event};
+
+    #[event(fetch)]
+    async fn fetch(request: Request, env: Env, _: Context) -> Result<Response> {
+        crate::receive(&request, &env).await
+    }
+}
+
+async fn receive(request: &Request, env: &Env) -> Result<Response> {
+    let started = now();
+    // For this request's log line: IDs, counts and sizes only.
+    let mut facts = Facts::new();
+    facts.insert("route".into(), "none".into());
+    let answer = route(request, env, &mut facts).await;
+    let response = respond(answer, "request_failed")?;
+    facts.insert("status".into(), response.status_code().into());
+    facts.insert("ms".into(), (now() - started).into());
+    log::log("request", facts.into());
+    Ok(response)
+}
+
+async fn route(request: &Request, env: &Env, facts: &mut Facts) -> Answer {
+    // The runtime's own word for the method: the crate reads one that it doesn't know as GET.
+    let (method, path) = (request.inner().method(), request.path());
+    let Some((name, route)) = routes::find(&method, &path) else {
+        return refuse(404, "not_found");
+    };
+    // The last part of a path can be an ID, so the log gets the route's name and not the path.
+    facts.insert("route".into(), name.into());
+    match route {
+        Route::Open(route) => for_anyone(route, request, env, facts).await,
+        Route::Device(route) => {
+            let caller = match token(request)? {
+                Some(token) => ask(env, &Call::Who { token }).await?,
+                None => None,
+            };
+            let Some(caller): Option<Caller> = caller else {
+                return refuse(401, "unauthorized");
+            };
+            facts.insert("device_id".into(), caller.device_id.as_str().into());
+            facts.insert("store_id".into(), caller.store_id.as_str().into());
+            for_device(route, caller, request, env, facts).await
+        }
+        Route::Operator(route) => {
+            need_operator(request, env).await?;
+            for_operator(route, request, env).await
+        }
+    }
+}
+
+/// The token of a device, if there is one that could be right.
+fn token(request: &Request) -> Outcome<Option<String>> {
+    let header = request.headers().get("authorization")?.unwrap_or_default();
+    let is_letter = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_';
+    let token = header.strip_prefix("Bearer ");
+    let token = token.filter(|token| token.len() == 43 && token.bytes().all(is_letter));
+    Ok(token.map(Into::into))
+}
+
+/// Only a wrong key is counted and limited, so nobody can lock the operator out.
+async fn need_operator(request: &Request, env: &Env) -> Outcome {
+    let header = request.headers().get("authorization")?.unwrap_or_default();
+    let key = header.strip_prefix("Bearer ").unwrap_or(&header);
+    // Without a hash there is no right key.
+    let wanted = env.secret("OPERATOR_KEY_HASH").map(|hash| hash.to_string());
+    let wanted = runtime::from_hex(wanted.unwrap_or_default().trim());
+    if runtime::is_same(&runtime::sha256(key.as_bytes()), &wanted) {
+        return Ok(());
+    }
+    let source = source(request)?;
+    ask::<()>(env, &Call::WrongKey { source }).await?;
+    refuse(401, "unauthorized") // whatever the directory said
+}
+
+async fn for_anyone(route: Open, request: &Request, env: &Env, facts: &mut Facts) -> Answer {
+    match route {
+        Open::Health => {
+            let mut health = json!({ "ok": true });
+            if let Some(health) = health.as_object_mut() {
+                health.extend(ask::<Facts>(env, &Call::Health).await?);
+            }
+            answer(health)
+        }
+        Open::Pair => {
+            let body = read_object(request, &["code", "name"]).await?;
+            let field = |name| body.get(name).and_then(Value::as_text);
+            let is_name = js_sys::RegExp::new(r"^[^\p{C}]{1,40}$", "u");
+            let Some(name) = field("name").filter(|name| is_name.test(name)) else {
+                return bad_request("#/name");
+            };
+            // What `\s` stands for in JavaScript, and dashes.
+            let is_gap =
+                |c: char| c == '-' || c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}');
+            let code = field("code")
+                .unwrap_or_default()
+                .to_uppercase()
+                .replace(is_gap, "");
+            let (name, source) = (name.into(), source(request)?);
+            let paired: Facts = ask(env, &Call::Pair { code, name, source }).await?;
+            for id in ["device_id", "store_id"] {
+                facts.insert(id.into(), paired.get(id).cloned().unwrap_or_default());
+            }
+            answer(paired.into())
+        }
+    }
+}
+
+async fn for_device(
+    route: Device<'_>,
+    caller: Caller,
+    request: &Request,
+    env: &Env,
+    facts: &mut Facts,
+) -> Answer {
+    let user_id = caller.user_id.clone();
+    match route {
+        Device::Sync => store::sync(env, caller, request, facts).await,
+        Device::Export => {
+            let line = object::line(&store::Call::Export)?;
+            let file = object::send(store::store(env, &caller.store_id), line).await?;
+            Ok(file.into_parts().1)
+        }
+        Device::List => {
+            let mut devices: Vec<Facts> = ask(env, &Call::Devices { user_id }).await?;
+            for device in &mut devices {
+                let this = device.get("id").is_some_and(|id| *id == caller.device_id);
+                device.insert("this_device".into(), this.into());
+            }
+            answer(json!({ "devices": devices }))
+        }
+        Device::Revoke(id) => {
+            let device_id = id.to_owned();
+            if !records::is_id(id) || !ask(env, &Call::Revoke { device_id, user_id }).await? {
+                return refuse(404, "no_such_device");
+            }
+            facts.insert("revoked_id".into(), id.into());
+            answer(json!({ "revoked": true }))
+        }
+        Device::DeleteAccount => answer(ask(env, &Call::DeleteAccount { user_id }).await?),
+    }
+}
+
+async fn for_operator(route: Operator<'_>, request: &Request, env: &Env) -> Answer {
+    let call = match route {
+        Operator::Status => Call::Status,
+        Operator::MakeCode => {
+            let body = read_object(request, &["user_id"]).await?;
+            let user_id = match body.get("user_id") {
+                Some(id) => Some(need_id(id.as_text(), "user_id")?.into()),
+                None => None,
+            };
+            Call::MakeCode { user_id }
+        }
+        Operator::BackUp => Call::BackUpNow,
+        Operator::Restore => {
+            let body = read_object(request, &["backup", "store_id", "as_copy"]).await?;
+            let backup = body
+                .get("backup")
+                .and_then(Value::as_text)
+                .unwrap_or_default();
+            if !is_backup(backup) {
+                return bad_request("#/backup");
+            }
+            let as_copy = match body.get("as_copy") {
+                None => false,
+                Some(Value::Bool(as_copy)) => *as_copy,
+                Some(_) => return bad_request("#/as_copy"),
+            };
+            let store_id = need_id(body.get("store_id").and_then(Value::as_text), "store_id")?;
+            Call::Restore {
+                backup: backup.into(),
+                store_id: store_id.into(),
+                as_copy,
+            }
+        }
+        Operator::SwitchStore(id) => {
+            let body = read_object(request, &["store_id", "replaces"]).await?;
+            let user_id = need_id(Some(id), "user_id")?.into();
+            let store_id = need_id(body.get("store_id").and_then(Value::as_text), "store_id")?;
+            let replaces = match body.get("replaces") {
+                Some(Value::Null) => None,
+                id => Some(need_id(id.and_then(Value::as_text), "replaces")?.into()),
+            };
+            Call::SwitchStore {
+                user_id,
+                store_id: store_id.into(),
+                replaces,
+            }
+        }
+        Operator::DeleteStore(id) => Call::DeleteStore {
+            store_id: need_id(Some(id), "store_id")?.into(),
+        },
+        Operator::RevokeDevice(id) => Call::RevokeAny {
+            device_id: need_id(Some(id), "device_id")?.into(),
+        },
+    };
+    answer(ask(env, &call).await?)
+}
+
+/// `<user>/20260301T063000123Z.json`
+fn is_backup(name: &str) -> bool {
+    let is_time = |time: &str| {
+        time.len() == 19
+            && time.bytes().enumerate().all(|(i, byte)| match i {
+                8 => byte == b'T',
+                18 => byte == b'Z',
+                _ => byte.is_ascii_digit(),
+            })
+    };
+    name.split_once('/').is_some_and(|(user, file)| {
+        records::is_id(user) && file.strip_suffix(".json").is_some_and(is_time)
+    })
+}
