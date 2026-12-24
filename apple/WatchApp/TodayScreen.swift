@@ -84,7 +84,14 @@ struct TodayScreen: View {
                     .buttonStyle(MainButton(fill: AnyShapeStyle(day.kind.color), ink: day.kind.ink))
                     .handGestureShortcut(.primaryAction)
             }
-            if let startIndoors { Button("On a treadmill", action: startIndoors).buttonStyle(.quiet) }
+            if let startIndoors {
+                Button(action: startIndoors) {
+                    Text("On a treadmill").font(.footnote.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 30)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
             ForEach(next, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
             if let check { Button(check.name, action: check.action).buttonStyle(.quiet) }
         }

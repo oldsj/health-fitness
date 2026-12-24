@@ -43,10 +43,9 @@ struct RunPage: View {
 
     private func numbers(_ face: RunFace, _ size: Sizes) -> some View {
         VStack(spacing: 2) {
-            big(face)
+            big(face, size)
                 .font(.system(size: size.number, weight: .heavy))
                 .monospacedDigit()
-                .tracking(-0.045 * size.number)
                 .lineLimit(1).minimumScaleFactor(0.4)
                 .frame(height: size.number * 0.84)
                 .opacity(now.isPaused ? 0.5 : 1)
@@ -58,24 +57,28 @@ struct RunPage: View {
     }
 
     /// With the wrist down the screen changes too seldom for seconds. Those that the system draws still run.
-    @ViewBuilder private func big(_ face: RunFace) -> some View {
+    @ViewBuilder private func big(_ face: RunFace, _ size: Sizes) -> some View {
         if isDim, !now.isPaused, case .seconds(let left)? = now.left, face.big == runClock(left.rounded(.up))
         {
             Text(timerInterval: .now...Date.now.addingTimeInterval(left), countsDown: true)
                 .multilineTextAlignment(.center)
         } else {
-            Text(face.big)
+            tight(face.big, by: 0.045 * size.number)
         }
+    }
+
+    /// Digits closer together. The space at the end keeps the last one from being cut off.
+    private func tight(_ number: String, by points: Double) -> Text {
+        Text("\(Text(number).tracking(-points))\u{200A}")
     }
 
     private func small(_ face: RunFace, _ size: Sizes) -> some View {
         HStack(spacing: 0) {
             ForEach(face.small, id: \.unit) { small in
                 VStack(spacing: 0) {
-                    Text(small.number)
+                    tight(small.number, by: 0.03 * size.small)
                         .font(.system(size: size.small, weight: .bold))
                         .monospacedDigit()
-                        .tracking(-0.03 * size.small)
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .frame(height: size.small * 0.94)
                         .opacity(now.isPaused ? 0.5 : 1)
