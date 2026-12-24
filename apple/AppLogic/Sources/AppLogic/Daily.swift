@@ -60,7 +60,7 @@ struct PastPicks: Sendable {
         let goalSet = try reader.goalChangedAt()
         first = saved.first {
             $0.body.day.date >= today.weekStart && $0.body.configVersion == configVersion
-                && goalSet.map { set in $0.editedAt >= set } ?? true
+                && (goalSet == nil || $0.editedAt >= goalSet!)
         }.flatMap(read)
         let todays = saved.filter { $0.body.day.date == today }
         let handMoves = try reader.handMoves(weekStart: Day(today.weekStart)).sorted {
