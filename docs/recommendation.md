@@ -467,7 +467,7 @@ Go through every allowed arrangement of the days left and take the lowest cost, 
 1. Sessions dropped, most protected first (table below).
 2. Only if the user moved something by hand this week: workouts that aren't where the user's week has them.
 3. Number of two-session days.
-4. Long runs not on a preferred day.
+4. Long runs not on a preferred day. Of those days that are still ahead and free, only the ones with the most time count.
 5. Number of times the same kind comes on two days in a row, so that three walks or two runs are spread out.
 6. Tie-break, so the answer is always the same: compare day by day with the order quality, long, lift, easy run, ride, walk, rest. On a caution day, an easy run or ride comes before a lift for today.
 
@@ -563,7 +563,7 @@ For other distances, interpolate by distance. A race shorter than 5K uses the 5K
 
 Work back from race day: taper weeks first, build weeks before them. Weeks run from Monday, and race week is the last taper week. With a race on Monday to Wednesday the taper ends the week before, and a few easy days follow. A goal set from Friday on starts on the next Monday.
 
-- **Week:** last build week × 1.10, or + 1.5 km if that's more, up to "good". Never more than the number of runs × the longest run, so with two runs a week some verdicts stay at "thin". The app then says that a third run would change it.
+- **Week:** last build week × 1.10, or + 1.5 km if that's more, up to "good". Never more than the runs can hold: each easy run at most as far as the longest run, and a quality run only as far as its session. So with two runs a week some verdicts stay at "thin" or "too tight". The app then says that a third run would change it.
 - **Longest run** (the long run, or the longest easy run in a week without one): × 1.10, no more than 60% of the week, up to "good". With one run a week, that run is the week: the 60% doesn't apply, and lighter weeks and the taper shorten it like any long run.
 - **Someone new to running:** the four weeks of the [run-walk start](#the-run-walk-start) come first and count as build weeks. The build-up then goes on from 2.5 km for each run (20 minutes at the pace used until there is one). Its first step may reach `run_cap_floor_km`.
 - **Cutback:** every 4th week (every 3rd with an injury in the last 8 weeks) at 75% of the week and 70% of the long run. The next week builds on the week before the cutback. Skip a cutback that lands on the last build week.
@@ -573,22 +573,22 @@ Work back from race day: taper weeks first, build weeks before them. Weeks run f
 | | Just finish | Target time |
 | --- | --- | --- |
 | Volume | Stops at the "finish" numbers | Keeps growing to the "target" numbers |
-| Quality | None in the first 4 build weeks, then at most one light session a week | One a week from the start, once [due](#starting-something-new). A second only with at least 4 runs a week, 30 km a week and 4 steady weeks |
-| Long run | Easy, run-walk welcome | Easy; in the last 4 build weeks the final quarter may be at goal effort |
-| Cutback week | No quality | One short quality run |
+| Quality | None in the first 4 build weeks, then at most one light session a week, and only when the week keeps its distance with it | One a week from the start, once [due](#starting-something-new). A second only with at least 4 runs a week, 30 km a week and 4 steady weeks |
+| Long run | Easy, run-walk welcome | Easy. For a half and a marathon, in every other one of the last 4 build weeks the final quarter is at [race pace](running.md#paces-from-your-own-runs) |
+| Cutback week | No quality | One early session, in the room it has |
 
-Quality sessions, each with 10–15 easy minutes before and after:
+Quality sessions, each with 10–15 easy minutes before and after. Late is the last 4 build weeks, once there were 2 quality runs in the last 42 days. The taper goes back to the early one, and race week is quick and relaxed. So is a second one in a week. After a session that was [too hard](running.md#paces-from-your-own-runs) the next is an early one, whatever week it is, and the long run doesn't end at race pace:
 
 | | Early | Late |
 | --- | --- | --- |
-| 5K, 10K target | 6 × 2 min hard (effort 8), 2 min easy between | 5 × 4 min |
-| Half, marathon target | 3 × 8 min at effort 7, 2 min easy between | 3 × 12 min; marathon: 2 × 20 min at goal effort |
-| Finish | 6 × 30 s quick and relaxed | 15–20 min steady at effort 6 |
+| 5K, 10K target | 6 × 2 min hard (effort 8), 2 min easy between | 5 × 4 min; 10K: in turn with 3 × 2 km at race pace, 2 min easy between |
+| Half, marathon target | 3 × 8 min at effort 7, 2 min easy between | 3 × 12 min; marathon: 2 × 20 min at race pace, 2 min easy between |
+| Finish | 6 × 30 s quick and relaxed | 15 min steady at effort 6, and 20 in the last two weeks |
 | No goal | 6 × 30 s quick and relaxed | [All kinds in turn](running.md#which-hard-session) |
 
 All kinds of sessions, and how their paces follow from the user's own runs, are in [running.md](running.md#kinds-of-runs).
 
-With less room (a cap, little time, or a week where this would be over 40% of the distance) a quality run has fewer repeats, or shorter ones. With room for fewer than 3 it is another kind, and in the end an easy run. So is a long run that a limit leaves shorter than an easy one, with that limit as the reason. (Judgment.)
+With less room (a cap, little time, or a week where this would be over 40% of the distance) a quality run has fewer repeats, or shorter ones. If that is still too much it is [another kind](running.md#which-hard-session), and in the end an easy run. So is a long run that a limit leaves shorter than an easy one, with that limit as the reason. (Judgment.)
 
 **Easy** means heart rate under `easy_hr_ceiling` *or* able to speak in full sentences. If they disagree, talking wins. The default ceiling is resting + 70% of (highest − resting), and the user can set it. A fixed percentage of maximum heart rate fits few people, which is why the talk test wins.
 
@@ -616,7 +616,7 @@ Run the build-up week by week from today's `base_km` and `longest_30`, then comp
 | **Too tight** | Misses "least" on either |
 | **On hold** | A sore spot is at `stop`, or a healing bone is `worse`. No date advice until it's cleared. One reported on the watch counts at once |
 
-A **healing bone** rules out a race until it has closed: at least 14 good days, and half of the old week back. If that can't be done by race day the verdict is "too tight", without the offer to go ahead. If it can, it is "thin" at best.
+A **healing bone** rules out a race until it has closed: at least 14 good days, and half of the old week back. If that can't be done by race day the verdict is "too tight", without the offer to go ahead. If it can, it is "thin" at best. While it heals the app offers no later date, because nobody knows how long it takes.
 
 Build weeks needed to reach least / good, from steady running. Taper weeks come on top. These rows double as tests.
 
@@ -690,7 +690,7 @@ This covers any run the user marks as a race, not only the goal. A race counts a
 
 **Target times.** Predict from the best effort in the last 84 days, over a mile or more: time × (distance ratio)^1.06 up to a half, and ^1.12 from half to marathon, since the usual formula is too hopeful there for about half of runners. Allow 0.3% improvement per build week, 5% at most. If the target is faster than that, call it "a stretch" and show the predicted time. It doesn't block anything.
 
-**Falling behind.** Each new week starts from the larger of the last two *actual* weeks (race days left out), not from the plan. After a gap: 7–13 days off → 75% of the old volume; 14–27 → 50%; 28 or more → a run-walk restart at about 30%. That holds for one calendar week, the one with most of the first 7 days back, so a week that has begun keeps its distances. Then up to 20% a week until the old volume. A gap in the taper takes the same share of the taper's distances, and the verdict is "thin" at best.
+**Falling behind.** Each new week starts from the larger of the last two *actual* weeks (race days left out), not from the plan. After a gap: 7–13 days off → 75% of the old volume; 14–27 → 50%; 28 or more → a run-walk restart at about 30%. That holds for one calendar week, the one with most of the first 7 days back, so a week that has begun keeps its distances. Then up to 20% a week until the old volume. A gap in the taper takes the same share of the taper's distances. What was run before a gap of up to 13 days still counts, but with a gap in the taper or the last build week the verdict is "thin" at best. From 14 days on it is "too tight" there.
 
 **Soon after another race.** Weeks inside its [easy days](#building-up) are for recovery: easy runs only, at 75% of the usual week, and nothing in the week with only rest days. They aren't build weeks. Growth goes on from there, by up to 20% a week until the week from before that race, and not from the little that was run in between. The long run starts from the longest of the last 30 days, because the cap on a run knows no more than that. Three easy weeks after a marathon leave little of it, so a half soon after one can be "too tight".
 

@@ -8,8 +8,6 @@ What this project protects, from whom, and the rules that follow. The design is 
 
 Please report privately, not in an issue or pull request. On GitHub, open this repo's **Security** tab, then **Advisories**, and choose **Report a vulnerability**. Say what you did, what happened, and what someone could gain. Use invented data, never anyone's real health data. One person maintains this in spare time, so there is no promised response time and no bounty.
 
-> **To do when the repo goes public:** turn on private vulnerability reporting, in Settings, Advanced Security. Until then the button isn't there. Remove this note once it is on.
-
 Only the newest version on `main` is supported.
 
 ## What we protect
@@ -98,7 +96,7 @@ In this order:
 | Dependencies are pinned to exact versions, and npm install scripts don't run | Now: the lock files and `server/.npmrc` |
 | GitHub actions are pinned to commits, CI can only read the repo, and `pull_request_target` is never used | Now: `.github/workflows/ci.yml`, kept by review |
 | Only the last step of a deploy sees the token, from `main`, after the owner approves | Step 21 |
-| Signing keys never go to GitHub. Builds for the phone are uploaded from the Mac | Step 7 |
+| Only a build from `main` or a release tag can read the Apple upload key. No pull request can. Uploads need no approval, because each build can only reach the owner's own testers. There is no certificate or profile to steal: Apple keeps them | Now: `.github/workflows/ios-release.yml`, and the GitHub environment `testflight` |
 
 ## When something leaks
 

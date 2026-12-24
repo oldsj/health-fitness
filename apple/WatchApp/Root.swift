@@ -68,6 +68,8 @@ struct Root: View {
             .tag(PageName.today)
             if let run = model.pick?.pick, run.run != nil, model.pick?.isDone == false {
                 StepsPage(workout: run, unit: model.unit).tag(PageName.steps)
+            } else if let lift = model.lifting.next {
+                LiftPlanPage(today: lift) { model.lifting.choose($0) }.tag(PageName.steps)
             }
             FeelPage { isWrong = true }.tag(PageName.feel)
             SpotsPage(known: known).tag(PageName.spots)

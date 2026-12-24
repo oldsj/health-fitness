@@ -16,7 +16,7 @@ const CODE_LENGTH = 10;
 const MAX_WRONG_GUESSES = 10;
 const WRONG_GUESS_WINDOW = 10 * MINUTE;
 
-/** 3 or 4 AM in New York. */
+/** At night in the US. */
 const BACKUP_HOUR_UTC = 8;
 const BACKUP_DAYS = 30;
 /** How long a store stays that isn't in use, and a copy that was made to look at. */

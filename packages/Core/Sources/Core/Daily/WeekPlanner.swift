@@ -129,8 +129,10 @@ struct WeekPlanner {
     }
 
     func layout(_ ask: Ask) -> WeekLayout {
+        let left = weekDays.filter { $0 >= day }
+        let longRunDays = config.plan.longRunDays(among: left.filter { !daysOff.contains($0) })
         var layout = WeekLayout(
-            days: weekDays.filter { $0 >= day }.map { layoutDay($0, ask) },
+            days: left.map { layoutDay($0, ask, longRunDays: longRunDays) },
             maxTrainDays: config.plan.maxTrainDays, maxDaysInRow: config.training.maxDaysInRow)
         layout.owed = owed
         layout.done = done.mix
@@ -172,12 +174,12 @@ struct WeekPlanner {
             trained: entry.isTraining)
     }
 
-    private func layoutDay(_ date: LocalDate, _ ask: Ask) -> WeekLayout.Day {
+    private func layoutDay(_ date: LocalDate, _ ask: Ask, longRunDays: Set<LocalDate>) -> WeekLayout.Day {
         let isToday = date == day
         let free = config.plan.freeDay(date)
         var result = WeekLayout.Day(date: date)
         result.isFree = !daysOff.contains(date) && (free != nil || (isToday && ask.minutes ?? 0 > 0))
-        result.isLongRunDay = config.plan.longRunDays.contains(date.weekday)
+        result.isLongRunDay = longRunDays.contains(date)
         result.allowsTwo = free?.allowsTwo == true
         result.hasCaution = isToday && ask.hasCaution
         for moved in log.days where (0...6).contains(date.days(since: moved.day)) {
@@ -383,7 +385,7 @@ struct WeekPlanner {
             effort: kind == .long ? Int(config.training.longEffort) : Int(config.training.easyEffort),
             noHills: limits.noHills, mostKm: most.isFinite ? most : nil)
         if kind == .long, share == 1, hasFastFinish(on: date, limits, log) {
-            workout.run = workout.run.map { withFastFinish($0, on: date, log) }
+            workout.run = workout.run.map { withFinish($0, on: date, log) }
         }
         return workout
     }

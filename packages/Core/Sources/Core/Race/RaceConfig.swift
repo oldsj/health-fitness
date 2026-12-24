@@ -26,6 +26,10 @@ public struct RaceConfig: Hashable, Codable, Sendable {
 
     /// Build weeks without a quality run for someone who only wants to finish.
     public var finishQualityAfterWeeks = 4
+    /// A break of this many days in the taper, or right before it, is too long to make up for.
+    public var lateBreakDays = 14
+    /// The last build weeks have the late sessions, and race pace.
+    public var lateWeeks = 4
     // A second quality run a week takes this much.
     public var secondQualityRuns = 4
     public var secondQualityWeekKm = 30.0
@@ -141,6 +145,8 @@ public struct RaceConfig: Hashable, Codable, Sendable {
         check("cutbackLongShare", cutbackLongShare <= normal.cutbackLongShare)
         check("recoverWeekShare", recoverWeekShare <= normal.recoverWeekShare)
         check("finishQualityAfterWeeks", finishQualityAfterWeeks >= normal.finishQualityAfterWeeks)
+        check("lateBreakDays", (1...normal.lateBreakDays).contains(lateBreakDays))
+        check("lateWeeks", (0...normal.lateWeeks).contains(lateWeeks))
         check("secondQualityRuns", secondQualityRuns >= normal.secondQualityRuns)
         check("secondQualityWeekKm", secondQualityWeekKm >= normal.secondQualityWeekKm)
         check("worseHoldWeeks", worseHoldWeeks >= normal.worseHoldWeeks)

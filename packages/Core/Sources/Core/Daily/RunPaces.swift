@@ -46,13 +46,10 @@ extension DayLog {
         for kind: HardSession, on day: LocalDate, feelBefore: LocalDate?, config: Config
     ) -> RunDetails.Step.Target {
         guard kind != .quick, kind != .steady, let pace = hardPace(for: kind, on: day),
-            feelBefore.map({ $0 <= day }) ?? true, !isJustBack(on: day, config.training),
+            !goesByFeel(on: day, before: feelBefore, config.training),
             (hardRuns ?? []).count(where: { $0.kind == kind && $0.day < day }) >= Self.firstByFeel
         else { return .feel }
-        // To the nearest 5 seconds in the user's unit, as it is shown.
-        let unitKm = config.plan.unit == .km ? 1 : 1.609344
-        func shown(_ pace: Double) -> Int { Int(((pace * unitKm / 5).rounded() * 5 / unitKm).rounded()) }
-        return .pace(fastest: shown(pace), slowest: shown(pace * Self.rangeWidth))
+        return .range(from: pace, config.plan.unit)
     }
 
     /// How fast the hard parts are likely to be, in seconds a km, whether or not it is shown. `nil`
@@ -65,12 +62,12 @@ extension DayLog {
 
     /// The first ones of each kind have no pace.
     private static let firstByFeel = 2
-    private static let rangeWidth = 1.04
     /// Nor has any in the first two weeks after a break or a sore spot.
     static let feelDaysAfterBreak = 14
 
-    private func isJustBack(on day: LocalDate, _ config: TrainingConfig) -> Bool {
-        runBreak(on: day, config: config) != nil
+    func goesByFeel(on day: LocalDate, before feelBefore: LocalDate?, _ config: TrainingConfig) -> Bool {
+        feelBefore.map { day < $0 } ?? false
+            || runBreak(on: day, config: config) != nil
             || weekAfterBreak(on: day, config: config).map {
                 day.days(since: $0.first) < Self.feelDaysAfterBreak
             } ?? false
@@ -79,7 +76,7 @@ extension DayLog {
     /// 1% faster after two sessions in a row on target, at most once a week. 2% slower at once after
     /// one that was too hard. All paces come from one result, so they move together, and a new result
     /// starts again.
-    private func correction(since result: LocalDate, before day: LocalDate) -> Double {
+    func correction(since result: LocalDate, before day: LocalDate) -> Double {
         var factor = 1.0
         var inRow = 0
         var lastFaster: LocalDate?
@@ -100,5 +97,15 @@ extension DayLog {
             }
         }
         return factor
+    }
+}
+
+extension RunDetails.Step.Target {
+    /// From `pace`, in seconds a km, to 4% slower. To the nearest 5 seconds in the user's unit, as it is
+    /// shown.
+    static func range(from pace: Double, _ unit: DistanceUnit) -> Self {
+        let unitKm = unit == .km ? 1 : 1.609344
+        func shown(_ pace: Double) -> Int { Int(((pace * unitKm / 5).rounded() * 5 / unitKm).rounded()) }
+        return .pace(fastest: shown(pace), slowest: shown(pace * 1.04))
     }
 }

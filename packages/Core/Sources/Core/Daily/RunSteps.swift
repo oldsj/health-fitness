@@ -25,26 +25,38 @@ extension WeekPlanner {
         return .init(repeats: set.count, steps: steps)
     }
 
-    /// The session that a race or a sore spot sets, or else the kind done longest ago that has room.
+    /// The first with room: of what a race or a sore spot sets, or else the kind done longest ago.
     func quality(
         on date: LocalDate, _ limits: Limits, most: Double, minutes: Int?, _ log: DayLog
     ) -> Workout? {
         func run(_ session: QualitySession, isLast: Bool) -> Workout? {
-            let own = session.kind.map {
-                log.target(for: $0, on: date, feelBefore: bounds.feelBefore, config: config)
-            }
+            let isRacePace = session.kind == .racePace
+            let own =
+                isRacePace
+                ? racePace(on: date, log)
+                : session.kind.map {
+                    log.target(for: $0, on: date, feelBefore: bounds.feelBefore, config: config)
+                }
             let target = session.target ?? own ?? .feel
             // By feel it is likely to be as fast as the pace that isn't shown.
-            var hardPace = log.hardPace(for: session.kind, on: date)
+            var hardPace = isRacePace ? targets?.racePace : log.hardPace(for: session.kind, on: date)
             if case .pace(let fastest, _) = target { hardPace = Double(fastest) }
             return quality(
                 session, target, hardPace: hardPace, limits, most: most, minutes: minutes, isLast: isLast)
         }
         // Before the race's own: a bone, and a choice by hand on a day that rules quality out.
         if limits.qualityPerWeek != nil { return run(.light, isLast: true) }
-        if let session = lengths.session { return run(session, isLast: true) }
-        for kind in log.hardSessions(on: date) {
-            if let workout = run(log.session(kind, on: date), isLast: false) { return workout }
+        var sessions = log.hardSessions(on: date).map { log.session($0, on: date) }
+        if let session = lengths.session {
+            // Two hard ones in a week would be too much.
+            let isSecond = log.days.contains {
+                date.weekStart <= $0.day && $0.day < date && $0.kinds[.quality] ?? 0 > 0
+            }
+            sessions = (targets?.quality != nil && isSecond ? .light : session)
+                .orLess(isTarget: targets?.intent == .target)
+        }
+        for session in sessions {
+            if let workout = run(session, isLast: false) { return workout }
         }
         return run(.light, isLast: true)
     }
@@ -60,12 +72,8 @@ extension WeekPlanner {
         most: Double, minutes: Int?, isLast: Bool
     ) -> Workout? {
         let easy = RunLengths.easyBeforeQuality
-        func km(_ size: QualitySession) -> Double {
-            (Double(2 * easy) + size.easyMinutes(pace: lengths.pace, hardPace: hardPace)) / lengths.pace
-        }
-        func length(_ size: QualitySession) -> Int {
-            2 * easy + Int((size.minutes(pace: lengths.pace) - 1e-9).rounded(.up))
-        }
+        func km(_ size: QualitySession) -> Double { size.runKm(pace: lengths.pace, hardPace: hardPace) }
+        func length(_ size: QualitySession) -> Int { size.runMinutes(pace: lengths.pace) }
         let sizes = session.sizes
         guard
             let size = sizes.first(where: {
@@ -94,6 +102,37 @@ extension WeekPlanner {
             && !log.days.contains {
                 date.weekStart <= $0.day && $0.day <= date && $0.kinds[.long] ?? 0 > 0
             }
+    }
+
+    /// What to hold the parts at race pace to. `nil` by feel.
+    private func racePace(on date: LocalDate, _ log: DayLog) -> RunDetails.Step.Target? {
+        guard let pace = targets?.racePace,
+            !log.goesByFeel(on: date, before: bounds.feelBefore, config.training)
+        else { return nil }
+        return .range(from: pace, config.plan.unit)
+    }
+
+    /// The same distance, with its last quarter at race pace and then a cool-down. Without a pace to
+    /// trust it has the fast finish of any other week.
+    func withFinish(_ run: RunDetails, on date: LocalDate, _ log: DayLog) -> RunDetails {
+        guard targets?.endsAtRacePace == true, let pace = racePace(on: date, log) else {
+            return withFastFinish(run, on: date, log)
+        }
+        let coolDown = 5
+        let quarter = config.plan.unit.roundedDown(km: run.km / 4, isGrowing: true)
+        let before = run.km - quarter - Double(coolDown) / lengths.pace
+        // One with walking breaks has more than this one step.
+        guard run.blocks.count == 1, var main = run.blocks.first, main.steps.count == 1, quarter > 0,
+            before > 0
+        else { return run }
+        main.steps[0].length = .km((before * 10).rounded(.down) / 10)
+        var run = run
+        run.effort += 1
+        run.blocks = [
+            main, .init(repeats: 1, steps: [.init(kind: .hard, length: .km(quarter), target: pace)]),
+            calm(.coolDown, minutes: coolDown),
+        ]
+        return run
     }
 
     /// The same distance, with a few quick parts and a cool-down in place of its last part. A run that

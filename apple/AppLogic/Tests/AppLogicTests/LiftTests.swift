@@ -17,7 +17,11 @@ extension Pair {
         }
         let now = try #require(try today(at: time))
         let pick = try #require(now.pick)
-        return (try #require(try watch.store.liftToday(pick, now.known, now: time)), pick, now.known)
+        return (
+            try #require(
+                try watch.store.liftToday(
+                    pick, now.known, wishes: watch.file.state.wishes(now.known), now: time)), pick, now.known
+        )
     }
 
     /// Every set as planned, a minute apart. Returns the lift, finished.
@@ -344,6 +348,38 @@ private actor FakeLiftHealth: LiftHealth {
     let lift = try pair.watch.store.startLift(plan, pick, known, now: now + 60, in: zone).lift
     #expect(lift.exercises.contains { $0.plan.name == "Deadlift" })
     #expect(known.ruledOut(in: lift).isEmpty)
+}
+
+@Test func oneMoreSetRestsLikeTheOthersAndIsNoPartOfThePlan() async throws {
+    let pair = try await Pair().withWorkouts()
+    let (plan, pick, known) = try pair.liftDay(at: now)
+    var lift = try pair.watch.store.startLift(plan, pick, known, now: now, in: zone).lift
+    let first = lift.exercises[0].id
+    let planned = lift.plannedSets
+    while let set = lift.current, lift.exercise(of: set.id)?.id == first {
+        try pair.watch.store.write(now: now + 60) { lift = try $0.log(set, reps: set.goal, in: lift) }
+    }
+    let last = try #require(lift.lastLogged)
+    #expect(lift.rested == nil)
+    try pair.watch.store.write(now: now + 65) { lift = try $0.addSet(to: first, in: lift.id) }
+    let more = try #require(lift.current)
+    #expect(more.isAdded && more.weight == last.weight && lift.plannedSets == planned)
+    #expect(lift.rested == .init(start: now + 60, seconds: last.plan.restSeconds))
+}
+
+@Test func theWatchCanChooseTheOtherWorkoutUntilThePhoneAsksForSomethingElse() async throws {
+    let pair = try await Pair().withWorkouts()
+    let (first, _, known) = try pair.liftDay(at: now)
+    #expect(first.name == "Lift A" && first.others.map(\.name) == ["Lift B"])
+    try pair.watch.file.update { $0.choose(first.others[0].workout.id, known) }
+    #expect(try pair.liftDay(at: now).0.name == "Lift B")
+
+    var wishes = LiftWishes(day: today)
+    wishes.minutes = 30
+    try pair.phone.file.update { $0.liftWishes = wishes }
+    try pair.sendDay(at: now + 60)
+    let asked = try pair.liftDay(at: now + 60).0
+    #expect(asked.name == "Lift A" && asked.lift.minutes == 30)
 }
 
 @Test func aLiftThatIsFinishedLateWasOverAtItsLastSet() async throws {

@@ -44,10 +44,10 @@ public func derive(_ history: History, config: Config) -> Derived {
         },
         pain: history.pain, wellbeing: history.wellbeing, week: history.week, targets: history.targets,
         // Nobody can ask for a race that has no plan.
-        race: history.race.flatMap {
-            $0.refusal != nil
-                ? nil
-                : RaceOutlook(RacePlanner($0, on: last, log: log, pain: history.pain, config: config).plan())
+        race: history.race.flatMap { goal in
+            guard goal.refusal == nil else { return nil }
+            let planner = RacePlanner(goal, on: last, log: log, pain: history.pain, config: config)
+            return RaceOutlook(planner.plan(), racePace: planner.racePace(from: history.results))
         })
 }
 

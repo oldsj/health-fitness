@@ -21,15 +21,16 @@ public struct RacePrediction: Hashable, Codable, Sendable {
 }
 
 extension RacePlanner {
-    /// From the best result of the last 84 days over a mile or more, with a little for each build week
-    /// still to come.
+    /// The best one for this race of the last 84 days, over a mile or more.
+    func best(of results: [BestResult]) -> BestResult? {
+        results.filter {
+            $0.km >= 1.6 && $0.isPossible && (0..<config.race.predictDays).contains(day.days(since: $0.day))
+        }.min { $0.seconds(over: goal.km) < $1.seconds(over: goal.km) }
+    }
+
+    /// From the best result, with a little for each build week still to come.
     func prediction(from results: [BestResult]) -> RacePrediction? {
-        let recent = results.filter {
-            $0.km >= 1.6 && $0.seconds > 0 && (0..<config.race.predictDays).contains(day.days(since: $0.day))
-        }
-        guard let best = recent.min(by: { $0.seconds(over: goal.km) < $1.seconds(over: goal.km) }) else {
-            return nil
-        }
+        guard let best = best(of: results) else { return nil }
         let gain = min(
             config.race.targetGainMost, config.race.targetGainPerWeek * Double(calendar.builds))
         // Up, so that nobody is promised a second too much.
