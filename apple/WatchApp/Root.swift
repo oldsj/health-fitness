@@ -245,7 +245,7 @@ private struct StepsPage: View {
         let how =
             switch step.kind {
             case .run: workout.kind == .race ? "" : "run"
-            case .hard: "hard"
+            case .hard: step.role == .quick ? "quick" : "hard"
             case .easy: "easy"
             case .walk: "walk"
             }
@@ -254,6 +254,7 @@ private struct StepsPage: View {
             case .km(let km): unit.limit(km: km)
             case .seconds(let seconds):
                 seconds % 60 == 0 ? "\(seconds / 60) min" : "\(seconds) sec"
+            case .tap: "Until you tap,"
             }
         return "\(length) \(how)"
     }
@@ -261,6 +262,8 @@ private struct StepsPage: View {
     private func how(_ step: RunDetails.Step) -> String? {
         switch step.kind {
         case .walk: nil
+        // The effort of a long run isn't that of its quick parts.
+        case .hard where step.role == .quick: "Fast and relaxed"
         case .hard: workout.run.map { "Effort \($0.effort) of 10" }
         case .run, .easy: workout.maxHeartRate.map { "Heart rate under \($0)" } ?? "Easy enough to talk"
         }
