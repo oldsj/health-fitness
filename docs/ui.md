@@ -198,7 +198,7 @@ Two views, Week and Past weeks, picked at the top. Both use [the honeycomb](#the
 | W4 | "No lift on the long run day." |
 | W5 | "That would be seven days without rest." |
 | W6 | "Leg lifting stops two days before the race." |
-| W7 | "You keep Mondays free." |
+| W7 | "You keep Fridays free." |
 
 In release 2 the app can't see what is in a lift, so every lift counts as leg lifting. Fewer moves fit, and both lifts are called "Lift".
 

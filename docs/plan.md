@@ -135,7 +135,7 @@ Minutes are attention, not waiting. Agents write, review and merge the code.
 | | Cloudflare: choose the hostname, create the limited token, save it in GitHub, run `wrangler login`, and approve the script that makes the operator keys. The agents write the exact clicks | 25 |
 | | Check the import preview and confirm it | 20 |
 | **Gate 3** | Do the speed test, and compare the restored copy with the original | 30 |
-| | Log at least 4 real lifts in our app, two of each workout. At two a week, that is about two weeks | |
+| | Log at least 4 real lifts in our app, two of each workout. | |
 | **Step 30**, only to import jumps from another app | Save that app's CSV file and [look at its first row](records.md#reading-a-jump-file): names of the columns, unit, date format, other people in it | 1 |
 | **Steps 33 to 36**, to trust the numbers | Film 30 jumps on two days, pick the frames twice, and drop something from 1 m ([M1, M2](measuring.md#the-real-tests)) | 30 |
 | | Bar travel with a tape, 30 reps on video (M4). Then a few normal lifts with the phone on a tripod | 15 |
@@ -554,7 +554,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 1. Bucket, hostname and token are set up in the owner's private infrastructure, not in this repo.
 2. **OK 4:** deploy lab. The test copy pairs, syncs an invented story, and is wiped and restored.
 3. Deploy live, empty, and open `/v1/health` once, which starts the hourly timer. Check that it shows a finished backup the next morning.
-4. Before OK 5, the owner decides how long backups stay after a delete (`BACKUP_DAYS_AFTER_DELETE` in `server/wrangler.jsonc`), and turns on strong two-factor sign-in for the Cloudflare account. The reminder to save a file stays on after the server is live, as a copy outside Cloudflare. Deleting in the app also clears the phone and watch.
+4. Before OK 5, the owner decides how long backups stay after a delete (`BACKUP_DAYS_AFTER_DELETE` in `server/wrangler.jsonc`). The Cloudflare account must have strong two-factor sign-in. The reminder to save a file stays on after the server is live, as a copy outside Cloudflare. Deleting in the app also clears the phone and watch.
 5. **OK 5:** the real app pairs and sends its data, from [the list that `Store` keeps](architecture.md#what-still-has-to-be-sent).
 
 - **The app shows** when it last synced and when the last backup finished, and warns after 2 days without either.
@@ -692,7 +692,7 @@ GitHub-hosted runners only, which cost nothing for a public repo.
 - The macOS jobs run only while the repo is public, because macOS minutes cost extra in a private one. If it is private, `make check-mac` covers them.
 - GitHub doesn't have the private word list, so CI checks everything but the words.
 - Outside contributors' workflows need approval before they run. `pull_request_target` is never used. Actions are pinned by commit.
-- [Builds go to TestFlight](architecture.md#uploading-to-testflight) from a GitHub Mac, from `main` or a release tag, after the owner approves the run. Only that job can read the upload key.
+- [Builds go to TestFlight](architecture.md#uploading-to-testflight) from a GitHub Mac, from `main` or a release tag. Only that job can read the upload key.
 - Before each TestFlight build: `make check` passes, and an export from the last version opens in the new one.
 - Before each live deploy: a backup has just finished.
 - If CI can't start, run the same checks on the Mac and say so in the pull request.
