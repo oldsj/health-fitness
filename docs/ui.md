@@ -163,7 +163,7 @@ Rows for a kind that isn't in the week are hidden. A change to the week shows th
 
 **Purpose:** what the app knows about recovery and load, never mixed into one number.
 
-- **Recovery:** the score with its word, a sentence, 14 nights as dots with the Low band shaded, then the three parts, HRV, sleeping heart rate and sleep, each on a track with the user's usual range. Sleep shows last night and the three nights before it.
+- **Recovery:** the score with its word, a sentence, 14 nights as dots with the Low band shaded, then the three parts, HRV, sleeping heart rate and sleep, each on a track with the user's usual range. Sleep shows last night and the three nights before it. "Night by night" lists the 14.
 - **Running:** miles a week as bars, this week's plan hatched. Rows for the last 7 days, the usual week, the longest run in 30 days and the most to run today, with why when it isn't obvious. Hidden for someone with no run in 28 days and none planned.
 - **Lifting:** hard sets for legs, push and pull in the last 7 days, with a dashed line at the aim of 4. From release 3.
 - **Sore spots:** open ones with their state, and "Something else is sore".
@@ -300,7 +300,7 @@ A column of small flat honeycombs, the newest on top, each with its date and wha
 
 - **Two workouts on one day:** one cell, but how it shows both isn't drawn.
 - **Three icons:** a deck chair for rest, a shoe on a road for the long run and a moon for sleep. The owner has seen them but not confirmed them. Rest is a day off training and never means sleep, so its icon has no moon, bed or Z.
-- **Rearranging** in the honeycomb, and the screen for last night.
+- **Rearranging** in the honeycomb.
 
 ## Sore spots
 
@@ -671,6 +671,7 @@ The log button settles in 0.2 seconds, and the rest color drains steadily. A [pi
 | --- | --- |
 | Before any Health access | "Hello", why Health is needed, "Choose all data, not only the last 30 days", one button. Then what comes when: a pick today, a score after 14 nights, and with runs, running load after 28 days |
 | No permission, or nothing found | "No data found. Check permissions." with a link. The app can't tell the two apart, so it doesn't guess |
+| Set up before the app read sleep | A card on Today and Body: "Last night can count too", what it reads and why, one button. Everything else stays as it was |
 | Last night not in yet | The planned workout, "Waiting for last night's sleep. This may change once." Recovery: "Not here yet" |
 | The pick changed after the wait | One line saying what changed. Never more than once, and never after the workout started |
 | No sleep recorded | "No sleep recorded last night." The pick uses how the user feels. Never yesterday's score |
