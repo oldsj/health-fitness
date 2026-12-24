@@ -310,7 +310,7 @@ An app can delete only the workouts it saved itself. A test run recorded by Appl
 
 **The engine must work with only a Health strength workout.** Sets make it better, for example by showing that yesterday was heavy on the legs, but a strength workout of at least 20 minutes from another app still counts as one lift. The app asks once whether it trained legs.
 
-A finished run links to its plan by `workoutPlan` ID. If there is none, match by type and day: the only run of a day takes the kind that the pick had, if its distance is between 0.6 and 1.5 times the planned one. Otherwise its kind stays unknown, and it counts as hard unless its effort says no. The user can say that it was a race, or leave it out.
+A finished run links to its plan by `workoutPlan` ID, which is the ID of the pick it was started from, kept in `planned_session_id`. If there is none, match by type and day: the only run of a day takes the kind that the pick had, if its distance is between 0.6 and 1.5 times the planned one. Otherwise its kind stays unknown, and it counts as hard unless its effort says no. The user can say that it was a race, or leave it out.
 
 ## Data model
 
@@ -594,10 +594,22 @@ A sign saved on the watch must reach the phone even if the app dies a moment lat
 | `updateApplicationContext` | Day snapshot. Only the latest matters |
 | `transferFile` | A snapshot too big for the context |
 | `transferUserInfo` | Lift events, sore spots, pain check-ins, feel, answers, overrides, picks, and receipts. Queued until delivered |
+| `sendMessage` | The same bytes a second time while both apps are open, because the queue can take minutes and the simulator has none. Getting them twice does no harm |
 | `transferCurrentComplicationUserInfo` | A changed pick, so the complication updates soon |
 | Mirrored session data | Live lift events, as a fast path |
 
-The watch ignores a snapshot older than the one it has. Activate `WCSession` at app start on both sides so background launches can receive data. Never put a token in the application context, which stays on disk. Test on real devices, because the simulator doesn't cover all of this.
+`Exchange` in `apple/AppLogic` makes and reads the messages, and `apple/Shared/Link.swift` sends them. The rest is up to these rules:
+
+- **A message** holds the sender's database ID, records, receipts, and whether the watch asks for a day. It is compressed JSON of at most 40 KB. More records go in several messages.
+- **The first contact** is the day, which names the phone, or the watch's hello. Each side then connects to the other in `Store`. There is one phone and one watch at a time: another one takes the place of the old one and gets everything again.
+- **The day** goes out after every change that makes it different, and again when the watch asks. The watch asks when it opens without a pick or with a day from before today, which wakes the phone's app.
+- **A sore spot that isn't the same in the day and in the watch's database** leaves the watch without a pick until both have arrived, because a pick could miss a stop. Describing one again on the same day counts too.
+- **Last night** goes with the day, because the snapshot holds only the nights before it. As long as it is missing, the watch asks for a new day whenever it opens. It doesn't read nights itself yet.
+- **The watch reads its own Health** for the workouts since the day was made. Without access they count as unknown, not as none.
+- **Each device keeps its own picks.** The ID of a pick that is started goes onto the finished run, so the run says which pick it was. WorkoutKit does that by its plan ID.
+- **What runs a planned run** is one type, `RunStarter` in `apple/WatchApp`. Now it hands the run to Apple's Workout app. A recorder of our own takes its place there, and has to put the pick's ID on the workout that it saves.
+
+The watch ignores a snapshot older than the one it has. If it can't read one, because the phone's app is newer, it shows no pick. Activate `WCSession` at app start on both sides so background launches can receive data. Never put a token in the application context, which stays on disk. Test on real devices, because the simulator doesn't cover all of this.
 
 ### Between phone and server
 

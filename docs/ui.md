@@ -95,7 +95,7 @@ From top to bottom:
 
 1. **The day:** name of the workout, weekday and minutes, then [today's open place with the piece that fits](#today-one-place-one-piece). Last night is one small line on it. For a run, one more line of what: "6 times 2 minutes hard".
 2. **The reason,** one sentence from the engine.
-3. **What to do now.** Run: "Ready on your watch. Open the app there and tap Start." The phone can't start a run, so it shows no Start button. Until step 7 there is no watch app, and a run is started like a ride. Ride or walk: "Start it in the Workout app. It shows up here by itself." Lift from release 3: a Start button.
+3. **What to do now.** Run: "Ready on your watch. Open the app there and tap Start." The phone can't start a run, so it shows no Start button. Without a watch that has the app, a run is started like a ride. Ride or walk: "Start it in the Workout app. It shows up here by itself." Lift from release 3: a Start button.
 4. **How do you feel?** Fine, Tired, Ill. Below it, always: [Something feels wrong](#something-feels-wrong). Both stay at the bottom of the screen while the rest scrolls.
 5. **What went into this:** recovery, sleep, the week so far, sore spots. With runs in it, the last 7 days of running. Each row opens its detail.
 6. **What would change it:** up to two lines.
@@ -434,13 +434,13 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 | The run | [One big number](#during-a-run), two smaller ones, and what is left | None. Controls are a swipe away |
 | Out on your run | Only when Apple's app records it: "The Workout app has it." | Something feels wrong |
 | Run done | Distance and time, how the hard parts went. [The piece goes in](#a-piece-goes-in), and one line if it was a [new best](records.md#where-it-shows) | Check the knee, or Done |
-| Check-in: number | One question, the number, − and + | Next |
+| Check-in: number | One question, the number, − and +. It starts without a number, with last time's below it, because a 0 that nobody gave would read as "no pain" | Next |
 | Check-in: signs | The sentence of signs, None, Yes | None |
 | Check-in: choices | Four groups, then two or three choices each | None |
 
-**The check-in on the watch** uses the same signs, words and results as the phone. After a run it asks the worst during it, and in the morning how it is now. Yes opens the four groups, then that group's choices, each on one screen. A `stop` answer goes straight to the result. Any other answer asks "Anything else?", because more than one can be true. For the four bone areas the first group is "On the bone".
+**The check-in on the watch** uses the same signs, words and results as the phone. After a run it asks the worst during it, and in the morning how it is now. Yes opens the four groups, then that group's choices, each on one screen. A `stop` answer goes straight to the result. Any other answer asks "Anything else?", because more than one can be true. The answers are saved when the result shows, so nothing is lost if the wrist goes down. "Change my answers" corrects them. If signs were saved before, the question is "You said" with those signs, and the main button is "Still true". A sign goes only with "Not true", because it may be what stops the runs. Under "Something feels wrong" it asks about the run that is on, and otherwise whether it was this morning or after training. For the four bone areas the first group is "On the bone".
 
-**The run hand-off,** until step 44 and as the fallback. Start opens the run in Apple's Workout app. Depending on test S1, Apple's app may need a second tap. When the run is saved, our app matches it to the plan and asks about open sore spots. If S1 fails, the pick shows the distance and heart rate limit with "Start an outdoor run in Workout".
+**The run hand-off,** until step 44 and as the fallback. Start opens the run in Apple's Workout app. Depending on test S1, Apple's app may need a second tap. When the run is saved, our app matches it to the plan and asks about open sore spots. If the Workout app doesn't take the run, the pick shows the distance and heart rate limit with "Start an outdoor run in Workout".
 
 ### During a run
 

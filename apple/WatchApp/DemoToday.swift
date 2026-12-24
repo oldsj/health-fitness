@@ -14,6 +14,7 @@
                 if let day = demo.week.days.first(where: { $0.weekday == demo.today }) {
                     TodayScreen(
                         day: day, reason: demo.reason, isSaved: isSaved, isIn: isLanding,
+                        next: demo.startsHere ? [] : ["Start it in Workout"],
                         start: demo.startsHere ? { Task { await workoutSaved() } } : nil)
                 }
             }

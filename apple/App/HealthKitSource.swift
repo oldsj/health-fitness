@@ -1,8 +1,10 @@
 import AppLogic
 import Foundation
 import HealthKit
+import WorkoutKit
 
-/// Reads workouts from Apple Health. The app asks to save there once a screen records a workout.
+/// Reads workouts from Apple Health, on the phone and the watch. The app asks to save there once a screen
+/// records a workout.
 struct HealthKitSource: HealthSource {
     private let store = HKHealthStore()
 
@@ -11,8 +13,15 @@ struct HealthKitSource: HealthSource {
     private static let effort = HKQuantityType(.workoutEffortScore)
     private static let estimatedEffort = HKQuantityType(.estimatedWorkoutEffortScore)
 
-    private static let types =
-        HealthKitNights.types.union([.workoutType(), heartRate, distance, effort, estimatedEffort])
+    #if os(iOS)
+        private static let types = HealthKitNights.types.union(workouts)
+    #else
+        /// The nights come from the phone.
+        private static let types = workouts
+    #endif
+    private static let workouts: Set<HKObjectType> = [
+        .workoutType(), heartRate, distance, effort, estimatedEffort,
+    ]
 
     var nights: HealthKitNights { HealthKitNights(store) }
 
@@ -86,7 +95,8 @@ struct HealthKitSource: HealthSource {
                     activeMinutes: workout.duration / 60,
                     averageHeartRate: try await averageHeartRate(during: workout),
                     effort: effort?.value, isUsersEffort: effort?.isUsers == true,
-                    isTest: workout.metadata?["TestWorkout"] != nil))
+                    isTest: workout.metadata?["TestWorkout"] != nil,
+                    planID: kind == .run ? try? await workout.workoutPlan?.id : nil))
         }
         return result
     }
