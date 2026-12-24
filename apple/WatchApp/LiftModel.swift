@@ -74,6 +74,7 @@ final class LiftModel {
     var picked: Weight?
 
     @ObservationIgnored private var store: Store?
+    @ObservationIgnored private var file: LocalStateFile?
     @ObservationIgnored private var saver: LiftsToHealth?
     @ObservationIgnored private var send: ([Record]) -> Void = { _ in }
     @ObservationIgnored private var hasChanged: () -> Void = {}
@@ -92,10 +93,11 @@ final class LiftModel {
     ///   - send: Gets what was just saved, for the phone.
     ///   - hasChanged: Works out today again after a lift has ended.
     func open(
-        _ store: Store, recorder: LiftRecorder?, send: @escaping ([Record]) -> Void,
+        _ store: Store, _ file: LocalStateFile, recorder: LiftRecorder?, send: @escaping ([Record]) -> Void,
         hasChanged: @escaping () -> Void
     ) {
-        (self.store, self.recorder, self.send, self.hasChanged) = (store, recorder, send, hasChanged)
+        (self.store, self.file, self.recorder) = (store, file, recorder)
+        (self.send, self.hasChanged) = (send, hasChanged)
         saver = recorder.map { LiftsToHealth(store, $0.health) }
     }
 
@@ -176,7 +178,8 @@ final class LiftModel {
         known = today?.known
         next = nil
         if lift == nil, let today, let pick = today.pick {
-            next = try store.liftToday(pick, today.known, now: now)
+            next = try store.liftToday(
+                pick, today.known, wishes: file?.state.wishes(today.known), now: now)
         }
         ruledOut = lift.flatMap { today?.known.ruledOut(in: $0) } ?? []
         isIll = today?.known.wellbeing.isIll == true
@@ -351,6 +354,14 @@ final class LiftModel {
         Task { await oneAtATime { await record() } }
     }
 
+    /// Before Start: "Do B instead"
+    func choose(_ workout: NamedWorkout) {
+        guard let known else { return }
+        // If it can't be saved, the screen still shows the one that Start begins.
+        try? file?.update { $0.choose(workout.workout.id, known) }
+        hasChanged()
+    }
+
     /// The watch has questions before the first lift. During a lift there are none.
     func hasToAsk() async -> Bool {
         if await reminders.isUndecided() { return true }
@@ -448,6 +459,29 @@ final class LiftModel {
         guard let exercise = exercise(of: current) else { return }
         let sets = exercise.openSets.filter { $0.role == .warmup }.map(\.id)
         change { try $0.dropSets(sets, in: $1.id) }
+    }
+
+    /// The exercise that one more set would be for: the one on the screen, or the one that was just done.
+    var exerciseToAddTo: LiftSession.Exercise? {
+        let exercise =
+            changeover != nil || current == nil ? exercise(of: lift?.lastLogged) : exercise(of: current)
+        return exercise.flatMap { $0.canAddSet ? $0 : nil }
+    }
+
+    /// One set more than planned. It can't be a miss, and it changes no weight.
+    @discardableResult
+    func addSet() -> Bool {
+        guard taps.allows(.now), let exercise = exerciseToAddTo else { return false }
+        let wasOver = !exercise.isOpen
+        guard change(.click, { try $0.addSet(to: exercise.id, in: $1.id) }) else { return false }
+        if wasOver {
+            // Back to it, with the rest after the set that was the last one.
+            clear()
+            chosen = exercise.id
+            rest = newRest(lift).flatMap { $0.end > .now ? $0 : nil }
+        }
+        schedule()
+        return true
     }
 
     func skipExercise() {

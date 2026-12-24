@@ -80,18 +80,45 @@ extension LiftSession.Exercise {
     }
 }
 
+extension PlannedExercise {
+    /// "3 × 5 at 185 lb", a line for each weight.
+    func lines(_ exercise: LiftExercise) -> [String] {
+        var groups: [(set: PlannedSet, count: Int)] = []
+        for set in sets {
+            if let last = groups.last?.set,
+                (last.weight, last.role, last.aim) == (set.weight, set.role, set.aim)
+            {
+                groups[groups.count - 1].count += 1
+            } else {
+                groups.append((set, 1))
+            }
+        }
+        return groups.map { set, count in
+            let goal = "\(count) × \(max(set.reps, set.aim))" + (isSeconds ? " sec" : "")
+            return set.weight.map { "\(goal) at \(exercise.words(for: $0).lowercasedFirst)" }
+                ?? "\(goal), no weight yet"
+        }
+    }
+}
+
 extension LiftToday {
-    /// Short, so that Start is on the screen too.
+    /// Short, so that Start is on the screen too. When something is cut, it says what.
     var summary: String {
-        let count = lift.plan.exercises.count
-        return "\(name), \(count == 1 ? "1 exercise" : "\(count) exercises")"
+        let plan = lift.plan
+        guard let minutes = lift.minutes, !plan.cuts.isEmpty else {
+            let count = plan.exercises.count
+            return "\(name), \(count == 1 ? "1 exercise" : "\(count) exercises")"
+        }
+        let what =
+            plan.workSets < lift.allSets ? "cut to \(plan.workSets) of \(lift.allSets) sets" : "shorter rests"
+        // What is never cut can still take longer.
+        return "\(name), \(what)" + (plan.fits ? " to fit \(minutes) min" : ", still over \(minutes) min")
     }
 
     /// Why it is this workout and these exercises, in short.
     var notes: [String] {
         let plan = lift.plan
         var notes = canStart ? [] : ["Nothing in it is fine to do today"]
-        if let cut { notes.append(cut) }
         switch lift.departure?.reason {
         case .pain: notes.append("The other one loads what is sore")
         case .keyRunTomorrow: notes.append("Easy on your legs, for tomorrow's run")
@@ -104,13 +131,5 @@ extension LiftToday {
             notes.append("Without \(what)")
         }
         return notes
-    }
-
-    /// "Shortened to fit 40 min: 6 of 15 sets"
-    private var cut: String? {
-        let plan = lift.plan
-        guard let minutes = lift.minutes, !plan.cuts.isEmpty else { return nil }
-        let what = plan.workSets < lift.allSets ? "\(plan.workSets) of \(lift.allSets) sets" : "shorter rests"
-        return "Shortened to fit \(minutes) min: \(what)"
     }
 }

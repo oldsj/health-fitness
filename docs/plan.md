@@ -547,7 +547,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 - **Builds:** everything in the [speed table](architecture.md#speed-requirements): log, missed reps, rest, weight change, undo, skip, stop early, finish. Also crash recovery, the workout and effort saved to Health, and working out the next workout with no phone.
 - **Done when,** in the test copy: a whole invented workout takes one tap per set done as planned. With the phone off, A then B can be done, and both arrive later. A forced crash loses no set. The workout appears in Health once. Each set is on disk before the haptic, within 100 ms on the owner's watch.
-- **Left over for the next build:** one more set than planned, the exercises and "Do the other one" before Start, times that VoiceOver reads well, and the Action button. Also from the review: a workout of another app that overlaps a lift for only a minute, one recorder for lifts and runs with one recovery, an effort that is changed after it went to Health, a day with less time than the lift takes that doesn't say so, and a haptic for a tap that was ignored.
+- **Left over for the next build:** times that VoiceOver reads well, and the Action button. Also from the review: a workout of another app that overlaps a lift for only a minute, one recorder for lifts and runs with one recovery, an effort that is changed after it went to Health, a day with less time than the lift takes that doesn't say so, and a haptic for a tap that was ignored.
 
 ### 21. Server live, phone syncing, restore tested
 

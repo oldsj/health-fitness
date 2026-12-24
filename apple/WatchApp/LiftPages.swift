@@ -30,6 +30,38 @@ struct LiftAccess: View {
     }
 }
 
+/// What Start begins, and the user's other workouts.
+struct LiftPlanPage: View {
+    let today: LiftToday
+    let onChoose: (NamedWorkout) -> Void
+
+    var body: some View {
+        let next = today.lift
+        List {
+            Section {
+                ForEach(next.plan.exercises, id: \.slotID) { planned in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(today.names[planned.exerciseID] ?? "").font(.headline)
+                        if let exercise = next.book.exercises[planned.exerciseID] {
+                            ForEach(planned.lines(exercise), id: \.self) { Text($0).font(.footnote) }
+                            if let loading = exercise.loading(planned.sets.first?.weight, in: next.book.gym) {
+                                Text(loading).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            Section {
+                ForEach(today.others, id: \.workout.id) { other in
+                    Button("Do \(other.name) instead") { onChoose(other) }
+                }
+            }
+        }
+        .navigationTitle(today.name)
+    }
+}
+
 // MARK: The menu
 
 struct LiftMenu: View {
@@ -48,6 +80,9 @@ struct LiftMenu: View {
                     }
                 }
                 Button("Something feels wrong", action: onWrong)
+                if lifting.exerciseToAddTo != nil {
+                    Button("One more set") { if lifting.addSet() { page = nil } }
+                }
                 if !lifting.others.isEmpty || !lifting.resumable.isEmpty {
                     Button(lifting.others.isEmpty ? "Take one up again" : "Do another first") {
                         page = .others
