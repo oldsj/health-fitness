@@ -148,13 +148,15 @@ public struct RunFollower: Sendable {
             left = endsByTap ? .tap : .km(rest)
             share = all > 0 ? rest / all : 0
         case .tap: left = .tap
-        case nil: share = 0
+        case nil:
+            let end = state.results.last?.to.km ?? 0
+            share = script.mostKm.map { $0 > end ? max(0, $0 - here.km) / ($0 - end) : 0 } ?? 0
         }
         let stage: RunNow.Stage =
             state.end != nil
             ? .ended : state.feltWrong ? .walkingBack : part != nil ? .following : .afterThePlan
         return RunNow(
-            stage: stage, isPaused: state.isPaused, part: part,
+            kind: script.kind, effort: script.effort, stage: stage, isPaused: state.isPaused, part: part,
             next: part == nil ? nil : state.parts.dropFirst(state.results.count + 1).first,
             parts: state.parts, partIndex: state.results.count, left: left, shareLeft: share,
             seconds: here.seconds, km: here.km, heartRate: heartRate, pace: shownPace, partPace: partPace,

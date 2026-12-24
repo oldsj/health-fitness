@@ -43,6 +43,14 @@
         /// Another app started a workout, which ended ours.
         public private(set) var wasEndedBySystem = false
 
+        /// A run is going on, or there is something to say about one: the run screens show.
+        public var isOn: Bool {
+            switch phase {
+            case .idle, .failed: false
+            default: true
+            }
+        }
+
         @ObservationIgnored private let folder: URL
         @ObservationIgnored private let health: RunHealth
         @ObservationIgnored private let saveRecord: (RunRecord) throws -> Void

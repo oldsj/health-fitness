@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// A run that is over, for the record in our database.
@@ -5,6 +6,7 @@ public struct RunRecord: Hashable, Codable, Sendable {
     public var id: UUID
     public var pickID: UUID?
     public var title: String
+    public var kind: WorkoutKind
     public var startedAt: Date
     public var endedAt: Date
     /// Where the watch was set to at the start, such as "Europe/London".
@@ -96,7 +98,8 @@ public struct RunHistory: Sendable {
         var state = state
         for step in missingEnd { state.apply(step) }
         return RunRecord(
-            id: script.id, pickID: script.pickID, title: script.title, startedAt: startedAt,
+            id: script.id, pickID: script.pickID, title: script.title, kind: script.kind,
+            startedAt: startedAt,
             endedAt: lastLineAt, timeZone: start.timeZone, isIndoor: script.isIndoor,
             activeSeconds: state.last.seconds, km: state.last.km > 0 ? state.last.km : nil,
             mostKm: script.mostKm, end: state.end ?? .lost,

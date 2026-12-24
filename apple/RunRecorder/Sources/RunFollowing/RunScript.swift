@@ -12,6 +12,9 @@ public struct RunScript: Hashable, Codable, Sendable {
     public var pickID: UUID?
     /// "Easy run".
     public var title: String
+    public var kind: WorkoutKind
+    /// How hard its hard parts should feel, from 1 to 10. `nil` if the plan doesn't say.
+    public var effort: Int?
     public var unit: DistanceUnit
     public var isIndoor: Bool
     /// The furthest today's limits let it go. `nil` is unknown, and then nothing can be added.
@@ -19,12 +22,14 @@ public struct RunScript: Hashable, Codable, Sendable {
     public var parts: [Part]
 
     public init(
-        id: UUID = UUID(), pickID: UUID? = nil, title: String, unit: DistanceUnit, isIndoor: Bool = false,
-        mostKm: Double? = nil, parts: [Part]
+        id: UUID = UUID(), pickID: UUID? = nil, title: String, kind: WorkoutKind = .easy, effort: Int? = nil,
+        unit: DistanceUnit, isIndoor: Bool = false, mostKm: Double? = nil, parts: [Part]
     ) {
         self.id = id
         self.pickID = pickID
         self.title = title
+        self.kind = kind
+        self.effort = effort
         self.unit = unit
         self.isIndoor = isIndoor
         self.mostKm = mostKm
@@ -75,8 +80,8 @@ public struct RunScript: Hashable, Codable, Sendable {
 extension RunScript {
     /// `nil` if the workout isn't a run with something to do.
     ///
-    /// - Parameter isIndoor: On a treadmill nothing measures distance well, so its parts by distance become
-    ///   parts by time, at the user's own pace.
+    /// - Parameter isIndoor: On a treadmill nothing measures distance well. So its parts by distance become
+    ///   parts by time, at the user's own pace, and nothing asks for a pace: hard parts go by feel.
     public init?(
         _ workout: Workout, id: UUID = UUID(), pickID: UUID? = nil, unit: DistanceUnit, isIndoor: Bool = false
     ) {
@@ -96,17 +101,17 @@ extension RunScript {
                     }
                     // Picks from before there were targets have one limit for the whole workout.
                     let limit = role.isFast || role == .walk ? nil : workout.maxHeartRate
+                    var target = step.target ?? limit.map { .heartRate(atMost: $0) }
+                    if isIndoor, case .pace = target { target = .feel }
                     parts.append(
-                        Part(
-                            role, length, target: step.target ?? limit.map { .heartRate(atMost: $0) },
-                            number: number, of: max(1, block.repeats)))
+                        Part(role, length, target: target, number: number, of: max(1, block.repeats)))
                 }
             }
         }
         guard !parts.isEmpty else { return nil }
         self.init(
-            id: id, pickID: pickID, title: workout.title, unit: unit, isIndoor: isIndoor, mostKm: run.mostKm,
-            parts: parts)
+            id: id, pickID: pickID, title: workout.title, kind: workout.kind, effort: run.effort, unit: unit,
+            isIndoor: isIndoor, mostKm: run.mostKm, parts: parts)
     }
 }
 

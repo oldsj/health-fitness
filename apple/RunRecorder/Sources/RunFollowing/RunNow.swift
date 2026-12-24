@@ -19,6 +19,9 @@ public struct RunNow: Hashable, Sendable {
         case tap
     }
 
+    public var kind: WorkoutKind
+    /// How hard the hard parts should feel, from 1 to 10.
+    public var effort: Int?
     public var stage: Stage
     public var isPaused: Bool
     /// `nil` once the plan is over.
@@ -29,7 +32,8 @@ public struct RunNow: Hashable, Sendable {
     /// Where `part` is in `parts`.
     public var partIndex: Int
     public var left: Left?
-    /// From 1 at the start of the part down to 0, for the band.
+    /// From 1 at the start of the part down to 0, for the band. After the plan, what is left of the way from
+    /// its end to today's limit.
     public var shareLeft: Double
     /// Without pauses.
     public var seconds: Double
