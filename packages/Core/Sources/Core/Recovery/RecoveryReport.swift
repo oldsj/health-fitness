@@ -1,18 +1,18 @@
-/// A caution sign that comes from sleep or recovery. The other signs are added elsewhere.
+/// A caution sign that comes from last night. The other signs are added elsewhere.
 public enum RecoveryCaution: String, Hashable, Codable, Sendable {
     case recoveryLow
     case recoveryVeryLow
-    /// On top of `recoveryVeryLow`.
+    /// On top of `recoveryVeryLow`, if the heart measures alone say so on both. Short sleep can
+    /// make a day easy but not a day of rest.
     case veryLowTwoMornings
+    /// Only while there is no usual to compare with. After that, sleep is part of the score.
     case sleptShort
-    /// Instead of `sleptShort`.
-    case sleptVeryShort
     case hrvTrendLow
 
     public var points: Int {
         switch self {
         case .recoveryLow, .sleptShort, .hrvTrendLow: 1
-        case .recoveryVeryLow, .veryLowTwoMornings, .sleptVeryShort: 2
+        case .recoveryVeryLow, .veryLowTwoMornings: 2
         }
     }
 }
@@ -56,8 +56,15 @@ public struct RecoveryReport: Hashable, Codable, Sendable {
         config: RecoveryConfig = RecoveryConfig()
     ) {
         let night = lastNight.flatMap { $0.day == now.day ? $0 : nil }
-        let score = night.flatMap {
-            RecoveryScore(night: $0, baselines: history.baselines, config: config)
+        var score = night.flatMap {
+            RecoveryScore(
+                night: $0, before: history.recentNights, baselines: history.baselines, config: config)
+        }
+        // Sleep can be in before the heart readings are. Wait for those if there usually are some.
+        if score?.heartBand == nil, now.hour < config.waitUntilHour,
+            history.baselines.hasHeartMeasure(config)
+        {
+            score = nil
         }
         let trend = HRVTrend(
             on: now.day,
@@ -66,7 +73,7 @@ public struct RecoveryReport: Hashable, Codable, Sendable {
 
         if let score {
             status = .scored(score)
-        } else if let night, let nights = Self.baselineNights(for: night, history.baselines) {
+        } else if let night, let nights = Self.baselineNights(for: night, history.baselines, config) {
             status = .calibrating(nights: nights)
         } else if now.hour < config.waitUntilHour {
             status = .waiting
@@ -79,19 +86,19 @@ public struct RecoveryReport: Hashable, Codable, Sendable {
         case .low: cautions.append(.recoveryLow)
         case .veryLow:
             cautions.append(.recoveryVeryLow)
-            if history.recentScores.contains(where: {
-                now.day.days(since: $0.day) == 1 && $0.band == .veryLow
-            }) {
+            if score?.heartBand == .veryLow,
+                history.recentScores.contains(where: {
+                    now.day.days(since: $0.day) == 1 && $0.heartBand == .veryLow
+                })
+            {
                 cautions.append(.veryLowTwoMornings)
             }
         case .ready, nil: break
         }
-        if let hours = night?.hoursAsleep {
-            if hours < config.sleepVeryShortHours {
-                cautions.append(.sleptVeryShort)
-            } else if hours < config.sleepShortHours {
-                cautions.append(.sleptShort)
-            }
+        if score == nil, history.baselines.sleep?.nights ?? 0 < config.minBaselineNights,
+            let hours = night?.hoursWithNaps, hours < config.sleepShortHours
+        {
+            cautions.append(.sleptShort)
         }
         if trend?.isLow == true { cautions.append(.hrvTrendLow) }
 
@@ -103,11 +110,23 @@ public struct RecoveryReport: Hashable, Codable, Sendable {
     }
 
     /// The most baseline nights behind any input the night has, or `nil` if it has none.
-    private static func baselineNights(for night: NightValues, _ baselines: RecoveryBaselines) -> Int? {
+    private static func baselineNights(
+        for night: NightValues, _ baselines: RecoveryBaselines, _ config: RecoveryConfig
+    ) -> Int? {
         var counts = HRVMeasure.allCases.compactMap { measure in
             night.lnHRV(measure).map { _ in baselines.hrv(measure)?.nights ?? 0 }
         }
         if night.sleepingHeartRate != nil { counts.append(baselines.heartRate?.nights ?? 0) }
+        // With enough nights of heart readings, a night without any is missing them, not new.
+        if night.hoursAsleep != nil, !baselines.hasHeartMeasure(config) {
+            counts.append(baselines.sleep?.nights ?? 0)
+        }
         return counts.max()
+    }
+}
+
+extension RecoveryBaselines {
+    fileprivate func hasHeartMeasure(_ config: RecoveryConfig) -> Bool {
+        [rmssd, sdnn, heartRate].contains { $0?.nights ?? 0 >= config.minBaselineNights }
     }
 }

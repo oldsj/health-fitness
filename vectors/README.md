@@ -40,7 +40,7 @@ swift run pick ../../vectors/days.json 2 13a
 | A session | `kind`, `weekday` or `days_ago`, `km` or `minutes`. Lifts come from another app, with the legs question unanswered |
 | `plan` | The week as the app had saved it, Monday to Sunday |
 | `so_far` | This week's finished sessions |
-| `night`, `feel` | Last night against the usual, and the answer this morning |
+| `night`, `feel` | Last night against the usual, and the answer this morning. `hours_before` are the nights before it, the latest first. Without `usual_hours` the usual sleep isn't known yet, so sleep is no part of the score |
 | `spots` | Open sore spots: how many days ago each was opened, and a story as in `pain.json` |
 | `choice` | What the user picked by hand |
 | `expect` | What must come out: `pick`, and where it matters `km`, `minutes`, `light`, `reason`, `rule`, `score`. `week` is Monday to Sunday, done or planned, with two on a day joined by `+`. `week_minutes` is by weekday |

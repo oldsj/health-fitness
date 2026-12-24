@@ -39,7 +39,7 @@ public enum RuleReason: Hashable, Codable, Sendable {
     case afterRace(DayLog.AfterRace)
     case daysInRow(Int)
     case caution(points: Int, [CautionSign])
-    /// No recovery score, and the user didn't say they feel fine.
+    /// No heart measure from last night, and the user didn't say they feel fine.
     case nothingSaysFine
     case hardRunYesterday
     case heavyLegsYesterday
@@ -68,6 +68,7 @@ public struct FiredRule: Hashable, Codable, Sendable {
 /// Something the rules had to do without. Unknown never counts as zero, and the answer's
 /// confidence drops.
 public enum MissingInput: Hashable, Codable, Sendable {
+    /// No score, or one from sleep alone.
     case recoveryScore
     case hoursAsleep
     case feel
@@ -276,7 +277,7 @@ public struct DailyRules: Hashable, Codable, Sendable {
             }
             // Early in the morning the plan stands, and the pick is made again once the night is in.
             let isWaiting = recovery?.status == .waiting && wellbeing.feel == nil
-            if recovery?.score == nil, wellbeing.feel != .fine, !isWaiting {
+            if recovery?.score?.heartBand == nil, wellbeing.feel != .fine, !isWaiting {
                 easy.blockedRuns.insert(.quality)
                 reasons.append(.nothingSaysFine)
             }
@@ -326,7 +327,7 @@ public struct DailyRules: Hashable, Codable, Sendable {
         }
 
         var missing: [MissingInput] = []
-        if recovery?.score == nil { missing.append(.recoveryScore) }
+        if recovery?.score?.heartBand == nil { missing.append(.recoveryScore) }
         if recovery?.hoursAsleep == nil { missing.append(.hoursAsleep) }
         if wellbeing.feel == nil { missing.append(.feel) }
         missing += pain.filter(\.needsCheckIn).map { .painCheckIn(issueID: $0.issueID) }

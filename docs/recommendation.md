@@ -29,7 +29,7 @@ recommendation = decide(derived, today, config)
 | `derived` holds | Contents |
 | --- | --- |
 | Stamp | Last day covered (`as_of`), time zone, engine and config versions, hash |
-| Baselines | Mean, standard deviation and number of nights for RMSSD, SDNN and sleeping heart rate; the last 7 nights' HRV; the last 2 scores. Usual hours asleep, the last 7 nights' sleep, and on which of the last 28 days [several short nights](#several-short-nights) was true |
+| Baselines | Mean, standard deviation and number of nights for RMSSD, SDNN, sleeping heart rate and hours asleep with naps; the last 7 nights' HRV and sleep; the last 2 scores |
 | Training | One row for each of the last 90 days that had any: km, longest run and race km, what was done by kind, trained or not, `hard_run`, `heavy_legs`, minutes of the longest ride. `base_km`, the caps, the week of a [run-walk start](#the-run-walk-start) and whether quality runs are due are worked out from these rows. How the user felt, and being ill |
 | Pain | Each open issue: area, tissue, how it was opened, state and since when, limits, last 14 days of check-ins, average of the first 7 days (for the 21-day `watch` rule), last visit |
 | Plan | This week as the app saved it: as first made, as it last stood, and the moves by hand. What a race asks of this week (km, long run, quality session), its date and intent, `risk_accepted`. The days ahead aren't in here, because `decide` lays them out again |
@@ -67,7 +67,7 @@ If `derived` is more than `derived_ok_days` (3) old, confidence drops and the an
 | R5 | After a race | Within the recovery days for that distance | Rest first, then easy only |
 | R6 | Rest due | `max_days_in_row` training days in a row. A day that hasn't synced counts, unless none of them has | Rest |
 | R7 | Run down | Caution points ≥ `caution_rest` | Rest or a walk |
-| R8 | Take it easy | Caution points ≥ `caution_easy`, or [several short nights](#several-short-nights) | Easy running at normal easy distance, or a light lift. No quality or long run |
+| R8 | Take it easy | Caution points ≥ `caution_easy` | Easy running at normal easy distance, or a light lift. No quality or long run |
 | R9 | Spacing | Hard run or heavy leg lifting yesterday | No quality or long run today |
 | R10 | Pain limits | A pain issue is `watch` or `managed` | The limits for that tissue |
 | R11 | Distance cap | Every run except a race | Today's run ≤ `run_cap` |
@@ -116,15 +116,17 @@ Why so little weight: the evidence is weak and points both ways. In the largest 
 
 ## Recovery score
 
-One number, 1–100, shown on its own every morning with its two parts. It answers "how did last night compare with my normal?" and nothing else.
+One number, 1–100, shown on its own every morning with its three parts: HRV, sleeping heart rate and sleep. It answers "how recovered am I, compared with my normal?" and nothing else.
 
 1. **HRV:** median of the night's RMSSD readings, natural log. If there's no beat-to-beat data, or fewer than 14 nights of it, SDNN with its own SDNN baseline. Never mixed.
 2. **Sleeping heart rate:** mean of 5-minute averages while asleep; needs at least 12 of them.
-3. **Baseline:** mean and (population) standard deviation of each over the last 60 calendar days, without today. At least 14 nights; "provisional" until 28.
-4. `z_hrv = (ln(today) − mean) ÷ max(sd, 0.05)` and `z_hr = −(today − mean) ÷ max(sd, 1.0 bpm)`. Each kept between −3 and +1.5.
-5. `c = 0.6 × z_hrv + 0.4 × z_hr`. If one is missing, use the other and mark the score "partial".
-6. `score = round(100 × Φ(c + 0.52))`, kept within 1–100. A normal night is 70.
-7. If either z is −2 or lower, the score is at most 54. A partial score is at least 35.
+3. **Sleep:** last night and the 3 nights before it, each against the usual. A night's sleep is the hours asleep plus the naps recorded on the day it ended.
+4. **Baseline:** mean and (population) standard deviation of each over the last 60 calendar days, without today. At least 14 nights; "provisional" until 28.
+5. `z_hrv = (ln(today) − mean) ÷ max(sd, 0.05)` and `z_hr = −(today − mean) ÷ max(sd, 1.0 bpm)`. Each kept between −3 and +1.5.
+6. `z_sleep = (2 × d0 + d1 + d2 + d3) ÷ (√7 × max(sd, 0.75 h))`, kept between −3 and 0. `d0` is last night minus the usual in hours, `d1` the night before, and so on. An unknown night is left out, of the √(sum of squared weights) too. If last night's hours are unknown, there is no sleep part.
+7. `c = 0.6 × z_hrv + 0.4 × z_hr + 0.25 × z_sleep`. If one heart measure is missing, use the other and mark the score "partial".
+8. `score = round(100 × Φ(c + 0.52))`, kept within 1–100. A normal night is 70.
+9. If any z is −2 or lower, the score is at most 54. A partial score is at least 35.
 
 | Band | Score | Caution points |
 | --- | --- | --- |
@@ -132,9 +134,23 @@ One number, 1–100, shown on its own every morning with its two parts. It answe
 | Low | 35–54 | 1 |
 | Very low | under 35 | 2 |
 
-By this math about 1 morning in 3 scores under 55, and about 1 in 8 under 35, if the two inputs are loosely related. That's an estimate; check it against real history before launch.
+By this math about 3 mornings in 8 score under 55, and about 1 in 6 under 35, if the heart measures are loosely related. That's an estimate; check it against real history before launch.
 
 The score belongs to the night that ended today. If that night is missing there is no score; yesterday's is never reused.
+
+**Sleep, in plain words.** The two heart measures make the score. Short sleep takes something off, and long sleep adds nothing. How it is shaped, and why (all judgment):
+
+- **A quarter of the weight of the heart measures:** however short the nights, sleep takes a normal 70 down to 41 at most. That is low, never very low, so sleep alone can't make a day easy.
+- **Four nights together, last night counted twice:** last night shows most today, and one good night doesn't wipe out three short ones. The same shortfall four nights running weighs 2.5 times as much as once.
+- **Never above 0:** more sleep than usual proves nothing about recovery.
+- **Against the user's own usual:** someone who always sleeps 5 hours, or has done so for two months, has normal nights.
+- **At least 0.75 h of spread:** for someone who sleeps like clockwork, half an hour is not an alarm.
+
+**Without heart data** (no watch at night, or fewer than 14 nights of it), sleep carries a partial score, `c = z_sleep`, between 35 and 70. So it is one caution point at most, and it is never an all-clear: a quality run also needs "I feel fine". Before 10 AM the app waits for the readings if there usually are some. **With fewer than 14 nights of sleep too,** there is no score, and a night under `sleep_short_h` (6 h) is one caution point.
+
+**The reason names sleep only if it was the cause:** if the score would be in a better band without it. It counts how many of the four nights were at least 30 minutes under usual: "Recovery is very low after four short nights, so today is easy." Otherwise sleep isn't mentioned.
+
+**How often it eases a day.** In a simulation of 1,000 invented sleepers whose nights vary by 72 minutes, 20% of mornings were easy or rest for a usual 7.2, 6.2 or 5.2 hours. With the old points for short nights it was 21%, 30% and 46%.
 
 **Also shown:** hours asleep, and the 7-night HRV average (at least 4 nights) against baseline. The trend is "low" when it is more than 0.5 standard deviations below. Studies that got results from HRV used multi-day averages, because one night is noisy.
 
@@ -142,7 +158,7 @@ The score belongs to the night that ended today. If that night is missing there 
 
 | Old | New | Why |
 | --- | --- | --- |
-| HRV 0.5, heart rate 0.3, sleep 0.2 | HRV 0.6, heart rate 0.4 | Sleep length now has its own rule, so a short night is named as the reason |
+| HRV 0.5, heart rate 0.3, sleep 0.2 | HRV 0.6, heart rate 0.4, and up to 0.25 off for sleep | Long sleep can't hide a bad heart measure. Four nights count, not one, and the reason says when sleep was the cause |
 | SDNN, chosen to match another app | Median RMSSD, SDNN as fallback | RMSSD is what the training studies used; the median resists one odd reading |
 | Last 60 nights with data | Last 60 calendar days | Old nights no longer count after a break |
 | Standard deviation of 0 gives z = 0 | Small floors | A very steady baseline can't turn a tiny change into an alarm |
@@ -159,9 +175,8 @@ Weights, bands and the 0.52 are still judgment.
 | --- | --- |
 | Recovery low | 1 |
 | Recovery very low | 2 |
-| Recovery very low today and yesterday | +2 |
-| Slept under `sleep_short_h` (6 h) | 1 |
-| Slept under `sleep_very_short_h` (4.5 h) | 2 (instead of 1) |
+| Recovery very low today and yesterday, by the heart measures alone | +2 |
+| Slept under `sleep_short_h` (6 h), only while the usual sleep isn't known | 1 |
 | Feels tired | 1 |
 | 7-night HRV trend low | 1 |
 | ACWR above 1.5 with today's planned run | 1 |
@@ -169,37 +184,13 @@ Weights, bands and the 0.52 are still judgment.
 
 `worse` and `stop` count too, so a day never gets lighter because a spot got more serious. A `managed` issue adds nothing. Its own limits already cover it, and counting it twice would cancel key runs for weeks.
 
+**Short sleep counts once, inside the score.** It can help make a day easy, but it is never the only cause, and it never turns two easy mornings into a day of rest: for that the heart measures have to be very low by themselves.
+
 - **0–1:** do the plan. One sign alone is common and usually noise.
 - **2–3 (R8):** easy day. A quality or long run moves up to `key_move_days` (2) days if spacing allows; otherwise it's dropped.
 - **4 or more (R7):** rest.
 
 How someone *feels* is an equal input, not a footnote: a review of 56 studies found that people's own ratings tracked training stress better than objective measures.
-
-### Several short nights
-
-**Three short nights together make today at least an easy day (R8).** Lost sleep adds up, and people notice it less than it slows them down.
-
-| Word | Meaning |
-| --- | --- |
-| **A night's sleep** | Hours asleep, plus naps recorded on the day it ended. A nap can turn a short night into a normal one |
-| **Usual** | The mean of that over the last 60 days, without today's. Needs 14 known nights |
-| **Short** | At least 30 minutes under usual, **and** under 7 hours |
-| **Several** | The last 3 known nights are all short, all within the last 4 nights, and together at least 3 hours under usual |
-| **No usual yet** | 3 such nights under `sleep_short_h` (6 h) |
-
-- **It sets a floor and adds no points.** Everything in the table above counts as before. So a short last night isn't counted twice, and short nights alone never lead to rest.
-- **It ends** with the first night that isn't short.
-- **It speaks up on at most 7 days in any 28.** In a long stretch, as with a new baby, that is the first week. After that the plan goes on, the other signs still count, and Easier is one tap away. The usual also moves toward the new nights within a few weeks.
-- **Open, for the owner: how often short sleep alone may take a hard day away.** Recommended: at most one hard day in any 7, and after three weeks of short nights one offer of a smaller week. A night under `sleep_very_short_h` and all other signs would still count every time. Until that is decided, the 7 days in 28 above hold.
-- **Shift workers** need nothing special. Sleep in the daytime is a night like any other, and what counts is their own usual.
-- **An unknown night** is skipped, never taken as short or as fine. With two unknown among the last 4, the rule says nothing.
-- **It only makes days easier.** Long sleep never adds training, and race day ignores it, as it does all of R8.
-
-What it says, unless the caution points alone already made the day easy:
-
-- "You've slept about an hour less than usual for three nights, so today is easy. Quality moves to tomorrow." The time is rounded to half hours.
-- On a lift day: "…so today's lift is light."
-- With no usual yet: "You've slept under 6 hours three nights in a row, so today is easy."
 
 ## Pain and injuries
 
@@ -853,10 +844,12 @@ Volume is only compared within one exercise. Light days show as hollow points an
 | Missing | What the app does |
 | --- | --- |
 | Last night's data, before about 10 AM | "Waiting for last night". Shows the plan, updates once |
-| Last night's data, all day | No score. Uses sleep and trend if known. Asks "How do you feel?" and offers a quality run only on "fine" |
+| Last night's data, all day | No score. Uses the trend if known. Asks "How do you feel?" and offers a quality run only on "fine" |
 | HRV or heart rate only | Partial score |
-| Part of the night, because the watch stopped recording | Score from the readings there are. Hours asleep unknown, no caution point |
-| Hours asleep on one of the last 4 nights | [Several short nights](#several-short-nights) looks at the other three. With two missing it says nothing |
+| Both heart measures | Partial score from [sleep](#recovery-score). Asks "How do you feel?" and offers a quality run only on "fine" |
+| Hours asleep | The score from the heart measures. Unknown sleep is neither short nor fine |
+| Part of the night, because the watch stopped recording | Score from the readings there are, without the sleep part |
+| Hours asleep on one of the 3 nights before | The sleep part uses the others |
 | Pain check-in on an open issue | Asks first. No answer: easy running only |
 | Runs older than the last sync | "Last synced yesterday 6 PM. Did you train since?" |
 | Unlogged lift | "Did you lift?" on the next opening. Unknown counts as heavy legs for spacing |
@@ -887,7 +880,7 @@ Volume is only compared within one exercise. Light days show as hollow points an
 | `pick` | Kind, title, steps, minutes. Run: km, heart rate ceiling, effort. Lift: below |
 | `second` | Optional second session, with the order and hours between |
 | `reason` | One sentence |
-| `facts` | Recovery with its two parts, sleep, what the week has done of its mix. With runs: 7-day km, usual week, longest in 30 days, cap |
+| `facts` | Recovery with its three parts, what the week has done of its mix. With runs: 7-day km, usual week, longest in 30 days, cap |
 | `rules_fired` | Rule IDs with the values that triggered them |
 | `would_change` | Up to 2 lines: "If your knee is swollen tomorrow, no run" |
 | `alternatives` | Up to 2, inside the same limits |
@@ -948,14 +941,13 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `max_train_days` / `max_days_in_row` | 5 / 6 | J; one rest day a week E. Setup offers up to 6 |
 | `rest_activity`, `rest_ride_max_min` | none, 60 | J |
 | Recovery weights, center, z limits | 0.6 / 0.4, 0.52, −3 to +1.5 | J |
+| `sleep_weight`, weights of the nights, z limits | 0.25; 2, 1, 1, 1; −3 to 0 | J |
+| Smallest spread of sleep | 0.75 h | J |
+| Called a short night | 30 minutes under usual | J |
 | Recovery bands | 35, 55 | E/J |
 | Baseline | 60 days, at least 14 nights | J |
 | `hrv_trend_sd` | 0.5 below baseline, 7 nights | E |
-| `sleep_short_h` / `sleep_very_short_h` | 6 / 4.5 | E / J |
-| `short_nights` | 3 known nights of the last 4 | J |
-| `short_night_under` / `short_nights_total` | 30 minutes each / 3 hours together | J |
-| `short_night_max_h` | 7: a longer night is never short | E/J |
-| `short_nights_quiet` | After 7 days in any 28 | J |
+| `sleep_short_h` | 6, only until the usual sleep is known | E |
 | `min_night_h`, `short_night_ends_before` | 3 hours, or ended before 12 noon: [what counts as a night](learnings.md#sleep-nights) | J |
 | `missed_sleep_h` | 2 hours more from another source | J |
 | `caution_easy` / `caution_rest` | 2 / 4 | J |
@@ -1002,13 +994,13 @@ Day examples use the [defaults](#config) and the Running mix (1 long, 1 quality 
 
 ### Days
 
-**1. Normal quality day.** Wen, target-time 10K. Tuesday; Sunday was the long run, Monday rest. HRV 47 against a baseline of 45 (sd of ln 0.16), sleeping heart rate 57 against 58 (sd 2.2), slept 7 h 20. ACWR 1.09. So far: rest. The week owes 1 quality, 1 long, 1 easy, 2 lifts.
+**1. Normal quality day.** Wen, target-time 10K. Tuesday; Sunday was the long run, Monday rest. HRV 47 against a baseline of 45 (sd of ln 0.16), sleeping heart rate 57 against 58 (sd 2.2), slept 7 h 20, as usual. ACWR 1.09. So far: rest. The week owes 1 quality, 1 long, 1 easy, 2 lifts.
 → z +0.27 and +0.45, score **81**. No caution. Pick: **quality**, 6 × 2 min. Week: quality, lift, easy, lift, rest, long on Sunday (5 training days). Reason: "You're recovered, and this is your quality day."
 
-**2. Two small signs make an easy day.** Priya, half marathon, just finish. Wednesday, quality planned. So far: lift, rest. HRV 30 against 35 (0.20), heart rate 63.5 against 62 (1.8), slept 5 h 25.
-→ Score **39**, low (1) + short sleep (1) = 2, R8. Pick: **easy run**. Quality moves to Thursday, then lift, rest, long on Sunday. Reason: "Recovery is low and you slept under 6 hours, so today is easy. Quality moves to tomorrow."
+**2. A low morning after a short night.** Priya, half marathon, just finish. Wednesday, quality planned. So far: lift, rest. HRV 30 against 35 (0.20), heart rate 63.5 against 62 (1.8), slept 5 h 25 against a usual 7 h (sd 1 h).
+→ The heart measures alone give 39, and the short night takes it to **28**: very low (2), R8. Pick: **easy run**. Quality moves to Thursday, then lift, rest, long on Sunday. Reason: "Recovery is very low after a short night, so today is easy. Quality moves to tomorrow." After a normal night: 39, one point, and quality stays.
 
-**3. Very low two mornings running.** Tomás, no goal. Thursday, quality planned. So far: lift, easy, rest. Yesterday 19, today 12 (HRV 49 against 70 (0.22), heart rate 52.5 against 49 (2.0)). Slept 6 h 40.
+**3. Very low two mornings running.** Tomás, no goal. Thursday, quality planned. So far: lift, easy, rest. Yesterday 19, today 12 (HRV 49 against 70 (0.22), heart rate 52.5 against 49 (2.0)). Slept 6 h 40, as usual.
 → 2 + 2 = 4, R7. Pick: **rest or a walk**. Week: lift on Friday, rest, long on Sunday. Quality is dropped: with 5 training days it doesn't fit beside the 2nd lift, which counts for more without a goal. Would change it: "One normal night brings back easy running."
 
 **4. A managed niggle keeps the long run.** Noor, half marathon. Kneecap tendon, `managed` for 3 weeks: 2–3 during runs, 1 by morning. Saturday, long run planned. So far: lift, easy, lift, easy, rest; no quality this week. Longest in 30 days 12 km. Score 63.
@@ -1047,23 +1039,23 @@ Day examples use the [defaults](#config) and the Running mix (1 long, 1 quality 
 **15. A first 5K, without a long run.** Farah walks, "get moving" mix (2 lifts, 3 walks), has never run or lifted, and wants to finish a 5K in 12 weeks. Monday.
 → A 5K adds 2 easy runs, which replace 2 walks. 11 build weeks and 1 taper week. Four weeks of run-walk, then (week/longest) 6.0/3.0, 6.6/3.3, 7.3/3.6, cutback 5.4/2.5, 8.0/4.0, 8.8/4.4, 9.7/4.8. Needs 8/4: **thin**. "Good" is 12/5, which takes a third run and one more week, and the app says so. Pick: **lift**, finding starting weights (in releases 1 and 2: lift, light). Week: run-walk (7 rounds of 1 minute run, 2 walk), lift, run-walk, walk, rest, rest. No quality and no long run.
 
-### Several short nights
+### Sleep in the score
 
-Usual sleep is 7 h 30 unless it says otherwise, and nothing else is wrong. Nights are listed oldest first.
+Usual sleep is 7 h 30 (sd 1 h), quality is planned and nothing else is wrong. "Normal heart" is HRV and heart rate exactly as usual, which gives 70. "Somewhat low" is HRV 40 against 45 (0.16) and heart rate 58.5 against 58 (2.2), which gives 49. Nights are listed oldest first.
 
-| # | Nights | Result |
+| # | Last night, and what else is known | Result |
 | --- | --- | --- |
-| **Z1** | 6:18, 6:12, 6:24. Tuesday, quality planned | 3 h 36 under usual. **Easy run**, quality moves to Wednesday |
-| **Z2** | 6:18, 7:06, 6:12 | The middle night isn't short. **As planned** |
-| **Z3** | 6:48, 6:42, 6:48 | All short, but only 2 h 12 together. **As planned** |
-| **Z4** | 7:54, 7:36, 7:48, usual 9:00 | None is under 7 hours. **As planned** |
-| **Z5** | Usual 5:36. First 5:24, 5:30, 5:18, another week 4:30, 4:36, 4:24 | First: normal for them, **as planned**. Then: 3 h 18 under, **easy** |
-| **Z6** | 6:12, unknown, 6:18, 6:06. Or the unknown night is the last one | **Easy** both times. With two unknown nights: **as planned** |
-| **Z7** | 6:18, 5:54, 6:12 | **Easy**. With a nap of 1 h 30 after the second night it counts as 7:24: **as planned** |
-| **Z8** | First week with the app: 5:48, 5:30, 5:54 | **Easy**. With 6:06 in the middle: **as planned** |
-| **Z9** | Z1, and then 7:12 | Over at once. **As planned** |
-| **Z10** | A new baby: usual 7:24, then 5:00 every night | On from the 3rd to the 9th morning, then quiet. Each night under 6 hours still gives its one point, so a tired morning is still easy |
-| **Z11** | Z1 with 5:48 as the last night | One point and the floor: **easy**, not rest. With recovery very low two mornings running: rest, just as without this rule |
+| **Z1** | 5:30 after normal nights. Normal heart | 56, ready. **As planned** |
+| **Z2** | 4:18 after normal nights. Normal heart | 47, low, one point. **As planned**: one short night is one sign, and the heart measures show no strain. If they feel tired, or a spot is sore: **easy** |
+| **Z3** | 6:18, 6:12, 6:24, 6:00. Somewhat low | 26, very low. **Easy**: "Recovery is very low after four short nights, so today is easy." |
+| **Z4** | The same nights. Normal heart | 46, low, one point. **As planned** |
+| **Z5** | 10 or 11 hours, four nights running. Normal heart | 70. Long sleep adds nothing |
+| **Z6** | A new baby, 4:48 to 5:30 every night for three months. Normal heart | That is the usual now: ready, **as planned**, and nothing about sleep. In the first weeks the score is often low, and more days are easy when the heart measures are down too |
+| **Z7** | 3:00, no watch at night, usual known | 35, partial, one point. Fine: **as planned**. Tired: **easy**. No answer: no quality run |
+| **Z8** | 5:00 in the second week with the app | No score yet, one point. The same three answers as Z7 |
+| **Z9** | Hours unknown. Normal heart | 70, from the heart measures alone |
+| **Z10** | 6:18 with a nap of 1 h 12 on the same day. Normal heart | Counts as 7:30: 70 |
+| **Z11** | Z3 two mornings running | **Easy** both times. The heart measures alone are low, not very low, so it isn't rest |
 
 ### Pain states
 
@@ -1185,7 +1177,7 @@ Opened and read, as full text or the abstract (many are behind a paywall). Evide
 
 **HRV and recovery.** HRV-guided training gives small gains at best in performance ([Manresa-Rocamora 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8507742/), [Düking 2021](https://pubmed.ncbi.nlm.nih.gov/34489178/)) but often with fewer hard sessions ([Vesterinen 2016](https://pubmed.ncbi.nlm.nih.gov/26909534/)). The closest to our design used overnight HRV and how people felt, with ±0.5 SD limits, in recreational runners ([Nuuttila 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9473708/)). Averages beat single days, and very high HRV can also be a bad sign ([Plews 2013](https://pubmed.ncbi.nlm.nih.gov/23852425/), [Buchheit 2014](https://pmc.ncbi.nlm.nih.gov/articles/PMC3936188/)). How people feel tracks load better than measurements ([Saw 2016](https://pubmed.ncbi.nlm.nih.gov/26423706/)). Apple Watch HRV read low by 8.3 ms on average while resting heart rate was accurate ([O'Grady 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11478500/)), which is one more reason to compare only with yourself. Six hours or less was the review's line for sleep loss ([Craven 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9584849/)).
 
-**Several short nights.** Read as abstracts. *It adds up:* with 4 or 6 hours in bed, attention got worse day after day for two weeks, and people hardly noticed ([Van Dongen 2003](https://pubmed.ncbi.nlm.nih.gov/12683469/), 48 adults). Three nights of 8 hours didn't undo a week of 7 or less ([Belenky 2003](https://pubmed.ncbi.nlm.nih.gov/12603781/), 66 adults). *Training:* after 3 nights of about 4.8 hours, 9 endurance athletes were slower in a one-hour time trial ([Roberts 2019](https://pubmed.ncbi.nlm.nih.gov/31246714/)). Lifts were worse from the second night of 3 hours ([Reilly 1994](https://pubmed.ncbi.nlm.nih.gov/8112265/), 8 men), and a review found the same for big lifts, from weak to moderate studies ([Knowles 2018](https://pubmed.ncbi.nlm.nih.gov/29422383/)). *Injury:* in 95 endurance athletes, under 7 hours went with 1.5 times the new injuries two weeks later ([Johnston 2020](https://pubmed.ncbi.nlm.nih.gov/31862338/)). In 339 runners, sleep quality went with injuries and hours didn't ([Goldberg 2025](https://pubmed.ncbi.nlm.nih.gov/41239840/)). *Naps* of 30 to 60 minutes help ([Mesas 2023](https://pubmed.ncbi.nlm.nih.gov/36690376/)), and split sleep worked as well as one block in a lab ([Jackson 2014](https://pubmed.ncbi.nlm.nih.gov/25222346/)). *Parents* sleep less for up to six years ([Richter 2019](https://pubmed.ncbi.nlm.nih.gov/30649536/)), so a rule without a limit would rule their lives. Seven hours is also the [CDC's](https://www.cdc.gov/sleep/about/index.html) lower line for adults. **The other side:** most of these nights were far shorter than ours, and hard intervals during 5 nights of 4 hours kept up muscle building ([Saner 2020](https://pubmed.ncbi.nlm.nih.gov/32078168/)). We found no trial showing that easier days after short nights prevent injuries or lead to more progress. So the three nights, the 30 minutes, the 3 hours and the 7 days are judgment. *How often it fires:* healthy sleepers vary by 67 to 86 minutes from night to night ([Messman 2022](https://pubmed.ncbi.nlm.nih.gov/35811092/)). In a simulation with 78 minutes, the rule was on for about 13 days in an ordinary year, and caught a week of 6 h 15 a night in 3 of 4 cases. With 48 minutes it was 5 days, and 9 of 10. Whether Apple Watch records every nap isn't confirmed. A missed nap can only make a day easier.
+**Short nights.** Read as abstracts. *It adds up:* with 4 or 6 hours in bed, attention got worse day after day for two weeks, and people hardly noticed ([Van Dongen 2003](https://pubmed.ncbi.nlm.nih.gov/12683469/), 48 adults). Three nights of 8 hours didn't undo a week of 7 or less ([Belenky 2003](https://pubmed.ncbi.nlm.nih.gov/12603781/), 66 adults). *Training:* after 3 nights of about 4.8 hours, 9 endurance athletes were slower in a one-hour time trial ([Roberts 2019](https://pubmed.ncbi.nlm.nih.gov/31246714/)). Lifts were worse from the second night of 3 hours ([Reilly 1994](https://pubmed.ncbi.nlm.nih.gov/8112265/), 8 men), and a review found the same for big lifts, from weak to moderate studies ([Knowles 2018](https://pubmed.ncbi.nlm.nih.gov/29422383/)). *Injury:* in 95 endurance athletes, under 7 hours went with 1.5 times the new injuries two weeks later ([Johnston 2020](https://pubmed.ncbi.nlm.nih.gov/31862338/)). In 339 runners, sleep quality went with injuries and hours didn't ([Goldberg 2025](https://pubmed.ncbi.nlm.nih.gov/41239840/)). *Naps* of 30 to 60 minutes help ([Mesas 2023](https://pubmed.ncbi.nlm.nih.gov/36690376/)), and split sleep worked as well as one block in a lab ([Jackson 2014](https://pubmed.ncbi.nlm.nih.gov/25222346/)). *Parents* sleep less for up to six years ([Richter 2019](https://pubmed.ncbi.nlm.nih.gov/30649536/)), so a rule against a fixed number of hours would rule their lives. Seven hours is also the [CDC's](https://www.cdc.gov/sleep/about/index.html) lower line for adults. **The other side:** most of these nights were far shorter than ours, and hard intervals during 5 nights of 4 hours kept up muscle building ([Saner 2020](https://pubmed.ncbi.nlm.nih.gov/32078168/)). We found no trial showing that easier days after short nights prevent injuries or lead to more progress. So sleep is only a part of the score, and its weight, the four nights and the 30 minutes are judgment. *Night to night,* healthy sleepers vary by 67 to 86 minutes from night to night ([Messman 2022](https://pubmed.ncbi.nlm.nih.gov/35811092/)). In a simulation with 78 minutes, the rule was on for about 13 days in an ordinary year, and caught a week of 6 h 15 a night in 3 of 4 cases. With 48 minutes it was 5 days, and 9 of 10. Whether Apple Watch records every nap isn't confirmed. A missed nap can only make a day easier.
 
 **Pain.** Running on with Achilles pain under a monitoring rule did no harm ([Silbernagel 2007](https://pubmed.ncbi.nlm.nih.gov/17307888/), 38 people); the 0–5 and next-morning wording is in [Sprague 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC7905015/); complete rest can hurt ([Silbernagel 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7249277/)). Exercise into some pain is acceptable for long-lasting pain ([Smith 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5739826/)). Knee: manage load, pain to 2 of 10 ([review](https://pmc.ncbi.nlm.nih.gov/articles/PMC7740062/), [Esculier 2018](https://pubmed.ncbi.nlm.nih.gov/28476901/)). Bone edge (medial tibial stress syndrome): the graded running trial moved people on while pain stayed under 4 during, after and the next day, 3 runs a week with a day between ([Moen 2012](https://pmc.ncbi.nlm.nih.gov/articles/PMC3352296/), 74 athletes). It compared add-ons, **not running against rest**, so it doesn't show that running on is better. Cutting distance, frequency and intensity by half is advice from a narrative review ([Galbraith 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC2848339/)). Reviews found no clearly best treatment ([Winters 2013](https://pubmed.ncbi.nlm.nih.gov/23979968/), [Teles 2026](https://pubmed.ncbi.nlm.nih.gov/42462658/)). Telling it from a stress fracture: tenderness over at least 5 cm defines it ([Moen 2009](https://pubmed.ncbi.nlm.nih.gov/19530750/)); in 429 recruits, stress fractures had tenderness over 10 cm or less and a positive hop test, while pain scores didn't help ([Milgrom 2021](https://pubmed.ncbi.nlm.nih.gov/33298373/), a very wide margin of error); pain in daily walking and one tender spot went with worse bone injury ([Fredericson 1995](https://pubmed.ncbi.nlm.nih.gov/7573660/), 14 runners). Whether the two are stages of one problem is unsettled ([Najim 2026](https://pubmed.ncbi.nlm.nih.gov/42969581/)). Those tests were done by clinicians, not by people at home. More careful advice: [NHS](https://www.nhs.uk/conditions/shin-splints/), [AAOS](https://orthoinfo.aaos.org/en/diseases--conditions/shin-splints/). How common: [Kakouris 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8500811/). Suspected bone stress: [return-to-running review](https://pmc.ncbi.nlm.nih.gov/articles/PMC11393297/), [Warden 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8316280/), [AAOS](https://orthoinfo.aaos.org/en/diseases--conditions/stress-fractures/); hip stress fractures are among the slowest to heal ([Hoenig 2023](https://pubmed.ncbi.nlm.nih.gov/36720584/)). Muscle: [calf strain experts](https://pmc.ncbi.nlm.nih.gov/articles/PMC8761182/), [Hickey 2020](https://pubmed.ncbi.nlm.nih.gov/32005093/). Warning signs: [AHA](https://www.heart.org/en/health-topics/heart-attack/warning-signs-of-a-heart-attack), NHS on [running injuries](https://www.nhs.uk/live-well/exercise/knee-pain-and-other-running-injuries/), [DVT](https://www.nhs.uk/conditions/deep-vein-thrombosis-dvt/), [sprains](https://www.nhs.uk/conditions/sprains-and-strains/) and [back pain](https://www.nhs.uk/conditions/back-pain/). The day limits, the state definitions, the sorting questions outside the shin and the visit rules are ours.
 

@@ -131,6 +131,18 @@ import Testing
         #expect(hours("2026-02-03 02:30", "2026-02-03 05:00") == [2.5])
     }
 
+    @Test func napsAreKeptWithTheNightOfTheirDay() throws {
+        let night = try #require(
+            SleepNight.nights(from: [
+                asleep("2026-02-02 23:00", "2026-02-03 05:00"),
+                asleep("2026-02-03 13:00", "2026-02-03 14:30"),
+                asleep("2026-02-03 13:00", "2026-02-03 15:00", by: phone, stage: .unspecified),
+            ]).only)
+        #expect(night.hoursAsleep == 6 && night.napHours == 1.5, "one source, not both")
+        let values = NightValues(night: night, beats: [], sdnn: [], heartRate: [])
+        #expect(values.hoursWithNaps == 7.5)
+    }
+
     @Test func otherSourcesFollowTheFixedOrder() throws {
         let ring = SampleSource(id: "com.example.ring", isWatch: false)
         var config = RecoveryConfig()

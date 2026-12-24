@@ -160,7 +160,7 @@ Rows for a kind that isn't in the week are hidden. A change to the week shows th
 
 **Purpose:** what the app knows about recovery and load, never mixed into one number.
 
-- **Recovery:** the score with its word, a sentence, 14 nights as dots with the Low band shaded, then the two parts, each on a track with the user's usual range. Sleep sits below with "Counted on its own, not in the score".
+- **Recovery:** the score with its word, a sentence, 14 nights as dots with the Low band shaded, then the three parts, HRV, sleeping heart rate and sleep, each on a track with the user's usual range. Sleep shows last night and the three nights before it.
 - **Running:** miles a week as bars, this week's plan hatched. Rows for the last 7 days, the usual week, the longest run in 30 days and the most to run today, with why when it isn't obvious. Hidden for someone with no run in 28 days and none planned.
 - **Lifting:** hard sets for legs, push and pull in the last 7 days, with a dashed line at the aim of 4. From release 3.
 - **Sore spots:** open ones with their state, and "Something else is sore".
@@ -255,7 +255,7 @@ The week as cells that fit together, on Today, Plan and the watch. It shows what
 - **In a cell:** the day, the icon and the minutes. The color says what kind of day it is.
 - **Each cell is one piece in three layers:** the workout on top, then sleep, then food. Side by side the two lower layers read as one foundation. They have the same thickness, color and strength every day and every week, for everyone, whatever the sleep or food was. No level, number or word.
 - **Small tabs** join the pieces, the same shape on every shared edge. The outside of the week is straight.
-- **Signs:** a moon and a fork beside the front join, once for the whole week.
+- **Signs:** a moon and a fork beside the front join, once for the whole week. A day that short nights changed gets no moon of its own: the two arrows of a [changed day](#states) and the reason on Today are enough.
 - **A tap on a day** opens its own piece with both layers, because the front rows hide what is under the back ones.
 
 ### States
@@ -295,7 +295,6 @@ A column of small flat honeycombs, the newest on top, each with its date and wha
 
 ### Still open
 
-- **For the owner: a day that short nights changed.** Recommended: a small moon on the sleep layer of that day, with one sentence that says why, and nothing for food. There is room for it, but in the week the sleep layer of Monday, Tuesday and Thursday is hidden.
 - **Two workouts on one day:** one cell, but how it shows both isn't drawn.
 - **Three icons:** a deck chair for rest, a shoe on a road for the long run and a moon for sleep. The owner has seen them but not confirmed them. Rest is a day off training and never means sleep, so its icon has no moon, bed or Z.
 - **Rearranging** in the honeycomb, and the screen for last night.
@@ -643,6 +642,7 @@ The log button settles in 0.2 seconds, and the rest color drains steadily. A [pi
 | Log question not answered | Nothing. The card goes away at noon |
 | Watch missed part of the night | "Your watch didn't record the whole night." No hours asleep. The score shows if there is one |
 | Fewer than 14 nights | "9 of 14 nights" in place of the score |
+| Sleep, but no HRV or heart rate | The score with "Partial", from sleep. "How do you feel?" comes first, because a quality run needs "Fine" |
 | Fewer than 28 days of runs | No weekly comparison. One question, only if the week has a run: "What was your longest run this month?" |
 | A kind that isn't in the week | Nothing. No empty chart, no zero, no question, and no hint to add it |
 | Watch hasn't heard from the phone for 3 days | "Last update Monday" under the reason |

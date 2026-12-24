@@ -30,13 +30,20 @@ public struct RecoveryConfig: Hashable, Codable, Sendable {
     /// The smallest standard deviation used, so a steady baseline can't raise an alarm.
     public var minSDLnHRV = 0.05
     public var minSDHeartRate = 1.0
+    public var minSDSleepHours = 0.75
 
     // Score
     public var hrvWeight = 0.6
     public var heartRateWeight = 0.4
+    /// How much of the sleep part comes off the two above. It never adds.
+    public var sleepWeight = 0.25
+    /// Last night first, then the nights before it.
+    public var sleepNightWeights = [2.0, 1.0, 1.0, 1.0]
+    /// A night this far under the usual is called short in the reason.
+    public var shortNightUnderHours = 0.5
     public var center = 0.52
     public var zLimits = -3.0...1.5
-    /// Either input this low keeps the score out of the ready band.
+    /// Any part this low keeps the score out of the ready band.
     public var veryBadZ = -2.0
     /// The lowest score in the ready band.
     public var readyFrom = 55
@@ -48,9 +55,8 @@ public struct RecoveryConfig: Hashable, Codable, Sendable {
     public var minTrendNights = 4
     public var hrvTrendSD = 0.5
 
-    // Caution points
+    /// Until there is a usual to compare with, a night under this is a caution sign.
     public var sleepShortHours = 6.0
-    public var sleepVeryShortHours = 4.5
 
     /// Until this local hour, missing data means "waiting for last night".
     public var waitUntilHour = 10

@@ -4,13 +4,15 @@ import Testing
 @testable import Core
 
 private func night(
-    hrv: (Double, base: Double, sd: Double), heart: (Double, base: Double, sd: Double), hours: Double,
-    yesterday: (hrv: Double, heart: Double)? = nil, on day: LocalDate = today
+    hrv: (Double, base: Double, sd: Double), heart: (Double, base: Double, sd: Double),
+    hours: Double = 7.5, before: [Double] = [7.5, 7.5, 7.5], yesterday: (hrv: Double, heart: Double)? = nil,
+    on day: LocalDate = today
 ) -> RecoveryReport {
     let baselines = RecoveryBaselines(
         rmssd: Baseline(mean: Foundation.log(hrv.base), sd: hrv.sd, nights: 40), sdnn: nil,
-        heartRate: Baseline(mean: heart.base, sd: heart.sd, nights: 40))
-    let before = yesterday.flatMap {
+        heartRate: Baseline(mean: heart.base, sd: heart.sd, nights: 40),
+        sleep: Baseline(mean: 7.5, sd: 1, nights: 40))
+    let yesterday = yesterday.flatMap {
         RecoveryScore(
             night: NightValues(
                 day: day.adding(days: -1), hoursAsleep: 7, rmssd: $0.hrv, sdnn: nil,
@@ -21,7 +23,12 @@ private func night(
         lastNight: NightValues(
             day: day, hoursAsleep: hours, rmssd: hrv.0, sdnn: nil, sleepingHeartRate: heart.0),
         history: RecoveryHistory(
-            baselines: baselines, recentNights: [], recentScores: [before].compactMap(\.self)))
+            baselines: baselines,
+            recentNights: before.enumerated().map { index, hours in
+                NightValues(
+                    day: day.adding(days: -1 - index), hoursAsleep: hours, rmssd: nil, sdnn: nil,
+                    sleepingHeartRate: nil)
+            }, recentScores: [yesterday].compactMap(\.self)))
 }
 
 private let good = night(hrv: (47, 45, 0.16), heart: (57, 58, 2.2), hours: 7.4)
@@ -76,21 +83,66 @@ extension DailyRules {
         #expect(rules.caution.points == 0 && rules.missing.isEmpty)
     }
 
-    @Test func twoSmallSignsMakeAnEasyDay() {
-        let bad = night(hrv: (30, 35, 0.20), heart: (63.5, 62, 1.8), hours: 5 + 25.0 / 60)
-        let rules = DailyRules(input(recovery: bad))
-        #expect(rules.caution.signs == [.recovery(.recoveryLow), .recovery(.sleptShort)])
+    @Test func aLowMorningNeedsASecondSign() {
+        let low = night(hrv: (30, 35, 0.20), heart: (63.5, 62, 1.8))
+        #expect(DailyRules(input(recovery: low)).ids == [.distanceCap])
+        let rules = DailyRules(input(recovery: low, feel: .tired))
+        #expect(rules.caution.signs == [.recovery(.recoveryLow), .tired])
         #expect(rules.ids.first == .takeItEasy)
         #expect(rules.limits.blockedRuns == .hard && rules.limits.lift == .light)
-        // One alone changes nothing.
-        let short = night(hrv: (47, 45, 0.16), heart: (57, 58, 2.2), hours: 5.4)
-        #expect(DailyRules(input(recovery: short)).ids == [.distanceCap])
-        #expect(DailyRules(input(recovery: short, feel: .tired)).ids.first == .takeItEasy)
+        // A short night on top is in the same score.
+        let short = night(hrv: (30, 35, 0.20), heart: (63.5, 62, 1.8), hours: 5.5)
+        #expect(DailyRules(input(recovery: short)).caution.signs == [.recovery(.recoveryVeryLow)])
+        #expect(DailyRules(input(recovery: short)).ids.first == .takeItEasy)
+    }
+
+    /// Short sleep makes a day easier only together with something else.
+    @Test func shortSleepAloneKeepsThePlan() {
+        func rules(_ hrv: Double, _ hours: Double, _ before: [Double], _ feel: Feel = .fine) -> DailyRules {
+            DailyRules(
+                input(
+                    recovery: night(
+                        hrv: (hrv, 45, 0.16), heart: (58, 58, 2.2), hours: hours, before: before),
+                    feel: feel))
+        }
+        let usual = [7.5, 7.5, 7.5]
+        let short = [6.4, 6.2, 6.3]
+        #expect(rules(45, 5.5, usual).caution.points == 0, "one short night")
+        // Under 4.5 hours the score is low, so any other sign makes the day easy.
+        #expect(rules(45, 4.3, usual).caution.signs == [.recovery(.recoveryLow)])
+        #expect(rules(45, 4.3, usual).ids == [.distanceCap])
+        #expect(rules(45, 4.3, usual, .tired).ids.first == .takeItEasy)
+        // Four short nights: the plan with normal heart measures, easy with a somewhat low HRV.
+        #expect(rules(45, 6, short).ids == [.distanceCap])
+        #expect(rules(40, 6, short).ids.first == .takeItEasy)
+        #expect(rules(40, 7.5, usual).ids == [.distanceCap])
+    }
+
+    /// Nothing about the heart: sleep counts as one sign at most, and a quality run needs "fine".
+    @Test func sleepAloneIsNeverAnAllClear() {
+        func rules(_ hours: Double, _ feel: Feel?) -> DailyRules {
+            let history = RecoveryHistory(
+                baselines: RecoveryBaselines(
+                    rmssd: nil, sdnn: nil, heartRate: nil, sleep: Baseline(mean: 7.5, sd: 1, nights: 40)),
+                recentNights: [], recentScores: [])
+            let last = NightValues(
+                day: today, hoursAsleep: hours, rmssd: nil, sdnn: nil, sleepingHeartRate: nil)
+            return DailyRules(
+                input(
+                    recovery: RecoveryReport(
+                        at: LocalMoment(day: today, hour: 7), lastNight: last, history: history), feel: feel))
+        }
+        #expect(rules(8, .fine).ids == [.distanceCap])
+        #expect(rules(8, nil).limits.blockedRuns == .quality)
+        #expect(rules(8, nil).missing == [.recoveryScore, .feel])
+        #expect(rules(3, .fine).caution.signs == [.recovery(.recoveryLow)])
+        #expect(rules(3, .fine).ids == [.distanceCap])
+        #expect(rules(3, .tired).ids.first == .takeItEasy)
     }
 
     @Test func veryLowTwoMorningsRunning() {
         let bad = night(
-            hrv: (49, 70, 0.22), heart: (52.5, 49, 2), hours: 6 + 40.0 / 60, yesterday: (52.2, 52))
+            hrv: (49, 70, 0.22), heart: (52.5, 49, 2), yesterday: (52.2, 52))
         let rules = DailyRules(input(recovery: bad))
         #expect(rules.caution.points == 4)
         #expect(rules.ids.first == .runDown && !rules.ids.contains(.takeItEasy))
@@ -284,7 +336,7 @@ extension DailyRules {
         #expect(limits { $0.log = log([run(2, 10, .race)]) }.ride == .planned, "easy days after a race")
         #expect(limits { $0.log = log([run(1, 10, .long)]) }.ride == .planned, "spacing leaves rides")
         let tired = limits {
-            $0.recovery = night(hrv: (30, 35, 0.20), heart: (63.5, 62, 1.8), hours: 5.4)
+            $0.recovery = night(hrv: (30, 35, 0.20), heart: (63.5, 62, 1.8), hours: 5.5)
         }
         #expect(tired.lift == .light && tired.ride == .planned)
         #expect(limits { $0.hasNewSoreSpot = true }.ride == .none)

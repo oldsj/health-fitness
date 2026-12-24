@@ -55,6 +55,11 @@ public struct DayStory: Decodable, Sendable {
         public let usualHeart: Double
         public let heartSd: Double
         public let hours: Double
+        /// With this, sleep is part of the score. If left out, the usual isn't known yet.
+        public let usualHours: Double?
+        public let hoursSd: Double?
+        /// The nights before, the latest first. If left out, they are unknown.
+        public let hoursBefore: [Double]?
         public let yesterdayHrv: Double?
         public let yesterdayHeart: Double?
     }
@@ -180,19 +185,26 @@ public struct DayStory: Decodable, Sendable {
         if let night {
             let baselines = RecoveryBaselines(
                 rmssd: Baseline(mean: log(night.usualHrv), sd: night.hrvSd, nights: 60), sdnn: nil,
-                heartRate: Baseline(mean: night.usualHeart, sd: night.heartSd, nights: 60))
-            func values(_ date: LocalDate, _ hrv: Double, _ heart: Double) -> NightValues {
-                NightValues(
-                    day: date, hoursAsleep: night.hours, rmssd: hrv, sdnn: nil, sleepingHeartRate: heart)
-            }
+                heartRate: Baseline(mean: night.usualHeart, sd: night.heartSd, nights: 60),
+                sleep: night.usualHours.map { Baseline(mean: $0, sd: night.hoursSd ?? 0, nights: 60) })
             let before = night.yesterdayHrv.flatMap { hrv in
                 RecoveryScore(
-                    night: values(day.adding(days: -1), hrv, night.yesterdayHeart ?? night.usualHeart),
+                    night: NightValues(
+                        day: day.adding(days: -1), hoursAsleep: night.hoursBefore?.first, rmssd: hrv,
+                        sdnn: nil, sleepingHeartRate: night.yesterdayHeart ?? night.usualHeart),
                     baselines: baselines)
             }
             derived.recovery = RecoveryHistory(
-                baselines: baselines, recentNights: [], recentScores: before.map { [$0] } ?? [])
-            now.lastNight = values(day, night.hrv, night.heart)
+                baselines: baselines,
+                recentNights: (night.hoursBefore ?? []).enumerated().map { index, hours in
+                    NightValues(
+                        day: day.adding(days: -1 - index), hoursAsleep: hours, rmssd: nil, sdnn: nil,
+                        sleepingHeartRate: nil)
+                },
+                recentScores: before.map { [$0] } ?? [])
+            now.lastNight = NightValues(
+                day: day, hoursAsleep: night.hours, rmssd: night.hrv, sdnn: nil,
+                sleepingHeartRate: night.heart)
         }
         if let feel {
             now.wellbeing = [
