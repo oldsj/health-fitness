@@ -6,7 +6,7 @@ The pictures are in [mockups/index.html](mockups/index.html). Open it in a brows
 
 The look of the week is newer than those pictures. It is a honeycomb of seven pieces that snap together: [mockups/snap/index.html](mockups/snap/index.html), version **B**, drawn for real in `apple/Design`. Where an older mock-up shows bricks, a wall, a color field, a shared base or a tower of weeks, [the honeycomb](#the-honeycomb) as described here wins. In that mock-up a tap places the piece. In the app it happens by itself. [mockups/round-2.html](mockups/round-2.html) is still right for four release 1 screens: Change today, a day that's getting worse, "I saw someone" and settings.
 
-[recommendation.md](recommendation.md) owns the rules and [architecture.md](architecture.md) the data. If this page disagrees with them, they win. [food-and-weight.md](food-and-weight.md) has the food rules, and [records.md](records.md#where-it-shows) what the screens about bests and progress say. Filming a jump and bar speed are in [measuring.md](measuring.md), not drawn yet. [plan.md](plan.md) owns the order of work.
+[recommendation.md](recommendation.md) owns the rules and [architecture.md](architecture.md) the data. If this page disagrees with them, they win. [food-and-weight.md](food-and-weight.md) has the food rules, and [records.md](records.md#where-it-shows) what the screens about bests and progress say. Filming a jump and bar speed are in [measuring.md](measuring.md), not drawn yet. How a run is recorded is in [running.md](running.md). [plan.md](plan.md) owns the order of work.
 
 **Contents:** [Principles](#principles) · [Navigation](#navigation) · [Releases](#which-release) · [Phone](#phone-screens) · [The honeycomb](#the-honeycomb) · [Sore spots](#sore-spots) · [Something feels wrong](#something-feels-wrong) · [Watch](#watch-screens) · [Watch lift logger](#watch-lift-logger) · [Taps](#taps-for-the-key-jobs) · [Look](#the-look) · [Accessibility](#accessibility) · [Missing data](#empty-missing-and-stale-data) · [Settled during design](#settled-during-design)
 
@@ -56,13 +56,14 @@ The look of the week is newer than those pictures. It is a honeycomb of seven pi
 
 Settings open from the ⋯ button on Today. A running lift takes over the whole phone screen, with no tab bar. Leaving it shows a small bar above the tabs that brings it back.
 
-**Watch:** one vertical list of pages, turned with the Crown: today's pick, its steps, how you feel, sore spots, change today. Opening the app always lands on the pick. During a lift it lands on the current set. While a run is out in Apple's app, it lands on "Out on your run".
+**Watch:** one vertical list of pages, turned with the Crown: today's pick, its steps, how you feel, sore spots, change today. Opening the app always lands on the pick. During a lift it lands on the current set, and during a run on [the run](#during-a-run). While a run is out in Apple's app, it lands on "Out on your run".
 
 ## Which release
 
 | Release | Phone | Watch |
 | --- | --- | --- |
 | **1**, first wrist version (step 7) | Today without a score, Change today, sore spots, visits, "Something feels wrong", setup, settings | Pick, steps, Start, feel, sore spot check-in, "Something feels wrong", lift day without sets |
+| **1**, after steps 44 and 45 | | [The run itself](#during-a-run), recorded by our app |
 | **1**, after steps 8 to 10 | Recovery, load, sore spot charts | Score in the reason, complication, Smart Stack |
 | **2** | The Plan tab: the week, rearranging it, past weeks, "too tight", road to race day | "Move to tomorrow", the week's cells after a workout and on a rest day |
 | **3** | Workouts, exercise settings, live lift, History, charts, import | The lift logger, Always On for lifts, the piece that goes in after a lift |
@@ -394,9 +395,10 @@ The only way to report an emergency sign (R0), so it has to be easy to find with
 | Watch, Today: last choice of "How do you feel?" | 2 |
 | Phone, during a lift: a line under the last exercise | 2 |
 | Watch, during a lift: in the ⋯ menu | 3 |
-| Watch, during a run: open our app, which lands on "Out on your run" | 2 |
+| Watch, during a run: swipe right to the controls | 2 and a swipe |
+| Watch, while Apple's Workout app has the run: open our app, which lands on "Out on your run" | 2 |
 
-Apple's Workout app has the screen during a run, so our app can't put a button there. The user reaches ours with the complication, the Smart Stack or the Crown.
+Apple's app has the screen during its runs, so our app can't put a button there. The user reaches ours with the complication, the Smart Stack or the Crown.
 
 **What's wrong?** Emergency signs first, then the everyday ones:
 
@@ -411,11 +413,11 @@ Apple's Workout app has the screen during a run, so our app can't put a button t
 
 **The stop screen.** "Stop now. Call 911 or your local emergency number. Tell someone near you." One red button calls 911. Where 911 isn't the number, the button is left out and the words stay, so the app never dials a wrong one. There is no "are you sure" before it, because the screen itself does nothing but show the words. The system asks before a call, as usual.
 
-- Rest timers and haptics stop. Logged sets are saved, and the lift is paused.
+- Rest timers and haptics stop. Logged sets are saved, and the lift is paused. A run is ended and saved, without asking.
 - No run or lift is offered on either device, the complication included. "It has passed" closes this screen but doesn't bring training back.
 - After "It has passed": "No more today. Talk to a doctor before you train again, even if you feel fine now." Today then shows no workout, only "A doctor says I can train". After that, one easy day comes first.
 
-**A sore spot.** On Today it opens the check-in, or a new issue. On the watch a new spot can't be described, so running is off for today: "Describe it on your phone when you can." During a lift: "Stop front squat. Carry on with the rest?" It isn't a miss, and the check-in comes in the evening.
+**A sore spot.** On Today it opens the check-in, or a new issue. On the watch a new spot can't be described, so running is off for today: "Describe it on your phone when you can." During a run: "Stop running and walk back", with End the run or Keep recording the walk. During a lift: "Stop front squat. Carry on with the rest?" It isn't a miss, and the check-in comes in the evening.
 
 **Just ill** sets the feel to Ill.
 
@@ -429,7 +431,8 @@ Apple's Workout app has the screen during a run, so our app can't put a button t
 | Today, lift, releases 1 and 2 | "Lift", minutes, the reason, what to avoid, where to log | None |
 | Steps | Each part with its effort or heart rate limit. Repeats are one block: "6 times" | None |
 | How do you feel? | Fine, Tired, Ill, Something feels wrong | None |
-| Out on your run | "The Workout app has it." | Something feels wrong |
+| The run | [One big number](#during-a-run), two smaller ones, and what is left | None. Controls are a swipe away |
+| Out on your run | Only when Apple's app records it: "The Workout app has it." | Something feels wrong |
 | Run done | Distance and time, how the hard parts went. [The piece goes in](#a-piece-goes-in), and one line if it was a [new best](records.md#where-it-shows) | Check the knee, or Done |
 | Check-in: number | One question, the number, − and + | Next |
 | Check-in: signs | The sentence of signs, None, Yes | None |
@@ -437,7 +440,35 @@ Apple's Workout app has the screen during a run, so our app can't put a button t
 
 **The check-in on the watch** uses the same signs, words and results as the phone. After a run it asks the worst during it, and in the morning how it is now. Yes opens the four groups, then that group's choices, each on one screen. A `stop` answer goes straight to the result. Any other answer asks "Anything else?", because more than one can be true. For the four bone areas the first group is "On the bone".
 
-**The run hand-off.** Start opens the run in Apple's Workout app. Depending on test S1, Apple's app may need a second tap. When the run is saved, our app matches it to the plan and asks about open sore spots. If S1 fails, the pick shows the distance and heart rate limit with "Start an outdoor run in Workout".
+**The run hand-off,** until step 44 and as the fallback. Start opens the run in Apple's Workout app. Depending on test S1, Apple's app may need a second tap. When the run is saved, our app matches it to the plan and asks about open sore spots. If S1 fails, the pick shows the distance and heart rate limit with "Start an outdoor run in Workout".
+
+### During a run
+
+Our own recorder, from step 44. Everything has to be read in one glance, moving, at arm's length.
+
+**The big number is the one that this part is steered by.** The others are smaller, and the band at the bottom says what is left.
+
+| Part | Label | Big number | Smaller | Band |
+| --- | --- | --- | --- | --- |
+| Easy, long | "Easy" | Heart rate, with "under 150" | Pace, distance | "1.6 mi left" |
+| Hard part | "3 of 5" | Average pace of this part, with its range. By feel: the time left, with "8 of 10" | Heart rate, distance | "1:24 left" |
+| Recovery | "Easy", then "Next: 4 of 5" | Time left | Heart rate, pace | The same, as a shape |
+| Pacer | "5K in 30:00" | "0:06" and "ahead" or "behind" | Pace for the rest, pace now | "1.2 mi left" |
+| After the planned end | "That's the run" | Distance | Time, pace | "0.4 mi to today's limit" |
+
+- **Size:** the digits of the big number are at least 6 mm high, and those of the smaller ones about 3 mm. On a 46 mm watch that is type of 96 pt for a heart rate, 66 pt for a pace and 30 pt for the rest. On a 40 mm: 78, 54 and 26.
+- **The band** has the color of what is happening: the day's color in a hard or steady part, the easy green in a warm-up, recovery or cool-down. It empties as the part goes on, so what is left can be read without reading. Its text is dark on the color and white on black.
+- **A pace outside the range** gets one word, "Ease off" or "A bit quicker", in the place of the range. No red, and no buzz.
+- **Nothing on it can be tapped,** so a sleeve or rain does no harm. A part that ends by a tap is the exception: the band becomes the button "Next", also with Double Tap.
+- **Always On:** the same places, dimmer. The band becomes a thin line, and times lose their seconds unless the system draws them.
+
+**The other pages.** Swipe right for the controls, left for Apple's Now Playing. Turn the Crown for the steps: [the run's shape](#shapes) with where you are, then this part, the next and what follows.
+
+**Controls.** Pause and End. With steps also Skip and, when [it fits](running.md#following-the-steps), One more. Below them, across the whole width: Something feels wrong. End asks once if the plan isn't done: "End here? 2.1 of 3.5 mi. It counts as what you ran."
+
+**Before the start:** today's run, then Start. Below it "On a treadmill". Three seconds count down, and a tap skips them.
+
+**Afterwards:** the piece goes in, then the sore spot, then for a hard run "How hard was it?" with four answers ([order](running.md#after-the-run)).
 
 ### A piece goes in
 
@@ -450,9 +481,9 @@ On the "Run done" screen and the lift summary, today's open place shows and the 
 | Control | Use |
 | --- | --- |
 | **Digital Crown** | Turns pages. It changes a number only on a screen that is about that number (check-in, change weight), or after the reps were tapped. A small bar by the Crown shows when it's live. One click per rep, point or weight step |
-| **Double Tap** | Always the main button: log the set, go now, done. Never used for None or for anything in "Something feels wrong" |
+| **Double Tap** | Always the main button: log the set, go now, done, and Next in a run's part that ends by a tap. Never used for None or for anything in "Something feels wrong" |
 | **Action button** (Ultra) | Starts today's lift, then logs sets |
-| **Haptics** | One short pattern when a set is logged, one longer one when rest ends, one when the app moves on by itself, one short one when a piece goes in. None for ordinary taps |
+| **Haptics** | In a run: [five cues](running.md#cues). In a lift: one short pattern when a set is logged, one longer one when rest ends, one when the app moves on by itself, one short one when a piece goes in. None for ordinary taps |
 | **Always On** | See below |
 
 ### Complication and Smart Stack
@@ -498,7 +529,9 @@ The next set comes back by itself when rest ends.
 | Job | Taps |
 | --- | --- |
 | See today's workout and why | 0 from the complication, 1 to open |
-| Start a run | 1 in our app, perhaps 1 more in Apple's (S1) |
+| Start a run | 1. Until step 44 perhaps 1 more in Apple's app (S1) |
+| Pause, skip a part or add a repeat | A swipe and 1 |
+| End a run early | A swipe and 2 |
 | Start a lift | 1 |
 | Log a set as planned | 1, or Double Tap, or the Action button |
 | Whole Lift A, all 12 sets and 11 warm-ups | 24, with Start. Without warm-ups, 13 |
@@ -512,7 +545,7 @@ The next set comes back by itself when rest ends.
 | Check-in on the watch, nothing special | 2 and the Crown |
 | Check-in on the watch with one sign | 4 for a stop sign, 5 for any other, and the Crown |
 | Check-in on the phone, nothing special | 4 |
-| Report an emergency sign | 2, or 3 in a lift on the watch |
+| Report an emergency sign | 2, or 3 in a lift on the watch. In a run a swipe comes first |
 
 ## The look
 
@@ -598,7 +631,7 @@ Flat scenes inside an easy or long run and a rest day, where the shape alone say
 
 ### Motion
 
-The log button settles in 0.2 seconds, and the rest color drains steadily. A [piece goes in](#a-piece-goes-in) after a workout, and pieces slide when the week is rearranged. Nothing else moves, and nothing is drawn again while it stands still. With Reduce Motion the drain goes down in 10 steps, the button only changes color, the piece fades in, and pieces and screens change at once.
+The log button settles in 0.2 seconds, and the rest color drains steadily. A [piece goes in](#a-piece-goes-in) after a workout, and pieces slide when the week is rearranged. During a run only its numbers and the band change. Nothing else moves, and nothing is drawn again while it stands still. With Reduce Motion the drain goes down in 10 steps, the button only changes color, the piece fades in, and pieces and screens change at once.
 
 ## Accessibility
 

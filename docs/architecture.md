@@ -1,6 +1,6 @@
 # Architecture
 
-Checked against public documentation on December 23, 2026 (iOS and watchOS 27.3, Xcode 27.3). The app requires iOS 27 and watchOS 27 or later. Every example value here is invented. **[Not confirmed]** marks a claim that Apple, Cloudflare or StrongLifts does not document clearly. **[S1]** to **[S9]** always mean the [real-device tests](#real-device-tests). Release numbers are those in [Releases](#releases).
+Checked against public documentation on December 23, 2026 (iOS and watchOS 27.3, Xcode 27.3). The app requires iOS 27 and watchOS 27 or later. Every example value here is invented. **[Not confirmed]** marks a claim that Apple, Cloudflare or StrongLifts does not document clearly. **[S1]** to **[S10]** always mean the [real-device tests](#real-device-tests). Release numbers are those in [Releases](#releases).
 
 "The app" is a placeholder name. See [Renaming](#repo-config-and-renaming).
 
@@ -9,12 +9,12 @@ Related docs: [recommendation.md](recommendation.md) defines the rules that pick
 ## Recommendations
 
 1. **The recommendation engine runs on the phone and the watch**, from one Swift package, in two steps. The phone turns history into baselines and load (`derive`). The watch or phone adds last night and the check-ins and picks (`decide`). The server does not run it.
-2. **Runs use WorkoutKit and Apple's Workout app.** Our watch app shows today's run and hands it over with `openInWorkoutApp()`.
+2. **Runs use our own watch session too,** with the steps from the plan ([running.md](running.md), decided by the owner). Until step 44, and as the fallback after it, our watch app hands the run to Apple's Workout app with `openInWorkoutApp()`.
 3. **Lifts use our own watch session** (`HKWorkoutSession` with `HKLiveWorkoutBuilder`) and our own set logger. Lifting is part of the app and replaces StrongLifts.
 4. **Our store is the source of truth for sets, reps and weight.** HealthKit has no type for them. Apple Health gets the workout, heart rate, energy and effort.
 5. **Every set is saved on the device before the screen confirms it.** Sync comes later and can only add to the log, never lose a set.
 6. **The server only syncs and backs up, and ships in release 3**: one Durable Object per user, plus nightly copies in R2. It has to be running before the app becomes the only record of lifts. Until it ships, a file export on the phone covers what Health can't rebuild.
-7. **The first wrist version is today's pick, a run that starts in Workout, and pain check-ins.** Goals and the week plan come next, then lifting. Until the lift logger is ready, a lift day says so and the user keeps logging in StrongLifts.
+7. **The first wrist version is today's pick, a run that starts in Workout, and pain check-ins.** Our own run recorder comes right after it, then goals and the week plan, then lifting. Until the lift logger is ready, a lift day says so and the user keeps logging in StrongLifts.
 
 ## What runs where
 
@@ -23,11 +23,11 @@ flowchart LR
   subgraph Watch
     WH[(Health store<br/>about a week)] --> WE[Decide]
     WE --> WP[Today's pick]
-    WP -->|run| WA[Apple Workout app]
-    WP -->|lift| WL[Our lift session]
-    WL --> WD[(App database)]
+    WP -->|run or lift| WL[Our session]
+    WP -.->|run, as the fallback| WA[Apple Workout app]
+    WL -->|parts, sets| WD[(App database)]
     WA --> WH
-    WL -->|workout, heart rate| WH
+    WL -->|workout, heart rate, route| WH
   end
   subgraph Phone
     PH[(Health store<br/>full history)] --> PE[Derive, decide, planner]
@@ -117,6 +117,8 @@ Releases 1 and 2 need no server. It earns its place in release 3, because logged
 
 ### Runs
 
+**Use our own session.** How it works is in [running.md](running.md). The owner decided it, because making and managing workouts for Apple's app by hand is what this app should end. Step 7 opens the run in the Workout app until step 44 is there, and that stays as the fallback.
+
 | | WorkoutKit, opened from our watch app | WorkoutKit, scheduled from the phone | Our own session |
 |---|---|---|---|
 | Steps | Warm-up, repeated work and recovery blocks, cool-down. One goal per step: time, distance, energy or open | Same | Anything we build |
@@ -129,15 +131,11 @@ Releases 1 and 2 need no server. It earns its place in release 3, because logged
 | Reliability | Does not depend on phone sync | Reports of plans not reaching the watch ([thread](https://developer.apple.com/forums/thread/767737)) **[Not confirmed]** for 27.x | Ours to prove |
 | Build effort | Small | Small to medium | Large |
 
-**Use WorkoutKit opened from our watch app, with scheduling as a convenience.** [`openInWorkoutApp()`](https://developer.apple.com/documentation/workoutkit) exists only on watchOS. Apple's docs don't say whether it starts the run or opens a start screen, so a run takes one tap in our app and possibly a second in Workout **[S1]**.
+**For the fallback, open WorkoutKit from our watch app.** Scheduling runs ahead isn't planned anymore. [`openInWorkoutApp()`](https://developer.apple.com/documentation/workoutkit) exists only on watchOS. Apple's docs don't say whether it starts the run or opens a start screen, so a run takes one tap in our app and possibly a second in Workout **[S1]**.
 
-**Building our own lift session does not change this.** It does make a run session cheaper later, because session handling, crash recovery and mirroring would be shared. The expensive parts of a run app are different ones: GPS routes, pace smoothing, step alerts, auto-pause and battery life. Reconsider only if a test shows one of these:
+**The lift session shares its code.** Starting, recovering and ending a session are written once, in `RunRecorder` (step 44), and used again by steps 18 and 20. What only a run needs is GPS, a smooth pace, step cues and battery life, and [S10](running.md#the-test-on-a-real-watch) tests those.
 
-- the plan ID does not come back on the finished workout;
-- interval results can't be read well enough to judge a session;
-- the user wants targets that change during the run.
-
-Details for the run adapter:
+Details for the adapter to the Workout app:
 
 - Keep runs in our own neutral `RunSpec` type and convert to `CustomWorkout` in one thin adapter. Name steps with `WorkoutStep.displayName`.
 - The adapter is the `RunPlan` package in `apple/RunPlan`. It checks the run first and throws an error, because WorkoutKit stops the whole app when a goal is zero or a block repeats zero times (checked on macOS 27). A plain "stay under" limit becomes a range from 40 up, since there is no alert with only an upper end.
@@ -145,6 +143,8 @@ Details for the run adapter:
 - WorkoutKit has had no documented additions since June 2024 ([updates](https://developer.apple.com/documentation/updates/workoutkit)).
 
 #### Getting planned runs to the watch early
+
+**Not planned anymore.** With our own recorder, any run of the week starts from our watch app, and a second copy in the Workout app could stay listed after a `stop`. The notes stay in case it's wanted after all.
 
 `decide` lays out the week with the steps of every run, also on the watch, so the watch app can open any run left this week with the phone off. The scheduler is a second copy for people who start from the Workout app.
 
@@ -249,6 +249,8 @@ The watch owns the session and [mirrors it to the phone](https://developer.apple
 
 ### What goes to Apple Health
 
+A run is one `HKWorkout` too, with its route and parts: [from Start to saved](running.md#from-start-to-saved).
+
 One `HKWorkout` per lift, saved by the device that ran the session:
 
 - type, start, end, heart rate and active energy;
@@ -264,8 +266,9 @@ HealthKit has no type for sets, reps or weight lifted (searched the current docs
 | Use | Types |
 |---|---|
 | Read, needed | Workouts, heart rate, heartbeat series (for RMSSD), HRV (SDNN, the fallback), sleep analysis |
-| Read, helpful | Running distance and speed, effort scores, resting heart rate (chart only), VO2 max, body mass, date of birth |
-| Write | Workouts, active energy, effort score |
+| Read, helpful | Workout routes, only because Health asks for reading and writing them together. Running distance and speed, effort scores, resting heart rate (chart only), VO2 max, body mass, date of birth |
+| Write | Workouts, workout routes, active energy, effort score |
+| Location, not Health | While in use, only on the watch, only during a run ([where it goes](running.md#where-the-route-is-kept)) |
 
 Ask for the needed types first and the helpful ones when a feature uses them.
 
@@ -288,7 +291,7 @@ The background delivery entitlement is `com.apple.developer.healthkit.background
 
 1. Keep every source workout with its UUID and the source app's bundle ID. Never store, log or send the source *name*, which often contains the owner's first name. The ID of Apple's Workout app ends in a code for the device, so only `com.apple.health` is kept.
 2. Group workouts of matching type when they overlap by at least half of the shorter one.
-3. Choose one to count: our own lift session first, then Apple's Workout app, then others.
+3. Choose one to count: a run or lift that our app recorded first, then Apple's Workout app, then others. Step 44 adds the run.
 4. Take heart rate from the raw samples in that time window, whichever app recorded the workout.
 5. Count the group once, for training load and for what the week still owes.
 6. Leave out any workout that has the metadata key `TestWorkout`. The test app puts it on every workout it saves.
@@ -370,6 +373,7 @@ workout        (type, started_at, ended_at, day, tz, source_bundle, group_id, co
                -- effort_source: user | apple | default
                -- indoor: missing if Health doesn't say     active_min: without pauses
 run_effort     -- best stretches of each run. Release 2, see records.md
+run_session    -- a run our app recorded, with its parts and splits. Step 44, see running.md
 
 -- only the user knows
 day_feel       (day, feel_json, ill_json, emergency_json)         -- fine | tired | ill
@@ -555,6 +559,7 @@ The live workout is an append-only list of events: set logged, set edited, set r
 | Answers, overrides, track events, notices | Either | Only added. The latest answer to a question counts |
 | Pick | Either | Never edited, only replaced by a newer row. A pick made with last night's data beats one made without, unless the other knew more of what the user said, such as a stop sign. Starting one adds a `pick_start` row, and then it is fixed |
 | First plan of a week | Phone | Only added |
+| Run session, with its parts and splits | The watch that recorded it | The later edit wins. The phone passes it on to the server |
 | Goals, accepted risk, plan, moves by hand, settings, routines, exercises, gyms | Phone | One writer. The watch asks for changes, such as "move to tomorrow" |
 | Verdicts | Phone | Only added |
 | Phone-only records: weight goals, food answers, the daily log | Phone | Never synced, and refused if they arrive. From a saved copy they only fill gaps |
@@ -705,7 +710,7 @@ A misspelled or unknown field is refused. A failed restore leaves nothing behind
 
 ### Privacy, backup and deletion
 
-- **Upload less.** Send daily numbers, workout summaries, pain and feel check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Health. Weight, food answers and the daily log [stay on the phone](food-and-weight.md#privacy). [Video and raw motion](measuring.md#video-and-motion-data) are never uploaded or kept.
+- **Upload less.** Send daily numbers, workout summaries, pain and feel check-ins, goals, plans and lift logs. Raw heart rate stays in Health, and so do [GPS routes](running.md#where-the-route-is-kept), which our app never keeps. Weight, food answers and the daily log [stay on the phone](food-and-weight.md#privacy). [Video and raw motion](measuring.md#video-and-motion-data) are never uploaded or kept.
 - **No iCloud.** Apps may not store personal health information there ([guideline 5.1.3](https://developer.apple.com/app-store/review/guidelines/)). Don't use CloudKit, and exclude our database from device backups. That is a cautious reading of the rule, and it makes our server the only automatic backup.
 - **Encryption.** TLS in transit, and Cloudflare [encrypts Durable Object data at rest](https://developers.cloudflare.com/durable-objects/reference/data-security/) with its own keys. Encrypting on the phone would keep Cloudflare from reading the data but would rule out a web view, and a lost key would mean lost data. Not planned.
 - **On the device,** use file protection "until first unlock". The phone must be able to save sets while locked.
@@ -845,6 +850,7 @@ So the engine, planner, lift log, merging, next weights, import parser, database
 | Database | Migrations from every released version. Export, import, and compare | macOS |
 | Server | Vitest with [`@cloudflare/vitest-plugin`](https://developers.cloudflare.com/workers/testing/vitest-integration/), which runs Durable Objects and R2 locally: auth, operator key, sync, a changed store, conflicts, delete, backup and restore | Linux |
 | App builds | Unsigned simulator builds | macOS |
+| Following a run: steps, pace, splits, the run log | The [invented runs](running.md#invented-runs-for-the-tests), and a log cut off after every line | macOS |
 | Health, sessions, haptics, sync between devices | By hand | Real iPhone and watch |
 
 The simulator is good for screens, navigation and invented Health samples. It can't show background delivery, haptics, real heart rate, Always On timing, mirroring or the Workout handoff. Keep tests light, with no UI tests until the design settles. The tests for lost sets, pain stops, sign-in and deletion always stay.
@@ -860,7 +866,8 @@ apple/
   Design/                 package: how the week, today's place and the icons look
   AppLogic/               package: what the apps do that isn't a screen. Reading Health, setup, sore spots.
                           `Invented` in it makes the test copy's data
-  RunPlan/                package: our RunSpec, and its conversion to a WorkoutKit plan
+  RunPlan/                package: our RunSpec, and its conversion to a WorkoutKit plan. For the fallback
+  RunRecorder/            package, from step 44: following a run's steps, and recording it
   Probe/                  the test app of steps 5 and 18
 packages/Core/            Engine, Planner, Lifting, Records. Foundation only
 packages/Measure/         from step 31: the math for jump video and bar speed. Foundation only
@@ -886,8 +893,8 @@ docs/
 
 [plan.md](plan.md) has the build steps. In short:
 
-1. **Today's pick and runs on the wrist.** Health data, both engine steps, pain check-ins, feel, overrides, the handoff to Workout, the complication, and the file export. The week is the user's mix, without a race. On a lift day the app says "lift", the user logs it in StrongLifts, and it comes back through Health.
-2. **Goals and the week plan.** Race goal, verdicts and offers, accepted risk, build-up and taper, runs scheduled ahead. Personal bests and progress for people without a goal.
+1. **Today's pick and runs on the wrist.** Health data, both engine steps, pain check-ins, feel, overrides, the handoff to Workout, then our own run recorder, the complication, and the file export. The week is the user's mix, without a race. On a lift day the app says "lift", the user logs it in StrongLifts, and it comes back through Health.
+2. **Goals and the week plan.** Race goal, verdicts and offers, accepted risk, build-up and taper. Personal bests and progress for people without a goal.
 3. **Lifting, with sync and backup.** Watch logger, next weights, history, the phone's live view, StrongLifts import, and the server. A restore is tested before StrongLifts is dropped.
 4. **Later.** Live Activity, web view, more users.
 
@@ -901,7 +908,7 @@ Goals come before lifting because a race date is a deadline and planning is most
 | Engine in two steps, `derive` and `decide` | Whole engine on both devices | The watch lacks 60 days of history, and the phone may be locked in the morning |
 | Pain as issues with their own check-ins | One pain note per day | Limits depend on the tissue, and states depend on each issue's history |
 | Goals before lifting | Lifting first | A race date is a deadline, and StrongLifts works until ours is ready |
-| WorkoutKit for runs | Own run session | Apple's run screens, GPS and alerts for little work |
+| Own session for runs (decided by the owner) | WorkoutKit and Apple's app | The plan's steps and limits are in the run, and nobody builds a workout by hand. It costs us the [tuning Apple has done](running.md#against-apples-workout-app) |
 | Own session for lifts | WorkoutKit steps, separate app | Only this can log sets and suggest weights |
 | Sets in our store | Health metadata | No Health type for them |
 | Lift log as events | Last write wins on whole sessions | Two devices can log offline without losing a set |
@@ -922,10 +929,10 @@ Goals come before lifting because a race date is a deadline and planning is most
 | Phone lost before the server ships | File export from release 1, with a reminder |
 | Phone and watch give different picks | Same code, day rows, an evening `derive`, split tests |
 | The snapshot goes stale | Confidence drops after 3 days, easy only after 7 |
-| Watch learns of a `stop` before the phone | Watch app offers no run. Scheduled runs are removed when the phone is reached |
+| Watch learns of a `stop` before the phone | The watch app offers no run |
 | Lost sets | Save first, event log, crash tests, two delivery paths, server backup |
 | Logger slower than StrongLifts | The speed table is an acceptance test on a real watch, before StrongLifts is dropped |
-| Scheduled runs don't reach the watch | Our watch app opens the run directly |
+| A run is lost, or its distance is wrong | A log on disk, crash recovery, [S10](running.md#the-test-on-a-real-watch), and the Workout app as the fallback |
 | Last night's data not ready in the morning | The pick is made with what exists, says what is missing, and updates until started |
 | Export format changed in 5.0 | Columns found by name, preview before saving |
 | Watch keeps too little Health data | Baselines come from the phone |
@@ -935,11 +942,12 @@ Goals come before lifting because a race date is a deadline and planning is most
 
 S1 to S4 run early in release 1, on a small test app. The engine and storage are built at the same time, because no answer changes the rules. What each answer holds up:
 
-- **S1:** the first wrist version.
-- **S2:** nothing. If it fails, runs are matched by type and day.
-- **S3:** listing runs ahead, in release 2.
+- **S1:** the first wrist version, and later only the fallback.
+- **S2:** nothing. If it fails, those runs are matched by type and day. Runs from our recorder know their pick.
+- **S3:** only how the day's data is sent. Listing runs ahead isn't planned anymore.
 - **S4:** reading last night on the watch, and so the recovery score.
 - **S5 to S9:** the lift logger and the import, in release 3.
+- **S10:** relying on our own run recorder, in step 44.
 
 [plan.md](plan.md#if-tests-s1-to-s4-fail) says what happens if one fails.
 
@@ -954,6 +962,7 @@ S1 to S4 run early in release 1, on a small test app. The engine and storage are
 | S7 | Mirroring: delay, order, reconnecting after walking away from the phone, phone locked |
 | S8 | Force-quit and crash during a lift: does the session recover, and is every set there? |
 | S9 | StrongLifts 5.0 export: columns, units, skipped exercises, added weight, more than five sets, and what its Health workouts contain |
+| S10 | Our own run recorder: distance against Apple's app, cues with the wrist down, a crash, one copy in Health with its route, battery ([how](running.md#the-test-on-a-real-watch)) |
 
 [watch-test.md](watch-test.md) is the owner's guide to S1 to S4.
 

@@ -22,7 +22,7 @@ With a cable instead: put the device IDs in `Local.mk`, turn on Developer Mode o
 
 1. Open Test app on the **phone** and tap **Allow Health**. Turn everything on, and choose **all** data, not the last 30 days.
 2. Do the same on the **watch**.
-3. Phone: **S3 List a run**. It puts a run on your watch, changes it, and removes it. Each time, look in the watch's Workout app and tap Yes or No. Give each one up to 2 minutes.
+3. *Skip 3 and 4. Listing runs in the Workout app isn't planned anymore.* Phone: **S3 List a run**. It puts a run on your watch, changes it, and removes it. Each time, look in the watch's Workout app and tap Yes or No. Give each one up to 2 minutes.
 4. Watch: **S3 List a run**. The same, once.
 5. Open Test app on the watch and keep its screen on. Phone: **S3 Size limit**, then Start. Wait for the number.
 6. Phone: **Day totals**, then Compare.
@@ -62,9 +62,13 @@ Keep Test app installed. Step 18 uses it again.
 
 | Test | Yes means | No means |
 |---|---|---|
-| S1 | Start in our app opens your run | You start runs by hand for now |
+| S1 | Start in our app opens your run | You start runs by hand until [our own recorder](running.md) is there |
 | S2 | The app knows by itself which run you did | It matches by type and day, and asks when unsure |
-| S3 | Planned runs can also be listed in the Workout app | We leave that out |
+| S3 | The day's data fits in one message to the watch. Listing runs in the Workout app isn't planned anymore | We send it as a file |
 | S4 | The watch can score last night while the phone is still locked | The score comes a bit later |
 
 No answer stops the first version.
+
+## Later: one outing with our own recorder
+
+**S10,** once step 44 is ready. 25 minutes outside, walking is fine, with the phone at home. The steps and what passes are in [running.md](running.md#the-test-on-a-real-watch).
