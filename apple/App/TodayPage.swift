@@ -4,33 +4,58 @@ import Design
 import Store
 import SwiftUI
 
-/// The Today tab: the pick, and below it what the user tells the app every day.
+/// The Today tab: the pick and why, and below it what the user tells the app and what went into it.
 struct TodayPage: View {
     @State private var sheet: Sheet?
     @State private var copy: CopyFile?
+    /// What was on screen before the workout was saved, until its piece is in.
+    @State private var landing: Shown?
+    @State private var isIn = false
+    /// The lines above the picture, which keep their place until then.
+    @State private var how: [String]?
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var size
 
     private enum Sheet: Identifiable {
-        case feel, wrong, openSpot
+        case feel, wrong, openSpot, change
         case checkIn(Known.Spot)
+        case visit(Known.Spot)
 
         var id: String {
             switch self {
             case .feel: "feel"
             case .wrong: "wrong"
             case .openSpot: "openSpot"
+            case .change: "change"
             case .checkIn(let spot): spot.id.text
+            case .visit(let spot): "visit \(spot.id.text)"
             }
         }
     }
 
+    private struct Shown: Equatable {
+        var day: LocalDate
+        var week: WeekPiece
+        var how: [String]
+        var reason: String
+        var next: String?
+    }
+
     private var known: Known { model.known }
+    private var pick: Recommendation { model.pick }
+    private var unit: WeekSettings.DistanceUnit { model.week?.distanceUnit ?? .km }
+    private var isRest: Bool { pick.pick.kind == .rest && !pick.isDone }
 
     var body: some View {
         NavigationStack {
             Group {
-                if known.wellbeing.emergencies.isEmpty { pick } else { NoTraining() }
+                if !known.wellbeing.emergencies.isEmpty {
+                    NoTraining()
+                } else if model.isCatchingUp {
+                    ProgressView("Reading your last workouts…").frame(maxHeight: .infinity)
+                } else {
+                    today
+                }
             }
             .navigationTitle(known.today.text())
             .navigationBarTitleDisplayMode(.inline)
@@ -47,46 +72,173 @@ struct TodayPage: View {
             case .feel: FeelSheet { self.sheet = .wrong }
             case .wrong: FeelsWrongScreen()
             case .openSpot: OpenSpotScreen()
+            case .change: ChangeToday { self.sheet = .visit($0) }
             case .checkIn(let spot): CheckInScreen(spot: spot, asks: spot.asks(known, now: .now))
+            case .visit(let spot): VisitScreen(spot: spot, correcting: nil)
             }
         }
         .copyExporter($copy)
     }
 
-    /// Step 3 brings the pick. Then `TodayScreen` takes the place of the text, with a `WeekPiece` of
-    /// all seven days, and Change today comes below it. The Design package plays the haptic of the
-    /// snap. When the snap ends, change to the week without an animation.
-    private var pick: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                #if DEBUG
-                    ScreenTitle("No pick yet")
-                    Text("The workout for today comes with the next step of the build.")
-                        .foregroundStyle(.quietText)
-                        .multilineTextAlignment(.center)
-                #endif
-                rows
-            }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity)
+    private var today: some View {
+        let now = Shown(
+            day: known.today, week: model.picture(), how: pick.pick.how(unit), reason: pick.reason.text,
+            next: next)
+        let shown = landing ?? now
+        return TodayScreen(
+            week: shown.week, today: Weekday(rawValue: known.today.weekday)!, how: how ?? shown.how,
+            rest: rest, reason: shown.reason, next: shown.next, isIn: isIn
+        ) {
+            more
         }
+        .safeAreaInset(edge: .bottom) { feel }
+        .onChange(of: now) { before, now in
+            guard landing == nil, before.day == now.day, let open = before.week.today,
+                let done = now.week.days.first(where: { $0.id == open.id }), done.state == .done,
+                done.kind != .rest
+            else { return }
+            (landing, how) = (before, before.how)
+            withAnimation(.pieceDrop) {
+                isIn = true
+            } completion: {
+                landing = nil
+                isIn = false
+                withAnimation { how = nil }
+            }
+        }
+    }
+
+    /// Below the name of a day of rest.
+    private var rest: String {
+        if let optional = pick.optional {
+            return "Nothing to do. If you like, \(optional.kind == .ride ? "an easy ride" : "a walk") of \(optional.length(unit))."
+        }
+        return pick.limits.allowsWalk ? "Nothing to do. A walk is fine." : "Nothing to do."
+    }
+
+    /// There is no app on the watch yet, so everything starts elsewhere.
+    private var next: String? {
+        switch pick.pick.kind {
+        case .rest: nil
+        case .lift: "Log it in StrongLifts. It shows up here by itself."
+        default: "Start it in the Workout app. It shows up here by itself."
+        }
+    }
+
+    private var feel: some View {
+        VStack(spacing: 0) {
+            // Very large text would leave no room for the pick.
+            if size.isAccessibilitySize {
+                Button("How do you feel?") { sheet = .feel }.buttonStyle(.main)
+            } else {
+                FeelButtons()
+            }
+            Button("Something feels wrong") { sheet = .wrong }
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 8)
         .background(.paper)
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 4) {
-                // Very large text would leave no room for the pick.
-                if size.isAccessibilitySize {
-                    Button("How do you feel?") { sheet = .feel }.buttonStyle(.main)
-                } else {
-                    FeelButtons()
-                }
-                Button("Something feels wrong") { sheet = .wrong }
-                    .frame(maxWidth: .infinity, minHeight: 44)
+    }
+
+    // MARK: Below the pick
+
+    @ViewBuilder private var more: some View {
+        VStack(spacing: 10) {
+            if let second = pick.second {
+                fact(
+                    "Then \(second.workout.name.lowercased())",
+                    [
+                        second.workout.length(unit),
+                        second.hoursAfter.map { "at least \($0) hours later" } ?? "right after is fine",
+                    ].joined(separator: ", "))
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 8)
-            .background(.paper)
+            rows
+            ForEach(known.spots.filter { $0.status.state == .worse }) { GettingWorse(spot: $0) }
+            if !pick.isDone {
+                Button("Change today") { sheet = .change }
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(.quietFill, in: .rect(cornerRadius: 16))
+            }
+            if pick.isDone || isRest {
+                let next = pick.tomorrow.main
+                fact("Tomorrow", [next.name, next.length(unit)].filter { !$0.isEmpty }.joined(separator: ", "))
+            }
         }
+        .padding(.bottom, 24)
+        VStack(alignment: .leading, spacing: 24) {
+            group("What went into this") {
+                fact("This week", done)
+                if let running = pick.facts.running { facts(running) }
+                ForEach(known.spots.filter { $0.status.state != .resolved }) { spot in
+                    NavigationLink {
+                        SpotScreen(id: spot.id)
+                    } label: {
+                        fact(spot.name.capitalizedFirst, spot.status.state.words, isLink: true)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if let feel = known.wellbeing.feel { fact("How you feel", feel.rawValue.capitalizedFirst) }
+            }
+            if !pick.wouldChange.isEmpty {
+                group("What would change it") { ForEach(pick.wouldChange, id: \.self) { Text($0) } }
+            }
+            if !pick.isDone, !isRest {
+                NavigationLink {
+                    WeekScreen(week: model.picture(), change: changes)
+                } label: {
+                    fact("This week, day by day", nil, isLink: true)
+                }
+                .buttonStyle(.plain)
+            }
+            if let days = model.daysLeft, days <= 30 {
+                Text("This test version opens for \(counted(days, "more day")).")
+                    .font(.subheadline)
+                    .foregroundStyle(.quietText)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var done: String {
+        let done = WorkoutKind.allCases.compactMap { kind in
+            pick.facts.done[kind].map { counted($0, kind.name) }
+        }
+        return done.isEmpty ? "Nothing done yet" : done.joined(separator: ", ") + " done"
+    }
+
+    @ViewBuilder private func facts(_ running: Facts.Running) -> some View {
+        let usual = running.usualWeekKm.map { ", usually \(unit.text(km: $0))" } ?? ""
+        fact("Running, last 7 days", running.weekKm.map { unit.text(km: $0) + usual } ?? "Not known")
+        if !pick.isDone, !pick.limits.allowsNoRun {
+            fact("The most to run today", unit.limit(km: min(running.capKm, pick.limits.maxRunKm ?? .infinity)))
+        }
+    }
+
+    private var changes: String? {
+        let words = pick.changes.map { WeekShift($0).words(on: known.today) }
+        return words.isEmpty ? nil : words.joined(separator: " ")
+    }
+
+    private func group(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+            content()
+        }
+    }
+
+    private func fact(_ title: String, _ text: String?, isLink: Bool = false) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                if let text { Text(text).foregroundStyle(.quietText) }
+            }
+            Spacer(minLength: 0)
+            if isLink { Image(systemName: "chevron.right").imageScale(.small).accessibilityHidden(true) }
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
     }
 
     /// What waits for the user.
@@ -99,6 +251,9 @@ struct TodayPage: View {
                 ) {
                     sheet = .checkIn(spot)
                 }
+                Button("I saw someone") { sheet = .visit(spot) }
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 50)
             }
             ForEach(known.spots.filter { $0.status.needsCheckIn && $0.status.state != .stop }) { spot in
                 row("How is your \(spot.name)?", "Check in", spot.status.state.symbol) {
@@ -120,7 +275,7 @@ struct TodayPage: View {
                 .frame(maxWidth: .infinity)
                 .background(.quietFill, in: .rect(cornerRadius: 16))
             }
-            if known.input.hasNewSoreSpot {
+            if known.hasNewSoreSpot {
                 row("Something new is sore", "Describe it", "plus.circle") { sheet = .openSpot }
             }
             if model.local.needsCopy(now: .now) {
@@ -128,13 +283,7 @@ struct TodayPage: View {
                     copy = model.makeCopy()
                 }
             }
-            if let days = model.daysLeft, days <= 30 {
-                Text("This test version opens for \(counted(days, "more day")).")
-                    .font(.subheadline)
-                    .foregroundStyle(.quietText)
-            }
         }
-        .padding(.top, 10)
     }
 
     private func answer(_ trainedLegs: Bool, about lift: RecordID) {
@@ -161,6 +310,50 @@ struct TodayPage: View {
             .background(.quietFill, in: .rect(cornerRadius: 16))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A sore spot that is getting worse: the numbers, and what brings training back.
+private struct GettingWorse: View {
+    let spot: Known.Spot
+    @Environment(AppModel.self) private var model
+
+    private var pain: PainConfig { model.known.config.pain }
+    /// This morning may be the first of the calm ones.
+    private var soonest: LocalDate {
+        let morning = spot.checks.last { $0.body.thisMorning != nil && $0.body.day.date == model.known.today }
+        let isCalm = morning?.body.thisMorning.map { $0.value <= pain.settledMax } ?? false
+        let settled = model.known.today.adding(days: pain.settledMornings - (isCalm ? 1 : 0))
+        guard spot.status.cause == .suddenStrain, let strain = spot.record.issue.strainedOn else {
+            return settled
+        }
+        return max(settled, strain.adding(days: pain.muscleStrainDays))
+    }
+
+    var body: some View {
+        let isRunning = model.runs && spot.status.area.affectsRunning
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Your \(spot.name) is getting worse").font(.headline)
+            Text(spot.status.cause.words)
+            if let numbers = spot.numbers(on: model.known.today) { Text(numbers) }
+            Text(isRunning ? "What brings running back" : "What brings normal training back").font(.headline)
+                .padding(.top, 6)
+            Text(
+                """
+                \(pain.settledMornings) mornings in a row at \(pain.settledMax) or less, so \
+                \(soonest.name(on: model.known.today)) at the earliest. \
+                \(isRunning ? "Then one short, easy run. Runs you skip aren't made up later." : "")
+                """)
+            Text("See someone").font(.headline).padding(.top, 6)
+            Text(
+                """
+                If it stays like this for two weeks. Sooner if you limp when you walk, can't put weight on it, or \
+                it gives way, goes numb or swells fast. The same day if a calf is swollen, warm or red.
+                """)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quietFill, in: .rect(cornerRadius: 16))
     }
 }
 

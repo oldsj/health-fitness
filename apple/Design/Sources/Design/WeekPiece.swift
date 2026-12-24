@@ -6,7 +6,7 @@ public enum PieceKind: String, Hashable, Sendable, CaseIterable {
         switch self {
         case .lift: "Lift"
         case .easyRun: "Easy run"
-        case .hardRun: "Hard run"
+        case .hardRun: "Quality run"
         case .longRun: "Long run"
         case .ride: "Ride"
         case .walk: "Walk"
@@ -64,7 +64,7 @@ public struct DayPiece: Hashable, Sendable, Identifiable {
         self.insteadOf = insteadOf
     }
 
-    /// For VoiceOver: "Wednesday, hard run, 40 minutes, done".
+    /// For VoiceOver: "Wednesday, quality run, 40 minutes, done".
     public var spoken: String {
         var parts = [weekday.name, name.lowercased()]
         if state == .skipped { return (parts + ["skipped"]).joined(separator: ", ") }

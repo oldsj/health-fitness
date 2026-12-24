@@ -4,16 +4,26 @@ import Design
 import Store
 import SwiftUI
 
-/// The last part of setup: asks for Health, reads it, and shows what it found.
+/// The last part of setup: asks for Health, reads it, shows what it found, and then the first week.
 struct HealthSetup: View {
-    @State private var isRead = false
+    private enum Step { case health, found, week }
+
+    @State private var step = Step.health
     @Environment(AppModel.self) private var model
 
     var body: some View {
         NavigationStack {
-            if isRead {
-                Page(title: "What I found", button: "Done", action: model.finishSetup) { FoundRows() }
-            } else {
+            switch step {
+            case .found: Page(title: "What I found") { step = .week } content: { FoundRows() }
+            case .week:
+                Page(
+                    title: "Your first week",
+                    note: "It starts today. The app lays out the days ahead again every day, from what you did.",
+                    button: "Start", action: model.finishSetup
+                ) {
+                    Section { WeekPicture(week: model.picture()).padding(.vertical, 8) }
+                }
+            case .health:
                 Page(
                     title: "Your workouts",
                     note: """
@@ -25,7 +35,7 @@ struct HealthSetup: View {
                 ) {
                     Task {
                         await model.readHealth(asking: true)
-                        isRead = true
+                        step = .found
                     }
                 } content: {
                     Section {
@@ -113,9 +123,13 @@ struct FoundRows: View {
                 "Usual week", value: known.log.usualWeekKm(on: known.today).map(unit.text) ?? "Not known yet")
             LabeledContent(
                 "Longest in 30 days", value: known.log.longestKm(on: known.today).map(unit.text) ?? "None")
-            LabeledContent(
-                "The most to run today",
-                value: known.rules.limits.allowsNoRun ? "No run" : unit.limit(km: known.rules.runCapKm))
+            if let most = model.pick.facts.running?.capKm {
+                LabeledContent(
+                    "The most to run today",
+                    value: model.pick.isDone
+                        ? "Done for today"
+                        : model.pick.limits.allowsNoRun ? "No run" : unit.limit(km: most))
+            }
         }
     }
 
@@ -135,7 +149,7 @@ struct FoundRows: View {
         }
     }
 
-    private func row(_ run: Saved<Workout>) -> some View {
+    private func row(_ run: Saved<Store::Workout>) -> some View {
         let isRace = known.races.contains(run.id)
         let isLeftOut = known.leftOut.contains { $0.id == run.id }
         return Menu {

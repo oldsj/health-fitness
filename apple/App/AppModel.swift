@@ -1,5 +1,6 @@
 import AppLogic
 import Core
+import Design
 import Foundation
 import Observation
 import Store
@@ -22,12 +23,16 @@ final class AppModel {
 
     private(set) var phase = Phase.opening
     private(set) var known: Known!
+    /// Today's, worked out again after every change.
+    private(set) var pick: Recommendation!
     /// `nil` before setup.
     private(set) var week: WeekSettings?
     private(set) var local: LocalState!
     /// How many months of Health were read, while it is being read.
     private(set) var monthsRead: Int?
     var problem: Problem?
+    /// The day on which the user was last asked whether they want a harder workout than the pick.
+    var warnedOn: LocalDate?
     /// The week has runs. Without them, nothing on screen is about running.
     var runs: Bool { week.map { $0.mix.runs > 0 } ?? false }
     /// The question about Health is on screen, which the cover must not hide.
@@ -59,7 +64,7 @@ final class AppModel {
             let url = folder.appending(path: "app.sqlite")
             store = try Store(url: url, as: .phone)
             file = LocalStateFile(beside: url, of: store, now: .now)
-            try load()
+            try load(isReading: true)
             phase = .ready
         } catch {
             phase = .failed(error as? StoreError)
@@ -67,11 +72,29 @@ final class AppModel {
     }
 
     /// Works everything out again from what is saved.
-    private func load() throws {
+    ///
+    /// - Parameter isReading: Health is about to be read. A pick without it isn't kept.
+    private func load(isReading: Bool = false) throws {
         local = file.state
         known = try store.refresh(health: local.health, now: .now, in: .current)
         week = try store.read { try WeekSettings($0) }
+        pick = known.decide()
+        if local.isSetUp, !isReading { try store.write(now: .now) { try $0.keep(pick, known) } }
     }
+
+    /// The week that a pick belongs to, as a picture.
+    func picture(_ pick: Recommendation? = nil) -> WeekPiece {
+        WeekPiece(days: known.cells(pick ?? self.pick).map(DayPiece.init))
+    }
+
+    /// This week with other settings.
+    func picture(of week: WeekSettings) -> WeekPiece? {
+        guard week.isPossible, let known = preview(week.save) else { return nil }
+        return WeekPiece(days: known.cells(known.decide()).map(DayPiece.init))
+    }
+
+    /// Health is being read and has something to say about today, so there is no pick yet.
+    var isCatchingUp: Bool { monthsRead != nil && known.history.through < known.today }
 
     // MARK: Changing something
 
@@ -81,7 +104,7 @@ final class AppModel {
     func save(_ change: (Writer) throws -> Void) -> Bool {
         attempt("That wasn't saved") {
             try store.write(now: .now, change)
-            try load()
+            try load(isReading: monthsRead != nil)
         }
     }
 
@@ -120,7 +143,6 @@ final class AppModel {
     func readHealth(asking: Bool = false) async {
         guard phase == .ready, monthsRead == nil else { return }
         monthsRead = local.health.monthsDone
-        defer { monthsRead = nil }
         do {
             if asking, let source = source as? HealthKitSource {
                 isAskingHealth = true
@@ -131,19 +153,19 @@ final class AppModel {
             try await reading.run(now: .now, in: .current) { done in
                 await MainActor.run { self.monthsRead = done }
             }
-            try load()
         } catch {
             // Without access, or while the phone is locked, what is here stays as it is. The screens
             // show when Health was last read.
-            _ = attempt("Something can't be read") { try load() }
         }
+        monthsRead = nil
+        _ = attempt("Something can't be read") { try load() }
     }
 
     /// When the app comes to the front, and on a new day.
     func refresh() async {
         open()
         guard phase == .ready else { return }
-        _ = attempt("Something can't be read") { try load() }
+        _ = attempt("Something can't be read") { try load(isReading: local.isSetUp) }
         if local.isSetUp { await readHealth() }
     }
 
@@ -189,6 +211,20 @@ final class AppModel {
             _ = attempt("The story wasn't loaded") {
                 try story.write(into: store, health: local.health, now: .now, calendar: .current)
                 try load()
+            }
+        }
+
+        /// As if today's workout had come in from Health.
+        func doTodaysWorkout() {
+            let (kind, minutes) = (pick.pick.kind, pick.pick.minutes ?? 30)
+            guard kind != .rest else { return }
+            save { writer in
+                try writer.save(
+                    Store::Workout(
+                        type: kind.isRun ? "run" : kind.rawValue,
+                        startedAt: Moment(.now.addingTimeInterval(-Double(minutes) * 60)), endedAt: Moment(.now),
+                        day: Day(known.today), tz: TimeZone.current.identifier,
+                        sourceBundle: "com.example.test", km: pick.pick.run?.km))
             }
         }
 

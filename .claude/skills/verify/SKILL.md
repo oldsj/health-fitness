@@ -171,7 +171,7 @@ nice -n 10 swift test --jobs 3 --package-path packages/Store
 
 Add `--filter <test name>` to run one test. Then go past "the tests pass":
 
-- **Rules.** Take a worked example from [docs/recommendation.md](../../../docs/recommendation.md) or `vectors/`, work out the answer by hand from the doc, and compare it with what the public function returns. Change one input so that a limit or a stop applies, and show that the answer gets stricter. From step 3, `swift run pick` prints a pick as text: add its command here then.
+- **Rules.** Take a worked example from [docs/recommendation.md](../../../docs/recommendation.md) or `vectors/`, work out the answer by hand from the doc, and compare it with what the public function returns. Change one input so that a limit or a stop applies, and show that the answer gets stricter. `swift run --package-path packages/Core pick vectors/days.json [id ...]` prints the picks of the invented days as text.
 - **Storage.** Use a database file on disk, never in memory. Write through the public functions, close it, open it again and compare. For a schema change, open a file made by the version before. For export or import, export, import into an empty database, export again, and compare the two files.
 - **Show that the test can fail.** Break the rule on purpose, see its test fail, and put the rule back. `git diff` must then show only your change.
 
@@ -185,7 +185,8 @@ phone=$(xcrun simctl create my-check "iPhone 17" iOS27.3) && xcrun simctl boot $
 xcodegen generate --quiet --spec apple/project.yml
 nice -n 10 xcodebuild build -quiet -jobs 4 -project apple/App.xcodeproj -scheme App \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath apple/DerivedData \
-  CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=
+  CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= \
+  BUNDLE_ID_PREFIX=com.example   # also when Local.xcconfig names the real one
 xcrun simctl install $phone apple/DerivedData/Build/Products/Debug-iphonesimulator/App.app
 xcrun simctl launch $phone com.example.app.dev -invented runner   # or lifter, newRunner, nothing
 xcrun simctl ui $phone appearance dark
@@ -194,7 +195,7 @@ xcrun simctl io $phone screenshot <file in your scratch folder>.png
 ```
 
 - **Without `-invented`** the app asks the simulator's Health, which is empty: "No data found. Check permissions."
-- **Settings, "Test copy"** switches the invented person, loads a sore spot from `vectors/pain.json`, or starts over.
+- **Settings, "Test copy"** switches the invented person, loads a sore spot from `vectors/pain.json`, does today's workout after 4 seconds, so that you can watch the piece go in, or starts over.
 - **To tap through it,** use a small UI test project in your scratch folder, not in the repo.
 - **Go through:** setup with each mix up to "What I found", and only Running mentions a long run. A sore spot opened, checked in, corrected, stopped and looked at. Each emergency sign. A copy saved, everything deleted, and the copy brought in again. Light, dark and the largest text.
 - **Clean up:** `xcrun simctl delete $phone`. Delete only your own.

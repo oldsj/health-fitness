@@ -81,8 +81,8 @@ Past weeks come in release 2. Release 1 shows this week, on Today.
 2. **"Your week":** one line for each kind, with − and +. Zero is a normal answer.
 3. **When:** the days and the time on them, days a week, and what to do on days off.
 4. **Only what this week needs.** With runs: the heart rate limit. With a long run: its day. With rides or walks: how long. With lifts: "Do your lift days always train legs?" Without lifts, one line: "Two short lifts a week are worth it for anyone. You can add them any time."
-5. **The first week,** laid out on its days. What doesn't fit is said there: "Five workouts on three days. This week leaves out a walk and a ride."
-6. **Apple Health,** then **"What I found":** how many of each kind and, with runs, the usual week, the longest run in 30 days and the most to run today. A run can be marked as a race or left out. "What was your longest run this month?", with "I haven't run", comes only here, and only if Health goes back less than 28 days.
+5. **Apple Health,** then **"What I found":** how many of each kind and, with runs, the usual week, the longest run in 30 days and the most to run today. A run can be marked as a race or left out. "What was your longest run this month?", with "I haven't run", comes only here, and only if Health goes back less than 28 days.
+6. **The first week,** laid out on its days. It comes last, because how long each workout is depends on what Health had. How many workouts won't fit is already said under "When".
 
 From release 2, the first page also has "Training for a race?".
 
@@ -94,11 +94,11 @@ From top to bottom:
 
 1. **The day:** name of the workout, weekday and minutes, then [today's open place with the piece that fits](#today-one-place-one-piece). Last night is one small line on it. For a run, one more line of what: "6 times 2 minutes hard".
 2. **The reason,** one sentence from the engine.
-3. **What to do now.** Run: "Ready on your watch. Open the app there and tap Start." The phone can't start a run, so it shows no Start button. Ride or walk: "Start it in the Workout app. It shows up here by itself." Lift from release 3: a Start button.
-4. **How do you feel?** Fine, Tired, Ill. Below it, always: [Something feels wrong](#something-feels-wrong).
+3. **What to do now.** Run: "Ready on your watch. Open the app there and tap Start." The phone can't start a run, so it shows no Start button. Until step 7 there is no watch app, and a run is started like a ride. Ride or walk: "Start it in the Workout app. It shows up here by itself." Lift from release 3: a Start button.
+4. **How do you feel?** Fine, Tired, Ill. Below it, always: [Something feels wrong](#something-feels-wrong). Both stay at the bottom of the screen while the rest scrolls.
 5. **What went into this:** recovery, sleep, the week so far, sore spots. With runs in it, the last 7 days of running. Each row opens its detail.
 6. **What would change it:** up to two lines.
-7. **This week:** once today is done, and on a rest day from the morning, the week takes the place of the open place.
+7. **This week:** once today is done, and on a rest day from the morning, the week takes the place of the open place. Before that, a line opens it.
 8. **Change today.**
 
 | State | What differs |
@@ -108,7 +108,7 @@ From top to bottom:
 | Long run | Says how it compares with the last one, and shows today's limit |
 | First runs | "Run 1 minute, walk 2, seven times." The reason says which week of the start it is |
 | Ride or walk | The minutes, and for a ride the heart rate limit |
-| Rest | "Nothing to do. A walk is fine.", the week, then tomorrow. Where rest days are cells, today is already in place |
+| Rest | "Nothing to do. A walk is fine.", the week, then tomorrow. Today is already in place. "A walk is fine" is left out when the rules don't allow one |
 | Lift, releases 1 and 2 | "Lift", the user's own minutes, "as usual" or "light". If the rules send `avoid` or `go_easy`, that line comes before the reason. "Log it in StrongLifts. It shows up here by itself." Afterwards one question: "Did you train legs?" |
 | Lift, release 3 | Each exercise with its weight and why, and "Time you have" with the cuts shown before the start |
 | Getting worse | No run. The reason says which spot, with the user's own numbers. See [below](#a-day-thats-getting-worse) |
@@ -122,7 +122,8 @@ From top to bottom:
 **Change today** opens a sheet: Easier, up to two swaps, Something else, Not today. One tap each, no reason asked. With a `stop` there is no run in the list, and none under Something else.
 
 - Each line has the icon, the name and one line of what: "2.5 mi, about 27 min".
-- After a tap the sheet says what happens to the rest of the week: "The easy run moves to tomorrow and quality to Thursday." It has Undo and Done.
+- After a tap the sheet says what happens to the rest of the week, a line for each workout: "The quality run moves to Thursday." It has Undo and Done. Closing the sheet another way keeps the choice too.
+- After a choice, the first line is "Back to the app's pick".
 - **Harder** is under Something else, as "Harder than today's pick". The first tap shows the reason for today's pick. The buttons are "Keep the easy run" and "Do the quality run". It isn't shown again that day.
 - **With a `stop`** the sheet starts with why: "No runs until someone has looked at your knee and you've recorded it here." It names what the user does. Without runs in the week it says "No rides", or "No lifts that load your knee". It ends with "I saw someone". A lift says to skip anything that works the area.
 
