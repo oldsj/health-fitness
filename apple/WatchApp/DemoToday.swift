@@ -17,7 +17,6 @@
                         start: demo.startsHere ? { Task { await workoutSaved() } } : nil)
                 }
             }
-            .sensoryFeedback(.impact, trigger: demo.step) { _, step in step == .done }
         }
 
         private func workoutSaved() async {

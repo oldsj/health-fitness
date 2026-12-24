@@ -106,10 +106,17 @@ enum Palette {
         return tone
     }
 
-    /// Quiet, and apart from every kind and from the planned cells.
-    static func base(isDark: Bool) -> Tone {
-        isDark
-            ? Tone(face: RGB(0x2A3441), ink: RGB(0xBAC6D3)) : Tone(face: RGB(0xB9C4D2), ink: RGB(0x2F3D52))
+    /// Sleep and food, under every cell. The same every day.
+    static func layer(_ icon: Icon, _ look: Look) -> Tone {
+        var tone =
+            switch (icon == .sleep, look.isDark) {
+            case (true, false): Tone(face: RGB(0xBAC5E5), ink: RGB(0x2B3D69))
+            case (true, true): Tone(face: RGB(0x485680), ink: RGB(0xE3E9FF))
+            case (false, false): Tone(face: RGB(0xA8CEC6), ink: RGB(0x184A43))
+            case (false, true): Tone(face: RGB(0x305E59), ink: RGB(0xD3FFF5))
+            }
+        if look.hasMoreContrast { tone.ink = look.isDark ? tone.ink.lighter(0.7) : tone.ink.darker(0.75) }
+        return tone
     }
 }
 

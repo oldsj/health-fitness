@@ -18,7 +18,7 @@ Made for people who don't want to track. Someone who never opens a food screen g
 
 ### Food under the week
 
-Food and sleep are the base that [the week](ui.md#the-honeycomb) stands on. The base looks the same every week, for everyone. No answer, weight, training or bad day changes it, and there is nothing in it to fill.
+Food and sleep are two layers under every day of [the week](ui.md#the-honeycomb), and together one base. They look the same every day, for everyone. No answer, weight, training or bad day changes it, and there is nothing in it to fill.
 
 ### Hints that earn their place
 

@@ -18,7 +18,7 @@ struct WeekScreen: View {
                         .multilineTextAlignment(.center)
                         .padding(.top, 4)
                 }
-                WeekPicture(week: week).padding(.vertical, 26)
+                WeekPicture(week: week).padding(.vertical, 22)
                 if let change { Reason(change) }
             }
             .padding(.horizontal, 22)

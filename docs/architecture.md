@@ -787,7 +787,25 @@ A one-time import on the phone. The user exports in StrongLifts under [Settings 
 | App expires | [After 7 days](https://developer.apple.com/support/compare-memberships/) | TestFlight builds last [90 days](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/) |
 | TestFlight | No | Yes |
 
-**Use the paid program from the start.** Reinstalling a watch app every week is not workable. Use TestFlight internal testing for daily use and direct installs from Xcode for device tests. Upload a new build at least every 90 days.
+**Use the paid program from the start.** Reinstalling a watch app every week is not workable. Use TestFlight internal testing for the real app and the test app, and direct installs from Xcode only for the test copy. Upload a new build at least every 90 days.
+
+### Uploading to TestFlight
+
+`make testflight APP=probe`, or `APP=app`, builds the app with its watch app in Release and uploads it. It refuses placeholder IDs, uncommitted changes and a commit that isn't on `main`. `make testflight-archive` does the same build and checks, and sends nothing.
+
+- **No device or certificate is needed.** Archiving with automatic signing needs a development profile, which needs a registered device. So the archive only gets a local signature that holds the entitlements. The export signs again for the App Store, with a [certificate that Apple keeps](https://developer.apple.com/help/account/certificates/cloud-managed-certificates/), through the account in Xcode. **[Not confirmed]** until the first upload.
+- **The build number** is the time in UTC, such as `202603011530`, so it always goes up and says when the 90 days end.
+- **Builds are marked internal only,** so none can go to outside testers or the App Store.
+- **Encryption:** the apps use only Apple's own, so `ITSAppUsesNonExemptEncryption` is `NO`. Check that again before adding a library that brings its own.
+- **Privacy manifest:** the test app declares `UserDefaults`. The main app needs one as soon as its release build uses [an API on Apple's list](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
+
+#### What Apple must know before the first upload
+
+The upload never registers or changes an ID, so the owner does this first. `PREFIX` is the real bundle ID prefix.
+
+1. At developer.apple.com, Certificates, Identifiers & Profiles, Identifiers: register four explicit App IDs, each with **HealthKit** ticked: `PREFIX.app.probe`, `PREFIX.app.probe.watchkitapp`, `PREFIX.app` and `PREFIX.app.watchkitapp`.
+2. In App Store Connect, Apps, New App, platform iOS: one app for `PREFIX.app.probe` and one for `PREFIX.app`. The watch apps come inside them. Names must be unique in the whole App Store, and can change later.
+3. In each app, TestFlight, Internal Testing: make a group with automatic distribution and add yourself.
 
 ### Versions
 
@@ -946,9 +964,9 @@ Also check early: how reliable background delivery is, and whether iOS 27 statis
 1. Join or confirm the paid [Apple Developer Program](https://developer.apple.com/programs/).
 2. Install [Xcode 27.3](https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes) from the Mac App Store. It needs an Apple silicon Mac on macOS 26.6 or later. Open it once, accept the license, and add the iOS and watchOS platforms.
 3. Sign in to Xcode with the developer account and put the team ID in `Local.xcconfig`.
-4. Update the iPhone and watch to 27.3 and turn on Developer Mode on both.
+4. Update the iPhone and watch to 27.3. Developer Mode is only for installs by cable, so for the test copy.
 5. Choose the bundle ID prefix before real use. The app's name can wait.
-6. Create the app in App Store Connect for TestFlight.
+6. Register the IDs and create both apps in App Store Connect ([list](#what-apple-must-know-before-the-first-upload)).
 7. Choose a hostname for the Worker, create a Cloudflare API token limited to editing Workers, and save it with the account ID in a GitHub environment.
    Then sign in with `wrangler login` on the Mac and approve the script that makes the [operator keys](#operator-access-and-restore).
 8. At first launch, allow Health access to **all** recorded data, not only the past 30 days.

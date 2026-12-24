@@ -19,7 +19,7 @@ MAC_CHECKS = store design app-logic run-plan probe-logic apps project
 JOBS ?= 1
 
 # Only these need Xcode. The Mac may still point at the command line tools, so name it here.
-XCODE_PARTS = build-apps probe-build probe-phone probe-watch
+XCODE_PARTS = build-apps probe-build probe-phone probe-watch testflight testflight-archive
 DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
 $(XCODE_PARTS): export DEVELOPER_DIR := $(DEVELOPER_DIR)
 
@@ -36,6 +36,8 @@ help:
 	@echo "make probe-build    needs Xcode: build the test app, signed with your team"
 	@echo "make probe-phone    install the built test app on the phone in Local.mk"
 	@echo "make probe-watch    install the built test app on the watch in Local.mk"
+	@echo "make testflight     needs Xcode: upload APP=probe or APP=app, with its watch app, from main"
+	@echo "make testflight-archive  the same build and checks, and nothing is sent"
 	@echo "One part of check:  make $(CHECKS)"
 
 setup: server/node_modules/.package-lock.json hooks
@@ -118,6 +120,12 @@ probe-phone:
 
 probe-watch:
 	@WATCH_ID="$(WATCH_ID)" tools/apple/probe.sh watch
+
+testflight: project
+	@tools/apple/testflight.sh upload "$(APP)"
+
+testflight-archive: project
+	@tools/apple/testflight.sh archive "$(APP)"
 
 check-text:
 	@node tools/privacy/check.mjs text $(if $(FILE),"$(FILE)")

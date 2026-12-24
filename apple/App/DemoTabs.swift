@@ -10,9 +10,12 @@
         @State private var demo: Demo
         @State private var screen: Screen
         @State private var isLanding = false
+        @State private var opened: DayPiece?
 
         init(demo: Demo) {
             _demo = State(initialValue: demo)
+            let open = UserDefaults.standard.string(forKey: "open")
+            _opened = State(initialValue: demo.week.days.first { $0.weekday.short == open })
             _screen = State(
                 initialValue: UserDefaults.standard.string(forKey: "screen").flatMap(Screen.init) ?? .today)
         }
@@ -31,12 +34,12 @@
                 }
             }
             .tint(.primary)
+            .sheet(item: $opened) { DaySheet(day: $0) }
             .task {
                 guard UserDefaults.standard.bool(forKey: "play") else { return }
                 try? await Task.sleep(for: .seconds(2))
                 workoutSaved()
             }
-            .sensoryFeedback(.impact, trigger: demo.step) { _, step in step == .done }
         }
 
         private func workoutSaved() {
@@ -44,7 +47,7 @@
             withAnimation(.pieceDrop) {
                 isLanding = true
             } completion: {
-                withAnimation(.easeOut(duration: 0.3)) { demo.step = .done }
+                demo.step = .done
                 isLanding = false
             }
         }
