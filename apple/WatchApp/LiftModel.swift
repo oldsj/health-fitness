@@ -55,6 +55,7 @@ final class LiftModel {
     private var changeover: Changeover?
     private var skip: Skip?
     private var ruledOut: [LiftSession.Exercise] = []
+    @ObservationIgnored private var known: Known?
     /// Something hurts that the rules can't place, so the user is asked about the exercise they're in.
     private var stopQuestion: LiftSession.Exercise?
     private var isIll = false
@@ -137,6 +138,13 @@ final class LiftModel {
         return lift?.exercises.filter { $0.isOpen && $0.id != now } ?? []
     }
 
+    /// What was skipped or stopped and can be taken up again.
+    var resumable: [LiftSession.Exercise] {
+        guard let lift, lift.state == .live else { return [] }
+        // Without a day from the phone, nobody knows of a sore spot either.
+        return known?.resumable(in: lift) ?? lift.exercises.filter(\.canResume)
+    }
+
     // MARK: Opening
 
     /// With every look at today, also after a message from the phone.
@@ -157,6 +165,7 @@ final class LiftModel {
             if isNews { rest = newRest(live).flatMap { $0.end > now ? $0 : nil } }
             isForgotten = live.map { $0.isForgotten(at: now) && $0.id != keptGoing } ?? false
         }
+        known = today?.known
         next = nil
         if lift == nil, let today, let pick = today.pick {
             next = try store.liftToday(pick, today.known, now: now)
@@ -309,7 +318,11 @@ final class LiftModel {
         if changeover == nil { fewer() }
     }
 
+    var canUndo: Bool { skip != nil || lift?.lastLogged != nil }
+
+    /// Takes back the last set, or right after a skip the skip.
     func undo() {
+        if let skip { return resume(skip.exercise) }
         guard let last = lift?.lastLogged, let exercise = exercise(of: last),
             change(.click, { try $0.reopenSet(last, in: $1.id) })
         else { return }
@@ -327,6 +340,11 @@ final class LiftModel {
         clear()
         chosen = exercise.id
         schedule()
+    }
+
+    func resume(_ exercise: LiftSession.Exercise) {
+        guard change(.click, { try $0.resumeExercise(exercise.id, in: $1.id) }) else { return }
+        doFirst(exercise)
     }
 
     func skipWarmUps() {

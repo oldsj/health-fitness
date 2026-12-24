@@ -8,8 +8,12 @@ extension LiftSession.Exercise {
     /// Work sets that are done.
     public var doneWork: Int { sets.count { $0.role != .warmup && $0.state == .done } }
     public var openWork: [LiftSession.Set] { openSets.filter { $0.role != .warmup } }
-    /// There is something left to do in it.
-    public var isOpen: Bool { !isSkipped && !openWork.isEmpty }
+    /// There is something left to do in it. Not after pain, until the user takes it up again.
+    public var isOpen: Bool { !isSkipped && reason != .pain && !openWork.isEmpty }
+    /// It was skipped or stopped, and `resumeExercise` would give it work sets again.
+    public var canResume: Bool {
+        !isOpen && sets.contains { $0.role != .warmup && $0.state != .done }
+    }
     /// The set to go on with.
     public var next: LiftSession.Set? {
         guard isOpen else { return nil }
@@ -73,19 +77,25 @@ extension Known {
     /// The exercises with sets left that a sore spot rules out by now. The plan never had them if it was
     /// known before the start, so this is about what came up during the lift.
     public func ruledOut(in lift: LiftSession) -> [LiftSession.Exercise] {
-        lift.exercises.filter { exercise in
-            exercise.isOpen
-                && spots.contains { spot in
-                    let limits = spot.status.limits
-                    if limits.avoidExercises.contains(exercise.plan.exercise.id) { return true }
-                    return limits.areas.contains { area, limit in
-                        switch exercise.plan.exercise.areas[area] {
-                        case .high: limit >= .avoid
-                        case .low: limit == .stop
-                        case nil: false
-                        }
-                    }
+        lift.exercises.filter { $0.isOpen && rulesOut($0) }
+    }
+
+    /// What the user skipped or stopped and may take up again. Not what a sore spot rules out.
+    public func resumable(in lift: LiftSession) -> [LiftSession.Exercise] {
+        lift.exercises.filter { $0.canResume && !rulesOut($0) }
+    }
+
+    private func rulesOut(_ exercise: LiftSession.Exercise) -> Bool {
+        spots.contains { spot in
+            let limits = spot.status.limits
+            if limits.avoidExercises.contains(exercise.plan.exercise.id) { return true }
+            return limits.areas.contains { area, limit in
+                switch exercise.plan.exercise.areas[area] {
+                case .high: limit >= .avoid
+                case .low: limit == .stop
+                case nil: false
                 }
+            }
         }
     }
 }

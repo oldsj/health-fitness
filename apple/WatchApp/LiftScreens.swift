@@ -63,6 +63,9 @@ struct LiftScreens: View {
         case .nothingLeft:
             Message(title: "Nothing left to do") {
                 Button("Finish the lift") { lifting.finish() }.buttonStyle(.main)
+                if !lifting.resumable.isEmpty {
+                    Button("Take one up again") { page = .others }.buttonStyle(.quiet)
+                }
                 Button("Undo") { lifting.undo() }.buttonStyle(.quiet)
             }
         case .summary: LiftSummaryScreen(lifting: lifting)
@@ -549,7 +552,7 @@ extension View {
                 if let onMenu {
                     Button("Skip, switch or finish", systemImage: "ellipsis", action: onMenu)
                 }
-                if lifting.lift?.lastLogged != nil {
+                if lifting.canUndo {
                     Button("Undo", systemImage: "arrow.uturn.backward") { lifting.undo() }
                 }
                 Spacer(minLength: 0)

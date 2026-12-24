@@ -520,7 +520,7 @@ The next set comes back by itself when rest ends.
 
 **Change weight.** Tap the weight, turn the Crown or tap − and +, Done. A drawing shows the plates. If the top set changes, "Back-offs follow: 170".
 
-**Skip or finish.** ⋯ opens: Skip (or Stop) this exercise, Do another first, Something feels wrong, Finish the lift. Before a warm-up it also offers "Skip the warm-up". Skipping takes two taps. A reason can be given afterwards, on a screen that goes away after about 6 seconds: in use, no time, tired or sore. "Sore" opens "Something feels wrong". Finish says what it counts as: "8 of 12 sets done. That counts as a full lift. Nothing counts as missed."
+**Skip or finish.** ⋯ opens: Skip (or Stop) this exercise, Do another first, Something feels wrong, Finish the lift. Before a warm-up it also offers "Skip the warm-up". Skipping takes two taps. A reason can be given afterwards, on a screen that goes away after about 6 seconds: in use, no time, tired or sore. "Sore" opens "Something feels wrong". Undo on that screen takes back the skip. Later, "Do another first" also has what was skipped or stopped, but nothing that a sore spot rules out. Finish says what it counts as: "8 of 12 sets done. That counts as a full lift. Nothing counts as missed."
 
 **The last set** ends the lift: after its changeover the summary comes by itself. After an hour without a set the app asks whether to finish as of the last one.
 

@@ -21,7 +21,11 @@ struct LiftMenu: View {
                         lifting.skipExercise()
                     }
                 }
-                if !lifting.others.isEmpty { Button("Do another first") { page = .others } }
+                if !lifting.others.isEmpty || !lifting.resumable.isEmpty {
+                    Button(lifting.others.isEmpty ? "Take one up again" : "Do another first") {
+                        page = .others
+                    }
+                }
                 if lifting.current?.role == .warmup {
                     Button("Skip the warm-up") {
                         page = nil
@@ -42,25 +46,40 @@ struct LiftMenu: View {
     }
 }
 
+/// What to do before the exercise whose turn it is, and what was skipped or stopped.
 struct OtherExercises: View {
     let lifting: LiftModel
     @Binding var page: LiftPage?
 
     var body: some View {
-        List(lifting.others) { exercise in
-            Button {
-                page = nil
-                lifting.doFirst(exercise)
-            } label: {
-                VStack(alignment: .leading) {
-                    Text(exercise.plan.name)
-                    if let set = exercise.openWork.first {
-                        Text(set.load).font(.footnote).foregroundStyle(.secondary)
-                    }
+        List {
+            ForEach(lifting.others) { exercise in
+                row(exercise, exercise.openWork.first?.load) { lifting.doFirst(exercise) }
+            }
+            ForEach(lifting.resumable) { exercise in
+                row(
+                    exercise,
+                    exercise.doneWork > 0 ? "You stopped it. Go on" : "You skipped it. Do it after all"
+                ) {
+                    lifting.resume(exercise)
                 }
             }
         }
         .closeButton { page = .menu }
+    }
+
+    private func row(
+        _ exercise: LiftSession.Exercise, _ words: String?, choose: @escaping () -> Void
+    ) -> some View {
+        Button {
+            page = nil
+            choose()
+        } label: {
+            VStack(alignment: .leading) {
+                Text(exercise.plan.name)
+                if let words { Text(words).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
     }
 }
 
@@ -236,7 +255,7 @@ struct LiftSummaryScreen: View {
             ScrollView {
                 VStack(spacing: 6) {
                     FlatPlace(
-                        day: DayPiece(Weekday(rawValue: lift.start.day.date.weekday)!, .lift, state: .today),
+                        day: DayPiece(Weekday(rawValue: lift.day.date.weekday)!, .lift, state: .today),
                         isIn: isIn
                     )
                     .frame(height: 60)

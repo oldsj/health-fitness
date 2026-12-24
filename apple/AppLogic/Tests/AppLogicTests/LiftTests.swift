@@ -267,4 +267,11 @@ private actor FakeLiftHealth: LiftHealth {
     #expect(after.ruledOut(in: going).isEmpty)
     let next = try #require(going.current)
     #expect(going.exercise(of: next.id)?.plan.name == "Bench")
+    #expect(!going.exercises[0].isOpen && after.resumable(in: going).isEmpty)
+    // Stopped without a sore spot that rules it out, it can be taken up again.
+    #expect(known.resumable(in: going).map(\.plan.name) == ["Front squat"])
+    try pair.watch.store.write(now: now + 100) {
+        going = try $0.resumeExercise(going.exercises[0].id, in: going.id)
+    }
+    #expect(going.current?.id == lift.current?.id && known.resumable(in: going).isEmpty)
 }

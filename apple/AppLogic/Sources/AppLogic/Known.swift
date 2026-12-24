@@ -259,7 +259,7 @@ extension Lift {
     fileprivate init(_ lift: LiftSession, minutes: Double? = nil, effort: Effort? = nil) {
         let end = lift.endedAt ?? lift.lastActivity
         self.init(
-            id: lift.id.text, day: lift.start.day.date,
+            id: lift.id.text, day: lift.day.date,
             minutes: minutes ?? end.date.timeIntervalSince(lift.startedAt.date) / 60,
             effort: lift.effort.map { Effort($0, by: .user) } ?? effort, legs: .hardSets(lift.hardLegSets))
     }
