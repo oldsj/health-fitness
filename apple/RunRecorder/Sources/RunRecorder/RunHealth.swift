@@ -55,6 +55,11 @@
             return [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus)
         }
 
+        /// A route builder without this permission can spoil the workout that it belongs to.
+        var canSaveRoute: Bool {
+            store.authorizationStatus(for: HKSeriesType.workoutRoute()) == .sharingAuthorized
+        }
+
         // MARK: Workouts
 
         /// The same for the workout of a session and for one rebuilt from the log.
@@ -84,22 +89,91 @@
             }
         }
 
-        func workout(of run: UUID) async throws -> HKWorkout? {
+        /// The pauses in our log that the builder doesn't have. It can miss one that the run ended in, or one
+        /// from around a crash, and Health would count it as running.
+        func pauses(of history: RunHistory, notIn known: [HKWorkoutEvent] = []) -> [HKWorkoutEvent] {
+            history.pauses.flatMap { pause in
+                [(HKWorkoutEventType.pause, pause.start), (.resume, pause.end)].compactMap { type, date in
+                    let isKnown = known.contains {
+                        $0.type == type && abs($0.dateInterval.start.timeIntervalSince(date)) < 2
+                    }
+                    return isKnown
+                        ? nil
+                        : HKWorkoutEvent(
+                            type: type, dateInterval: DateInterval(start: date, duration: 0), metadata: nil)
+                }
+            }
+        }
+
+        /// All that Health has of a run, the one that was saved first in front.
+        func workouts(of run: UUID) async throws -> [HKWorkout] {
             let ours = NSCompoundPredicate(andPredicateWithSubpredicates: [
                 HKQuery.predicateForObjects(from: HKSource.default()),
                 HKQuery.predicateForObjects(
                     withMetadataKey: HKMetadataKeyExternalUUID, allowedValues: [run.uuidString]),
             ])
-            return try await HKSampleQueryDescriptor(
-                predicates: [.workout(ours)], sortDescriptors: [], limit: 1
-            ).result(for: store).first
+            return try await HKSampleQueryDescriptor(predicates: [.workout(ours)], sortDescriptors: [])
+                .result(for: store).sorted { version($0) < version($1) }
+        }
+
+        private func version(_ workout: HKWorkout) -> Int {
+            workout.metadata?[HKMetadataKeySyncVersion] as? Int ?? 0
+        }
+
+        /// Saves a run, unless Health has all of it already.
+        ///
+        /// When the watch shuts down in a run, Health saves the open recording by itself, with our metadata and
+        /// up to that moment. If that reaches the last line of the log, it stays: it has the route and the heart
+        /// rate, and a copy from the log hasn't. If the run went on after it, it goes, but not before the whole
+        /// run is there.
+        ///
+        /// - Parameter isFirstTry: Health can't have it yet. It can't be asked while the watch is locked, and
+        ///   takes a new workout even then.
+        @MainActor
+        func saveOnce(
+            _ history: RunHistory, isFirstTry: Bool = false,
+            as save: ([String: any Sendable]) async throws -> Void
+        ) async throws {
+            // Health may end it at its last sample, a little before our last line.
+            func isWhole(_ workout: HKWorkout) -> Bool {
+                workout.endDate >= history.lastLineAt.addingTimeInterval(-30)
+            }
+            let run = history.script.id
+            var there = isFirstTry ? [] : try await workouts(of: run)
+            if !there.contains(where: isWhole) {
+                var metadata = metadata(for: history.script)
+                // Health lets a higher version take the place of a lower one.
+                metadata[HKMetadataKeySyncVersion] = (there.map(version).max() ?? 0) + 1
+                try await save(metadata)
+                if there.isEmpty { return }
+                there = try await workouts(of: run)
+            }
+            guard let whole = there.first(where: isWhole) else { throw HKError(.errorNoData) }
+            try await delete(there.filter { $0.uuid != whole.uuid })
+        }
+
+        /// Takes a run out of Health that the user doesn't want. Only ours, and only this one.
+        func delete(_ run: UUID) async throws { try await delete(workouts(of: run)) }
+
+        private func delete(_ workouts: [HKWorkout]) async throws {
+            for workout in workouts {
+                // The route shows where someone was, and would stay without its workout.
+                let routes = try await HKSampleQueryDescriptor(
+                    predicates: [.workoutRoute(HKQuery.predicateForObjects(from: workout))],
+                    sortDescriptors: []
+                ).result(for: store)
+                try await store.delete((routes as [HKObject]) + [workout])
+            }
         }
 
         /// Saves a run without its session: start, end, pauses, parts and distance. No route and no heart rate.
-        ///
-        /// A run that is there already stays as it is. It has more than this one would.
+        /// Only call it when it is sure that no session has the run anymore.
+        @MainActor
         func save(rebuilt history: RunHistory) async throws {
-            guard try await workout(of: history.script.id) == nil else { return }
+            try await saveOnce(history) { try await save(rebuilt: history, with: $0) }
+        }
+
+        private func save(rebuilt history: RunHistory, with metadata: [String: any Sendable]) async throws {
             let record = history.record
             let configuration = HKWorkoutConfiguration()
             configuration.activityType = .running
@@ -107,34 +181,45 @@
             let builder = HKWorkoutBuilder(healthStore: store, configuration: configuration, device: .local())
             do {
                 try await builder.beginCollection(at: record.startedAt)
-                try await builder.addMetadata(metadata(for: history.script))
-                let pauses = history.pauses.flatMap { pause in
-                    [(HKWorkoutEventType.pause, pause.start), (.resume, pause.end)].map {
-                        HKWorkoutEvent(
-                            type: $0.0, dateInterval: DateInterval(start: $0.1, duration: 0), metadata: nil)
-                    }
-                }
-                let events = pauses + segments(of: history)
+                try await builder.addMetadata(metadata)
+                let events = pauses(of: history) + segments(of: history)
                 if !events.isEmpty { try await builder.addWorkoutEvents(events) }
                 if let km = record.km, store.authorizationStatus(for: Self.distance) == .sharingAuthorized {
                     let distance = HKQuantity(unit: .meterUnit(with: .kilo), doubleValue: km)
                     try await builder.addSamples([
                         HKQuantitySample(
                             type: Self.distance, quantity: distance, start: record.startedAt,
-                            end: record.endedAt)
+                            end: record.endedAt,
+                            metadata: [
+                                HKMetadataKeySyncIdentifier: Self.distanceID(of: history.script.id),
+                                // The one of a later try takes the place of an earlier one.
+                                HKMetadataKeySyncVersion: Int(Date.now.timeIntervalSince1970),
+                            ])
                     ])
                 }
                 try await builder.endCollection(at: record.endedAt)
+                try await Rehearsal.reach(.rebuilding)
                 _ = try await builder.finishWorkout()
+                try? await Rehearsal.reach(.rebuilt)
             } catch {
                 builder.discardWorkout()
+                // Discarding leaves the samples in Health, where they would count without their run.
+                let left = NSCompoundPredicate(andPredicateWithSubpredicates: [
+                    HKQuery.predicateForObjects(from: HKSource.default()),
+                    HKQuery.predicateForObjects(
+                        withMetadataKey: HKMetadataKeySyncIdentifier,
+                        allowedValues: [Self.distanceID(of: history.script.id)]),
+                ])
+                _ = try? await store.deleteObjects(of: Self.distance, predicate: left)
                 throw error
             }
         }
 
+        private static func distanceID(of run: UUID) -> String { "\(run.uuidString).distance" }
+
         /// How hard the run was, from 1 to 10, on its workout.
         func rate(_ run: UUID, effort: Int) async throws {
-            guard let workout = try await workout(of: run) else { throw HKError(.errorNoData) }
+            guard let workout = try await workouts(of: run).first else { throw HKError(.errorNoData) }
             let sample = HKQuantitySample(
                 type: Self.effort,
                 quantity: HKQuantity(unit: .appleEffortScore(), doubleValue: Double(effort)),

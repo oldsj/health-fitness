@@ -183,6 +183,41 @@ import Testing
         #expect(!unknown.follower.now.canAddOneMore)
     }
 
+    /// Unknown isn't zero: the distance shown would leave room for more.
+    @Test func oneMoreNeedsADistance() throws {
+        for measured in [0.0, 300] {
+            var run = try InventedRun(.repeats(3, hard: 120, easy: 120, most: 20))
+            try run.run(measured)
+            try run.run(600 + 2 * 240 + 30 - measured, isMeasured: false)
+            #expect(!run.follower.now.canAddOneMore)
+            try run.run(5)
+            #expect(run.follower.now.canAddOneMore)
+        }
+    }
+
+    /// Two failed writes in a row, and then the file is back.
+    @Test func noLineIsMissingAfterFailedWrites() throws {
+        var run = try InventedRun(.repeats(3, hard: 30, easy: 40))
+        try run.run(590)
+        let (url, files) = (run.log.url, FileManager.default)
+        func allow(file: Int, folder: Int) throws {
+            try files.setAttributes(
+                [.posixPermissions: folder], ofItemAtPath: url.deletingLastPathComponent().path)
+            try files.setAttributes([.posixPermissions: file], ofItemAtPath: url.path)
+        }
+        try allow(file: 0, folder: 0o500)
+        for _ in 1...20 {
+            run.seconds += 1
+            let mark = RunMark(seconds: run.seconds, km: run.seconds * 0.003)
+            _ = run.follower.take(.reading(.init(seconds: run.seconds, distance: mark)))
+            try? run.log.add(run.follower.takeSteps(), at: InventedRun.start + run.seconds)
+        }
+        try allow(file: 0o600, folder: 0o700)
+        run.km = run.seconds * 0.003
+        try run.run(15)
+        #expect(try RunLog(reading: url).history.state == run.log.history.state)
+    }
+
     @Test func g12NothingIsCuedOnceSomethingFeelsWrong() throws {
         var run = try InventedRun(.repeats(6, hard: 120, easy: 120, most: 6))
         try run.run(600 + 240 + 30)

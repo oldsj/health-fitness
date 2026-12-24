@@ -45,24 +45,28 @@ struct InventedRun {
     }
 
     /// A reading of where the runner is, or one that is `off` by some kilometers.
-    mutating func read(heartRate: Int? = 140, off: Double = 0) throws {
+    mutating func read(heartRate: Int? = 140, off: Double = 0, isMeasured: Bool = true) throws {
+        // As the recorder does it: the log says how long the run has gone on.
+        let active = log.history.activeSeconds(at: Self.start + seconds + paused)
         try tell(
             .reading(
-                .init(seconds: seconds, distance: .init(seconds: seconds, km: km + off), heartRate: heartRate)
-            ))
+                .init(
+                    seconds: active, distance: isMeasured ? .init(seconds: active, km: km + off) : nil,
+                    heartRate: heartRate)))
         paces.append(follower.now.pace)
     }
 
     /// Runs for some seconds, with a reading at the end of every step.
-    mutating func run(_ time: Double, every step: Double = 1, speed: Double = 0.003, heartRate: Int? = 140)
-        throws
-    {
+    mutating func run(
+        _ time: Double, every step: Double = 1, speed: Double = 0.003, heartRate: Int? = 140,
+        isMeasured: Bool = true
+    ) throws {
         let end = seconds + time
         while seconds < end - 1e-9 {
             let next = min(step, end - seconds)
             seconds += next
             km += next * speed
-            try read(heartRate: heartRate)
+            try read(heartRate: heartRate, isMeasured: isMeasured)
         }
     }
 

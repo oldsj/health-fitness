@@ -55,6 +55,8 @@ public struct RunStep: Hashable, Codable, Sendable {
         case limitIsNear
         case feltWrong
         case ended(RunEnd)
+        /// The answers to "Keep it?"
+        case kept, dropped
     }
 
     var mark: RunMark
@@ -71,6 +73,9 @@ public struct RunState: Hashable, Codable, Sendable {
     public private(set) var isPaused = false
     public private(set) var feltWrong = false
     public private(set) var end: RunEnd?
+    public private(set) var isKept = false
+    /// It has to go from Health too, if it is there.
+    public private(set) var isDropped = false
     /// Where the last line was written.
     private(set) var last = RunMark.start
     private(set) var partStart = RunMark.start
@@ -110,6 +115,8 @@ public struct RunState: Hashable, Codable, Sendable {
         case .limitIsNear: limitIsBehind = true
         case .feltWrong: feltWrong = true
         case .ended(let end): self.end = end
+        case .kept: isKept = true
+        case .dropped: isDropped = true
         }
     }
 }

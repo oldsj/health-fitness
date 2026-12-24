@@ -38,6 +38,8 @@ public struct RunHistory: Sendable {
     let start: Start
     private(set) var lines: [Line] = []
     public private(set) var state: RunState
+    private var endedPauses: [DateInterval] = []
+    private var pausedAt: Date?
 
     init(_ start: Start) {
         self.start = start
@@ -52,26 +54,40 @@ public struct RunHistory: Sendable {
     mutating func add(_ line: Line) {
         lines.append(line)
         state.apply(line.step)
+        switch line.step.what {
+        case .paused: pausedAt = pausedAt ?? line.at
+        case .resumed:
+            if let start = pausedAt {
+                endedPauses.append(DateInterval(start: start, end: max(start, line.at)))
+            }
+            pausedAt = nil
+        default: break
+        }
     }
 
     /// Goes on with the run after a crash.
     public var follower: RunFollower { RunFollower(script, from: state) }
 
+    /// How much running since the last line isn't in the log.
+    public func secondsMissing(at date: Date) -> Double {
+        max(0, activeSeconds(at: date) - state.last.seconds)
+    }
+
     /// When each pause began and ended. One that never ended goes on until the last line.
     public var pauses: [DateInterval] {
-        var pauses: [DateInterval] = []
-        var began: Date?
-        for line in lines {
-            switch line.step.what {
-            case .paused: began = line.at
-            case .resumed:
-                if let start = began { pauses.append(DateInterval(start: start, end: max(start, line.at))) }
-                began = nil
-            default: break
-            }
+        endedPauses
+            + [pausedAt].compactMap(\.self).map { DateInterval(start: $0, end: max($0, lastLineAt)) }
+    }
+
+    /// How long the run had gone on at that time, without the pauses.
+    ///
+    /// Only the log says this. Health's own number goes on while the watch pauses by itself.
+    public func activeSeconds(at date: Date) -> Double {
+        let end = pausedAt.map { min($0, date) } ?? date
+        let paused = endedPauses.reduce(0) { sum, pause in
+            sum + max(0, min(pause.end, end).timeIntervalSince(pause.start))
         }
-        if let began { pauses.append(DateInterval(start: began, end: max(began, lastLineAt))) }
-        return pauses
+        return max(0, end.timeIntervalSince(startedAt) - paused)
     }
 
     /// When the run had gone on for that long, without the pauses.
@@ -79,6 +95,12 @@ public struct RunHistory: Sendable {
         var date = startedAt.addingTimeInterval(seconds)
         for pause in pauses where pause.start < date { date += pause.duration }
         return date
+    }
+
+    /// "Keep it?" for a run that was lost, or that is shorter than a minute. Nobody has answered yet.
+    public var asksToKeep: Bool {
+        !state.isKept && !state.isDropped
+            && (state.end == nil || state.end != .feltWrong && state.last.seconds < 60)
     }
 
     /// What a run without an end still needs. It was lost, and counts up to its last line.
@@ -111,6 +133,9 @@ public struct RunHistory: Sendable {
 ///
 /// It is there from Start until the run is in our database and in Health. It never holds a position.
 public struct RunLog: Sendable {
+    /// The file can be opened, and this version can't make sense of it.
+    public struct NotUnderstood: Error {}
+
     public let url: URL
     public private(set) var history: RunHistory
     /// The file has every line of `history`.
@@ -122,17 +147,20 @@ public struct RunLog: Sendable {
         history = RunHistory(.init(at: startedAt, timeZone: timeZone.identifier, script: script))
     }
 
-    /// Opens one that is there. Fails if its first line can't be read.
+    /// Opens one that is there. `NotUnderstood` if its first line can't be read. Any other error means that the
+    /// file can't be opened now, and that says nothing about what is in it.
     public init(reading url: URL) throws {
+        let data = try Data(contentsOf: url)
         self.url = url
         isComplete = true
-        let data = try Data(contentsOf: url)
         var rows = data.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
         // Whatever comes after the last line break was cut off while it was written.
         rows.removeLast()
-        guard let first = rows.first else { throw CocoaError(.fileReadCorruptFile) }
         let decoder = JSONDecoder()
-        history = RunHistory(try decoder.decode(RunHistory.Start.self, from: Data(first)))
+        guard let first = rows.first,
+            let start = try? decoder.decode(RunHistory.Start.self, from: Data(first))
+        else { throw NotUnderstood() }
+        history = RunHistory(start)
         for row in rows.dropFirst() {
             // The lines after one that can't be read are no use without it. All that counts is then written again.
             guard let line = try? decoder.decode(RunHistory.Line.self, from: Data(row)) else {
@@ -149,6 +177,8 @@ public struct RunLog: Sendable {
         let lines = steps.map { RunHistory.Line(at: date, step: $0) }
         for line in lines { history.add(line) }
         guard isComplete, let file = try? FileHandle(forUpdating: url) else {
+            // If this fails too, the next call still has to write all of it.
+            isComplete = false
             let all = try history.lines.map(Self.encode).reduce(Self.encode(history.start), +)
             try all.write(to: url, options: .atomic)
             isComplete = true
@@ -163,16 +193,40 @@ public struct RunLog: Sendable {
         isComplete = true
     }
 
-    /// The watch went off during the run, and the user keeps what there is of it.
-    public mutating func endAsLost() throws { try add(history.missingEnd, at: history.lastLineAt) }
+    /// The user keeps the run, and isn't asked again after a crash. If the watch went off in the middle of it,
+    /// it counts up to its last line.
+    public mutating func keep() throws {
+        try add(
+            history.missingEnd + [RunStep(mark: history.state.last, what: .kept)], at: history.lastLineAt)
+    }
+
+    /// The user doesn't want the run. The file goes once Health doesn't have it either.
+    public mutating func drop() throws {
+        try add([RunStep(mark: history.state.last, what: .dropped)], at: history.lastLineAt)
+    }
 
     public func delete() throws { try FileManager.default.removeItem(at: url) }
 
-    /// The logs that are still there.
+    /// The logs that are still there, also those that were set aside, unless their run has another one.
     public static func files(in folder: URL) -> [URL] {
-        let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-        return (files ?? []).filter { $0.pathExtension == "jsonl" }
+        let files =
+            (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let logs = files.filter { $0.pathExtension == "jsonl" }
+        let names = Set(logs.map { $0.deletingPathExtension().lastPathComponent })
+        return logs
+            + files.filter { isAside($0) && !names.contains($0.deletingPathExtension().lastPathComponent) }
     }
+
+    /// Renames a file that nobody can read now, so that another log can have its name. It is never deleted,
+    /// because a later version may understand it.
+    public static func setAside(_ url: URL) throws {
+        try FileManager.default.moveItem(
+            at: url, to: url.deletingPathExtension().appendingPathExtension(asideExtension))
+    }
+
+    public static func isAside(_ url: URL) -> Bool { url.pathExtension == asideExtension }
+
+    private static let asideExtension = "unread"
 
     private static func encode(_ value: some Encodable) throws -> Data {
         try JSONEncoder().encode(value) + Data([UInt8(ascii: "\n")])

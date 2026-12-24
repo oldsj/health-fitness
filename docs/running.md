@@ -61,21 +61,23 @@ In `apple/WatchApp` it is behind `RunStarter`, as `RecorderStarter`. `WorkoutApp
 1. Check the pick again, as step 7 does, and save `pick_start`.
 2. `HKWorkoutSession` with `.running` and `.outdoor` or `.indoor`, its `associatedWorkoutBuilder()`, and an `HKLiveWorkoutDataSource`.
 3. `prepare()` and three seconds. An app that is closed in them leaves nothing behind.
-4. Write the first line of the run log, with the time of the start. Then `startActivity(with:)` and `beginCollection(at:)` with the same time.
-5. Outdoors: a `CLBackgroundActivitySession`, and `CLLocationUpdate.liveUpdates(.fitness)` ([page](https://developer.apple.com/documentation/corelocation/handling-location-updates-in-the-background)). Leave out points that are more than 50 m off, and give the rest to `builder.seriesBuilder(for: .workoutRoute())`. A point is never written anywhere else.
+4. Write the first line of the run log, with the time of the start. Then `startActivity(with:)` and `beginCollection(at:)` with the same time, and `addMetadata`: `HKMetadataKeySyncIdentifier` and `HKMetadataKeyExternalUUID` are the run's ID, `HKMetadataKeySyncVersion` is always 1, and `PickID` is the pick's. With it now, a session whose log is lost still says which run it is.
+5. Outdoors, and only if Health may get a route: a `CLBackgroundActivitySession`, and `CLLocationUpdate.liveUpdates(.fitness)` ([page](https://developer.apple.com/documentation/corelocation/handling-location-updates-in-the-background)). Leave out points that are more than 50 m off, and give the rest to `builder.seriesBuilder(for: .workoutRoute())`. A point is never written anywhere else.
 
-**During.** Active seconds come from [`builder.elapsedTime(at:)`](https://developer.apple.com/documentation/healthkit/hkworkoutbuilder/elapsedtime(at:)), which leaves out pauses. The page of `elapsedTime` without a date says that it includes them. Distance and heart rate come from `builder.statistics(for:)`. We never add up distance from GPS points, so the watch, Health and [records](records.md) all have one number.
+**During.** Active seconds come from our own log: the time since the start without the logged pauses. That goes for "now" and for when a distance or a heart rate was measured. [`builder.elapsedTime(at:)`](https://developer.apple.com/documentation/healthkit/hkworkoutbuilder/elapsedtime(at:)) leaves out only the pauses that the builder knows, and [Auto-Pause](#pauses-rain-and-the-always-on-screen) isn't one of them. Distance and heart rate come from `builder.statistics(for:)`. We never add up distance from GPS points, so the watch, Health and [records](records.md) all have one number.
 
 **End**
 
-1. Write the `ended` line, then save the `run_session` record.
-2. `stopActivity(with:)`, wait for `.stopped`, `endCollection(at:)`.
-3. `addMetadata`: `HKMetadataKeySyncIdentifier` and `HKMetadataKeyExternalUUID` are the run's ID, `HKMetadataKeySyncVersion` is always 1, and `PickID` is the pick's.
-4. `addWorkoutEvents`: one `.segment` for each part (step 45).
+1. Write the `ended` line. `stopActivity(with:)`, and wait for `.stopped`.
+2. Save the `run_session` record.
+3. After a crash or a failed try, look in Health for the run's ID. If [all of the run](#surviving-a-crash) is there, go on with 6. The first try doesn't look, because Health can't have the run yet, and can't be asked while the watch is locked.
+4. `addWorkoutEvents`: the pauses in our log that the builder lacks, and one `.segment` for each part (step 45). In the simulator the builder lacked a pause that the run ended in, and Health counted it as running. Then `endCollection(at:)`. The builder takes nothing after it.
 5. `finishWorkout()`. It finishes the route too. The header says never to call `finishRoute` with a workout builder, though the web page still shows it. No workout *and* no error means it was saved while the watch was locked, so don't save again.
 6. `session.end()`. Delete the log once the record and the workout are both saved.
 
-A run of less than a minute asks "Keep it?", unless something felt wrong.
+If 3 to 5 fail, the session stays, because it still has the route and the heart rate. The same builder tries three times, and three times more after the last screen. Only then the session ends without a workout, and Health gets [a copy from the log](#surviving-a-crash). While the watch is locked the session stays, because a copy couldn't be saved either.
+
+A run of less than a minute asks "Keep it?", unless something felt wrong. The answer goes in the log, so a crash doesn't ask again.
 
 ## What is saved when
 
@@ -87,7 +89,7 @@ A run of less than a minute asks "Keep it?", unless something felt wrong.
 | End | `ended` and why | `run_session` with its parts and splits, and on the list to the phone | Workout, route, parts |
 | Afterwards | Deleted | Check-in, new pick | Effort, if given |
 
-- **The log** is `Runs/<run ID>.jsonl` in `DataFolder`: one JSON object a line, only ever added to. It has the folder's file protection and stays out of backups. Four hours are about 150 KB. It holds no position.
+- **The log** is `Runs/<run ID>.jsonl` in `DataFolder`: one JSON object a line, only ever added to. It has the folder's file protection and stays out of backups. Four hours are about 200 KB. It holds no position.
 - **`run_session`** is a new kind, with its table, schema and merge rule, in the next free migration:
 
 ```sql
@@ -109,11 +111,15 @@ run_session    (pick_id, started_at, ended_at, day, tz, indoor, active_s, km, mo
 
 | What happens | What the app does |
 | --- | --- |
-| **It crashes or is closed** | The system opens it again and calls `handleActiveWorkoutRecovery()`. `recoverActiveWorkoutSession()` gives back the session and builder. Set the delegates, data source and location again, and rebuild the follower from the log. The screen says "Carried on" for a moment |
-| **The session is gone too,** after an empty battery or a restart | The next launch finds a log without `ended`: "Your run stopped at 2.1 mi. Keep it?" It is saved with `HKWorkoutBuilder` from the log: start, end, distance. No route |
-| **Saving to Health fails** | The record and the log stay. Try again at the next launch, but first look in Health for the run's ID: a run that is there has its route and heart rate, and one from the log doesn't. The [sync identifier](https://developer.apple.com/documentation/healthkit/hkmetadatakeysyncidentifier) alone isn't enough, because only a *higher* version replaces a workout |
+| **It crashes or is closed** | The system opens it again and calls `handleActiveWorkoutRecovery()`. `recoverActiveWorkoutSession()` gives back the session and builder. Set the delegates, data source and location again, and rebuild the follower from the log. Pauses that the log missed come from the builder's events. The screen says "Carried on" for a moment. A session that was already stopped is saved, not followed |
+| **It can't find out** whether there is a session | An error isn't "no". Nothing is asked and no copy is saved, or Health could have the run twice. Try again after 30 seconds, then later and later, and at the next launch |
+| **The session is gone too,** after an empty battery or a restart | The next launch finds a log without `ended`: "Your run stopped at 2.1 mi. Keep it?" It is saved with `HKWorkoutBuilder` from the log: start, end, distance. No route. Right before that, look for the session once more. The distance has a sync identifier of its own, `<run ID>.distance`. If saving fails, delete it, because discarding a workout leaves its samples in Health |
+| **The watch shuts down in a run** | Health saves the open recording by itself, up to that moment and with our metadata. Compare its end with the last line of the log. If it reaches that (30 seconds less is fine), it stays, because it has the route and the heart rate. If not, first save the whole run with a higher sync version, then delete the short one if it is still there. "Drop it" deletes what Health has of the run, with its route: only from our app, and only with this ID. The answer is in the log, which stays until that has worked |
+| **Saving to Health fails** | The record and the log stay. Try again after the last screen and at the next launch, but first look in Health for the run's ID: a run that is there has its route and heart rate, and one from the log doesn't. The [sync identifier](https://developer.apple.com/documentation/healthkit/hkmetadatakeysyncidentifier) alone isn't enough, because only a *higher* version replaces a workout |
 | **The last line is cut off** | Skip it. Everything before it counts |
-| **The log can't be read** | Go on recording as a plain run, with the distance from the builder and today's limit |
+| **The log can't be opened,** for example before the first unlock | Leave it and try again later |
+| **The log can't be understood,** for example because a newer version wrote it | Rename it to `.unread` and tell the user. A later version tries it again. No log is deleted before its run is saved |
+| **The run goes on without its log** | Go on recording as a plain run, with the ID from the workout's metadata, the distance from the builder and today's limit |
 | **Another app starts a workout** | Ours ends ([`errorAnotherWorkoutSessionStarted`](https://developer.apple.com/documentation/healthkit/hkworkoutsession)). Save what there is and say so |
 
 Rebuilding uses the lines for finished parts as they are, and never works out again where a part ended. The time and distance since the last line come from the builder.
@@ -167,11 +173,16 @@ All of these numbers are judgment. S10 checks them.
 
 `Recorder.replay(script, timesFaster: 20)` plays a whole run with an invented runner who does what the plan says: countdown, parts, cues, log and record. All buttons work. It asks for no access and writes nothing to Health, and it is only there in a debug build for the simulator. The test app has it under S10, and `-timesFaster 5` at launch slows it down.
 
-`Recorder.start` works in the simulator too. The system makes up a heart rate and a distance, so starting, a crash and saving can be tried with the real session.
+`Recorder.start` works in the simulator too. The system makes up a heart rate and a distance, so starting, a crash and saving can be tried with the real session. In a debug build for the simulator:
+
+- `-crashAt <place>` at launch crashes the app there: `started` (before the builder has begun), `stopped`, `finishing`, `finished` (saved, and the session not ended).
+- `-failAt <place> -failTimes 2` makes that step fail twice. Also `recovering` (looking for the session) and `rebuilding` (a copy from the log).
+- "Stand still or move" on the S10 page does what Auto-Pause does.
+- The recorder tells the console what it finds after a crash: `log show --predicate 'category == "Recorder"'`.
 
 ## Pauses, rain and the Always On screen
 
-- **Pause** is on the controls page. Pressing both buttons sends the app a [request](https://developer.apple.com/documentation/healthkit/hkworkouteventtype/pauseorresumerequest) that it has to act on. If Auto-Pause is on in the watch's settings, the session [reports it](https://developer.apple.com/documentation/healthkit/hkworkouteventtype/motionpaused) and we follow.
+- **Pause** is on the controls page. Pressing both buttons sends the app a [request](https://developer.apple.com/documentation/healthkit/hkworkouteventtype/pauseorresumerequest) that it has to act on. If Auto-Pause is on in the watch's settings, the session [reports it](https://developer.apple.com/documentation/healthkit/hkworkouteventtype/motionpaused) and we follow. It pauses neither itself nor its builder, so we add a `.pause` and a `.resume` to the builder, unless the session is paused too. Without them Health would count the time as running **[S10]**.
 - **Rain:** Water Lock from the Control Center, as with any app. Steps go on by themselves and can be felt.
 - **Wrist down:** the app [stays on screen](https://developer.apple.com/documentation/watchos-apps/designing-your-app-for-the-always-on-state) with fewer updates. The same numbers in the same places, dimmer, without filled areas.
 - **No phone needed.** The pick, the steps, GPS and the log are on the watch.
@@ -257,15 +268,17 @@ For a time trial or a race: the target, how far ahead or behind, and the pace fo
 
 1. Go once around a loop of about 1 km with our recorder, then once with Apple's Workout app.
    Ours has a session of 8 minutes, and goes on recording after it: 2 easy, 1 faster, 1 easy, 1 faster, 3 easy. It gives five cues, with the one at the end.
-2. On ours: wrist down for the five cues, one pause with both buttons, Water Lock for a minute, and "Crash now" once.
-3. Afterwards the page asks how many cues were felt. "Compare the runs" then reads both runs from Health and shows distance, copies, route and heart rate. Look at the run in Fitness too.
+   Turn on Auto-Pause for running in the watch's Settings, under Workout.
+2. On ours: wrist down for the five cues, one pause with both buttons, Water Lock for a minute, and "Crash now" once, in the easy part after the first faster one. In that faster part, stand still for a minute. At the end, tap Pause and then End.
+3. Afterwards the page asks how many cues were felt. "Compare the runs" then reads both runs from Health and shows distance, copies, route, also after the crash, heart rate, how long the run was against our log, and the longest time without a distance. Look at the run in Fitness too.
 
 | Passes if | If not |
 | --- | --- |
 | Distance is within 3% of Apple's app | Runs go back to the Workout app until it is fixed: one line, the `RunStarter` |
 | All five cues were felt | The optional voice moves up |
 | After the crash the run goes on, with no more than 10 seconds lost | Fix before any long run |
-| Health has it once, with its route and heart rate | Fix before real use |
+| Health has it once, with its route and heart rate, and the route goes on after the crash. Any test run at the same time counts as a second copy | Fix before real use |
+| The clock of the faster part stops while standing still, and the active time in Health is within 5 seconds of our log | Fix before runs with timed parts |
 | On the first run of about an hour, it uses at most 15% of the battery | Runs over 90 minutes go to the Workout app until it is fixed |
 
 ## Invented runs for the tests
@@ -286,4 +299,4 @@ For a time trial or a race: the target, how far ahead or behind, and the pace fo
 | **G12** | An emergency sign in repeat 2 | `felt_wrong`, saved, and no cue after it |
 | **G13** | A pick without roles or targets, saved by the version before | Opens, and its first and last easy parts are the warm-up and cool-down |
 
-G1 to G7 are step 44, and G8 to G13 are step 45.
+G1 to G7 are step 44, and G8 to G13 are step 45. Two more came from a review: "one more" needs a distance that is measured right now, and a log loses no line after failed writes.

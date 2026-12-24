@@ -11,7 +11,8 @@
         private let timesFaster: Double
         private let part: () -> RunScript.Part.Role?
         private(set) var now = Date()
-        private var mark = RunMark.start
+        private var seconds = 0.0
+        private var km = 0.0
         private var heartRate = 95.0
         private var hasStarted = false
         private var isPaused = false
@@ -34,17 +35,17 @@
                 case .run, nil: (6.5, 146)
                 }
             // A little up and down, so that the screen is alive.
-            let wobble = sin(mark.seconds / 17)
+            let wobble = sin(seconds / 17)
             heartRate += (wanted + 5 * wobble - heartRate) / 25
-            mark = RunMark(
-                seconds: mark.seconds + 1, km: mark.km + 1 / (minutesPerKm * 60) * (1 + 0.03 * wobble))
+            seconds += 1
+            km += 1 / (minutesPerKm * 60) * (1 + 0.03 * wobble)
         }
 
         func prepare() {}
-        func start(at date: Date) async throws { hasStarted = true }
+        func start(_ script: RunScript, at date: Date) async throws { hasStarted = true }
 
-        func reading() -> RunFollower.Reading {
-            .init(seconds: mark.seconds, distance: mark, heartRate: Int(heartRate.rounded()))
+        func measured() -> Measured {
+            Measured(km: (km, now), heartRate: (Int(heartRate.rounded()), now))
         }
 
         func pause() {
@@ -60,6 +61,7 @@
         func stop(at date: Date) async {}
         func save(_ history: RunHistory) async throws {}
         func discard() {}
+        func remove(_ run: UUID) async throws {}
     }
 
     extension Recorder {
@@ -72,5 +74,9 @@
                 script, from: ReplayedRun(timesFaster: timesFaster) { [weak self] in self?.now?.part?.role },
                 in: .temporaryDirectory)
         }
+
+        /// In a run with a real session: the runner stands still, or moves again. Only a watch notices that by
+        /// itself, but what follows from it is the same here.
+        public func rehearseAutoPause() { liveRun?.session.rehearseAutoPause() }
     }
 #endif

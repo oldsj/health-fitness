@@ -15,8 +15,8 @@ struct ProbeWatchApp: App {
         init() {
             // Also after a crash that the system says nothing about, such as an empty battery.
             let recorder = model.recorder
-            Delegate.recover = { Task { await recorder.recover() } }
-            Delegate.recover()
+            Delegate.recover = { Task { await recorder.recover(after: .system) } }
+            Task { await recorder.recover(after: .launch) }
         }
     #endif
 

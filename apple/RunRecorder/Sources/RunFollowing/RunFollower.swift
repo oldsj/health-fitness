@@ -55,6 +55,8 @@ public struct RunFollower: Sendable {
     private(set) var here: RunMark
     private(set) var heartRate: Int?
     private var distance: MeasuredDistance
+    /// Something has measured the distance since the start, or since a crash.
+    private var isMeasured = false
     private var window: PaceWindow
     private var shownPace: Int?
     private var heart: HeartAverage
@@ -211,6 +213,7 @@ public struct RunFollower: Sendable {
         case .moved: window.add(mark)
         case .jumped: window.startAgain(at: mark)
         }
+        isMeasured = true
         return state.splits.ending(from: last, to: mark)
     }
 
@@ -312,10 +315,12 @@ public struct RunFollower: Sendable {
     // MARK: One more
 
     /// What is left of the run with one more repeat in it. `nil` when it is too early, too late, the third,
-    /// or more than today's limit has room for.
+    /// or more than today's limit has room for. Also when nothing measures the distance right now: nobody
+    /// knows then how much room there is.
     private func withOneMore() -> [RunScript.Part]? {
         let index = state.results.count
-        guard let part = state.part, state.timesAdded < Self.mostAdded, let most = script.mostKm,
+        guard isMeasured, here.seconds - distance.last.seconds < Self.noDistanceSeconds,
+            let part = state.part, state.timesAdded < Self.mostAdded, let most = script.mostKm,
             let last = state.parts.lastIndex(where: \.role.isFast), index >= last,
             var easy = state.parts[..<last].last(where: { $0.role == .recovery })
         else { return nil }
