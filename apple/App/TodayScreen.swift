@@ -4,8 +4,8 @@ import SwiftUI
 /// Today's workout: its name and length, its piece over the open place, and why.
 ///
 /// Nothing here starts or finishes a workout. That happens on the watch, and when the workout is
-/// saved the piece lands by itself. After that, and on a rest day from the morning, it shows
-/// the week with today in it.
+/// saved the piece snaps into the week by itself. After that, and on a rest day from the morning,
+/// it shows the week with today in it.
 struct TodayScreen: View {
     let week: WeekPiece
     let today: Weekday
@@ -17,7 +17,6 @@ struct TodayScreen: View {
     /// the day in `week` becomes done.
     let isIn: Bool
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -31,18 +30,18 @@ struct TodayScreen: View {
                         .multilineTextAlignment(.center)
                         .padding(.top, 4)
                     if day.state == .today {
-                        VStack(spacing: 0) { open(day) }.transition(.opacity)
+                        open(day).transition(.identity)
                     } else {
-                        VStack(spacing: 26) {
+                        VStack(spacing: 22) {
                             WeekPicture(week: week)
                             if day.kind == .rest { Reason(reason) }
                         }
-                        .padding(.vertical, 26)
-                        .transition(.opacity.combined(with: .scale(reduceMotion ? 1 : 0.94)))
+                        .padding(.vertical, 22)
+                        .transition(.identity)
                     }
                 } else {
                     ScreenTitle("Nothing today")
-                    WeekPicture(week: week).padding(.vertical, 26)
+                    WeekPicture(week: week).padding(.vertical, 22)
                 }
             }
             .padding(.horizontal, 22)
@@ -52,16 +51,16 @@ struct TodayScreen: View {
         .background(.paper)
     }
 
-    @ViewBuilder private func open(_ day: DayPiece) -> some View {
-        let place = TodayPlace(day: day, isIn: isIn).frame(maxWidth: 164).padding(.vertical, 24)
-        // Very large text would push the reason off the screen, so there it comes first.
-        if textSize.isAccessibilitySize {
-            why.padding(.top, 24)
-            place
-        } else {
-            place
-            why
+    /// The last frame of the snap is the same as the week, in the same place, so the two are
+    /// swapped without a transition.
+    private func open(_ day: DayPiece) -> some View {
+        VStack(spacing: 22) {
+            // Very large text would push the reason off the screen, so there it comes first.
+            if textSize.isAccessibilitySize { why }
+            TodayPlace(day: day, isIn: isIn, week: week)
+            if !textSize.isAccessibilitySize { why }
         }
+        .padding(.vertical, 22)
     }
 
     private var why: some View {
@@ -74,6 +73,8 @@ struct TodayScreen: View {
                     .multilineTextAlignment(.center)
             }
         }
+        .opacity(isIn ? 0 : 1)
+        .animation(.easeOut(duration: 0.25), value: isIn)
     }
 
     private func line(_ day: DayPiece) -> String {

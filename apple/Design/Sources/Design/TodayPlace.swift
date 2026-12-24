@@ -2,106 +2,117 @@ import SwiftUI
 
 /// Today on the phone: one open place with the icon that fits, and its piece above it.
 ///
-/// It only shows. When the workout is saved, set `isIn` inside `withAnimation(.pieceDrop)` and the
-/// piece lands by itself. With Reduce Motion it fades from one to the other.
+/// It only shows. When the workout is saved, set `isIn` inside `withAnimation(.pieceDrop)`. With a
+/// `week` the other days appear around the place, the piece is pulled in, and its neighbors give a
+/// little. The last frame is the same as `WeekView` with today done, so swap to that without a
+/// transition. Without a `week` the piece goes into the one place. With Reduce Motion it fades.
+///
+/// It plays the one short haptic when the piece clicks in.
 public struct TodayPlace: View {
     let day: DayPiece
     let isIn: Bool
+    let week: WeekPiece?
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(day: DayPiece, isIn: Bool) {
+    public init(day: DayPiece, isIn: Bool, week: WeekPiece? = nil) {
         self.day = day
         self.isIn = isIn
+        self.week = week
     }
 
     public var body: some View {
-        let size = Landing.bounds.size
-        GeometryReader { proxy in
-            let scale = proxy.size.width / size.width
-            ZStack(alignment: .bottom) {
-                WeekBase(frame: Landing.frame, pose: .today, scale: scale)
-                    .frame(height: Landing.frame.bounds.height * scale)
-                Landing(
-                    kind: day.kind, look: Look(scheme, contrast), fall: isIn ? 1 : 0, fades: reduceMotion)
-            }
-        }
-        .aspectRatio(size.width / size.height, contentMode: .fit)
+        SnapView(
+            day: day, week: week, look: Look(scheme, contrast), text: CellFace.TextScale(textSize),
+            fades: reduceMotion, time: isIn ? 1 : 0
+        )
         .accessibilityElement()
         .accessibilityLabel(day.spoken)
     }
 }
 
 extension Animation {
-    /// How a piece falls into its place: faster and faster, for 0.45 seconds.
-    public static let pieceDrop = Animation.timingCurve(0.5, 0, 0.95, 0.6, duration: 0.45)
+    /// The whole snap. The parts of it have their own speeds, so this one is even.
+    public static let pieceDrop = Animation.linear(duration: 0.95)
 }
 
-private struct Landing: View, Animatable {
-    let kind: PieceKind
+struct SnapView: View, Animatable {
+    let day: DayPiece
+    let week: WeekPiece?
     let look: Look
-    /// 0 while the piece hangs over its place, 1 when it is in.
-    var fall: CGFloat
+    let text: CellFace.TextScale
     let fades: Bool
+    /// From 0, when the workout is saved, to 1.
+    var time: CGFloat
 
     nonisolated var animatableData: CGFloat {
-        get { fall }
-        set { fall = newValue }
+        get { time }
+        set { time = newValue }
     }
-
-    static let frame = BoardFrame(count: 1, pose: .today)
-    /// The base, with room for the piece above it.
-    static let bounds: CGRect = {
-        let below = frame.bounds
-        return CGRect(x: below.minX, y: hangsAt - 50, width: below.width, height: below.maxY - hangsAt + 50)
-    }()
-    private static let hangsAt: CGFloat = -108
-    /// The piece just fits the hollow, and stands out a little so that it still reads as a piece.
-    private static let restsAt: CGFloat = -3
-    private static let radius = Honeycomb.radius - 7
 
     var body: some View {
-        Canvas { context, size in
-            let scale = size.width / Self.bounds.width
-            context.scaleBy(x: scale, y: scale)
-            context.translateBy(x: -Self.bounds.minX, y: -Self.bounds.minY)
-
-            let open = Palette.tone(DayPiece(.monday, kind, state: .today), look)
-            context.drawOpenPlace(
-                at: .zero, tilt: Pose.today.tilt, thickness: Pose.today.thickness,
-                ring: Palette.tone(kind).face, bottom: open.face, depth: 9, look: look)
-            drawIcon(context, y: 4, size: 44, ink: open.ink)
-
+        let snap = Snap(time, side: Honeycomb.side(day.weekday), hasWeek: week != nil)
+        ZStack {
             if fades {
-                drawPiece(context, y: Self.hangsAt, opacity: 1 - fall)
-                drawPiece(context, y: Self.restsAt, opacity: fall)
+                // One after the other, or both would show through each other.
+                board(Snap(0, side: 0, hasWeek: false)).opacity(1 - 2.5 * time)
+                board(Snap(1, side: 0, hasWeek: week != nil)).opacity(2 * time - 0.7)
             } else {
-                drawPiece(context, y: Self.hangsAt + (Self.restsAt - Self.hangsAt) * fall, opacity: 1)
+                board(snap)
             }
         }
+        .sensoryFeedback(.impact, trigger: snap.isIn) { _, isIn in isIn }
     }
 
-    private func drawPiece(_ context: GraphicsContext, y: CGFloat, opacity: Double) {
-        guard opacity > 0 else { return }
-        var context = context
-        context.opacity = opacity
-        let tone = Palette.tone(DayPiece(.monday, kind, state: .done), look)
-        // What is below the rim is inside the place, and can't be seen.
-        let thickness = min(14, max(3, -y))
-        context.drawPrism(
-            at: CGPoint(x: 0, y: y), radius: Self.radius, tilt: Pose.today.tilt, thickness: thickness,
-            face: tone.face, look: look, gloss: 0.28)
-        drawIcon(context, y: y + 1.6, size: 52, ink: RGB(0xFFFFFF), opacity: 0.38)
-        drawIcon(context, y: y, size: 52, ink: tone.ink)
+    private func board(_ snap: Snap) -> some View {
+        let others = week?.days ?? []
+        let today = snap.isIn ? day.done : day
+        return Board(
+            week: WeekPiece(days: [today] + others), look: look, text: text, closeUp: snap.closeUp,
+            center: day.weekday,
+            loose: snap.isIn ? nil : Board.Loose(day: day.done, offset: snap.offset), give: snap.give)
+    }
+}
+
+/// Where everything is at one moment of the snap. The pull and the give are those of
+/// docs/mockups/snap/snap.js.
+struct Snap {
+    /// 1 is only today's place, 0 is the week.
+    var closeUp: CGFloat
+    var offset: CGPoint
+    var isIn: Bool
+    var give: CGFloat
+
+    /// Where the piece hangs until the workout is saved.
+    static let start = CGPoint(x: 0, y: -104)
+    /// When it clicks in, as a share of the whole time.
+    static let click: CGFloat = 0.8
+
+    init(_ time: CGFloat, side: CGFloat, hasWeek: Bool) {
+        let opening = hasWeek ? Self.part(time, 0, 0.5) : 0
+        let opened = opening * opening * (3 - 2 * opening)
+        closeUp = 1 - opened
+        // In the week it hangs lower and to the outside, so that it hides less.
+        let hanging = CGPoint(x: mix(0, 24 * side, opened), y: mix(Self.start.y, -43, opened))
+        let distance = hypot(hanging.x, hanging.y)
+        let left = Self.left(Self.part(time, 0.35, Self.click), distance: distance)
+        offset = CGPoint(x: hanging.x * left, y: hanging.y * left)
+        isIn = time >= Self.click
+        give = hasWeek ? 2.3 * sin(Self.part(time, Self.click, 1) * .pi) : 0
     }
 
-    private func drawIcon(
-        _ context: GraphicsContext, y: CGFloat, size: CGFloat, ink: RGB, opacity: Double = 1
-    ) {
-        let icon = IconShape(kind).path(in: CGRect(x: -size / 2, y: -size / 2, width: size, height: size))
-        let place = CGAffineTransform(translationX: 0, y: y).scaledBy(x: 1, y: Pose.today.tilt)
-        context.fill(icon.applying(place), with: .color(ink.color.opacity(opacity)))
+    /// How far it still has to go: gently at first, then pulled in over the last few points.
+    static func left(_ time: CGFloat, distance: CGFloat) -> CGFloat {
+        let pull = min(1, 10 / max(distance, 1))
+        let pause = 0.72 * (1 - pull)
+        if time < pause { return pull + (1 - pull) * pow(1 - time / pause, 2) }
+        return pull * (1 - pow((time - pause) / (1 - pause), 2))
+    }
+
+    private static func part(_ time: CGFloat, _ from: CGFloat, _ to: CGFloat) -> CGFloat {
+        min(1, max(0, (time - from) / (to - from)))
     }
 }

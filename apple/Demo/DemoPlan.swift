@@ -9,6 +9,7 @@
     ///     -nights short                                short nights, so today is easier
     ///     -step open|done|skipped|finished             how far today, or the week, is
     ///     -screen today|week                           phone only
+    ///     -open Thu                                    phone only: this day's piece
     ///     -play YES                                    phone only: after two seconds the workout is saved
     enum DemoPlan: String, CaseIterable, Identifiable {
         case race, strength, starting, back, two
@@ -24,15 +25,14 @@
             }
         }
 
-        /// With five or more training days all seven are here, with fewer only the training days.
+        /// The other days are rest days.
         var days: [DayPiece] {
             switch self {
             case .race:
                 [
                     DayPiece(.monday, .lift, minutes: 40), DayPiece(.tuesday, .easyRun, minutes: 30),
                     DayPiece(.wednesday, .hardRun, minutes: 40), DayPiece(.thursday, .lift, minutes: 40),
-                    DayPiece(.friday, .longRun, minutes: 70), DayPiece(.saturday, .rest),
-                    DayPiece(.sunday, .rest),
+                    DayPiece(.friday, .longRun, minutes: 70),
                 ]
             case .strength:
                 [
@@ -48,9 +48,9 @@
             case .back:
                 [
                     DayPiece(.monday, .ride, title: "Easy ride", minutes: 20),
-                    DayPiece(.tuesday, .lift, minutes: 25), DayPiece(.wednesday, .rest),
+                    DayPiece(.tuesday, .lift, minutes: 25),
                     DayPiece(.thursday, .ride, title: "Easy ride", minutes: 20),
-                    DayPiece(.friday, .walk, minutes: 20), DayPiece(.saturday, .rest),
+                    DayPiece(.friday, .walk, minutes: 20),
                     DayPiece(.sunday, .ride, title: "Easy ride", minutes: 20),
                 ]
             case .two:
@@ -58,12 +58,13 @@
             }
         }
 
-        /// Which of the days is today.
-        var now: Int {
+        /// The day it is.
+        var today: Weekday {
             switch self {
-            case .strength, .two: 1
-            case .race, .starting: 2
-            case .back: 3
+            case .race, .strength: .wednesday
+            case .back: .thursday
+            case .starting: .friday
+            case .two: .saturday
             }
         }
 
@@ -103,8 +104,7 @@
             step = arguments.string(forKey: "step").flatMap(Step.init) ?? .open
         }
 
-        /// The weekday of today, whatever today turned into.
-        var today: Weekday { WeekPiece(days: plan.days).days[plan.now].weekday }
+        var today: Weekday { plan.today }
 
         var reason: String { change(of: "today") ?? plan.reason }
         /// Rides and walks are started in Apple's Workout app.
@@ -122,14 +122,15 @@
             var days = WeekPiece(days: plan.days).days
             if hasShortNights {
                 let easier = plan.easier
-                let kind = days[plan.now].kind
-                days[plan.now] = DayPiece(
+                let index = days.firstIndex { $0.weekday == today }!
+                let kind = days[index].kind
+                days[index] = DayPiece(
                     today, easier.kind, minutes: easier.minutes, insteadOf: kind == easier.kind ? nil : kind)
             }
             for index in days.indices {
-                if step == .finished || index < plan.now {
+                if step == .finished || days[index].weekday < today {
                     days[index].state = .done
-                } else if index == plan.now {
+                } else if days[index].weekday == today {
                     switch step {
                     case .open: days[index].state = days[index].kind == .rest ? .done : .today
                     case .done, .finished: days[index].state = .done
