@@ -144,6 +144,10 @@ extension ShapeStyle where Self == SurfaceStyle {
     public static var mainText: SurfaceStyle {
         .init(light: 0x171B20, dark: 0xF6F7FA, strongLight: 0, strongDark: 0xFFFFFF)
     }
+    /// Behind a note or a control.
+    public static var quietFill: SurfaceStyle { .init(light: 0xF0F2F4, dark: 0x1B2025) }
+    /// Only for "stop and see someone" and emergencies.
+    public static var stop: SurfaceStyle { .init(light: 0xB3261E, dark: 0xFF8A80) }
     /// Second lines.
     public static var quietText: SurfaceStyle {
         .init(light: 0x555F68, dark: 0xACB8C3, strongLight: 0x2F373E, strongDark: 0xDCE4EB)

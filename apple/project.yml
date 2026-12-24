@@ -19,6 +19,7 @@ settings:
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_CFBundleDisplayName: $(APP_DISPLAY_NAME)
     MARKETING_VERSION: "0.1"
+    # An upload passes the date it was made, such as 20260301. The app counts the days left from it.
     CURRENT_PROJECT_VERSION: "1"
 
 packages:
@@ -28,6 +29,8 @@ packages:
     path: ../packages/Store
   Design:
     path: Design
+  AppLogic:
+    path: AppLogic
   RunPlan:
     path: RunPlan
   ProbeLogic:
@@ -37,16 +40,28 @@ targets:
   App:
     type: application
     platform: iOS
-    sources: [App, Demo]
+    sources:
+      - App
+      - Demo
+      # Invented sore spots, for the test copy only.
+      - path: ../vectors/pain.json
+        buildPhase: resources
     settings:
+      configs:
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: pain.json
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+        CODE_SIGN_ENTITLEMENTS: App/App.entitlements
+        INFOPLIST_KEY_NSHealthShareUsageDescription: Reads your workouts, heart rate, distance and effort, to pick today's workout. All of it stays on this phone.
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
     dependencies:
       - package: Core
       - package: Store
       - package: Design
+      - package: AppLogic
+        products: [AppLogic, Invented]
       - target: WatchApp
     scheme: {}
 
