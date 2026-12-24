@@ -300,7 +300,7 @@ struct WeekPlanner {
             race.run = targets?.raceKm.map {
                 RunDetails(
                     km: $0, blocks: [.init(repeats: 1, steps: [.init(kind: .run, length: .km($0))])],
-                    effort: 8, noHills: limits.noHills)
+                    effort: 8, noHills: limits.noHills, mostKm: limits.maxRunKm)
             }
             return race
         case .lift:
@@ -352,16 +352,23 @@ struct WeekPlanner {
             workout.minutes = run.minutes
             workout.run = run.details
             workout.run?.noHills = limits.noHills
+            workout.run?.mostKm = most.isFinite ? most : nil
             return workout
         }
         let fitting = plan.unit.roundedDown(km: min(km, minutes.map { Double($0) / pace } ?? km))
         guard fitting >= RunLengths.shortestKm else { return nil }
         workout.minutes = Int((fitting * pace - 1e-9).rounded(.up))
         workout.run = RunDetails(
-            km: fitting, blocks: [.init(repeats: 1, steps: [.init(kind: .run, length: .km(fitting))])],
+            km: fitting,
+            blocks: [.init(repeats: 1, steps: [.init(kind: .run, length: .km(fitting), target: calmTarget)])],
             effort: kind == .long ? Int(config.training.longEffort) : Int(config.training.easyEffort),
-            noHills: limits.noHills)
+            noHills: limits.noHills, mostKm: most.isFinite ? most : nil)
         return workout
+    }
+
+    /// What easy running holds on to, whatever run it is in.
+    private var calmTarget: RunDetails.Step.Target {
+        plan.easyMaxHeartRate.map { .heartRate(atMost: $0) } ?? .feel
     }
 
     private var plan: PlanConfig { config.plan }
@@ -384,18 +391,26 @@ struct WeekPlanner {
             })
         else { return nil }
         var workout = Workout(.quality, title: "Quality run", minutes: length(repeats))
-        let calm = RunDetails.Block(repeats: 1, steps: [.init(kind: .easy, length: .seconds(easy * 60))])
+        func calm(_ role: RunDetails.Step.Role) -> RunDetails.Block {
+            .init(
+                repeats: 1,
+                steps: [.init(kind: .easy, length: .seconds(easy * 60), role: role, target: calmTarget)])
+        }
         workout.run = RunDetails(
             km: (km(repeats) * 10).rounded(.down) / 10,
             blocks: [
-                calm,
+                calm(.warmUp),
                 .init(
                     repeats: repeats,
                     steps: [
-                        .init(kind: .hard, length: .seconds(session.hardSeconds)),
-                        .init(kind: .easy, length: .seconds(session.easySeconds)),
-                    ]), calm,
-            ], effort: session.effort, noHills: limits.noHills)
+                        .init(
+                            kind: .hard, length: .seconds(session.hardSeconds),
+                            role: session == .light ? .quick : nil, target: .feel),
+                        .init(
+                            kind: .easy, length: .seconds(session.easySeconds), role: .recovery,
+                            target: calmTarget),
+                    ]), calm(.coolDown),
+            ], effort: session.effort, noHills: limits.noHills, mostKm: most.isFinite ? most : nil)
         return workout
     }
 
@@ -429,7 +444,7 @@ struct WeekPlanner {
                     .init(
                         repeats: rounds,
                         steps: [
-                            .init(kind: .run, length: .seconds(pattern.run * 60)),
+                            .init(kind: .run, length: .seconds(pattern.run * 60), target: calmTarget),
                             .init(kind: .walk, length: .seconds(pattern.walk * 60)),
                         ])
                 ], effort: Int(config.training.easyEffort)), rounds * length

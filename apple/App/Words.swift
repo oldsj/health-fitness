@@ -400,11 +400,12 @@ extension RunDetails.Block {
 
 extension RunDetails.Step {
     fileprivate var words: String {
-        switch length {
-        case .km(let km): "\(km.formatted()) km \(kind.rawValue)"
-        case .seconds(let seconds) where seconds % 60 == 0:
-            "\(counted(seconds / 60, "minute")) \(kind.rawValue)"
-        case .seconds(let seconds): "\(seconds) seconds \(kind.rawValue)"
+        let how = role == .quick ? "quick" : kind.rawValue
+        return switch length {
+        case .km(let km): "\(km.formatted()) km \(how)"
+        case .seconds(let seconds) where seconds % 60 == 0: "\(counted(seconds / 60, "minute")) \(how)"
+        case .seconds(let seconds): "\(seconds) seconds \(how)"
+        case .tap: "\(how), until you tap"
         }
     }
 }
