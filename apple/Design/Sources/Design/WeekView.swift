@@ -1,0 +1,106 @@
+import SwiftUI
+
+/// The week: seven pieces that fit together, each with sleep and food under it.
+public struct WeekView: View {
+    let week: WeekPiece
+    let onTap: ((DayPiece) -> Void)?
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    /// With `onTap` each day is a button. Show its `PieceView` then, because in the week the
+    /// front rows hide what is under the back ones.
+    public init(_ week: WeekPiece, onTap: ((DayPiece) -> Void)? = nil) {
+        self.week = week
+        self.onTap = onTap
+    }
+
+    public var body: some View {
+        Board(week: week, look: Look(scheme, contrast), text: CellFace.TextScale(textSize), onTap: onTap)
+            .accessibilityElement(children: .contain)
+    }
+}
+
+/// One whole piece with its two layers, larger than in the week.
+public struct PieceView: View {
+    let day: DayPiece
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    public init(_ day: DayPiece) { self.day = day }
+
+    public var body: some View {
+        let look = Look(scheme, contrast)
+        // Today's own piece has its color, wherever it is.
+        let piece = day.state == .today ? day.done : day
+        let size = CGSize(width: 122, height: 152)
+        Canvas { context, frame in
+            let scale = frame.width / size.width
+            context.scaleBy(x: scale, y: scale)
+            context.translateBy(x: size.width / 2, y: (size.height - Honeycomb.depth) / 2)
+            context.drawPiece(piece, look: look)
+        }
+        .aspectRatio(size.width / size.height, contentMode: .fit)
+        .shadow(color: .black.opacity(0.16), radius: 6, y: 6)
+        .accessibilityElement()
+        .accessibilityLabel(day.spoken)
+    }
+}
+
+/// Names the two layers that every piece stands on.
+public struct LayerKey: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    public init() {}
+
+    public var body: some View {
+        ViewThatFits {
+            HStack(spacing: 22) { names }
+            VStack(alignment: .leading, spacing: 12) { names }
+        }
+    }
+
+    @ViewBuilder private var names: some View {
+        name(.sleep, "Sleep")
+        name(.food, "Food")
+    }
+
+    private func name(_ icon: Icon, _ text: String) -> some View {
+        let tone = Palette.layer(icon, Look(scheme, contrast))
+        return HStack(spacing: 8) {
+            IconShape(icon).fill(tone.ink.color).padding(5).frame(width: 30, height: 30)
+                .background(tone.face.color, in: .rect(cornerRadius: 8))
+                .accessibilityHidden(true)
+            Text(text).font(.subheadline.weight(.medium)).foregroundStyle(.mainText)
+        }
+    }
+}
+
+extension DayPiece {
+    var done: DayPiece {
+        var day = self
+        day.state = .done
+        return day
+    }
+}
+
+extension GraphicsContext {
+    /// A whole loose piece with its icon, around the middle of its top.
+    func drawPiece(_ day: DayPiece, look: Look) {
+        let tone = Palette.tone(day, look)
+        drawBody(day.weekday, tint: tone.face, signs: .both, look: look)
+        drawTop(day.weekday, face: tone.face, look: look)
+        guard day.state != .skipped else { return }
+        let size: CGFloat = 40
+        let icon = IconShape(day.kind).path(in: CGRect(x: -size / 2, y: -size / 2, width: size, height: size))
+        let flat = CGAffineTransform(scaleX: 1, y: Honeycomb.tilt)
+        let isLight = tone.ink.contrast(with: RGB(0)) > 7
+        fill(
+            icon.applying(flat.translatedBy(x: 0, y: 1.8)),
+            with: .color((isLight ? Color.black : .white).opacity(0.33)))
+        fill(icon.applying(flat), with: .color(tone.ink.color))
+    }
+}

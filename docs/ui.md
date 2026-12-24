@@ -4,7 +4,7 @@ How the iPhone and Apple Watch apps look, read and behave. "The app" is a placeh
 
 The pictures are in [mockups/index.html](mockups/index.html). Open it in a browser, best on a phone. It needs no server and loads nothing from outside. The runner, dates and numbers there are invented and tell one story, so they agree from screen to screen. The watch lift and the watch run can be tapped through.
 
-The look of the week is newer than those pictures. It is a honeycomb, in [mockups/seven/index.html](mockups/seven/index.html) with **Honeycomb** and **Objects** switched on. Where an older mock-up shows bricks, a wall or a color field, [the honeycomb](#the-honeycomb) as described here wins, also over the order of the days in that mock-up. [mockups/round-2.html](mockups/round-2.html) is still right for four release 1 screens: Change today, a day that's getting worse, "I saw someone" and settings.
+The look of the week is newer than those pictures. It is a honeycomb of seven pieces that snap together: [mockups/snap/index.html](mockups/snap/index.html), version **B**, drawn for real in `apple/Design`. Where an older mock-up shows bricks, a wall, a color field, a shared base or a tower of weeks, [the honeycomb](#the-honeycomb) as described here wins. In that mock-up a tap places the piece. In the app it happens by itself. [mockups/round-2.html](mockups/round-2.html) is still right for four release 1 screens: Change today, a day that's getting worse, "I saw someone" and settings.
 
 [recommendation.md](recommendation.md) owns the rules and [architecture.md](architecture.md) the data. If this page disagrees with them, they win. [food-and-weight.md](food-and-weight.md) has the food rules, and [records.md](records.md#where-it-shows) what the screens about bests and progress say. Filming a jump and bar speed are in [measuring.md](measuring.md), not drawn yet. [plan.md](plan.md) owns the order of work.
 
@@ -249,11 +249,14 @@ The week as cells that fit together, on Today, Plan and the watch. It shows what
 
 ### The week
 
-- **Which days are cells.** A training day is a day with a workout from [the mix](recommendation.md#the-mix). With 5 or more of them, the week shows all seven days, rest days included. With fewer, it shows only the training days, and nothing says "3 of 7".
+- **Always seven cells,** one for each day, for everyone. Everyone sleeps and eats every day, whatever they train. A day without a workout is a whole rest cell, or the walk or easy ride the plan has for it. Nothing says "3 of 7", and no day looks empty.
 - **The days read like text:** left to right, row by row. Seven days are rows of 2, 3 and 2.
-- **Every number of cells has its own finished shape,** and all cells are the same size. So a light week looks as whole as a hard one. Extra workouts never add a cell.
+- **All cells are the same size,** so a light week looks as whole as a hard one. Extra workouts never add a cell.
 - **In a cell:** the day, the icon and the minutes. The color says what kind of day it is.
-- **Under the cells is the base,** with a sign for sleep and one for food. It looks the same every week, for everyone, and has no level, number or word. A tap opens last night.
+- **Each cell is one piece in three layers:** the workout on top, then sleep, then food. Side by side the two lower layers read as one foundation. They have the same thickness, color and strength every day and every week, for everyone, whatever the sleep or food was. No level, number or word.
+- **Small tabs** join the pieces, the same shape on every shared edge. The outside of the week is straight.
+- **Signs:** a moon and a fork beside the front join, once for the whole week.
+- **A tap on a day** opens its own piece with both layers, because the front rows hide what is under the back ones.
 
 ### States
 
@@ -270,7 +273,9 @@ Each one differs in form or words, not only in color.
 
 ### Today: one place, one piece
 
-One open place with the icon that fits, and one piece above it. The piece goes in by itself when the workout is saved, never by a tap that stands in for one. After that Today shows the week.
+One open place with the icon that fits, and one piece above it, with their layers and tabs.
+
+**The snap.** When the workout is saved, the other days appear around the place. The piece comes in, is pulled the last few points and clicks, and its neighbors give a little, with one short haptic. It takes about a second, and then Today is the week. It happens by itself, never by a tap that stands in for a workout. With Reduce Motion it fades in.
 
 ### Past weeks
 
@@ -290,9 +295,9 @@ A column of small flat honeycombs, the newest on top, each with its date and wha
 
 ### Still open
 
-- **For the owner: how a week of poor sleep or food is shown.** Four mock-ups, A to D, are in `docs/mockups/foundation`. Recommended: D, a small moon on a day that short sleep made easier, with one sentence that says why, and nothing for food.
+- **For the owner: a day that short nights changed.** Recommended: a small moon on the sleep layer of that day, with one sentence that says why, and nothing for food. There is room for it, but in the week the sleep layer of Monday, Tuesday and Thursday is hidden.
 - **Two workouts on one day:** one cell, but how it shows both isn't drawn.
-- **Icons** for rest, the long run and sleep. Rest is a day off training and never means sleep, so its icon has no moon, bed or Z.
+- **Three icons:** a deck chair for rest, a shoe on a road for the long run and a moon for sleep. The owner has seen them but not confirmed them. Rest is a day off training and never means sleep, so its icon has no moon, bed or Z.
 - **Rearranging** in the honeycomb, and the screen for last night.
 
 ## Sore spots
@@ -417,7 +422,7 @@ Apple's Workout app has the screen during a run, so our app can't put a button t
 
 | Screen | Content | Main button |
 | --- | --- | --- |
-| Today, run | Name, minutes, the open place with its piece, one line of what, the reason | Start |
+| Today, run | The piece beside the name and minutes, then the reason. What to do in it is on Steps | Start |
 | Today, ride or walk | Name, minutes, heart rate limit for a ride, the reason, "Start it in Workout" | None |
 | Today, rest | "Rest", the reason, tomorrow. From release 2 the week's cells | None |
 | Today, lift, releases 1 and 2 | "Lift", minutes, the reason, what to avoid, where to log | None |
@@ -435,7 +440,7 @@ Apple's Workout app has the screen during a run, so our app can't put a button t
 
 ### A piece goes in
 
-On the "Run done" screen and the lift summary, the piece drops into today's open place in about half a second, with one short haptic. It adds no screen, no tap and no wait: the button works from the start. It happens once per workout. A workout that arrives later, from the phone or Health, is simply there.
+On the "Run done" screen and the lift summary, today's open place shows and the piece snaps into it in under a second, with one short haptic. It is the flat version of [the phone's](#today-one-place-one-piece), with tabs only where the piece is large enough for them. It adds no screen, no tap and no wait: the button works from the start. It happens once per workout. A workout that arrives later, from the phone or Health, is simply there.
 
 **A rest day has no such moment.** The piece is already in place when the user wakes up, and there is no haptic. A buzz for doing nothing would ask people to look at the watch on the one day they don't need it.
 
@@ -542,10 +547,10 @@ One color per kind of day, the same in light and dark. Cells and pieces have sof
 | Chart mark, light | `#D9A000` | `#12876A` | `#D8481F` | `#2F6FD0` | open | open | `#87939C` |
 | Chart mark, dark | `#C49300` | `#14A07F` | `#D8481F` | `#4C8AE8` | open | open | `#7D8992` |
 
-| | Planned | Icon and text on it | Skipped | Text on it | Base | Icons on it |
-| --- | --- | --- | --- | --- | --- | --- |
-| Light | `#E0E6EB` | `#526271` | `#CBD3D8` | `#3C4B55` | `#A5B6B1` | `#253F39` |
-| Dark | `#394550` | `#D5DFE7` | `#55636E` | `#F3F6F8` | `#A5B6B1` | `#253F39` |
+| | Planned | Icon and text on it | Skipped | Text on it | Sleep layer | Sign on it | Food layer | Sign on it |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Light | `#E0E6EB` | `#526271` | `#CBD3D8` | `#3C4B55` | `#BAC5E5` | `#2B3D69` | `#A8CEC6` | `#184A43` |
+| Dark | `#394550` | `#D5DFE7` | `#55636E` | `#F3F6F8` | `#485680` | `#E3E9FF` | `#305E59` | `#D3FFF5` |
 
 | | Text | Second text | Background | Quiet fill | Line | Stop |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -592,7 +597,7 @@ Flat scenes inside an easy or long run and a rest day, where the shape alone say
 
 ### Motion
 
-The log button settles in 0.2 seconds, and the rest color drains steadily. A [piece goes in](#a-piece-goes-in) after a workout, and pieces slide when the week is rearranged. Nothing else moves, and nothing is drawn again while it stands still. With Reduce Motion the drain goes down in 10 steps, the button only changes color, the piece fades from above its place into it, and pieces and screens change at once.
+The log button settles in 0.2 seconds, and the rest color drains steadily. A [piece goes in](#a-piece-goes-in) after a workout, and pieces slide when the week is rearranged. Nothing else moves, and nothing is drawn again while it stands still. With Reduce Motion the drain goes down in 10 steps, the button only changes color, the piece fades in, and pieces and screens change at once.
 
 ## Accessibility
 
@@ -617,10 +622,10 @@ The log button settles in 0.2 seconds, and the rest color drains steadily. A [pi
 | Changed | "Wednesday, easy run, 20 minutes, instead of hard run, done" |
 | Skipped | "Monday, walk, skipped" |
 | Rest, from that morning | "Sunday, rest" |
-| Today's place | The day as above, then "Not in place yet" or "In place" |
+| Today's place | The same as its cell |
 | A past week | "Week of June 8. 2 lifts, 1 easy run, 1 skipped." A double-tap opens it, and then it reads each day |
 
-- Cells are read in the order of the days, not by where they lie.
+- Cells are read in the order of the days, not by where they lie. Each is a button that opens its piece.
 - **Rearranging:** each piece has one action per day that fits, "Move to Saturday". Double-tap opens the list, which also has the days that don't fit and why. The answer is spoken after the move: "That fits. Rest moves to Thursday."
 - **Larger text:** the cells keep their size. At the accessibility sizes a cell shows only the day and the icon, larger, and the days are listed below in words. Rearrange then opens as the list.
 - **Increase Contrast** makes text and icons on the cells darker, or lighter in dark mode, and the edges stronger.
@@ -662,7 +667,7 @@ These came up while drawing the screens. Points 1 to 3 are now in recommendation
 | 4 | A dull spread ache when hopping, in a bone area | Still `worse`. Both hop questions are asked |
 | 5 | A new sore spot on the watch | Inside "Something feels wrong", so there is one place to look |
 | 6 | Double Tap on the rest screen means "Go now", so a second pinch right after logging would skip the rest | Ignored for the same 1.5 seconds |
-| 7 | Days a week differ from person to person | A finished shape for every number of cells. [Rest days](#the-week) are cells only with 5 or more training days |
+| 7 | Days a week differ from person to person | Always [seven cells](#the-week). A day off is a rest cell, as whole as the others |
 | 8 | A long day could have a larger cell | No. The cells would no longer fit, and a light week would look small |
 | 9 | A workout that wasn't done could leave a hole | No. It looks like damage, and it would stay for good. It is a plain cell |
 | 10 | Finished weeks could pile up as a tower | No. Only the top week can be read, and it looks as if it could fall. Past weeks are a column of small flat honeycombs |

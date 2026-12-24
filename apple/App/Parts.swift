@@ -1,0 +1,118 @@
+import Design
+import SwiftUI
+
+struct ScreenTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.system(.largeTitle, weight: .heavy).width(.expanded))
+            .tracking(-0.8)
+            .foregroundStyle(.mainText)
+            .multilineTextAlignment(.center)
+            .minimumScaleFactor(0.6)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Why this is the pick, or what changed in the week. Always whole sentences.
+struct Reason: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.headline)
+            .foregroundStyle(.mainText)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 320)
+    }
+}
+
+extension DayPiece {
+    /// "Wednesday · 20 min"
+    var line: String {
+        var parts = [weekday.name]
+        if let minutes { parts.append("\(minutes) min") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// "Easy run, 20 min, instead of hard run, today"
+    var words: String {
+        var parts = [name]
+        if state != .skipped, let minutes = minutes { parts.append("\(minutes) min") }
+        if let insteadOf = insteadOf { parts.append("instead of \(insteadOf.name.lowercased())") }
+        switch state {
+        case .planned: break
+        case .today: parts.append("today")
+        case .done: if kind != .rest { parts.append("done") }
+        case .skipped: parts.append("skipped")
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// The days of a week as text. At the accessibility sizes the cells can't grow with it, so
+/// this says everything the picture does.
+struct DayLines: View {
+    let week: WeekPiece
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            ForEach(week.days) { day in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(day.weekday.name).font(.headline).foregroundStyle(.mainText)
+                    Text(day.words).foregroundStyle(.quietText)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(day.spoken)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The picture of a week and, with very large text, its days in words. A tap on a day opens its
+/// piece.
+struct WeekPicture: View {
+    let week: WeekPiece
+    @State private var opened: DayPiece?
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        VStack(spacing: 30) {
+            WeekView(week) { opened = $0 }.accessibilityHidden(textSize.isAccessibilitySize)
+            if textSize.isAccessibilitySize { DayLines(week: week) }
+        }
+        .sheet(item: $opened) { DaySheet(day: $0) }
+    }
+}
+
+/// One day of the week: its whole piece, and what the two layers under it are.
+struct DaySheet: View {
+    let day: DayPiece
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ScreenTitle(day.weekday.name)
+                    Text(day.words)
+                        .foregroundStyle(.quietText)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 2)
+                    PieceView(day).frame(maxWidth: 176).padding(.vertical, 18).accessibilityHidden(true)
+                    LayerKey()
+                }
+                .padding(.horizontal, 22)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .background(.paper)
+            .toolbar { Button(role: .close) { dismiss() } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
