@@ -77,7 +77,7 @@ In `apple/WatchApp` it is behind `RunStarter`, as `RecorderStarter`. `WorkoutApp
 
 If 3 to 5 fail, the session stays, because it still has the route and the heart rate. The same builder tries three times, and three times more after the last screen, or at once if an emergency hides that screen. Only then the session ends without a workout, and Health gets [a copy from the log](#surviving-a-crash). While the watch is locked the session stays, because a copy couldn't be saved either.
 
-A run of less than a minute asks "Keep it?", unless something felt wrong. The answer goes in the log, so a crash doesn't ask again.
+A run of less than a minute asks "Keep it?", unless something felt wrong. The answer goes in the log, so a crash doesn't ask again. An emergency hides the question, also one about a lost run, so then the run is kept without asking.
 
 ## What is saved when
 
@@ -256,7 +256,7 @@ For a time trial or a race: the target, how far ahead or behind, and the pace fo
 
 **Counted once.** In a group of [copies](architecture.md#duplicates-and-other-apps), one with our own bundle ID comes first, then Apple's app, then others. A run that a second watch or the phone recorded too is still one run. `HealthKitSource` reads `PickID` from the metadata as `planID`, and falls back to `workoutPlan`.
 
-**It counts from the end on,** also on a device whose Health doesn't have the workout yet. Until then its `run_session` stands in. The two are the same run if they overlap by at least half of the shorter one. The run keeps one ID for the day that the phone sends and for the watch's own count, so it is never added twice. Leaving the workout out, or deleting it in Health on the phone, takes the run out too. The watch's Health keeps about a week and clears the rest by itself, so a workout that goes there never takes our `run_session` with it.
+**It counts from the end on,** also on a device whose Health doesn't have the workout yet. Until then its `run_session` stands in. The two are the same run if they overlap by at least half of the shorter one. The run keeps one ID for the day that the phone sends and for the watch's own count, so it is never added twice. Leaving the workout out, or deleting it in Health on the phone, takes the run out too. A workout that ended more than 30 seconds before the run did takes nothing with it: it is the short copy from [a watch that shut down](#surviving-a-crash), and the phone can hear that it went before the whole one arrives. The watch's Health keeps about a week and clears the rest by itself, so a workout that goes there never takes our `run_session` with it.
 
 ## Where the route is kept
 

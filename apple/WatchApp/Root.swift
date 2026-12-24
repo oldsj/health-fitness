@@ -353,10 +353,11 @@ private struct FeelPage: View {
         } label: {
             HStack(spacing: 4) {
                 if isChosen { Image(systemName: "checkmark").font(.footnote.bold()) }
-                Text(name)
+                // One word, beside the check mark too: it gets smaller before it breaks.
+                Text(name).lineLimit(1).minimumScaleFactor(0.5)
             }
         }
-        .buttonStyle(QuietButton(minHeight: 44))
+        .buttonStyle(QuietButton(minHeight: 44, sides: 4))
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 

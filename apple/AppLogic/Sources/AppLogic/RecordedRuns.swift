@@ -39,6 +39,11 @@ extension RunSession {
         return overlap > 0
             && overlap >= min(length(startedAt, endedAt), length(workout.startedAt, workout.endedAt)) / 2
     }
+
+    /// The same run, up to its end. The recorder leaves no shorter one in Health, and allows the same 30 seconds.
+    func isWhole(_ workout: Store::Workout) -> Bool {
+        isRun(workout) && workout.endedAt.date >= endedAt.date.addingTimeInterval(-30)
+    }
 }
 
 extension RunSession.Part {

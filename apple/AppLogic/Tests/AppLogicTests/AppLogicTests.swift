@@ -59,6 +59,7 @@ actor FakeHealth: HealthSource {
 
     init(_ all: [HealthWorkout]) { self.all = all }
     func fail(after months: Int) { monthsUntilFailure = months }
+    func add(_ workout: HealthWorkout) { all.append(workout) }
     func delete(_ id: UUID) {
         all.removeAll { $0.id == id }
         deleted.append(id)
