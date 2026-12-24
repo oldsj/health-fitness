@@ -30,6 +30,8 @@ struct Root: View {
             case .ready:
                 if model.isEmergency {
                     NoTraining()
+                } else if model.lifting.isOn {
+                    LiftScreens(lifting: model.lifting, isWrong: $isWrong)
                 } else if let known = model.known {
                     pages(known)
                 } else {
@@ -136,6 +138,7 @@ private struct PickPage: View {
 
     /// Nil for a workout that doesn't start here.
     private var onStart: (() -> Void)? {
+        if model.lifting.next != nil { return { model.startLift() } }
         guard isRun, !model.couldNotStart else { return nil }
         return { start() }
     }
@@ -166,6 +169,8 @@ private struct PickPage: View {
                     + [next.name.lowercased(), next.length(model.unit)].filter { !$0.isEmpty }
                     .joined(separator: ", ")
             ]
+        case .lift where model.lifting.next != nil:
+            lines = model.lifting.next.map { [$0.summary] + $0.notes } ?? []
         case .lift, .ride, .walk: lines = pick.pick.how(model.unit)
         // The steps are on the next page, unless the user has to start the run by hand.
         default: lines = model.couldNotStart ? pick.pick.how(model.unit) : []
@@ -188,7 +193,7 @@ private struct PickPage: View {
         let start: String? =
             switch kind {
             case .rest: nil
-            case .lift: "Log it in StrongLifts"
+            case .lift: model.lifting.next == nil ? "Log it in StrongLifts" : nil
             case .ride, .walk: "Start it in Workout"
             default: model.couldNotStart ? model.starter.byHand : nil
             }
@@ -283,7 +288,7 @@ private struct FeelPage: View {
                         Text("You said this on your phone. Say there when it has passed.").font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
-                        Button("It has passed", action: hasPassed).buttonStyle(QuietButton(minHeight: 44))
+                        Button("It has passed") { model.saysNotIll() }.buttonStyle(QuietButton(minHeight: 44))
                     }
                 } else {
                     HStack(spacing: 6) {
@@ -318,10 +323,4 @@ private struct FeelPage: View {
 
     private var ill: [OpenReport] { model.reports.filter { $0.what == .ill } }
 
-    private func hasPassed() {
-        model.save { writer in
-            try writer.takeBack(ill, because: .passed, undoMinutes: 0, today: Day(model.day))
-            try writer.saveFeel(.fine, on: Day(model.day))
-        }
-    }
 }

@@ -3,8 +3,7 @@ import Foundation
 import HealthKit
 import WorkoutKit
 
-/// Reads workouts from Apple Health, on the phone and the watch. The app asks to save there once a screen
-/// records a workout.
+/// Reads workouts from Apple Health, on the phone and the watch. What the watch records it saves itself.
 struct HealthKitSource: HealthSource {
     private let store = HKHealthStore()
 
@@ -96,9 +95,19 @@ struct HealthKitSource: HealthSource {
                     averageHeartRate: try await averageHeartRate(during: workout),
                     effort: effort?.value, isUsersEffort: effort?.isUsers == true,
                     isTest: workout.metadata?["TestWorkout"] != nil,
-                    planID: kind == .run ? try? await workout.workoutPlan?.id : nil))
+                    planID: kind == .run ? try? await workout.workoutPlan?.id : nil,
+                    liftID: kind == .lift ? liftID(of: workout) : nil))
         }
         return result
+    }
+
+    /// Only from this app, on the watch or the phone. Others use the same key for IDs of their own.
+    private func liftID(of workout: HKWorkout) -> UUID? {
+        let ours = (Bundle.main.bundleIdentifier ?? "").replacing(".watchkitapp", with: "")
+        guard !ours.isEmpty, workout.sourceRevision.source.bundleIdentifier.hasPrefix(ours) else {
+            return nil
+        }
+        return (workout.metadata?[HKMetadataKeyExternalUUID] as? String).flatMap(UUID.init(uuidString:))
     }
 
     /// From the samples of that time, because other apps don't tie them to the workout.

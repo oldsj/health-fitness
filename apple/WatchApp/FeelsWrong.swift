@@ -199,9 +199,10 @@ struct NoTraining: View {
     var body: some View {
         Message(
             title: "No more today",
-            text: isCleared
-                ? "Tomorrow starts with an easy day."
-                : "Talk to a doctor before you train again, even if you feel fine now."
+            text: (model.lifting.isOn ? "Your sets are saved. " : "")
+                + (isCleared
+                    ? "Tomorrow starts with an easy day."
+                    : "Talk to a doctor before you train again, even if you feel fine now.")
         ) {
             if !isCleared, emergencies.isEmpty {
                 Text("You said this on your phone. Once a doctor says you can train, say it there.")

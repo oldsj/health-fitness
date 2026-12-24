@@ -428,7 +428,9 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 | Today, run | The piece beside the name and minutes, then the reason. What to do in it is on Steps | Start |
 | Today, ride or walk | Name, minutes, heart rate limit for a ride, the reason, "Start it in Workout" | None |
 | Today, rest | "Rest", the reason, tomorrow. From release 2 the week's cells | None |
-| Today, lift, releases 1 and 2 | "Lift", minutes, the reason, what to avoid, where to log | None |
+| Today, lift, before there are workouts in the app | "Lift", minutes, the reason, what to avoid, where to log | None |
+| Today, lift | "Lift", minutes, the reason, the workout with its exercises, and what is left out because of a sore spot | Start |
+| During a lift | [The lift logger](#watch-lift-logger), in place of all pages | The set |
 | Steps | Each part with its effort or heart rate limit. Repeats are one block: "6 times" | None |
 | How do you feel? | Fine, Tired, Ill, Something feels wrong | None |
 | The run | [One big number](#during-a-run), two smaller ones, and what is left | None. Controls are a swipe away |
@@ -516,9 +518,11 @@ The next set comes back by itself when rest ends.
 
 **Change weight.** Tap the weight, turn the Crown or tap − and +, Done. A drawing shows the plates. If the top set changes, "Back-offs follow: 170".
 
-**Skip or finish.** ⋯ opens: Skip (or Stop) this exercise, Do another first, Something feels wrong, Finish the lift. Skipping takes two taps. A reason can be given afterwards, on a screen that goes away after about 6 seconds. "Sore" opens a check-in. Finish says what it counts as: "8 of 12 sets done. That counts as a full lift. Nothing counts as missed."
+**Skip or finish.** ⋯ opens: Skip (or Stop) this exercise, Do another first, Something feels wrong, Finish the lift. Before a warm-up it also offers "Skip the warm-up". Skipping takes two taps. A reason can be given afterwards, on a screen that goes away after about 6 seconds: in use, no time, tired or sore. "Sore" opens "Something feels wrong". Finish says what it counts as: "8 of 12 sets done. That counts as a full lift. Nothing counts as missed."
 
-**Summary.** Sets, minutes, [the piece going in](#a-piece-goes-in), next time's weight for each exercise, and one line if there was a [new best](records.md#where-it-shows).
+**The last set** ends the lift: after its changeover the summary comes by itself. After an hour without a set the app asks whether to finish as of the last one.
+
+**Summary.** Sets, minutes, [the piece going in](#a-piece-goes-in), "How hard was it?" with the four answers of a hard run, next time's weight for each exercise, and one line if there was a [new best](records.md#where-it-shows).
 
 **Always On.** Same places, thinner and dimmer, no filled areas and no buttons drawn: exercise, weight, reps and plates, or the clock and the next set. The clock is system timer text. Raising the wrist or a tap brings the full screen back, and that tap doesn't log anything.
 
