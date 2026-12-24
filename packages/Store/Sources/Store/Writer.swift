@@ -11,6 +11,7 @@ extension IssuedPlan: WholeBody {}
 extension Notice: WholeBody {}
 extension DailyMetric: WholeBody {}
 extension Workout: WholeBody {}
+extension RunSession: WholeBody {}
 extension Visit: WholeBody {}
 extension Answer: WholeBody {}
 extension UserOverride: WholeBody {}
@@ -66,8 +67,8 @@ public final class Writer {
         return try put(body, id: body.fixedID ?? id, laterThan: earlier)
     }
 
-    /// Deletes a workout that left Health, a day's metrics or a day's own free time. The deletion
-    /// is a record too, so an older copy can't bring it back.
+    /// Deletes a workout that left Health, a run recorded by mistake, a day's metrics or a day's own
+    /// free time. The deletion is a record too, so an older copy can't bring it back.
     public func delete<Body: WholeBody>(_ type: Body.Type, _ id: RecordID) throws {
         try remove(Body.kind, id)
     }

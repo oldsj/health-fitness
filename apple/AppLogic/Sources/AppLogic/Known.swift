@@ -207,7 +207,9 @@ public struct Known: Sendable {
         self.goal = goal
         toldBeforeRace = try goal == nil ? [] : Set(reader.all(Notice.self).map(\.id))
         history.race = goal.map { RaceGoal($0.body) }
-        history.results = workouts.filter { races.contains($0.id) }.compactMap(BestResult.init(race:))
+        history.results = history.runs.filter { $0.kind == .race && $0.km > 0 && $0.minutes > 0 }.map {
+            BestResult(day: $0.day, km: $0.km, seconds: $0.minutes * 60)
+        }
         self.history = history
     }
 }

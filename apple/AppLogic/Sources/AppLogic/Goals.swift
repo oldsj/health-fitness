@@ -34,14 +34,6 @@ extension RaceGoal {
     }
 }
 
-extension BestResult {
-    /// A race that was run, as something to predict from.
-    init?(race run: Saved<Store::Workout>) {
-        guard let km = run.body.km, km > 0, run.body.minutes > 0 else { return nil }
-        self.init(day: run.body.day.date, km: km, seconds: run.body.minutes * 60)
-    }
-}
-
 extension Known {
     /// The race that is set, also in the days after it.
     public var race: RaceGoal? { history.race }

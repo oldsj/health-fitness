@@ -247,7 +247,7 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
             let planned = pick.pick.run
             if day == goal.day {
                 #expect(pick.pick.kind == .race && planned?.km == way.km)
-                #expect(planned?.isRunWalk == way.isAccepted)
+                #expect(planned?.isRunWalk == way.isAccepted && planned?.mostKm == nil)
             } else if let planned {
                 // The cap holds on every single day, and nobody lifts just before the race.
                 let cap = DayLog(history, config.training).runCapKm(on: day, step: way.isAccepted ? 0.2 : 0.1)

@@ -1,0 +1,212 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/run_session.1.json",
+  "description": "A run that our own app recorded. The record's ID is the run's, which Health has too. It never says where the run was.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "started_at",
+    "ended_at",
+    "day",
+    "tz",
+    "indoor",
+    "active_s",
+    "ended_as",
+    "parts",
+    "splits"
+  ],
+  "properties": {
+    "pick_id": {
+      "description": "Left out for a run that went on without its plan.",
+      "$ref": "../common.json#/$defs/id"
+    },
+    "started_at": {
+      "$ref": "../common.json#/$defs/moment"
+    },
+    "ended_at": {
+      "$ref": "../common.json#/$defs/moment"
+    },
+    "day": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "tz": {
+      "$ref": "../common.json#/$defs/text"
+    },
+    "indoor": {
+      "type": "boolean"
+    },
+    "active_s": {
+      "description": "Seconds without the pauses.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "km": {
+      "description": "Left out if nothing measured it.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "most_km": {
+      "description": "The furthest that day's limits let it go.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "ended_as": {
+      "description": "lost: the watch stopped, and what was left was saved later.",
+      "enum": [
+        "done",
+        "early",
+        "felt_wrong",
+        "lost"
+      ]
+    },
+    "parts": {
+      "description": "In the order they were run, with repeats written out.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "seconds",
+          "result"
+        ],
+        "properties": {
+          "role": {
+            "enum": [
+              "warm_up",
+              "run",
+              "hard",
+              "quick",
+              "recovery",
+              "walk",
+              "cool_down"
+            ]
+          },
+          "repeat": {
+            "description": "Which of the repeats, from 1.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "of": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "seconds": {
+            "description": "Without the pauses.",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "km": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "avg_hr": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "target": {
+            "type": "object",
+            "required": [
+              "by"
+            ],
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "by": {
+                    "const": "feel"
+                  }
+                }
+              },
+              {
+                "additionalProperties": false,
+                "required": [
+                  "at_most"
+                ],
+                "properties": {
+                  "by": {
+                    "const": "heart_rate"
+                  },
+                  "at_most": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                }
+              },
+              {
+                "description": "Seconds a km.",
+                "additionalProperties": false,
+                "required": [
+                  "fastest",
+                  "slowest"
+                ],
+                "properties": {
+                  "by": {
+                    "const": "pace"
+                  },
+                  "fastest": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "slowest": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                }
+              }
+            ]
+          },
+          "result": {
+            "enum": [
+              "done",
+              "short",
+              "skipped",
+              "added"
+            ]
+          }
+        }
+      }
+    },
+    "splits": {
+      "description": "Each whole mile or km, and the last piece.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "km",
+          "seconds"
+        ],
+        "properties": {
+          "km": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "seconds": {
+            "description": "Without the pauses.",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "avg_hr": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        }
+      }
+    }
+  }
+}

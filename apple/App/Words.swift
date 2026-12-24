@@ -380,10 +380,12 @@ extension Core::Workout {
         // Nothing shortens a race, and it isn't easy.
         if kind == .race, let run { lines.append(unit.text(km: run.km)) }
         if let run, kind != .race || run.isRunWalk {
-            let steps = run.blocks.compactMap(\.words)
-            lines.append(
-                steps.isEmpty ? "\(unit.planned(km: run.km)), easy" : steps.joined(separator: ", then "))
-            if !steps.isEmpty, let calm = run.blocks.first, calm.words == nil {
+            let steps = run.blocks.compactMap(\.words).joined(separator: ", then ")
+            // A long run with a fast finish is easy until its last part.
+            let hasFinish = !steps.isEmpty && run.blocks.first?.steps.first?.kind == .run && !run.isRunWalk
+            if steps.isEmpty || hasFinish { lines.append("\(unit.planned(km: run.km)), easy") }
+            if !steps.isEmpty { lines.append(hasFinish ? "At the end \(steps)" : steps) }
+            if !steps.isEmpty, !hasFinish, let calm = run.blocks.first, calm.words == nil {
                 lines.append("\(calm.steps[0].words) before and after")
             }
             if run.noHills { lines.append("No hills") }
@@ -402,18 +404,22 @@ extension Core::Workout {
 extension RunDetails.Block {
     /// "6 times 2 minutes hard, 2 minutes easy". `nil` for a plain part.
     fileprivate var words: String? {
-        guard repeats > 1 || steps.contains(where: { $0.kind == .walk }) else { return nil }
-        return "\(repeats) times " + steps.map(\.words).joined(separator: ", ")
+        guard repeats > 1 || steps.contains(where: { $0.kind == .walk || $0.kind == .hard }) else {
+            return nil
+        }
+        let all = steps.map(\.words).joined(separator: ", ")
+        return repeats > 1 ? "\(repeats) times \(all)" : all
     }
 }
 
 extension RunDetails.Step {
     fileprivate var words: String {
-        switch length {
-        case .km(let km): "\(km.formatted()) km \(kind.rawValue)"
-        case .seconds(let seconds) where seconds % 60 == 0:
-            "\(counted(seconds / 60, "minute")) \(kind.rawValue)"
-        case .seconds(let seconds): "\(seconds) seconds \(kind.rawValue)"
+        let how = role == .quick ? "quick" : kind.rawValue
+        return switch length {
+        case .km(let km): "\(km.formatted()) km \(how)"
+        case .seconds(let seconds) where seconds % 60 == 0: "\(counted(seconds / 60, "minute")) \(how)"
+        case .seconds(let seconds): "\(seconds) seconds \(how)"
+        case .tap: "\(how), until you tap"
         }
     }
 }

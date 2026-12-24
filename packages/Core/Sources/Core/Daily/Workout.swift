@@ -71,6 +71,12 @@ public struct RunDetails: Hashable, Codable, Sendable {
     /// From 1 to 10.
     public var effort: Int
     public var noHills = false
+    /// The furthest the limits let this run go, not rounded. `nil` when nothing limits it, and in a
+    /// pick from before there was one. The recorder says so once, and one more repeat has to fit.
+    public var mostKm: Double?
+    /// Which hard session a quality run is. `nil` for any other run, and in a pick from before there
+    /// were kinds. It says which one `HardRun` was.
+    public var session: HardSession?
 
     /// Walking breaks from the first minutes on.
     public var isRunWalk: Bool { blocks.contains { $0.steps.contains { $0.kind == .walk } } }
@@ -83,13 +89,37 @@ public struct RunDetails: Hashable, Codable, Sendable {
     public struct Step: Hashable, Codable, Sendable {
         public enum Kind: String, Hashable, Codable, Sendable { case run, hard, easy, walk }
 
+        /// What a part is there for, where `kind` alone doesn't say. The three calm ones are `easy`.
+        public enum Role: String, Hashable, Codable, Sendable, CaseIterable {
+            case warmUp = "warm_up"
+            case recovery
+            case coolDown = "cool_down"
+            /// Fast and relaxed, not hard work: its `kind` is `hard`.
+            case quick
+        }
+
+        /// What to hold on to during the part.
+        public enum Target: Hashable, Codable, Sendable {
+            /// How it feels: the run's `effort` in a hard part, easy enough to talk in any other.
+            case feel
+            case heartRate(atMost: Int)
+            /// Seconds a km. `fastest` is the lower number.
+            case pace(fastest: Int, slowest: Int)
+        }
+
         public var kind: Kind
         public var length: Length
+        /// `nil` for the main part of a run, and in a pick from before there were roles.
+        public var role: Role?
+        /// `nil` for walking breaks and a race, and in a pick from before there were targets.
+        public var target: Target?
     }
 
     public enum Length: Hashable, Codable, Sendable {
         case km(Double)
         case seconds(Int)
+        /// Until the user taps.
+        case tap
     }
 }
 

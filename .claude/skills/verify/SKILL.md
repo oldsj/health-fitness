@@ -55,7 +55,7 @@ fi
 ```sh
 cat >.wrangler/verify/ask.sh <<'EOF'
 run=.wrangler/verify
-records=../vectors/store/export-2.json   # invented, one of every kind
+records=../vectors/store/export-4.json   # invented, one of every kind
 ask() { curl -sS -w '%{stderr}\n%{http_code}\n' -X "$1" "$(cat $run/url)/v1/$2" -H "authorization: Bearer $3" -d "${4-}"; }
 ops() { ask "$1" "ops/$2" "$(cat $run/operator-key)" "${3-}"; }
 phone() { ask "$1" "$2" "$(jq -r .token $run/phone)" "${3-}"; }

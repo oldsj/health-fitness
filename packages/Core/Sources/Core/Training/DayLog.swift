@@ -62,6 +62,11 @@ struct UnnamedRun: Hashable, Codable, Sendable {
 public struct DayLog: Hashable, Codable, Sendable {
     /// Oldest first. Only days with something in them.
     public private(set) var days: [TrainingDay] = []
+    /// The hard sessions in it whose kind is known, oldest first. `nil` in a log from before there were
+    /// kinds.
+    public private(set) var hardRuns: [HardRun]?
+    /// What the paces of hard sessions follow from. `nil` without a result: then there are none.
+    public internal(set) var best: BestResult?
     /// `nil` when no history could be read.
     public var from: LocalDate?
     public var through: LocalDate
@@ -150,10 +155,18 @@ public struct DayLog: Hashable, Codable, Sendable {
         }
     }
 
+    /// Adds the kinds of quality runs. One that is in here already is skipped.
+    mutating func add(hardRuns new: [HardRun]) {
+        let known = Set((hardRuns ?? []).map(\.id))
+        let all = (hardRuns ?? []) + new.filter { !known.contains($0.id) }
+        hardRuns = all.sorted { ($0.day, $0.id) < ($1.day, $1.id) }
+    }
+
     /// Leaves out what is older, so that it makes no difference how old the log is.
     mutating func forget(before day: LocalDate) {
         from = from.map { max($0, day) }
         days.removeAll { $0.day < day }
+        hardRuns?.removeAll { $0.day < day }
     }
 
     /// `nil` when the day is unknown. A known day without training comes back empty.
