@@ -59,6 +59,26 @@ private func tables(_ database: DatabaseQueue) throws -> [String] {
     #expect(try Store.copies(beside: folder.file()).count == (version == versions.last ? 0 : 1))
 }
 
+@Test(arguments: versions) func liftsWorkInADatabaseFromEveryEarlierVersion(version: String) throws {
+    let folder = try TestFolder()
+    try makeDatabase(version: version, at: folder.file())
+    let store = try folder.store()
+    if Int(version)! >= 3 {
+        let lift = try #require(try store.read { try $0.lift(Samples.lift) })
+        #expect(lift.exercises[0].sets.contains { $0.state == .done })
+        #expect(try store.read { try $0.liftBook(gym: Samples.gym) }?.tracks.isEmpty == false)
+        return
+    }
+    for (id, body) in Samples.lifts.prefix(5) { try store.insert(body, id: id) }
+    let lift = try store.make("05T07:00") { writer in
+        let book = try writer.reader.liftBook(gym: Samples.gym)!
+        let plan = try #require(book.plan(Samples.workout.text, on: day("2026-03-05").date))
+        let lift = try writer.startLift(plan, from: book, gym: Samples.gym, day: day("2026-03-05"), tz: "UTC")
+        return try writer.logSet(lift.current!.id, in: lift.id, reps: 5, weight: .kg(60))
+    }
+    #expect(try folder.store().read { try $0.liveLift() } == lift)
+}
+
 @Test(arguments: versions) func aShippedMigrationIsNeverEdited(version: String) throws {
     let folder = try TestFolder()
     try makeDatabase(version: version, at: folder.file("old"))

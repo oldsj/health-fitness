@@ -1,0 +1,591 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/lift_event.1.json",
+  "description": "Something that happened in a lift. The lift is worked out from all of its events, in the order of counter, device_id and id.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "session_id",
+    "counter",
+    "kind",
+    "payload"
+  ],
+  "properties": {
+    "session_id": {
+      "$ref": "../common.json#/$defs/id"
+    },
+    "counter": {
+      "description": "One higher than any the device had seen in this lift.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "kind": {
+      "enum": [
+        "started",
+        "set_logged",
+        "set_edited",
+        "set_reopened",
+        "set_added",
+        "sets_dropped",
+        "weight_changed",
+        "exercise_skipped",
+        "exercise_resumed",
+        "note_changed",
+        "finished",
+        "resumed",
+        "details_changed",
+        "discarded",
+        "kept"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "kind": {
+          "const": "started"
+        },
+        "payload": {
+          "$ref": "#/$defs/start"
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "set_logged"
+        },
+        "payload": {
+          "$ref": "#/$defs/done"
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "set_edited"
+        },
+        "payload": {
+          "$ref": "#/$defs/done"
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "set_reopened"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "set_id",
+            "undoes"
+          ],
+          "properties": {
+            "set_id": {
+              "$ref": "../common.json#/$defs/id"
+            },
+            "undoes": {
+              "description": "The logs and edits that it takes back.",
+              "type": "array",
+              "items": {
+                "$ref": "../common.json#/$defs/id"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "set_added"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "exercise_id",
+            "set"
+          ],
+          "properties": {
+            "exercise_id": {
+              "$ref": "../common.json#/$defs/id"
+            },
+            "set": {
+              "$ref": "#/$defs/set_plan"
+            },
+            "instead_of": {
+              "description": "For a set from a merged lift: the open set whose place it takes, until that one is logged too.",
+              "$ref": "../common.json#/$defs/id"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "sets_dropped"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "set_ids"
+          ],
+          "properties": {
+            "set_ids": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "../common.json#/$defs/id"
+              }
+            },
+            "reason": {
+              "enum": [
+                "time",
+                "tired",
+                "pain",
+                "other"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "weight_changed"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "set_ids",
+            "weight"
+          ],
+          "properties": {
+            "set_ids": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "../common.json#/$defs/id"
+              }
+            },
+            "weight": {
+              "$ref": "../common.json#/$defs/weight"
+            },
+            "backoff_weight": {
+              "$ref": "../common.json#/$defs/weight"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "exercise_skipped"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "exercise_id"
+          ],
+          "properties": {
+            "exercise_id": {
+              "$ref": "../common.json#/$defs/id"
+            },
+            "reason": {
+              "enum": [
+                "time",
+                "tired",
+                "pain",
+                "other"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "exercise_resumed"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "exercise_id"
+          ],
+          "properties": {
+            "exercise_id": {
+              "$ref": "../common.json#/$defs/id"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "note_changed"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "note"
+          ],
+          "properties": {
+            "note": {
+              "$ref": "../common.json#/$defs/text"
+            },
+            "exercise_id": {
+              "$ref": "../common.json#/$defs/id"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "finished"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ended_at"
+          ],
+          "properties": {
+            "ended_at": {
+              "$ref": "../common.json#/$defs/moment"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "resumed"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "details_changed"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "started_at": {
+              "$ref": "../common.json#/$defs/moment"
+            },
+            "ended_at": {
+              "$ref": "../common.json#/$defs/moment"
+            },
+            "day": {
+              "$ref": "../common.json#/$defs/day"
+            },
+            "effort": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 10
+            },
+            "health_id": {
+              "description": "The workout in Health.",
+              "$ref": "../common.json#/$defs/id"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "discarded"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "seen"
+          ],
+          "properties": {
+            "seen": {
+              "description": "The logs and edits that the user saw. With any other, the lift stays.",
+              "type": "array",
+              "items": {
+                "$ref": "../common.json#/$defs/id"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "kept"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "set_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "role",
+        "reps",
+        "aim",
+        "rest_s"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "../common.json#/$defs/id"
+        },
+        "role": {
+          "enum": [
+            "warmup",
+            "work",
+            "top",
+            "backoff",
+            "ramp"
+          ]
+        },
+        "reps": {
+          "description": "Reps that make it a success, or seconds for a hold.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "aim": {
+          "description": "Reps to try for.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "rest_s": {
+          "description": "Rest before it.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "weight": {
+          "description": "Left out while the user still has to find one.",
+          "$ref": "../common.json#/$defs/weight"
+        }
+      }
+    },
+    "start": {
+      "description": "The whole plan, copied, so that later changes to it never change history.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "day",
+        "tz",
+        "workout_id",
+        "workout_name",
+        "gym",
+        "mode",
+        "exercises"
+      ],
+      "properties": {
+        "day": {
+          "$ref": "../common.json#/$defs/day"
+        },
+        "tz": {
+          "$ref": "../common.json#/$defs/text"
+        },
+        "workout_id": {
+          "$ref": "../common.json#/$defs/id"
+        },
+        "workout_name": {
+          "$ref": "../common.json#/$defs/text"
+        },
+        "gym": {
+          "$ref": "../common.json#/$defs/gym_gear"
+        },
+        "mode": {
+          "enum": [
+            "normal",
+            "light",
+            "maintain",
+            "taper"
+          ]
+        },
+        "exercises": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "exercise_id",
+              "track_id",
+              "rules",
+              "slot",
+              "held",
+              "light",
+              "sets",
+              "core"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "../common.json#/$defs/id"
+              },
+              "name": {
+                "$ref": "../common.json#/$defs/text"
+              },
+              "exercise_id": {
+                "$ref": "../common.json#/$defs/id"
+              },
+              "track_id": {
+                "$ref": "../common.json#/$defs/id"
+              },
+              "rules": {
+                "$ref": "../common.json#/$defs/exercise_rules"
+              },
+              "slot": {
+                "$ref": "../common.json#/$defs/lift_slot"
+              },
+              "held": {
+                "description": "Nothing moves the weight.",
+                "type": "boolean"
+              },
+              "light": {
+                "type": "boolean"
+              },
+              "sets": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/set_plan"
+                }
+              },
+              "core": {
+                "$ref": "../common.json#/$defs/any"
+              }
+            }
+          }
+        },
+        "planned_session_id": {
+          "$ref": "../common.json#/$defs/id"
+        },
+        "gym_id": {
+          "$ref": "../common.json#/$defs/id"
+        },
+        "departure": {
+          "description": "Why the workout that was next was passed over.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "passed_over",
+            "reason"
+          ],
+          "properties": {
+            "passed_over": {
+              "$ref": "../common.json#/$defs/id"
+            },
+            "reason": {
+              "enum": [
+                "pain",
+                "key_run_tomorrow",
+                "same_muscles"
+              ]
+            }
+          }
+        },
+        "minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "cuts": {
+          "$ref": "../common.json#/$defs/any"
+        },
+        "skipped": {
+          "$ref": "../common.json#/$defs/any"
+        },
+        "settings": {
+          "$ref": "../common.json#/$defs/any"
+        }
+      }
+    },
+    "done": {
+      "description": "What was done in one set.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "set_id",
+        "reps"
+      ],
+      "properties": {
+        "set_id": {
+          "$ref": "../common.json#/$defs/id"
+        },
+        "reps": {
+          "description": "Or seconds. 0 is a try that failed.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999
+        },
+        "other_side_reps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999
+        },
+        "weight": {
+          "$ref": "../common.json#/$defs/weight"
+        },
+        "effort": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "rest_s": {
+          "description": "The rest that it started.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "backoff_weight": {
+          "description": "What open back-off sets go to.",
+          "$ref": "../common.json#/$defs/weight"
+        },
+        "done_at": {
+          "description": "If that isn't when it was logged.",
+          "$ref": "../common.json#/$defs/moment"
+        }
+      }
+    }
+  }
+}

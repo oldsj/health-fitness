@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/routine_version.1.json",
+  "description": "The user's workouts, in their order. A new record for each change, and the latest one counts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "number",
+    "workouts"
+  ],
+  "properties": {
+    "number": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "workouts": {
+      "type": "array",
+      "items": {
+        "description": "Its ID and those of its slots stay the same from version to version.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "slots"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "../common.json#/$defs/id"
+          },
+          "name": {
+            "$ref": "../common.json#/$defs/text"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "../common.json#/$defs/lift_slot"
+            }
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999
+          }
+        }
+      }
+    }
+  }
+}
