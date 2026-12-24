@@ -32,7 +32,7 @@ extension PainStory {
                 let start = calendar.date(
                     byAdding: .hour, value: 18, to: moment(session.day.days(since: opened), 0))!
                 try writer.save(
-                    Workout(
+                    Store::Workout(
                         type: session.kind.rawValue, startedAt: Moment(start),
                         endedAt: Moment(start.addingTimeInterval(1_800)), day: Day(session.day),
                         tz: zone.identifier, sourceBundle: "com.example.story",

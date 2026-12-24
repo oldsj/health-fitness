@@ -297,7 +297,7 @@ An app can delete only the workouts it saved itself. A test run recorded by Appl
 
 **The engine must work with only a Health strength workout.** Sets make it better, for example by showing that yesterday was heavy on the legs, but a strength workout of at least 20 minutes from another app still counts as one lift. The app asks once whether it trained legs.
 
-A finished run links to its plan by `workoutPlan` ID. If there is none, match by type and day, and let the user correct it.
+A finished run links to its plan by `workoutPlan` ID. If there is none, match by type and day: the only run of a day takes the kind that the pick had, if its distance is between 0.6 and 1.5 times the planned one. Otherwise its kind stays unknown, and it counts as hard unless its effort says no. The user can say that it was a race, or leave it out.
 
 ## Data model
 
@@ -345,6 +345,7 @@ notice         (key, subject_id, day)                         -- things to say o
 
 - **The week as first made.** The first time a week's plan changes after its Monday has begun, `Store` keeps the plan it had until then in `first_plan`. Changes made before the week begins don't count, so a week that was planned months ahead for another goal isn't compared with that. For someone who starts in the middle of a week it is that week's first plan. The wall takes a row's height and "Changed" from it.
 - **One plan per week.** `session_ids_json` lists the sessions of the plan. If a week was planned twice, for example on a new phone before importing the old file, the later plan counts as a whole and the other's sessions aren't added to it. A session that was started or done stays, because it happened. Planning a week again doesn't delete the sessions it leaves out, because the watch may have done one that the phone hasn't heard of yet.
+- **Until the week can be rearranged** (step 11), nothing is written to these tables. The rules need to know what each day of this week was for, and the app reads that back from the picks it showed: the last one on that day, or else on a day before it. Today's own picks don't count for today, or a day that "Tired" made easy would stay easy after "Fine".
 - **Moves by hand.** One row per workout the user dragged, with the day the plan had it on and the day they chose. It keeps the kind of workout, because a new layout can replace the session. The layout reads these rows as wishes and still follows the rules. "Put back" deletes the row. What else had to move isn't a move by hand.
 
 - **Verdict history.** Each check adds a `goal_check` row and never edits one. The app speaks up only when the verdict differs from the row before. Checks run on the phone when a week rolls over, two key sessions are missed, 7 days pass without a run, a pain issue changes state, or the goal changes.

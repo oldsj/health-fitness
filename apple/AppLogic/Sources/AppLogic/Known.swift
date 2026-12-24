@@ -37,14 +37,16 @@ public struct Known: Sendable {
         public var id: RecordID { issue.id }
     }
 
-    public let today: LocalDate
+    public let moment: LocalMoment
+    public var today: LocalDate { moment.day }
+    /// The settings of the engine, with the part of them that is in the profile.
     public let config: Core::Config
     /// From Health, each once, oldest first. Without what the user left out.
-    public let workouts: [Saved<Workout>]
+    public let workouts: [Saved<Store::Workout>]
     public let races: Set<RecordID>
-    public let leftOut: [Saved<Workout>]
+    public let leftOut: [Saved<Store::Workout>]
     /// Lifts of today and yesterday from another app that may have trained legs. Nobody has said yet.
-    public let liftsToAskAbout: [Saved<Workout>]
+    public let liftsToAskAbout: [Saved<Store::Workout>]
     /// How many copies from other apps don't count.
     public let copies: Int
     public let spots: [Spot]
@@ -52,19 +54,31 @@ public struct Known: Sendable {
     /// Being ill and emergency signs that still count.
     public let reports: [OpenReport]
     public let wellbeing: Wellbeing
-    public let input: DailyInput
-    public let rules: DailyRules
-
-    public var log: DayLog { input.log }
+    /// The user said on the watch that something new is sore, and hasn't described it yet.
+    public let hasNewSoreSpot: Bool
+    /// What the user chose for today under Change today.
+    public let choice: Core::Choice?
+    /// What the pick is made from.
+    public let history: History
+    /// Its training, day by day.
+    public let log: DayLog
+    let past: PastPicks
+    let inputCounter: Int
 
     public init(_ reader: Reader, health: HealthImport.Progress, now: Date, in timeZone: TimeZone) throws {
-        guard let today = LocalMoment(now, in: timeZone)?.day else { throw StoreError.damaged("the date") }
-        self.today = today
-        config = try Core::Config(reader.config()?.body)
+        guard let moment = LocalMoment(now, in: timeZone) else { throw StoreError.damaged("the date") }
+        self.moment = moment
+        let today = moment.day
         let profile = try reader.profile()?.body
+        let config = try Core::Config(reader.config()?.body, profile)
+        self.config = config
+        inputCounter = try reader.inputCounter()
+        choice = try reader.choice(on: Day(today))
+        let past = try PastPicks(reader, today: today, configVersion: config.version)
+        self.past = past
 
         // Workouts, with what the user said about them.
-        let all = try reader.all(Workout.self)
+        let all = try reader.all(Store::Workout.self)
         var groups = Dictionary(grouping: all.filter { !$0.body.counts }) { $0.body.groupID ?? $0.id }
         for workout in all where workout.body.counts { groups[workout.id, default: []].append(workout) }
         let answers = try reader.all(Answer.self).sorted {
@@ -93,20 +107,36 @@ public struct Known: Sendable {
                 && reply(Question.trainedLegs, about: workout.id) == nil
         }
 
-        let stated = answers.last { $0.body.question == Question.longestRunKm }?.body.value
-        let log = DayLog(
-            runs: workouts.filter { $0.body.type == "run" }.map { Run($0, isRace: races.contains($0.id)) },
-            lifts: workouts.filter { $0.body.type == "lift" }.map { lift in
-                let legs = reply(Question.trainedLegs, about: lift.id).flatMap(Bool.init(json:))
-                return Lift(lift, trainedLegs: legs ?? (profile?.liftsTrainLegs == true ? true : nil))
-            },
-            rides: workouts.filter { $0.body.type == "ride" }.map(Ride.init),
+        // Everything up to today. Without Health, what was done isn't known.
+        var history = History(
             from: health.knownFrom(in: timeZone),
             through: health.lastRead.flatMap { LocalMoment($0, in: timeZone)?.day } ?? today,
-            statedLongestKm: stated.flatMap(Double.init(json:)), config: config.training)
+            timeZone: timeZone.identifier)
+        let runsOfDay = Dictionary(grouping: workouts.filter { $0.body.type == "run" }) { $0.body.day.date }
+        history.runs = workouts.filter { $0.body.type == "run" }.map { run in
+            let day = run.body.day.date
+            // Two on a day, and nobody knows which one was meant.
+            let kind = runsOfDay[day]?.count == 1 ? past.kind(ofRunOn: day, km: run.body.km) : nil
+            return Run(run, isRace: races.contains(run.id), orElse: kind)
+        }
+        history.lifts = workouts.filter { $0.body.type == "lift" }.map { lift in
+            let legs = reply(Question.trainedLegs, about: lift.id).flatMap(Bool.init(json:))
+            return Lift(lift, trainedLegs: legs ?? (profile?.liftsTrainLegs == true ? true : nil))
+        }
+        history.rides = workouts.filter { $0.body.type == "ride" }.map {
+            Ride($0, isPlanned: past.has(.ride, on: $0.body.day.date))
+        }
+        history.walks = workouts.filter { $0.body.type == "walk" }.map {
+            Walk(
+                id: $0.id.text, day: $0.body.day.date, minutes: $0.body.minutes,
+                isPlanned: past.has(.walk, on: $0.body.day.date))
+        }
+        let stated = answers.last { $0.body.question == Question.longestRunKm }?.body.value
+        history.statedLongestKm = stated.flatMap(Double.init(json:))
+        let log = derive(history, config: config).log
+        self.log = log
 
         // Sore spots.
-        let config = config
         let visits = try reader.visits()
         self.visits = visits
         let coreVisits = try visits.map { try Core::Visit($0, among: visits) }
@@ -125,12 +155,13 @@ public struct Known: Sendable {
         reports = try reader.openReports()
         let feel = WellbeingLog(days: try reader.all(DayFeel.self).map(WellbeingDay.init))
         wellbeing = feel.status(on: today, training: log, config: config.pain)
-        input = DailyInput(
-            day: today, log: log, wellbeing: feel, pain: spots.map(\.record),
-            hasNewSoreSpot: try reader.answer(to: Answer.newSoreSpot, on: Day(today))?.body.value
-                == .bool(true),
-            plannedKm: 0)
-        rules = DailyRules(input, config: config)
+        hasNewSoreSpot =
+            try reader.answer(to: Answer.newSoreSpot, on: Day(today))?.body.value == .bool(true)
+
+        history.wellbeing = feel
+        history.pain = spots.map(\.record)
+        history.week = past.week(on: today)
+        self.history = history
     }
 }
 
@@ -138,29 +169,38 @@ public struct Known: Sendable {
 
 extension Core::Config {
     /// The saved settings on top of the defaults. The rules refuse one that is too loose.
-    public init(_ saved: Store::Config?) throws {
+    init(_ saved: Store::Config?, _ profile: Profile?) throws {
         self.init()
-        guard let saved else { return }
-        self = try JSONDecoder().decode(Self.self, from: Data(saved.values.json.text.utf8))
-        version = saved.version
+        if let saved {
+            self = try JSONDecoder().decode(Self.self, from: Data(saved.values.json.text.utf8))
+            version = saved.version
+        }
+        guard let profile else { return }
+        plan.freeDays = profile.weekPattern.map {
+            .init(weekday: $0.weekday, minutes: $0.minutes, allowsTwo: $0.twoSessionsOK)
+        }
+        plan.unit = profile.distanceUnit == .km ? .km : .miles
+        plan.easyMaxHeartRate = profile.hrCeiling
     }
 }
 
 extension Effort {
-    fileprivate init?(_ workout: Workout) {
+    fileprivate init?(_ workout: Store::Workout) {
         guard let effort = workout.effort, effort > 0 else { return nil }
         self.init(effort, by: workout.effortSource == .user ? .user : .apple)
     }
 }
 
-extension Workout {
-    fileprivate var minutes: Double { activeMin ?? endedAt.date.timeIntervalSince(startedAt.date) / 60 }
+extension Store::Workout {
+    var minutes: Double { activeMin ?? endedAt.date.timeIntervalSince(startedAt.date) / 60 }
+    func isKind(_ kind: WorkoutKind) -> Bool { type == (kind.isRun ? "run" : kind.rawValue) }
 }
 
 extension Run {
-    fileprivate init(_ saved: Saved<Workout>, isRace: Bool) {
+    /// - Parameter other: The kind if the workout itself doesn't say.
+    fileprivate init(_ saved: Saved<Store::Workout>, isRace: Bool, orElse other: RunKind?) {
         let run = saved.body
-        let kind: RunKind? = isRace ? .race : run.runClass.flatMap { RunKind(rawValue: $0.rawValue) }
+        let kind = isRace ? .race : run.runClass.flatMap { RunKind(rawValue: $0.rawValue) } ?? other
         // A run without a distance still counts as a run.
         self.init(
             id: saved.id.text, day: run.day.date, start: run.startedAt.date, minutes: run.minutes,
@@ -169,7 +209,7 @@ extension Run {
 }
 
 extension Lift {
-    fileprivate init(_ saved: Saved<Workout>, trainedLegs: Bool?) {
+    fileprivate init(_ saved: Saved<Store::Workout>, trainedLegs: Bool?) {
         self.init(
             id: saved.id.text, day: saved.body.day.date, minutes: saved.body.minutes,
             effort: Effort(saved.body),
@@ -179,10 +219,10 @@ extension Lift {
 }
 
 extension Ride {
-    fileprivate init(_ saved: Saved<Workout>) {
+    fileprivate init(_ saved: Saved<Store::Workout>, isPlanned: Bool) {
         self.init(
             id: saved.id.text, day: saved.body.day.date, minutes: saved.body.minutes,
-            effort: Effort(saved.body), isPlanned: saved.body.plannedSessionID != nil)
+            effort: Effort(saved.body), isPlanned: isPlanned || saved.body.plannedSessionID != nil)
     }
 }
 
@@ -243,7 +283,7 @@ extension Core::PainIssue {
 }
 
 extension PainCheckIn {
-    fileprivate init(_ saved: Saved<PainCheck>, workouts: [Saved<Workout>]) throws {
+    fileprivate init(_ saved: Saved<PainCheck>, workouts: [Saved<Store::Workout>]) throws {
         let check = saved.body
         var session: PainSession?
         switch check.moment {
@@ -267,13 +307,13 @@ extension PainCheckIn {
 }
 
 extension PainSession {
-    fileprivate init?(_ workout: Saved<Workout>) {
+    fileprivate init?(_ workout: Saved<Store::Workout>) {
         guard let kind = Kind(rawValue: workout.body.type) else { return nil }
         self.init(id: workout.id.text, day: workout.body.day.date, kind: kind)
     }
 }
 
-extension Workout {
+extension Store::Workout {
     /// A walk doesn't bring up a check-in.
     var loadsBody: Bool { type != "walk" }
 }

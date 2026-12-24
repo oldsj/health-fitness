@@ -1,0 +1,294 @@
+import Core
+import Foundation
+import Store
+
+/// The picks of the last two weeks, as the app showed them.
+///
+/// The week's plan is read back from here, so there is no second copy of it. What a day was for is what
+/// the app said last on that day, or else on a day before it. Today's own picks don't count for today:
+/// if they did, a day that "Tired" made easy would stay easy after "Fine".
+struct PastPicks: Sendable {
+    /// The parts of a `Recommendation` that are needed here.
+    fileprivate struct Pick: Decodable, Sendable {
+        var day: LocalDate
+        var pick: Core::Workout
+        var second: SecondWorkout?
+        var isDone: Bool
+        var changes: [WorkoutChange]
+        var week: WeekPlan
+    }
+
+    static let days = 14
+
+    /// The last of each day from before the day's workout was done.
+    private var open: [LocalDate: Pick] = [:]
+    /// The last of each day.
+    private var last: [LocalDate: Pick] = [:]
+    /// The first one this week with the settings of now.
+    private var first: Pick?
+
+    init(_ reader: Reader, today: LocalDate, configVersion: Int) throws {
+        let saved = try reader.all(Store::Pick.self, days: Day(today.adding(days: -Self.days))...Day(today))
+            .sorted { ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID) }
+        // One that can't be read was made by another version. Then that day's plan isn't known.
+        func read(_ pick: Saved<Store::Pick>) -> Pick? {
+            try? JSONDecoder().decode(Pick.self, from: Data(pick.body.output.text.utf8))
+        }
+        for (day, picks) in Dictionary(grouping: saved, by: \.body.day.date) {
+            last[day] = picks.last.flatMap(read)
+            open[day] = picks.reversed().lazy.compactMap(read).first { !$0.isDone }
+        }
+        first = saved.first {
+            $0.body.day.date >= today.weekStart && $0.body.configVersion == configVersion
+        }.flatMap(read)
+    }
+
+    /// What the app had for a day before that day's workout was done, the main one first.
+    fileprivate func workouts(on day: LocalDate) -> [Core::Workout] {
+        open[day].map { [$0.pick, $0.second?.workout].compactMap(\.self).filter { $0.kind != .rest } }
+            ?? planned(for: day, before: day)
+    }
+
+    /// What an earlier day of the same week had for it.
+    private func planned(for day: LocalDate, before end: LocalDate) -> [Core::Workout] {
+        let earlier = last.keys.filter { day.weekStart <= $0 && $0 < end }.max()
+        guard let entry = earlier.flatMap({ last[$0]?.week[day] }) else { return [] }
+        return [entry.main, entry.second?.workout].compactMap(\.self).filter { $0.kind != .rest }
+    }
+
+    /// The kind of a run that nobody named, from the pick of its day. `nil` if its length says that it
+    /// was another run.
+    func kind(ofRunOn day: LocalDate, km: Double?) -> RunKind? {
+        guard let km, let run = workouts(on: day).first(where: \.kind.isRun), let planned = run.run?.km,
+            (0.6 * planned...1.5 * planned).contains(km)
+        else { return nil }
+        return run.kind.runKind
+    }
+
+    func has(_ kind: WorkoutKind, on day: LocalDate) -> Bool { workouts(on: day).contains { $0.kind == kind } }
+
+    /// This week for the rules. `nil` before the first pick of the week.
+    func week(on today: LocalDate) -> SavedWeek? {
+        let start = today.weekStart
+        let latest = (0..<7).map { start.adding(days: $0) }.flatMap { day in
+            (day < today ? workouts(on: day) : planned(for: day, before: today))
+                .map { PlannedWorkout(day, $0.kind) }
+        }
+        guard first != nil || !latest.isEmpty else { return nil }
+        return SavedWeek(start: start, first: firstPlan, latest: latest)
+    }
+
+    /// The week as first made. If the first pick already moved something, it is put back.
+    fileprivate var firstPlan: [PlannedWorkout] {
+        guard let first else { return [] }
+        var plan = first.week.days.filter { $0.day > first.day }.flatMap { day in
+            [day.main, day.second?.workout].compactMap(\.self).filter { $0.kind != .rest }
+                .map { PlannedWorkout(day.day, $0.kind) }
+        }
+        for change in first.changes {
+            if let to = change.to, let index = plan.firstIndex(of: PlannedWorkout(to, change.kind)) {
+                plan.remove(at: index)
+            }
+        }
+        let today =
+            first.changes.isEmpty
+            ? [first.pick, first.second?.workout].compactMap(\.self).filter { $0.kind != .rest }.map(\.kind)
+            : first.changes.map(\.kind)
+        return today.map { PlannedWorkout(first.day, $0) } + plan
+    }
+}
+
+// MARK: The pick
+
+extension Known {
+    /// Everything `decide` is given. All that the phone knows is in the history, also what is from today.
+    ///
+    /// - Parameter choice: What the user chose under Change today.
+    public func inputs(choosing choice: Core::Choice?) -> PickInputs {
+        var now = Today(at: moment, trainingThrough: history.through)
+        now.hasNewSoreSpot = hasNewSoreSpot
+        now.choice = choice
+        return PickInputs(DaySnapshot(derive(history, config: config), config: config), now)
+    }
+
+    /// Today's pick, with what the user has chosen.
+    public func decide() -> Recommendation { inputs(choosing: choice).decide() }
+
+    /// What a choice would do to today and the week. `nil` goes back to the app's own pick.
+    public func decide(choosing choice: Core::Choice?) -> Recommendation {
+        inputs(choosing: choice).decide()
+    }
+}
+
+extension Writer {
+    /// Keeps today's pick as the user sees it, unless the last one kept says the same.
+    public func keep(_ pick: Recommendation, _ known: Known) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let output = try JSON(parsing: encoder.encode(pick))
+        let today = Day(known.today)
+        if let last = try reader.lastPick(on: today)?.body, last.output.text == output.text,
+            last.inputCounter == known.inputCounter
+        {
+            return
+        }
+        try savePick(
+            Pick(
+                day: today, kind: SessionKind(rawValue: pick.pick.kind.rawValue)!, output: output,
+                engineVersion: String(pick.engineVersion), configVersion: pick.configVersion, madeOn: .phone,
+                hasLastNight: false, inputCounter: known.inputCounter),
+            inputs: JSON(parsing: known.inputs(choosing: known.choice).encoded()))
+    }
+
+    /// Saves what the user chose under Change today. `nil` goes back to the app's own pick.
+    public func choose(_ choice: Core::Choice?, insteadOf pick: Recommendation, _ known: Known) throws {
+        let kind: UserOverride.OverrideKind
+        switch choice {
+        case .some(.notToday): kind = .notToday
+        case let choice? where choice.kind.isHardRun && !pick.pick.kind.isHardRun: kind = .harder
+        case let choice? where pick.alternatives.contains { $0.choice == choice }:
+            kind = choice.isLight ? .easier : .swap
+        case .some: kind = .somethingElse
+        case nil: kind = .swap
+        }
+        try save(
+            UserOverride(
+                day: Day(known.today), pickID: try reader.lastPick(on: Day(known.today))?.id, kind: kind,
+                from: Core::Choice(pick.pick.kind, isLight: pick.pick.isLight).json(), to: choice?.json()))
+    }
+}
+
+extension Reader {
+    fileprivate func lastPick(on day: Day) throws -> Saved<Pick>? {
+        try all(Pick.self, days: day...day).max { ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID) }
+    }
+
+    /// What the user last chose for a day.
+    func choice(on day: Day) throws -> Core::Choice? {
+        let last = try all(UserOverride.self, days: day...day).max {
+            ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID)
+        }
+        return try last?.body.to.map {
+            try JSONDecoder().decode(Core::Choice.self, from: Data($0.text.utf8))
+        }
+    }
+}
+
+extension Core::Choice {
+    fileprivate func json() throws -> JSON { try JSON(parsing: JSONEncoder().encode(self)) }
+}
+
+// MARK: The week
+
+/// One day of the week, as its picture shows it.
+public struct WeekCell: Hashable, Sendable {
+    public enum State: Hashable, Sendable { case planned, today, done, skipped }
+
+    public var day: LocalDate
+    public var kind: WorkoutKind
+    /// `nil` for a workout that is over.
+    public var workout: Core::Workout?
+    public var minutes: Int?
+    public var state: State
+    /// What the week first had here, if that kind of workout gave way. One that only moved to another
+    /// day isn't a change.
+    public var insteadOf: WorkoutKind?
+}
+
+extension Known {
+    /// Monday to Sunday.
+    public func cells(_ pick: Recommendation) -> [WeekCell] {
+        let first = past.firstPlan
+        let now = pick.week.days.flatMap { day in
+            day.done + [day.main.kind, day.second?.workout.kind].compactMap(\.self)
+        }
+        return pick.week.days.map { day in
+            var cell = cell(day, pick)
+            if let was = first.first(where: { $0.day == day.day })?.kind, cell.kind != .rest,
+                cell.state != .skipped, was != cell.kind,
+                now.count(where: { $0 == was }) < first.count(where: { $0.kind == was })
+            {
+                cell.insteadOf = was
+            }
+            return cell
+        }
+    }
+
+    private func cell(_ day: WeekDay, _ pick: Recommendation) -> WeekCell {
+        // With two on a day, the one that is left is still ahead.
+        if day.day >= today, day.main.kind != .rest {
+            return WeekCell(
+                day: day.day, kind: day.main.kind, workout: day.main, minutes: day.main.minutes,
+                state: day.day == today ? .today : .planned)
+        }
+        if let done = day.done.first {
+            let minutes = workouts.filter { $0.body.day.date == day.day && $0.body.isKind(done) }
+                .reduce(0) { $0 + $1.body.minutes }
+            return WeekCell(day: day.day, kind: done, minutes: Int(minutes.rounded()), state: .done)
+        }
+        if day.day < today, let planned = past.workouts(on: day.day).first {
+            return WeekCell(day: day.day, kind: planned.kind, state: .skipped)
+        }
+        return WeekCell(day: day.day, kind: .rest, state: day.day > today ? .planned : .done)
+    }
+}
+
+/// What another choice does to a workout of this week. Without `to` it is left out, and without `from`
+/// it is new.
+public struct WeekShift: Hashable, Sendable {
+    public var kind: WorkoutKind
+    public var from: LocalDate?
+    public var to: LocalDate?
+}
+
+extension WeekShift {
+    public init(_ change: WorkoutChange) { self.init(kind: change.kind, from: change.from, to: change.to) }
+}
+
+extension Recommendation {
+    /// How the rest of the week differs from `other`, which is for the same day. What is chosen for
+    /// today itself isn't in it.
+    public func shifts(from other: Recommendation) -> [WeekShift] {
+        func days(_ kind: WorkoutKind, _ week: WeekPlan) -> [LocalDate] {
+            week.days.filter { $0.main.kind == kind || $0.second?.workout.kind == kind }.map(\.day)
+        }
+        return WorkoutKind.allCases.filter { $0 != .rest }.flatMap { kind -> [WeekShift] in
+            let (before, after) = (days(kind, other.week), days(kind, week))
+            let gone = before.filter { !after.contains($0) }
+            let new = after.filter { !before.contains($0) }
+            return (0..<max(gone.count, new.count)).map { index in
+                WeekShift(
+                    kind: kind, from: gone.indices.contains(index) ? gone[index] : nil,
+                    to: new.indices.contains(index) ? new[index] : nil)
+            }
+        }.filter { $0.to != day }
+    }
+}
+
+// MARK: The last 30 mornings
+
+/// What the app would have picked on a morning that is over, beside what was done that day.
+public struct Morning: Identifiable, Sendable {
+    public let day: LocalDate
+    public let pick: Recommendation
+    public let done: [Saved<Store::Workout>]
+    public var id: LocalDate { day }
+}
+
+extension Known {
+    /// The newest first, each from only what was known that morning and with the settings of now. How the
+    /// user felt and what was sore are left out, so each asks as on a day when they felt fine. A morning
+    /// without any history before it isn't here.
+    public func mornings(_ count: Int = 30) -> [Morning] {
+        guard let from = history.from else { return [] }
+        return (1...count).map { today.adding(days: -$0) }.filter { $0 > from }.map { day in
+            var morning = Today(at: LocalMoment(day: day, hour: 7), trainingThrough: day)
+            morning.wellbeing = [WellbeingDay(day: day, feel: FeelAnswer(.fine, at: .distantPast))]
+            return Morning(
+                day: day,
+                pick: DaySnapshot(derive(history.morning(of: day), config: config), config: config)
+                    .decide(morning),
+                done: workouts.filter { $0.body.day.date == day })
+        }
+    }
+}

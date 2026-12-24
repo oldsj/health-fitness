@@ -163,14 +163,14 @@ public struct CheckInAsk: Hashable, Identifiable, Sendable {
     /// After a session, the day of the session, also when it is past midnight now.
     public let day: LocalDate
     /// The session "worst pain during" is about. In the morning it isn't asked without one.
-    public let session: Saved<Workout>?
+    public let session: Saved<Store::Workout>?
     public let asksDuring: Bool
     public let asksThisMorning: Bool
     /// What was saved before. The user has to see it, because only what they were shown changes.
     public let shown: Saved<PainCheck>?
 
     package init(
-        moment: PainCheck.Occasion, day: LocalDate, session: Saved<Workout>?, asksDuring: Bool,
+        moment: PainCheck.Occasion, day: LocalDate, session: Saved<Store::Workout>?, asksDuring: Bool,
         asksThisMorning: Bool,
         shown: Saved<PainCheck>?
     ) {
@@ -377,7 +377,7 @@ extension Writer {
             let known = Set(checks.compactMap(\.body.workoutUUID))
             for check in checks where check.body.moment == .afterSession && check.body.workoutUUID == nil {
                 let day = check.body.day
-                let sessions = try reader.all(Workout.self, days: day...day).filter {
+                let sessions = try reader.all(Store::Workout.self, days: day...day).filter {
                     $0.body.counts && $0.body.loadsBody && !known.contains($0.id)
                 }
                 guard sessions.count == 1 else { continue }
@@ -437,9 +437,6 @@ extension Store {
     }
 }
 
-/// Goes up when the rules change, so that every state is worked out again.
-let engineVersion = "1"
-
 extension Known.Spot {
     fileprivate func changes(_ known: Known) throws -> [PainStateChange] {
         let encoder = JSONEncoder()
@@ -448,7 +445,7 @@ extension Known.Spot {
             PainStateChange(
                 fromDay: Day(change.day), state: .init(rawValue: change.state.rawValue)!,
                 rule: String(decoding: try encoder.encode(change.cause), as: UTF8.self),
-                engineVersion: engineVersion)
+                engineVersion: String(engineVersion))
         }
     }
 }

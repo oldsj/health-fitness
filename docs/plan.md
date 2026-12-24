@@ -348,7 +348,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 ### 7. First wrist version
 
-- **Builds:** the day snapshot sent to the watch. The watch app: Today, Start, feel, pain check-in, change today, "Something feels wrong", and the lift day screen. Check-ins and picks go back to the phone by the queued channel, from [the list that `Store` keeps](architecture.md#what-still-has-to-be-sent), until the phone confirms them. Finished runs are matched by plan ID, or else by type and day.
+- **Builds:** the day snapshot sent to the watch. The watch app: Today, Start, feel, pain check-in, change today, "Something feels wrong", and the lift day screen. Check-ins and picks go back to the phone by the queued channel, from [the list that `Store` keeps](architecture.md#what-still-has-to-be-sent), until the phone confirms them. Finished runs are matched by plan ID, or else by type and day, as they already are since step 6.
 - **Without a snapshot** the watch shows no pick. It runs `decide` again before it starts any planned run, so an answer given since then counts.
 - **Look:** Today and the check-in follow [ui.md](ui.md). The other screens may be plain system lists for now.
 - **A ride or walk day** has a screen as simple as a lift day: minutes, reason, and to start it in the Workout app.
