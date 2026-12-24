@@ -233,6 +233,16 @@ import Testing
         #expect(record.km == run.km)
     }
 
+    /// What an emergency does on the watch. Nobody answers "Keep it?" then.
+    @Test func aRunThatAnEmergencyEndsIsKept() throws {
+        var run = try InventedRun(.easy(km: 5, most: 6))
+        try run.run(20)
+        try run.tell(.feelsWrong)
+        try run.tell(.end)
+        let history = try RunLog(reading: run.log.url).history
+        #expect(!history.asksToKeep && history.record.end == .feltWrong)
+    }
+
     @Test func g13APickFromTheVersionBeforeOpens() throws {
         let saved = """
             {"kind": "run_quality", "title": "Quality run", "minutes": 32, "isLight": false, "maxHeartRate": 150,

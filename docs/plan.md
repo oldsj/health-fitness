@@ -407,6 +407,11 @@ Easy and long runs. Runs with steps still open in the Workout app until step 45.
   - No record, log or export has a field for a position.
   - S10 passes on the real watch. Step 45 doesn't wait for it.
 - **Owner:** S10, 25 minutes.
+- **Left over:**
+  - A short copy that Health replaces by itself may leave its route behind.
+  - Setting a log aside fails without a word if there is an `.unread` file with that name.
+  - A run started right after launch doesn't wait until the lifts have looked for their session.
+  - If Start turns up an older run that was lost, today's run counts as started until that question is answered.
 
 ### 45. Steps from the plan
 

@@ -205,7 +205,11 @@ public struct RunLog: Sendable {
         try add([RunStep(mark: history.state.last, what: .dropped)], at: history.lastLineAt)
     }
 
-    public func delete() throws { try FileManager.default.removeItem(at: url) }
+    /// Also what was set aside of the same run. Alone it would look like a run that was lost.
+    public func delete() throws {
+        if !Self.isAside(url) { try? FileManager.default.removeItem(at: Self.aside(url)) }
+        try FileManager.default.removeItem(at: url)
+    }
 
     /// The logs that are still there, also those that were set aside, unless their run has another one.
     public static func files(in folder: URL) -> [URL] {
@@ -220,11 +224,14 @@ public struct RunLog: Sendable {
     /// Renames a file that nobody can read now, so that another log can have its name. It is never deleted,
     /// because a later version may understand it.
     public static func setAside(_ url: URL) throws {
-        try FileManager.default.moveItem(
-            at: url, to: url.deletingPathExtension().appendingPathExtension(asideExtension))
+        try FileManager.default.moveItem(at: url, to: aside(url))
     }
 
     public static func isAside(_ url: URL) -> Bool { url.pathExtension == asideExtension }
+
+    private static func aside(_ url: URL) -> URL {
+        url.deletingPathExtension().appendingPathExtension(asideExtension)
+    }
 
     private static let asideExtension = "unread"
 

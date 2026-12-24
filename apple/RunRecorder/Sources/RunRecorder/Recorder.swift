@@ -57,6 +57,11 @@
         }
 
         @ObservationIgnored private let folder: URL
+
+        /// Whether an emergency is open. Then no run begins, and one that begins or is found after a crash ends at
+        /// once and is kept. Call `stop` when an emergency comes up during a run.
+        @ObservationIgnored public var mustStop: () -> Bool = { false }
+
         @ObservationIgnored private let health: RunHealth
         @ObservationIgnored private let saveRecord: (RunRecord) throws -> Void
         @ObservationIgnored private var follower: RunFollower?
@@ -121,13 +126,18 @@
             phase = .countdown(3)
             source.prepare()
             let countdown = Task {
-                for left in [3, 2, 1] {
+                for left in [3, 2, 1] where !mustStop() {
                     phase = .countdown(left)
                     do { try await source.tick() } catch { return }
                 }
             }
             self.countdown = countdown
             await countdown.value
+            guard !mustStop() else {
+                source.discard()
+                phase = .failed(.notStarted)
+                return
+            }
 
             Self.make(folder)
             let startedAt = source.now
@@ -145,6 +155,7 @@
                 return
             }
             follow(RunFollower(script), from: source)
+            if mustStop() { stop() }
         }
 
         /// Another kind of workout is about to start, and the watch has one session at a time. Returns whether no
@@ -176,9 +187,15 @@
         public func skip() { tap(.skip) }
         public func oneMore() { tap(.oneMore) }
 
-        /// Ends the steps, and nothing is cued anymore. The way back is still recorded. After an emergency sign
-        /// call `end` too.
+        /// Ends the steps, and nothing is cued anymore. The way back is still recorded.
         public func somethingFeelsWrong() { tap(.feelsWrong) }
+
+        /// After an emergency sign, or when the user is ill: ends the run and keeps what there is of it, without
+        /// a question that nobody would answer then.
+        public func stop() {
+            somethingFeelsWrong()
+            end()
+        }
 
         /// Ask once before it if the plan isn't done.
         public func end() {
@@ -294,6 +311,8 @@
             forget()
             phase = .idle
             Task { [log] in
+                // A session may have the run after all. Whatever this finds of it goes, because the log says so.
+                guard let source else { return await recover(after: .drop) }
                 await remove(log, from: source)
                 if isUnfinished { tryAgainLater() }
             }
@@ -374,8 +393,8 @@
             case launch
             /// `handleActiveWorkoutRecovery`
             case system
-            /// The user wants to keep a run that looks lost.
-            case keep
+            /// The user wants to keep a run that looks lost, or doesn't.
+            case keep, drop
             /// Something wasn't finished the last time.
             case again
         }
@@ -428,6 +447,7 @@
         }
 
         private func look(after call: Call) async {
+            var isSure = true
             if let source {
                 // It couldn't be saved, and its session is still there. After this try the log has to do, unless
                 // the watch is locked: then a copy from the log can't be saved either.
@@ -443,9 +463,12 @@
                 (phase, log) = (.idle, nil)
                 let found: WorkoutSession?
                 do { found = try await session(for: call) } catch {
-                    // There may be one, and with a copy from the log Health would have the run twice.
+                    // There may be one, and with a copy from the log Health would have the run twice. After some
+                    // minutes the run goes at least to our database, and the user is asked about a lost one.
                     isUnfinished = true
-                    return
+                    guard tries >= 3 else { return }
+                    found = nil
+                    isSure = false
                 }
                 if let found {
                     return await goOn(in: found, with: await logs(whileRunning: runID(of: found)))
@@ -454,11 +477,12 @@
             let logs = await logs()
             for log in logs where !log.history.asksToKeep {
                 guard !log.history.state.isDropped else {
-                    await remove(log)
+                    // Without its log, a session that is found later would bring the run back.
+                    if isSure { await remove(log) }
                     continue
                 }
                 self.log = log
-                await save(isQuiet: true)
+                await save(isQuiet: true, toHealth: isSure)
             }
             if let log = logs.first(where: \.history.asksToKeep) {
                 self.log = log
@@ -490,7 +514,8 @@
             throw problem
         }
 
-        /// The logs that are still there, the last run first. None is ever deleted here.
+        /// The logs that are still there, the last run first. None is deleted here before Health has all of its
+        /// run.
         ///
         /// - Parameter run: It goes on now, so it can't wait long for its file if that doesn't open.
         private func logs(whileRunning run: UUID? = nil) async -> [RunLog] {
@@ -499,10 +524,12 @@
             for url in RunLog.files(in: folder) {
                 do {
                     let log = try RunLog(reading: url)
-                    // Its run went on without it, and is saved.
-                    if RunLog.isAside(url),
-                        (try? await health.workouts(of: log.history.script.id))?.isEmpty == false
+                    // Its run may have gone on without it, and be saved. As long as Health can't be asked, nobody
+                    // knows, and "Drop it" would take all of that run out of Health. So that error skips the log.
+                    if RunLog.isAside(url), log.history.script.id != run,
+                        try await health.hasAll(of: log.history)
                     {
+                        try? log.delete()
                         continue
                     }
                     logs.append(log)
@@ -511,8 +538,8 @@
                     try? RunLog.setAside(url)
                     hasUnreadRun = true
                 } catch {
-                    // It can't be opened now, for example before the watch is unlocked for the first time.
-                    note("a log can't be opened", error)
+                    // Not now, for example because the watch is locked.
+                    note("a log can't be used", error)
                     isUnfinished = true
                     if url.deletingPathExtension().lastPathComponent == run?.uuidString { closed = url }
                 }
@@ -571,6 +598,7 @@
             }
             if session.isPaused != follower?.state.isPaused { tell(session.isPaused ? .pause : .resume) }
             read()
+            if mustStop() { stop() }
         }
 
         private func runID(of session: WorkoutSession) -> UUID? { id(HKMetadataKeyExternalUUID, of: session) }

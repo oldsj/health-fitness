@@ -20,8 +20,10 @@
         static let toShare: Set<HKSampleType> = [
             .workoutType(), HKSeriesType.workoutRoute(), effort, distance,
         ]
+        /// All of `toShare` too: when a type is asked for only to write it, Health forgets that it may be read. The
+        /// app then asks for that again, and Health forgets the other one.
         static let toRead: Set<HKObjectType> = [
-            .workoutType(), HKSeriesType.workoutRoute(), heartRate, distance,
+            .workoutType(), HKSeriesType.workoutRoute(), heartRate, distance, effort,
             HKQuantityType(.activeEnergyBurned),
         ]
 
@@ -120,6 +122,16 @@
             workout.metadata?[HKMetadataKeySyncVersion] as? Int ?? 0
         }
 
+        /// Health may end a workout at its last sample, a little before our last line.
+        private func isWhole(_ workout: HKWorkout, _ history: RunHistory) -> Bool {
+            workout.endDate >= history.lastLineAt.addingTimeInterval(-30)
+        }
+
+        /// Whether Health has the run up to the last line of this log. An error says nothing about that.
+        func hasAll(of history: RunHistory) async throws -> Bool {
+            try await workouts(of: history.script.id).contains { isWhole($0, history) }
+        }
+
         /// Saves a run, unless Health has all of it already.
         ///
         /// When the watch shuts down in a run, Health saves the open recording by itself, with our metadata and
@@ -127,28 +139,29 @@
         /// rate, and a copy from the log hasn't. If the run went on after it, it goes, but not before the whole
         /// run is there.
         ///
-        /// - Parameter isFirstTry: Health can't have it yet. It can't be asked while the watch is locked, and
-        ///   takes a new workout even then.
+        /// - Parameters:
+        ///   - isFirstTry: Health can't have it yet. It can't be asked while the watch is locked, and takes a new
+        ///     workout even then.
+        ///   - version: For a workout that is the first one. A copy from the log needs a higher one than the
+        ///     recording has from its start, because Health may still save that by itself.
         @MainActor
         func saveOnce(
-            _ history: RunHistory, isFirstTry: Bool = false,
+            _ history: RunHistory, isFirstTry: Bool = false, version first: Int = 1,
             as save: ([String: any Sendable]) async throws -> Void
         ) async throws {
-            // Health may end it at its last sample, a little before our last line.
-            func isWhole(_ workout: HKWorkout) -> Bool {
-                workout.endDate >= history.lastLineAt.addingTimeInterval(-30)
-            }
             let run = history.script.id
             var there = isFirstTry ? [] : try await workouts(of: run)
-            if !there.contains(where: isWhole) {
+            if !there.contains(where: { isWhole($0, history) }) {
                 var metadata = metadata(for: history.script)
                 // Health lets a higher version take the place of a lower one.
-                metadata[HKMetadataKeySyncVersion] = (there.map(version).max() ?? 0) + 1
+                metadata[HKMetadataKeySyncVersion] = max(first, (there.map(version).max() ?? 0) + 1)
                 try await save(metadata)
                 if there.isEmpty { return }
                 there = try await workouts(of: run)
             }
-            guard let whole = there.first(where: isWhole) else { throw HKError(.errorNoData) }
+            guard let whole = there.first(where: { isWhole($0, history) }) else {
+                throw HKError(.errorNoData)
+            }
             try await delete(there.filter { $0.uuid != whole.uuid })
         }
 
@@ -170,7 +183,7 @@
         /// Only call it when it is sure that no session has the run anymore.
         @MainActor
         func save(rebuilt history: RunHistory) async throws {
-            try await saveOnce(history) { try await save(rebuilt: history, with: $0) }
+            try await saveOnce(history, version: 2) { try await save(rebuilt: history, with: $0) }
         }
 
         private func save(rebuilt history: RunHistory, with metadata: [String: any Sendable]) async throws {

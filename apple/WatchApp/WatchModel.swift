@@ -45,9 +45,11 @@ final class WatchModel {
     var soreOnRun: RecordID?
 
     /// Our own recorder. It says itself what it is doing, and `Root` shows its screens while it does.
-    @ObservationIgnored private(set) lazy var recorder = Recorder(in: DataFolder.url) { [weak self] in
-        try self?.save(run: $0)
-    }
+    @ObservationIgnored private(set) lazy var recorder: Recorder = {
+        let recorder = Recorder(in: DataFolder.url) { [weak self] in try self?.save(run: $0) }
+        recorder.mustStop = { [weak self] in self?.isEmergency == true }
+        return recorder
+    }()
     @ObservationIgnored private(set) lazy var starter: any RunStarter = {
         let speed = UserDefaults.standard.double(forKey: "replay")
         #if DEBUG && targetEnvironment(simulator)
@@ -65,6 +67,8 @@ final class WatchModel {
     @ObservationIgnored private var exchange: Exchange!
     @ObservationIgnored private let link = Link()
     @ObservationIgnored private var isReadingHealth = false
+    /// A lift was going on at launch, so nobody has looked for a run yet.
+    @ObservationIgnored private var runsLookLater = false
 
     var known: Known? { today?.known }
     var pick: Recommendation? { today?.pick }
@@ -126,6 +130,8 @@ final class WatchModel {
             (today, isTooOld) = (nil, true)
         }
         reports = try store.read { try $0.openReports() }
+        // It can also come from the phone.
+        if isEmergency { recorder.stop() }
         try lifting.update(today, isEmergency: isEmergency)
         link.send(try exchange.unsent())
     }
@@ -149,6 +155,10 @@ final class WatchModel {
         reload()
         askForDay()
         await lifting.saveLeftRecording()
+        if runsLookLater {
+            runsLookLater = false
+            await recoverRun(after: .again)
+        }
         await readHealth()
     }
 
@@ -159,7 +169,12 @@ final class WatchModel {
         guard phase == .ready else { return }
         // Someone in the middle of a lift doesn't wait for the runs.
         let isLifting = lifting.lift?.state == .live
-        if isLifting { await lifting.recover() }
+        if isLifting {
+            await lifting.recover()
+            // The session is the lift's, and Health only has an error for the next one who asks for it.
+            runsLookLater = lifting.recorder?.startDate != nil
+            if runsLookLater { return }
+        }
         await recoverRun(after: call)
         if !isLifting, !isRunning { await lifting.recover() }
     }
@@ -321,13 +336,15 @@ final class WatchModel {
                 pick.pick, unit: known.config.plan.unit, isIndoor: isIndoor, id: id)
         } catch {
             try? file.update { $0.runStarted = nil }
-            couldNotStart = true
+            couldNotStart = !isEmergency
         }
     }
 
     /// From the screen before the first run.
     func goOn() {
         Task {
+            // What the rules read, too. Otherwise that question would come up right after the run.
+            try? await source?.askForAccess()
             await start(isIndoor: isIndoor)
             explainsRun = false
         }
@@ -362,10 +379,7 @@ final class WatchModel {
     }
 
     /// An emergency sign or being ill ends the run, and what there is of it is saved.
-    func stopRun() {
-        recorder.somethingFeelsWrong()
-        recorder.end()
-    }
+    func stopRun() { recorder.stop() }
 
     /// The user doesn't keep the run, so the day is as if it never started.
     func dropRun() {

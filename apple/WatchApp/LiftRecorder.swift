@@ -75,7 +75,9 @@ final class LiftRecorder {
                 // The app may have stopped right after Health took it.
                 let there = try await health.workouts(ofLift: lift)
                 if let whole = there.whole(lastSet: lastSet) {
-                    discard()
+                    // Its builder may be finished, so there is nothing left to discard.
+                    session.end()
+                    self.session = nil
                     return whole.id
                 }
                 let workout = try await session.save(

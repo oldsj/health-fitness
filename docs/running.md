@@ -53,7 +53,7 @@ In `apple/WatchApp` it is behind `RunStarter`, as `RecorderStarter`. `WorkoutApp
 
 - `WKBackgroundModes`: `workout-processing`. `UIBackgroundModes`: `audio` for haptics ([guide](https://developer.apple.com/documentation/healthkit/running-workout-sessions)) and `location`.
 - `NSLocationWhenInUseUsageDescription`. The Health text in `project.yml` that says "It saves nothing there" has to change.
-- Health, write: workouts, workout route, effort score, and distance, which we write only for [a run rebuilt from its log](#surviving-a-crash). Read: also workout route ([page](https://developer.apple.com/documentation/healthkit/creating-a-workout-route)). Asked at the first Start, with one screen before it that says why.
+- Health, write: workouts, workout route, effort score, and distance, which we write only for [a run rebuilt from its log](#surviving-a-crash). Read: also workout route ([page](https://developer.apple.com/documentation/healthkit/creating-a-workout-route)). Asked at the first Start, with one screen before it that says why. Ask to read every type that we write: when a type is asked for only to write it, Health forgets that it may be read (seen in the simulator with the effort score), and the app asks again and again.
 - If location is refused, the run is recorded without a route. If Health is refused, Start hands the run to the Workout app.
 
 **Start**
@@ -112,13 +112,13 @@ run_session    (pick_id, started_at, ended_at, day, tz, indoor, active_s, km, mo
 | What happens | What the app does |
 | --- | --- |
 | **It crashes or is closed** | The system opens it again and calls `handleActiveWorkoutRecovery()`. `recoverActiveWorkoutSession()` gives back the session and builder. Set the delegates, data source and location again, and rebuild the follower from the log. Pauses that the log missed come from the builder's events. The screen says "Carried on" for a moment. A session that was already stopped is saved, not followed |
-| **It can't find out** whether there is a session | An error isn't "no". Nothing is asked and no copy is saved, or Health could have the run twice. Try again after 30 seconds, then later and later, and at the next launch |
-| **The session is gone too,** after an empty battery or a restart | The next launch finds a log without `ended`: "Your run stopped at 2.1 mi. Keep it?" It is saved with `HKWorkoutBuilder` from the log: start, end, distance. No route. Right before that, look for the session once more. The distance has a sync identifier of its own, `<run ID>.distance`. If saving fails, delete it, because discarding a workout leaves its samples in Health |
+| **It can't find out** whether there is a session | An error isn't "no". Nothing is asked and no copy is saved, or Health could have the run twice. Try again after 30 seconds, then later and later, and at the next launch. From the fourth look on, the run goes to our database and a lost one is asked about, still without a copy in Health |
+| **The session is gone too,** after an empty battery or a restart | The next launch finds a log without `ended`: "Your run stopped at 2.1 mi. Keep it?" It is saved with `HKWorkoutBuilder` from the log: start, end, distance. No route. Right before that, also for "Drop it", look for the session once more. The distance has a sync identifier of its own, `<run ID>.distance`. If saving fails, delete it, because discarding a workout leaves its samples in Health |
 | **The watch shuts down in a run** | Health saves the open recording by itself, up to that moment and with our metadata. Compare its end with the last line of the log. If it reaches that (30 seconds less is fine), it stays, because it has the route and the heart rate. If not, first save the whole run with a higher sync version, then delete the short one if it is still there. "Drop it" deletes what Health has of the run, with its route: only from our app, and only with this ID. The answer is in the log, which stays until that has worked |
-| **Saving to Health fails** | The record and the log stay. Try again after the last screen and at the next launch, but first look in Health for the run's ID: a run that is there has its route and heart rate, and one from the log doesn't. The [sync identifier](https://developer.apple.com/documentation/healthkit/hkmetadatakeysyncidentifier) alone isn't enough, because only a *higher* version replaces a workout |
+| **Saving to Health fails** | The record and the log stay. Try again after the last screen and at the next launch, but first look in Health for the run's ID: a run that is there has its route and heart rate, and one from the log doesn't. The [sync identifier](https://developer.apple.com/documentation/healthkit/hkmetadatakeysyncidentifier) alone isn't enough, because only a *higher* version replaces a workout. A recording has version 1 from its start, and a copy from the log at least 2, because Health may save the recording later by itself |
 | **The last line is cut off** | Skip it. Everything before it counts |
 | **The log can't be opened,** for example before the first unlock | Leave it and try again later |
-| **The log can't be understood,** for example because a newer version wrote it | Rename it to `.unread` and tell the user. A later version tries it again. No log is deleted before its run is saved |
+| **The log can't be understood,** for example because a newer version wrote it | Rename it to `.unread` and tell the user. A later version tries it again. No log is deleted before its run is saved. If the run went on without it, Health may have all of the run: then the file goes. While Health can't be asked, it is left out, because "Drop it" would delete the whole workout |
 | **The run goes on without its log** | Go on recording as a plain run, with the ID from the workout's metadata, the distance from the builder and today's limit |
 | **Another app starts a workout** | Ours ends ([`errorAnotherWorkoutSessionStarted`](https://developer.apple.com/documentation/healthkit/hkworkoutsession)). Save what there is and say so |
 
@@ -155,7 +155,7 @@ No other buzz. The screen shows a pace that is off, but the watch doesn't nag. A
 
 - **The limit never stops the recording.** What was run has to count, or tomorrow's rules would be too generous.
 - **It does end the steps.** Someone who runs faster than planned can reach it before the last repeat. Nothing asks for more after it.
-- **Something feels wrong** is on the controls page, one swipe away. An emergency sign saves the report, ends the run and shows the stop screen. A sore spot ends the steps: "Stop running and walk back", with End the run or Keep recording the walk.
+- **Something feels wrong** is on the controls page, one swipe away. An emergency sign saves the report, ends the run and shows the stop screen. One that is reported on the phone ends it too, also right after a crash, and in the countdown no run begins. A sore spot ends the steps: "Stop running and walk back", with End the run or Keep recording the walk.
 - **No cue after that.** Nothing asks for a faster part once something feels wrong.
 - **A stop that arrives from the phone** during a run shows at once.
 
