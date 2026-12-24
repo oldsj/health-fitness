@@ -8,7 +8,7 @@ import Testing
 @testable import AppLogic
 
 /// A phone and a watch, and what is on its way between them. Nothing arrives until the test says so.
-private struct Pair {
+struct Pair {
     let phone = try! Phone()
     let watch = try! Phone(as: .watch)
     let days: SentDayFile
@@ -33,9 +33,10 @@ private struct Pair {
     func sendDay(at time: Date = now) throws -> Bool {
         let known = try phone.known(at: time)
         try phone.store.write(now: time) { try $0.keep(known.decide(), known) }
-        guard let day = try phoneSide.day(known.snapshot, lastNight: known.lastNight, now: time) else {
-            return false
-        }
+        guard
+            let day = try phoneSide.day(
+                known.snapshot, lastNight: known.lastNight, wishes: phone.file.state.liftWishes, now: time)
+        else { return false }
         #expect(day.data.count < Exchange.mostBytes)
         try phoneSide.sent(day.sent)
         return try watchSide.receive(day: day.data, into: days, now: time)
@@ -222,6 +223,26 @@ private enum Stop: CaseIterable {
             }
         }
     }
+}
+
+/// The version before knew fewer kinds. What it saved of the others has to go out after the update.
+@Test(arguments: [true, false])
+func aNewKindGoesOutAfterAnUpdate(doesOldVersionRemember: Bool) async throws {
+    let pair = try await Pair()
+    let old = Exchange(pair.watch.store, file: pair.watch.file, sends: Exchange.kinds.subtracting([.dayFeel]))
+    _ = try old.receive(pair.phoneSide.hello(asksForDay: false), now: now)
+    if !doesOldVersionRemember { try pair.watch.file.update { $0.peerKinds = nil } }
+    try pair.watch.store.write(now: now) { try $0.saveFeel(.tired, on: Day(today)) }
+    func feel() throws -> DayFeel.Feel? {
+        try pair.phone.store.read { try $0.feel(on: Day(today))?.feel?.value }
+    }
+    if doesOldVersionRemember { #expect(try old.unsent().isEmpty) }
+    #expect(try feel() == nil)
+
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: now)
+    #expect(try feel() == .tired)
+    // Only once.
+    #expect(try pair.watchSide.unsent().isEmpty)
 }
 
 @Test(arguments: Stop.allCases, [true, false])

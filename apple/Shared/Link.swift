@@ -56,13 +56,16 @@ final class Link: NSObject {
     /// app is open they go at once too. Getting them twice does no harm.
     func send(_ records: [Data]) { send(records, .records) }
 
+    /// Only what is new, such as one set of a lift. What still waits from before goes too.
+    func sendToo(_ records: [Data]) { send(records, .records, inPlaceOfWaiting: false) }
+
     func sayHello(_ hello: Data) { send([hello], .hello) }
 
-    /// They hold all there is to say, so they take the place of what still waits from before.
-    private func send(_ messages: [Data], _ kind: Kind) {
-        guard isReady, !isSentToFolder(messages, kind) else { return }
+    /// Most hold all there is to say, so they take the place of what still waits from before.
+    private func send(_ messages: [Data], _ kind: Kind, inPlaceOfWaiting: Bool = true) {
+        guard isReady, !isSentToFolder(messages, kind, inPlaceOfWaiting: inPlaceOfWaiting) else { return }
         for transfer in session.outstandingUserInfoTransfers
-        where transfer.userInfo[kind.rawValue] != nil { transfer.cancel() }
+        where inPlaceOfWaiting && transfer.userInfo[kind.rawValue] != nil { transfer.cancel() }
         for data in messages {
             queue(data, kind)
             guard session.isReachable, data.count <= Exchange.mostBytes else { continue }
@@ -72,7 +75,7 @@ final class Link: NSObject {
 
     /// One that gets lost does no harm: the records come again, and with them another one.
     func send(receipts data: Data) {
-        guard isReady, !isSentToFolder([data], .receipts) else { return }
+        guard isReady, !isSentToFolder([data], .receipts, inPlaceOfWaiting: false) else { return }
         guard session.isReachable, data.count <= Exchange.mostBytes else { return queue(data, .receipts) }
         session.sendMessage(
             [Kind.receipts.rawValue: data], replyHandler: nil,
@@ -117,10 +120,10 @@ final class Link: NSObject {
     }
 
     /// Only in the simulator.
-    private func isSentToFolder(_ messages: [Data], _ kind: Kind) -> Bool {
+    private func isSentToFolder(_ messages: [Data], _ kind: Kind, inPlaceOfWaiting: Bool = true) -> Bool {
         #if DEBUG && targetEnvironment(simulator)
             guard let folder else { return false }
-            folder.send(messages, kind.rawValue, inPlaceOfWaiting: kind != .receipts)
+            folder.send(messages, kind.rawValue, inPlaceOfWaiting: inPlaceOfWaiting)
             return true
         #else
             return false

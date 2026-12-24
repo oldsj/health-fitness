@@ -13,12 +13,15 @@ public struct Lifting: Sendable {
     /// Finished lifts, the newest first.
     public let past: [LiftSummary]
 
-    public init(_ reader: Reader) throws {
+    /// - Parameter config: On the watch, which has the settings only in the day from the phone.
+    public init(_ reader: Reader, config: LiftConfig? = nil) throws {
         gym = try reader.usualGym().flatMap { try reader.find(SavedGym.self, $0) }
         exercises = Dictionary(
             uniqueKeysWithValues: try reader.all(SavedExercise.self).map { ($0.id, $0.body) })
         workouts = try reader.workouts()
-        book = try gym.flatMap { try reader.liftBook(gym: $0.id) }
+        var book = try gym.flatMap { try reader.liftBook(gym: $0.id) }
+        if let config { book?.config = config }
+        self.book = book
         past = try reader.lifts().filter { $0.state == .finished }.reversed()
     }
 
@@ -37,7 +40,7 @@ public struct Lifting: Sendable {
     }
 }
 
-/// What the user asked of today's lift. Only for that day, and only on this device.
+/// What the user asked of today's lift on the phone. Only for that day. The watch gets it with the day.
 public struct LiftWishes: Codable, Equatable, Sendable {
     public var day: LocalDate
     /// A workout other than the next one.
@@ -52,7 +55,7 @@ public struct LiftWishes: Codable, Equatable, Sendable {
 }
 
 /// Today's lift, planned from everything that is known, with weights that the gym has.
-public struct NextLift: Sendable {
+public struct NextLift: Equatable, Sendable {
     public let plan: LiftPlan
     /// The app left the order, and why.
     public let departure: Departure?
@@ -60,8 +63,10 @@ public struct NextLift: Sendable {
     public let needs: LiftNeeds
     public let book: LiftBook
     public let gymID: RecordID
-    /// The minutes that the plan had to fit in.
-    public let minutes: Int
+    /// The minutes that the plan had to fit in. `nil` when nobody set any, and then nothing is cut.
+    public let minutes: Int?
+    /// The work sets without a cut for time.
+    public let allSets: Int
     /// The user picked the workout.
     public let isChosen: Bool
     /// When this workout was last done.
@@ -96,17 +101,22 @@ extension Reader {
         let workout = chosen ?? book.workout(next.workoutID)!
         needs.lightLegs = needs.lightLegs || next.lightLegs || (isKeyRunTomorrow && chosen != nil)
 
-        // The time the user has today can only make it shorter, unless they say so themselves.
-        let usual = workout.minutes ?? book.config.minutes
-        let minutes = wishes?.minutes ?? min(usual, needs.minutes ?? usual)
-        needs.minutes = minutes
+        // The user's minutes for today come first. Else the workout's own limit holds, and what the rules
+        // leave for today. "A lift" in Settings is only what the week is planned with.
+        let minutes = wishes?.minutes ?? [workout.minutes, needs.minutes].compactMap(\.self).min()
+        needs.minutes = Self.anyMinutes
+        guard let whole = book.plan(workout.id, on: pick.day, needs: needs) else { return nil }
+        needs.minutes = minutes ?? Self.anyMinutes
         needs.keptCuts = wishes?.keptCuts ?? []
         guard let plan = book.plan(workout.id, on: pick.day, needs: needs) else { return nil }
         return NextLift(
             plan: plan, departure: chosen == nil ? next.departure : nil, needs: needs, book: book,
-            gymID: gym.id, minutes: minutes, isChosen: chosen != nil,
+            gymID: gym.id, minutes: minutes, allSets: whole.workSets, isChosen: chosen != nil,
             lastDone: past.last { $0.workoutID == workout.id && $0.countsAsDone(book.config) }?.date)
     }
+
+    /// Without minutes, `Core` would take `config.minutes` as a limit.
+    private static var anyMinutes: Int { 24 * 60 }
 
     /// The main muscles of what was lifted in the last 48 hours.
     private func recentMuscles(_ now: Date) throws -> Set<Muscle> {
