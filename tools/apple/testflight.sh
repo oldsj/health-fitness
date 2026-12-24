@@ -11,6 +11,10 @@
 # Xcode doesn't register or change an app ID, so the IDs must exist first.
 set -eu
 cd "$(dirname "$0")/../../apple"
+# Apple's rsync first. The export copies files with it, and it starts a second one from the PATH. If that
+# is Homebrew's, the export ends with "Copy failed".
+PATH=/usr/bin:/bin:$PATH
+export PATH
 
 usage() {
   echo "usage: testflight.sh archive|upload probe|app" >&2
