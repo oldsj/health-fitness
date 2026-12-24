@@ -431,6 +431,8 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         Way(weekKm: 24, longKm: 10, km: 21.0975, weeks: 10, target: 7000, freeDays: [1, 3, 5]),
         // The race's own sessions take longer than that.
         Way(weekKm: 24, longKm: 10, km: 21.0975, weeks: 10, target: 7000, minutes: 45),
+        // The easy and quality runs can't grow, so neither can the long run.
+        Way(weekKm: 40, longKm: 16, km: 42.195, weeks: 16, target: 14_400, minutes: 60),
     ]
 
     /// Follows the plan from the first Monday to three weeks after the race, one morning at a time.

@@ -81,13 +81,13 @@ struct RaceRoom {
         var level = level.capped(by: most)
         guard runs > 0 else { return level }
         let others = sessions.isEmpty ? easyKm + hard.map(\.km) : easyKm
-        /// All quality runs, as the day sizes them. The last form may be more than its share of the week.
+        /// All quality runs, as the day sizes them. The last form may be more than its share of the week,
+        /// and a day with too little time for that one has none.
         func qualityKm(_ level: RaceLevel) -> Double {
             zip(sessions, hard).reduce(0) { sum, run in
                 let (sizes, day) = run
-                return sum
-                    + (fitting(sizes, day.minutes, level)?.km
-                        ?? min(sizes.last?.km ?? 0, day.km, level.longKm))
+                guard let last = sizes.last, Double(last.minutes) <= day.minutes else { return sum }
+                return sum + (fitting(sizes, day.minutes, level)?.km ?? min(last.km, level.longKm))
             }
         }
         // Without a long run the easy ones are all about as long, and a single run is the whole week.
@@ -124,6 +124,11 @@ struct RaceRoom {
     /// The furthest that the longest run may go in a week of `weekKm`.
     func mostLongKm(ofWeek weekKm: Double) -> Double {
         runs == 1 ? weekKm : weekKm * longShareMax
+    }
+
+    /// The same share, from what the other runs of its week come to.
+    func mostLongKm(beside othersKm: Double) -> Double {
+        runs == 1 || mix.long == 0 ? .infinity : othersKm * longShareMax / (1 - longShareMax)
     }
 }
 
