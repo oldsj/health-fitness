@@ -20,6 +20,8 @@ struct TodayScreen: View {
     var next: [String] = []
     /// Nil for one of those.
     var start: (() -> Void)?
+    /// For a run.
+    var startIndoors: (() -> Void)?
     /// The check-in of a sore spot. After the workout it is the main button.
     var check: (name: String, action: () -> Void)?
 
@@ -82,6 +84,7 @@ struct TodayScreen: View {
                     .buttonStyle(MainButton(fill: AnyShapeStyle(day.kind.color), ink: day.kind.ink))
                     .handGestureShortcut(.primaryAction)
             }
+            if let startIndoors { Button("On a treadmill", action: startIndoors).buttonStyle(.quiet) }
             ForEach(next, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
             if let check { Button(check.name, action: check.action).buttonStyle(.quiet) }
         }

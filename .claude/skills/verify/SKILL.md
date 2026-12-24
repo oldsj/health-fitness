@@ -220,7 +220,9 @@ xcrun simctl launch $watch com.example.app.dev.watchkitapp -invented YES -link $
 - **`-link` stands in for WatchConnectivity,** which doesn't work here: the phone's simulator has no `appconduitd`, so its session never activates. The files in the folder are what would be sent, and they wait until the other app runs. So this proves what is sent and what each side does with it, never the sending itself. Shut down any other watch that uses the folder, or it takes the messages.
 - **With the phone off:** terminate the phone's app, answer on the watch, and launch it again. The answer has to be there once.
 - **An old day:** Settings, "Test copy", "The watch's day". 4 days old says "Last update" with the weekday, 8 days old offers only easy, light or rest.
-- **Start** ends in "Start an outdoor run in Workout" there after some seconds, because the simulator's Workout app doesn't take a plan. "Do today's workout in 4 seconds" on the phone finishes the day.
+- **Start** plays an invented run, so nothing goes to Health: countdown, parts, cues, every button, the end and the record that goes to the phone. Add `-replay 20` to the watch's launch for 20 times the speed. Kill the app in the middle only without `-invented` and `-replay`: a replay leaves no log to go on from.
+- **A real session** needs the watch's own Health. Launch it without `-invented`, after `xcrun simctl privacy $watch grant location com.example.app.dev` (and the same with `.watchkitapp`), because the watch's simulator doesn't ask for location without the phone's app. The simulator makes up a heart rate and a distance. `xcrun simctl location $watch run "City Run"` moves it. If Health is refused once, only `xcrun simctl erase $watch` makes it ask again.
+- "Do today's workout in 4 seconds" on the phone finishes the day too.
 - **Go through:** the watch before the phone's setup, then each kind of day, Steps, each feel, a check-in with None, with a sign that stops and with one that doesn't, Change today with Undo, a new sore spot, and each emergency sign up to "A doctor says I can train". Do each stop once on the watch and once on the phone, and look at both.
 - **Clean up:** `xcrun simctl delete $watch $phone`.
 
@@ -230,7 +232,8 @@ Never report these as verified from a test or a simulator. Say "needs the watch"
 
 | Needs the watch, with the phone where it matters | Test |
 |---|---|
-| Start hands the run to the Workout app, and how many taps it takes | S1 |
+| Start hands the run to the Workout app if ours can't save to Health, and how many taps it takes | S1 |
+| A run of ours: distance next to Apple's, cues with the wrist down, going on after a crash, route, battery, both-button pause, Water Lock | S10 |
 | The finished run carries our plan ID and its steps | S2 |
 | Runs listed ahead arrive and are removed, and how big a snapshot can be | S3 |
 | Last night's sleep and heart data is there at waking, with the phone locked | S4 |

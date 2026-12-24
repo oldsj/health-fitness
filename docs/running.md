@@ -2,7 +2,7 @@
 
 Our watch app records runs itself, with the steps from the plan, and saves them to Apple Health. Nobody builds or manages a workout by hand. The steps are 44 to 48 in [plan.md](plan.md#recording-runs-steps-44-to-48), and the screens are in [ui.md](ui.md#during-a-run). Checked on December 23, 2026 against Apple's documentation and the watchOS 27.3 headers. Every run here is invented.
 
-Until step 44 is on the watch, Start hands the run to Apple's Workout app. After that, the Workout app is only the fallback.
+Start records with our own app. Apple's Workout app is only the fallback, for someone who doesn't let the app save to Health.
 
 ## Against Apple's Workout app
 
@@ -45,7 +45,7 @@ One package, `apple/RunRecorder`, with two targets:
 | `Recorder` | `start`, `pause`, `resume`, `next`, `skip`, `oneMore`, `somethingFeelsWrong`, `end`, `keep`, `drop`, `recover`. It feeds the follower once a second and plays its cues. A screen shows its `phase` and `now` |
 | `WorkoutSession` | Starting, recovering and ending a session. It knows nothing about runs, so the lift logger uses it too |
 
-It takes the place of `WorkoutAppStarter` behind `RunStarter` in `apple/WatchApp`, which step 7 made for this. `RunStarter.start` then takes the pick's `Workout` and today's most km instead of a `RunSpec`. **That number isn't in a pick yet:** `Facts.Running.capKm` is the cap before any other limit. Step 44 adds `RunDetails.mostKm`, from `Limits.maxRunKm`. It is optional, so saved picks still open.
+In `apple/WatchApp` it is behind `RunStarter`, as `RecorderStarter`. `WorkoutAppStarter` is the fallback. Today's most km is `RunDetails.mostKm` in the pick. It is optional, so older picks still open. A pick from before there were roles says only `easy`, so `RunScript` takes the first and the last of those, on their own, as the warm-up and the cool-down.
 
 ## From Start to saved
 
@@ -244,6 +244,8 @@ For a time trial or a race: the target, how far ahead or behind, and the pace fo
 3. After a hard run: "How hard was it?" Easy, Fairly hard, Hard, All I had. Saved as 3, 6, 8 or 10 with [`relateWorkoutEffortSample`](https://developer.apple.com/documentation/healthkit/hkhealthstore/relateworkouteffortsample(_:with:activity:completion:)).
 
 **Counted once.** In a group of [copies](architecture.md#duplicates-and-other-apps), one with our own bundle ID comes first, then Apple's app, then others. A run that a second watch or the phone recorded too is still one run. `HealthKitSource` reads `PickID` from the metadata as `planID`, and falls back to `workoutPlan`.
+
+**It counts from the end on,** also on a device whose Health doesn't have the workout yet. Until then its `run_session` stands in. The two are the same run if they overlap by at least half of the shorter one. The run keeps one ID for the day that the phone sends and for the watch's own count, so it is never added twice. Leaving the workout out, or deleting it in Health, takes the run out too.
 
 ## Where the route is kept
 

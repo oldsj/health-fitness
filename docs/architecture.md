@@ -117,7 +117,7 @@ Releases 1 and 2 need no server. It earns its place in release 3, because logged
 
 ### Runs
 
-**Use our own session.** How it works is in [running.md](running.md). The owner decided it, because making and managing workouts for Apple's app by hand is what this app should end. Step 7 opens the run in the Workout app until step 44 is there, and that stays as the fallback.
+**Use our own session.** How it works is in [running.md](running.md). The owner decided it, because making and managing workouts for Apple's app by hand is what this app should end. Opening the run in the Workout app, from step 7, stays as the fallback.
 
 | | WorkoutKit, opened from our watch app | WorkoutKit, scheduled from the phone | Our own session |
 |---|---|---|---|
@@ -301,7 +301,7 @@ The background delivery entitlement is `com.apple.developer.healthkit.background
 
 1. Keep every source workout with its UUID and the source app's bundle ID. Never store, log or send the source *name*, which often contains the owner's first name. The ID of Apple's Workout app ends in a code for the device, so only `com.apple.health` is kept.
 2. Group workouts of matching type when they overlap by at least half of the shorter one.
-3. Choose one to count: a run or lift that our app recorded first, then Apple's Workout app, then others. Step 44 adds the run.
+3. Choose one to count: a run or lift that our app recorded first, then Apple's Workout app, then others.
 4. Take heart rate from the raw samples in that time window, whichever app recorded the workout.
 5. Count the group once, for training load and for what the week still owes.
 6. Leave out any workout that has the metadata key `TestWorkout`. The test app puts it on every workout it saves.
@@ -611,7 +611,7 @@ A sign saved on the watch must reach the phone even if the app dies a moment lat
 - **Last night** goes with the day, because the snapshot holds only the nights before it. As long as it is missing, the watch asks for a new day whenever it opens. It doesn't read nights itself yet.
 - **The watch reads its own Health** for the workouts since the day was made. Without access they count as unknown, not as none.
 - **Each device keeps its own picks.** The ID of a pick that is started goes onto the finished run, so the run says which pick it was. WorkoutKit does that by its plan ID.
-- **What runs a planned run** is one type, `RunStarter` in `apple/WatchApp`. Now it hands the run to Apple's Workout app. A recorder of our own takes its place there, and has to put the pick's ID on the workout that it saves.
+- **What runs a planned run** is one type, `RunStarter` in `apple/WatchApp`. It starts [our recorder](running.md), or hands the run to Apple's Workout app if ours can't save to Health. Both put the pick's ID on the workout.
 
 The watch ignores a snapshot older than the one it has. If it can't read one, because the phone's app is newer, it shows no pick. Activate `WCSession` at app start on both sides so background launches can receive data. Never put a token in the application context, which stays on disk. Test on real devices, because the simulator doesn't cover all of this.
 

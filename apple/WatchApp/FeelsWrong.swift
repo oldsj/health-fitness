@@ -48,9 +48,15 @@ struct FeelsWrong: View {
                     }
                 }
                 HStack(spacing: 3) {
-                    Button("A sore spot") { if open.isEmpty { reportNewSpot() } else { step = .spots } }
+                    Button("A sore spot") {
+                        // The steps are over from this tap on. Where it is comes second.
+                        model.recorder.somethingFeelsWrong()
+                        if open.isEmpty { reportNewSpot() } else { step = .spots }
+                    }
                     Button("Just ill") {
-                        if model.save({ try $0.saveFeel(.ill, on: Day(model.day)) }) { dismiss() }
+                        let isSaved = model.save { try $0.saveFeel(.ill, on: Day(model.day)) }
+                        model.stopRun()
+                        if isSaved { dismiss() }
                     }
                 }
                 .buttonStyle(QuietButton(minHeight: 40))
@@ -66,6 +72,7 @@ struct FeelsWrong: View {
             // Whatever happens with saving, the words show.
             step = .stop
             model.save { try $0.reportEmergency(sign.rawValue, on: Day(model.day)) }
+            model.stopRun()
         } label: {
             label()
         }
@@ -86,6 +93,11 @@ struct FeelsWrong: View {
     }
 
     private func ask(about spot: Known.Spot) {
+        // "Stop running and walk back" comes first, and the numbers after the run.
+        if model.recorder.isOn {
+            model.soreOnRun = spot.id
+            return dismiss()
+        }
         let asks = model.asksNow(spot)
         self.spot = spot
         if asks.count == 1 { checking = SpotCheck(spot: spot, ask: asks[0]) } else { step = .moments }
@@ -108,7 +120,8 @@ struct FeelsWrong: View {
 
     private func reportNewSpot() {
         isFirstReport = model.known?.hasNewSoreSpot == false
-        if model.save({ try $0.answer(Answer.newSoreSpot, .bool(true), on: model.day) }) { step = .newSpot }
+        guard model.save({ try $0.answer(Answer.newSoreSpot, .bool(true), on: model.day) }) else { return }
+        if model.recorder.isOn { dismiss() } else { step = .newSpot }
     }
 
     /// It can't be described here, so there is no run today.
