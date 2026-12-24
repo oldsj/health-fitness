@@ -1,6 +1,6 @@
 # UI design
 
-How the iPhone and Apple Watch apps look, read and behave. "The app" is a placeholder name.
+How the iPhone and Apple Watch apps look, read and behave. It is called "Training" under its icon.
 
 The pictures are in [mockups/index.html](mockups/index.html). Open it in a browser, best on a phone. It needs no server and loads nothing from outside. The runner, dates and numbers there are invented and tell one story, so they agree from screen to screen. The watch lift and the watch run can be tapped through.
 
