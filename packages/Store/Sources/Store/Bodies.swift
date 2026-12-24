@@ -1,6 +1,6 @@
 // The content of each kind of record. The tables are described in docs/architecture.md.
 
-private func require(_ condition: Bool, _ field: String) throws {
+func require(_ condition: Bool, _ field: String) throws {
     guard condition else { throw StoreError.damaged(field) }
 }
 
