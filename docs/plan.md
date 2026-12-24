@@ -281,7 +281,7 @@ None of them stops the first wrist version.
 |---|---|---|
 | Real | The owner's | TestFlight |
 | Test copy (`.dev`) | Invented, except in the [restore test](#the-restore-test) | Xcode |
-| Test app, steps 5 and 18 (`.probe`) | Invented only. Shows counts from real Health data but stores none. Workouts it saves are marked as tests, ignored by the real app, and removed with one button. The test run itself is saved by Apple's Workout app, so only the owner can delete it, in Fitness | TestFlight, no cable needed |
+| Test app, steps 5 and 18 (`.probe`) | Invented only. Shows counts from real Health data but stores none. Workouts it saves, and the test run with its route, are marked as tests, ignored by the real app, and removed with one button. The run of S1 is saved by Apple's Workout app, so only the owner can delete it, in Fitness | TestFlight, no cable needed |
 
 - **Invented mode.** The test copy can load any story from `vectors/`, so every screen and every stop can be shown without real data. Screenshots come only from here.
 
@@ -407,6 +407,11 @@ Easy and long runs. Runs with steps still open in the Workout app until step 45.
   - No record, log or export has a field for a position.
   - S10 passes on the real watch. Step 45 doesn't wait for it.
 - **Owner:** S10, 25 minutes.
+- **Left over:**
+  - A short copy that Health replaces by itself may leave its route behind.
+  - Setting a log aside fails without a word if there is an `.unread` file with that name.
+  - A run started right after launch doesn't wait until the lifts have looked for their session.
+  - If Start turns up an older run that was lost, today's run counts as started until that question is answered.
 
 ### 45. Steps from the plan
 
@@ -547,7 +552,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 - **Builds:** everything in the [speed table](architecture.md#speed-requirements): log, missed reps, rest, weight change, undo, skip, stop early, finish. Also crash recovery, the workout and effort saved to Health, and working out the next workout with no phone.
 - **Done when,** in the test copy: a whole invented workout takes one tap per set done as planned. With the phone off, A then B can be done, and both arrive later. A forced crash loses no set. The workout appears in Health once. Each set is on disk before the haptic, within 100 ms on the owner's watch.
-- **Left over for the next build:** times that VoiceOver reads well, and the Action button. Also from the review: a workout of another app that overlaps a lift for only a minute, one recorder for lifts and runs with one recovery, an effort that is changed after it went to Health, a day with less time than the lift takes that doesn't say so, and a haptic for a tap that was ignored.
+- **Left over for the next build:** times that VoiceOver reads well, and the Action button. Also from the review: a workout of another app that overlaps a lift for only a minute, an effort that is changed after it went to Health, a day with less time than the lift takes that doesn't say so, and a haptic for a tap that was ignored.
 
 ### 21. Server live, phone syncing, restore tested
 

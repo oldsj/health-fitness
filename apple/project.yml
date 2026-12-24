@@ -36,6 +36,8 @@ packages:
     path: AppLogic
   RunPlan:
     path: RunPlan
+  RunRecorder:
+    path: RunRecorder
   ProbeLogic:
     path: Probe/Logic
 
@@ -81,7 +83,8 @@ targets:
         CODE_SIGN_ENTITLEMENTS: WatchApp/WatchApp.entitlements
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: $(APP_BUNDLE_ID)
         INFOPLIST_KEY_NSHealthShareUsageDescription: Reads your workouts, heart rate, distance and effort, to pick today's workout without the phone. All of it stays on your watch and phone.
-        INFOPLIST_KEY_NSHealthUpdateUsageDescription: Saves the lifts you do on your watch as workouts, with how hard they were, so they count in Fitness and your other apps.
+        INFOPLIST_KEY_NSHealthUpdateUsageDescription: Saves the runs and lifts you do on your watch as workouts, with how hard they were and the distance and route of a run, so they count in Fitness and your other apps.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Records the route of your run, only while it is going on. The route goes to Health and nowhere else.
         # Only the background modes. The other keys are made from the settings here.
         INFOPLIST_FILE: WatchApp/Info.plist
     dependencies:
@@ -91,6 +94,8 @@ targets:
       - package: AppLogic
         products: [AppLogic, Invented]
       - package: RunPlan
+      - package: RunRecorder
+        products: [RunFollowing, RunRecorder]
 
   # The test app of steps 5 and 18. Its own bundle ID, so it can never open the real app's data.
   Probe:
@@ -102,8 +107,8 @@ targets:
         <<: &probe
           CODE_SIGN_ENTITLEMENTS: Probe/Probe.entitlements
           INFOPLIST_KEY_CFBundleDisplayName: Test app
-          INFOPLIST_KEY_NSHealthShareUsageDescription: Counts what is on this device, for the tests. Readings are not stored or sent.
-          INFOPLIST_KEY_NSHealthUpdateUsageDescription: Saves short test workouts, marked as tests. One button removes them.
+          INFOPLIST_KEY_NSHealthShareUsageDescription: Counts what is on this device, for the tests, and shows your heart rate and distance during a test run. Nothing is sent.
+          INFOPLIST_KEY_NSHealthUpdateUsageDescription: Saves test workouts, and test runs with their route, all marked as tests. One button removes them.
         PRODUCT_BUNDLE_IDENTIFIER: $(PROBE_BUNDLE_ID)
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -122,6 +127,11 @@ targets:
         <<: *probe
         PRODUCT_BUNDLE_IDENTIFIER: $(PROBE_BUNDLE_ID).watchkitapp
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: $(PROBE_BUNDLE_ID)
+        # Only the background modes. The other keys are made from the settings here.
+        INFOPLIST_FILE: Probe/Watch/Info.plist
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Records the route of a test run, only while it is going on. The route goes to Health and nowhere else.
     dependencies:
       - package: RunPlan
+      - package: RunRecorder
+        products: [RunFollowing, RunRecorder]
       - package: ProbeLogic

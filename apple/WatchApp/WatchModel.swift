@@ -2,7 +2,8 @@ import AppLogic
 import Core
 import Foundation
 import Observation
-import RunPlan
+import RunFollowing
+import RunRecorder
 import Store
 
 /// The watch's own database, the last day that the phone sent, and what the screens show from both.
@@ -36,8 +37,29 @@ final class WatchModel {
     /// The day on which the user was last asked whether they want a harder workout than the pick.
     var warnedOn: LocalDate?
 
-    let starter: any RunStarter = WorkoutAppStarter()
     let lifting = LiftModel()
+
+    /// Before the first run: why the watch is about to ask for Health and location.
+    private(set) var explainsRun = false
+    /// The sore spot that the user stopped the run for.
+    var soreOnRun: RecordID?
+
+    /// Our own recorder. It says itself what it is doing, and `Root` shows its screens while it does.
+    @ObservationIgnored private(set) lazy var recorder: Recorder = {
+        let recorder = Recorder(in: DataFolder.url) { [weak self] in try self?.save(run: $0) }
+        recorder.mustStop = { [weak self] in self?.isEmergency == true }
+        return recorder
+    }()
+    @ObservationIgnored private(set) lazy var starter: any RunStarter = {
+        let speed = UserDefaults.standard.double(forKey: "replay")
+        #if DEBUG && targetEnvironment(simulator)
+            return RecorderStarter(recorder, replaySpeed: speed > 0 ? speed : source == nil ? 1 : nil)
+        #else
+            // The test copy leaves the real Health of a watch alone.
+            return source == nil ? WorkoutAppStarter() : RecorderStarter(recorder)
+        #endif
+    }()
+    @ObservationIgnored private var isIndoor = false
 
     @ObservationIgnored private var store: Store!
     @ObservationIgnored private var file: LocalStateFile!
@@ -45,6 +67,8 @@ final class WatchModel {
     @ObservationIgnored private var exchange: Exchange!
     @ObservationIgnored private let link = Link()
     @ObservationIgnored private var isReadingHealth = false
+    /// A lift was going on at launch, so nobody has looked for a run yet.
+    @ObservationIgnored private var runsLookLater = false
 
     var known: Known? { today?.known }
     var pick: Recommendation? { today?.pick }
@@ -84,11 +108,12 @@ final class WatchModel {
             exchange = Exchange(store, file: file)
             lifting.open(
                 store, file, recorder: source == nil ? nil : LiftRecorder(),
+                mayRecord: { [weak self] in await self?.recorder.makeRoom() ?? false },
                 send: { [weak self] in self?.send($0) },
                 hasChanged: { [weak self] in self?.reload() })
             phase = .ready
             try load()
-            Task { await lifting.recover() }
+            Task { await recoverWorkout(after: .launch) }
         } catch {
             phase = .failed(error as? StoreError)
         }
@@ -105,6 +130,8 @@ final class WatchModel {
             (today, isTooOld) = (nil, true)
         }
         reports = try store.read { try $0.openReports() }
+        // It can also come from the phone.
+        if isEmergency { recorder.stop() }
         try lifting.update(today, isEmergency: isEmergency)
         link.send(try exchange.unsent())
     }
@@ -120,18 +147,36 @@ final class WatchModel {
     /// When the app comes to the front.
     func refresh() async {
         open()
-        guard phase == .ready else { return }
+        guard phase == .ready, !isRunning else { return }
+        if case .saved(let run, _) = recorder.phase, LocalDate(run.endedAt) != LocalDate(.now) {
+            recorder.done()
+        }
         if lifting.lift?.state == .live, !isEmergency { return lifting.look() }
         reload()
         askForDay()
         await lifting.saveLeftRecording()
+        if runsLookLater {
+            runsLookLater = false
+            await recoverRun(after: .again)
+        }
         await readHealth()
     }
 
-    /// The system started the app again after a crash during a workout.
-    func recoverWorkout() async {
+    /// After a launch, and when the system says that there is a workout to go on with. The watch has one session
+    /// at a time, so the runs and the lifts look one after the other.
+    func recoverWorkout(after call: Recorder.Call) async {
         open()
-        if phase == .ready { await lifting.recover() }
+        guard phase == .ready else { return }
+        // Someone in the middle of a lift doesn't wait for the runs.
+        let isLifting = lifting.lift?.state == .live
+        if isLifting {
+            await lifting.recover()
+            // The session is the lift's, and Health only has an error for the next one who asks for it.
+            runsLookLater = lifting.recorder?.startDate != nil
+            if runsLookLater { return }
+        }
+        await recoverRun(after: call)
+        if !isLifting, !isRunning { await lifting.recover() }
     }
 
     // MARK: Changing something
@@ -263,14 +308,22 @@ final class WatchModel {
 
     // MARK: Start
 
-    /// Starts today's run, if it is still today's run.
-    func start() async {
+    /// Starts today's run, if it is still today's run. The first time a screen of ours says why the watch is
+    /// about to ask for access, and `goOn` starts.
+    func start(isIndoor: Bool) async {
+        self.isIndoor = isIndoor
+        if starter is RecorderStarter, source != nil, !explainsRun, await recorder.needsToAsk() {
+            explainsRun = true
+            return
+        }
+        // Its recording would end with the start of ours.
+        await lifting.saveLeftRecording()
         let shown = pick?.pick
-        (couldNotStart, hasChanged) = (false, false)
+        (couldNotStart, hasChanged, soreOnRun) = (false, false, nil)
         // An answer, a message or midnight may have come since.
         reload()
         guard phase == .ready, !isEmergency, let known, let pick, pick.pick == shown, !pick.isDone,
-            let run = RunSpec(pick.pick, unit: known.config.plan.unit)
+            pick.pick.run != nil
         else {
             hasChanged = true
             return
@@ -279,12 +332,63 @@ final class WatchModel {
             let id = try store.startRun(pick, known, file: file, now: .now)
             isBack = false
             reload()
-            try await starter.start(run, id: id)
+            try await starter.start(
+                pick.pick, unit: known.config.plan.unit, isIndoor: isIndoor, id: id)
         } catch {
             try? file.update { $0.runStarted = nil }
-            couldNotStart = true
+            couldNotStart = !isEmergency
         }
     }
+
+    /// From the screen before the first run.
+    func goOn() {
+        Task {
+            // What the rules read, too. Otherwise that question would come up right after the run.
+            try? await source?.askForAccess()
+            await start(isIndoor: isIndoor)
+            explainsRun = false
+        }
+    }
+
+    func notNow() { explainsRun = false }
+
+    // MARK: Our own recorder
+
+    /// The run is going on or is being saved. Nothing else has to happen then.
+    var isRunning: Bool {
+        switch recorder.phase {
+        case .starting, .countdown, .running, .saving: true
+        default: false
+        }
+    }
+
+    private func recoverRun(after call: Recorder.Call) async {
+        guard source != nil else { return }
+        await recorder.recover(
+            after: call,
+            orElse: RunScript(
+                title: "Run", kind: pick?.pick.kind.isRun == true ? pick!.pick.kind : .easy,
+                unit: config.plan.unit, mostKm: pick?.pick.run?.mostKm, parts: []))
+    }
+
+    /// It counts from now on, also before Health has it.
+    private func save(run: RunRecord) throws {
+        try store.write(now: .now) { try $0.save(run) }
+        try? file.update { $0.runStarted = nil }
+        reload()
+    }
+
+    /// An emergency sign or being ill ends the run, and what there is of it is saved.
+    func stopRun() { recorder.stop() }
+
+    /// The user doesn't keep the run, so the day is as if it never started.
+    func dropRun() {
+        recorder.drop()
+        try? file.update { $0.runStarted = nil }
+        reload()
+    }
+
+    // MARK: A lift
 
     /// Starts today's lift, if it is still the one on the screen.
     func startLift() {

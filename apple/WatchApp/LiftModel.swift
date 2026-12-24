@@ -78,6 +78,7 @@ final class LiftModel {
     @ObservationIgnored private var saver: LiftsToHealth?
     @ObservationIgnored private var send: ([Record]) -> Void = { _ in }
     @ObservationIgnored private var hasChanged: () -> Void = {}
+    @ObservationIgnored private var mayRecord: () async -> Bool = { true }
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var isSaving = false
     @ObservationIgnored private var isPaused = false
@@ -90,14 +91,17 @@ final class LiftModel {
     private static let extraTapSeconds = 1.5
 
     /// - Parameters:
+    ///   - mayRecord: Asked before a recording starts, because the watch has one session at a time. It can take a
+    ///     moment to save a run first.
     ///   - send: Gets what was just saved, for the phone.
     ///   - hasChanged: Works out today again after a lift has ended.
     func open(
-        _ store: Store, _ file: LocalStateFile, recorder: LiftRecorder?, send: @escaping ([Record]) -> Void,
+        _ store: Store, _ file: LocalStateFile, recorder: LiftRecorder?,
+        mayRecord: @escaping () async -> Bool, send: @escaping ([Record]) -> Void,
         hasChanged: @escaping () -> Void
     ) {
         (self.store, self.file, self.recorder) = (store, file, recorder)
-        (self.send, self.hasChanged) = (send, hasChanged)
+        (self.mayRecord, self.send, self.hasChanged) = (mayRecord, send, hasChanged)
         saver = recorder.map { LiftsToHealth(store, $0.health) }
     }
 
@@ -236,6 +240,7 @@ final class LiftModel {
 
     /// Records the lift that goes on, unless that happens already.
     private func record() async {
+        guard await mayRecord() else { return }
         guard let lift, lift.state == .live, !isForgotten, !isPaused, let id = UUID(uuidString: lift.id.text)
         else { return }
         await recorder?.start(id, at: lift.startedAt.date)

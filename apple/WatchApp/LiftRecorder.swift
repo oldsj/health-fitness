@@ -2,6 +2,7 @@ import AppLogic
 import Foundation
 import HealthKit
 import Observation
+import RunRecorder
 
 /// Records a lift for Apple Health: heart rate, and one workout at the end. It also keeps the app running
 /// with the wrist down, which the rest timer needs.
@@ -40,7 +41,7 @@ final class LiftRecorder {
 
     enum Recovery {
         case found, none
-        /// HealthKit failed, or something else is being recorded. There may be a session of a lift.
+        /// HealthKit failed, or a run is being recorded. There may be a session of a lift.
         case unknown
     }
 
@@ -48,8 +49,8 @@ final class LiftRecorder {
     func recover() async -> Recovery {
         if session != nil { return .found }
         do {
-            guard let old = try await WorkoutSession.recovered(in: health.store) else { return .none }
-            guard old.activity == .traditionalStrengthTraining else { return .unknown }
+            guard let old = try await WorkoutSession.recovered(.traditionalStrengthTraining, in: health.store)
+            else { return .none }
             session = old
             follow(old)
             return .found
@@ -74,7 +75,9 @@ final class LiftRecorder {
                 // The app may have stopped right after Health took it.
                 let there = try await health.workouts(ofLift: lift)
                 if let whole = there.whole(lastSet: lastSet) {
-                    discard()
+                    // Its builder may be finished, so there is nothing left to discard.
+                    session.end()
+                    self.session = nil
                     return whole.id
                 }
                 let workout = try await session.save(

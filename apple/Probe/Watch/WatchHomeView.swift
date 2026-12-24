@@ -9,6 +9,9 @@ struct WatchHomeView: View {
                 NavigationLink("S2 After the run") { FinishedRunView() }
                 NavigationLink("S3 List a run") { ListFromWatchView() }
                 NavigationLink("S4 Last night") { LastNightView() }
+                #if os(watchOS)
+                    NavigationLink("S10 Our recorder") { RecorderView() }
+                #endif
                 NavigationLink("Wake-ups") { WakeUpsView() }
                 NavigationLink("Clean up") { CleanUpView() }
             }

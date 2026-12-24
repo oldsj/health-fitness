@@ -83,7 +83,7 @@ public struct Exchange: Sendable {
     /// To send another kind, add it here. After the update everything there is of it goes out too.
     static let kinds: Set<Kind> = [
         .painIssue, .painCheck, .visit, .dayFeel, .answer, .userOverride, .pick, .pickStart,
-        .gym, .exercise, .routineVersion, .trackEvent, .liftEvent,
+        .gym, .exercise, .routineVersion, .trackEvent, .liftEvent, .runSession,
     ]
     /// The most in one message. Apple doesn't say where its limit is.
     public static let mostBytes = 40_000

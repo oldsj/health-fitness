@@ -31,8 +31,13 @@ struct Root: View {
             case .ready:
                 if model.isEmergency {
                     NoTraining()
+                    // A lift can come from the phone during a run. A question about an older run can wait.
+                } else if model.isRunning || (model.recorder.isOn && !model.lifting.isOn) {
+                    RunScreens(recorder: model.recorder, isWrong: $isWrong)
                 } else if model.lifting.isOn {
                     LiftScreens(lifting: model.lifting, isWrong: $isWrong, isSore: $isSore)
+                } else if model.explainsRun {
+                    BeforeFirstRun(goOn: model.goOn, notNow: model.notNow)
                 } else if let known = model.known {
                     pages(known)
                 } else {
@@ -43,6 +48,11 @@ struct Root: View {
         .environment(model)
         .fullScreenCover(isPresented: $isWrong) { FeelsWrong(isSore: $isSore).environment(model) }
         .showsProblem(of: model)
+        .alert("A run can't be read", isPresented: .constant(model.recorder.hasUnreadRun)) {
+            Button("OK") { model.recorder.noted() }
+        } message: {
+            Text("It stays on your watch. A newer version of the app may open it.")
+        }
         .onChange(of: phase, initial: true) {
             if phase == .background { wasAway = true }
             guard phase == .active else { return }
@@ -128,7 +138,8 @@ private struct PickPage: View {
         TodayScreen(
             day: landing ?? today, notes: notes, reason: pick.reason.text, last: last,
             isSaved: landing != nil, isIn: isIn, next: next,
-            start: onStart, check: check
+            start: onStart.map { start in { start(false) } },
+            startIndoors: isRun ? onStart.map { start in { start(true) } } : nil, check: check
         )
         .disabled(isStarting)
         .sheet(item: $checking) { CheckIn(spot: $0.spot, ask: $0.ask).environment(model) }
@@ -152,19 +163,19 @@ private struct PickPage: View {
     }
 
     /// Nil for a workout that doesn't start here.
-    private var onStart: (() -> Void)? {
+    private var onStart: ((_ isIndoor: Bool) -> Void)? {
         if let lift = model.lifting.next {
             guard lift.canStart else { return nil }
-            return { startLift() }
+            return { _ in startLift() }
         }
         guard isRun, !model.couldNotStart else { return nil }
-        return { start() }
+        return start
     }
 
-    private func start() {
+    private func start(isIndoor: Bool) {
         isStarting = true
         Task {
-            await model.start()
+            await model.start(isIndoor: isIndoor)
             isStarting = false
         }
     }
@@ -179,12 +190,9 @@ private struct PickPage: View {
 
     private var notes: [String] {
         if pick.isDone {
-            guard kind.isRun, let run = known.workouts.last(where: { $0.body.type == "run" })?.body,
-                run.day.date == known.today, let km = run.km
+            guard kind.isRun, let run = known.history.runs.last, run.day == known.today, run.km > 0
             else { return [] }
-            let minutes = Int(
-                ((run.activeMin ?? run.endedAt.date.timeIntervalSince(run.startedAt.date) / 60)).rounded())
-            return ["\(model.unit.text(km: km)) in \(minutes) min"]
+            return ["\(model.unit.text(km: run.km)) in \(Int(run.minutes.rounded())) min"]
         }
         var lines: [String] = []
         switch kind {
