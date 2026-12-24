@@ -1,0 +1,392 @@
+// Why, in one sentence. Each one is about the thing that decided the pick.
+extension Decision {
+    /// The first rule that ruled out what the plan had. If none did, the plan's own reason.
+    func reason(
+        _ pick: Workout, _ changes: [WorkoutChange], _ laid: LaidWeek, _ tomorrow: WeekDay
+    ) -> Reason {
+        // These have the first word, whatever the plan had.
+        for fired in rules.fired where fired.rule == .emergency || fired.reasons.contains(.ill) {
+            return Reason(text: cause(fired).text, rule: .daily(fired.rule), uses: [.illness])
+        }
+        if isDone { return Reason(text: "Done for today.", rule: .daily(.alreadyTrained), uses: [.week]) }
+        if pick.kind == .race { return Reason(text: "Race day.", rule: .plan, uses: [.race]) }
+
+        guard let was = planned.first, !(was.kind == pick.kind && was.kind == .rest) else {
+            return planReason(pick, laid, tomorrow)
+        }
+        if was.kind != pick.kind {
+            var blocker = rules.fired.first { $0.limits.rulesOut(was) }
+            if blocker == nil, was.kind == .lift, pick.kind == .easy || pick.kind == .ride {
+                // On a day with caution signs these come before a lift.
+                blocker = rules.fired.first {
+                    $0.reasons.contains { if case .caution = $0 { true } else { false } }
+                }
+            }
+            guard let blocker else { return planReason(pick, laid, tomorrow) }
+            // The advice to see someone stands alone.
+            let cause = cause(blocker)
+            if blocker.rule == .stop {
+                return Reason(text: cause.text, rule: .daily(.stop), uses: cause.uses)
+            }
+            let text = "\(cause.text), so \(outcome(was, pick)).\(moved(was, changes))"
+            return Reason(text: text, rule: rule(blocker), uses: cause.uses)
+        }
+        return shorterReason(was, pick) ?? planReason(pick, laid, tomorrow)
+    }
+
+    private func rule(_ fired: FiredRule) -> ReasonRule {
+        fired.reasons.contains { if case .runWalkStart = $0 { true } else { false } }
+            ? .start : .daily(fired.rule)
+    }
+
+    private func outcome(_ was: Workout, _ pick: Workout) -> String {
+        switch pick.kind {
+        case .rest: "rest today"
+        case .easy: was.kind.isRun ? "today is easy" : "today is an easy run"
+        case .lift: pick.isLight && was.kind == .lift ? "today's lift is light" : "lift today"
+        case .ride: "today is an easy ride"
+        case .walk: "today is a walk"
+        case .long, .quality, .race: "today is your \(pick.kind.name)"
+        }
+    }
+
+    /// "Quality moves to tomorrow."
+    private func moved(_ was: Workout, _ changes: [WorkoutChange]) -> String {
+        guard let to = changes.first(where: { $0.kind == was.kind })?.to else { return "" }
+        return " \(was.kind.subject) moves to \(name(to))."
+    }
+
+    private func name(_ date: LocalDate) -> String {
+        date.days(since: day) == 1 ? "tomorrow" : date.weekdayName
+    }
+
+    // MARK: The same workout, but less of it
+
+    private func shorterReason(_ was: Workout, _ pick: Workout) -> Reason? {
+        if pick.kind == .lift, pick.isLight, !was.isLight,
+            let fired = rules.fired.first(where: { $0.limits.lift == .light })
+        {
+            let cause = cause(fired)
+            return Reason(
+                text: "\(cause.text), so today's lift is light.", rule: rule(fired), uses: cause.uses)
+        }
+        func size(_ workout: Workout?) -> Double {
+            guard let workout else { return 0 }
+            return workout.run?.km ?? Double(workout.minutes ?? 0)
+        }
+        guard size(pick) < size(was) - 0.01 else { return nil }
+        func size(under limits: Limits) -> Double {
+            size(planner.workout(was.kind, on: day, limits, minutes: usualMinutes, log))
+        }
+        // In the first weeks of running that is what decides, unless something shortens it more.
+        if rules.startWeek != nil, size(pick) >= size(under: rules.start) - 0.01 { return nil }
+        // The rule that leaves the least. If none does by itself, the whole week got smaller.
+        let full = size(under: Limits())
+        let fired =
+            rules.fired.map { (fired: $0, size: size(under: $0.limits)) }.filter { $0.size < full - 0.01 }
+            .min { $0.size < $1.size }?.fired
+            ?? rules.fired.first { fired in
+                fired.rule == .backFromBreak || (fired.rule == .painLimits && fired.limits.weekStep != nil)
+            }
+        guard let fired else { return nil }
+        let cause = cause(fired)
+        switch fired.rule {
+        case .distanceCap: return capReason(pick)
+        default:
+            return Reason(
+                text: "\(cause.text), so today's \(pick.kind.isRun ? "run" : pick.kind.name) is shorter.",
+                rule: rule(fired), uses: cause.uses)
+        }
+    }
+
+    private func capReason(_ pick: Workout) -> Reason? {
+        guard let km = pick.run?.km else { return nil }
+        // With a sore spot the longest run grows by smaller steps, and that is why it is this far.
+        let isGrowing = km > log.longestKm(on: day) ?? 0
+        if let spot = rules.pain.first(where: { $0.state == .managed && $0.limits.runStep != nil }) {
+            return Reason(
+                text:
+                    "\(spot.area.yours.sentence) has settled by each morning, so the \(pick.kind.name) stays\(isGrowing ? ", growing slowly" : "").",
+                rule: .daily(.painLimits), uses: [.pain, .running])
+        }
+        let text = config.plan.unit.text(km: km)
+        let longest = log.longestKm(on: day)
+        return Reason(
+            text: longest == nil
+                ? "\(text) today, because short is the way to start."
+                : isGrowing
+                    ? "\(text) today: a little past your longest run this month."
+                    : "\(text) today: no further than your longest run this month.",
+            rule: .daily(.distanceCap), uses: [.running])
+    }
+
+    // MARK: The plan's own reason
+
+    private func planReason(_ pick: Workout, _ laid: LaidWeek, _ tomorrow: WeekDay) -> Reason {
+        switch pick.kind {
+        case .rest: return restReason(laid, tomorrow)
+        case .quality:
+            let isReady = recovery?.score?.band == .ready
+            return Reason(
+                text: isReady
+                    ? "You're recovered, and this is your quality day." : "This is your quality day.",
+                rule: .plan, uses: isReady ? [.recovery, .week] : [.week])
+        case .long: return Reason(text: "This is your long run day.", rule: .plan, uses: [.week])
+        case .easy where rules.startWeek != nil: return startReason(week: rules.startWeek ?? 1)
+        case .lift where pick.isLight && rules.limits.lift == .normal:
+            return Reason(
+                text: "Your first lifts are light, to start small.", rule: .start, uses: [.training])
+        default: break
+        }
+        func isSame(_ kind: WorkoutKind) -> Bool { kind == pick.kind || (kind.isRun && pick.kind.isRun) }
+        let done = planner.done.byDay.values.joined().count(where: isSame)
+        let all = done + laid.days.flatMap(\.workouts).count { isSame($0.kind) }
+        let text =
+            all <= 1 || done >= Words.ordinals.count || all >= Words.numbers.count
+            ? "This week's \(pick.kind.isRun ? "run" : pick.kind.name)."
+            : "\(Words.ordinals[done]) of \(Words.numbers[all]) \(pick.kind.plural) this week."
+        return Reason(text: text, rule: .plan, uses: [.week])
+    }
+
+    private func startReason(week: Int) -> Reason {
+        let pattern = config.plan.runWalkWeeks[min(week, config.plan.runWalkWeeks.count) - 1]
+        let minutes = pattern.run == 1 ? "1 minute" : "\(pattern.run) minutes"
+        return Reason(
+            text: "Week \(week) of starting to run: run \(minutes), walk \(pattern.walk).", rule: .start,
+            uses: [.running])
+    }
+
+    private func restReason(_ laid: LaidWeek, _ tomorrow: WeekDay) -> Reason {
+        let trained = planner.weekDays.count { $0 < day && log[$0]?.isTraining == true }
+        let text: String
+        if minutes.map({ Double($0) < config.plan.runMinutes }) == true {
+            return Reason(text: "No time today, so rest.", rule: .daily(.time), uses: [.time])
+        } else if trained >= config.plan.maxTrainDays {
+            text = "You've trained \(Words.days(trained)) this week, so rest today."
+        } else if tomorrow.main.kind != .rest {
+            text = "Rest today, \(tomorrow.main.kind.name) tomorrow."
+        } else if let next = laid.days.first(where: { $0.date > day && !$0.workouts.isEmpty }) {
+            text = "Rest today. Next is your \(next.workouts[0].kind.name) on \(next.date.weekdayName)."
+        } else {
+            text = "Nothing is left for this week, so rest today."
+        }
+        return Reason(text: text, rule: .plan, uses: [.week])
+    }
+
+    // MARK: What a rule saw
+
+    /// The first half of the sentence, without an end.
+    private func cause(_ fired: FiredRule) -> (text: String, uses: [DataKind]) {
+        // A sore spot says more than the check-in it is missing.
+        for reason in fired.reasons {
+            switch reason {
+            case .emergency(_, let isCleared):
+                return (
+                    isCleared
+                        ? "No training on the day of a warning sign, even with a doctor's OK."
+                        : "Stop. Call 911 or your local emergency number.", [.illness]
+                )
+            case .ill: return ("You're ill, so rest until it has passed.", [.illness])
+            case .easyDayAfterIll: return ("This is your first day back after being ill", [.illness])
+            case .easyDayAfterEmergency:
+                return ("This is your first day back after a warning sign", [.illness])
+            case .soreSpot(let id, _, let state, _):
+                guard let spot = rules.pain.first(where: { $0.issueID == id }) else { continue }
+                if state == .managed, fired.reasons.contains(.noCheckIn(issueID: id)) { continue }
+                return (soreSpot(spot), [.pain])
+            case .soreSpotNotDescribed:
+                return (
+                    "You have a new sore spot that isn't described on your phone yet", [.pain]
+                )
+            case .noCheckIn(let id):
+                guard let spot = rules.pain.first(where: { $0.issueID == id }) else { continue }
+                return ("There's no check-in for \(spot.area.yours) this morning", [.pain])
+            case .doneForToday: return ("You've already trained today", [.week])
+            case .afterRace(let race):
+                return (
+                    race.daysSince == 0
+                        ? "You raced today"
+                        : race.daysSince == 1
+                            ? "You raced yesterday" : "You raced \(race.daysSince) days ago",
+                    [.training, .race]
+                )
+            case .daysInRow(let count): return ("You've trained \(Words.days(count)) in a row", [.training])
+            case .caution(_, let signs): return self.signs(signs)
+            case .nothingSaysFine:
+                return ("There's no recovery score, and you haven't said you feel fine", [.recovery, .feel])
+            case .hardRunYesterday: return ("Yesterday was a hard one", [.training])
+            case .heavyLegsYesterday: return ("You lifted yesterday", [.training])
+            case .yesterdayUnknown: return ("Yesterday hasn't synced yet", [.training])
+            case .runCap: return ("Runs grow in small steps", [.running])
+            case .backFromBreak(let away):
+                return (
+                    away.daysOff.map { "You're coming back from \(Words.days($0)) without a run" }
+                        ?? "There's no recent running to go by", [.running]
+                )
+            case .runWalkStart: return ("You're just starting to run", [.running])
+            case .shortOfTime(let minutes, _): return ("You have \(minutes) minutes today", [.time])
+            case .oldData(let days):
+                return ("The last update from your phone is \(Words.days(days)) old", [.training])
+            }
+        }
+        return ("A rule asks for it", [.week])
+    }
+
+    private func soreSpot(_ spot: PainStatus) -> String {
+        let yours = spot.area.yours.sentence
+        switch spot.state {
+        case .stop:
+            let next = hasRuns ? "before you run again" : "before you load it again"
+            if spot.tissue == .boneStress {
+                return "This pattern can be a bone stress injury. Please see a doctor or physio \(next)."
+            }
+            if spot.cause == .toldNotToRun {
+                return hasRuns
+                    ? "You were told not to run on \(spot.area.yours) yet." : "\(yours) isn't cleared yet."
+            }
+            return "\(yours) needs a look from a doctor or physio \(next)."
+        case .worse:
+            switch spot.cause {
+            case .suddenStrain: return "\(yours) needs a few days after the strain"
+            case .notYetSettled: return "\(yours) hasn't settled yet"
+            case .sign(.swelling): return "\(yours) is swollen"
+            default: return "\(yours) is getting worse"
+            }
+        case .watch: return "\(yours) is still settling"
+        case .managed, .resolved:
+            return spot.limits.allowsNoRun
+                ? "\(yours) needs a day between runs" : "\(yours) isn't ready for hard running yet"
+        }
+    }
+
+    /// The two that say the most.
+    private func signs(_ signs: [CautionSign]) -> (text: String, uses: [DataKind]) {
+        var seen: [(points: Int, text: String, uses: [DataKind])] = []
+        let isSecondMorning = signs.contains(.recovery(.veryLowTwoMornings))
+        for sign in signs {
+            switch sign {
+            case .recovery(let sign):
+                // The second very low morning says it for both.
+                if sign == .recoveryVeryLow, isSecondMorning { continue }
+                let line = recoveryLine(sign)
+                seen.append((sign == .veryLowTwoMornings ? 4 : sign.points, line.text, line.uses))
+            case .tired: seen.append((1, "you feel tired", [.feel]))
+            case .highRatio:
+                if hasRuns { seen.append((1, "you've run more than usual this week", [.running])) }
+            case .soreSpot:
+                let worst = rules.pain.filter { $0.state >= .watch }.max { $0.state < $1.state }
+                if let worst { seen.append((1, "\(worst.area.yours) is sore", [.pain])) }
+            }
+        }
+        // In the order they came in, unless a later one weighs more.
+        let two = seen.enumerated().sorted {
+            ($1.element.points, $0.offset) < ($0.element.points, $1.offset)
+        }
+        .prefix(2).sorted { $0.offset < $1.offset }.map(\.element)
+        guard let first = two.first else { return ("Several signs say to take it easy", [.recovery]) }
+        // One that is enough for a day of rest by itself stands alone.
+        if let most = two.first(where: { $0.points >= config.caution.rest }) {
+            return (most.text.sentence, most.uses)
+        }
+        var uses = first.uses
+        for kind in two.flatMap(\.uses) where !uses.contains(kind) { uses.append(kind) }
+        return (two.map(\.text).joined(separator: " and ").sentence, uses)
+    }
+
+    /// The one place that puts last night into words. It has the whole report, `recovery`, so a line
+    /// can also name the part of the score that did it: "recovery is low after four short nights".
+    private func recoveryLine(_ sign: RecoveryCaution) -> (text: String, uses: [DataKind]) {
+        let hours = config.recovery
+        return switch sign {
+        case .recoveryLow: ("recovery is low", [.recovery])
+        case .recoveryVeryLow: ("recovery is very low", [.recovery])
+        case .veryLowTwoMornings: ("recovery is very low for the second morning", [.recovery])
+        case .sleptShort: ("you slept under \(Words.number(hours.sleepShortHours)) hours", [.sleep])
+        case .sleptVeryShort: ("you slept under \(Words.number(hours.sleepVeryShortHours)) hours", [.sleep])
+        case .hrvTrendLow: ("your HRV has been low lately", [.recovery])
+        }
+    }
+
+    // MARK: By hand
+
+    func byHandReason(_ pick: Workout, _ changes: [WorkoutChange]) -> Reason {
+        if pick.kind == .rest {
+            let moves = planned.first.map { moved($0, changes) } ?? ""
+            return Reason(text: "Not today.\(moves)", rule: .plan, uses: [.week])
+        }
+        if let note = note(pick.kind) { return note }
+        if pick.kind == .easy, let week = rules.startWeek { return startReason(week: week) }
+        return Reason(text: "You picked this one.", rule: .plan, uses: [.week])
+    }
+
+    /// What the rules have against a workout that the user may choose all the same.
+    func note(_ kind: WorkoutKind) -> Reason? {
+        let workout =
+            planner.workout(kind, on: day, byHand(kind), minutes: nil, log) ?? Workout(kind, title: "")
+        guard let fired = rules.fired.first(where: { $0.limits.rulesOut(workout) }) else { return nil }
+        let cause = cause(fired)
+        let text =
+            switch fired.rule {
+            case .spacing: "Legs may still be tired from yesterday."
+            case .ill:
+                fired.reasons.contains(.ill) ? "You're ill, and rest is the better choice." : "\(cause.text)."
+            case .gettingWorse where kind.isRun: "\(cause.text). Keep it short, and stop if it hurts."
+            default: cause.text.hasSuffix(".") ? cause.text : "\(cause.text)."
+            }
+        return Reason(text: text, rule: .daily(fired.rule), uses: cause.uses)
+    }
+
+    // MARK: What would change it
+
+    func wouldChange(_ pick: Workout, _ changes: [WorkoutChange]) -> [String] {
+        guard !isDone else { return [] }
+        var lines: [String] = []
+        for fired in rules.fired {
+            for reason in fired.reasons {
+                switch reason {
+                case .soreSpot(let id, let area, let state, _):
+                    guard let spot = rules.pain.first(where: { $0.issueID == id }) else { continue }
+                    switch state {
+                    case .stop: lines.append("What a doctor or physio says about \(area.yours).")
+                    case .worse:
+                        lines.append(
+                            hasRuns
+                                ? "Two calm mornings for \(area.yours) bring back a short easy run."
+                                : "Two calm mornings for \(area.yours) bring your plan back.")
+                    case .watch, .managed, .resolved:
+                        guard pick.kind.isRun || pick.kind == .ride else { continue }
+                        lines.append(
+                            "Over \(spot.maxPain) out of 10 during the \(pick.kind.isRun ? "run" : "ride"), or sore tomorrow morning."
+                        )
+                    }
+                case .noCheckIn(let id):
+                    guard let spot = rules.pain.first(where: { $0.issueID == id }) else { continue }
+                    lines.append("How \(spot.area.yours) feels this morning.")
+                case .soreSpotNotDescribed: lines.append("Describing the sore spot on your phone.")
+                case .caution(let points, _) where points >= config.caution.rest:
+                    lines.append(
+                        hasRuns
+                            ? "One normal night brings back easy running."
+                            : "One normal night brings back your plan.")
+                case .nothingSaysFine: lines.append("Saying that you feel fine.")
+                case .shortOfTime(_, let needed):
+                    lines.append("With \(needed) minutes you could do all of it.")
+                default: break
+                }
+            }
+        }
+        if case .waiting = recovery?.status { lines.append("Last night's data, once it is in.") }
+        return Array(lines.prefix(2))
+    }
+}
+
+extension Limits {
+    static let shortestMinutes = 15
+
+    /// Whether these alone leave no room for a workout of the plan.
+    func rulesOut(_ workout: Workout) -> Bool {
+        if !allows(workout.kind) { return true }
+        if let most = maxMinutes, most < Self.shortestMinutes, workout.kind != .race { return true }
+        return workout.kind.isRun && maxRunKm.map { $0 < RunLengths.shortestKm } ?? false
+    }
+}

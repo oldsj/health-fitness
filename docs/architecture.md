@@ -91,13 +91,12 @@ The phone sends `derived` and the config to the watch as the **day snapshot**. S
 |---|---|---|
 | Stamp | `as_of`, time zone, engine version, config and its version, hash | 2 KB |
 | Baselines | Mean, standard deviation and nights for RMSSD, SDNN and sleeping heart rate, the last 7 nights' HRV and sleep, usual sleep, the last 2 scores | 1 KB |
-| Running | Km and longest run for each of the last 34 days with race km kept apart, `base_km`, the last run that felt fine, the week of a run-walk start, whether quality runs are due | 2 KB |
-| Recent days | 7 days: trained, `hard_run`, `heavy_legs`, muscles lifted. 30 days: lifts, and the longest ride. Also the last feel, for the easy day after being ill | 1 KB |
+| Training | One row for each of the last 90 days that had any: km, longest run, race km, kinds, `hard_run`, `heavy_legs`, minutes of the longest ride, and the IDs of its sessions. Also the last feel, for the easy day after being ill | 18 KB |
 | Pain | Each open issue as it was opened, with all its check-ins and visits. 90 days are about 21 KB for one issue, or 2 KB compressed | 62 KB |
-| Plan | 14 days as laid out with their steps, sessions of each kind still owed, phase, verdict, race date and intent, accepted risk | 15 KB |
+| Plan | This week as it was saved, moves by hand, and what a race asks of the week. The days ahead aren't sent, because `decide` lays them out | 2 KB |
 | Lifting (from release 3) | Workouts and when each was last done, exercises with loaded areas and substitutes, tracks, last time's sets, usual set times, gyms with bars, plates, dumbbells and pins | 38 KB |
 
-That is about 121 KB, or about 15 KB compressed. Real names and notes compress less well, so plan for 15 to 25 KB. Without lifting it is about 83 KB before compression.
+That is about 123 KB, or about 15 KB compressed. Real names and notes compress less well, so plan for 15 to 25 KB. Without lifting it is about 85 KB before compression.
 
 The check-ins are sent whole, not shortened to the last weeks. A shortened copy was smaller, but it needed its own rules for what arrives late, and each of those was a way to lose a `stop`. Three issues that stay open for a year come to about 27 KB compressed by themselves.
 
@@ -147,7 +146,7 @@ Details for the run adapter:
 
 #### Getting planned runs to the watch early
 
-The snapshot carries 14 days of `RunSpec`, so the watch app can open any planned run with the phone off. The scheduler is a second copy for people who start from the Workout app.
+`decide` lays out the week with the steps of every run, also on the watch, so the watch app can open any run left this week with the phone off. The scheduler is a second copy for people who start from the Workout app.
 
 1. Schedule only runs, at most 7 days ahead, from the phone.
 2. Give every issued plan a new UUID and keep a ledger row: plan UUID, planned session, content hash, date, state.

@@ -132,13 +132,11 @@ public struct Facts: Hashable, Codable, Sendable {
     }
 }
 
-/// Monday to Sunday.
+/// Monday to Sunday, for every mix.
 public struct WeekPlan: Hashable, Codable, Sendable {
     public var start: LocalDate
-    /// All seven days.
+    /// All seven days, in order. One without a workout is a day of rest. Nothing is missing then.
     public var days: [WeekDay]
-    /// The days that the picture of the week shows as cells. See `WeekPlan.cells(...)`.
-    public var cells: [LocalDate]
 
     public subscript(day: LocalDate) -> WeekDay? { days.first { $0.day == day } }
 }
@@ -152,4 +150,6 @@ public struct WeekDay: Hashable, Codable, Sendable {
     public var main: Workout
     /// A second one on the same day. The cell stays one cell, with `main` as its icon.
     public var second: SecondWorkout?
+    /// On a day of rest: the walk or easy ride that the user likes on days off. Never owed.
+    public var optional: Workout?
 }
