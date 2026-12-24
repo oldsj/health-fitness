@@ -92,6 +92,16 @@ public enum RaceVerdict: String, Hashable, Codable, Sendable, CaseIterable, Comp
     }
 }
 
+/// Why not all of a race's runs fit in a week.
+public enum RoomLimit: Hashable, Codable, Sendable {
+    /// Too few free days, or too little time on them.
+    case freeDays
+    /// Lifts have some of the free days for themselves.
+    case lifts(days: Int, of: Int)
+    /// `max_train_days`, with more free days than that.
+    case trainingDays(Int)
+}
+
 /// One week on the way to a race.
 public struct RaceWeek: Hashable, Codable, Sendable {
     /// `steady`: before the build-up starts, or without growth because of a sore spot. `recover`: easy
@@ -136,9 +146,12 @@ public struct RacePlan: Hashable, Codable, Sendable {
     public var heldBackBy: [BodyArea]
     /// It can't have closed by race day, and until then it rules out a race.
     public var healingBone: BodyArea? = nil
-    /// The runs a week that fit on the free days, and how many of the race's don't.
+    /// Days without a run that there is no time left to make up for.
+    public var lateBreakDays: Int? = nil
+    /// The runs a week that fit, how many of the race's don't, and why.
     public var runsAWeek: Int
     public var runsLeftOut: Int
+    public var limit: RoomLimit?
 
     // Only from `racePlan(for:_:config:)`.
     /// Weeks it takes to reach `least` and `good`. `nil` if no number of weeks does: with few runs

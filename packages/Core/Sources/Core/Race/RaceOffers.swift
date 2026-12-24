@@ -106,11 +106,21 @@ extension RacePlan {
         if healingBone != nil {
             return "A healing bone rules out a race until it has closed."
         }
+        if let lateBreakDays {
+            return "\(lateBreakDays) days without a run is too long a break this close to the race."
+        }
         guard runsAWeek > 0 else { return "Your weeks before the race have no run in them." }
         guard let ratio else { return "There's no time left for a run before the race." }
+        let runs = "\(runsAWeek) of the \(runsAWeek + runsLeftOut) runs a week"
         let room =
-            runsLeftOut == 0
-            ? "" : "Your free days have room for \(runsAWeek) of the \(runsAWeek + runsLeftOut) runs a week. "
+            switch limit {
+            case nil: ""
+            case .freeDays: "Your free days have room for \(runs). "
+            case .lifts(let days, let free):
+                "Lifts take \(days) of your \(free) free days, so there's room for \(runs). "
+            case .trainingDays(let most):
+                "With at most \(most) training days, there's room for \(runs). "
+            }
         guard reached.longKm < least.longKm else {
             return room
                 + "Your biggest week before the race would be about \(unit.short(km: reached.weekKm)). "

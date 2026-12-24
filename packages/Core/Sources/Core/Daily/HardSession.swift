@@ -159,6 +159,11 @@ public struct QualitySession: Hashable, Codable, Sendable {
         }
     }
 
+    /// How far the whole run goes, with the easy minutes before and after.
+    func runKm(pace: Double, hardPace: Double? = nil) -> Double {
+        (Double(2 * RunLengths.easyBeforeQuality) + easyMinutes(pace: pace, hardPace: hardPace)) / pace
+    }
+
     /// A hard km takes about this share of an easy one.
     static let hardPaceShare = 0.8
 }

@@ -107,7 +107,7 @@ struct RacePlanner {
         var plan = RacePlan(
             goal: goal, verdict: .onHold, weeks: [], reached: start.level, least: least, good: good,
             weeksLeft: calendar.count, heldBackBy: start.heldBackBy, runsAWeek: room.runs,
-            runsLeftOut: mix.runs - room.runs)
+            runsLeftOut: mix.runs - room.runs, limit: room.limit)
         guard !start.isOnHold else { return plan }
         guard goal.refusal == nil else {
             plan.verdict = .tooTight
@@ -115,8 +115,9 @@ struct RacePlanner {
         }
 
         let normal = build(calendar.builds, from: starts)
-        plan.verdict = verdict(normal, start)
+        plan.verdict = verdict(normal, start, by: goal.day)
         if !hasHealed(normal, start, by: goal.day) { plan.healingBone = start.healing?.area }
+        if isBreakTooLate(start, builds: calendar.builds) { plan.lateBreakDays = start.breakDays }
 
         let levels = build(calendar.builds, from: starts, isBestEffort: goal.riskAccepted)
         plan.reached = reached(levels, start)
@@ -128,39 +129,43 @@ struct RacePlanner {
         guard plan.verdict != .onHold else { return }
         let starts = starts
         let extra = calendar.steady + config.race.taper(km: goal.km).count
-        func weeks(for need: RaceLevel) -> Int? {
-            // Two years. Whoever isn't there by then never gets there with this many runs.
-            (0...104).first { count in
-                let levels = build(count, from: starts)
-                return reached(levels, starts.asItIs).reaches(need)
-                    && hasHealed(
-                        levels, starts.asItIs, by: goal.day.adding(days: 7 * (count + extra - calendar.count))
-                    )
-            }.map { $0 + extra }
+        // Two years. Whoever isn't there by then never gets there with this many runs. Nobody knows how
+        // long a bone takes, so then there is no date to promise.
+        for count in 0...104 where plan.weeksForGood == nil && starts.asItIs.healing == nil {
+            let day = goal.day.adding(days: 7 * (count + extra - calendar.count))
+            let verdict = verdict(build(count, from: starts), starts.asItIs, by: day)
+            if verdict >= .thin, plan.weeksForLeast == nil { plan.weeksForLeast = count + extra }
+            if verdict == .onTrack { plan.weeksForGood = count + extra }
         }
-        plan.weeksForLeast = weeks(for: least)
-        // Nothing is better than thin with a bone that heals.
-        plan.weeksForGood = starts.asItIs.healing == nil ? weeks(for: good) : nil
         if plan.verdict < .onTrack {
             var mix = mix
             mix.easy += 1
             let room = Self.room(for: mix, goal, rooms)
             guard room.runs > self.room.runs else { return }
-            let more = Starts(self, room)
-            let better = verdict(build(calendar.builds, from: more), more.asItIs)
+            let more = Starts(self, room, mix)
+            let better = verdict(build(calendar.builds, from: more), more.asItIs, by: goal.day)
             if better > plan.verdict { plan.withAnotherRun = better }
         }
     }
 
-    private func verdict(_ weeks: [Built], _ start: RaceStart) -> RaceVerdict {
+    /// - Parameter weeks: From `build`, up to the taper.
+    private func verdict(_ weeks: [Built], _ start: RaceStart, by day: LocalDate) -> RaceVerdict {
+        let builds = weeks.count - calendar.steady
+        if isBreakTooLate(start, builds: builds) { return .tooTight }
         let level = reached(weeks, start)
         var verdict: RaceVerdict = level.reaches(good) ? .onTrack : level.reaches(least) ? .thin : .tooTight
-        // The runs before a break in the taper still count, but it isn't as if there had been none.
-        if calendar.builds == 0, start.breakShare < 1 { verdict = min(verdict, .thin) }
+        // What was run before a break still counts, but it isn't as if there had been none.
+        if start.breakDays > 0, builds <= 1 || !built(weeks, start).reaches(good) {
+            verdict = min(verdict, .thin)
+        }
         if start.healing != nil {
-            verdict = min(verdict, hasHealed(weeks, start, by: goal.day) ? .thin : .tooTight)
+            verdict = min(verdict, hasHealed(weeks, start, by: day) ? .thin : .tooTight)
         }
         return verdict
+    }
+
+    private func isBreakTooLate(_ start: RaceStart, builds: Int) -> Bool {
+        builds <= 1 && start.breakDays >= config.race.lateBreakDays
     }
 
     /// Whether a healing bone can have closed by then: after 14 good days, with half of the old week back.
@@ -174,13 +179,15 @@ struct RacePlanner {
 
     /// With the runs that a week holds.
     struct Starts {
+        /// What the race makes of the user's week, whether or not it fits, and what does.
+        let mix: Mix
         let room: RaceRoom
         let asItIs: RaceStart
         /// As if there were no sore spot.
         let healthy: RaceStart
 
-        init(_ planner: RacePlanner, _ room: RaceRoom) {
-            self.room = room
+        init(_ planner: RacePlanner, _ room: RaceRoom, _ mix: Mix) {
+            (self.room, self.mix) = (room, mix)
             let (day, log, config) = (planner.day, planner.log, planner.config)
             func start(_ hurt: [(record: PainRecord, status: PainStatus)]) -> RaceStart {
                 var start = RaceStart(
@@ -193,7 +200,11 @@ struct RacePlanner {
                     start.runWalkWeeks =
                         (config.plan.runWalkWeeks.count - week + 1) * (start.heldBackBy.isEmpty ? 1 : 2)
                 }
-                start.level = room.held(start.level)
+                start.level =
+                    planner.week(
+                        .build, start.level, at: planner.calendar.steady, of: planner.calendar.builds, start,
+                        mix
+                    ).level
                 return start
             }
             healthy = start([])
@@ -201,9 +212,40 @@ struct RacePlanner {
         }
     }
 
-    private var starts: Starts { Starts(self, room) }
+    private var starts: Starts { Starts(self, room, mix) }
 
     // MARK: Week by week
+
+    /// A week on the way: its runs, what its quality run is, and what is left of `level` with them. A
+    /// quality run is as long as its session, whatever the long run is.
+    ///
+    /// - Parameters:
+    ///   - index: Counted from this week.
+    ///   - builds: Weeks from the start of the build-up to the taper.
+    ///   - own: The race's mix, before the phase changes it.
+    private func week(
+        _ phase: RaceWeek.Phase, _ level: RaceLevel, at index: Int, of builds: Int, _ start: RaceStart,
+        _ own: Mix, days: Int = 7
+    ) -> (level: RaceLevel, mix: Mix, quality: QualitySession?) {
+        let isTarget = goal.isTarget && !goal.riskAccepted
+        var mix = mix(own, phase, level, number: firstIndex + index - calendar.steady, start, days: days)
+        func fit(_ mix: Mix) -> (level: RaceLevel, mix: Mix, quality: QualitySession?) {
+            let room = rooms.room(for: mix, isTarget: isTarget)
+            let session =
+                room.mix.quality > 0 ? quality(phase, left: calendar.steady + builds - index) : nil
+            // Race week has no long run, and easy weeks after a race have their own distance.
+            guard phase != .race, phase != .recover else { return (level, room.mix, session) }
+            var sessions = Array(repeating: QualitySession.light, count: room.mix.quality)
+            if let session { sessions[0] = session }
+            return (room.held(level, sessions: sessions.map(rooms.sizes(of:))), room.mix, session)
+        }
+        let week = fit(mix)
+        guard !goal.isTarget, week.quality != nil, phase != .race else { return week }
+        // Whoever only wants to finish needs the distance more. Rounding aside.
+        (mix.easy, mix.quality) = (mix.easy + mix.quality, 0)
+        let easy = fit(mix)
+        return week.level.reaches(easy.level.scaled(0.98)) ? week : easy
+    }
 
     struct Built {
         var phase: RaceWeek.Phase
@@ -214,12 +256,12 @@ struct RacePlanner {
 
     /// The weeks before the taper.
     private func build(_ count: Int, from starts: Starts, isBestEffort: Bool = false) -> [Built] {
-        let healthy = simulate(starts.healthy, count, starts.room, isBestEffort: isBestEffort)
+        let healthy = simulate(starts.healthy, count, starts, isBestEffort: isBestEffort)
         guard !pain.isEmpty else { return healthy }
         // Other weeks may be the lighter ones, but no week gets further than without the sore spot.
         var most = RaceLevel(longKm: 0, weekKm: 0)
         return zip(
-            simulate(starts.asItIs, count, starts.room, isBestEffort: isBestEffort), healthy
+            simulate(starts.asItIs, count, starts, isBestEffort: isBestEffort), healthy
         ).map { hurt, healthy in
             most = most.raised(to: healthy.level)
             var week = hurt
@@ -229,8 +271,9 @@ struct RacePlanner {
     }
 
     private func simulate(
-        _ start: RaceStart, _ count: Int, _ room: RaceRoom, isBestEffort: Bool
+        _ start: RaceStart, _ count: Int, _ starts: Starts, isBestEffort: Bool
     ) -> [Built] {
+        let room = starts.room
         let unit = config.plan.unit
         let startKm = config.plan.startRunMinutes / pace
         var level = start.level
@@ -239,6 +282,10 @@ struct RacePlanner {
                 ?? Built(phase: .steady, level: level)
         }
         var (restart, held, runWalk) = (start.restart, start.weeksHeld, start.runWalkWeeks)
+        /// With the quality run of that week.
+        func fitted(_ level: RaceLevel) -> RaceLevel {
+            week(.build, level, at: weeks.count, of: count, start, starts.mix).level
+        }
         /// The cap on a single run knows the last 30 days only, so after a break or easy weeks it is lower.
         /// A sore spot has its own way back.
         func mostKm() -> Double {
@@ -261,9 +308,10 @@ struct RacePlanner {
             }
             if let back = restart {
                 restart = nil
-                level = room.held(back.capped(by: start.level))
+                level = back.capped(by: start.level)
                 level.longKm = unit.roundedDown(
                     km: min(level.longKm, room.mostLongKm(ofWeek: level.weekKm), mostKm()), isGrowing: true)
+                level = fitted(level)
                 weeks.append(Built(phase: .build, level: level, counts: true))
                 continue
             }
@@ -288,7 +336,7 @@ struct RacePlanner {
                 weeks.append(Built(phase: .cutback, level: light))
                 continue
             }
-            level = grown(level, start, room, mostKm: mostKm(), isBestEffort: isBestEffort)
+            level = fitted(grown(level, start, room, mostKm: mostKm(), isBestEffort: isBestEffort))
             weeks.append(Built(phase: .build, level: level, counts: true))
         }
         return weeks
@@ -318,13 +366,20 @@ struct RacePlanner {
         next.longKm = min(next.longKm, room.mostLongKm(ofWeek: next.weekKm))
         // The runs can't go further than they are rounded to. What is over the longest run stays.
         next.longKm = plan.unit.roundedDown(km: next.longKm, isGrowing: true)
-        return room.held(next)
+        return next
+    }
+
+    /// What counts by race day. That is also what was run before a short break.
+    private func reached(_ weeks: [Built], _ start: RaceStart) -> RaceLevel {
+        let built = built(weeks, start)
+        let isShort = (1..<config.race.lateBreakDays).contains(start.breakDays)
+        return isShort && start.runWalkWeeks == 0 ? built.raised(to: start.peak) : built
     }
 
     /// What the weeks before the taper come to, or what there is when none of them is left.
-    private func reached(_ weeks: [Built], _ start: RaceStart) -> RaceLevel {
+    private func built(_ weeks: [Built], _ start: RaceStart) -> RaceLevel {
         var best = RaceLevel(longKm: 0, weekKm: 0)
-        if calendar.builds == 0 {
+        if weeks.count == calendar.steady {
             // What was run was run, also when a break or a sore spot takes some of the taper.
             if start.runWalkWeeks == 0 { best = start.peak }
         } else if start.weeksOff == 0, start.restart == nil, start.runWalkWeeks == 0 {
@@ -337,7 +392,7 @@ struct RacePlanner {
 
     private func weeks(_ levels: [Built], _ start: RaceStart) -> [RaceWeek] {
         let monday = day.weekStart
-        let peak = reached(levels, start).scaled(calendar.builds == 0 ? start.breakShare : 1)
+        let peak = built(levels, start).scaled(calendar.builds == 0 ? start.breakShare : 1)
         var weeks: [RaceWeek] = []
         func add(_ phase: RaceWeek.Phase, _ level: RaceLevel, days: Int = 7) {
             let index = weeks.count
@@ -349,18 +404,15 @@ struct RacePlanner {
             if index == 0, let most = start.mostThisWeekKm, level.weekKm > most {
                 level = RaceLevel(longKm: min(level.longKm, room.mostLongKm(ofWeek: most)), weekKm: most)
             }
-            // In a lighter week the longest run is cut by more than the week.
-            if room.runs == 1, level.longKm > 0 { level.weekKm = min(level.weekKm, level.longKm) }
-            let mix = mix(phase, level, number: firstIndex + index - calendar.steady, start, days: days)
-            let fitting = rooms.room(for: mix, isTarget: goal.isTarget && !goal.riskAccepted).mix
-            var week = RaceWeek(
-                start: monday.adding(days: 7 * index), phase: phase, weekKm: level.weekKm,
-                longKm: level.longKm,
-                mix: fitting)
-            let left = calendar.steady + calendar.builds - index
-            if week.mix.quality > 0 { week.quality = quality(phase, left: left) }
-            week.endsAtRacePace = week.mix.long > 0 && endsAtRacePace(phase, left: left)
-            weeks.append(week)
+            let made = week(phase, level, at: index, of: calendar.builds, start, mix, days: days)
+            // Easy runs of a lighter week are cut like the week, and only a long run by more.
+            if made.mix.long > 0 || made.mix.runs == 1 { level = made.level }
+            weeks.append(
+                RaceWeek(
+                    start: monday.adding(days: 7 * index), phase: phase, weekKm: level.weekKm,
+                    longKm: level.longKm, mix: made.mix, quality: made.quality,
+                    endsAtRacePace: made.mix.long > 0
+                        && endsAtRacePace(phase, left: calendar.steady + calendar.builds - index)))
         }
         for week in levels { add(week.phase, week.level) }
         for (index, share) in calendar.tapers.enumerated() {
@@ -382,9 +434,9 @@ struct RacePlanner {
     /// The race's week as one of its weeks has it: with or without a quality run, and in race week
     /// with the race in place of the long run.
     private func mix(
-        _ phase: RaceWeek.Phase, _ level: RaceLevel, number: Int, _ start: RaceStart, days: Int
+        _ own: Mix, _ phase: RaceWeek.Phase, _ level: RaceLevel, number: Int, _ start: RaceStart, days: Int
     ) -> Mix {
-        var mix = mix
+        var mix = own
         if phase == .recover {
             (mix.easy, mix.long, mix.quality) = (min(6, mix.runs), 0, 0)
             return mix

@@ -293,6 +293,18 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         #expect(plan.verdict == .thin && text(plan.weeks.prefix(1)) == ["22.5/13.0"])
     }
 
+    /// A marathon in 5 weeks, and no run from today on.
+    @Test func theVerdictNeverGetsBetterWithoutARun() {
+        var goal = race(marathon, weeks: 5)
+        goal.setOn = monday.adding(days: -70)
+        var history = runner(50, 29)
+        let verdicts = [0, 7, 10, 13, 14, 21, 28].map { offset in
+            history.through = monday.adding(days: offset)
+            return racePlan(for: goal, history, config: Config()).verdict
+        }
+        #expect(verdicts == [.onTrack, .thin, .thin, .thin, .tooTight, .tooTight, .tooTight])
+    }
+
     @Test func theWeekAfterABreakStaysTheSame() {
         // 10 days off, and back on Thursday. So last week was the first one back, at 75%, and this one may
         // be 20% more.
@@ -348,7 +360,8 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         let soon = racePlan(for: race(5, weeks: 2), history, config: Config())
         #expect(soon.verdict == .tooTight && soon.healingBone == .foot)
         #expect(soon.warning(in: .km) == "A healing bone rules out a race until it has closed.")
-        #expect(soon.offers.map(\.kind) == [.laterDate] && soon.offers.first?.verdict == .thin)
+        // Nobody knows how long the bone takes, so there is no other date to offer.
+        #expect(soon.offers.isEmpty)
         #expect(racePlan(for: race(5, weeks: 30), history, config: Config()).verdict == .thin)
     }
 
@@ -399,6 +412,7 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         var km: Double
         var weeks: Int
         var isAccepted = false
+        var target: Int?
         var mix = Mix.running
         /// 1 is Monday.
         var freeDays = Array(1...7)
@@ -411,13 +425,15 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         Way(weekKm: 30, longKm: 12, km: 42.195, weeks: 18),
         Way(weekKm: 24, longKm: 8, km: 21.0975, weeks: 10, mix: Mix(easy: 3, lift: 2)),
         Way(weekKm: 24, longKm: 10, km: 21.0975, weeks: 10, freeDays: [2, 4, 7]),
+        // One long run and one quality run a week, which is as long as its session.
+        Way(weekKm: 24, longKm: 10, km: 21.0975, weeks: 10, target: 7000, freeDays: [1, 3, 5]),
     ]
 
     /// Follows the plan from the first Monday to three weeks after the race, one morning at a time.
     @Test(arguments: ways)
     func theWholeWayToARace(way: Way) throws {
         var history = runner(way.weekKm, way.longKm)
-        var goal = race(way.km, weeks: way.weeks)
+        var goal = race(way.km, weeks: way.weeks, target: way.target)
         goal.riskAccepted = way.isAccepted
         goal.mix = way.mix
         history.race = goal
@@ -461,6 +477,8 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
 
     @Test func aStopWritesNoPlanAndASoreSpotNeverHelps() throws {
         var checked = 0
+        // Laying out a normal week takes most of the time, and it is the same for all of them.
+        let rooms = RaceRooms(on: monday, pace: 7, config: Config())
         for seed in 1...150 {
             var random = SeededRandom(seed)
             let spots = [seed, seed + 1000].map { RandomHistory(seed: $0, days: 20...20) }
@@ -477,19 +495,24 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
                 km: random.pick([5, 10, half, marathon]), day: day.adding(days: random.int(0...150)),
                 targetSeconds: random.pick([nil, 6000]), setOn: day.adding(days: -random.int(0...60)))
             goal.riskAccepted = random.chance(0.3)
-            var last = racePlan(for: goal, history, config: Config())
+            let log = DayLog(history, TrainingConfig())
+            func verdict() -> RaceVerdict {
+                RacePlanner(goal, on: day, log: log, pain: history.pain, config: Config(), rooms: rooms)
+                    .plan().verdict
+            }
+            var last = verdict()
             for spot in spots {
                 history.pain.append(spot.record)
-                let plan = racePlan(for: goal, history, config: Config())
-                #expect(plan.verdict <= last.verdict, "seed \(seed)")
-                let log = DayLog(history, TrainingConfig())
+                let now = verdict()
+                #expect(now <= last, "seed \(seed)")
                 let states = history.pain.map { $0.status(on: day, log: log) }
                 if states.contains(where: { $0.state == .stop && $0.area.affectsRunning }) {
+                    let plan = racePlan(for: goal, history, config: Config())
                     #expect(plan.verdict == .onHold && plan.weeks.isEmpty && plan.offers.isEmpty)
-                } else if plan.verdict < last.verdict {
+                } else if now < last {
                     checked += 1
                 }
-                last = plan
+                last = now
             }
         }
         #expect(checked > 20)

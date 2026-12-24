@@ -8,8 +8,9 @@ struct RaceStart {
     var level: RaceLevel
     /// The most that was run in one of the last weeks, for a taper that has begun.
     var peak: RaceLevel
-    /// What a break leaves of the taper. 1 without one.
+    /// What a break leaves of the taper, 1 without one, and how many days it was.
     var breakShare = 1.0
+    var breakDays = 0
     /// Weeks with nothing but easy runs after another race, counted from this one, and what is left of
     /// the usual week in each.
     var recoverWeeks: [Int: RaceLevel] = [:]
@@ -82,7 +83,7 @@ struct RaceStart {
                 level = since.capped(by: level)
             }
             if old != nil { returnStep = config.pain.returnStep }
-            if monday.days(since: gap.back) <= 14 { breakShare = gap.share }
+            if monday.days(since: gap.back) <= 14 { (breakShare, breakDays) = (gap.share, gap.days) }
         }
         recover(on: day, runs: runs, log: log, config: config)
     }
@@ -227,17 +228,18 @@ extension PainStatus {
 }
 
 extension DayLog {
-    /// The last break and the first run after it, or `day` while it goes on, with what it leaves of the
-    /// usual week. The rest days that a race asks for are none.
+    /// The last break and the first run after it, or `day` while it goes on, with its length and what it
+    /// leaves of the usual week. The rest days that a race asks for are none.
     func breakInRunning(
         on day: LocalDate, config: TrainingConfig
-    ) -> (lastRun: LocalDate, back: LocalDate, share: Double)? {
+    ) -> (lastRun: LocalDate, back: LocalDate, days: Int, share: Double)? {
         var ends = days.filter { $0.runs > 0 && $0.day <= day }.map(\.day)
         if ends.last != day { ends.append(day) }
         return zip(ends, ends.dropFirst()).reversed().lazy.compactMap { run, back in
             let race = self[run]?.raceKm ?? 0
             let rest = race > 0 ? config.raceRecovery(km: race)?.restDays ?? 0 : 0
-            return config.breakRule(daysOff: back.days(since: run) - 1 - rest).map { (run, back, $0.share) }
+            let off = back.days(since: run) - 1 - rest
+            return config.breakRule(daysOff: off).map { (run, back, off, $0.share) }
         }.first
     }
 

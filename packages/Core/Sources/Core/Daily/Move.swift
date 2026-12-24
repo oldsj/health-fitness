@@ -78,9 +78,9 @@ extension Decision {
                 WorkoutChange(kind: $0, from: move.from, to: move.to)
             }
             + cells[from].kinds.map { WorkoutChange(kind: $0, from: move.to, to: move.from) }
-        let isAgainstWish = [(from, to), (to, from)].contains { old, new in
-            cells[new].first == .long && !layout.days[new].isLongRunDay && layout.days[old].isLongRunDay
-        }
+        let wished = [move.from, move.to].map { config.plan.longRunDays.contains($0.weekday) }
+        let isAgainstWish =
+            wished[0] != wished[1] && cells[wished[0] ? to : from].first == .long
         let longRunDay = cells[to].first == .long ? move.to : move.from
         return .fits(
             week: weekPlan(laid), alsoMoved: others,

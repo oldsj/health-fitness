@@ -70,9 +70,7 @@ extension WeekPlanner {
         most: Double, minutes: Int?, isLast: Bool
     ) -> Workout? {
         let easy = RunLengths.easyBeforeQuality
-        func km(_ size: QualitySession) -> Double {
-            (Double(2 * easy) + size.easyMinutes(pace: lengths.pace, hardPace: hardPace)) / lengths.pace
-        }
+        func km(_ size: QualitySession) -> Double { size.runKm(pace: lengths.pace, hardPace: hardPace) }
         func length(_ size: QualitySession) -> Int {
             2 * easy + Int((size.minutes(pace: lengths.pace) - 1e-9).rounded(.up))
         }

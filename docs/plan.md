@@ -442,6 +442,7 @@ Two pull requests. The first needs no Xcode and can start now:
 - **Left over:**
   - With a `derived` that is 1 to 3 days old, the pick differs on about 8% of days, by up to 1.2 km, though the [contract](recommendation.md#engine-contract) says never.
   - `RaceAdvice.tooFar(ratio: .infinity)`, for a race with no run before it, can't be written as JSON.
+  - From the review, still to look at: weeks that shrink while a bone heals (cause unknown), sore spots left out of the forecast's cap, free days from Monday to Friday only, the 30-day cap after a marathon, only the latest race counting for easy weeks, and 20% growth after an old break.
 
 ### 12. Goal and week screens
 
