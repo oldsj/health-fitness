@@ -133,7 +133,7 @@ extension PainStatus {
         weekCapFrom = fold.isHeld ? issue.openedOn : fold.start
         allowsShortRunByHand =
             fold.state == .worse && fold.tissue != .boneStress && fold.tissue != .boneEdge
-            && fold.cause != .suddenStrain && !fold.walkingHurts
+            && !fold.isStrained(issue, pain) && !fold.walkingHurts && !fold.limpsRunning
         var raceLimits = limits.liftPart
         if fold.state != .resolved, issue.area.affectsRunning {
             raceLimits.tighten(with: Self.raceLimits(fold, context))
@@ -190,6 +190,8 @@ extension PainStatus {
             // Only for a run that the user chooses all the same.
             limits.maxRunKm = min(
                 firstRunKm(from: fold.day.adding(days: 1)), visit?.longestRunKm ?? .infinity)
+            limits.runsPerWeek = visit?.runsPerWeek
+            limits.noHills = visit?.noHills == true
             return limits
         case .watch:
             limits.blockedRuns = .hard

@@ -8,17 +8,15 @@ You need about 25 minutes outside, 10 minutes at home, and one minute on each of
 
 **You, once:**
 
-1. Do the [setup list](plan.md#now-before-the-test-app-about-40-minutes-plus-downloads): Xcode, your account in it, Developer Mode on the phone and watch.
-2. Connect the phone to the Mac with a cable. Keep the watch on your wrist, unlocked and near.
-3. Say OK to the test app reading your Health data (OK 2 in the plan).
+1. Do the [setup list](plan.md#now-before-the-test-app-about-45-minutes-plus-downloads): Xcode, your account in it, the bundle IDs, and TestFlight on the phone.
+2. When Apple emails that the build is ready, open TestFlight on the phone and install Test app. If it isn't on the watch after a few minutes, open the Watch app on the phone and tap Install beside it.
 
 **An agent, or you:**
 
 1. Copy `apple/Config/Local.xcconfig.example` to `Local.xcconfig` and put in your team ID and bundle prefix.
-2. Copy `Local.mk.example` to `Local.mk` and put in the phone and watch IDs that `xcrun devicectl list devices` shows.
-3. Run `make probe-build`, `make probe-phone` and `make probe-watch`.
+2. On `main`, run `make testflight APP=probe`. It builds, signs and uploads.
 
-If the build says that a device isn't registered, open `apple/App.xcodeproj` in Xcode, choose **Probe** and your phone at the top, and press Run. Then do the same with **ProbeWatch** and your watch.
+With a cable instead: put the device IDs in `Local.mk`, turn on Developer Mode on both devices, then run `make probe-build`, `make probe-phone` and `make probe-watch`.
 
 ## At home, 10 minutes
 

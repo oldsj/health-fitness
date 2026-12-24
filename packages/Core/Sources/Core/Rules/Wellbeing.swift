@@ -102,11 +102,13 @@ public struct WellbeingLog: Hashable, Codable, Sendable {
         }
 
         status.emergencies = EmergencySign.allCases.filter(signs.contains)
-        if let last = easyFrom.max(by: { ($0.day, $0.isEmergency ? 1 : 0) < ($1.day, $1.isEmergency ? 1 : 0) }
-        ) {
-            status.wasEmergency = last.isEmergency
+        if let last = easyFrom.max(by: { $0.day < $1.day }) {
             // The easy day is over once a day with training has gone by.
             status.needsEasyDay = !training.hasTrained(from: last.day, before: day)
+            // Being ill since then doesn't stand in for it.
+            status.wasEmergency = easyFrom.contains {
+                $0.isEmergency && !training.hasTrained(from: $0.day, before: day)
+            }
         }
         return status
     }
@@ -128,7 +130,7 @@ public struct Wellbeing: Hashable, Codable, Sendable {
     public var isIll = false
     /// One easy day comes first, after being ill or after an emergency sign.
     public var needsEasyDay = false
-    /// The easy day is because of an emergency sign, not because of being ill.
+    /// The easy day is because of an emergency sign, whether or not the user has been ill since.
     public var wasEmergency = false
     /// Today's answer. `nil` when nobody asked yet. Yesterday's is never used.
     public var feel: Feel?

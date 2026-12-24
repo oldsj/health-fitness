@@ -1,0 +1,119 @@
+import AppLogic
+import Foundation
+import HealthKit
+
+/// Reads workouts from Apple Health. The app never writes there.
+struct HealthKitSource: HealthSource {
+    private let store = HKHealthStore()
+
+    private static let heartRate = HKQuantityType(.heartRate)
+    private static let distance = HKQuantityType(.distanceWalkingRunning)
+    private static let effort = HKQuantityType(.workoutEffortScore)
+    private static let estimatedEffort = HKQuantityType(.estimatedWorkoutEffortScore)
+
+    /// Shows Apple's question. It can't tell us what the user answered.
+    func askForAccess() async throws {
+        guard HKHealthStore.isHealthDataAvailable() else { return }
+        try await store.requestAuthorization(
+            toShare: [],
+            read: [.workoutType(), Self.heartRate, Self.distance, Self.effort, Self.estimatedEffort])
+    }
+
+    func workouts(from: Date, to: Date) async throws -> [HealthWorkout] {
+        let days = HKQuery.predicateForSamples(withStart: from, end: to, options: .strictStartDate)
+        let found = try await HKSampleQueryDescriptor(
+            predicates: [.workout(days)], sortDescriptors: [SortDescriptor(\.startDate)]
+        ).result(for: store)
+        // With only `strictStartDate`, one that started exactly at the end is in both months. That's fine.
+        return try await read(found)
+    }
+
+    func bookmark() async throws -> Data {
+        try await changes(after: nil).bookmark
+    }
+
+    func changes(
+        since bookmark: Data
+    ) async throws -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) {
+        let anchor = try NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: bookmark)
+        let result = try await changes(after: anchor)
+        return (try await read(result.added), result.deleted, result.bookmark)
+    }
+
+    private func changes(
+        after anchor: HKQueryAnchor?
+    ) async throws -> (added: [HKWorkout], deleted: [UUID], bookmark: Data) {
+        let result = try await HKAnchoredObjectQueryDescriptor(predicates: [.workout()], anchor: anchor)
+            .result(for: store)
+        return (
+            result.addedSamples, result.deletedObjects.map(\.uuid),
+            try NSKeyedArchiver.archivedData(withRootObject: result.newAnchor, requiringSecureCoding: true)
+        )
+    }
+
+    func sharedFrom() async throws -> Date? {
+        try await store.earliestAuthorizedSampleDate(for: [.workoutType()]).values.max()
+    }
+
+    // MARK: One workout
+
+    private func read(_ workouts: [HKWorkout]) async throws -> [HealthWorkout] {
+        var result: [HealthWorkout] = []
+        for workout in workouts {
+            guard let kind = HealthWorkout.Kind(workout.workoutActivityType) else { continue }
+            let effort = try await effort(of: workout)
+            let zone = (workout.metadata?[HKMetadataKeyTimeZone] as? String).flatMap {
+                TimeZone(identifier: $0)
+            }
+            result.append(
+                HealthWorkout(
+                    id: workout.uuid, kind: kind, start: workout.startDate, end: workout.endDate,
+                    timeZone: zone ?? .current,
+                    source: workout.sourceRevision.source.bundleIdentifier,
+                    isIndoor: workout.metadata?[HKMetadataKeyIndoorWorkout] as? Bool,
+                    km: workout.statistics(for: Self.distance)?.sumQuantity()?
+                        .doubleValue(for: .meterUnit(with: .kilo)),
+                    activeMinutes: workout.duration / 60,
+                    averageHeartRate: try await averageHeartRate(during: workout),
+                    effort: effort?.value, isUsersEffort: effort?.isUsers == true,
+                    isTest: workout.metadata?["TestWorkout"] != nil))
+        }
+        return result
+    }
+
+    /// From the samples of that time, because other apps don't tie them to the workout.
+    private func averageHeartRate(during workout: HKWorkout) async throws -> Double? {
+        let time = HKQuery.predicateForSamples(withStart: workout.startDate, end: workout.endDate)
+        return try await HKStatisticsQueryDescriptor(
+            predicate: .quantitySample(type: Self.heartRate, predicate: time), options: .discreteAverage
+        ).result(for: store)?.averageQuantity()?.doubleValue(for: .count().unitDivided(by: .minute()))
+    }
+
+    /// The user's own rating, or else Apple's estimate.
+    private func effort(of workout: HKWorkout) async throws -> (value: Double, isUsers: Bool)? {
+        let related = HKQuery.predicateForWorkoutEffortSamplesRelated(workout: workout, activity: nil)
+        for type in [Self.effort, Self.estimatedEffort] {
+            let newest = try await HKSampleQueryDescriptor(
+                predicates: [.quantitySample(type: type, predicate: related)],
+                sortDescriptors: [SortDescriptor(\.endDate, order: .reverse)], limit: 1
+            ).result(for: store).first
+            if let newest {
+                return (newest.quantity.doubleValue(for: .appleEffortScore()), type == Self.effort)
+            }
+        }
+        return nil
+    }
+}
+
+extension HealthWorkout.Kind {
+    /// Other sports aren't read.
+    fileprivate init?(_ type: HKWorkoutActivityType) {
+        switch type {
+        case .running: self = .run
+        case .cycling: self = .ride
+        case .walking, .hiking: self = .walk
+        case .traditionalStrengthTraining, .functionalStrengthTraining: self = .lift
+        default: return nil
+        }
+    }
+}

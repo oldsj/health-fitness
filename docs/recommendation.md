@@ -279,7 +279,7 @@ A check-in after a session belongs to the day of the session, also when it is sa
 
 Back pain with numbness, weakness or tingling in both legs, numbness around the genitals, or new bladder or bowel trouble is an emergency (R0).
 
-**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill. Feeling fine again isn't enough. A mis-tap can be taken back within 10 minutes; after that, only a doctor's OK counts.
+**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill, and it holds for a race too: a race is the hardest effort there is, so it waits until an easy day has gone well. Feeling fine again isn't enough. A mis-tap can be taken back within 10 minutes; after that, only a doctor's OK counts.
 
 **Signs that mean `worse`:** limping while running, any swelling, a dull spread ache when hopping, or, outside the bone areas, pain when walking.
 
@@ -328,7 +328,7 @@ A weekly limit, such as "half the usual week", counts from the day it begins. Ru
 - **One run over the limit that settles by morning:** the next run is 20% shorter (never under 1.5 km), and distance holds until 2 runs are within the limit. Otherwise it's `worse`, as above.
 - **Back from a break of 7 days or more,** the week also stays within one step of what was really run since. Half of an old week from before a long layoff would be a jump.
 - **Once `managed`:** back toward the old volume at 10% a week, then 5% steps, as a limit on every 7 days; cutback every 3rd week. The day between runs stays.
-- **Speed and hills last:** after 21 days in a row `managed`, counted from logged check-ins, one light quality run a week.
+- **Speed and hills last:** after 21 days in a row `managed`, counted from logged check-ins, one light quality run in 7 days, also before a race.
 - **Flat and even ground** where there's a choice. Cycling or swimming is offered for a dropped run.
 - **Any yes to the four bone questions is `stop`, at once.** A strip shorter than a hand's width (10 cm) is less clear-cut, so there the app asks for the hop check before every run.
 
@@ -571,7 +571,7 @@ Quality sessions, each with 10–15 easy minutes before and after:
 | Half, marathon target | 3 × 8 min at effort 7, 2 min easy between | 3 × 12 min; marathon: 2 × 20 min at goal effort |
 | Finish, or no goal | 6 × 30 s quick and relaxed | 15–20 min steady at effort 6 |
 
-With less room (a cap, little time, or a week where this would be over 40% of the distance) a quality run has fewer repeats. With room for fewer than 3 it is an easy run. (Judgment.)
+With less room (a cap, little time, or a week where this would be over 40% of the distance) a quality run has fewer repeats. With room for fewer than 3 it is an easy run. So is a long run that a limit leaves shorter than an easy one, with that limit as the reason. (Judgment.)
 
 **Easy** means heart rate under `easy_hr_ceiling` *or* able to speak in full sentences. If they disagree, talking wins. The default ceiling is resting + 70% of (highest − resting), and the user can set it. A fixed percentage of maximum heart rate fits few people, which is why the talk test wins.
 
@@ -656,11 +656,13 @@ When the user accepts the risk (`risk_accepted`), they get a real plan for the w
 - ill, or not yet back to an easy run after being ill
 - a half marathon or longer that is more than 2× the longest run (3× for shorter races)
 
-It says why, once, and offers the later date. The user can still go, and gets the run-walk plan, except with a `stop` issue: there the app writes no race plan. If the last point is already clear when the goal is set, the app says it then.
+It says why, once, and offers the later date. The user can still go, and gets the run-walk plan, except with a `stop` issue: there the app writes no race plan. After an emergency sign the easy day comes first, whatever the user chooses. If the last point is already clear when the goal is set, the app says it then.
 
 ### Race day
 
 A race is its own kind of session. **`run_cap`, the 10% steps, spacing and caution points don't apply to it,** so nothing shortens the race. Recovery changes nothing, and the app doesn't mention a poor night: one before a race is normal, and hearing about it can't help. Only R0, R1, R2 and R4 speak up, with the advice above. A healing bone rules out a race the way `worse` does, also when it is `managed`, and [limits from a visit](#after-seeing-someone) hold.
+
+Only the race itself is free of the other rules. Anything else on that day, chosen by hand or because the race is ruled out, goes by all of them.
 
 This covers any run the user marks as a race, not only the goal. A race counts as a hard run for spacing and in the 7-day total. It doesn't count in `longest_30` or `base_km`, so one 21 km race doesn't allow 23 km training runs the week after.
 
@@ -867,8 +869,8 @@ Volume is only compared within one exercise. Light days show as hollow points an
 
 - **Easier**, **swap** (up to 2 alternatives), **something else**, or **not today**. One tap, no reason needed.
 - Harder than suggested is allowed too, with the reason shown once. That covers rest days, spacing, caution points, being ill, the days after a race and an old `derived` (R1, R3, R5 to R9).
-- **What protects a sore spot or limits distance holds for a workout chosen by hand too:** R0 and R2 allow no run at all. R4 leaves one short easy run, and none on a bone, right after a strain, when walking hurts, or before a new sore spot is described. R10, R11, R12 and R14 keep their kinds, distances and minutes. A lift on a day without one is light. (Judgment.)
-- A race chosen by hand is stopped only by R0, R2 and a new sore spot that isn't described yet. The rest is advice.
+- **What protects a sore spot or limits distance holds for a workout chosen by hand too:** R0 and R2 allow no run at all. The easy day after an emergency sign stays easy, also for someone who is ill by then. R4 leaves one short easy run, and none on a bone, in the first 5 days after a strain, when walking hurts, after limping on a run, before a new sore spot is described, or when a doctor's runs for the week are used up. R10, R11, R12 and R14 keep their kinds, distances and minutes, and a bone its one quality run in 7 days. A lift on a day without one is light. (Judgment.)
+- A race chosen by hand is stopped only by R0 with the easy day after it, R2, a new sore spot that isn't described yet, a healing bone and [limits from a visit](#after-seeing-someone). The rest is advice.
 - What the user did replaces the plan, and the week is laid out again.
 - Three overrides the same way in 14 days: suggest a setting ("You've made 3 long runs shorter. Move the long run to Sunday?" or "You've swapped 3 runs for rides. Change your week?"). Never change it silently.
 

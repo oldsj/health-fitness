@@ -18,7 +18,11 @@ settings:
     SWIFT_VERSION: "6.0"
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_CFBundleDisplayName: $(APP_DISPLAY_NAME)
+    # Only Apple's own encryption, so App Store Connect doesn't ask at every upload.
+    INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     MARKETING_VERSION: "0.1"
+    # An upload passes the date it was made, such as 20260301. The app counts the days left from it.
     CURRENT_PROJECT_VERSION: "1"
 
 packages:
@@ -28,6 +32,8 @@ packages:
     path: ../packages/Store
   Design:
     path: Design
+  AppLogic:
+    path: AppLogic
   RunPlan:
     path: RunPlan
   ProbeLogic:
@@ -37,23 +43,35 @@ targets:
   App:
     type: application
     platform: iOS
-    sources: [App, Demo]
+    sources:
+      - App
+      - Demo
+      # Invented sore spots, for the test copy only.
+      - path: ../vectors/pain.json
+        buildPhase: resources
     settings:
+      configs:
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: pain.json
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+        CODE_SIGN_ENTITLEMENTS: App/App.entitlements
+        INFOPLIST_KEY_NSHealthShareUsageDescription: Reads your workouts, heart rate, distance and effort, to pick today's workout. All of it stays on this phone.
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
     dependencies:
       - package: Core
       - package: Store
       - package: Design
+      - package: AppLogic
+        products: [AppLogic, Invented]
       - target: WatchApp
     scheme: {}
 
   WatchApp:
     type: application
     platform: watchOS
-    sources: [WatchApp, Demo]
+    sources: [WatchApp, Demo, App/Assets.xcassets]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).watchkitapp
@@ -67,12 +85,11 @@ targets:
   Probe:
     type: application
     platform: iOS
-    sources: [Probe/Shared, Probe/Phone, Probe/Assets.xcassets]
+    sources: [Probe/Shared, Probe/Phone, Probe/Assets.xcassets, Probe/PrivacyInfo.xcprivacy]
     settings:
       base:
         <<: &probe
           CODE_SIGN_ENTITLEMENTS: Probe/Probe.entitlements
-          ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
           INFOPLIST_KEY_CFBundleDisplayName: Test app
           INFOPLIST_KEY_NSHealthShareUsageDescription: Counts what is on this device, for the tests. Readings are not stored or sent.
           INFOPLIST_KEY_NSHealthUpdateUsageDescription: Saves short test workouts, marked as tests. One button removes them.
@@ -88,7 +105,7 @@ targets:
   ProbeWatch:
     type: application
     platform: watchOS
-    sources: [Probe/Shared, Probe/Watch, Probe/Assets.xcassets]
+    sources: [Probe/Shared, Probe/Watch, Probe/Assets.xcassets, Probe/PrivacyInfo.xcprivacy]
     settings:
       base:
         <<: *probe

@@ -28,7 +28,10 @@ struct RunLengths {
     ) {
         let plan = config.plan
         pace = log.paceMinutes(on: day, config: plan)
-        session = targets?.quality ?? (targets?.intent == .target ? .short : .light)
+        // A bone gets light ones only, whatever the race asks for.
+        session =
+            limits.qualityPerWeek != nil
+            ? .light : targets?.quality ?? (targets?.intent == .target ? .short : .light)
         let startKm = plan.startRunMinutes / pace
         let shortKm = plan.runMinutes / pace
         let count = mix.runs

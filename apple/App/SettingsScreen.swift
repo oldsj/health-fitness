@@ -1,0 +1,136 @@
+import AppLogic
+import Design
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// What setup asked, the user's data, and nothing that the app can work out by itself.
+struct SettingsScreen: View {
+    @State private var isEditing = false
+    @State private var isBringingIn = false
+    @State private var copy: CopyFile?
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        List {
+            if let week = model.week {
+                Section("Your week") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(week.mix.words).font(.headline)
+                        Text("\(counted(week.freeDays, "free day")), \(week.daysAWeek) training days at most")
+                            .font(.subheadline).foregroundStyle(.quietText)
+                    }
+                    Button("Change your week") { isEditing = true }
+                }
+            }
+            Section {
+                NavigationLink("What the app found") {
+                    Form { FoundRows() }
+                        .navigationTitle("What the app found")
+                        .navigationBarTitleDisplayMode(.inline)
+                }
+                LabeledContent("Workouts read", value: read)
+                Button("Save a copy") { copy = model.makeCopy() }
+                Button("Bring in a copy") { isBringingIn = true }
+            } header: {
+                Text("Your data")
+            } footer: {
+                Text("Sore spots, check-ins and answers are only on this phone. \(lastCopy)")
+            }
+            #if DEBUG
+                TestRows()
+            #endif
+            Section {
+                if let days = model.daysLeft {
+                    LabeledContent("Days left on this test version", value: "\(days)")
+                }
+            } header: {
+                Text("About")
+            } footer: {
+                Text("This is a training aid, not medical advice.")
+            }
+        }
+        .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $isEditing) { if let week = model.week { WeekEditor(week: week) } }
+        .copyImporter(isPresented: $isBringingIn)
+        .copyExporter($copy)
+    }
+
+    private var read: String {
+        guard model.monthsRead == nil else { return "Reading…" }
+        return model.local.health.lastRead?.formatted(date: .abbreviated, time: .shortened) ?? "Not yet"
+    }
+
+    private var lastCopy: String {
+        guard let last = model.local.lastCopy else { return "You haven't saved a copy yet." }
+        return "Last copy: \(last.formatted(date: .abbreviated, time: .omitted))."
+    }
+}
+
+/// Everything that setup asked, on one page.
+private struct WeekEditor: View {
+    @State var week: WeekSettings
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                MixRows(week: $week)
+                if week.mix.runs > 0 {
+                    Section { Toggle("Ride instead of running for now", isOn: $week.ridesForRuns) }
+                }
+                DayRows(week: $week)
+                Section { Toggle("Two workouts in a day are fine", isOn: $week.allowsTwoWorkouts) }
+                DetailRows(week: $week)
+            }
+            .navigationTitle("Your week")
+            .sheetButtons(isReady: week.isPossible) { model.save(week.save) }
+        }
+    }
+}
+
+// MARK: Copies
+
+struct CopyFile: FileDocument {
+    static let readableContentTypes = [UTType.json]
+    let data: Data
+
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) { data = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+extension View {
+    /// Asks where to save the copy as soon as there is one.
+    func copyExporter(_ copy: Binding<CopyFile?>) -> some View { modifier(CopyExporter(copy: copy)) }
+    func copyImporter(isPresented: Binding<Bool>) -> some View {
+        modifier(CopyImporter(isPresented: isPresented))
+    }
+}
+
+private struct CopyExporter: ViewModifier {
+    @Binding var copy: CopyFile?
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.fileExporter(
+            isPresented: Binding(get: { copy != nil }, set: { if !$0 { copy = nil } }), document: copy,
+            contentType: .json, defaultFilename: model.copyName
+        ) { result in
+            if case .success = result { model.copyWasSaved() }
+        }
+    }
+}
+
+private struct CopyImporter: ViewModifier {
+    @Binding var isPresented: Bool
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.fileImporter(isPresented: $isPresented, allowedContentTypes: [.json]) { result in
+            if case .success(let url) = result { model.bringIn(url) }
+        }
+    }
+}

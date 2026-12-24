@@ -99,14 +99,14 @@ flowchart LR
 
 Minutes are attention, not waiting. Agents write, review and merge the code.
 
-### Now, before the test app: about 40 minutes, plus downloads
+### Now, before the test app: about 45 minutes, plus downloads
 
 1. At developer.apple.com, open Account and check that the membership is paid and active. If it isn't, join. Approval can take a day or two. (5 min)
 2. On the main Mac, install Xcode 27.3 from the App Store. Open it, accept the license, and tick iOS and watchOS. (10 min, plus a long download)
 3. In Xcode, Settings, Accounts, sign in with the developer account. (2 min)
 4. Update the phone and watch to 27.3. (5 min, plus the update)
-5. Connect the phone to the main Mac with a cable, and tap Trust on the phone and watch. Turn on Developer Mode on both, in Settings, Privacy & Security. (10 min)
-6. Choose the bundle ID prefix. Changing it after step 7 means a new, empty app. The app's name can change at any time. (1 min)
+5. Choose the bundle ID prefix. Changing it after step 7 means a new, empty app. The app's name can change at any time. (1 min)
+6. Register the [four IDs and two apps](architecture.md#what-apple-must-know-before-the-first-upload), and add yourself as an internal tester of both. Install TestFlight on the phone. (20 min)
 7. Read the private word list the agents drafted, kept outside the repo, and add what is missing. (5 min)
 
 ### Later
@@ -116,8 +116,8 @@ Minutes are attention, not waiting. Agents write, review and merge the code.
 | **Step 7**, with the test app | Do one test session from the watch, with a few short faster parts. Walking it is fine | 20 |
 | | Find the planned run in the Workout app, tap Remove in the phone's test app, look again | 5 |
 | | Three nights: wear the watch. Each morning open the test app on the watch *before* unlocking the phone, then on the phone. Step 7 doesn't wait for this | 1 a day |
-| **Step 7**, first install | In App Store Connect, create the app and add yourself as an internal tester. Install TestFlight on the phone | 15 |
-| | Install the app, allow Health access to **all** recorded data, answer the setup questions, and check the "What I found" page | 15 |
+| **Step 7**, test copy | Connect the phone to the main Mac with a cable, and tap Trust on the phone and watch. Turn on Developer Mode on both, in Settings, Privacy & Security | 10 |
+| **Step 7**, first install | Install the app from TestFlight, allow Health access to **all** recorded data, answer the setup questions, and check the "What I found" page | 15 |
 | | Look through [the last 30 mornings](#6-phone-app) | 5 |
 | **Gate 1** | Use it 7 mornings in a row, and start at least 2 runs from the watch | 1 a day |
 | | Go through the history check on the phone. Save one export somewhere private | 30 |
@@ -140,7 +140,7 @@ Work stops at each one until the owner says yes. An agent's message is never a y
 | | Point | What is at stake |
 |---|---|---|
 | **OK 1** | The first push to a public repo, in step 1 | Everything in it is public for good |
-| **OK 2** | The test app reads real Health data, in step 5 | It shows counts and times on the devices and stores nothing |
+| **OK 2** | The test app reads real Health data, in step 5. **Given by the owner on 2026-12-23,** for reading on the owner's own devices, with nothing sent | It shows counts and times on the devices and stores nothing |
 | **OK 3** | The first wrist version loads real history, in step 7 | It stays on the phone and watch |
 | **OK 4** | The first deploy to Cloudflare, in step 21 | Invented data only |
 | **OK 5** | Real data goes to the server, in step 21 | From here on Cloudflare holds a copy |
@@ -269,7 +269,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 |---|---|---|
 | Real | The owner's | TestFlight |
 | Test copy (`.dev`) | Invented, except in the [restore test](#the-restore-test) | Xcode |
-| Test app, steps 5 and 18 (`.probe`) | Invented only. Shows counts from real Health data but stores none. Workouts it saves are marked as tests, ignored by the real app, and removed with one button. The test run itself is saved by Apple's Workout app, so only the owner can delete it, in Fitness | Xcode |
+| Test app, steps 5 and 18 (`.probe`) | Invented only. Shows counts from real Health data but stores none. Workouts it saves are marked as tests, ignored by the real app, and removed with one button. The test run itself is saved by Apple's Workout app, so only the owner can delete it, in Fitness | TestFlight, no cable needed |
 
 - **Invented mode.** The test copy can load any story from `vectors/`, so every screen and every stop can be shown without real data. Screenshots come only from here.
 
@@ -297,6 +297,9 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 - **Active rest and six days a week** are tested: a walk or easy ride on a day off never uses up a training day.
 - **Builds:** `derive` and `decide` as in the [contract](recommendation.md#engine-contract), [the mix](recommendation.md#the-mix) with its settings, the plan without a goal, [starting something new](recommendation.md#starting-something-new), the [week layout](recommendation.md#laying-out-the-week), the full output with its reason, and the day snapshot. A small command, `swift run pick <vector file>`, prints a pick as text.
 - **Not in here:** race week (R13, step 11), and "one lift a week for at most 2 weeks" (`lift_floor_per_week`), which needs the plans of earlier weeks.
+- **Left over:**
+  - Bone edge after a long layoff starts from the week that was really run. That is lost once the break is no longer in the 90 days of the log, and the limit on the week goes back to 50% of the old week. Keep that week with the issue.
+  - `longShareMax`, `runWalkWeeks` and `startRunMinutes` have no bound yet in `ConfigBounds.swift`, so a saved setting could loosen them.
 - **Until step 14,** a lift pick has no exercises. It carries the minutes, normal or light, legs as usual or light, and the areas to avoid or go easy on ([details](recommendation.md#lift-days-before-the-app-logs-lifts)).
 - **Done when:** worked examples 1 to 8 and 12 to 14 pass, with the week's targets given as input and lift contents left out. No mix gets a kind it doesn't have. For a mix without runs, no reason, question or missing input is about running. The [split test](recommendation.md#engine-contract) holds, including after the snapshot is encoded and decoded, and at 3, 4, 7 and 8 days old. Random weeks (some tens of fixed seeds), from random mixes with zeros in them, never break any of the seven rules under "Never broken". Adding a kind at any point never plans more than its start allows.
 
@@ -346,6 +349,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 ### 7. First wrist version
 
 - **Builds:** the day snapshot sent to the watch. The watch app: Today, Start, feel, pain check-in, change today, "Something feels wrong", and the lift day screen. Check-ins and picks go back to the phone by the queued channel, from [the list that `Store` keeps](architecture.md#what-still-has-to-be-sent), until the phone confirms them. Finished runs are matched by plan ID, or else by type and day.
+- **Without a snapshot** the watch shows no pick. It runs `decide` again before it starts any planned run, so an answer given since then counts.
 - **Look:** Today and the check-in follow [ui.md](ui.md). The other screens may be plain system lists for now.
 - **A ride or walk day** has a screen as simple as a lift day: minutes, reason, and to start it in the Workout app.
 - **Corrections on the watch** follow the same three rules as [on the phone](#6-phone-app): no visit end date on or before the visit, a corrected 7 or more takes back its `severe_pain` sign, and a corrected visit keeps its entry time.

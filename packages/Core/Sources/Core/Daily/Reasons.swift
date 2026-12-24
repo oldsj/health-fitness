@@ -22,7 +22,11 @@ extension Decision {
                     $0.reasons.contains { if case .caution = $0 { true } else { false } }
                 }
             }
-            guard let blocker else { return planReason(pick, laid, tomorrow) }
+            guard let blocker else {
+                let left = planner.workout(was.kind, on: day, rules.limits, minutes: minutes, log)
+                let isCut = pick.kind == .easy && left.map(planner.isCutShort) == true
+                return (isCut ? shorterReason(was, pick) : nil) ?? planReason(pick, laid, tomorrow)
+            }
             // The advice to see someone stands alone.
             let cause = cause(blocker)
             if blocker.rule == .stop {
@@ -335,6 +339,7 @@ extension Decision {
     func note(_ kind: WorkoutKind) -> Reason? {
         let workout =
             planner.workout(kind, on: day, byHand(kind), minutes: nil, log) ?? Workout(kind, title: "")
+        let rules = kind == .race ? rules : normalRules
         guard let fired = rules.fired.first(where: { $0.limits.rulesOut(workout) }) else { return nil }
         let cause = cause(fired)
         let text =
@@ -397,8 +402,10 @@ extension Limits {
 
     /// Whether these alone leave no room for a workout of the plan.
     func rulesOut(_ workout: Workout) -> Bool {
+        // Nobody runs part of a race.
+        if workout.kind == .race { return !allows(workout) }
         if !allows(workout.kind) { return true }
-        if let most = maxMinutes, most < Self.shortestMinutes, workout.kind != .race { return true }
+        if let most = maxMinutes, most < Self.shortestMinutes { return true }
         return workout.kind.isRun && maxRunKm.map { $0 < RunLengths.shortestKm } ?? false
     }
 }

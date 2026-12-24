@@ -246,6 +246,10 @@ extension DayLog {
     /// Runs in the 6 days before `day` and on it.
     func runsInWeek(on day: LocalDate) -> Int { window(day, from: 6, to: 0).reduce(0) { $0 + $1.runs } }
 
+    func qualityInWeek(on day: LocalDate) -> Int {
+        window(day, from: 6, to: 0).reduce(0) { $0 + ($1.kinds[.quality] ?? 0) }
+    }
+
     /// `base_km`: the median of the last four 7-day totals, without race days. Uses the weeks
     /// that are known. `nil` if none is.
     public func baseKm(on day: LocalDate) -> Double? {

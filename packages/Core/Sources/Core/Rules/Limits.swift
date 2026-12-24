@@ -161,11 +161,13 @@ public struct Limits: Hashable, Codable, Sendable {
             && tight(maxMinutes, other.maxMinutes) && implies(!other.allowsWalk, !allowsWalk)
     }
 
-    /// Rules out a run today when the last 7 days are full, or when a day between runs is due.
+    /// Rules out a run today when the last 7 days are full, or when a day between runs is due. And
+    /// a quality run when they have had as many as a bone allows.
     ///
     /// - Parameter unknownWasRun: Whether there may have been a run yesterday if nobody knows.
     mutating func spaceRuns(on day: LocalDate, _ log: DayLog, unknownWasRun: Bool) {
         if isWeekFull(on: day, log) { blockedRuns.formUnion(.training) }
+        if let qualityPerWeek, log.qualityInWeek(on: day) >= qualityPerWeek { blockedRuns.insert(.quality) }
         if restDayBetweenRuns,
             log.hasRun(from: day, through: day)
                 || log[day.adding(days: -1)].map({ $0.runs > 0 }) ?? unknownWasRun

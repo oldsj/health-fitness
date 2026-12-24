@@ -82,5 +82,5 @@ jobs:
         with:
           persist-credentials: false
       - run: tools/ci/install-xcodegen.sh
-      - run: make design run-plan probe-logic
+      - run: make design app-logic run-plan probe-logic
       - run: make build-apps

@@ -31,7 +31,12 @@ struct Decision {
     let isDone: Bool
     /// What is left of a day with two, once one is done.
     let left: [WorkoutKind]?
-    let rules: DailyRules
+    /// For everything but a race.
+    let normalRules: DailyRules
+    /// The race is what today is about: it is on, or the user chose it all the same.
+    private(set) var isRacing = false
+    /// The ones that today's pick is made with.
+    private(set) var rules: DailyRules
     let planner: WeekPlanner
 
     init(_ derived: Derived, _ today: Today, _ config: Config) {
@@ -70,7 +75,6 @@ struct Decision {
             day: day, log: log, wellbeing: wellbeing, pain: pain, hasNewSoreSpot: today.hasNewSoreSpot,
             plannedKm: 0)
         input.recovery = recovery
-        input.isRaceDay = isRaceDay
         input.daysSinceDerived = age
         let first = DailyRules(input, config: config)
         plain = WeekPlanner(
@@ -87,10 +91,25 @@ struct Decision {
         input.isDone = isDone
         input.minutesAvailable = minutes
         input.minutesNeeded = planned.compactMap(\.minutes).max()
-        rules = DailyRules(input, config: config)
+        normalRules = DailyRules(input, config: config)
+        rules = normalRules
         planner = WeekPlanner(
             day: day, log: log, bounds: Self.bounds(rules, pain, log, config), startWeek: rules.startWeek,
             saved: saved, targets: targets, daysOff: today.daysOff, config: config)
+
+        guard isRaceDay, !isDone else { return }
+        input.isRaceDay = true
+        let raceRules = DailyRules(input, config: config)
+        if let choice = openChoice, workout(for: choice) != nil {
+            isRacing = choice.kind == .race
+        } else {
+            isRacing = race(raceRules.limits).map { raceRules.limits.allows($0) } ?? false
+        }
+        if isRacing { rules = raceRules }
+    }
+
+    private func race(_ limits: Limits) -> Workout? {
+        planner.workout(.race, on: day, limits, minutes: nil, log)
     }
 
     /// Whether today's workout is done, and the other one of a day with two if not.
@@ -171,8 +190,10 @@ struct Decision {
         ask.hasCaution = rules.caution.points >= config.caution.easy
         ask.only = left
         if isDone { ask.fixed = [] }
-        if isRaceDay, !isDone, rules.limits.allows(.race) {
-            ask.fixed = planner.workout(.race, on: day, rules.limits, minutes: nil, log).map { [$0] }
+        if isRacing {
+            ask.fixed = race(rules.limits).map { [$0] }
+        } else {
+            ask.limits?.blockedRuns.insert(.race)
         }
         // Only a move by hand holds the rest in place. Otherwise the same week always comes out.
         if let saved, !saved.moves.isEmpty { ask.kept = saved.latest }
@@ -253,14 +274,15 @@ struct Decision {
 
     /// What holds for a workout that the user chooses. A lift on a day without one is light.
     func byHand(_ kind: WorkoutKind) -> Limits {
-        var limits = rules.byHand
-        if limits.lift != .none { limits.lift = max(limits.lift, min(rules.limits.lift, .light)) }
-        // The app writes no race. Its advice is in the reason, and only `stop` and an emergency
-        // rule one out, or a new sore spot that nobody has described yet.
-        if kind == .race, !limits.forbidsRuns, !today.hasNewSoreSpot {
-            limits.blockedRuns.remove(.race)
-            limits.maxRunKm = nil
-        }
+        var limits = normalRules.byHand
+        if limits.lift != .none { limits.lift = max(limits.lift, min(normalRules.limits.lift, .light)) }
+        guard kind == .race else { return limits }
+        // The app writes no race. Its advice is in the reason. Only an emergency with the easy day after
+        // it, `stop`, a new sore spot that nobody has described yet, a healing bone and what someone
+        // qualified said hold.
+        let firm = normalRules.fired.filter { $0.rule == .emergency || $0.rule == .stop }.map(\.limits)
+        limits = .strictest(firm + normalRules.pain.map(\.raceLimits))
+        if today.hasNewSoreSpot || normalRules.isBackFromEmergency { limits.blockedRuns = .all }
         return limits
     }
 
@@ -271,7 +293,7 @@ struct Decision {
         guard
             let workout = planner.workout(
                 choice.kind, on: day, limits, minutes: minutes, isLight: choice.isLight, log),
-            limits.allows(workout, isOptional: true)
+            limits.allows(workout, isOptional: true), choice.isLight || !planner.isCutShort(workout)
         else { return nil }
         return workout
     }
@@ -280,18 +302,19 @@ struct Decision {
     private func options(_ pick: Workout, isByHand: Bool) -> (near: [Option], other: [Option]) {
         let mix = WeekPlanner.mix(config.plan)
         let kinds: [WorkoutKind] = [.quality, .long, .easy, .lift, .ride, .walk]
+        let limits = normalRules.limits
         var near: [Option] = []
         func isInside(_ option: Option) -> Bool {
             // A ride is offered in place of a run that is ruled out.
-            rules.limits.allows(option.workout, isOptional: true) && rules.limits.allows(option.choice.kind)
-                || (option.choice.kind == .ride && rules.limits.ride == .optional
+            limits.allows(option.workout, isOptional: true) && limits.allows(option.choice.kind)
+                || (option.choice.kind == .ride && limits.ride == .optional
                     && planned.contains { $0.kind.isRun })
         }
         func option(_ kind: WorkoutKind, isLight: Bool = false) -> Option? {
             let choice = Choice(kind, isLight: isLight)
             return workout(for: choice).map { Option(choice: choice, workout: $0, note: note(kind)) }
         }
-        if !isDone, !rules.limits.allowsNothing {
+        if !isDone, !limits.allowsNothing {
             if pick.kind.isTraining, !pick.isLight, !pick.kind.isHardRun,
                 let lighter = option(pick.kind, isLight: true),
                 lighter.workout != pick, isInside(lighter)
@@ -300,11 +323,11 @@ struct Decision {
             }
             // Something else that the week still owes and that fits today. Or an easy run in place of a
             // hard one, and a ride in place of a run that is ruled out.
-            let layout = planner.layout(WeekPlanner.Ask(limits: rules.limits, minutes: minutes))
+            let layout = planner.layout(WeekPlanner.Ask(limits: limits, minutes: minutes))
             let swaps = [WorkoutKind.easy, .ride, .lift, .walk].filter { kind in
                 kind != pick.kind
                     && (layout.fitsToday(kind) || (kind == .easy && pick.kind.isHardRun)
-                        || (kind == .ride && rules.limits.allowsNoRun && planned.contains { $0.kind.isRun }))
+                        || (kind == .ride && limits.allowsNoRun && planned.contains { $0.kind.isRun }))
             }
             for kind in pick.kind == .rest ? [WorkoutKind.walk] : swaps where near.count < 2 {
                 if let swap = option(kind), isInside(swap) { near.append(swap) }
