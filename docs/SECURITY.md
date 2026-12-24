@@ -50,7 +50,7 @@ In this order:
 | Rule | Enforced by |
 |---|---|
 | The rules that pick a workout run on the devices. The server never needs to understand the data | Now, by design: `packages/Core` has no network code |
-| Upload daily numbers, summaries, check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Apple Health | Now: `server/src/records.ts` takes only kinds that have a schema, and `server/test/sync.test.ts` checks it |
+| Upload daily numbers, summaries, check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Apple Health | Now: `server/crates/records` takes only kinds that have a schema, and `server/test/sync.test.ts` checks it |
 | [Routes](running.md#where-the-route-is-kept) are only in Apple Health. The app asks for location only while in use and only on the watch, hands each point to Health, and never writes one to its database, the run log, the snapshot, sync, a backup, the export or a log. It draws no map | Now in `apple/RunRecorder`: a line of the log has no field for a position, and `LiveRun.swift` hands on each point without keeping it. Step 44 for the watch app |
 | [Video and raw motion](measuring.md#video-and-motion-data) stay on the device that recorded them, or go from the watch to the user's own phone. They are deleted once the result is worked out, unless the user keeps the video in their own Photos, and leftovers go at the next start. Never in sync, a backup, the export or a log. Video has no sound | Steps 33 to 36, with a test |
 | Training a model on one's own clips is a separate choice. It copies them only to the user's own computer. The clips, and any model trained on them, never go into the repo | Step 37, by the file rules and review |
@@ -59,7 +59,7 @@ In this order:
 | No iCloud, and the database stays out of device backups. Database files use iOS file protection | Now, on the phone and the watch: `apple/Shared/DataFolder.swift` |
 | The app switcher shows a plain cover in place of the app | Now on the phone: `Cover` in `apple/App/Look.swift` |
 | The test copy never reads or saves to Health on a real device | Now: `apple/App/TestData.swift` and `apple/WatchApp/WatchModel.swift` |
-| Never log a request body, a record or its ID, or a sender's address or place. Log only store, user and device IDs, counts and timings | Now: `server/src/log.ts`, with `server/test/logs.test.ts`. Cloudflare's request log and traces are off in `server/wrangler.jsonc`. `npm run restore-check` in `server/` also searches everything a running Worker prints |
+| Never log a request body, a record or its ID, or a sender's address or place. Log only store, user and device IDs, counts and timings | Now: only `server/crates/worker/src/log.rs` can log, which `make lint-rust` checks. It gets the place of an error and never its text, also when the code panics. With `server/test/logs.test.ts`. Cloudflare's request log and traces are off in `server/wrangler.jsonc`. `npm run restore-check` in `server/` also searches everything a running Worker prints |
 | Health data is never sold, used for ads, or sent to anyone else. There is no analytics code | Now: there is none. Kept by review |
 | Delete removes the user's stores, copies, tokens and backups, and nobody else's | Now: `server/test/delete.test.ts` |
 
@@ -67,8 +67,8 @@ In this order:
 
 | Rule | Enforced by |
 |---|---|
-| Every route needs a token, except health, which says nothing about users, and pairing, which needs a code | Now: `server/src/index.ts`, with `server/test/pairing.test.ts` |
-| A pairing code works once, for 10 minutes, and wrong guesses are limited. The limit never refuses a right code or key | Now: `server/src/directory.ts`, with `server/test/pairing.test.ts` |
+| Every route needs a token, except health, which says nothing about users, and pairing, which needs a code | Now: `server/crates/worker/src/routes.rs`, with `server/test/pairing.test.ts` |
+| A pairing code works once, for 10 minutes, and wrong guesses are limited. The limit never refuses a right code or key | Now: `server/crates/worker/src/directory.rs`, with `server/test/pairing.test.ts` |
 | Each device has its own random token, kept in the Keychain on that device only. The server stores a hash. Any device can be revoked | Now on the server, with `server/test/pairing.test.ts`. Step 21 for the phone |
 | The watch holds no token. It syncs through the phone | Step 21, when the phone gets its token |
 | Each user has a separate store, and a request reaches only the store its token belongs to | Now: `server/test/sync.test.ts` |
@@ -93,7 +93,7 @@ In this order:
 | Nothing private in the repo, its history, or its pull requests. Everything is invented | Now: the [personal-data check](plan.md#personal-data-check) refuses the push, and a reviewer looks at each example. CI repeats all of it except the private word list |
 | No real route, start or place of a run. Invented routes lie around latitude 0, longitude 0 | Now: the check refuses route files outside `vectors/`. A reviewer looks at each one there |
 | Real IDs and secrets live only in files that git ignores | Now: `.gitignore` and the same check |
-| Dependencies are pinned to exact versions, and npm install scripts don't run | Now: the lock files and `server/.npmrc` |
+| Dependencies are pinned to exact versions, and npm install scripts don't run | Now: the lock files and `server/.npmrc`. A new version of a Rust crate has to be a week old: `server/.cargo/config.toml` |
 | GitHub actions are pinned to commits, CI can only read the repo, and `pull_request_target` is never used | Now: `.github/workflows/ci.yml`, kept by review |
 | Only the last step of a deploy sees the token, from `main`, after the owner approves | Step 21 |
 | Only a build from `main` or a release tag can read the Apple upload key. No pull request can. Uploads need no approval, because each build can only reach the owner's own testers. There is no certificate or profile to steal: Apple keeps them | Now: `.github/workflows/ios-release.yml`, and the GitHub environment `testflight` |

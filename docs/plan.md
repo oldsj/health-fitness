@@ -699,7 +699,7 @@ GitHub-hosted runners only, which cost nothing for a public repo.
 
 | When | What |
 |---|---|
-| Every pull request, on Linux | Core tests, server type check and tests, lint, secret scan, file rules |
+| Every pull request, on Linux | Core tests, the server built and tested, lint, secret scan, file rules |
 | Every pull request, on macOS | Storage tests. From step 5, tests of the run plan code and unsigned builds of the phone and watch apps |
 | By hand, from `main` | Deploy to lab or live. The job waits for the owner's approval in GitHub, and only its last step sees the token |
 
