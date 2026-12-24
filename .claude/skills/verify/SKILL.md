@@ -177,7 +177,27 @@ Add `--filter <test name>` to run one test. Then go past "the tests pass":
 
 ## The iPhone simulator
 
-Not written yet. Step 6 adds it with the phone app.
+Use a simulator of your own and invented data. Never a real device, an account or a team: the signing below runs on this Mac only, and Health needs it even in the simulator.
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+phone=$(xcrun simctl create my-check "iPhone 17" iOS27.3) && xcrun simctl boot $phone
+xcodegen generate --quiet --spec apple/project.yml
+nice -n 10 xcodebuild build -quiet -jobs 4 -project apple/App.xcodeproj -scheme App \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath apple/DerivedData \
+  CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=
+xcrun simctl install $phone apple/DerivedData/Build/Products/Debug-iphonesimulator/App.app
+xcrun simctl launch $phone com.example.app.dev -invented runner   # or lifter, newRunner, nothing
+xcrun simctl ui $phone appearance dark
+xcrun simctl ui $phone content_size accessibility-extra-extra-extra-large
+xcrun simctl io $phone screenshot <file in your scratch folder>.png
+```
+
+- **Without `-invented`** the app asks the simulator's Health, which is empty: "No data found. Check permissions."
+- **Settings, "Test copy"** switches the invented person, loads a sore spot from `vectors/pain.json`, or starts over.
+- **To tap through it,** use a small UI test project in your scratch folder, not in the repo.
+- **Go through:** setup with each mix up to "What I found", and only Running mentions a long run. A sore spot opened, checked in, corrected, stopped and looked at. Each emergency sign. A copy saved, everything deleted, and the copy brought in again. Light, dark and the largest text.
+- **Clean up:** `xcrun simctl delete $phone`. Delete only your own.
 
 ## The watch simulator
 

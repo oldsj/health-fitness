@@ -80,8 +80,9 @@ Past weeks come in release 2. Release 1 shows this week, on Today.
 1. **"What do you want in your week?"** Five [starting mixes](recommendation.md#the-mix), each with its week as a small honeycomb and one line: Get moving, Strength, A bit of both, Riding, Running. None is chosen in advance. A bit of both asks "Runs or rides?"
 2. **"Your week":** one line for each kind, with − and +. Zero is a normal answer.
 3. **When:** the days and the time on them, days a week, and what to do on days off.
-4. **Only what this week needs.** With runs: the heart rate limit, and "What was your longest run this month?" with "I haven't run". With a long run: its day. With rides or walks: how long. With lifts: "Do your lift days always train legs?" Without lifts, one line: "Two short lifts a week are worth it for anyone. You can add them any time."
+4. **Only what this week needs.** With runs: the heart rate limit. With a long run: its day. With rides or walks: how long. With lifts: "Do your lift days always train legs?" Without lifts, one line: "Two short lifts a week are worth it for anyone. You can add them any time."
 5. **The first week,** laid out on its days. What doesn't fit is said there: "Five workouts on three days. This week leaves out a walk and a ride."
+6. **Apple Health,** then **"What I found":** how many of each kind and, with runs, the usual week, the longest run in 30 days and the most to run today. A run can be marked as a race or left out. "What was your longest run this month?", with "I haven't run", comes only here, and only if Health goes back less than 28 days.
 
 From release 2, the first page also has "Training for a race?".
 
@@ -337,7 +338,7 @@ A red sign, "Stop running for now" (without runs in the week: "Stop and see some
 
 - what still works: lifts that don't load the area, and what is skipped without counting as a miss
 - "I saw someone", which opens the visit form
-- "Change this check-in", for a mis-tap
+- "Change this check-in", for a mis-tap. It is there on the day of the check-in and the day after. Later only a visit ends a stop
 
 For the calf signs the title is "Get this checked today" and the text says to call a doctor now. For a possible bone injury the title is "See someone before you run".
 
