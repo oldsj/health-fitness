@@ -286,6 +286,8 @@ struct SlotEditor: View {
                 Text("Top set, then lighter").tag(Style.top)
                 Text("Each heavier").tag(Style.ramp)
             }
+            // Its own page, because a menu cuts the words short with large text.
+            .pickerStyle(.navigationLink)
             switch slot.scheme {
             case .straight(let count):
                 stepper("Sets", count, 1...12) { scheme.wrappedValue = .straight(sets: $0) }

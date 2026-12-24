@@ -48,8 +48,11 @@ private struct PastLiftScreen: View {
                         if let result = results.first(where: { $0.exercise == exercise.id }) {
                             Text(
                                 [
-                                    result.outcome.words,
-                                    result.track.weight.map { "next time \($0.text(rules.equipment))" },
+                                    result.outcome.words(hasTop: exercise.sets.contains { $0.role == .top }),
+                                    result.track.weight.map {
+                                        "next time \($0.text(rules.equipment))"
+                                            + (result.track.reason == .moreReps ? " for one more rep" : "")
+                                    },
                                 ].compactMap(\.self).joined(separator: ", ") + ".")
                         }
                     }

@@ -101,15 +101,18 @@ extension WeightReason {
     }
 
     /// Why the weight is what it is.
-    func words(_ equipment: LiftEquipment, hasHistory: Bool) -> String {
+    ///
+    /// With a top set, that set alone moves the weight.
+    func words(_ equipment: LiftEquipment, hasHistory: Bool, hasTop: Bool) -> String {
+        let did = hasTop ? "you did the whole top set" : "you did every rep"
         switch self {
         case .findStart:
             return "Start light and add weight each set until it feels like 7 out of 10."
         case .start: return hasHistory ? "Goes on from what you lifted." : "Your starting weight."
         case .stepUp(let from):
             return equipment == .added && from.milli < 0
-                ? "Less help than last time: you did every rep."
-                : "Up from \(from.text(equipment)): you did every rep last time."
+                ? "Less help than last time: \(did)."
+                : "Up from \(from.text(equipment)): \(did) last time."
         case .moreReps: return "Same weight, one more rep in each set."
         case .extraReps(let next):
             return "A few extra reps first, because \(next.text(equipment)) is a big step."
@@ -187,9 +190,9 @@ extension TimeCut {
 }
 
 extension LiftOutcome {
-    var words: String {
+    func words(hasTop: Bool) -> String {
         switch self {
-        case .success: "Every rep done"
+        case .success: hasTop ? "Top set done" : "Every rep done"
         case .missed: "Missed reps"
         case .fewer: "Fewer sets than planned"
         case .skipped: "Not done"
