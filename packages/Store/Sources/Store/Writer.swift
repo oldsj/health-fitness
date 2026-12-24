@@ -20,7 +20,7 @@ extension UserOverride: WholeBody {}
 /// Every edit gets a time later than what it replaces, even if the clock was set back.
 public final class Writer {
     public let reader: Reader
-    let now: Moment
+    public let now: Moment
     let deviceID: RecordID
     private let role: Store.Role
     /// What was changed so far, one entry per record, in its last version.
@@ -137,6 +137,20 @@ public final class Writer {
             plannedSessionID: id, weekStart: session.weekStart, kind: session.kind, fromDate: from,
             toDate: date)
         try put(move, id: HandMove.id(session: id))
+    }
+
+    /// The same for a week that is only in the picks: the user put a workout of this week on another day.
+    /// Each move is one of its own, in the order they were made.
+    public func keepHandMove(_ kind: SessionKind, from: Day, to: Day, weekStart: Day) throws {
+        let id = RecordID.new()
+        try put(
+            HandMove(plannedSessionID: id, weekStart: weekStart, kind: kind, fromDate: from, toDate: to),
+            id: HandMove.id(session: id), laterThan: reader.handMoves(weekStart: weekStart).map(\.editedAt))
+    }
+
+    /// Forgets every move by hand of a week.
+    public func putBackAll(weekStart: Day) throws {
+        for move in try reader.handMoves(weekStart: weekStart) { try remove(.handMove, move.id) }
     }
 
     /// Forgets a move by hand.
@@ -564,6 +578,11 @@ public final class Writer {
         )
         try save(record)
         return id
+    }
+
+    /// Later than every other goal, so that there is never a doubt which one counts.
+    func putGoal(_ goal: Goal, id: RecordID) throws {
+        try put(goal, id: id, laterThan: reader.all(Goal.self).map(\.editedAt))
     }
 
     private func remove(_ kind: Kind, _ id: RecordID) throws {

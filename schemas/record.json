@@ -55,6 +55,7 @@
           "enum": [
             "availability",
             "daily_metric",
+            "goal",
             "hand_move",
             "issued_plan",
             "plan_week",

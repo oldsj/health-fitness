@@ -5,7 +5,7 @@ import Foundation
 /// table of the same name, a `RecordBody` type, and a JSON Schema in `schemas/kinds/`.
 public enum Kind: String, CaseIterable, Sendable {
     // Settings and plan
-    case profile, config, availability
+    case profile, config, availability, goal
     case planWeek = "plan_week"
     case plannedSession = "planned_session"
     case firstPlan = "first_plan"
@@ -30,6 +30,7 @@ public enum Kind: String, CaseIterable, Sendable {
         case .profile: Profile.self
         case .config: Config.self
         case .availability: Availability.self
+        case .goal: Goal.self
         case .planWeek: PlanWeek.self
         case .plannedSession: PlannedSession.self
         case .firstPlan: FirstPlan.self
@@ -52,7 +53,7 @@ public enum Kind: String, CaseIterable, Sendable {
     /// Something only the user can say, and that a pick depends on.
     var isUserInput: Bool {
         switch self {
-        case .dayFeel, .painIssue, .painCheck, .visit, .answer, .userOverride: true
+        case .dayFeel, .painIssue, .painCheck, .visit, .answer, .userOverride, .goal, .handMove: true
         default: false
         }
     }

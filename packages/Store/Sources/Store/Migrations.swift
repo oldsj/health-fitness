@@ -9,6 +9,8 @@ enum Migrations {
         migrator.registerMigration("2") { db in
             try db.execute(sql: "ALTER TABLE daily_metric ADD COLUMN nap_min REAL")
         }
+        // 3 and 4 are the lifts and the recorded runs.
+        migrator.registerMigration("5") { db in try db.execute(sql: Goal.table) }
         return migrator
     }
 

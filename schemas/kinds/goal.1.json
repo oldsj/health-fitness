@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/goal.1.json",
+  "description": "A race the user trains for. The latest one that is active counts. Another date, distance or aim is a new record.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "set_on",
+    "race_day",
+    "km",
+    "state"
+  ],
+  "properties": {
+    "set_on": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "race_day": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "km": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "target_seconds": {
+      "description": "Left out for just finishing.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "mix": {
+      "description": "Workouts a week, as the user changed them for this race.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "long",
+        "quality",
+        "easy",
+        "ride",
+        "lift",
+        "walk"
+      ],
+      "properties": {
+        "long": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "quality": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "easy": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "ride": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "lift": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "walk": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        }
+      }
+    },
+    "risk": {
+      "description": "The user goes ahead with too short a build-up, with the exact text they saw.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "shown_text",
+        "at"
+      ],
+      "properties": {
+        "shown_text": {
+          "$ref": "../common.json#/$defs/text"
+        },
+        "at": {
+          "$ref": "../common.json#/$defs/moment"
+        }
+      }
+    },
+    "state": {
+      "enum": [
+        "active",
+        "ended"
+      ]
+    }
+  }
+}
