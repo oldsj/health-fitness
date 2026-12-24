@@ -60,7 +60,7 @@ Then take the median across the night's readings.
 
 Notes for the new app:
 
-- **For step 8: Apple now has an RMSSD type too.** `HKQuantityTypeIdentifierHeartRateVariabilityRMSSD` is in the iOS and watchOS 27.3 SDKs (`HKTypeIdentifiers.h`), available from iOS 27 and watchOS 27, in milliseconds, as single values. We have only read the header. Before using it, check on a real watch whether it is filled during sleep, how often, and how close it is to our own steps above. Until then, compute RMSSD from beats. It needs its own read permission, and its own baseline if it is ever used.
+- **Apple has an RMSSD type too, and we don't use it.** `heartRateVariabilityRMSSD` came with iOS 27 and watchOS 27, in milliseconds. [Apple's page](https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/heartratevariabilityrmssd) has only its name: not which watches fill it, when, or how it is worked out (looked up on 2026-12-23). So RMSSD comes from the beats, by the steps above, and SDNN is the fallback. To use it later, compare it with our own number on a real watch first. It would need its own read permission and its own baseline.
 - Apple's older HRV value is SDNN, not RMSSD ([docs](https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/heartratevariabilitysdnn)). The two are on different scales. Keep a separate baseline for each and never fill a gap in one with the other.
 - The old app chose SDNN because it was trying to reproduce another app's figures. It matched most nights but not all, and no variant explained the rest. Don't spend time on that again.
 - HealthKit gives the gap flag directly (`precededByGap`). The old code had to guess gaps from an export that left it out.
@@ -71,6 +71,7 @@ Notes for the new app:
 The old app used heart rate samples taken during asleep segments only, and kept three numbers: the mean, the lowest 30-minute mean, and the minimum. The mean fed the score.
 
 - Don't use Apple's `restingHeartRate` for a morning decision. It is an estimate that is revised through the day, and the watch may delete and replace earlier values for today and yesterday ([docs](https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/restingheartrate)). It is fine as a chart.
+- One heart rate sample can hold a whole series of readings, and its own value is then only their average ([docs](https://developer.apple.com/documentation/healthkit/hkquantityseriessamplequerydescriptor)). Read the series, or a night looks like a handful of readings.
 - The watch samples more often when you move. A plain mean of samples leans toward restless periods. Average inside 5-minute bins first, then average the bins.
 
 ## The old recovery score

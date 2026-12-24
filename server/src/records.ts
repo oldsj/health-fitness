@@ -4,6 +4,7 @@ import answer1 from "../../schemas/kinds/answer.1.json";
 import availability1 from "../../schemas/kinds/availability.1.json";
 import config1 from "../../schemas/kinds/config.1.json";
 import dailyMetric1 from "../../schemas/kinds/daily_metric.1.json";
+import dailyMetric2 from "../../schemas/kinds/daily_metric.2.json";
 import dayFeel1 from "../../schemas/kinds/day_feel.1.json";
 import firstPlan1 from "../../schemas/kinds/first_plan.1.json";
 import handMove1 from "../../schemas/kinds/hand_move.1.json";
@@ -34,7 +35,7 @@ export const kinds: Record<string, { rule: Rule; schemas: Record<number, object>
   answer: { rule: "add_only", schemas: { 1: answer1 } },
   availability: { rule: "latest", schemas: { 1: availability1 } },
   config: { rule: "add_only", schemas: { 1: config1 } },
-  daily_metric: { rule: "latest", schemas: { 1: dailyMetric1 } },
+  daily_metric: { rule: "latest", schemas: { 1: dailyMetric1, 2: dailyMetric2 } },
   day_feel: { rule: "by_field", schemas: { 1: dayFeel1 } },
   first_plan: { rule: "add_only", schemas: { 1: firstPlan1 } },
   hand_move: { rule: "latest", schemas: { 1: handMove1 } },

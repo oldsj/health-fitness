@@ -141,7 +141,8 @@ enum Samples {
             Notice(key: "welcome", day: day("2026-03-01")),
             DailyMetric(
                 day: day("2026-03-02"), tz: "Europe/Lisbon", hrvRMSSD: 41.37, hrvSDNN: 55.125,
-                sleepingHR: 51.2, asleepMin: 431.5, score: 71, scoreParts: json(#"{"z_hr":-0.31}"#),
+                sleepingHR: 51.2, asleepMin: 431.5, napMin: 25, score: 71,
+                scoreParts: json(#"{"z_hr":-0.31}"#),
                 missing: ["sleep_stages"], methodVersion: 1),
             DailyMetric(
                 day: day("2026-03-03"), tz: "UTC", missing: ["hrv", "sleeping_hr"], methodVersion: 1),

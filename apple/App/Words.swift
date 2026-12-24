@@ -360,6 +360,13 @@ extension Core::Workout {
         return kind == .lift ? "Light lift" : "Shorter \(title.lowercased())"
     }
 
+    /// "a quality run, 5 mi, about 45 min"
+    func words(_ unit: WeekSettings.DistanceUnit) -> String {
+        let name = name.lowercased()
+        let article = "aeiou".contains(name.prefix(1)) ? "an" : "a"
+        return ["\(article) \(name)", length(unit)].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     /// "2.5 mi, about 27 min"
     func length(_ unit: WeekSettings.DistanceUnit) -> String {
         guard let minutes else { return "" }
@@ -490,6 +497,8 @@ extension LocalDate {
     init(_ date: Date) { self = LocalMoment(date, in: .current)!.day }
 
     func text() -> String { date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
+    /// Without the weekday.
+    func shortText() -> String { date.formatted(.dateTime.month(.abbreviated).day()) }
 }
 
 /// "1 run", "3 runs"

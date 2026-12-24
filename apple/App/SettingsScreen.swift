@@ -28,7 +28,7 @@ struct SettingsScreen: View {
                         .navigationTitle("What the app found")
                         .navigationBarTitleDisplayMode(.inline)
                 }
-                LabeledContent("Workouts read", value: read)
+                LabeledContent("Apple Health read", value: read)
                 Button("Save a copy") { copy = model.makeCopy() }
                 Button("Bring in a copy") { isBringingIn = true }
             } header: {
@@ -59,7 +59,7 @@ struct SettingsScreen: View {
     }
 
     private var read: String {
-        guard model.monthsRead == nil else { return "Reading…" }
+        guard model.reading == nil else { return "Reading…" }
         return model.local.health.lastRead?.formatted(date: .abbreviated, time: .shortened) ?? "Not yet"
     }
 

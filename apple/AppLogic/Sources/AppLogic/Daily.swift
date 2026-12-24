@@ -26,6 +26,10 @@ struct PastPicks: Sendable {
     private var last: [LocalDate: Pick] = [:]
     /// The first one this week with the settings of now.
     private var first: Pick?
+    /// Today's last one from before last night was in.
+    private var waiting: Pick?
+    /// The one right after that, once it is kept.
+    private var afterWaiting: Pick?
 
     init(_ reader: Reader, today: LocalDate, configVersion: Int) throws {
         let saved = try reader.all(Store::Pick.self, days: Day(today.adding(days: -Self.days))...Day(today))
@@ -41,6 +45,18 @@ struct PastPicks: Sendable {
         first = saved.first {
             $0.body.day.date >= today.weekStart && $0.body.configVersion == configVersion
         }.flatMap(read)
+        let todays = saved.filter { $0.body.day.date == today }
+        waiting = todays.prefix { !$0.body.hasLastNight }.last.flatMap(read)
+        afterWaiting = todays.first(where: \.body.hasLastNight).flatMap(read)
+    }
+
+    /// What today was for until last night was in, if that changed it.
+    ///
+    /// - Parameter now: The pick with last night in it. What the user chose after that is something else.
+    func changedByLastNight(_ now: Core::Workout) -> Core::Workout? {
+        let after = afterWaiting?.pick ?? now
+        guard let waiting, !waiting.isDone, waiting.pick != after, after.kind == now.kind else { return nil }
+        return waiting.pick
     }
 
     /// What the app had for a day before that day's workout was done, the main one first.
@@ -110,6 +126,7 @@ extension Known {
         var now = Today(at: moment, trainingThrough: history.through)
         now.hasNewSoreSpot = hasNewSoreSpot
         now.choice = choice
+        now.lastNight = lastNight
         return PickInputs(DaySnapshot(derive(history, config: config), config: config), now)
     }
 
@@ -138,7 +155,8 @@ extension Writer {
             Pick(
                 day: today, kind: SessionKind(rawValue: pick.pick.kind.rawValue)!, output: output,
                 engineVersion: String(pick.engineVersion), configVersion: pick.configVersion, madeOn: .phone,
-                hasLastNight: false, inputCounter: known.inputCounter),
+                hasLastNight: known.hasLastNight(in: pick),
+                inputCounter: known.inputCounter),
             inputs: JSON(parsing: known.inputs(choosing: known.choice).encoded()))
     }
 

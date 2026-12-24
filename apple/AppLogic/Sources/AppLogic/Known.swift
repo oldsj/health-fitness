@@ -62,6 +62,9 @@ public struct Known: Sendable {
     public let history: History
     /// Its training, day by day.
     public let log: DayLog
+    /// The last 80 nights that Health has, oldest first. `nil` until all of them were read, and as long
+    /// as there is none.
+    public let nights: [NightValues]?
     let past: PastPicks
     let inputCounter: Int
 
@@ -131,6 +134,13 @@ public struct Known: Sendable {
                 id: $0.id.text, day: $0.body.day.date, minutes: $0.body.minutes,
                 isPlanned: past.has(.walk, on: $0.body.day.date))
         }
+        let nights =
+            health.nights?.isComplete == true
+            ? try reader.all(
+                DailyMetric.self, days: Day(today.adding(days: -NightImport.nights))...Day(today)
+            ).map { NightValues($0.body) } : []
+        self.nights = nights.isEmpty ? nil : nights
+        history.nights = self.nights
         let stated = answers.last { $0.body.question == Question.longestRunKm }?.body.value
         history.statedLongestKm = stated.flatMap(Double.init(json:))
         let log = derive(history, config: config).log

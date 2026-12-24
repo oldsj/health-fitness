@@ -4,7 +4,7 @@ import Design
 import Store
 import SwiftUI
 
-/// Sore spots. Recovery and load join them in steps 8 to 10.
+/// Recovery, running and sore spots, each by itself. The load of lifts joins them in a later step.
 struct BodyScreen: View {
     @State private var isOpening = false
     @Environment(AppModel.self) private var model
@@ -12,6 +12,13 @@ struct BodyScreen: View {
     var body: some View {
         NavigationStack {
             List {
+                RecoveryRows()
+                if let running = model.pick.facts.running {
+                    Section("Running") {
+                        RunningChart()
+                        RunningRows(running: running)
+                    }
+                }
                 Section("Sore spots") {
                     let spots = model.known.spots.sorted { $0.status.state > $1.status.state }
                     if spots.isEmpty { Text("Nothing sore").foregroundStyle(.quietText) }

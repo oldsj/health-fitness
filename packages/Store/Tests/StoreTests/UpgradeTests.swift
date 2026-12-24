@@ -51,7 +51,10 @@ private func tables(_ database: DatabaseQueue) throws -> [String] {
     let folder = try TestFolder()
     try makeDatabase(version: version, at: folder.file())
     let store = try folder.store()
-    #expect(try store.export() == Data(contentsOf: fixture("export-\(version).json")))
+    // The same records, each in the format of now. For this app's own version, that is the same file.
+    let file = try Data(contentsOf: fixture("export-\(version).json"))
+    #expect(try store.export() == ExportFile.write(ExportFile.read(file)))
+    if version == versions.last { #expect(try store.export() == file) }
     #expect(try store.read { try $0.painStates(issue: $0.knee!.id) }.map(\.state) == [.managed])
     #expect(try Store.copies(beside: folder.file()).count == (version == versions.last ? 0 : 1))
 }
@@ -197,4 +200,15 @@ private func nextVersion(_ change: @escaping @Sendable (Database) throws -> Void
     let copies = try Store.copies(beside: url)
     #expect(copies.count == 1)
     #expect(try Store(url: copies[0], as: .phone).export() == before)
+}
+
+@Test func anOldFormatDoesNotTakeANewField() throws {
+    let night = Record(
+        kind: .dailyMetric, id: .new(), editedAt: moment("02T07:00"), deviceID: Samples.device,
+        body: DailyMetric(day: day("2026-03-02"), tz: "UTC", napMin: 25, methodVersion: 1).json)
+    guard case .object(var file) = night.json else { return }
+    file["id"] = DailyMetric(day: day("2026-03-02"), tz: "UTC", methodVersion: 1).fixedID!.json
+    #expect(try Record(json: .object(file)).body == night.body)
+    file["schema"] = .number(1)
+    #expect(throws: StoreError.self) { try Record(json: .object(file)) }
 }
