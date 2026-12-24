@@ -17,6 +17,7 @@ Only the newest version on `main` is supported.
 In this order:
 
 1. **Health data.** Sleep, heart data, workouts, pain and injuries, how the user feels, goals, and every pick, because a pick gives away the rest. Also video of the user, and of anyone behind them.
+   **Where the user runs** is part of it. A route shows where someone lives and when they are out.
 2. **Safe advice.** If a stop for pain is lost or changed, the app could offer a run on an injury.
 3. **The only copy.** Pain check-ins and lifts can't be rebuilt from Apple Health. Losing them is a security problem too.
 4. **The keys to all of that.** Device tokens, the operator key, the deploy token and the signing keys.
@@ -52,6 +53,7 @@ In this order:
 |---|---|
 | The rules that pick a workout run on the devices. The server never needs to understand the data | Now, by design: `packages/Core` has no network code |
 | Upload daily numbers, summaries, check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Apple Health | Now: `server/src/records.ts` takes only kinds that have a schema, and `server/test/sync.test.ts` checks it |
+| [Routes](running.md#where-the-route-is-kept) are only in Apple Health. The app asks for location only while in use and only on the watch, hands each point to Health, and never writes one to its database, the run log, the snapshot, sync, a backup, the export or a log. It draws no map | Step 44: no record has a field for a position, and review |
 | [Video and raw motion](measuring.md#video-and-motion-data) stay on the device that recorded them, or go from the watch to the user's own phone. They are deleted once the result is worked out, unless the user keeps the video in their own Photos, and leftovers go at the next start. Never in sync, a backup, the export or a log. Video has no sound | Steps 33 to 36, with a test |
 | Training a model on one's own clips is a separate choice. It copies them only to the user's own computer. The clips, and any model trained on them, never go into the repo | Step 37, by the file rules and review |
 | Body weight, food answers and the [daily log](food-and-weight.md#optional-logs) stay on the phone. Sync and the server refuse them. Only a copy the user saves by hand has them | Step 41, with a test |
@@ -91,6 +93,7 @@ In this order:
 | Rule | Enforced by |
 |---|---|
 | Nothing private in the repo, its history, or its pull requests. Everything is invented | Now: the [personal-data check](plan.md#personal-data-check) refuses the push, and a reviewer looks at each example. CI repeats all of it except the private word list |
+| No real route, start or place of a run. Invented routes lie around latitude 0, longitude 0 | Now: the check refuses route files outside `vectors/`. A reviewer looks at each one there |
 | Real IDs and secrets live only in files that git ignores | Now: `.gitignore` and the same check |
 | Dependencies are pinned to exact versions, and npm install scripts don't run | Now: the lock files and `server/.npmrc` |
 | GitHub actions are pinned to commits, CI can only read the repo, and `pull_request_target` is never used | Now: `.github/workflows/ci.yml`, kept by review |

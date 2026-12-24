@@ -582,7 +582,10 @@ Quality sessions, each with 10–15 easy minutes before and after:
 | --- | --- | --- |
 | 5K, 10K target | 6 × 2 min hard (effort 8), 2 min easy between | 5 × 4 min |
 | Half, marathon target | 3 × 8 min at effort 7, 2 min easy between | 3 × 12 min; marathon: 2 × 20 min at goal effort |
-| Finish, or no goal | 6 × 30 s quick and relaxed | 15–20 min steady at effort 6 |
+| Finish | 6 × 30 s quick and relaxed | 15–20 min steady at effort 6 |
+| No goal | 6 × 30 s quick and relaxed | [All kinds in turn](running.md#which-hard-session) (step 46) |
+
+All kinds of sessions, and how their paces follow from the user's own runs, are in [running.md](running.md#kinds-of-runs).
 
 With less room (a cap, little time, or a week where this would be over 40% of the distance) a quality run has fewer repeats. With room for fewer than 3 it is an easy run. So is a long run that a limit leaves shorter than an easy one, with that limit as the reason. (Judgment.)
 
@@ -880,10 +883,11 @@ Volume is only compared within one exercise. Light days show as hollow points an
 
 ## Override
 
-- **Easier**, **swap** (up to 2 alternatives), **something else**, or **not today**. One tap, no reason needed.
+- **Easier**, **swap** (up to 2 alternatives), **something else**, or **not today**. One tap, no reason needed. On a quality day, something else includes [other kinds of hard sessions](running.md#another-kind-today) (step 46).
 - Harder than suggested is allowed too, with the reason shown once. That covers rest days, spacing, caution points, being ill, the days after a race and an old `derived` (R1, R3, R5 to R9).
 - **What protects a sore spot or limits distance holds for a workout chosen by hand too:** R0 and R2 allow no run at all. The easy day after an emergency sign stays easy, also for someone who is ill by then. R4 leaves one short easy run, and none on a bone, in the first 5 days after a strain, when walking hurts, after limping on a run, before a new sore spot is described, or when a doctor's runs for the week are used up. R10, R11, R12 and R14 keep their kinds, distances and minutes, and a bone its one quality run in 7 days. A lift on a day without one is light. (Judgment.)
 - A race chosen by hand is stopped only by R0 with the easy day after it, R2, a new sore spot that isn't described yet, a healing bone and [limits from a visit](#after-seeing-someone). The rest is advice.
+- **During a run** the most km for today is said once and never stops the recording. One more repeat is offered only if the run still fits under it ([details](running.md#following-the-steps)).
 - What the user did replaces the plan, and the week is laid out again.
 - Three overrides the same way in 14 days: suggest a setting ("You've made 3 long runs shorter. Move the long run to Sunday?" or "You've swapped 3 runs for rides. Change your week?"). Never change it silently.
 
@@ -892,7 +896,7 @@ Volume is only compared within one exercise. Light days show as hollow points an
 | Field | Content |
 | --- | --- |
 | `date`, `engine_version`, `config_version`, `inputs_hash` | To repeat an answer of the last 30 days, while [its inputs are kept](architecture.md#where-each-result-lives) |
-| `pick` | Kind, title, steps, minutes. Run: km, heart rate ceiling, effort. Lift: below |
+| `pick` | Kind, title, steps, minutes. Run: km, the most km for today, heart rate ceiling, effort, and for each step its [role and target](running.md#kinds-of-runs). Lift: below |
 | `second` | Optional second session, with the order and hours between |
 | `reason` | One sentence |
 | `facts` | Recovery with its three parts, what the week has done of its mix. With runs: 7-day km, usual week, longest in 30 days, cap |
@@ -1001,6 +1005,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `light_cut` | 10% weight, a third of sets | J |
 | Food and weight | In [food-and-weight.md](food-and-weight.md#settings) | |
 | Records | In [records.md](records.md#settings) | |
+| Recording runs, kinds of sessions and paces | In [running.md](running.md). All J | |
 
 ## Worked examples
 
