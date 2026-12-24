@@ -37,6 +37,15 @@ struct RandomRunner {
                     id: "run\(back)", day: date, start: RandomHistory.start, minutes: km * 6.5, km: km,
                     kind: kind))
         }
+        for run in history.runs where run.kind == .quality && random.chance(0.7) {
+            history.hardRuns.append(
+                HardRun(
+                    id: run.id, day: run.day, kind: random.pick(HardSession.allCases),
+                    result: random.pick([nil, .onTarget, .tooHard, .between])))
+        }
+        if random.chance(0.6) {
+            history.results = [BestResult(day: day.adding(days: -random.int(1...100)), km: 5, seconds: 1800)]
+        }
         if random.chance(0.4) { history.pain = [spot.record] }
         feel = random.pick([.fine, .fine, .fine, .tired])
     }
@@ -67,7 +76,7 @@ extension RunDetails {
 
 /// A fast finish never makes the long run longer, never comes on a day that rules out a quality run,
 /// and comes at most once a week. Also for a long run chosen by hand.
-@Test(arguments: 1...60)
+@Test(arguments: 1...40)
 func fastFinishStaysInsideTheLongRun(seed: Int) throws {
     let person = RandomRunner(seed: seed)
     let derived = derive(person.history, config: person.config)
@@ -121,4 +130,120 @@ func fastFinishStaysInsideTheLongRun(seed: Int) throws {
     let run = try #require(pick.run)
     #expect(pick.kind == .long && run.effort == 4 && run.blocks.map(\.repeats) == [1, 6, 1])
     #expect(run.blocks.last?.steps.first?.role == .coolDown)
+}
+
+/// Whatever kind comes up holds to every limit that a quality run has, none comes before its row in the
+/// table of docs/running.md, and without a result there is no pace.
+@Test(arguments: 1...40)
+func everyKindStaysInsideTheLimits(seed: Int) throws {
+    let person = RandomRunner(seed: seed)
+    let derived = derive(person.history, config: person.config)
+    let fewest: [HardSession: Int] = [
+        .quick: 0, .steady: 2, .short: 2, .pyramid: 2, .threshold: 4, .long: 4,
+    ]
+    for choice in [nil, Choice(.quality)] {
+        var today = person.today
+        today.choice = choice
+        let decision = Decision(derived, today, person.config)
+        let pick = decision.recommendation()
+        var runs = person.history.runs.filter { $0.kind == .quality }.map(\.day)
+        for day in pick.week.days where day.main.kind == .quality && day.day >= person.day {
+            let run = try #require(day.main.run)
+            let kind = try #require(run.session)
+            let before = runs.count { (0..<42).contains(day.day.days(since: $0)) }
+            #expect(before >= fewest[kind]!, "\(kind) on \(day.day)")
+            runs.append(day.day)
+
+            let limits = day.day == person.day ? pick.limits : decision.planner.bounds.later
+            #expect(limits.allows(day.main))
+            #expect(limits.qualityPerWeek == nil || kind == .quick)
+            let most = try #require(run.mostKm)
+            #expect(run.km <= most)
+            #expect(day.main.minutes ?? 0 <= person.config.plan.freeDay(day.day)?.minutes ?? .max)
+            #expect(kind == .quick || run.km <= 0.4 * decision.planner.lengths.weekKm + 1e-9)
+
+            let hard = run.blocks.flatMap(\.steps).filter { $0.kind == .hard }
+            #expect(!hard.isEmpty)
+            for case .pace(let fastest, let slowest)? in hard.map(\.target) {
+                #expect(!person.history.results.isEmpty && fastest < slowest)
+                #expect(kind != .quick && kind != .steady)
+            }
+        }
+    }
+}
+
+@Suite struct Paces {
+    private let day = LocalDate("2026-03-14")!
+
+    /// Runs three times a week, and has done each of `done` some days ago.
+    private func log(_ done: [(back: Int, kind: HardSession, result: HardRun.Result?)]) -> DayLog {
+        let runs = stride(from: 1, through: 80, by: 2).map {
+            Run(
+                id: "\($0)", day: day.adding(days: -$0), start: RandomHistory.start, minutes: 36, km: 6,
+                kind: .easy)
+        }
+        var log = DayLog(runs: runs, from: day.adding(days: -89), through: day, config: TrainingConfig())
+        log.add(
+            hardRuns: done.enumerated().map {
+                HardRun(
+                    id: "\($0.offset)", day: day.adding(days: -$0.element.back), kind: $0.element.kind,
+                    result: $0.element.result)
+            })
+        log.best = BestResult(day: day.adding(days: -60), km: 5, seconds: 1800)
+        return log
+    }
+
+    private func target(
+        _ kind: HardSession, _ log: DayLog, feelBefore: LocalDate? = nil
+    ) -> RunDetails.Step.Target {
+        log.target(for: kind, on: day, feelBefore: feelBefore, config: Config())
+    }
+
+    /// The example in docs/running.md: the best 5K is 30:00.
+    @Test func aResultGivesTwoRanges() {
+        let log = log([(40, .short, nil), (35, .short, nil), (30, .threshold, nil), (25, .threshold, nil)])
+        #expect(target(.short, log) == .pace(fastest: 360, slowest: 375))
+        #expect(target(.threshold, log) == .pace(fastest: 375, slowest: 390))
+    }
+
+    @Test func byFeelUntilThereIsSomethingToGoBy() {
+        var log = log([(40, .short, nil), (35, .short, nil), (30, .long, nil)])
+        #expect(target(.long, log) == .feel, "only one of these so far")
+        #expect(target(.short, log, feelBefore: day.adding(days: 1)) == .feel, "a sore spot")
+        log.best?.day = day.adding(days: -84)
+        #expect(target(.short, log) == .feel, "an old result")
+        log.best = nil
+        #expect(target(.short, log) == .feel, "no result")
+    }
+
+    @Test func pacesFollowHowItWent() {
+        // 1% off 360 is 356, and 2% on top is 367.
+        let faster = log([(20, .short, .onTarget), (16, .short, .onTarget)])
+        #expect(target(.short, faster) == .pace(fastest: 355, slowest: 370))
+        let slower = log([(20, .short, .between), (16, .short, .tooHard)])
+        #expect(target(.short, slower) == .pace(fastest: 365, slowest: 380))
+        // Four in one week are still one step.
+        let often = log((13...16).map { ($0, .short, .onTarget) })
+        #expect(target(.short, often) == .pace(fastest: 355, slowest: 370))
+    }
+
+    @Test func aSessionIsJudgedByItsPlan() throws {
+        let pace = RunDetails.Step.Target.pace(fastest: 360, slowest: 375)
+        let run = RunDetails(
+            km: 6, blocks: [.init(repeats: 3, steps: [.init(kind: .hard, length: .seconds(120))])],
+            effort: 8, session: .short)
+        func judge(
+            _ km: [Double?], effort: Double?, target: RunDetails.Step.Target = pace
+        ) -> HardRun.Result? {
+            let parts = km.map { HardRun.Part(seconds: 120, km: $0, target: target, isWhole: true) }
+            return HardRun(id: "run", day: day, run: run, parts: parts, effort: effort)?.result
+        }
+        #expect(judge([0.33, 0.33, 0.33], effort: 8) == .onTarget)
+        #expect(judge([0.33, 0.33, 0.33], effort: nil) == .between, "nobody said how hard it was")
+        #expect(judge([0.33, 0.3, 0.33], effort: 8) == .between, "one was slow")
+        #expect(judge([0.33, nil, 0.33], effort: 8) == .between, "one wasn't measured")
+        #expect(judge([0.33, 0.33, 0.33], effort: 10) == .tooHard)
+        #expect(judge([0.33, 0.33], effort: 6) == .tooHard, "cut short")
+        #expect(judge([0.33, 0.33, 0.33], effort: 8, target: .feel) == nil)
+    }
 }

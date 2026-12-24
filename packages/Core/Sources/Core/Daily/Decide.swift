@@ -157,6 +157,12 @@ struct Decision {
         _ rules: DailyRules, _ pain: [PainRecord], _ log: DayLog, _ config: Config
     ) -> WeekPlanner.Bounds {
         var bounds = WeekPlanner.Bounds(later: rules.later)
+        for status in rules.pain where status.area.affectsRunning {
+            // While one is open, its two weeks have yet to start.
+            let from = status.state == .resolved ? status.since : rules.day
+            let until = from.adding(days: DayLog.feelDaysAfterBreak)
+            bounds.feelBefore = max(bounds.feelBefore ?? until, until)
+        }
         for (record, status) in zip(pain, rules.pain) where status.state != .resolved {
             if let km = status.laterLimits.maxWeekKm { bounds.weekCaps.append((km, status.weekCapFrom)) }
             if status.laterLimits.maxShareOfWeek != nil, let usual = record.issue.before.usualWeekKm {

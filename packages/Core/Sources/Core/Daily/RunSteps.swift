@@ -25,12 +25,37 @@ extension WeekPlanner {
         return .init(repeats: set.count, steps: steps)
     }
 
-    /// Fewer repeats when the day has less room. With too few left it isn't a quality run.
-    func quality(_ limits: Limits, most: Double, minutes: Int?) -> Workout? {
-        let session = lengths.session
+    /// The session that a race or a sore spot sets, or else the kind done longest ago that has room.
+    func quality(
+        on date: LocalDate, _ limits: Limits, most: Double, minutes: Int?, _ log: DayLog
+    ) -> Workout? {
+        func run(_ session: QualitySession, isLast: Bool) -> Workout? {
+            let own = session.kind.map {
+                log.target(for: $0, on: date, feelBefore: bounds.feelBefore, config: config)
+            }
+            return quality(
+                session, session.target ?? own ?? .feel, limits, most: most, minutes: minutes,
+                isLast: isLast)
+        }
+        if limits.qualityPerWeek != nil { return run(.light, isLast: true) }
+        if let session = lengths.session { return run(session, isLast: true) }
+        for kind in log.hardSessions(on: date) {
+            if let workout = run(log.session(kind, on: date), isLast: false) { return workout }
+        }
+        return run(.light, isLast: true)
+    }
+
+    /// Less of it when the day has less room. With too little left it isn't a quality run.
+    ///
+    /// - Parameter isLast: Nothing else is tried after it, so in a small week its shortest form may be
+    ///   more than the share that quality has.
+    private func quality(
+        _ session: QualitySession, _ target: RunDetails.Step.Target, _ limits: Limits, most: Double,
+        minutes: Int?, isLast: Bool
+    ) -> Workout? {
         let easy = RunLengths.easyBeforeQuality
         func km(_ size: QualitySession) -> Double {
-            (Double(2 * easy) + size.easyMinutes(pace: lengths.pace)) / lengths.pace
+            (Double(2 * easy) + size.easyMinutes(pace: lengths.pace, target: target)) / lengths.pace
         }
         func length(_ size: QualitySession) -> Int {
             2 * easy + Int((size.minutes(pace: lengths.pace) - 1e-9).rounded(.up))
@@ -39,15 +64,16 @@ extension WeekPlanner {
         guard
             let size = sizes.first(where: {
                 km($0) <= most && length($0) <= minutes ?? .max
-                    && ($0 == sizes.last || km($0) <= lengths.qualityKm)
+                    && (km($0) <= lengths.qualityKm || (isLast && $0 == sizes.last))
             })
         else { return nil }
-        let blocks = size.sets.map { block($0, isQuick: size.kind == .quick, size.target ?? .feel) }
+        let blocks = size.sets.map { block($0, isQuick: size.kind == .quick, target) }
         var workout = Workout(.quality, title: "Quality run", minutes: length(size))
         workout.run = RunDetails(
             km: (km(size) * 10).rounded(.down) / 10,
             blocks: [calm(.warmUp, minutes: easy)] + blocks + [calm(.coolDown, minutes: easy)],
-            effort: size.effort, noHills: limits.noHills, mostKm: most.isFinite ? most : nil)
+            effort: size.effort, noHills: limits.noHills, mostKm: most.isFinite ? most : nil,
+            session: size.kind)
         return workout
     }
 

@@ -31,6 +31,8 @@ struct WeekPlanner {
         var jointWeekKm: Double?
         /// A healing bone starts the run-walk table at its first week.
         var healing: (since: LocalDate, openedOn: LocalDate)?
+        /// Hard parts go by feel before this day, because of a sore spot.
+        var feelBefore: LocalDate?
     }
 
     /// What is asked of one layout.
@@ -342,7 +344,7 @@ struct WeekPlanner {
 
         if kind == .quality {
             guard !limits.isRunWalk, share == 1 else { return nil }
-            return quality(limits, most: most, minutes: minutes)
+            return quality(on: date, limits, most: most, minutes: minutes, log)
         }
         if limits.isRunWalk {
             guard let run = runWalk(km: km, most: most, minutes: minutes, share: share, on: date) else {
@@ -513,5 +515,8 @@ extension DayLog {
         }
         if workout.kind == .ride { entry.longestRideMinutes = Double(workout.minutes ?? 0) }
         add(entry)
+        if let session = workout.run?.session {
+            add(hardRuns: [HardRun(id: "planned \(day)", day: day, kind: session)])
+        }
     }
 }

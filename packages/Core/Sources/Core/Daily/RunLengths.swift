@@ -6,7 +6,8 @@ struct RunLengths {
     var easyKm = 0.0
     /// Minutes a km.
     var pace: Double
-    var session: QualitySession
+    /// The one that a race or a sore spot sets. `nil` leaves it to the kind done longest ago.
+    var session: QualitySession?
     /// Quality stays under this, so that a small week isn't all hard.
     var qualityKm = 0.0
     /// What `Limits.maxShareOfWeek` is a share of.
@@ -29,9 +30,13 @@ struct RunLengths {
         let plan = config.plan
         pace = log.paceMinutes(on: day, config: plan)
         // A bone gets light ones only, whatever the race asks for.
-        session =
-            limits.qualityPerWeek != nil
-            ? .light : targets?.quality ?? (targets?.intent == .target ? .short : .light)
+        if limits.qualityPerWeek != nil {
+            session = .light
+        } else if let targets, let intent = targets.intent {
+            session = targets.quality ?? (intent == .target ? .short : .light)
+        } else {
+            session = targets?.quality
+        }
         let startKm = plan.startRunMinutes / pace
         let shortKm = plan.runMinutes / pace
         let count = mix.runs
@@ -85,7 +90,8 @@ struct RunLengths {
             : max(min(max(targets?.longKm ?? longest, week / runs), week * plan.longShareMax), startKm)
         let mostEasy = mix.long > 0 ? longKm : plan.noLongMaxMinutes / pace
         if mix.easy > 0 {
-            let minutes = Double(Self.easyBeforeQuality * 2) + session.minutes(pace: pace)
+            let hard = session ?? log.session(log.hardSessions(on: day)[0], on: day)
+            let minutes = Double(Self.easyBeforeQuality * 2) + hard.minutes(pace: pace)
             let quality = min(minutes / pace, qualityKm) * Double(mix.quality)
             easyKm = (week - (mix.long > 0 ? longKm : 0) - quality) / Double(mix.easy)
         } else {

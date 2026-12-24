@@ -1,8 +1,23 @@
-/// The kinds of hard sessions. The raw values are the ones that picks save.
+/// The kinds of hard sessions, in the order they come up when none has been done yet. The raw values
+/// are the ones that picks save.
 public enum HardSession: String, Hashable, Codable, Sendable, CaseIterable {
     /// Quick and relaxed.
     case quick
+    case steady
     case short = "short_repeats"
+    case pyramid
+    case threshold
+    case long = "long_repeats"
+
+    /// Allowed from this many quality runs in the last 42 days. See "Which hard session" in
+    /// `docs/running.md`.
+    var fewestRuns: Int {
+        switch self {
+        case .quick: 0
+        case .steady, .short, .pyramid: 2
+        case .threshold, .long: 4
+        }
+    }
 }
 
 /// The hard part of a quality run: sets of repeats, done in order. Easy minutes go before and after it.
@@ -12,7 +27,8 @@ public struct QualitySession: Hashable, Codable, Sendable {
     public var sets: [Repeats]
     /// From 1 to 10.
     public var effort: Int
-    /// What to hold the hard parts to, such as the pace of a race. `nil` leaves it to the rules.
+    /// What to hold the hard parts to, such as the pace of a race. `nil` takes what the kind has: a pace
+    /// from the user's own runs, or a feel.
     public var target: RunDetails.Step.Target?
 
     public struct Repeats: Hashable, Codable, Sendable {
@@ -73,6 +89,19 @@ public struct QualitySession: Hashable, Codable, Sendable {
         [Repeats(6, .seconds(30), easySeconds: 90)], effort: 6, kind: .quick)
     public static let short = QualitySession(
         [Repeats(6, .seconds(120), easySeconds: 120)], effort: 8, kind: .short)
+    public static let long = QualitySession(
+        [Repeats(5, .seconds(240), easySeconds: 120)], effort: 8, kind: .long)
+    /// 1, 2, 3, 2 and 1 minutes, with the same time easy after each.
+    public static let pyramid = QualitySession(
+        [60, 120, 180, 120, 60].map { Repeats(1, .seconds($0), easySeconds: $0) }, effort: 8, kind: .pyramid)
+    /// 15 to 20 minutes in one go.
+    public static func steady(minutes: Int) -> QualitySession {
+        QualitySession([Repeats(1, .seconds(minutes * 60), easySeconds: 0)], effort: 6, kind: .steady)
+    }
+    /// 3 times 8 to 12 minutes.
+    public static func threshold(minutes: Int) -> QualitySession {
+        QualitySession([Repeats(3, .seconds(minutes * 60), easySeconds: 120)], effort: 7, kind: .threshold)
+    }
 
     // MARK: How long it is
 
@@ -80,6 +109,17 @@ public struct QualitySession: Hashable, Codable, Sendable {
     /// isn't a quality run anymore.
     var sizes: [QualitySession] {
         var all = [self]
+        // These two get shorter parts, not fewer.
+        let least: Int? = kind == .steady ? 15 : kind == .threshold ? 8 : nil
+        if let least {
+            guard case .seconds(let seconds)? = sets.first?.hard else { return all }
+            for minutes in stride(from: seconds / 60 - 1, through: least, by: -1) {
+                var shorter = self
+                for index in sets.indices { shorter.sets[index].hard = .seconds(minutes * 60) }
+                all.append(shorter)
+            }
+            return all
+        }
         while let last = all.last, last.sets.reduce(0, { $0 + $1.count }) > RunLengths.fewestRepeats {
             var shorter = last
             // The longest goes first, and of two the later one.
@@ -101,11 +141,17 @@ public struct QualitySession: Hashable, Codable, Sendable {
     }
 
     /// How long easy running takes to go as far.
-    func easyMinutes(pace: Double) -> Double {
-        // Hard parts go further in a minute.
-        sets.reduce(0) {
-            $0 + Double($1.count)
-                * ($1.hardMinutes(pace: pace) / Self.hardPaceShare + Double($1.easySeconds) / 60)
+    ///
+    /// - Parameter target: With a pace, the furthest it allows counts if that is more, so that a run
+    ///   inside its range stays inside the day's limit.
+    func easyMinutes(pace: Double, target: RunDetails.Step.Target = .feel) -> Double {
+        sets.reduce(0) { sum, set in
+            // Hard parts go further in a minute.
+            var hard = set.hardMinutes(pace: pace) / Self.hardPaceShare
+            if case .pace(let fastest, _) = target, case .seconds(let seconds) = set.hard {
+                hard = max(hard, Double(seconds) / Double(fastest) * pace)
+            }
+            return sum + Double(set.count) * (hard + Double(set.easySeconds) / 60)
         }
     }
 

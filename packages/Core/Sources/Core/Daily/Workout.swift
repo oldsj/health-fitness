@@ -74,6 +74,9 @@ public struct RunDetails: Hashable, Codable, Sendable {
     /// The furthest the limits let this run go, not rounded. `nil` when nothing limits it, and in a
     /// pick from before there was one. The recorder says so once, and one more repeat has to fit.
     public var mostKm: Double?
+    /// Which hard session a quality run is. `nil` for any other run, and in a pick from before there
+    /// were kinds. It says which one `HardRun` was.
+    public var session: HardSession?
 
     /// Walking breaks from the first minutes on.
     public var isRunWalk: Bool { blocks.contains { $0.steps.contains { $0.kind == .walk } } }

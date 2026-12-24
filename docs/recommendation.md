@@ -583,11 +583,11 @@ Quality sessions, each with 10–15 easy minutes before and after:
 | 5K, 10K target | 6 × 2 min hard (effort 8), 2 min easy between | 5 × 4 min |
 | Half, marathon target | 3 × 8 min at effort 7, 2 min easy between | 3 × 12 min; marathon: 2 × 20 min at goal effort |
 | Finish | 6 × 30 s quick and relaxed | 15–20 min steady at effort 6 |
-| No goal | 6 × 30 s quick and relaxed | [All kinds in turn](running.md#which-hard-session) (step 46) |
+| No goal | 6 × 30 s quick and relaxed | [All kinds in turn](running.md#which-hard-session) |
 
 All kinds of sessions, and how their paces follow from the user's own runs, are in [running.md](running.md#kinds-of-runs).
 
-With less room (a cap, little time, or a week where this would be over 40% of the distance) a quality run has fewer repeats. With room for fewer than 3 it is an easy run. So is a long run that a limit leaves shorter than an easy one, with that limit as the reason. (Judgment.)
+With less room (a cap, little time, or a week where this would be over 40% of the distance) a quality run has fewer repeats, or shorter ones. With room for fewer than 3 it is another kind, and in the end an easy run. So is a long run that a limit leaves shorter than an easy one, with that limit as the reason. (Judgment.)
 
 **Easy** means heart rate under `easy_hr_ceiling` *or* able to speak in full sentences. If they disagree, talking wins. The default ceiling is resting + 70% of (highest − resting), and the user can set it. A fixed percentage of maximum heart rate fits few people, which is why the talk test wins.
 

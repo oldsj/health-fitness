@@ -174,23 +174,27 @@ What the plan must be able to make, so that nobody misses a workout built by han
 | --- | --- | --- | --- | --- |
 | Easy, long | 5 km | Heart rate limit, or talking | 3, 4 | Yes |
 | Run-walk | Run 1 min, walk 2 min, 7 times | Time | 3 | Yes |
-| Quick and relaxed | 6 × 30 s, 90 s easy | Feel | 6 | Yes, `light` |
-| Short repeats | 6 × 2 min, 2 min easy | 5K pace | 8 | Yes, `short`, without a pace |
+| Quick and relaxed | 6 × 30 s, 90 s easy | Feel | 6 | Yes |
+| Short repeats | 6 × 2 min, 2 min easy | 5K pace | 8 | Yes |
 | **Fast finish** on a long run | 6 × 20 s quick with 60 s easy, then 5 min easy | Feel | 4 | Yes |
-| Steady | 15 to 20 min | Feel | 6 | Step 46 |
-| Threshold | 3 × 8 min, 2 min easy, up to 3 × 12 | One-hour pace | 7 | Step 46 |
-| Long repeats | 5 × 4 min, or 5 × 1 km, 2 min easy | 5K pace | 8 | Step 46 |
-| Pyramid | 1, 2, 3, 2, 1 min, the same time easy | Feel, then 5K pace | 8 | Step 46 |
+| Steady | 15 min, then 20 | Feel | 6 | Yes |
+| Threshold | 3 × 8 min, 2 min easy, then 3 × 10 and 3 × 12 | One-hour pace | 7 | Yes |
+| Long repeats | 5 × 4 min, 2 min easy | 5K pace | 8 | Yes |
+| Pyramid | 1, 2, 3, 2, 1 min, the same time easy | Feel, then 5K pace | 8 | Yes |
 | Race pace | 3 × 2 km for a 10K, 2 × 20 min for a marathon, or the last quarter of a long run | Goal pace | 7 | Steps 11 and 46 |
 | Time trial, race | 5 km | [Pacer](#pacers) | 9 | Step 48 |
 
 **In `Core`:** each `RunDetails.Step` has a `role` (warm-up, recovery, cool-down, quick), a `target` (feel, heart rate, or a range of pace) and a length by distance, by time or until a `tap`. `QualitySession` is a list of sets, so it can hold a pyramid or repeats by distance. Saved picks and snapshots without these still open.
 
+The phone gives `derive` two lists: `History.hardRuns`, made with `HardRun` from each `run_session` and its pick, and `History.results`, for the paces. Without them it goes by feel, and quick and relaxed comes up each time.
+
 **Fast finish** is part of the long run's distance, not on top of it. It is on once quality runs are [due](recommendation.md#starting-something-new), at most once a week, and never on a day whose limits rule out a quality run. It is left out if it would be more than half of the run, with walking breaks, or on a bone that is healing. One setting turns it off (`fast_finish`).
 
 ### Which hard session
 
-Without a race, the allowed one that was done longest ago. For a race, [its table](recommendation.md#building-up) goes first. Everything that limits a quality run today stays: when one is due, spacing, 40% of the week, and the distance limit.
+Without a race, the allowed one that was done longest ago. For a race, [its table](recommendation.md#building-up) goes first. Everything that limits a quality run today stays: when one is due, spacing, 40% of the week, and the distance limit. One that has no room is made shorter: steady to 15 minutes, threshold to 3 × 8, the others to 3 repeats. If that is still too much, the next one takes its turn, and quick and relaxed comes last. On a bone that is healing it is the only one.
+
+One that was never done goes first, in the order of the table. A quality run whose kind nobody knows counts for the table, but not as one of the kinds.
 
 | Quality runs in the last 42 days | Allowed |
 | --- | --- |
@@ -200,7 +204,7 @@ Without a race, the allowed one that was done longest ago. For a race, [its tabl
 
 ### Another kind today
 
-Change today, Something else lists up to three other hard sessions that fit today, and an easy run. One tap, on the phone or the watch. It has the same limits and the same steps, and nothing to set up.
+Change today, Something else lists up to three other hard sessions that fit today, and an easy run. One tap, on the phone or the watch. It has the same limits and the same steps, and nothing to set up. `Choice` in `Core` still has to learn which kind.
 
 ## Paces from your own runs
 
@@ -213,8 +217,8 @@ Change today, Something else lists up to three other hard sessions that fit toda
 
 - **From what:** the best result of the last 84 days between a mile and 16 km. A race, a typed time, or the best stretch inside a run. Predicted [as for a race](recommendation.md#keeping-the-plan-current). The best stretch of an easy run is slower than what you can do, so this errs on the careful side.
 - **As a range:** from that pace to 4% slower. It shows as "10:05 to 10:25".
-- **By feel first:** the first two sessions of each kind show no target, only "Hard, 8 of 10. A few words at a time". So does any session without a result, on a treadmill, or in the first two weeks after a break or a sore spot.
-- **Faster in small steps:** 1% after two sessions with every repeat in the range and an effort no higher than planned, at most once a week. **Slower at once:** 2% after a session cut short, or 2 points harder than planned.
+- **By feel first:** the first two sessions of each kind show no target, only "Hard, 8 of 10. A few words at a time". So does any session without a result, on a treadmill, or in the first two weeks after a break or a sore spot. The pick doesn't know about the treadmill, so there the recorder drops the pace.
+- **Faster in small steps:** 1% after two sessions in a row with every repeat in the range or faster, and an effort no higher than planned, at most once a week. A session that nobody rated doesn't count as one. **Slower at once:** 2% after a session cut short, or 2 points harder than planned. All paces come from one result, so they move together, and a new best result starts again.
 - **Feel wins.** The range is a guide on a hot or hilly day, and the app says so.
 
 *Example.* The best 5K is 30:00. Repeats get 6:00 to 6:15 a km. One hour would be 9.6 km, so threshold gets 6:15 to 6:30.

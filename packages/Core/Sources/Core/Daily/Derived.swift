@@ -30,14 +30,17 @@ public func derive(_ history: History, config: Config) -> Derived {
     let last = history.through
     let first = last.adding(days: -89)
     func isRecent(_ day: LocalDate) -> Bool { first <= day && day <= last }
+    var log = DayLog(
+        runs: history.runs.filter { isRecent($0.day) }, lifts: history.lifts.filter { isRecent($0.day) },
+        rides: history.rides.filter { isRecent($0.day) },
+        walks: history.walks.filter { isRecent($0.day) },
+        from: history.from.map { max($0, first) }, through: last,
+        statedLongestKm: history.statedLongestKm, config: config.training)
+    log.add(hardRuns: history.hardRuns.filter { isRecent($0.day) })
+    log.best = BestResult.best(of: history.results, on: last)
     return Derived(
         asOf: last, timeZone: history.timeZone, engineVersion: engineVersion, configVersion: config.version,
-        log: DayLog(
-            runs: history.runs.filter { isRecent($0.day) }, lifts: history.lifts.filter { isRecent($0.day) },
-            rides: history.rides.filter { isRecent($0.day) },
-            walks: history.walks.filter { isRecent($0.day) },
-            from: history.from.map { max($0, first) }, through: last,
-            statedLongestKm: history.statedLongestKm, config: config.training),
+        log: log,
         recovery: history.nights.map { nights in
             // The last night counts for the trend and as yesterday's score. It stays out of the
             // baseline, because on the phone it can be the very night that is being judged.
