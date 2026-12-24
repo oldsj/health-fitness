@@ -10,6 +10,7 @@ enum Migrations {
             try db.execute(sql: "ALTER TABLE daily_metric ADD COLUMN nap_min REAL")
         }
         migrator.registerMigration("3") { db in try db.execute(sql: LiftTables.sql) }
+        migrator.registerMigration("4") { db in try db.execute(sql: RunSession.table) }
         return migrator
     }
 

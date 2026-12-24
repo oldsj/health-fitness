@@ -157,7 +157,7 @@ extension Writer {
                     guard
                         let update = book.record(
                             results[index], slot: exercise.plan.slot, exerciseID: exercise.plan.exercise.id,
-                            trackID: id.text, on: lift.start.day.date)
+                            trackID: id.text, on: lift.day.date)
                     else { continue }
                     try save(
                         update.track, of: id, at: place, position: index, outcome: update.outcome,
@@ -191,7 +191,7 @@ extension Writer {
         try db.cachedStatement(
             sql: "INSERT INTO lift_session VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         ).execute(arguments: [
-            lift.id.text, lift.startedAt.text, lift.endedAt?.text, start.day.text, lift.deviceID.text,
+            lift.id.text, lift.startedAt.text, lift.endedAt?.text, lift.day.text, lift.deviceID.text,
             lift.state.rawValue, lift.asksAboutDiscard, start.plannedSessionID?.text, start.workoutID.text,
             start.workoutName, start.gymID?.text, start.mode.rawValue, start.departure?.json.text,
             lift.plannedSets, lift.doneSets, lift.exercises.flatMap(\.sets).count { $0.state == .done },

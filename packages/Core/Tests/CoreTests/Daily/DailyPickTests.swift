@@ -126,6 +126,9 @@ func neverBroken(seed: Int) throws {
             let states = chosen.pain.filter { $0.area.affectsRunning }.map(\.state)
             #expect(!states.contains(.stop), "a run by hand in stop")
             #expect(chosen.pick.run?.km ?? .infinity <= max(log.runCapKm(on: person.day), 0))
+            // What the recorder holds the run to is today's limit, never more.
+            let most = try #require(chosen.pick.run?.mostKm)
+            #expect(chosen.pick.run!.km <= most && most <= chosen.limits.maxRunKm ?? .infinity)
         }
     }
 }
