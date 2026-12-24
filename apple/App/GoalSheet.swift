@@ -65,6 +65,12 @@ private struct Draft {
         ("5K", 5), ("10K", 10), ("Half marathon", 21.0975), ("Marathon", 42.195),
     ]
 
+    static let most = 42.195
+
+    func isTooLong(_ unit: WeekSettings.DistanceUnit) -> Bool {
+        km == 0 && other.map { unit.km(from: $0) > Self.most + 0.1 } ?? false
+    }
+
     init(_ race: RaceGoal?, today: LocalDate, unit: WeekSettings.DistanceUnit) {
         let known = Self.distances.first { $0.km == race?.km }?.km
         km = race == nil ? 10 : known ?? 0
@@ -80,9 +86,11 @@ private struct Draft {
 
     /// `nil` while something is missing. Never with an accepted risk: any change asks again.
     func race(_ unit: WeekSettings.DistanceUnit) -> RaceGoal? {
-        let km = km > 0 ? km : other.map(unit.km(from:)) ?? 0
+        guard !isTooLong(unit) else { return nil }
+        // 26.22 miles is a marathon too, and not a little more than one.
+        let km = min(Self.most, km > 0 ? km : other.map(unit.km(from:)) ?? 0)
         let time = hours * 3_600 + minutes * 60 + seconds
-        guard km >= 1, km < 42.3, !hasTarget || time > 0 else { return nil }
+        guard km >= 1, !hasTarget || time > 0 else { return nil }
         var race = RaceGoal(
             km: km, day: LocalDate(date), targetSeconds: hasTarget ? time : nil, setOn: setOn)
         race.mix = mix
@@ -114,6 +122,7 @@ private struct GoalForm: View {
                             .multilineTextAlignment(.trailing)
                     }
                 }
+                if draft.isTooLong(unit) { Text("The app plans for races up to a marathon.") }
                 DatePicker(
                     "Race day", selection: $draft.date, in: model.known.today.date...,
                     displayedComponents: .date)
