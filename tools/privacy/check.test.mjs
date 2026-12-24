@@ -213,14 +213,14 @@ test("refuses data exports outside vectors, by name or by content", () => {
 test("refuses the app's own export outside vectors, whole or in part", () => {
   // The real format, as the app writes it. If it changes, this test has to follow.
   const fixtures = join(here, "../../vectors/store");
-  const text = readFileSync(join(fixtures, "export-1.json"), "utf8");
-  const sql = readFileSync(join(fixtures, "database-1.sql"), "utf8");
+  const text = readFileSync(join(fixtures, "export-3.json"), "utf8");
+  const sql = readFileSync(join(fixtures, "database-3.sql"), "utf8");
   const lines = text.split("\n");
   const check = lines.find((line) => line.includes('"kind":"pain_check"'));
   assert.ok(check);
 
-  write("vectors/store/export-1.json", text);
-  write("vectors/store/database-1.sql", sql);
+  write("vectors/store/export-3.json", text);
+  write("vectors/store/database-3.sql", sql);
   commit();
   assert.equal(push("HEAD:refs/heads/fixtures").status, 0);
 
@@ -247,8 +247,10 @@ test("refuses the app's own export outside vectors, whole or in part", () => {
   assert.equal(loaded.status, 0, loaded.output);
   const inputs = `INSERT INTO pick_inputs SELECT id, edited_at, '{"km":8}' FROM pick`;
   assert.equal(run("sqlite3", [file, inputs]).status, 0);
+  const TABLES =
+    "pain_check deleted_record pick_inputs pain_state lift_session lift_set track_state";
   for (const mode of "list csv column table box markdown tabs line json insert quote".split(" ")) {
-    for (const table of ["pain_check", "deleted_record", "pick_inputs", "pain_state"]) {
+    for (const table of TABLES.split(" ")) {
       const printed = run("sqlite3", [file, "-cmd", `.mode ${mode}`, `SELECT * FROM ${table}`]);
       assert.match(printed.output, /2026-/, mode);
       cases[`${table}-${mode}.txt`] = printed.output;
