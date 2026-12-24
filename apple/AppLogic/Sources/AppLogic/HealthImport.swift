@@ -1,0 +1,247 @@
+import Core
+import Foundation
+import Store
+
+/// A workout as Health has it.
+public struct HealthWorkout: Hashable, Sendable {
+    public enum Kind: String, Sendable, CaseIterable { case run, ride, walk, lift }
+
+    public var id: UUID
+    public var kind: Kind
+    public var start: Date
+    public var end: Date
+    public var timeZone: TimeZone
+    /// The bundle ID of the app that saved it. Never its name.
+    public var source: String
+    /// `nil` if Health doesn't say.
+    public var isIndoor: Bool?
+    public var km: Double?
+    /// Without the pauses.
+    public var activeMinutes: Double?
+    public var averageHeartRate: Double?
+    public var effort: Double?
+    /// The user rated it. Otherwise the effort is Apple's estimate.
+    public var isUsersEffort: Bool
+    /// Saved by the test app, so it never counts.
+    public var isTest: Bool
+
+    public init(
+        id: UUID, kind: Kind, start: Date, end: Date, timeZone: TimeZone, source: String,
+        isIndoor: Bool? = nil, km: Double? = nil, activeMinutes: Double? = nil,
+        averageHeartRate: Double? = nil,
+        effort: Double? = nil, isUsersEffort: Bool = false, isTest: Bool = false
+    ) {
+        self.id = id
+        self.kind = kind
+        self.start = start
+        self.end = end
+        self.timeZone = timeZone
+        self.source = source
+        self.isIndoor = isIndoor
+        self.km = km
+        self.activeMinutes = activeMinutes
+        self.averageHeartRate = averageHeartRate
+        self.effort = effort
+        self.isUsersEffort = isUsersEffort
+        self.isTest = isTest
+    }
+}
+
+/// Where workouts come from: Apple Health, or invented ones.
+public protocol HealthSource: Sendable {
+    /// Workouts that started in this time.
+    func workouts(from: Date, to: Date) async throws -> [HealthWorkout]
+    /// Marks this moment, for `changes`.
+    func bookmark() async throws -> Data
+    /// Workouts added or deleted since a bookmark, and a new one.
+    func changes(
+        since bookmark: Data
+    ) async throws -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data)
+    /// Set when the user shared only what is newer than this.
+    func sharedFrom() async throws -> Date?
+}
+
+/// Brings workouts from Health into the database: the last 90 days, newest month first, and after
+/// that only what changed. It can stop at any point. The next run goes on from the last whole month,
+/// and reading something twice changes nothing.
+public struct HealthImport: Sendable {
+    public struct Progress: Codable, Equatable, Sendable {
+        /// The months count back from here.
+        var startedAt: Date?
+        public internal(set) var monthsDone = 0
+        var bookmark: Data?
+        var sharedFrom: Date?
+        /// The last time everything up to then was read.
+        public internal(set) var lastRead: Date?
+        /// Whether Health ever gave us a workout. Without one, nothing is known about any day.
+        public internal(set) var hasFound = false
+
+        public init() {}
+
+        public var isComplete: Bool { monthsDone == HealthImport.months }
+
+        /// The first day whose workouts are all known. A day before it is unknown, not a day off.
+        public func knownFrom(in timeZone: TimeZone) -> LocalDate? {
+            guard hasFound, monthsDone > 0, let startedAt else { return nil }
+            let read = HealthImport.start(ofMonth: monthsDone - 1, before: startedAt)
+            // That day itself may be known only in part.
+            return LocalMoment(max(read, sharedFrom ?? read), in: timeZone)?.day.adding(days: 1)
+        }
+
+        /// The user shared less than we read.
+        public func isShort(in timeZone: TimeZone) -> Bool {
+            guard isComplete, let startedAt, let sharedFrom else { return false }
+            return sharedFrom > HealthImport.start(ofMonth: HealthImport.months - 1, before: startedAt)
+        }
+    }
+
+    public static let months = 3
+    private static let day = 86_400.0
+
+    static func start(ofMonth month: Int, before date: Date) -> Date {
+        date.addingTimeInterval(-Double(month + 1) * 30 * day)
+    }
+
+    let store: Store
+    let source: any HealthSource
+    let file: LocalStateFile
+
+    public init(into store: Store, from source: any HealthSource, file: LocalStateFile) {
+        self.store = store
+        self.source = source
+        self.file = file
+    }
+
+    /// - Parameter onMonth: Called after each month, with how many are done.
+    public func run(
+        now: Date, in timeZone: TimeZone, onMonth: @Sendable (Int) async -> Void = { _ in }
+    ) async throws {
+        let today = Day(LocalMoment(now, in: timeZone)!.day)
+        var progress = file.state.health
+        let sharedFrom = try await source.sharedFrom()
+        // Start over if nothing was found yet, because access may have come since, and if the user
+        // now shares more than before.
+        let sharesMore = progress.sharedFrom.map { before in sharedFrom.map { $0 < before } ?? true } ?? false
+        if progress.startedAt == nil || sharesMore || (progress.isComplete && !progress.hasFound) {
+            progress = Progress()
+            // Taken first, so that nothing that changes while we read is missed.
+            progress.bookmark = try await source.bookmark()
+            progress.startedAt = now
+        }
+        progress.sharedFrom = sharedFrom
+        guard let startedAt = progress.startedAt, let bookmark = progress.bookmark else { return }
+
+        while progress.monthsDone < Self.months {
+            try Task.checkCancellation()
+            let from = Self.start(ofMonth: progress.monthsDone, before: startedAt)
+            let found = try await source.workouts(from: from, to: from.addingTimeInterval(30 * Self.day))
+            progress.hasFound = try save(found, now: now, today: today) || progress.hasFound
+            progress.monthsDone += 1
+            try file.update { $0.health = progress }
+            await onMonth(progress.monthsDone)
+        }
+
+        try Task.checkCancellation()
+        let changes = try await source.changes(since: bookmark)
+        // An effort rated later, or heart rate that arrives late, doesn't change the workout itself.
+        let lately = try await source.workouts(from: now.addingTimeInterval(-7 * Self.day), to: now)
+        let oldest = Self.start(ofMonth: Self.months - 1, before: startedAt)
+        let changed = changes.added.filter { $0.start >= oldest } + lately
+        progress.hasFound =
+            try save(changed, deleted: changes.deleted, now: now, today: today) || progress.hasFound
+        progress.bookmark = changes.bookmark
+        progress.lastRead = now
+        try file.update { $0.health = progress }
+    }
+
+    /// Returns whether there was a workout to save.
+    private func save(
+        _ found: [HealthWorkout], deleted: [UUID] = [], now: Date, today: Day
+    ) throws -> Bool {
+        let found = found.filter { !$0.isTest && $0.end > $0.start }
+        guard !found.isEmpty || !deleted.isEmpty else { return false }
+        try store.write(now: now) { writer in
+            var days = found.compactMap { LocalMoment($0.start, in: $0.timeZone)?.day }
+            for id in deleted.map(RecordID.init) {
+                guard let old = try writer.reader.find(Workout.self, id) else { continue }
+                days.append(old.body.day.date)
+                try writer.delete(Workout.self, id)
+            }
+            guard let first = days.min(), let last = days.max() else { return }
+            // A copy from another app can be on the day before or after, and so can a copy of that.
+            func range(plus count: Int) -> ClosedRange<Day> {
+                Day(first.adding(days: -count))...Day(last.adding(days: count))
+            }
+            var workouts = Dictionary(
+                uniqueKeysWithValues: try writer.reader.all(Workout.self, days: range(plus: 2))
+                    .map { ($0.id, $0.body) })
+            for workout in found {
+                let id = RecordID(workout.id)
+                workouts[id] = Workout(workout, updating: workouts[id])
+            }
+            for (id, workout) in countingOnce(workouts) where range(plus: 1).contains(workout.day) {
+                try writer.save(workout, id: id)
+            }
+            try writer.linkCheckIns(today: today)
+        }
+        return !found.isEmpty
+    }
+}
+
+extension Workout {
+    /// Keeps what didn't come from Health, such as the plan it belongs to.
+    init(_ found: HealthWorkout, updating old: Workout?) {
+        // Apple adds the ID of the watch or phone to its own bundle ID.
+        let apple = "com.apple.health"
+        let source = found.source.hasPrefix(apple + ".") ? apple : found.source
+        let day = Day(LocalMoment(found.start, in: found.timeZone)!.day)
+        self =
+            old
+            ?? Workout(
+                type: found.kind.rawValue, startedAt: Moment(found.start), endedAt: Moment(found.end),
+                day: day,
+                tz: found.timeZone.identifier, sourceBundle: source)
+        type = found.kind.rawValue
+        startedAt = Moment(found.start)
+        endedAt = Moment(found.end)
+        self.day = day
+        tz = found.timeZone.identifier
+        sourceBundle = source
+        indoor = found.isIndoor
+        km = found.km
+        activeMin = found.activeMinutes.flatMap { $0 > 0 ? $0 : nil }
+        avgHR = found.averageHeartRate
+        effort = found.effort
+        effortSource = found.effort.map { _ in found.isUsersEffort ? .user : .apple }
+    }
+
+    /// Which of two copies counts: our own lift, then Apple's Workout app, then others.
+    fileprivate var rank: Int { liftSessionID != nil ? 0 : sourceBundle.hasPrefix("com.apple.") ? 1 : 2 }
+
+    fileprivate var seconds: Double { endedAt.date.timeIntervalSince(startedAt.date) }
+
+    /// Of the same type, and they overlap by at least half of the shorter one.
+    fileprivate func isCopy(of other: Workout) -> Bool {
+        guard type == other.type else { return false }
+        let overlap =
+            min(endedAt, other.endedAt).date.timeIntervalSince(max(startedAt, other.startedAt).date)
+        return overlap > 0 && overlap >= min(seconds, other.seconds) / 2
+    }
+}
+
+/// Marks copies of one workout from different apps, so that it counts once. A copy has the ID of the
+/// workout it is a copy of as its `groupID`.
+func countingOnce(_ workouts: [RecordID: Workout]) -> [RecordID: Workout] {
+    var result = workouts
+    var counted: [(id: RecordID, workout: Workout)] = []
+    let order = workouts.sorted {
+        ($0.value.rank, -$0.value.seconds, $0.key) < ($1.value.rank, -$1.value.seconds, $1.key)
+    }
+    for (id, workout) in order {
+        let original = counted.first { workout.isCopy(of: $0.workout) }
+        result[id]!.counts = original == nil
+        result[id]!.groupID = original?.id
+        if original == nil { counted.append((id, workout)) }
+    }
+    return result
+}

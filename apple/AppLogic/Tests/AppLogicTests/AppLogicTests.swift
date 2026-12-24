@@ -1,0 +1,326 @@
+import Core
+import Foundation
+import Invented
+import Store
+import Testing
+
+@testable import AppLogic
+
+let zone = TimeZone(identifier: "America/Chicago")!
+var calendar: Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = zone
+    return calendar
+}
+/// Noon on a Wednesday.
+let now = calendar.date(from: DateComponents(year: 2026, month: 3, day: 18, hour: 12))!
+let today = LocalDate("2026-03-18")!
+
+/// A database in a folder of its own.
+struct Phone {
+    let store: Store
+    let file: LocalStateFile
+
+    init(as role: Store.Role = .phone) throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "logic-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: "app.sqlite")
+        store = try Store(url: url, as: role)
+        file = LocalStateFile(beside: url, of: store, now: now)
+    }
+
+    func known(at time: Date = now) throws -> Known {
+        try store.refresh(health: file.state.health, now: time, in: zone)
+    }
+    func read(_ source: any HealthSource, at time: Date = now) async throws {
+        try await HealthImport(into: store, from: source, file: file).run(now: time, in: zone)
+    }
+    func openKnee() throws -> RecordID {
+        var draft = SpotDraft(area: .knee)
+        (draft.side, draft.isNew, draft.signs, draft.bone) = (.left, true, [], [.oneSpotOnBone: false])
+        draft.tissueAnswer = .yes
+        #expect(draft.isComplete)
+        let known = try known()
+        var id: RecordID?
+        try store.write(now: now) { id = try $0.openSpot(draft, known) }
+        return try #require(id)
+    }
+}
+
+// MARK: Reading Health
+
+/// Health with a few workouts, which can fail and change.
+actor FakeHealth: HealthSource {
+    var all: [HealthWorkout]
+    var deleted: [UUID] = []
+    var monthsUntilFailure = Int.max
+    private(set) var asked: [Date] = []
+
+    init(_ all: [HealthWorkout]) { self.all = all }
+    func fail(after months: Int) { monthsUntilFailure = months }
+    func delete(_ id: UUID) {
+        all.removeAll { $0.id == id }
+        deleted.append(id)
+    }
+
+    func workouts(from: Date, to: Date) throws -> [HealthWorkout] {
+        if monthsUntilFailure == 0 { throw CocoaError(.fileReadUnknown) }
+        monthsUntilFailure -= 1
+        asked.append(from)
+        return all.filter { from <= $0.start && $0.start < to }
+    }
+    func bookmark() -> Data { Data() }
+    func changes(since bookmark: Data) -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) {
+        ([], deleted, Data())
+    }
+    func sharedFrom() -> Date? { nil }
+}
+
+@Test func importStopsAndGoesOn() async throws {
+    let phone = try Phone()
+    let everything = InventedHealth(.runner, now: now, calendar: calendar).all
+    let health = FakeHealth(everything)
+    await health.fail(after: 1)
+    await #expect(throws: CocoaError.self) { try await phone.read(health) }
+
+    // The newest month is there, and what came before it is unknown.
+    let first = try phone.known()
+    #expect(!first.workouts.isEmpty && first.workouts.count < everything.count / 2)
+    #expect(first.log.from == today.adding(days: -29))
+    #expect(!first.log.isKnown(today.adding(days: -40)))
+
+    await health.fail(after: .max)
+    try await phone.read(health)
+    let copies = everything.count { $0.source == "com.example.runs" }
+    #expect(copies > 0)
+    #expect(try phone.known().workouts.count == everything.count - copies)
+    #expect(try phone.known().log.isKnown(today.adding(days: -80)))
+    let asked = await health.asked
+    #expect(asked.prefix(3) == asked.prefix(3).sorted(by: >)[...], "The newest month comes first")
+
+    // Reading it all again changes nothing.
+    let before = try phone.store.export()
+    try await phone.read(health, at: now.addingTimeInterval(60))
+    #expect(try phone.store.export() == before)
+}
+
+@Test func aCopyCountsOnceAndTakesOver() async throws {
+    let phone = try Phone()
+    var all = InventedHealth(.runner, now: now, calendar: calendar).all
+    let copy = try #require(all.first { $0.source == "com.example.runs" })
+    all.removeAll { $0.source == copy.source && $0.id != copy.id }
+    let original = try #require(
+        all.first { $0.source != copy.source && abs($0.start.timeIntervalSince(copy.start)) < 300 })
+    var watch = original
+    watch.source += ".\(UUID().uuidString)"
+    let health = FakeHealth(all.filter { $0.id != original.id } + [watch])
+    try await phone.read(health)
+
+    let known = try phone.known()
+    #expect(known.copies == 1)
+    #expect(known.workouts.contains { $0.id == RecordID(original.id) })
+    #expect(!known.workouts.contains { $0.id == RecordID(copy.id) })
+    // The bundle ID of Apple's own workouts holds an ID of the watch.
+    #expect(known.workouts.allSatisfy { !$0.body.sourceBundle.hasPrefix("com.apple.health.") })
+
+    // A run stays a race if its copy is the one that counts from now on.
+    try phone.store.write(now: now) {
+        try $0.save(
+            Answer(
+                day: Day(today), question: Question.wasRace, workoutUUID: RecordID(copy.id),
+                value: .bool(true)))
+    }
+    #expect(try phone.known().races == [RecordID(original.id)])
+    await health.delete(original.id)
+    try await phone.read(health)
+    #expect(try phone.known().copies == 0)
+    #expect(try phone.known().races == [RecordID(copy.id)])
+}
+
+@Test func nothingFoundIsUnknownAndNotZero() async throws {
+    let phone = try Phone()
+    try await phone.read(InventedHealth(.nothing, now: now, calendar: calendar))
+    let log = try phone.known().log
+    #expect(log.from == nil)
+    #expect(log.usualWeekKm(on: today) == nil)
+
+    // Access can come later.
+    try await phone.read(InventedHealth(.newRunner, now: now, calendar: calendar))
+    let known = try phone.known()
+    #expect(!known.workouts.isEmpty)
+    // Only 30 days were shared, so the days before are unknown.
+    #expect(known.log.from == today.adding(days: -29))
+    #expect(known.log.needsLongestRun(on: today) == false)
+}
+
+// MARK: Setup
+
+@Test(arguments: StartingMix.allCases) func setupIsSaved(_ start: StartingMix) throws {
+    let phone = try Phone()
+    var week = WeekSettings(locale: Locale(identifier: "en_US"))
+    week.mix = start.mix()
+    week.liftMinutes = 55
+    (week.minutes[0], week.heartRateLimit, week.liftsTrainLegs, week.dayOff) = (0, 148, true, .walk)
+    #expect(week.isPossible)
+    #expect((week.mix.long > 0) == (start == .running))
+    try phone.store.write(now: now) { writer in
+        try writer.saveConfig([
+            "pain": .object(["tendonMax": .number(3)]), "plan": .object(["runMinutes": .number(20)]),
+        ])
+        try week.save(writer)
+    }
+    #expect(try phone.store.read { try WeekSettings($0) } == week)
+    let saved = try phone.store.read { try $0.config()?.body.values }
+    guard case .object(let plan) = saved?["plan"] else { return #expect(Bool(false), "No plan") }
+    #expect(plan["runMinutes"] == .number(20), "Other settings stay")
+    #expect(try phone.known().config.pain.tendonMax == 3)
+    #expect(try phone.known().config.lifting.minutes == 55, "Core reads what setup saves")
+}
+
+// MARK: Sore spots
+
+@Test func severePainIsNotHiddenByALowerAnswer() throws {
+    let phone = try Phone()
+    let watch = try Phone(as: .watch)
+    let knee = try phone.openKnee()
+    let ask = CheckInAsk(
+        moment: .morning, day: today, session: nil, asksDuring: false, asksThisMorning: true, shown: nil)
+    func save(_ pain: Int, on device: Phone, shown: Saved<PainCheck>? = nil, after seconds: Double) throws {
+        var answers = CheckInAnswers()
+        (answers.thisMorning, answers.signs) = (pain, [])
+        let ask = CheckInAsk(
+            moment: ask.moment, day: ask.day, session: nil, asksDuring: false, asksThisMorning: true,
+            shown: shown)
+        try device.store.write(now: now.addingTimeInterval(seconds)) {
+            try $0.saveCheckIn(answers, to: ask, issue: knee, config: .init(), today: today)
+        }
+    }
+    try save(7, on: phone, after: 1)
+    try save(2, on: watch, after: 2)
+    try phone.store.importFile(watch.store.export())
+
+    var spot = try #require(try phone.known().spots.first)
+    let check = try #require(spot.checks.first)
+    #expect(check.body.thisMorning?.value == 2)
+    #expect(check.body.signs?["severe_pain"]?.reports.map(\.at.date) == [now.addingTimeInterval(1)])
+    #expect(spot.status.state == .stop)
+
+    // The user corrects the number, and the sign goes with it.
+    try save(3, on: phone, shown: check, after: 60)
+    spot = try #require(try phone.known().spots.first)
+    #expect(spot.checks.first?.body.signs?.on.isEmpty == true)
+    #expect(spot.status.state != .stop)
+}
+
+@Test func aStopSignEndsTheQuestions() throws {
+    var draft = SpotDraft(area: .foot)
+    (draft.side, draft.isNew, draft.signs) = (.right, false, [])
+    #expect(draft.questions.last == .bone(.oneSpotOnBone))
+    draft.bone[.oneSpotOnBone] = false
+    #expect(!draft.isComplete)
+    draft.bone[.painAtRest] = true
+    #expect(draft.isComplete && draft.questions.last == .bone(.painAtRest))
+
+    let phone = try Phone()
+    let known = try phone.known()
+    try phone.store.write(now: now) { try $0.openSpot(draft, known) }
+    let spot = try #require(try phone.known().spots.first)
+    #expect(spot.status.state == .stop)
+    #expect(spot.status.tissue == .boneStress && spot.issue.body.tissue == .boneStress)
+    #expect(try phone.store.read { try $0.painStates(issue: spot.id).map(\.state) } == [.stop])
+}
+
+@Test func everySignIsAskedAbout() {
+    for area in BodyArea.allCases where area.affectsRunning {
+        let asked = Set(area.signGroups(isCheckIn: true).flatMap(\.signs))
+        let bone: Set<PainSign> = area.isBoneArea ? [] : [.oneSpotOnBone, .painAtRest, .sharpHop]
+        #expect(asked == Set(PainSign.allCases).subtracting(bone).subtracting([.severePain]), "\(area)")
+    }
+}
+
+@Test func aCheckInAfterMidnightBelongsToTheSession() async throws {
+    let phone = try Phone()
+    let late = calendar.date(bySettingHour: 23, minute: 0, second: 0, of: now)!
+    let run = HealthWorkout(
+        id: UUID(), kind: .run, start: late, end: late.addingTimeInterval(1_800), timeZone: zone,
+        source: "com.example.runs", km: 4)
+    let knee = try phone.openKnee()
+    let midnight = late.addingTimeInterval(2 * 3_600)
+
+    // Saved before Health has the run.
+    let first = try phone.known(at: midnight)
+    #expect(first.today == today.adding(days: 1))
+    let unknown = try #require(first.spots[0].asks(first, now: midnight).last)
+    #expect(unknown.moment == .afterSession && unknown.session == nil)
+
+    try await phone.read(FakeHealth([run]), at: midnight)
+    let known = try phone.known(at: midnight)
+    let ask = try #require(known.spots[0].asks(known, now: midnight).first)
+    #expect(ask.moment == .afterSession && ask.day == today && ask.session?.id == RecordID(run.id))
+    var answers = CheckInAnswers()
+    (answers.during, answers.signs) = (3, [])
+    try phone.store.write(now: midnight) {
+        try $0.saveCheckIn(answers, to: ask, issue: knee, config: known.config, today: known.today)
+    }
+    let after = try phone.known(at: midnight)
+    #expect(after.spots[0].checks.map(\.body.day) == [Day(today)])
+    #expect(after.spots[0].asks(after, now: midnight).first?.asksDuring == false)
+    // It can be corrected the next day, and not after that.
+    #expect(after.spots[0].change(after.spots[0].checks[0], after) != nil)
+    let later = try phone.known(at: midnight.addingTimeInterval(86_400))
+    #expect(later.spots[0].change(later.spots[0].checks[0], later) == nil)
+}
+
+@Test func aCorrectedVisitDoesNotCoverALaterSign() throws {
+    let phone = try Phone()
+    let knee = try phone.openKnee()
+    var visit = Store::Visit(issueID: knee, date: Day(today), seenBy: .physio, result: .ok, painAtVisit: 2)
+    visit.limitsUntil = Day(today)
+    #expect(throws: StoreError.self) { try phone.store.write(now: now) { try $0.saveVisit(visit) } }
+    (visit.limitsUntil, visit.noRunUntil, visit.result) = (nil, Day(today.adding(days: -1)), .noRunning)
+    #expect(throws: StoreError.self) { try phone.store.write(now: now) { try $0.saveVisit(visit) } }
+
+    (visit.noRunUntil, visit.result) = (nil, .ok)
+    try phone.store.write(now: now.addingTimeInterval(60)) { try $0.saveVisit(visit) }
+    var answers = CheckInAnswers()
+    (answers.thisMorning, answers.signs) = (2, [.gaveWay])
+    let ask = CheckInAsk(
+        moment: .morning, day: today, session: nil, asksDuring: false, asksThisMorning: true, shown: nil)
+    try phone.store.write(now: now.addingTimeInterval(120)) {
+        try $0.saveCheckIn(answers, to: ask, issue: knee, config: .init(), today: today)
+    }
+    #expect(try phone.known().spots[0].status.state == .stop)
+
+    // Correcting the pain that day, an hour later, must not cover what was reported in between.
+    let saved = try #require(try phone.known().visits.first)
+    visit.painAtVisit = 1
+    try phone.store.write(now: now.addingTimeInterval(3_600)) { try $0.saveVisit(visit, correcting: saved) }
+    #expect(try phone.known().spots[0].status.state == .stop)
+}
+
+@Test func theWholeStoryComesThroughStorage() throws {
+    let file = URL(filePath: #filePath).appending(path: "../../../../../vectors/pain.json").standardized
+    for story in try PainStory.read(Data(contentsOf: file)) {
+        let phone = try Phone()
+        let id = try story.write(into: phone.store, health: .init(), now: now, calendar: calendar)
+        let known = try phone.known()
+        let spot = try #require(known.spots.first { $0.id == id })
+        let opened = today.adding(days: -story.lastDay)
+        let direct = story.record(
+            openedOn: opened, midnight: calendar.startOfDay(for: now), through: story.lastDay)
+        #expect(
+            spot.record.changes(through: today, log: known.log, config: known.config)
+                == direct.changes(through: today, log: known.log, config: known.config), "\(story.id)")
+
+        // And through a file into a clean install.
+        let other = try Phone()
+        try other.store.importFile(phone.store.export())
+        #expect(try other.known().spots.map(\.status) == known.spots.map(\.status))
+    }
+}
+
+@Test func daysLeftComeFromTheBuildNumber() {
+    #expect(daysLeft(ofBuild: "20260301", today: today) == 73)
+    #expect(daysLeft(ofBuild: "202512011530", today: today) == 0)
+    #expect(daysLeft(ofBuild: "1", today: today) == nil)
+}
