@@ -65,7 +65,7 @@ struct AskForNights: View {
                 Text(
                     """
                     The app can now read how you sleep, with your heart rate and its variability at night. Low \
-                    recovery then makes a day easier. It stays on this phone.
+                    recovery then makes a day easier. It stays on your phone and watch.
                     """)
                 Text("Choose all data, not only the last 30 days.")
                 Button("Continue") { Task { await model.readHealth(asking: true) } }

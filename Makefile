@@ -5,7 +5,7 @@
 export WRANGLER_SEND_METRICS = false
 
 STEP = tools/run-step.sh
-SWIFT_FILES = packages/*/Package.swift packages/*/Sources packages/*/Tests apple/App apple/WatchApp \
+SWIFT_FILES = packages/*/Package.swift packages/*/Sources packages/*/Tests apple/App apple/WatchApp apple/Shared \
 	apple/AppLogic/Package.swift apple/AppLogic/Sources apple/AppLogic/Tests \
 	apple/Demo apple/Design/Package.swift apple/Design/Sources apple/Design/Tests \
 	apple/RunPlan/Package.swift apple/RunPlan/Sources apple/RunPlan/Tests \
