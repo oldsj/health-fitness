@@ -1,0 +1,60 @@
+import Core
+import Foundation
+import Store
+import Synchronization
+
+/// What this phone remembers beside the database: how far reading Health got, and when the last copy
+/// was saved. It names the database it belongs to, so with a new one everything starts over.
+///
+/// A new field has to be optional, or the file of an older version no longer opens.
+public struct LocalState: Codable, Equatable, Sendable {
+    let deviceID: String
+    /// Setup went all the way to "What I found".
+    public var isSetUp = false
+    public var health = HealthImport.Progress()
+    public var lastCopy: Date?
+    /// When this database was first opened here. The reminder to save a copy counts from it.
+    public var firstOpened: Date
+
+    /// "Save a copy" is suggested this long after the last one.
+    public static let daysBetweenCopies = 14
+
+    public func needsCopy(now: Date) -> Bool {
+        now.timeIntervalSince(lastCopy ?? firstOpened) >= Double(Self.daysBetweenCopies) * 86_400
+    }
+}
+
+/// Keeps `LocalState` in a file in the folder of the database.
+public final class LocalStateFile: Sendable {
+    private let url: URL
+    private let current: Mutex<LocalState>
+
+    /// A file that is missing, damaged or about another database counts as empty. At worst Health is
+    /// read again, which changes nothing.
+    public init(beside database: URL, of store: Store, now: Date) {
+        url = database.deletingPathExtension().appendingPathExtension("local.json")
+        let id = store.deviceID.text
+        let saved = (try? Data(contentsOf: url)).flatMap {
+            try? JSONDecoder().decode(LocalState.self, from: $0)
+        }
+        current = Mutex(saved?.deviceID == id ? saved! : LocalState(deviceID: id, firstOpened: now))
+    }
+
+    public var state: LocalState { current.withLock { $0 } }
+
+    public func update(_ change: (inout LocalState) -> Void) throws {
+        try current.withLock { state in
+            change(&state)
+            try JSONEncoder().encode(state).write(to: url, options: .atomic)
+        }
+    }
+}
+
+/// How long this build still opens. TestFlight builds last 90 days, and the system doesn't say when one
+/// was uploaded, so the build number is the date it was made: `20260301`, or `202603011530`.
+public func daysLeft(ofBuild number: String, today: LocalDate) -> Int? {
+    guard number.count >= 8, let whole = Int(number.prefix(8)),
+        let made = LocalDate(year: whole / 10_000, month: whole / 100 % 100, day: whole % 100)
+    else { return nil }
+    return max(0, 90 - today.days(since: made))
+}

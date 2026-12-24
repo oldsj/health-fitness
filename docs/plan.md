@@ -100,14 +100,14 @@ flowchart LR
 
 Minutes are attention, not waiting. Agents write, review and merge the code.
 
-### Now, before the test app: about 40 minutes, plus downloads
+### Now, before the test app: about 45 minutes, plus downloads
 
 1. At developer.apple.com, open Account and check that the membership is paid and active. If it isn't, join. Approval can take a day or two. (5 min)
 2. On the main Mac, install Xcode 27.3 from the App Store. Open it, accept the license, and tick iOS and watchOS. (10 min, plus a long download)
 3. In Xcode, Settings, Accounts, sign in with the developer account. (2 min)
 4. Update the phone and watch to 27.3. (5 min, plus the update)
-5. Connect the phone to the main Mac with a cable, and tap Trust on the phone and watch. Turn on Developer Mode on both, in Settings, Privacy & Security. (10 min)
-6. Choose the bundle ID prefix. Changing it after step 7 means a new, empty app. The app's name can change at any time. (1 min)
+5. Choose the bundle ID prefix. Changing it after step 7 means a new, empty app. The app's name can change at any time. (1 min)
+6. Register the [four IDs and two apps](architecture.md#what-apple-must-know-before-the-first-upload), and add yourself as an internal tester of both. Install TestFlight on the phone. (20 min)
 7. Read the private word list the agents drafted, kept outside the repo, and add what is missing. (5 min)
 
 ### Later
@@ -117,8 +117,8 @@ Minutes are attention, not waiting. Agents write, review and merge the code.
 | **Step 7**, with the test app | Do one test session from the watch, with a few short faster parts. Walking it is fine | 20 |
 | | Find the planned run in the Workout app, tap Remove in the phone's test app, look again | 5 |
 | | Three nights: wear the watch. Each morning open the test app on the watch *before* unlocking the phone, then on the phone. Step 7 doesn't wait for this | 1 a day |
-| **Step 7**, first install | In App Store Connect, create the app and add yourself as an internal tester. Install TestFlight on the phone | 15 |
-| | Install the app, allow Health access to **all** recorded data, answer the setup questions, and check the "What I found" page | 15 |
+| **Step 7**, test copy | Connect the phone to the main Mac with a cable, and tap Trust on the phone and watch. Turn on Developer Mode on both, in Settings, Privacy & Security | 10 |
+| **Step 7**, first install | Install the app from TestFlight, allow Health access to **all** recorded data, answer the setup questions, and check the "What I found" page | 15 |
 | | Look through [the last 30 mornings](#6-phone-app) | 5 |
 | **Gate 1** | Use it 7 mornings in a row, and start at least 2 runs from the watch | 1 a day |
 | | Go through the history check on the phone. Save one export somewhere private | 30 |
@@ -141,7 +141,7 @@ Work stops at each one until the owner says yes. An agent's message is never a y
 | | Point | What is at stake |
 |---|---|---|
 | **OK 1** | The first push to a public repo, in step 1 | Everything in it is public for good |
-| **OK 2** | The test app reads real Health data, in step 5 | It shows counts and times on the devices and stores nothing |
+| **OK 2** | The test app reads real Health data, in step 5. **Given by the owner on 2026-12-23,** for reading on the owner's own devices, with nothing sent | It shows counts and times on the devices and stores nothing |
 | **OK 3** | The first wrist version loads real history, in step 7 | It stays on the phone and watch |
 | **OK 4** | The first deploy to Cloudflare, in step 21 | Invented data only |
 | **OK 5** | Real data goes to the server, in step 21 | From here on Cloudflare holds a copy |
@@ -270,7 +270,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 |---|---|---|
 | Real | The owner's | TestFlight |
 | Test copy (`.dev`) | Invented, except in the [restore test](#the-restore-test) | Xcode |
-| Test app, steps 5 and 18 (`.probe`) | Invented only. Shows counts from real Health data but stores none. Workouts it saves are marked as tests, ignored by the real app, and removed with one button. The test run itself is saved by Apple's Workout app, so only the owner can delete it, in Fitness | Xcode |
+| Test app, steps 5 and 18 (`.probe`) | Invented only. Shows counts from real Health data but stores none. Workouts it saves are marked as tests, ignored by the real app, and removed with one button. The test run itself is saved by Apple's Workout app, so only the owner can delete it, in Fitness | TestFlight, no cable needed |
 
 - **Invented mode.** The test copy can load any story from `vectors/`, so every screen and every stop can be shown without real data. Screenshots come only from here.
 
