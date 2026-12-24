@@ -571,6 +571,8 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 4. Before OK 5, the owner decides how long backups stay after a delete (`BACKUP_DAYS_AFTER_DELETE` in `server/wrangler.jsonc`). The Cloudflare account must have strong two-factor sign-in. The reminder to save a file stays on after the server is live, as a copy outside Cloudflare. Deleting in the app also clears the phone and watch.
 5. **OK 5:** the real app pairs and sends its data, from [the list that `Store` keeps](architecture.md#what-still-has-to-be-sent).
 
+- **Deploy only from CI,** and without the cached `server/target`. `worker-build` doesn't check the tools it downloads, and only CI does that for it, in `tools/ci/install-worker-build.sh`.
+- **In lab, force a panic once,** with a build made for that, and look at Cloudflare's logs. Of the panic itself they may show only a file and line.
 - **The app shows** when it last synced and when the last backup finished, and warns after 2 days without either.
 - **Done when:** a full restore works in lab. On live, counts on the phone and server match, two nightly backups have run, and a revoked token stops working.
 
@@ -699,7 +701,7 @@ GitHub-hosted runners only, which cost nothing for a public repo.
 
 | When | What |
 |---|---|
-| Every pull request, on Linux | Core tests, server type check and tests, lint, secret scan, file rules |
+| Every pull request, on Linux | Core tests, the server built and tested, lint, secret scan, file rules |
 | Every pull request, on macOS | Storage tests. From step 5, tests of the run plan code and unsigned builds of the phone and watch apps |
 | By hand, from `main` | Deploy to lab or live. The job waits for the owner's approval in GitHub, and only its last step sees the token |
 

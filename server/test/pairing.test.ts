@@ -1,19 +1,38 @@
-import { afterEach, expect, it, vi } from "vitest";
-import * as main from "../src/index";
-import { OPERATOR_KEY } from "./invented";
-import { call, directory, type Loose, operate, Phone } from "./support";
+import { afterEach, expect, it } from "vitest";
+import { createTestHarness } from "wrangler";
+import {
+  call,
+  type Loose,
+  OPERATOR_KEY,
+  operate,
+  Phone,
+  resetWorld,
+  root,
+  rows,
+  setClock,
+  shipped,
+} from "./support";
 
 const MINUTE = 60_000;
 const newCode = async (): Promise<string> => (await operate("POST /v1/ops/pairing-codes", {})).code;
 const pair = (code: string, from?: string) =>
   call("POST /v1/pair", { body: { code, name: "Phone" }, ...(from && { from }) });
 
-afterEach(() => vi.useRealTimers());
+afterEach(resetWorld);
 
-// The runtime refuses to start a Worker whose main file exports anything else. The tests still pass.
-it("exports only its handler and its classes", () => {
-  const { default: _, ...classes } = main;
-  for (const type of Object.values(classes)) expect(type).toBeTypeOf("function");
+// Everywhere else the tests put something around the Worker. This one is as it ships, and the runtime
+// refuses to start it if its main file exports anything but its handler and its classes.
+it("starts with the settings that ship", async () => {
+  const alone = createTestHarness({ root, workers: [{ config: shipped() }] });
+  try {
+    await alone.listen();
+    const health = await alone.fetch("/v1/health");
+    expect([health.status, await health.json()]).toEqual([200, { ok: true, last_backup_at: null }]);
+    const steered = await alone.fetch("/world", { method: "POST", body: '{"command":"alarms"}' });
+    expect([steered.status, await steered.json()]).toEqual([404, { error: "not_found" }]);
+  } finally {
+    await alone.close();
+  }
 });
 
 it("answers health without a token, and nothing else", async () => {
@@ -72,9 +91,9 @@ it("gives a code to only one of two phones that send it at the same time", async
 it("refuses a code after 10 minutes", async () => {
   const [early, late] = [await newCode(), await newCode()];
   const start = Date.now();
-  vi.useFakeTimers({ toFake: ["Date"], now: start + 9 * MINUTE });
+  await setClock(start + 9 * MINUTE);
   expect((await pair(early)).status).toBe(200);
-  vi.setSystemTime(start + 10 * MINUTE + 1000);
+  await setClock(start + 10 * MINUTE + 1000);
   expect((await pair(late)).status).toBe(401);
 });
 
@@ -93,10 +112,21 @@ it("limits wrong codes and keys by where they come from, and never a right one",
   expect((await call("GET /v1/ops/status", { key: OPERATOR_KEY, from })).status).toBe(200);
   expect((await pair(code, from)).status).toBe(200);
   // Another place has its own limit, whatever goes on elsewhere.
-  for (let i = 0; i < 1000; i++) await directory().wrongGuess(`invented ${i % 100}`);
+  await Promise.all(
+    Array.from({ length: 100 }, (_, i) => pair("AAAAAAAAAA", `invented ${i % 10}`)),
+  );
+  const counted = "SELECT * FROM wrong_guess WHERE source LIKE 'invented%' AND guesses = 10";
+  expect(await rows("directory", counted)).toHaveLength(10);
+  await rows(
+    "directory",
+    `INSERT INTO wrong_guess (source, since, guesses)
+     SELECT source || ' ' || value, since, guesses FROM wrong_guess, json_each(?)
+     WHERE source LIKE 'invented%'`,
+    JSON.stringify(Array.from({ length: 100 }, (_, i) => i)),
+  );
   expect((await pair("AAAAAAAAAA", "203.0.113.8")).status).toBe(401);
   // And 10 minutes later all is forgotten.
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * MINUTE });
+  await setClock(Date.now() + 10 * MINUTE);
   expect((await pair("AAAAAAAAAA", from)).status).toBe(401);
 });
 

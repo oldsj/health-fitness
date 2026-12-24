@@ -1,18 +1,26 @@
-import { evictAllDurableObjects, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { env } from "cloudflare:workers";
 import { afterEach, expect, it, vi } from "vitest";
-import { UserStore } from "../src/store";
-import { OPERATOR_KEY } from "./invented";
 import {
+  backups,
   call,
-  directory,
+  crashDirectory,
   exportFile,
+  fail,
+  hold,
+  type Item,
   invented,
   inventedOne,
   isEmpty,
   type Loose,
+  loseStore,
+  OPERATOR_KEY,
   operate,
   Phone,
+  resetWorld,
+  restartObjects,
+  rows,
+  runAlarm,
+  send,
+  setClock,
   userOf,
 } from "./support";
 
@@ -24,29 +32,28 @@ const backUp = async (phone: Phone) => {
 };
 const restore = (backup: string, store_id: string, as_copy = false) =>
   call("POST /v1/ops/restores", { key: OPERATOR_KEY, body: { backup, store_id, as_copy } });
-const isFilled = (store_id: string) =>
-  runInDurableObject(env.STORES.getByName(store_id), (_, { storage }) => {
-    return storage.kv.get("state") === "ready";
-  });
-const listed = async (prefix: string) =>
-  (await env.BACKUPS.list({ prefix })).objects.map(({ key }) => key);
+const change = (record: unknown, base_version = 0) => ({ base_version, record });
+/** Waits until a restore that nobody waits for has written this many records. */
+const arrived = (store: string, records: number) =>
+  vi.waitFor(
+    async () => expect(await rows({ store }, "SELECT id FROM record")).toHaveLength(records),
+    {
+      timeout: 30_000,
+    },
+  );
+const listed = backups.list;
 
-afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+afterEach(resetWorld);
 
 it("gives the same file from export, backup and restore", async () => {
   const phone = await Phone.pair();
   await phone.fill();
   const { backup, user_id, records, bytes, sha256 } = await backUp(phone);
   expect(records).toBe(invented().length);
-  expect(await (await env.BACKUPS.get(backup))?.text()).toBe(exportFile);
+  expect(await backups.text(backup)).toBe(exportFile);
 
   // The store is lost, with everything in it.
-  await runInDurableObject(env.STORES.getByName(phone.store_id), (_, state) =>
-    state.storage.deleteAll(),
-  );
+  await loseStore(phone.store_id);
   expect((await phone.call("GET /v1/export")).status).toBe(401);
 
   const store_id = crypto.randomUUID();
@@ -55,7 +62,7 @@ it("gives the same file from export, backup and restore", async () => {
   // Nothing changes for the user before the switch.
   expect((await userOf(phone)).store_id).toBe(phone.store_id);
   await operate(`PUT /v1/ops/users/${user_id}/store`, { store_id, replaces: phone.store_id });
-  await evictAllDurableObjects();
+  await restartObjects(store_id);
   expect(await phone.export()).toBe(exportFile);
 
   // The phone's cursor is from the lost store, so it starts over.
@@ -67,23 +74,23 @@ it("gives the same file from export, backup and restore", async () => {
 });
 
 it("refuses to restore into a store that has data", async () => {
-  const [phone, other] = [await Phone.pair(), await Phone.pair()];
+  const [phone, other, lost] = [await Phone.pair(), await Phone.pair(), await Phone.pair()];
   await phone.fill();
   await other.fill(invented().slice(0, 3));
+  await lost.fill(invented().slice(0, 3));
   const before = await other.export();
   const { backup } = await backUp(phone);
 
   // Its own current store, another user's, and one the directory doesn't know but that has data.
-  for (const { store_id } of [phone, other]) {
+  await rows("directory", "DELETE FROM store WHERE id = ?", lost.store_id);
+  for (const { store_id } of [phone, other, lost]) {
     const { status, body } = await restore(backup, store_id);
     expect([status, body]).toEqual([409, { error: "store_not_empty" }]);
   }
-  const lost = env.STORES.getByName(crypto.randomUUID());
-  await lost.open();
-  expect(await lost.fill(backup)).toEqual({ error: "store_not_empty" });
 
   expect(await phone.export()).toBe(exportFile);
   expect(await other.export()).toBe(before);
+  expect(await lost.export()).toBe(before);
 
   // Two at once.
   const store_id = crypto.randomUUID();
@@ -96,7 +103,7 @@ it("tells a restore that failed on the way from a bad backup, and leaves nothing
   await phone.fill();
   const { backup, records } = await backUp(phone);
   const store_id = crypto.randomUUID();
-  vi.spyOn(env.BACKUPS, "get").mockRejectedValueOnce(new Error("down"));
+  await fail(`get ${backup}`);
   const { status, body } = await restore(backup, store_id);
   expect([status, body]).toEqual([503, { error: "restore_failed" }]);
   expect(await isEmpty(store_id)).toBe(true);
@@ -106,48 +113,43 @@ it("tells a restore that failed on the way from a bad backup, and leaves nothing
 it("cleans up a restore that was cut off halfway", async () => {
   const phone = await Phone.pair();
   await phone.fill();
-  const { backup } = await backUp(phone);
+  const { backup, records } = await backUp(phone);
   // The directory restarts, so nobody is left to finish it.
-  const get = env.BACKUPS.get.bind(env.BACKUPS) as (key: string) => Promise<Loose>;
-  vi.spyOn(env.BACKUPS, "get").mockImplementationOnce((async (key: string) => {
-    await scheduler.wait(800);
-    return await get(key);
-  }) as Loose);
+  const slow = await hold(`get ${backup}`);
   const cutOff = crypto.randomUUID();
   const failed = restore(backup, cutOff);
-  await scheduler.wait(300);
-  await runInDurableObject(directory(), (_, state) => state.abort("restart")).catch(() => {});
+  await slow.reached();
+  await crashDirectory();
   expect((await failed).status).toBe(500);
-  await vi.waitFor(async () => expect(await isFilled(cutOff)).toBe(true), { timeout: 30_000 });
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61 * 60_000 });
-  await runDurableObjectAlarm(directory());
+  await slow.release();
+  await arrived(cutOff, records);
+  await setClock(Date.now() + 61 * 60_000);
+  await runAlarm();
   expect(await isEmpty(cutOff)).toBe(true);
   expect((await userOf(phone)).stores.map((s: Loose) => s.id)).not.toContain(cutOff);
 });
 
 it("leaves nothing of a restore whose store is deleted before its records arrive", async () => {
-  const { fill } = UserStore.prototype;
   for (const how of ["account", "copy", "store", "restart"]) {
     const phone = await Phone.pair();
     await phone.fill();
-    const { backup } = await backUp(phone);
-    vi.spyOn(UserStore.prototype, "fill").mockImplementationOnce(async function (this: Loose, key) {
-      await scheduler.wait(800);
-      return fill.call(this, key);
-    });
+    const { backup, records } = await backUp(phone);
     const store_id = crypto.randomUUID();
+    const slow = await hold(`store ${store_id}`);
     const restoring = restore(backup, store_id, how === "copy");
-    await scheduler.wait(300);
+    await slow.reached();
     if (how === "store") await operate(`DELETE /v1/ops/stores/${store_id}`);
     else await phone.call("DELETE /v1/account");
     if (how === "restart") {
       // Nobody waits for the records any more, but they still arrive.
-      await runInDurableObject(directory(), (_, state) => state.abort("restart")).catch(() => {});
+      await crashDirectory();
       expect((await restoring).status).toBe(500);
-      await vi.waitFor(async () => expect(await isFilled(store_id)).toBe(true), 30_000);
-      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61 * 60_000 });
-      await runDurableObjectAlarm(directory());
+      await slow.release();
+      await arrived(store_id, records);
+      await setClock(Date.now() + 61 * 60_000);
+      await runAlarm();
     } else {
+      await slow.release();
       const { status, body } = await restoring;
       expect([status, body], how).toEqual([404, { error: "no_such_store" }]);
     }
@@ -163,16 +165,13 @@ it("leaves nothing of a restore that took more than an hour", async () => {
   const phone = await Phone.pair();
   await phone.fill();
   const { backup } = await backUp(phone);
-  const { fill } = UserStore.prototype;
-  vi.spyOn(UserStore.prototype, "fill").mockImplementationOnce(async function (this: Loose, key) {
-    await scheduler.wait(800);
-    return fill.call(this, key);
-  });
   const store_id = crypto.randomUUID();
+  const slow = await hold(`store ${store_id}`);
   const restoring = restore(backup, store_id);
-  await scheduler.wait(300);
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61 * 60_000 });
-  await runDurableObjectAlarm(directory());
+  await slow.reached();
+  await setClock(Date.now() + 61 * 60_000);
+  await runAlarm();
+  await slow.release();
   expect((await restoring).status).toBe(404);
   expect(await isEmpty(store_id)).toBe(true);
   expect((await userOf(phone)).stores).toHaveLength(1);
@@ -182,7 +181,7 @@ it("refuses a damaged backup, and leaves nothing of it", async () => {
   const phone = await Phone.pair();
   await phone.fill();
   const { backup, user_id } = await backUp(phone);
-  const facts = (await env.BACKUPS.head(backup))?.customMetadata ?? {};
+  const facts = (await backups.facts(backup)) ?? {};
   const damaged = {
     "a changed number": exportFile.replace('"value":12.5', '"value":13.5'),
     "a record less": exportFile.replace(/\n.*,\n/, "\n"),
@@ -192,7 +191,7 @@ it("refuses a damaged backup, and leaves nothing of it", async () => {
   for (const [what, text] of Object.entries(damaged)) {
     expect(text, what).not.toBe(exportFile);
     const key = `${user_id}/20260101T000000000Z.json`;
-    await env.BACKUPS.put(key, text, { customMetadata: facts });
+    await backups.put(key, text, facts);
     const store_id = crypto.randomUUID();
     const { status, body } = await restore(key, store_id);
     expect([status, body], what).toEqual([422, { error: "bad_backup" }]);
@@ -274,8 +273,8 @@ it("lets a phone look at a copy, from where nothing leads to the real user", asy
   const gone = { records_deleted: true, backups_deleted: true, backups_delete_at: null };
   expect((await byPhone.guest.call("DELETE /v1/account")).body).toEqual(gone);
   expect((await forgotten.guest.sync()).status).toBe(200);
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31 * DAY });
-  await runDurableObjectAlarm(directory());
+  await setClock(Date.now() + 31 * DAY);
+  await runAlarm();
   const { users } = await operate("GET /v1/ops/status");
   for (const { store_id, user_id, guest } of [copy, byPhone, forgotten]) {
     expect(await isEmpty(store_id)).toBe(true);
@@ -292,12 +291,11 @@ it("doesn't count a store that lost its data as backed up", async () => {
   await phone.fill();
   await backUp(phone);
   const { last_backup_at } = (await call("GET /v1/health")).body;
-  await runInDurableObject(env.STORES.getByName(phone.store_id), (_, { storage }) =>
-    storage.deleteAll(),
-  );
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2 * DAY });
-  await runDurableObjectAlarm(directory());
-  vi.setSystemTime(Date.now() + 1000);
+  await loseStore(phone.store_id);
+  const later = Date.now() + 2 * DAY;
+  await setClock(later);
+  await runAlarm();
+  await setClock(later + 1000);
   expect((await operate("POST /v1/ops/backups")).failed).toBe(1);
   expect((await call("GET /v1/health")).body.last_backup_at).toBe(last_backup_at);
   await phone.call("DELETE /v1/account");
@@ -311,16 +309,20 @@ it("ends a backup or a download that can't go on, so nothing waits for it", asyn
     Array.from({ length: 15 }, () => ({ ...answer, id: crypto.randomUUID(), body })),
   );
   const { user_id } = await userOf(phone);
-  const store = env.STORES.getByName(phone.store_id);
-  await runInDurableObject(store, async (instance, { storage }) => {
-    const download = instance.export();
-    const saving = instance.backUp(`${user_id}/20260101T000000000Z.json`, phone.store_id);
-    // Stands for any error while the records are read.
-    storage.sql.exec("ALTER TABLE record RENAME TO broken");
-    await expect(saving).rejects.toThrow();
-    await expect(download?.text()).rejects.toThrow();
-    storage.sql.exec("ALTER TABLE broken RENAME TO record");
-  });
+  const store = { store: phone.store_id };
+  const [slowBackup, slowDownload] = [await hold(`put ${user_id}`), await hold("answer")];
+  const download = await send("GET /v1/export", { key: phone.token });
+  await slowDownload.reached();
+  const saving = operate("POST /v1/ops/backups");
+  await slowBackup.reached();
+  // Stands for any error while the records are read.
+  await rows(store, "ALTER TABLE record RENAME TO broken");
+  await slowBackup.release();
+  await slowDownload.release();
+  expect((await saving).failed).toBe(1);
+  await expect(download.text()).rejects.toThrow();
+  await rows(store, "ALTER TABLE broken RENAME TO record");
+  expect(await listed(user_id)).toEqual([]);
   expect((await phone.call("DELETE /v1/account")).body.records_deleted).toBe(true);
 }, 20_000);
 
@@ -331,30 +333,37 @@ it("backs up each night by itself, and removes copies after 30 days", async () =
   const files = async () => (await listed(user_id)).length;
   // 1 PM UTC, so the next backup hour is 19 hours away.
   const start = Math.floor(Date.now() / DAY) * DAY + DAY + 13 * 60 * 60_000;
-  vi.useFakeTimers({ toFake: ["Date"], now: start });
-  const alarm = () => runDurableObjectAlarm(directory());
+  await setClock(start);
 
-  expect(await alarm()).toBe(true);
+  expect(await runAlarm()).toBe(true);
   expect(await files()).toBe(2);
-  expect(await alarm()).toBe(true);
+  expect(await runAlarm()).toBe(true);
   expect(await files()).toBe(2);
-  vi.setSystemTime(start + DAY);
-  await alarm();
+  await setClock(start + DAY);
+  await runAlarm();
   expect(await files()).toBe(3);
   const last = (await call("GET /v1/health")).body.last_backup_at;
   expect(Date.parse(last)).toBe(start + DAY);
   expect((await phone.sync()).body.last_backup_at).toBe(last);
 
   // R2 is down for a month. The old copies stay until there is a new one.
-  const down = vi.spyOn(env.BACKUPS, "put").mockRejectedValue(new Error("down"));
-  vi.setSystemTime(start + 40 * DAY);
-  await alarm();
-  expect(down).toHaveBeenCalled();
+  const down = await fail("put", "down", 1000);
+  await setClock(start + 40 * DAY);
+  await runAlarm();
+  expect(await down.met()).toBeGreaterThan(0);
   expect(await files()).toBe(3);
-  down.mockRestore();
-  await alarm();
+  await down.release();
+  await runAlarm();
   expect(await listed(user_id)).not.toContain(backup);
   expect(await files()).toBe(1);
+});
+
+it("goes on every hour, also after one that failed", async () => {
+  await rows("directory", "ALTER TABLE notice RENAME TO broken");
+  expect(await runAlarm()).toBe(true);
+  await rows("directory", "ALTER TABLE broken RENAME TO notice");
+  expect(await runAlarm()).toBe(true);
+  expect(await runAlarm()).toBe(true);
 });
 
 it("says when a backup has fewer records than the one before", async () => {
@@ -385,12 +394,15 @@ it("says when a backup has fewer records than the one before", async () => {
 it("never replaces a backup, and keeps none that changed while it was written", async () => {
   const phone = await Phone.pair();
   await phone.fill();
+  // Two in the same millisecond would have the same name.
+  const now = Date.now();
+  await setClock(now);
   const { backup, user_id } = await backUp(phone);
-  const store = env.STORES.getByName(phone.store_id);
-  await runInDurableObject(store, async (instance) => {
-    await expect(instance.backUp(backup, phone.store_id)).rejects.toThrow();
-  });
-  expect(await (await env.BACKUPS.get(backup))?.text()).toBe(exportFile);
+  await phone.sync([change({ ...inventedOne("answer"), id: crypto.randomUUID() })]);
+  const again = await operate("POST /v1/ops/backups");
+  expect(again.failed).toBeGreaterThan(0);
+  expect(again.backups.map((b: Loose) => b.user_id)).not.toContain(user_id);
+  expect(await backups.text(backup)).toBe(exportFile);
 
   // Enough records for several parts, and one that changes before the last part is read.
   const [answer] = invented();
@@ -399,36 +411,25 @@ it("never replaces a backup, and keeps none that changed while it was written", 
     id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
     body: { ...answer?.body, value: "x".repeat(200_000) },
   });
-  await phone.sync(Array.from({ length: 12 }, (_, n) => ({ base_version: 0, record: big(n) })));
-  const key = `${user_id}/20260101T000000000Z.json`;
-  await runInDurableObject(store, async (instance) => {
-    const saving = instance.backUp(key, phone.store_id);
-    const failed = expect(saving).rejects.toThrow();
-    const changes = [{ base_version: 0, record: { ...big(999), body: answer?.body } }];
-    const { store_id } = phone;
-    const extras = { store_id, last_backup_at: null, notices: [] };
-    instance.sync(JSON.stringify({ store_id, cursor: 0, changes }), extras);
-    await failed;
-  });
-  expect(await env.BACKUPS.head(key)).toBeNull();
+  const { results } = (await phone.sync(Array.from({ length: 12 }, (_, n) => change(big(n))))).body;
+  await setClock(now + 1000);
+  const slowBackup = await hold(`put ${user_id}`);
+  const saving = operate("POST /v1/ops/backups");
+  await slowBackup.reached();
+  await phone.fill([{ ...big(999), body: answer?.body } as Item]);
+  await slowBackup.release();
+  expect((await saving).failed).toBe(1);
+  expect(await listed(user_id)).toEqual([backup]);
 
   // The same for a download, which has no R2 to check it. Here the size stays the same. An answer is
   // only added, so it takes an earlier one to replace it.
-  await runInDurableObject(store, async (instance, { storage }) => {
-    const download = instance.export();
-    const { store_id } = phone;
-    const last = { ...big(11), edited_at: "2020-01-01T00:00:00.000Z" };
-    const record = { ...last, body: { ...last.body, value: "y".repeat(200_000) } };
-    const { version } = storage.sql
-      .exec<{ version: number }>("SELECT version FROM record WHERE id = ?", record.id)
-      .one();
-    const body = JSON.stringify({
-      store_id,
-      cursor: 0,
-      changes: [{ base_version: version, record }],
-    });
-    const extras = { store_id, last_backup_at: null, notices: [] };
-    expect(instance.sync(body, extras)).toMatchObject({ counts: { saved: 1 } });
-    await expect(download?.text()).rejects.toThrow();
-  });
+  const slowDownload = await hold("answer");
+  const download = await send("GET /v1/export", { key: phone.token });
+  await slowDownload.reached();
+  const last = { ...big(11), edited_at: "2020-01-01T00:00:00.000Z" };
+  const record = { ...last, body: { ...last.body, value: "y".repeat(200_000) } };
+  const changed = await phone.sync([change(record, results[11].version)]);
+  expect(changed.body.results[0].status).toBe("saved");
+  await slowDownload.release();
+  await expect(download.text()).rejects.toThrow();
 });

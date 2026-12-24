@@ -15,7 +15,7 @@ Do this once, at the end of a feature. Run the changed thing the way its user wo
 
 Run each block from `server/` in **your own** worktree. If your shell resets between calls, `cd` there by full path each time. Everything the run writes goes in `server/.wrangler/verify/`, which git ignores, and the system picks free ports, so worktrees don't clash.
 
-**1. Tests and types.** This also installs the packages.
+**1. Tests and types.** This also installs the packages and builds the Worker, which takes a minute the first time. [README.md](../../../README.md#build) says what it needs. If your commands run on a machine that stops everything when a command ends, put the blocks you need in one script.
 
 ```sh
 make -C .. server types
@@ -40,7 +40,7 @@ else
     --env-file $run/vars --persist-to $run/state --show-interactive-dev-session=false \
     >>$run/out.log 2>&1 </dev/null &
   echo $! >$run/pid
-  for _ in $(seq 60); do
+  for _ in $(seq 120); do   # it builds the Worker first
     url=$(tail -n "+$((from + 1))" $run/out.log | sed -n 's/.*Ready on \(http[^ ]*\).*/\1/p')
     [ -n "$url" ] && curl -fsS "$url/v1/health" && echo "$url" >$run/url && break
     sleep 0.5
@@ -99,13 +99,13 @@ Backup and restore. First a copy to look at: a second phone deletes it, and the 
 ops POST backups >$run/backup && jq -c '.backups[0]|{records,bytes,sha256}' $run/backup
 shasum -a 256 $records                              # the same as the backup's
 user=$(jq -r '.backups[0].user_id' $run/backup); file=$(jq -r '.backups[0].backup' $run/backup)
-copy=$(uuidgen | tr A-Z a-z)
+copy=$(node -p 'crypto.randomUUID()')
 ops POST restores "{\"backup\":\"$file\",\"store_id\":\"$copy\",\"as_copy\":true}" >$run/copy   # 200
 pair "$(ops POST pairing-codes "$(jq -c '{user_id}' $run/copy)" | jq -r .code)" >$run/copy-phone      # 200, 200
 ask DELETE account "$(jq -r .token $run/copy-phone)"          # 200, all of the copy
 ask GET export "$(jq -r .token $run/copy-phone)"              # 401
 phone GET export | cmp - $records && echo "still the same file"
-old=$(jq -r .store_id $run/phone); new=$(uuidgen | tr A-Z a-z)
+old=$(jq -r .store_id $run/phone); new=$(node -p 'crypto.randomUUID()')
 restore="{\"backup\":\"$file\",\"store_id\":\"$new\"}"
 ops POST restores "$restore"                        # 200, the same count and sha256
 ops POST restores "$restore"                        # 409 store_not_empty

@@ -1,0 +1,13 @@
+[package]
+name = "records"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Which records the server takes, and their exact text"
+
+[dependencies]
+# The same one that comes with the `worker` crate.
+icu_normalizer = { version = "=2.4.0", default-features = false, features = ["compiled_data"] }
+
+[lints]
+workspace = true

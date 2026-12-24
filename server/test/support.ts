@@ -1,12 +1,17 @@
-import { runInDurableObject } from "cloudflare:test";
-import { env, exports } from "cloudflare:workers";
-import { expect, vi } from "vitest";
-import exportFile from "../../vectors/store/export-5.json?raw";
-import { UserStore } from "../src/store";
-import { OPERATOR_KEY } from "./invented";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { afterAll, expect, vi } from "vitest";
+import { createTestHarness, experimental_readRawConfig } from "wrangler";
+
+/** An operator key for tests. The real ones are only in the owner's password manager. */
+export const OPERATOR_KEY = "invented".repeat(5);
+
+export const root = fileURLToPath(new URL("..", import.meta.url));
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 /** An invented export that the phone app wrote, with every kind of record. */
-export { exportFile };
+export const exportFile = read("../../vectors/store/export-5.json");
 
 /** Parsed JSON. The tests check its content, so its type would only repeat them. */
 // biome-ignore lint/suspicious/noExplicitAny: see above
@@ -24,6 +29,125 @@ export type Item = {
 type Change = { base_version: number; record: Item };
 type Answer = { status: number; headers: Headers; text: string; body: Loose };
 
+// MARK: The Worker
+
+/** The settings that ship, with an invented key, and without the build that already ran. */
+export function shipped(): Loose {
+  const { rawConfig } = experimental_readRawConfig({ config: `${root}wrangler.jsonc` });
+  const { env: _, build: __, secrets: ___, ...config } = rawConfig as Loose;
+  const OPERATOR_KEY_HASH = createHash("sha256").update(OPERATOR_KEY).digest("hex");
+  return { ...config, vars: { ...config.vars, OPERATOR_KEY_HASH } };
+}
+
+// Each file of tests has a Worker of its own: the built one, with test/world.js around it.
+const { main, ...settings } = shipped();
+const config = { ...settings, main: "test/world.js", alias: { "built-worker": `./${main}` } };
+export const server = createTestHarness({ root, workers: [{ config }] });
+await server.listen();
+afterAll(() => server.close());
+const worker = server.getWorker();
+const { BACKUPS } = await worker.getEnv();
+
+/** The backups themselves, past anything the tests put in the way of the Worker. */
+export const backups = {
+  text: async (key: string): Promise<string | undefined> => (await BACKUPS.get(key))?.text(),
+  facts: async (key: string): Promise<Record<string, string> | undefined> =>
+    (await BACKUPS.head(key))?.customMetadata,
+  put: (key: string, text: string, customMetadata: Record<string, string>) =>
+    BACKUPS.put(key, text, { customMetadata }),
+  list: async (prefix: string): Promise<string[]> =>
+    (await BACKUPS.list({ prefix })).objects.map(({ key }: { key: string }) => key),
+};
+
+/** Forgets everything the objects hold in memory. */
+export async function restartObjects(store_id: string): Promise<void> {
+  await worker.evictDurableObject("STORES", { name: store_id });
+  await worker.evictDurableObject("DIRECTORY", { name: "directory" });
+}
+
+// MARK: The world around it
+
+async function command(name: string, values: object = {}): Promise<Loose> {
+  const body = JSON.stringify({ command: name, ...values });
+  const response = await server.fetch("/world", { method: "POST", body });
+  expect(response.status).toBe(200);
+  return await response.json();
+}
+
+/** Stops the Worker's clock at a time, or lets it run again. */
+export const setClock = (clock: number | null) => command("set", { clock });
+export const setVars = (vars: Record<string, unknown>) => command("set", { vars });
+/** Back to normal. Whatever is held goes on. */
+export const resetWorld = () => command("reset");
+
+/** How often a rule was met, and the end of it. What it holds goes on. */
+const rule = async (values: object) => {
+  const rule = await command("rule", values);
+  return {
+    met: (): Promise<number> => command("met", { rule }),
+    release: () => command("release", { rule }),
+  };
+};
+
+/**
+ * Lets calls fail. `on` is the start of their name: `put <key>`, `get`, `head` or `delete` for R2,
+ * `store <id>` for a call to a store, or `directory`.
+ */
+export const fail = (on: string, text = "down", times = 1) => rule({ on, fail: text, times });
+
+/**
+ * Holds the next call after `skip` others, until it is released. `answer <path>` holds an answer
+ * that has started: the phone has its headers, and nobody has read the rest.
+ */
+export async function hold(on: string, { skip = 0 } = {}) {
+  const held = await rule({ on, skip });
+  return {
+    ...held,
+    reached: () =>
+      vi.waitFor(async () => expect(await held.met()).toBe(1), { timeout: 30_000, interval: 10 }),
+  };
+}
+
+/** The errors that left an object, as the runtime would log them. */
+export const errorsThatLeft = (): Promise<string[]> => command("left");
+
+const object = (binding: string, name: string, path: string, more: object = {}) =>
+  command("object", { binding, name, path, ...more });
+
+/** The rows of one of the databases. */
+export const rows = (
+  where: { store: string } | "directory",
+  query: string,
+  ...values: string[]
+): Promise<Loose[]> =>
+  where === "directory"
+    ? object("DIRECTORY", where, "rows", { query, values })
+    : object("STORES", where.store, "rows", { query, values });
+
+/** Runs the hourly job now, as the runtime does. `false` if no time was set for it. */
+export async function runAlarm(): Promise<boolean> {
+  const before = await command("alarms");
+  if (!(await object("DIRECTORY", "directory", "alarm"))) return false;
+  await vi.waitFor(async () => expect(await command("alarms")).toBeGreaterThan(before), {
+    timeout: 30_000,
+    interval: 10,
+  });
+  return true;
+}
+
+/** The directory stops in the middle of whatever it does. */
+export const crashDirectory = async (): Promise<void> => {
+  expect(await object("DIRECTORY", "directory", "restart")).toBe(true);
+};
+
+/** A store loses everything it had. */
+export const loseStore = (store_id: string): Promise<void> => object("STORES", store_id, "lose");
+
+/** Whether anything at all is left in a store's object. */
+export const isEmpty = (store_id: string): Promise<boolean> => object("STORES", store_id, "empty");
+
+// MARK: Requests
+
 /** A copy each time, so a test can change it. */
 export const invented = (): Item[] => JSON.parse(exportFile).records;
 export const inventedOne = (kind: string): Item => {
@@ -34,21 +158,26 @@ export const inventedOne = (kind: string): Item => {
 export const newChanges = (records: Item[]): Change[] =>
   records.map((record) => ({ base_version: 0, record }));
 
-export async function call(
+/** Sends a request, and leaves reading the answer to the test. */
+export function send(
   route: string,
   { key, body, from = "192.0.2.1" }: { key?: string; body?: unknown; from?: string } = {},
-): Promise<Answer> {
-  const [method = "", path] = route.split(" ");
-  const response = await exports.default.fetch(`https://server.example.com${path}`, {
+) {
+  const [method = "", path = ""] = route.split(" ");
+  return server.fetch(path, {
     method,
     headers: { "cf-connecting-ip": from, ...(key && { authorization: `Bearer ${key}` }) },
     ...(body !== undefined && { body: typeof body === "string" ? body : JSON.stringify(body) }),
   });
+}
+
+export async function call(...request: Parameters<typeof send>): Promise<Answer> {
+  const response = await send(...request);
   const text = await response.text();
   const isJson = response.headers.get("content-type") === "application/json";
   return {
     status: response.status,
-    headers: response.headers,
+    headers: response.headers as unknown as Headers,
     text,
     body: isJson ? JSON.parse(text) : null,
   };
@@ -107,22 +236,4 @@ export class Phone {
 export async function userOf(phone: Phone): Promise<Loose> {
   const { users } = await operate("GET /v1/ops/status");
   return users.find((u: Loose) => u.devices.some((d: Loose) => d.id === phone.device_id));
-}
-
-export const directory = () => env.DIRECTORY.getByName("directory");
-
-/** Whether anything at all is left in a store's object. */
-export const isEmpty = (store_id: string): Promise<boolean> =>
-  runInDurableObject(env.STORES.getByName(store_id), async (_, { storage }) => {
-    const tables = storage.sql.exec("SELECT * FROM sqlite_schema").toArray();
-    return tables.length === 0 && (await storage.list()).size === 0;
-  });
-
-/** Makes wiping one store take a while, so that a test can do something meanwhile. */
-export function slowWipe(store_id: string): void {
-  const { wipe } = UserStore.prototype;
-  vi.spyOn(UserStore.prototype, "wipe").mockImplementation(async function (this: Loose) {
-    if (this.ctx.id.equals(env.STORES.idFromName(store_id))) await scheduler.wait(800);
-    return wipe.call(this);
-  });
 }

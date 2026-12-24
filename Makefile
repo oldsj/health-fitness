@@ -13,7 +13,7 @@ SWIFT_FILES = packages/*/Package.swift packages/*/Sources packages/*/Tests apple
 	apple/Probe/Logic/Package.swift apple/Probe/Logic/Sources apple/Probe/Logic/Tests \
 	apple/Probe/Shared apple/Probe/Phone apple/Probe/Watch tools/apple/stubs
 
-CHECKS = core store design app-logic run-plan run-recorder probe-logic apps server types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
+CHECKS = core store design app-logic run-plan run-recorder probe-logic apps server lint-rust types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
 MAC_CHECKS = store design app-logic run-plan run-recorder probe-logic apps project
 
 # The Mac is shared, so one part at a time.
@@ -82,10 +82,15 @@ probe-logic:
 apps:
 	@$(STEP) $@ tools/apple/typecheck.sh
 
+# Builds the Worker first. That needs Rust, from rustup, and worker-build: see README.md.
 server: server/node_modules/.package-lock.json
 	@$(STEP) $@ npm --prefix server test
 
-types: server/worker-configuration.d.ts
+lint-rust:
+	@$(STEP) $@ npm --prefix server run lint
+
+# Of the server's tests, which are in TypeScript.
+types: server/node_modules/.package-lock.json
 	@$(STEP) $@ npm --prefix server run typecheck
 
 lint-ts: server/node_modules/.package-lock.json
@@ -145,6 +150,3 @@ check-history:
 server/node_modules/.package-lock.json: server/package.json server/package-lock.json
 	npm --prefix server ci
 	@touch $@
-
-server/worker-configuration.d.ts: server/wrangler.jsonc server/node_modules/.package-lock.json
-	npm --prefix server run types

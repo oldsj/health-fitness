@@ -9,16 +9,17 @@ It is at an early stage, and there is nothing to install yet. Every example here
 | `packages/Core` | The rules, in pure Swift |
 | `packages/Store` | The database, with GRDB |
 | `apple/` | The phone and watch apps |
-| `server/` | The Worker, in TypeScript |
-| `vectors/`, `schemas/` | Invented test cases and record formats, shared by both languages |
+| `server/` | The Worker, in Rust. Its tests are in TypeScript |
+| `vectors/`, `schemas/` | Invented test cases and record formats, shared by all of them |
 | `docs/` | [The plan](docs/plan.md), rules, architecture and screens |
 
 ## Build
 
-You need a Mac with Swift 6.4 or later and Node 24 or later. Xcode is needed only for the apps.
+You need a Mac with Swift 6.4 or later and Node 24 or later. Xcode is needed only for the apps. The Worker needs [rustup](https://rustup.rs), which fetches the right Rust by itself, and builds on Linux too. There, `worker-build` also needs `build-essential`, `pkg-config` and `libssl-dev`.
 
 ```sh
 brew install gitleaks actionlint shellcheck xcodegen
+cargo install worker-build --version 0.9.0 --locked
 make setup
 make check
 ```

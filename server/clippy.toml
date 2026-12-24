@@ -1,0 +1,9 @@
+allow-unwrap-in-tests = true
+
+# Each of these has its one place, marked with the reason. Anywhere else it is refused.
+disallowed-macros = [
+  { path = "worker::console_debug", reason = "it could say what a device sent. Only `log` writes to the log" },
+  { path = "worker::console_error", reason = "it could say what a device sent. Only `log` writes to the log" },
+  { path = "worker::console_log", reason = "it could say what a device sent. Only `log` writes to the log" },
+  { path = "worker::console_warn", reason = "it could say what a device sent. Only `log` writes to the log" },
+]

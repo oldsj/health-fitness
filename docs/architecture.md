@@ -58,7 +58,7 @@ flowchart LR
 - **It must work with no network.** Early morning, on a trail, or in a gym basement.
 - **The rules are small and deterministic.** They need no server compute.
 
-What this costs: rule changes ship as app updates, not server deploys. With one user on TestFlight that is acceptable. If a server or web page needs the engine later, compile the Swift package to WebAssembly or port it to TypeScript, and check it against the same [test vectors](#testing). Don't keep two versions before there is a need.
+What this costs: rule changes ship as app updates, not server deploys. With one user on TestFlight that is acceptable. If a server or web page needs the engine later, compile the Swift package to WebAssembly or port it to Rust, and check it against the same [test vectors](#testing). Don't keep two versions before there is a need.
 
 ### The engine in two steps
 
@@ -671,7 +671,7 @@ record (kind TEXT, id TEXT, version INTEGER UNIQUE, schema INTEGER,
 
 `device_id` and `edited_at` come from the record: the device where it was edited, which can be the watch. The table doesn't say which device sent it. `body` is kept as the exact text of the export file, so an export needs no conversion.
 
-One generic table is enough, because the server stores and returns records without querying inside them. Each kind is checked against a JSON Schema in `schemas/`, which the Swift tests read too. `server/src/records.ts` lists the kinds with their schemas and merge rule. Add typed tables when a web view needs them. Deploy a server that understands a new schema version before the app that sends it.
+One generic table is enough, because the server stores and returns records without querying inside them. Each kind is checked against a JSON Schema in `schemas/`, which the Swift tests read too. `server/crates/records/src/kinds.rs` lists the kinds with their schemas and merge rule. Add typed tables when a web view needs them. Deploy a server that understands a new schema version before the app that sends it.
 
 | Route | Who | Purpose |
 |---|---|---|
@@ -691,11 +691,14 @@ Conventions:
 - `wrangler.jsonc` with separate, fully written environments (bindings are not inherited), `workers_dev: false`, `preview_urls: false`.
 - Declare the classes with the current [`exports` setting](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) and `"storage": "sqlite"`, not the older `migrations` list.
 - Write in `transactionSync`, and keep no per-user data in module variables, because objects can share an isolate. `Directory` creates its tables in the constructor. A `UserStore` does so only once it was opened, so that a deleted one stays empty.
-- Log store, user and device IDs, counts and timings. Never log a request body, a record's ID or a sender's address. The runtime logs the message of an error that leaves an object, so `quiet` in `server/src/log.ts` takes the message off. Cloudflare's own line for each request is off, because it holds the address, and so are its traces, which hold the city.
+- Log store, user and device IDs, counts and timings. Never log a request body, a record's ID or a sender's address. An error's text can quote them, so the log gets the line of our code where it happened, and no error leaves an object, because the runtime would log its message. Only `log.rs` may write to the log. Cloudflare's own line for each request is off, because it holds the address, and so are its traces, which hold the city.
 - Always end a stream that is written, also after an error. The reader waits for the rest otherwise.
 - An answer that leaves an object can hold 32 MiB at most, so everything in it has a limit.
-- Hash with `createHash` from `node:crypto`. It is synchronous, so checking a code and using it up is one step.
-- The main file may export only its handler and classes. With anything else the Worker doesn't start, even if the tests pass.
+- Hash with `createHash` from `node:crypto`. It is synchronous, so checking a code and using it up is one step. Compare secrets with its `timingSafeEqual`.
+- A panic can't be caught in WebAssembly, and every request in the same copy of the Worker would hang. So `crash.rs` logs its place and ends that copy, and the next request gets a new one. Clippy refuses `unwrap`, `expect`, `panic!` and indexing.
+- A whole number on its way to or from SQLite passes through floating point, which changes it above 2^53 without a word. `Directory` therefore sends its values, and gets each row, as one JSON text (`database.rs`). `UserStore` can't, because a body may be too long for that, but its own numbers are small.
+- An error inside `transactionSync` has to come out of it as an error, or nothing is undone. `runtime::transaction` takes care of that.
+- `crates/records` reads and writes JSON the way JavaScript does, because the phone and the export file go by that. It refuses to load a schema with a keyword that it doesn't know.
 
 ### Sign-in
 
@@ -891,7 +894,7 @@ So the engine, planner, lift log, merging, next weights, import parser, database
 | Weights | Pounds and kilograms, small steps, back-off rounding, no drift after many sessions | Linux and macOS |
 | Import | Invented files: duplicate exercise, odd columns, missing sets, second run | Linux and macOS |
 | Database | Migrations from every released version. Export, import, and compare | macOS |
-| Server | Vitest with [`@cloudflare/vitest-plugin`](https://developers.cloudflare.com/workers/testing/vitest-integration/), which runs Durable Objects and R2 locally: auth, operator key, sync, a changed store, conflicts, delete, backup and restore | Linux |
+| Server | Vitest sends requests to the built Worker, with Durable Objects and R2 running locally in [Wrangler's test harness](https://developers.cloudflare.com/workers/testing/). `test/world.js` wraps the Worker to stop its clock, fail or hold a call, and look into an object: auth, operator key, sync, a changed store, conflicts, delete, backup and restore | Linux |
 | App builds | Unsigned simulator builds | macOS |
 | Following a run: steps, pace, splits, the run log | The [invented runs](running.md#invented-runs-for-the-tests), and a log cut off after every line | macOS |
 | Health, sessions, haptics, sync between devices | By hand | Real iPhone and watch |
@@ -915,8 +918,10 @@ apple/
 packages/Core/            Engine, Planner, Lifting, Records. Foundation only
 packages/Measure/         from step 31: the math for jump video and bar speed. Foundation only
 packages/Store/           GRDB database and queries
-server/                   Worker and Durable Objects
-schemas/  vectors/        shared by Swift and TypeScript tests
+server/                   Worker and Durable Objects, in Rust, with tests in TypeScript
+  crates/records/         which records it takes, and their exact text
+  crates/worker/          requests, sign-in, stores and backups
+schemas/  vectors/        shared by the Swift code and the server
 docs/
 ```
 
@@ -926,7 +931,7 @@ docs/
 
 **CI,** on GitHub-hosted runners:
 
-- `ubuntu-24.04`: Swift core tests (the image has Swift 6.4), server type check and tests, lint, secret scan.
+- `ubuntu-24.04`: Swift core tests (the image has Swift 6.4), the server built and tested, lint, secret scan.
 - `xcode-27`: database tests and unsigned builds. The [image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) defaults to Xcode 27.1, so select 27.3.
 - Pin actions by commit. Never use `pull_request_target`.
 - Deploy the Worker from `main` only, after tests, using a token from a protected GitHub environment. Only the deploy step sees it.
@@ -947,7 +952,7 @@ Goals come before lifting because a race date is a deadline and planning is most
 
 | Decision | Alternatives | Why |
 |---|---|---|
-| Engine on phone and watch, in Swift | Server in TypeScript, or both | Works offline and with the phone locked. One version of the rules |
+| Engine on phone and watch, in Swift | On the server, or both | Works offline and with the phone locked. One version of the rules |
 | Engine in two steps, `derive` and `decide` | Whole engine on both devices | The watch lacks 60 days of history, and the phone may be locked in the morning |
 | Pain as issues with their own check-ins | One pain note per day | Limits depend on the tissue, and states depend on each issue's history |
 | Goals before lifting | Lifting first | A race date is a deadline, and StrongLifts works until ours is ready |
@@ -958,6 +963,7 @@ Goals come before lifting because a race date is a deadline and planning is most
 | Progression as tracks | A next-weight field on each exercise | Same exercise shared or separate across A and B |
 | Whole-number weights with their unit | Decimals in one unit | No rounding drift |
 | GRDB | SwiftData, Core Data | Clear SQL and migrations, testable without Xcode |
+| Server in Rust (decided by the owner) | TypeScript, as it was at first | The compiler catches more mistakes. It costs us our own JSON reader, and care with panics |
 | Generic server records | Typed tables | Only the devices query the data |
 | Watch syncs through the phone | Watch talks to the server | One uploader, no token on the watch |
 | Paired token | Sign in with Apple now | Smallest safe option for one user |

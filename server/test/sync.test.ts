@@ -1,6 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { globSync, readFileSync } from "node:fs";
+import { basename } from "node:path";
 import { expect, it } from "vitest";
-import { MAX_SYNC_BYTES } from "../src/http";
-import { kinds, MAX_RECORD_BYTES } from "../src/records";
 import {
   exportFile,
   type Item,
@@ -9,31 +10,80 @@ import {
   type Loose,
   newChanges,
   Phone,
+  root,
+  rows,
 } from "./support";
+
+const MAX_SYNC_BYTES = 4 * 1024 * 1024;
+const MAX_RECORD_BYTES = 1024 * 1024;
 
 const change = (record: unknown, base_version = 0) => ({ base_version, record });
 const later = (record: Item, seconds = 1): string =>
   new Date(Date.parse(record.edited_at) + seconds * 1000).toISOString();
 
-it("has every schema in schemas/kinds", () => {
-  const files = Object.keys(import.meta.glob("../../schemas/kinds/*.json"));
-  const here = Object.entries(kinds).flatMap(([kind, { schemas }]) =>
-    Object.keys(schemas).map((number) => `../../schemas/kinds/${kind}.${number}.json`),
-  );
-  expect(here.sort()).toEqual(files.sort());
+it("has every schema in schemas/kinds", async () => {
+  const phone = await Phone.pair();
+  const files = globSync(`${root}../schemas/kinds/*.json`).map((path) => basename(path, ".json"));
+  expect(files.length).toBeGreaterThan(20);
+  const newest: Record<string, number> = {};
+  const answers = async (all: [string, number][]) => {
+    const body = { not_in_any_schema: 1 };
+    const record = { ...inventedOne("answer"), body };
+    const changes = all.map(([kind, schema]) => change({ ...record, kind, schema }));
+    return (await phone.sync(changes)).body.results;
+  };
+  const all = files.map((file): [string, number] => {
+    const [kind = "", number] = file.split(".");
+    newest[kind] = Math.max(newest[kind] ?? 0, Number(number));
+    return [kind, Number(number)];
+  });
+  const known = { status: "refused", reason: "invalid", at: "#/body/not_in_any_schema" };
+  expect(await answers(all)).toEqual(all.map(() => known));
+  const next = Object.entries(newest).map(([kind, number]): [string, number] => [kind, number + 1]);
+  const unknown = { status: "refused", reason: "newer_app", at: "#/schema" };
+  expect(await answers(next)).toEqual(next.map(() => unknown));
 });
 
 // With a different rule here, the phone and the server would send a record back and forth forever.
 it("has the same merge rule for each kind as the app", async () => {
-  const files = import.meta.glob<string>("../../packages/Store/Sources/Store/*.swift", {
-    query: "?raw",
-    import: "default",
-  });
-  const swift = (await Promise.all(Object.values(files).map((read) => read()))).join("\n");
+  const files = globSync(`${root}../packages/Store/Sources/Store/*.swift`);
+  const swift = files.map((path) => readFileSync(path, "utf8")).join("\n");
   const snake = (name = "") => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
   const found = swift.matchAll(/let kind = Kind\.(\w+)\s+.*let rule = MergeRule\.(\w+)/g);
   const app = Object.fromEntries([...found].map(([, kind, rule]) => [snake(kind), snake(rule)]));
-  expect(app).toEqual(Object.fromEntries(Object.entries(kinds).map(([k, { rule }]) => [k, rule])));
+  expect(Object.keys(app).length).toBeGreaterThan(20);
+
+  // What the server does with a later edit, an earlier one and a delete says which rule it has:
+  // - `latest`: the later edit replaces the earlier. Only these can be deleted.
+  // - `add_only`: never changed. If two devices made it, the first one stays.
+  // - `by_field`: the phone merges them. Here, the later edit is the merged one.
+  const phone = await Phone.pair();
+  const kept = Object.keys(app).map((kind) => ({ record: inventedOne(kind), version: 0 }));
+  const send = async (seconds: number, more: object = {}): Promise<string[]> => {
+    const changes = kept.map(({ record, version }) =>
+      change({ ...record, edited_at: later(record, seconds), ...more }, version),
+    );
+    const { results } = (await phone.sync(changes)).body;
+    return kept.map((item, i) => {
+      if (results[i].status === "saved") item.version = results[i].version;
+      return results[i].status;
+    });
+  };
+  expect(new Set(await send(0))).toEqual(new Set(["saved"]));
+  const [after, before] = [await send(2), await send(-2)];
+  const deleted = await send(4, { deleted: true, body: undefined });
+  const rules: Record<string, string> = {
+    "saved, stale, saved": "latest",
+    "stale, saved, refused": "add_only",
+    "saved, stale, refused": "by_field",
+  };
+  const here = Object.fromEntries(
+    kept.map(({ record: { kind } }, i) => {
+      const seen = `${after[i]}, ${before[i]}, ${deleted[i]}`;
+      return [kind, rules[seen] ?? seen];
+    }),
+  );
+  expect(here).toEqual(app);
 });
 
 it("gives back the same file that the app wrote, and the same records to a second phone", async () => {
@@ -231,6 +281,27 @@ it("refuses a request that is too big or not a sync, and changes nothing", async
     "#/changes/1/base_version",
   ]);
   expect((await phone.sync()).body.changes).toEqual([]);
+});
+
+it("takes all of a sync or nothing, if it fails halfway", async () => {
+  const phone = await Phone.pair();
+  await phone.fill();
+  const before = await phone.export();
+  const changes = newChanges(
+    Array.from({ length: 3 }, () => ({ ...inventedOne("pick"), id: randomUUID() })),
+  );
+  const store = { store: phone.store_id };
+  await rows(
+    store,
+    `CREATE TRIGGER broken BEFORE INSERT ON record WHEN NEW.id = '${changes[1]?.record.id}'
+     BEGIN SELECT RAISE(ABORT, 'broken'); END`,
+  );
+  expect((await phone.sync(changes)).status).toBe(500);
+  expect(await phone.export()).toBe(before);
+
+  await rows(store, "DROP TRIGGER broken");
+  const { body } = await phone.sync(changes);
+  expect(body.results.map((r: Loose) => r.status)).toEqual(["saved", "saved", "saved"]);
 });
 
 it("sends a long history in pages, also while new records come in", async () => {

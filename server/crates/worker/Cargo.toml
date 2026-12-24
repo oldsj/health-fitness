@@ -1,0 +1,25 @@
+[package]
+name = "worker-app"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "The sync server: a directory of users and tokens, and one store of records per user"
+
+[lib]
+crate-type = ["cdylib"]
+
+# Update worker, worker-build and the wasm-bindgen crates together.
+[dependencies]
+records = { path = "../records" }
+worker = "=0.9.0"
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "=0.4.80"
+js-sys = "=0.3.107"
+web-sys = { version = "=0.3.107", features = ["ReadableStream", "WritableStream", "WritableStreamDefaultWriter"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.157", features = ["preserve_order"] }
+futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
+base64ct = { version = "=1.8.3", features = ["alloc"] }
+
+[lints]
+workspace = true
