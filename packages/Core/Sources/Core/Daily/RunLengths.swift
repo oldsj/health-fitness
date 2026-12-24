@@ -85,7 +85,7 @@ struct RunLengths {
             : max(min(max(targets?.longKm ?? longest, week / runs), week * plan.longShareMax), startKm)
         let mostEasy = mix.long > 0 ? longKm : plan.noLongMaxMinutes / pace
         if mix.easy > 0 {
-            let minutes = Double(Self.easyBeforeQuality * 2) + session.minutes
+            let minutes = Double(Self.easyBeforeQuality * 2) + session.minutes(pace: pace)
             let quality = min(minutes / pace, qualityKm) * Double(mix.quality)
             easyKm = (week - (mix.long > 0 ? longKm : 0) - quality) / Double(mix.easy)
         } else {
@@ -101,9 +101,4 @@ struct RunLengths {
             easyKm = min(easyKm, max(usualEasy * plan.easyOverUsual, startKm))
         }
     }
-}
-
-extension QualitySession {
-    /// The hard part, with the easy minutes between.
-    var minutes: Double { Double(repeats * (hardSeconds + easySeconds)) / 60 }
 }

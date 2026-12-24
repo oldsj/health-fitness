@@ -972,6 +972,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `missed_sleep_h` | 2 hours more from another source | J |
 | `caution_easy` / `caution_rest` | 2 / 4 | J |
 | `key_move_days` | 2 | J |
+| `fast_finish` | on: [a long run ends with a few quick parts](running.md#kinds-of-runs) | J |
 | `tendon_pain_max` | 4 (studied: 5) | E/J |
 | `muscle_pain_max`, `joint_pain_max` | 2 | J; joint E |
 | `muscle_strain_days` | 5 | E/J |

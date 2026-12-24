@@ -176,7 +176,7 @@ What the plan must be able to make, so that nobody misses a workout built by han
 | Run-walk | Run 1 min, walk 2 min, 7 times | Time | 3 | Yes |
 | Quick and relaxed | 6 × 30 s, 90 s easy | Feel | 6 | Yes, `light` |
 | Short repeats | 6 × 2 min, 2 min easy | 5K pace | 8 | Yes, `short`, without a pace |
-| **Fast finish** on a long run | 6 × 20 s quick with 60 s easy, then 5 min easy | Feel | 4 | Step 45 |
+| **Fast finish** on a long run | 6 × 20 s quick with 60 s easy, then 5 min easy | Feel | 4 | Yes |
 | Steady | 15 to 20 min | Feel | 6 | Step 46 |
 | Threshold | 3 × 8 min, 2 min easy, up to 3 × 12 | One-hour pace | 7 | Step 46 |
 | Long repeats | 5 × 4 min, or 5 × 1 km, 2 min easy | 5K pace | 8 | Step 46 |
@@ -184,17 +184,9 @@ What the plan must be able to make, so that nobody misses a workout built by han
 | Race pace | 3 × 2 km for a 10K, 2 × 20 min for a marathon, or the last quarter of a long run | Goal pace | 7 | Steps 11 and 46 |
 | Time trial, race | 5 km | [Pacer](#pacers) | 9 | Step 48 |
 
-**Missing in `Core`:**
+**In `Core`:** each `RunDetails.Step` has a `role` (warm-up, recovery, cool-down, quick), a `target` (feel, heart rate, or a range of pace) and a length by distance, by time or until a `tap`. `QualitySession` is a list of sets, so it can hold a pyramid or repeats by distance. Saved picks and snapshots without these still open.
 
-1. A step can't say that it is a warm-up, recovery or cool-down. All three are `easy`.
-2. A step has no target of its own, and none can end by a tap.
-3. `QualitySession` is one set by time. A pyramid, or repeats by distance, doesn't fit.
-4. There are two quality sessions and no choice between them. `Choice` knows only the kind of workout.
-5. No pace but the easy one.
-
-**Step 45** adds to `RunDetails.Step`: `role` (warm-up, recovery, cool-down, quick), `target` (feel, heart rate, or a range of pace) and a length of `tap`. `QualitySession` becomes a list of sets. Saved picks and snapshots without these still open.
-
-**Fast finish** is part of the long run's distance, not on top of it. It is on once quality runs are [due](recommendation.md#starting-something-new), at most once a week, and never on a day whose limits rule out a quality run. One setting turns it off.
+**Fast finish** is part of the long run's distance, not on top of it. It is on once quality runs are [due](recommendation.md#starting-something-new), at most once a week, and never on a day whose limits rule out a quality run. It is left out if it would be more than half of the run, with walking breaks, or on a bone that is healing. One setting turns it off (`fast_finish`).
 
 ### Which hard session
 

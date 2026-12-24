@@ -1,7 +1,7 @@
 import Foundation
 
 /// The version of the rules. Goes up when the same input can give another answer.
-public let engineVersion = 2
+public let engineVersion = 3
 
 /// What `derive` hands on. Together with what is new today it is all that `decide` needs, so a
 /// watch can pick without the phone.

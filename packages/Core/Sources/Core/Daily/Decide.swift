@@ -276,6 +276,8 @@ struct Decision {
     func byHand(_ kind: WorkoutKind) -> Limits {
         var limits = normalRules.byHand
         if limits.lift != .none { limits.lift = max(limits.lift, min(normalRules.limits.lift, .light)) }
+        // A long run may still be chosen on a day without quality, but then it has no fast finish.
+        if kind == .long, !normalRules.limits.allows(.quality) { limits.blockedRuns.insert(.quality) }
         guard kind == .race else { return limits }
         // The app writes no race. Its advice is in the reason. Only an emergency with the easy day after
         // it, `stop`, a new sore spot that nobody has described yet, a healing bone and what someone

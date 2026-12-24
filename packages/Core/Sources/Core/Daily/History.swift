@@ -127,23 +127,3 @@ public struct WeekTargets: Hashable, Codable, Sendable {
         self.raceKm = raceKm
     }
 }
-
-/// The hard part of a quality run. Easy minutes go before and after it.
-public struct QualitySession: Hashable, Codable, Sendable {
-    public var repeats: Int
-    public var hardSeconds: Int
-    public var easySeconds: Int
-    /// From 1 to 10.
-    public var effort: Int
-
-    public init(repeats: Int, hardSeconds: Int, easySeconds: Int, effort: Int) {
-        self.repeats = repeats
-        self.hardSeconds = hardSeconds
-        self.easySeconds = easySeconds
-        self.effort = effort
-    }
-
-    /// 6 × 30 seconds, quick and relaxed.
-    public static let light = QualitySession(repeats: 6, hardSeconds: 30, easySeconds: 90, effort: 6)
-    public static let short = QualitySession(repeats: 6, hardSeconds: 120, easySeconds: 120, effort: 8)
-}

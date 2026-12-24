@@ -363,56 +363,13 @@ struct WeekPlanner {
             blocks: [.init(repeats: 1, steps: [.init(kind: .run, length: .km(fitting), target: calmTarget)])],
             effort: kind == .long ? Int(config.training.longEffort) : Int(config.training.easyEffort),
             noHills: limits.noHills, mostKm: most.isFinite ? most : nil)
+        if kind == .long, share == 1, hasFastFinish(on: date, limits, log) {
+            workout.run = workout.run.map(withFastFinish)
+        }
         return workout
-    }
-
-    /// What easy running holds on to, whatever run it is in.
-    private var calmTarget: RunDetails.Step.Target {
-        plan.easyMaxHeartRate.map { .heartRate(atMost: $0) } ?? .feel
     }
 
     private var plan: PlanConfig { config.plan }
-
-    /// Fewer repeats when the day has less room. With too few left it isn't a quality run.
-    private func quality(_ limits: Limits, most: Double, minutes: Int?) -> Workout? {
-        let session = lengths.session
-        let easy = RunLengths.easyBeforeQuality
-        // Hard parts go further in a minute.
-        let round = (Double(session.hardSeconds) / 0.8 + Double(session.easySeconds)) / 60
-        func km(_ repeats: Int) -> Double { (Double(2 * easy) + Double(repeats) * round) / lengths.pace }
-        func length(_ repeats: Int) -> Int {
-            2 * easy + (repeats * (session.hardSeconds + session.easySeconds) + 59) / 60
-        }
-        let fewest = min(session.repeats, RunLengths.fewestRepeats)
-        guard
-            let repeats = (fewest...session.repeats).reversed().first(where: {
-                km($0) <= most && length($0) <= minutes ?? .max
-                    && ($0 == fewest || km($0) <= lengths.qualityKm)
-            })
-        else { return nil }
-        var workout = Workout(.quality, title: "Quality run", minutes: length(repeats))
-        func calm(_ role: RunDetails.Step.Role) -> RunDetails.Block {
-            .init(
-                repeats: 1,
-                steps: [.init(kind: .easy, length: .seconds(easy * 60), role: role, target: calmTarget)])
-        }
-        workout.run = RunDetails(
-            km: (km(repeats) * 10).rounded(.down) / 10,
-            blocks: [
-                calm(.warmUp),
-                .init(
-                    repeats: repeats,
-                    steps: [
-                        .init(
-                            kind: .hard, length: .seconds(session.hardSeconds),
-                            role: session == .light ? .quick : nil, target: .feel),
-                        .init(
-                            kind: .easy, length: .seconds(session.easySeconds), role: .recovery,
-                            target: calmTarget),
-                    ]), calm(.coolDown),
-            ], effort: session.effort, noHills: limits.noHills, mostKm: most.isFinite ? most : nil)
-        return workout
-    }
 
     /// Whole rounds of running and walking.
     private func runWalk(
