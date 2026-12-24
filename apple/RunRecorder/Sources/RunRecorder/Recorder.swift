@@ -196,11 +196,15 @@
 
         /// After an emergency sign, or when the user is ill: ends the run and keeps what there is of it, without
         /// a question that nobody would answer then. Nobody sees the last screen either, so what wasn't saved
-        /// doesn't wait for its button.
+        /// doesn't wait for its button. "Keep it?" is answered with yes.
         public func stop() {
-            if case .saved(_, isComplete: false) = phase { return done() }
-            somethingFeelsWrong()
-            end()
+            switch phase {
+            case .saved(_, isComplete: false): done()
+            case .askingToKeep: Task { await keep() }
+            default:
+                somethingFeelsWrong()
+                end()
+            }
         }
 
         /// Ask once before it if the plan isn't done.
@@ -287,7 +291,13 @@
             await source.stop(at: log.history.lastLineAt)
             let record = log.history.record
             // After a crash it can be answered already.
-            if log.history.asksToKeep { phase = .askingToKeep(record) } else { await save() }
+            if log.history.asksToKeep { askToKeep(record) } else { await save() }
+        }
+
+        /// In an emergency nobody sees the question, so the run is kept.
+        private func askToKeep(_ record: RunRecord) {
+            phase = .askingToKeep(record)
+            if mustStop() { stop() }
         }
 
         public func keep() async {
@@ -500,7 +510,7 @@
             }
             if phase != .saving, let log = logs.first(where: \.history.asksToKeep) {
                 self.log = log
-                phase = .askingToKeep(log.history.record)
+                askToKeep(log.history.record)
             }
         }
 

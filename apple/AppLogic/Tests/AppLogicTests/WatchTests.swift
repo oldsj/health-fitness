@@ -551,6 +551,38 @@ private func recorded(_ pick: UUID, km: Double, parts: [PartResult] = []) -> Run
     #expect(try !has(pair.phone) && !has(pair.watch))
 }
 
+/// The watch shut down in the run. Health saved what it had, and the recorder put the whole run in its place.
+@Test func aRunStaysWhenOnlyItsShortCopyLeftHealth() async throws {
+    let phone = try Phone()
+    let run = recorded(UUID(), km: 4)
+    func has() throws -> Bool {
+        try phone.store.read { try $0.find(RunSession.self, RecordID(run.id)) } != nil
+    }
+    func workout(endingEarlyBy seconds: Double) -> HealthWorkout {
+        HealthWorkout(
+            id: UUID(), kind: .run, start: run.startedAt, end: run.endedAt.addingTimeInterval(-seconds),
+            timeZone: zone, source: "com.example.app.watchkitapp", km: 4)
+    }
+    try phone.store.write(now: run.endedAt) { try $0.save(run) }
+    let short = workout(endingEarlyBy: 600)
+    let health = FakeHealth([short])
+    try await phone.read(health, at: run.endedAt)
+
+    // The phone hears that the short one went before it has the whole one.
+    await health.delete(short.id)
+    try await phone.read(health, at: run.endedAt)
+    #expect(try has())
+
+    // Health may end the whole one a little early. When the user deletes that, the run goes too.
+    let whole = workout(endingEarlyBy: 20)
+    await health.add(whole)
+    try await phone.read(health, at: run.endedAt)
+    #expect(try has())
+    await health.delete(whole.id)
+    try await phone.read(health, at: run.endedAt)
+    #expect(try !has())
+}
+
 @Test func theKindsOfHardRunsComeFromOurOwnRuns() async throws {
     let phone = try Phone()
     let output = """
