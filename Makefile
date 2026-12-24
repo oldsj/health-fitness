@@ -9,11 +9,12 @@ SWIFT_FILES = packages/*/Package.swift packages/*/Sources packages/*/Tests apple
 	apple/AppLogic/Package.swift apple/AppLogic/Sources apple/AppLogic/Tests \
 	apple/Demo apple/Design/Package.swift apple/Design/Sources apple/Design/Tests \
 	apple/RunPlan/Package.swift apple/RunPlan/Sources apple/RunPlan/Tests \
+	apple/RunRecorder/Package.swift apple/RunRecorder/Sources apple/RunRecorder/Tests \
 	apple/Probe/Logic/Package.swift apple/Probe/Logic/Sources apple/Probe/Logic/Tests \
 	apple/Probe/Shared apple/Probe/Phone apple/Probe/Watch tools/apple/stubs
 
-CHECKS = core store design app-logic run-plan probe-logic apps server types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
-MAC_CHECKS = store design app-logic run-plan probe-logic apps project
+CHECKS = core store design app-logic run-plan run-recorder probe-logic apps server types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
+MAC_CHECKS = store design app-logic run-plan run-recorder probe-logic apps project
 
 # The Mac is shared, so one part at a time.
 JOBS ?= 1
@@ -68,6 +69,10 @@ app-logic:
 # The code that turns our run into a WorkoutKit plan.
 run-plan:
 	@$(STEP) $@ swift test --package-path apple/RunPlan
+
+# Where a run is in its plan, and its log. The part that needs a watch is built by `make build-apps`.
+run-recorder:
+	@$(STEP) $@ swift test --package-path apple/RunRecorder
 
 probe-logic:
 	@$(STEP) $@ swift test --package-path apple/Probe/Logic
