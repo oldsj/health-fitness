@@ -56,7 +56,9 @@ In this order:
 | Training a model on one's own clips is a separate choice. It copies them only to the user's own computer. The clips, and any model trained on them, never go into the repo | Step 37, by the file rules and review |
 | Body weight, food answers and the [daily log](food-and-weight.md#optional-logs) stay on the phone. Sync and the server refuse them. Only a copy the user saves by hand has them | Step 41, with a test |
 | Words typed in the daily log are read only by Apple's model on the phone, never by one on a server | Step 43, kept by review |
-| No iCloud, and the database stays out of device backups. Database files use iOS file protection | Step 6 |
+| No iCloud, and the database stays out of device backups. Database files use iOS file protection | Now on the phone: `apple/App/AppModel.swift`. Step 7 for the watch |
+| The app switcher shows a plain cover in place of the app | Now on the phone: `Cover` in `apple/App/Look.swift` |
+| The test copy never reads Health on a real device | Now: `apple/App/TestData.swift` |
 | Never log a request body, a record or its ID, or a sender's address or place. Log only store, user and device IDs, counts and timings | Now: `server/src/log.ts`, with `server/test/logs.test.ts`. Cloudflare's request log and traces are off in `server/wrangler.jsonc`. `npm run restore-check` in `server/` also searches everything a running Worker prints |
 | Health data is never sold, used for ads, or sent to anyone else. There is no analytics code | Now: there is none. Kept by review |
 | Delete removes the user's stores, copies, tokens and backups, and nobody else's | Now: `server/test/delete.test.ts` |
@@ -82,7 +84,7 @@ In this order:
 | Every record that comes in is checked against its schema, whether from a device, a sync or a file | Step 4 for files. Now for sync: `server/test/sync.test.ts` |
 | Nightly backups, kept for 30 days, never overwritten. A store that lost its data doesn't count as backed up | Now on the server: `server/test/backup.test.ts`. Live in step 21 |
 | A restore only fills a new, empty store. Switching to it is a separate step | Now: `server/test/backup.test.ts`. Tested on real backups before gate 3 |
-| Until the server is live, the app exports everything to a file and reminds the user | Step 6 |
+| Until the server is live, the app exports everything to a file and reminds the user | Now: `apple/App/SettingsScreen.swift`, and the reminder on Today after 14 days |
 
 ### The repo and the builds
 

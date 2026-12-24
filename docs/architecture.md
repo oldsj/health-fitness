@@ -287,7 +287,7 @@ The background delivery entitlement is `com.apple.developer.healthkit.background
 
 ### Duplicates and other apps
 
-1. Keep every source workout with its UUID and the source app's bundle ID. Never store, log or send the source *name*, which often contains the owner's first name.
+1. Keep every source workout with its UUID and the source app's bundle ID. Never store, log or send the source *name*, which often contains the owner's first name. The ID of Apple's Workout app ends in a code for the device, so only `com.apple.health` is kept.
 2. Group workouts of matching type when they overlap by at least half of the shorter one.
 3. Choose one to count: our own lift session first, then Apple's Workout app, then others.
 4. Take heart rate from the raw samples in that time window, whichever app recorded the workout.
@@ -857,6 +857,9 @@ apple/
   Config/App.xcconfig     name, bundle ID prefix, app group (placeholders)
   Config/Local.xcconfig   not committed: team, real prefix, server URL
   App/  WatchApp/  Widgets/  Shared/
+  Design/                 package: how the week, today's place and the icons look
+  AppLogic/               package: what the apps do that isn't a screen. Reading Health, setup, sore spots.
+                          `Invented` in it makes the test copy's data
   RunPlan/                package: our RunSpec, and its conversion to a WorkoutKit plan
   Probe/                  the test app of steps 5 and 18
 packages/Core/            Engine, Planner, Lifting, Records. Foundation only

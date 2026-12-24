@@ -1,0 +1,373 @@
+import AppLogic
+import Core
+import Foundation
+import Store
+
+// What the app says. The rules use names like `managed`, which the user never reads.
+
+extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}
+
+extension BodyArea {
+    var name: String {
+        switch self {
+        case .backOfHeel: "back of heel"
+        case .frontOfThigh: "front of thigh"
+        case .backOfThigh: "back of thigh"
+        case .lowerBack: "lower back"
+        case .upperBack: "upper back"
+        default: rawValue
+        }
+    }
+
+    /// The question that picks the limits, for areas that have one.
+    var tissueQuestion: String {
+        switch self {
+        case .shin: "Is it spread along the inner edge of the bone, at least three fingers wide?"
+        case .foot: "Is it the heel or arch, worst with the first steps?"
+        case .knee: "Is it the tendon just below the kneecap?"
+        case .hip: "Is it on the outer side?"
+        default: "Does squeezing your knees together bring it on?"
+        }
+    }
+}
+
+extension Known.Spot {
+    /// "left knee"
+    var name: String {
+        [record.issue.side?.rawValue, record.issue.area.name].compactMap(\.self).joined(separator: " ")
+    }
+}
+
+extension PainSign {
+    /// As a choice in a list.
+    var choice: String {
+        switch self {
+        case .cantBearWeight: "I can't put weight on it"
+        case .limpWalking: "I limp when I walk too"
+        case .gaveWay: "It gave way or locked"
+        case .numbness: "Numb or tingling"
+        case .pop: "A pop, with sudden pain"
+        case .bigSwelling: "A lot of swelling, or it came on fast"
+        case .clotSigns: "One calf is sore, and swollen, warm or red"
+        case .severePain: "Pain of 7 or more"
+        case .oneSpotOnBone: "One sore spot on the bone"
+        case .painAtRest: "It hurts at rest or at night"
+        case .walkingHurts: "Normal walking hurts, without a limp"
+        case .sharpHop: "Hopping hurts sharply, or in one spot"
+        case .limpRunning: "I limp, but only when I run or train"
+        case .swelling: "A little swelling"
+        case .dullHop: "A dull ache when I hop"
+        }
+    }
+
+    /// The bone questions, as yes or no.
+    var question: String {
+        switch self {
+        case .oneSpotOnBone: "Is it one sore spot on the bone that a fingertip covers?"
+        case .painAtRest: "Does it hurt at rest or at night?"
+        case .walkingHurts: "Does normal walking hurt, beyond the first few steps?"
+        default: "Does hopping on that leg hurt sharply, or in one spot?"
+        }
+    }
+
+    /// Back to the user, as the reason for something.
+    var reason: String {
+        switch self {
+        case .cantBearWeight: "You can't put weight on it."
+        case .limpWalking: "You're limping when you walk."
+        case .gaveWay: "It gave way or locked."
+        case .numbness: "It's numb or tingling."
+        case .pop: "There was a pop, with sudden pain."
+        case .bigSwelling: "It's very swollen, or swelled up fast."
+        case .clotSigns: "One calf is sore, and swollen, warm or red."
+        case .severePain: "Your pain reached 7 or more."
+        case .oneSpotOnBone: "It's one sore spot on the bone."
+        case .painAtRest: "It hurts at rest or at night."
+        case .walkingHurts: "Normal walking hurts."
+        case .sharpHop: "Hopping hurts sharply, or in one spot."
+        case .limpRunning: "You're limping when you train."
+        case .swelling: "It's a little swollen."
+        case .dullHop: "It aches when you hop."
+        }
+    }
+
+    /// For the sentence above "None".
+    fileprivate var short: String {
+        switch self {
+        case .cantBearWeight, .limpWalking, .limpRunning: "limping"
+        case .gaveWay: "giving way or locking"
+        case .numbness: "numbness"
+        case .pop: "a pop"
+        case .bigSwelling, .swelling: "swelling"
+        case .clotSigns: "a warm or red calf"
+        case .severePain: "pain of 7 or more"
+        case .oneSpotOnBone: "one sore spot on the bone"
+        case .painAtRest: "pain at rest or at night"
+        case .walkingHurts: "sore to walk on"
+        case .sharpHop, .dullHop: "sore to hop on"
+        }
+    }
+}
+
+extension [SignGroup] {
+    /// Every sign in words, so that "None" is an honest answer.
+    var sentence: String {
+        var words: [String] = []
+        for sign in flatMap(\.signs) where !words.contains(sign.short) { words.append(sign.short) }
+        return words.formatted(.list(type: .or)).capitalizedFirst + "."
+    }
+}
+
+extension SignGroup.Name {
+    var title: String {
+        switch self {
+        case .bone: "The bone"
+        case .limping: "Limping"
+        case .swelling: "Swollen, warm or red"
+        case .walkingOrHopping: "Sore to walk or hop"
+        case .sudden: "Something sudden"
+        }
+    }
+}
+
+extension Core::PainState {
+    var words: String {
+        switch self {
+        case .watch: "Being watched"
+        case .managed: "Managed well"
+        case .worse: "Getting worse"
+        case .stop: "Stop and see someone"
+        case .resolved: "Settled"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .watch: "eye"
+        case .managed: "checkmark.circle"
+        case .worse: "arrow.down.right.circle"
+        case .stop: "hand.raised.fill"
+        case .resolved: "checkmark.circle.fill"
+        }
+    }
+}
+
+extension PainCause {
+    /// Why it is in its state. The numbers are in the check-ins below it.
+    var words: String {
+        switch self {
+        case .sign(let sign): sign.reason
+        case .toldNotToRun: "You were told not to run."
+        case .worseTooLong: "It has been getting worse for two weeks."
+        case .notImproving: "It isn't better after three weeks."
+        case .gettingWorse: "You said it's getting worse."
+        case .overLimitNotSettled: "It went over the limit in a session, and hadn't settled by morning."
+        case .overLimitTwice: "It went over the limit two sessions in a row."
+        case .morningOverLimit: "It was over the limit in the morning."
+        case .averageUp: "Your mornings are worse than the week before."
+        case .suddenStrain: "It came on suddenly, less than 5 days ago."
+        case .painOnHealingBone: "It hurt on a run, and a healing bone shouldn't."
+        case .notYetSettled: "It needs two settled mornings in a row."
+        case .new: "It's new."
+        case .settled: "It has settled, so training comes back in steps."
+        case .clearedByVisit: "Someone looked at it, so training comes back in steps."
+        case .tooLittleToTell: "There are too few check-ins to tell."
+        case .notWithinLimits: "It isn't steady within its limits yet."
+        case .alreadyHad: "You've had it a while, and it's steady."
+        case .withinLimits: "It stays within its limits and settles by morning."
+        case .calm: "It has been calm for two weeks."
+        }
+    }
+}
+
+extension PainStatus {
+    /// What it comes down to for today, in a few words.
+    func result(runs: Bool) -> String {
+        guard area.affectsRunning else {
+            return switch state {
+            case .stop: "Stop and see someone"
+            case .worse: "No lifts that load it"
+            case .watch: "Go easy on lifts that load it"
+            case .managed, .resolved: "Fine to train as planned"
+            }
+        }
+        switch state {
+        case .stop:
+            if stopSigns.contains(.clotSigns) { return "Get this checked today" }
+            if tissue == .boneStress, runs { return "See someone before you run" }
+            return runs ? "Stop running for now" : "Stop and see someone"
+        case .worse: return runs ? "No run today" : "Leave it alone today"
+        case _ where runs && limits.allowsNoRun: return "No run today"
+        case .watch: return runs ? "Easy only" : "Go easy on it"
+        case .managed, .resolved:
+            return runs ? "Fine to run as planned" : "Fine to train as planned"
+        }
+    }
+
+    /// What is allowed today. Without runs in the week, nothing is about running.
+    func allowed(in week: WeekSettings) -> [String] {
+        guard state != .resolved else { return [] }
+        var lines: [String] = []
+        if stopSigns.contains(.clotSigns) { lines.append("Call a doctor now. Don't wait until tomorrow.") }
+        let runs = week.mix.runs > 0 && area.affectsRunning
+        switch state {
+        case .stop where runs:
+            lines.append("No runs until someone has looked at it and you've recorded it here.")
+        case .worse where runs:
+            lines.append("No run today. Two settled mornings in a row bring back one short, easy run.")
+        case _ where runs:
+            if limits.allowsNoRun {
+                lines.append("No run today.")
+            } else if limits.blockedRuns.contains(.quality) {
+                lines.append("Easy runs only.")
+            }
+            if let most = limits.maxRunKm {
+                lines.append("No run over \(week.distanceUnit.limit(km: most)).")
+            }
+            if limits.noHills { lines.append("No hills.") }
+            if limits.restDayBetweenRuns { lines.append("A day without running between runs.") }
+            if let count = limits.runsPerWeek { lines.append("At most \(counted(count, "run")) in 7 days.") }
+        default: break
+        }
+        if week.mix.ride > 0 || week.ridesForRuns, area.affectsRunning {
+            switch limits.ride {
+            case .none: lines.append("No rides.")
+            case .planned: break
+            default: lines.append("Rides only easy.")
+            }
+        }
+        if week.mix.lift > 0 {
+            switch state {
+            case .stop: lines.append("Lifts that don't load it are fine. What you skip isn't a miss.")
+            case .worse: lines.append("Skip or swap lifts that load it a lot.")
+            case .watch: lines.append("Lifts that load it a lot are 10% lighter.")
+            case .managed, .resolved: break
+            }
+        }
+        if state != .stop {
+            lines.append(
+                maxPain == 0
+                    ? "It shouldn't hurt at all while you train."
+                    : "Up to \(maxPain) of 10 while you train is fine.")
+        }
+        return lines
+    }
+}
+
+extension PainStatus.Suggestion {
+    var words: String {
+        switch self {
+        case .stillThere(let count): "Still there after \(count * 6) weeks. Worth having someone look at it."
+        case .groinOrDeepHip: "Soreness here for more than a week is worth having looked at."
+        case .suddenStrain: "It came on suddenly. Worth having someone look at it."
+        }
+    }
+}
+
+extension EmergencySign {
+    /// What the phone asks about, one by one.
+    static let phoneChoices: [EmergencySign] = [.chestPain, .fainted, .shortOfBreath, .backNerves]
+
+    var choice: String {
+        switch self {
+        case .chestPain: "Chest pain or pressure"
+        case .fainted: "Fainted"
+        case .shortOfBreath: "Very short of breath"
+        case .chestFaintOrBreath: "Chest pain, fainted or very short of breath"
+        case .backNerves: "Back pain with numb, weak or tingling legs"
+        }
+    }
+}
+
+extension Store::Visit {
+    var words: String {
+        let who =
+            switch seenBy {
+            case .doctor: "Doctor"
+            case .physio: "Physio"
+            case .other: "Someone else"
+            }
+        let said =
+            switch result {
+            case .ok: "OK to train"
+            case .okWithLimits: "OK with limits"
+            case .noRunning: noRunUntil.map { "no running until \($0.date.text())" } ?? "no running"
+            case .withdrawn: "withdrawn"
+            }
+        return "\(who): \(said)"
+    }
+}
+
+// MARK: Numbers
+
+extension Profile.DistanceUnit {
+    var symbol: String { self == .km ? "km" : "mi" }
+    private var km: Double { self == .km ? 1 : 1.609344 }
+
+    func text(km: Double) -> String {
+        "\((km / self.km).formatted(.number.precision(.fractionLength(0...1)))) \(symbol)"
+    }
+
+    /// Rounded down, so that rounding never breaks a limit.
+    func limit(km: Double) -> String {
+        let rounded = (self == .km ? Core::DistanceUnit.km : .miles).roundedDown(km: km)
+        return "\((rounded / self.km).formatted(.number.precision(.fractionLength(0...2)))) \(symbol)"
+    }
+
+    func km(from value: Double) -> Double { value * km }
+    func value(ofKm km: Double) -> Double { km / self.km }
+}
+
+extension LocalDate {
+    /// Noon, so that no time zone makes it another day.
+    var date: Date {
+        Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!
+    }
+
+    init(_ date: Date) { self = LocalMoment(date, in: .current)!.day }
+
+    func text() -> String { date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
+}
+
+/// "1 run", "3 runs"
+func counted(_ count: Int, _ one: String) -> String { "\(count) \(count == 1 ? one : one + "s")" }
+
+extension WeekMix {
+    /// "1 long run, 1 easy run, 2 lifts"
+    var words: String {
+        [
+            (long, "long run"), (quality, "hard run"), (easy, "easy run"), (ride, "ride"), (lift, "lift"),
+            (walk, "walk"),
+        ].filter { $0.0 > 0 }.map { counted($0.0, $0.1) }.joined(separator: ", ")
+    }
+}
+
+extension HealthWorkout.Kind {
+    var name: String { rawValue }
+}
+
+extension StartingMix {
+    var name: String {
+        switch self {
+        case .getMoving: "Get moving"
+        case .strength: "Strength"
+        case .bitOfBoth: "A bit of both"
+        case .riding: "Riding"
+        case .running: "Running"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .getMoving: "figure.walk"
+        case .strength: "dumbbell"
+        case .bitOfBoth: "circle.lefthalf.filled"
+        case .riding: "bicycle"
+        case .running: "figure.run"
+        }
+    }
+
+    var words: String { self == .bitOfBoth ? "2 runs or rides, 2 lifts, 1 walk" : mix().words }
+}
