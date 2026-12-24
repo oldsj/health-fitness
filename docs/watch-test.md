@@ -8,7 +8,7 @@ You need about 25 minutes outside, 10 minutes at home, and one minute on each of
 
 **You, once:**
 
-1. Do the [setup list](plan.md#now-before-the-test-app-about-40-minutes-plus-downloads): Xcode, your account in it, the bundle IDs, and TestFlight on the phone.
+1. Do the [setup list](plan.md#now-before-the-test-app-about-45-minutes-plus-downloads): Xcode, your account in it, the bundle IDs, and TestFlight on the phone.
 2. When Apple emails that the build is ready, open TestFlight on the phone and install Test app. If it isn't on the watch after a few minutes, open the Watch app on the phone and tap Install beside it.
 
 **An agent, or you:**
