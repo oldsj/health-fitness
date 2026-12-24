@@ -134,7 +134,9 @@ private func events(seed: Int, in home: Home) throws -> [Record] {
                 case 0..<6:
                     return try writer.logSet(set.id, in: lift.id, reps: .random(in: 2...9, using: &random))
                 case 6: return try writer.reopenSet(set, in: lift.id)
-                case 7: return try writer.skipExercise(exercise.id, in: lift.id, because: .tired)
+                case 7:
+                    let reason: LiftEvent.Reason = random.chance(0.5) ? .tired : .pain
+                    return try writer.skipExercise(exercise.id, in: lift.id, because: reason)
                 case 8: return try writer.resumeExercise(exercise.id, in: lift.id)
                 case 9: return try writer.dropSets([set.id], in: lift.id, because: .time)
                 case 10: return try writer.addSet(to: exercise.id, in: lift.id)
@@ -328,6 +330,29 @@ private func events(seed: Int, in home: Home) throws -> [Record] {
     #expect(!after.exercises[0].isSkipped && after.done.count == 1)
 }
 
+@Test(arguments: [true, false]) func oneStopsForPainWhileTheOtherLogs(phoneIsFirst: Bool) throws {
+    let home = try Home()
+    let lift = try home.start(on: home.phone)
+    try home.sync()
+    // More than one event, so that one of the two has the higher counter.
+    _ = try home.phone.make("02T07:10") { writer in
+        if !phoneIsFirst { try writer.saveNote("Rainy", in: lift.id) }
+        return try writer.skipExercise(lift.exercises[0].id, in: lift.id, because: .pain)
+    }
+    _ = try home.watch.make("02T07:10") { writer in
+        if phoneIsFirst { try writer.saveNote("Rainy", in: lift.id) }
+        return try writer.logSet(lift.sets(.top)[0].id, in: lift.id, reps: 5)
+    }
+    try home.sync()
+    let after = try #require(try home.watch.read { try $0.liveLift() })
+    #expect(after.done.count == 1 && after.exercises[0].reason == .pain)
+    // It goes on with the rows, and the squats keep their weight.
+    #expect(after.exercise(of: after.current!.id)?.id == lift.exercises[1].id)
+    try home.complete(after, on: home.watch, "02T07:20")
+    #expect(try home.watch.read { try $0.results(of: lift.id) }.map(\.outcome) == [.held, .success])
+    #expect(try home.weight(51, on: home.watch) == .lb(185))
+}
+
 @Test func oneFinishesAndThenALateSetArrives() throws {
     let home = try Home()
     let lift = try home.start(on: home.phone)
@@ -358,6 +383,21 @@ private func events(seed: Int, in home: Home) throws -> [Record] {
     #expect(kept.state == .live && !kept.asksAboutDiscard)
     let gone = try home.watch.make("02T07:20") { try $0.discardLift(asked) }
     #expect(gone.state == .discarded)
+}
+
+@Test func aSetIsSavedAfterTheOtherDiscarded() throws {
+    // The discard arrived, but the set was still on the watch's screen.
+    let home = try Home()
+    let lift = try home.start(on: home.phone)
+    try home.sync()
+    _ = try home.phone.make("02T07:10") { try $0.discardLift(lift) }
+    try home.sync()
+    let logged = try home.watch.make("02T07:11") {
+        try $0.logSet(lift.sets(.top)[0].id, in: lift.id, reps: 5)
+    }
+    #expect(logged.asksAboutDiscard && logged.done.map(\.loggedAt) == [moment("02T07:11")])
+    try home.sync()
+    #expect(try home.phone.read { try $0.liveLift() } == logged)
 }
 
 @Test func bothStartTheSamePlannedLiftWhileApart() throws {
@@ -391,6 +431,74 @@ private func events(seed: Int, in home: Home) throws -> [Record] {
     let after = try #require(try home.phone.read { try $0.liveLift() })
     #expect(after.done.count == 2 && after.note == "On the phone")
     #expect(Set(after.done.map(\.loggedAt)) == [moment("02T07:10"), moment("02T07:12")])
+}
+
+/// Both started B while apart, and each has a set. The watch's lift is the first, so it stays.
+private func twoLifts(_ home: Home) throws -> (first: LiftSession, second: LiftSession) {
+    let first = try home.start(home.b, on: home.watch)
+    let second = try home.start(home.b, on: home.phone, "02T07:01")
+    _ = try home.watch.make("02T07:05") { try $0.logSet(first.sets(.work)[0].id, in: first.id, reps: 5) }
+    _ = try home.phone.make("02T07:06") { try $0.logSet(second.sets(.work)[0].id, in: second.id, reps: 1) }
+    try home.sync()
+    return try #require(try home.phone.read { try $0.liftsToMerge() }.first)
+}
+
+@Test(arguments: [true, false]) func mergingHidesNoSet(isKnown: Bool) throws {
+    // The first lift gets another set after the offer came up, and the phone may not know it yet.
+    let home = try Home()
+    let offer = try twoLifts(home)
+    let next = offer.first.sets(.work)[1].id
+    _ = try home.watch.make("02T07:08") { try $0.logSet(next, in: offer.first.id, reps: 4) }
+    if isKnown { try home.sync() }
+    let merged = try home.phone.make("02T07:09") { try $0.mergeLift(offer.second, into: offer.first) }
+    // A correction of the merged set stays with it.
+    let copy = try #require(merged.done.first { $0.result?.reps == 1 })
+    _ = try home.phone.make("02T07:10") { try $0.logSet(copy.id, in: merged.id, reps: 2) }
+    try home.sync()
+    let after = try #require(try home.watch.read { try $0.lift(offer.first.id) })
+    #expect(after.done.map(\.result?.reps) == [5, 4, 2])
+    #expect(after.done.map(\.loggedAt) == ["02T07:05", "02T07:08", "02T07:06"].map(moment))
+    #expect(after.sets(.work).count == (isKnown ? 3 : 4))
+
+    // Taken back, it leaves the plan as it was.
+    let undone = try home.watch.make("02T07:12") { try $0.reopenSet(after.done[2], in: after.id) }
+    #expect(undone.done.count == 2 && undone.sets(.work).map(\.id) == offer.first.sets(.work).map(\.id))
+}
+
+@Test func aSetThatAMergedOneTookThePlaceOfCanStillBeLogged() throws {
+    let home = try Home()
+    let offer = try twoLifts(home)
+    _ = try home.phone.make("02T07:09") { try $0.mergeLift(offer.second, into: offer.first) }
+    try home.sync()
+    // Still on the watch's screen, from before the merge.
+    let next = offer.first.sets(.work)[1]
+    let after = try home.watch.make("02T07:10") { try $0.logSet(next.id, in: offer.first.id, reps: 5) }
+    #expect(after.done.map(\.result?.reps) == [5, 5, 1])
+    #expect(after.lastLogged?.id == next.id && after.lastLogged?.weight == .lb(95))
+    // Yes to the old offer once more changes nothing.
+    let again = try home.watch.make("02T07:11") { try $0.mergeLift(offer.second, into: offer.first) }
+    #expect(again == after)
+}
+
+@Test func mergingKeepsPainAndTheWorkoutInHealth() throws {
+    let home = try Home()
+    let first = try home.start(on: home.phone)
+    let second = try home.start(on: home.watch, "02T07:01")
+    _ = try home.phone.make("02T07:05") { try $0.logSet(first.all[0].id, in: first.id, reps: 5) }
+    _ = try home.watch.make("02T07:06") { writer in
+        _ = try writer.logSet(second.sets(.top)[0].id, in: second.id, reps: 5)
+        _ = try writer.skipExercise(second.exercises[0].id, in: second.id, because: .pain)
+        _ = try writer.finishLift(second.id)
+        return try writer.editLift(second.id, healthID: id(900))
+    }
+    try home.sync()
+    let offer = try #require(try home.phone.read { try $0.liftsToMerge() }.first)
+    let merged = try home.phone.make("02T07:20") { writer in
+        _ = try writer.mergeLift(offer.second, into: offer.first)
+        return try writer.finishLift(offer.first.id)
+    }
+    #expect(merged.exercises[0].reason == .pain && merged.healthID == id(900))
+    #expect(try home.weight(51, on: home.phone) == .lb(185))
 }
 
 // MARK: Logging
@@ -444,6 +552,42 @@ private func events(seed: Int, in home: Home) throws -> [Record] {
     #expect(next?.workoutID == home.b.text)
 }
 
+@Test func painHoldsTheWeightUntilTheExerciseIsResumed() throws {
+    let ways: [(Writer, LiftSession) throws -> LiftSession] = [
+        { writer, lift in  // After a set was left out for another reason.
+            let tired = try writer.dropSets([lift.sets(.backoff)[0].id], in: lift.id, because: .tired)
+            return try writer.skipExercise(tired.exercises[0].id, in: lift.id, because: .pain)
+        },
+        { writer, lift in  // After the last set.
+            for set in lift.exercises[0].sets { try writer.logSet(set.id, in: lift.id, reps: set.plan.reps) }
+            return try writer.skipExercise(lift.exercises[0].id, in: lift.id, because: .pain)
+        },
+        { writer, lift in  // And then the sets were done all the same.
+            try writer.skipExercise(lift.exercises[0].id, in: lift.id, because: .pain)
+            for set in lift.sets(.backoff) { try writer.logSet(set.id, in: lift.id, reps: 8) }
+            return try writer.reader.lift(lift.id)!
+        },
+    ]
+    for (number, way) in ways.enumerated() {
+        let home = try Home()
+        let lift = try home.start(on: home.watch)
+        let stopped = try home.watch.make("02T07:10") { writer in
+            try way(writer, writer.logSet(lift.sets(.top)[0].id, in: lift.id, reps: 5))
+        }
+        #expect(stopped.exercises[0].reason == .pain, "\(number)")
+        #expect(stopped.exercise(of: stopped.current!.id)?.id == lift.exercises[1].id, "\(number)")
+        _ = try home.watch.make("02T07:20") { try $0.finishLift(lift.id) }
+        #expect(try home.watch.read { try $0.results(of: lift.id) }.first?.outcome == .held, "\(number)")
+        #expect(try home.weight(51, on: home.watch) == .lb(185), "\(number)")
+
+        let resumed = try home.watch.make("02T07:30") {
+            try $0.resumeExercise(lift.exercises[0].id, in: lift.id)
+        }
+        #expect(resumed.exercises[0].reason == nil, "\(number)")
+        #expect(try home.weight(51, on: home.watch) == .lb(190), "\(number)")
+    }
+}
+
 // MARK: Tracks
 
 @Test func anEditedOldLiftCountsFromThere() throws {
@@ -470,6 +614,65 @@ private func events(seed: Int, in home: Home) throws -> [Record] {
     #expect(try home.weight(53, on: home.phone) == .lb(135))
     #expect(try home.phone.read { try $0.pastLifts() }.count == 1)
     try home.sync()
+}
+
+@Test func aLaterLiftIsJudgedByItsOwnPlan() throws {
+    let home = try Home()
+    // Rows of 8 to 12 in A, and of 5 in B, each with its own weight.
+    try home.phone.write(now: at("01T09:00")) { writer in
+        var workouts = try writer.reader.workouts()
+        workouts[0].workout.slots[1].target = RepTarget(8, to: 12)
+        try writer.saveRoutine(workouts)
+    }
+    /// Does the rows of a lift, and finishes it.
+    func lift(_ workout: RecordID, _ reps: [Int], _ day: String) throws -> LiftSession {
+        let lift = try home.start(workout, on: home.phone, "\(day)T07:00")
+        return try home.phone.make("\(day)T07:30") { writer in
+            for (set, reps) in zip(lift.all.filter { $0.role == .work }, reps) {
+                try writer.logSet(set.id, in: lift.id, reps: reps)
+            }
+            return try writer.finishLift(lift.id)
+        }
+    }
+    func correct(_ lift: LiftSession, _ reps: Int) throws {
+        let last = lift.all.last { $0.role == .work }!.id
+        _ = try home.phone.make("09T07:00") { try $0.logSet(last, in: lift.id, reps: reps) }
+    }
+    // Two misses at 95. The first one was a success after all, but the second still was at 95.
+    let missed = try lift(home.b, [5, 5, 4], "02")
+    _ = try lift(home.b, [5, 5, 3], "04")
+    try correct(missed, 5)
+    #expect(try home.weight(53, on: home.phone) == .lb(95))
+    // All reps, and then fewer at 100. One less in the first doesn't undo what was lifted since.
+    let made = try lift(home.a, [12, 12, 12], "05")
+    _ = try lift(home.a, [8, 8, 8], "07")
+    try correct(made, 11)
+    #expect(try home.weight(52, on: home.phone) == .lb(100))
+}
+
+@Test func aCorrectedStartMovesTheDay() throws {
+    let home = try Home()
+    let lift = try home.complete(home.start(on: home.phone), on: home.phone, "02T07:30")
+    let moved = try home.phone.make("03T07:00") { try $0.editLift(lift.id, startedAt: at("01T22:00")) }
+    #expect(moved.day == day("2026-03-01") && moved.start.day == day("2026-03-02"))
+    #expect(try home.phone.read { try $0.pastLifts() }.map(\.date) == [day("2026-03-01").date])
+    #expect(try home.phone.read { try $0.history(of: home.row) }.map(\.day) == [day("2026-03-01").date])
+}
+
+@Test func aCopiedWeightDoesNotDependOnChance() throws {
+    // All in one write, so all at one time, and then only random IDs could tell the order.
+    for _ in 0..<8 {
+        let home = try Home()
+        try home.phone.write(now: at("03T07:00")) { writer in
+            var workouts = try writer.reader.workouts()
+            try writer.setWeight(.lb(135), track: workouts.track(52))
+            workouts[1].workout.slots[0].target = RepTarget(10)
+            let split = try writer.saveRoutine(workouts)
+            try writer.setWeight(.lb(115), track: split.track(52))
+        }
+        #expect(try home.weight(53, on: home.phone) == .lb(135))
+        #expect(try home.weight(52, on: home.phone) == .lb(115))
+    }
 }
 
 @Test func aRoutineIsNeverEditedAndItsWeightsGoOn() throws {

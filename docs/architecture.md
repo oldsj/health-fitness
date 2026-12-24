@@ -383,7 +383,11 @@ workout        (type, started_at, ended_at, day, tz, source_bundle, group_id, co
                -- effort_source: user | apple | default
                -- indoor: missing if Health doesn't say     active_min: without pauses
 run_effort     -- best stretches of each run. Release 2, see records.md
-run_session    -- a run our app recorded, with its parts and splits. Step 44, see running.md
+
+-- recorded by our app
+run_session    (pick_id, started_at, ended_at, day, tz, indoor, active_s, km, most_km,
+                ended_as, parts_json, splits_json)                -- id: the run's, as in Health
+               -- its parts and splits are in running.md. No position, ever
 
 -- only the user knows
 day_feel       (day, feel_json, ill_json, emergency_json)         -- fine | tired | ill
@@ -531,7 +535,7 @@ import_batch   (source, file_sha256, parser_version, at, counts_json)
 
 **Time budget.** Optional on a workout and changeable for today. `decide` trims the workout to fit, in the order set by the rules, and the start screen shows the trimmed workout with each cut listed. Any cut can be undone there, which plans the lift again without it. Once the workout has started, the app only suggests further cuts. If the user agrees, those sets are `dropped` with the reason "time".
 
-**Tracks.** `track_state` gets a row after every session. `state_json` is `LiftTrack` in `Core`, with the counts the rules need, such as successes at this weight, back-off misses and the weight to return to after a gap. A weight the user sets between workouts is a `track_event` and is applied in order with the sessions. When the rules change, tracks carry on from their last state, and old sessions are not judged again. Editing an old session recalculates its tracks from that point, with that session's own copy of the plan. The table is not in the export, so bringing a file into an empty database judges every session with the rules of that version.
+**Tracks.** `track_state` gets a row after every session. `state_json` is `LiftTrack` in `Core`, with the counts the rules need, such as successes at this weight, back-off misses and the weight to return to after a gap. A weight the user sets between workouts is a `track_event` and is applied in order with the sessions. When the rules change, tracks carry on from their last state, and old sessions are not judged again. Editing an old session, or one that arrives late, recalculates its tracks from that point, with that session's own copy of the plan. Each later session is still judged from the weight it was planned with, and the next weight follows from there. The table is not in the export, so bringing a file into an empty database judges every session with the rules of that version.
 
 **Computed on the device, offline:** next workout and weights, workout length, history list and calendar, per-exercise charts (top weight, estimated one-rep max, volume, reps at a weight), hard sets per muscle group, records, and last time's numbers. All can be rebuilt from sessions and track events.
 
@@ -545,16 +549,18 @@ A lift is an append-only list of events (`lift_event`): started, set logged, set
 - Each event has a counter that is one higher than any the device has seen. Order is by counter, then device ID, so both devices reach the same result in any arrival order. Wall-clock time is not used for order.
 - Merging means keeping all events from both sides. Applying one twice does nothing. A lift shows up once its `started` event has arrived.
 - Undo and discard name the logs that the user saw. A log they didn't see stays.
+- Pain holds an exercise until the user resumes it, whatever else is logged in it, before or after, on either device. Its outcome is `held`, and the lift goes on with the other exercises.
+- A set from a merged lift has its own ID, and names the open set whose place it takes (`instead_of`). If that one is logged too, both are shown.
 - An event's time is only for the rest timer and the end of the lift.
 
 | Phone and watch disagree | Result |
 |---|---|
 | Both log or edit the same set | One set. The later event wins and the earlier stays in the log |
 | One changes the weight while the other logs | The logged set keeps the weight it was logged with |
-| One skips an exercise, the other logs a set in it | The exercise is not skipped. A logged set is never hidden |
+| One skips an exercise, the other logs a set in it | The exercise is not skipped. A logged set is never hidden. If it was skipped for pain, its weight still doesn't change |
 | One finishes, then a late set arrives | The set is added and the end time moves if needed |
-| One discards, the other has newer sets | Nothing is discarded. Ask the user |
-| Both start the same planned lift while apart | Two sessions. One without logged sets isn't shown, otherwise offer to merge. Merging copies the sets of one into the other, and none is left out. Without a plan, the same workout on the same day counts as the same lift |
+| One discards, the other has newer sets, or logs one later | Nothing is discarded. Ask the user |
+| Both start the same planned lift while apart | Two sessions. One without logged sets isn't shown, otherwise offer to merge. Merging copies the sets of one into the other, and none is left out. Pain, notes, effort and the workout in Health go along. Without a plan, the same workout on the same day counts as the same lift |
 
 ### Everything else
 

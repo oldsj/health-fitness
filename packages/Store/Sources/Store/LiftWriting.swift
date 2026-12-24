@@ -54,20 +54,27 @@ extension Writer {
     ///
     /// The result says what comes next: `current` and `rest`. After a top set, the back-off sets that
     /// are still open have their new weight. In a lift that is over, this fills in or corrects a set
-    /// without moving its end.
+    /// without moving its end. In one that the other device discarded, it's still saved, and then
+    /// `asksAboutDiscard` says to ask.
     @discardableResult
     public func logSet(
         _ set: RecordID, in lift: RecordID, reps: Int, otherSideReps: Int? = nil, weight: Weight? = nil,
         effort: Double? = nil
     ) throws -> LiftSession {
-        let (session, exercise, index) = try find(set, in: lift)
-        let old = exercise.sets[index]
+        let (session, exercise, index) = try find(set, in: lift, orDiscarded: true)
+        var old = exercise.sets[index]
+        if old.id != set {
+            // A set from a merged lift took its place after the user saw it. Both count.
+            let shown = old
+            old = LiftSession.Set(plan: old.plan.with(id: set), isAdded: old.isAdded)
+            old.weight = old.plan.weight ?? shown.weight
+        }
         let weight = weight ?? old.weight
         try check(weight, for: exercise)
         let otherSideReps = otherSideReps ?? old.result?.otherSideReps
         let lifted = LiftSetResult(
             old.role, planned: old.plan.weight, weight: weight, reps: reps, otherSideReps: otherSideReps)
-        let isNow = old.state != .done && session.state == .live
+        let isNow = old.state != .done && session.endedAt == nil
         let new = LoggedSet(
             setID: set, reps: reps, otherSideReps: otherSideReps, weight: weight,
             effort: effort ?? old.result?.effort,
@@ -122,7 +129,12 @@ extension Writer {
             return try log(lift, [.exerciseSkipped(exercise.id, reason)])
         }
         let open = exercise.openSets.map(\.id)
-        return open.isEmpty ? session : try log(lift, [.setsDropped(open, reason)])
+        if open.isEmpty {
+            // Nothing is left to drop, but pain still has to keep the weight from going up.
+            guard reason == .pain, exercise.reason != .pain else { return session }
+            return try log(lift, [.exerciseSkipped(exercise.id, reason)])
+        }
+        return try log(lift, [.setsDropped(open, reason)])
     }
 
     /// Takes back `skipExercise`. Sets that were dropped are open again.
@@ -131,7 +143,8 @@ extension Writer {
         guard let exercise = try find(lift).exercises.first(where: { $0.id == exercise }) else {
             throw StoreError.refused("no such exercise")
         }
-        var events: [LiftEvent.What] = exercise.isSkipped ? [.exerciseResumed(exercise.id)] : []
+        var events: [LiftEvent.What] =
+            exercise.isSkipped || exercise.reason == .pain ? [.exerciseResumed(exercise.id)] : []
         for set in exercise.sets where set.state == .dropped {
             events.append(.setReopened(set.id, undoes: []))
         }
@@ -157,7 +170,7 @@ extension Writer {
         let set = SetPlan(
             id: .new(), role: last.role == .top ? .work : last.role, weight: last.weight,
             reps: last.plan.reps, aim: last.plan.reps, restSeconds: last.plan.restSeconds)
-        return try log(lift, [.setAdded(set, exercise: exercise.id)])
+        return try log(lift, [.setAdded(set, exercise: exercise.id, insteadOf: nil)])
     }
 
     /// A note on the lift, or on one exercise of it. An empty one removes it.
@@ -189,10 +202,11 @@ extension Writer {
     }
 
     /// Changes what is known of a lift, during it or years later. `healthID` is its workout in Health.
+    /// Without `day`, a new start is on its day in the time zone of the lift.
     @discardableResult
     public func editLift(
-        _ lift: RecordID, startedAt: Date? = nil, endedAt: Date? = nil, effort: Double? = nil,
-        healthID: RecordID? = nil
+        _ lift: RecordID, startedAt: Date? = nil, endedAt: Date? = nil, day: Day? = nil,
+        effort: Double? = nil, healthID: RecordID? = nil
     ) throws -> LiftSession {
         let session = try find(lift)
         let start = startedAt.map { Moment($0) }
@@ -202,7 +216,13 @@ extension Writer {
         }
         guard end == nil || session.state == .finished else { throw StoreError.refused("it isn't over") }
         return try log(
-            lift, [.detailsChanged(startedAt: start, endedAt: end, effort: effort, healthID: healthID)])
+            lift,
+            [
+                .detailsChanged(
+                    startedAt: start, endedAt: end,
+                    day: day ?? start.flatMap { Day($0, in: session.start.tz) }, effort: effort,
+                    healthID: healthID)
+            ])
     }
 
     /// Discards a lift as it was shown. Sets that the user didn't see there aren't lost: then the lift
@@ -223,13 +243,17 @@ extension Writer {
         return try log(lift, [.kept])
     }
 
-    /// Puts two lifts together, from `Reader.liftsToMerge`. The sets of `second` go into open sets of
-    /// `first`, or become added sets. Then `second` is discarded. All of its sets stay in the log.
+    /// Puts two lifts together, from `Reader.liftsToMerge`. The sets of `second` take the place of open
+    /// sets of `first`, or become added sets. Then `second` is discarded. All of its sets stay in the log.
     @discardableResult
     public func mergeLift(_ second: LiftSession, into first: LiftSession) throws -> LiftSession {
-        guard second.id != first.id, second.state != .discarded, first.state != .discarded,
-            second.fits(into: first)
-        else { throw StoreError.refused("these lifts don't fit together") }
+        // As they are now: more may have arrived since the user was asked. If the other device has already
+        // merged them, what is left of this is nothing.
+        let second = try find(second.id, orDiscarded: true)
+        let first = try find(first.id)
+        guard second.id != first.id, second.fits(into: first) else {
+            throw StoreError.refused("these lifts don't fit together")
+        }
         var events: [(RecordID, LiftEvent.What)] = []
         // Two devices that both do this make the same events.
         func id(_ name: String, _ part: RecordID) -> RecordID {
@@ -239,20 +263,21 @@ extension Writer {
             guard let target = first.exercises.first(where: { exercise.isSame(as: $0) }) else { continue }
             var open = target.sets.filter { $0.state == .open }
             for set in exercise.sets {
-                guard var done = set.result else { continue }
-                let place: RecordID
-                if let index = open.firstIndex(where: { $0.role == set.role }) {
-                    place = open.remove(at: index).id
-                } else {
-                    place = id("set", set.id)
-                    let plan = SetPlan(
-                        id: place, role: set.role, weight: set.plan.weight, reps: set.plan.reps,
-                        aim: set.plan.aim, restSeconds: set.plan.restSeconds)
-                    events.append((id("added", set.id), .setAdded(plan, exercise: target.id)))
-                }
-                done = done.with(setID: place, doneAt: set.loggedAt)
-                events.append(
-                    (id("logged", set.id), set.loggedAt == nil ? .setEdited(done) : .setLogged(done)))
+                let new = id("set", set.id)
+                guard let done = set.result?.with(setID: new, doneAt: set.loggedAt),
+                    !target.sets.contains(where: { $0.id == new })
+                else { continue }
+                let place = open.firstIndex { $0.role == set.role }.map { open.remove(at: $0).id }
+                events += [
+                    (
+                        id("added", set.id),
+                        .setAdded(set.plan.with(id: new), exercise: target.id, insteadOf: place)
+                    ),
+                    (id("logged", set.id), set.loggedAt == nil ? .setEdited(done) : .setLogged(done)),
+                ]
+            }
+            if exercise.reason == .pain, target.reason != .pain {
+                events.append((id("pain", exercise.id), .exerciseSkipped(target.id, .pain)))
             }
             if let note = exercise.note, note != target.note {
                 let both = [target.note, note].compactMap(\.self).joined(separator: "\n")
@@ -263,18 +288,18 @@ extension Writer {
             let both = [first.note, note].compactMap(\.self).joined(separator: "\n")
             events.append((id("note", second.id), .noteChanged(both, exercise: nil)))
         }
-        if first.effort == nil, let effort = second.effort {
-            events.append(
-                (
-                    id("effort", second.id),
-                    .detailsChanged(startedAt: nil, endedAt: nil, effort: effort, healthID: nil)
-                ))
+        func details(_ name: String, effort: Double? = nil, healthID: RecordID? = nil) {
+            let what = LiftEvent.What.detailsChanged(
+                startedAt: nil, endedAt: nil, day: nil, effort: effort, healthID: healthID)
+            events.append((id(name, second.id), what))
         }
+        if first.effort == nil, let effort = second.effort { details("effort", effort: effort) }
+        if first.healthID == nil, let health = second.healthID { details("health", healthID: health) }
         if first.state == .finished, second.state == .live {
             events.append((id("resumed", second.id), .resumed))
         }
         try add(events, to: first.id)
-        try log(second.id, [.discarded(seen: second.logs)])
+        if second.state != .discarded { try log(second.id, [.discarded(seen: second.logs)]) }
         return try find(first.id)
     }
 
@@ -292,9 +317,13 @@ extension Writer {
         return session
     }
 
-    private func find(_ set: RecordID, in lift: RecordID) throws -> (LiftSession, LiftSession.Exercise, Int) {
-        let session = try find(lift)
-        guard let (exercise, index) = session.place(of: set) else { throw StoreError.refused("no such set") }
+    private func find(_ set: RecordID, in lift: RecordID, orDiscarded: Bool = false) throws -> (
+        LiftSession, LiftSession.Exercise, Int
+    ) {
+        let session = try find(lift, orDiscarded: orDiscarded)
+        guard let (exercise, index) = session.placeToLog(set) else {
+            throw StoreError.refused("no such set")
+        }
         return (session, session.exercises[exercise], index)
     }
 
@@ -372,15 +401,35 @@ extension Writer {
         try settleLifts()
     }
 
-    /// Later than all that is known of the track, so it comes after it.
+    /// Later than all that is known of the track, so it comes after it. The same goes for the track that
+    /// it copies, and for copies of it: at the same time, their IDs would decide what is copied.
     private func addTrackEvent(_ track: RecordID, _ what: TrackEvent.What) throws {
-        let last = try reader.lastChange(of: track).flatMap { Moment($0) }
-        try put(TrackEvent(trackID: track, what), id: .new(), laterThan: last.map { [$0] } ?? [])
+        var related = [track]
+        if case .copied(let source) = what { related.append(source) }
+        for event in try reader.all(TrackEvent.self) {
+            if case .copied(track) = event.body.what { related.append(event.body.trackID) }
+        }
+        let earlier = try related.compactMap { try reader.lastChange(of: $0).flatMap { Moment($0) } }
+        try put(TrackEvent(trackID: track, what), id: .new(), laterThan: earlier)
     }
 }
 
 extension JSON {
     init(encoding value: some Encodable) throws { self = try JSON(parsing: JSONEncoder().encode(value)) }
+}
+
+extension Day {
+    /// `nil` if this system doesn't know the time zone.
+    init?(_ moment: Moment, in timeZone: String) {
+        guard let zone = TimeZone(identifier: timeZone) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let parts = calendar.dateComponents([.year, .month, .day], from: moment.date)
+        guard let year = parts.year, let month = parts.month, let day = parts.day,
+            let date = LocalDate(year: year, month: month, day: day)
+        else { return nil }
+        self.init(date)
+    }
 }
 
 extension LoggedSet {

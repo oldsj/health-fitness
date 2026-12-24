@@ -423,6 +423,10 @@ public struct SetPlan: Hashable, FieldGroup {
             "rest_s": restSeconds.json,
         ])
     }
+
+    func with(id: RecordID) -> SetPlan {
+        SetPlan(id: id, role: role, weight: weight, reps: reps, aim: aim, restSeconds: restSeconds)
+    }
 }
 
 /// One exercise of the plan a lift started with, and what the rules need to judge it later. All of it
@@ -645,7 +649,9 @@ public struct LiftEvent: RecordBody {
         /// Takes back exactly these logs and edits of a set, the ones that the user saw. Also puts a
         /// dropped set back.
         case setReopened(RecordID, undoes: [RecordID])
-        case setAdded(SetPlan, exercise: RecordID)
+        /// By the user, or from a merged lift. A merged one stands in for `insteadOf`, a set that was
+        /// still open, until that one is logged too.
+        case setAdded(SetPlan, exercise: RecordID, insteadOf: RecordID?)
         case setsDropped([RecordID], Reason?)
         case weightChanged([RecordID], to: Weight, backoffs: Weight?)
         case exerciseSkipped(RecordID, Reason?)
@@ -653,7 +659,8 @@ public struct LiftEvent: RecordBody {
         case noteChanged(String, exercise: RecordID?)
         case finished(at: Moment)
         case resumed
-        case detailsChanged(startedAt: Moment?, endedAt: Moment?, effort: Double?, healthID: RecordID?)
+        case detailsChanged(
+            startedAt: Moment?, endedAt: Moment?, day: Day?, effort: Double?, healthID: RecordID?)
         /// Discards a lift with exactly these logs and edits in it, the ones that the user saw.
         case discarded(seen: [RecordID])
         case kept
@@ -717,8 +724,10 @@ public struct LiftEvent: RecordBody {
             let payload = try payload(["set_id", "undoes"])
             what = .setReopened(try payload.need("set_id"), undoes: try payload.need("undoes"))
         case .setAdded:
-            let payload = try payload(["exercise_id", "set"])
-            what = .setAdded(try payload.need("set"), exercise: try payload.need("exercise_id"))
+            let payload = try payload(["exercise_id", "set", "instead_of"])
+            what = .setAdded(
+                try payload.need("set"), exercise: try payload.need("exercise_id"),
+                insteadOf: try payload.maybe("instead_of"))
         case .setsDropped:
             let payload = try payload(["set_ids", "reason"])
             what = .setsDropped(try ids(payload, "set_ids"), try payload.maybe("reason"))
@@ -740,12 +749,12 @@ public struct LiftEvent: RecordBody {
             _ = try payload([])
             what = .resumed
         case .detailsChanged:
-            let payload = try payload(["started_at", "ended_at", "effort", "health_id"])
+            let payload = try payload(["started_at", "ended_at", "day", "effort", "health_id"])
             let effort: Double? = try payload.maybe("effort")
             try require((1...10).contains(effort ?? 1), "effort")
             what = .detailsChanged(
                 startedAt: try payload.maybe("started_at"), endedAt: try payload.maybe("ended_at"),
-                effort: effort, healthID: try payload.maybe("health_id"))
+                day: try payload.maybe("day"), effort: effort, healthID: try payload.maybe("health_id"))
         case .discarded: what = .discarded(seen: try payload(["seen"]).need("seen"))
         case .kept:
             _ = try payload([])
@@ -760,8 +769,13 @@ public struct LiftEvent: RecordBody {
             case .setEdited(let set): (.setEdited, set.json)
             case .setReopened(let set, let undoes):
                 (.setReopened, .object(["set_id": set.json, "undoes": undoes.json]))
-            case .setAdded(let set, let exercise):
-                (.setAdded, .object(["exercise_id": exercise.json, "set": set.json]))
+            case .setAdded(let set, let exercise, let insteadOf):
+                (
+                    .setAdded,
+                    .fields([
+                        "exercise_id": exercise.json, "set": set.json, "instead_of": insteadOf?.json,
+                    ])
+                )
             case .setsDropped(let sets, let reason):
                 (.setsDropped, .fields(["set_ids": sets.json, "reason": reason?.json]))
             case .weightChanged(let sets, let weight, let backoffs):
@@ -778,12 +792,12 @@ public struct LiftEvent: RecordBody {
                 (.noteChanged, .fields(["exercise_id": exercise?.json, "note": note.json]))
             case .finished(let at): (.finished, .object(["ended_at": at.json]))
             case .resumed: (.resumed, .object([:]))
-            case .detailsChanged(let startedAt, let endedAt, let effort, let healthID):
+            case .detailsChanged(let startedAt, let endedAt, let day, let effort, let healthID):
                 (
                     .detailsChanged,
                     .fields([
-                        "started_at": startedAt?.json, "ended_at": endedAt?.json, "effort": effort?.json,
-                        "health_id": healthID?.json,
+                        "started_at": startedAt?.json, "ended_at": endedAt?.json, "day": day?.json,
+                        "effort": effort?.json, "health_id": healthID?.json,
                     ])
                 )
             case .discarded(let seen): (.discarded, .object(["seen": seen.json]))

@@ -13,6 +13,10 @@ public struct History: Hashable, Codable, Sendable {
     public var lifts: [Lift] = []
     public var rides: [Ride] = []
     public var walks: [Walk] = []
+    /// Which hard session each quality run was, for the ones that are known, from the last 90 days.
+    public var hardRuns: [HardRun] = []
+    /// Results that the paces of hard sessions may follow from. The best one is used.
+    public var results: [BestResult] = []
     /// What the user said their longest run of the past month was. 0 is "I haven't run".
     public var statedLongestKm: Double?
 
@@ -56,6 +60,8 @@ public struct History: Hashable, Codable, Sendable {
         past.lifts = lifts.filter { $0.day < day }
         past.rides = rides.filter { $0.day < day }
         past.walks = walks.filter { $0.day < day }
+        past.hardRuns = hardRuns.filter { $0.day < day }
+        past.results = results.filter { $0.day < day }
         past.statedLongestKm = statedLongestKm
         return past
     }
@@ -118,7 +124,8 @@ public struct WeekTargets: Hashable, Codable, Sendable {
     /// All running this week. `nil` keeps the usual week.
     public var weekKm: Double?
     public var longKm: Double?
-    /// `nil` takes the light one for `finish` and 6 × 2 minutes for `target`.
+    /// `nil` takes the light one for `finish` and 6 × 2 minutes for `target`. Without a race it is the
+    /// kind that was done longest ago.
     public var quality: QualitySession?
 
     public init(_ intent: Intent?, raceDay: LocalDate? = nil, raceKm: Double? = nil) {
@@ -126,24 +133,4 @@ public struct WeekTargets: Hashable, Codable, Sendable {
         self.raceDay = raceDay
         self.raceKm = raceKm
     }
-}
-
-/// The hard part of a quality run. Easy minutes go before and after it.
-public struct QualitySession: Hashable, Codable, Sendable {
-    public var repeats: Int
-    public var hardSeconds: Int
-    public var easySeconds: Int
-    /// From 1 to 10.
-    public var effort: Int
-
-    public init(repeats: Int, hardSeconds: Int, easySeconds: Int, effort: Int) {
-        self.repeats = repeats
-        self.hardSeconds = hardSeconds
-        self.easySeconds = easySeconds
-        self.effort = effort
-    }
-
-    /// 6 × 30 seconds, quick and relaxed.
-    public static let light = QualitySession(repeats: 6, hardSeconds: 30, easySeconds: 90, effort: 6)
-    public static let short = QualitySession(repeats: 6, hardSeconds: 120, easySeconds: 120, effort: 8)
 }

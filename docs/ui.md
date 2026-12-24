@@ -454,15 +454,15 @@ Our own recorder, from step 44. Everything has to be read in one glance, moving,
 | --- | --- | --- | --- | --- |
 | Easy, long | "Easy" | Heart rate, with "under 150" | Pace, distance | "1.6 mi left" |
 | Hard part | "3 of 5" | Average pace of this part, with its range. By feel: the time left, with "8 of 10" | Heart rate, distance | "1:24 left" |
-| Recovery | "Easy", then "Next: 4 of 5" | Time left | Heart rate, pace | The same, as a shape |
-| Pacer | "5K in 30:00" | "0:06" and "ahead" or "behind" | Pace for the rest, pace now | "1.2 mi left" |
-| After the planned end | "That's the run" | Distance | Time, pace | "0.4 mi to today's limit" |
+| Recovery | "Recovery" | Time left, with "Next: 4 of 5" | Heart rate, pace | "Easy" |
+| Pacer | "5K in 30:00" | "0:06", with "ahead" or "behind" | Pace for the rest, pace now | "1.2 mi left" |
+| After the planned end | "That's the run" | Distance | Time, pace | "0.6 mi to limit", in gray |
 
-- **Size:** the digits of the big number are at least 6 mm high, and those of the smaller ones about 3 mm. On a 46 mm watch that is type of 96 pt for a heart rate, 66 pt for a pace and 30 pt for the rest. On a 40 mm: 78, 54 and 26.
-- **The band** has the color of what is happening: the day's color in a hard or steady part, the easy green in a warm-up, recovery or cool-down. It empties as the part goes on, so what is left can be read without reading. Its text is dark on the color and white on black.
+- **Size:** the digits of the big number are at least 6 mm high, and those of the smaller ones about 3 mm. On a 46 mm watch that is type of 92 pt for a heart rate, 66 pt for a pace and 30 pt for the rest. On a 40 mm: 73, 54 and 26. A small word under each says what it is.
+- **The band** is a thick bar across the whole width, with what is left in words below it. It has the color of what is happening: the day's color in a hard or steady part, the easy green in a warm-up, recovery or cool-down. It empties as the part goes on, so it can be read without reading. No text lies on its edge.
 - **A pace outside the range** gets one word, "Ease off" or "A bit quicker", in the place of the range. No red, and no buzz.
-- **Nothing on it can be tapped,** so a sleeve or rain does no harm. A part that ends by a tap is the exception: the band becomes the button "Next", also with Double Tap.
-- **Always On:** the same places, dimmer. The band becomes a thin line, and times lose their seconds unless the system draws them.
+- **Nothing on it can be tapped,** so a sleeve or rain does no harm. A part that ends by a tap is the exception: the words become the button "Next", also with Double Tap.
+- **Always On:** the same places, dimmer. The bar becomes a thin line, and times lose their seconds unless the system draws them.
 
 **The other pages.** Swipe right for the controls, left for Apple's Now Playing. Turn the Crown for the steps: [the run's shape](#shapes) with where you are, then this part, the next and what follows.
 
@@ -471,6 +471,8 @@ Our own recorder, from step 44. Everything has to be read in one glance, moving,
 **Before the start:** today's run, then Start. Below it "On a treadmill". Three seconds count down, and a tap skips them.
 
 **Afterwards:** the piece goes in, then the sore spot, then for a hard run "How hard was it?" with four answers ([order](running.md#after-the-run)).
+
+The mock-up is [mockups/run/index.html](mockups/run/index.html), with the screen we passed on: the whole display as one color that drains. It is easier to catch from the corner of the eye. But its edge runs through the digits, and a bright screen costs battery.
 
 ### A piece goes in
 

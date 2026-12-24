@@ -99,6 +99,8 @@ public struct PlanConfig: Hashable, Codable, Sendable {
     public var weekStepKm = 1.5
     /// `key_move_days`: how far a quality or long run may move past its day.
     public var keyMoveDays = 2
+    /// `fast_finish`: a long run ends with a few quick parts once quality runs are due.
+    public var fastFinish = true
 
     // Starting something new
     /// The four weeks of the run-walk start, in minutes.
