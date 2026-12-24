@@ -574,21 +574,21 @@ Work back from race day: taper weeks first, build weeks before them. Weeks run f
 | --- | --- | --- |
 | Volume | Stops at the "finish" numbers | Keeps growing to the "target" numbers |
 | Quality | None in the first 4 build weeks, then at most one light session a week, and only when the week keeps its distance with it | One a week from the start, once [due](#starting-something-new). A second only with at least 4 runs a week, 30 km a week and 4 steady weeks |
-| Long run | Easy, run-walk welcome | Easy. In every other one of the last 4 build weeks the final quarter is at [race pace](running.md#paces-from-your-own-runs) |
+| Long run | Easy, run-walk welcome | Easy. For a half and a marathon, in every other one of the last 4 build weeks the final quarter is at [race pace](running.md#paces-from-your-own-runs) |
 | Cutback week | No quality | One early session, in the room it has |
 
-Quality sessions, each with 10–15 easy minutes before and after. Late is the last 4 build weeks. The taper goes back to the early one, and race week is quick and relaxed. So is a second one in a week. After a session that was [too hard](running.md#paces-from-your-own-runs) the next is an early one, whatever week it is, and the long run doesn't end at race pace:
+Quality sessions, each with 10–15 easy minutes before and after. Late is the last 4 build weeks, once there were 2 quality runs in the last 42 days. The taper goes back to the early one, and race week is quick and relaxed. So is a second one in a week. After a session that was [too hard](running.md#paces-from-your-own-runs) the next is an early one, whatever week it is, and the long run doesn't end at race pace:
 
 | | Early | Late |
 | --- | --- | --- |
-| 5K, 10K target | 6 × 2 min hard (effort 8), 2 min easy between | 5 × 4 min; 10K: in turn with 3 × 2 km at race pace, 2 min easy between, in the weeks when the long run stays easy |
+| 5K, 10K target | 6 × 2 min hard (effort 8), 2 min easy between | 5 × 4 min; 10K: in turn with 3 × 2 km at race pace, 2 min easy between |
 | Half, marathon target | 3 × 8 min at effort 7, 2 min easy between | 3 × 12 min; marathon: 2 × 20 min at race pace, 2 min easy between |
 | Finish | 6 × 30 s quick and relaxed | 15 min steady at effort 6, and 20 in the last two weeks |
 | No goal | 6 × 30 s quick and relaxed | [All kinds in turn](running.md#which-hard-session) |
 
 All kinds of sessions, and how their paces follow from the user's own runs, are in [running.md](running.md#kinds-of-runs).
 
-With less room (a cap, little time, or a week where this would be over 40% of the distance) a quality run has fewer repeats, or shorter ones. With room for fewer than 3 it is another kind, and in the end an easy run. So is a long run that a limit leaves shorter than an easy one, with that limit as the reason. (Judgment.)
+With less room (a cap, little time, or a week where this would be over 40% of the distance) a quality run has fewer repeats, or shorter ones. If that is still too much it is [another kind](running.md#which-hard-session), and in the end an easy run. So is a long run that a limit leaves shorter than an easy one, with that limit as the reason. (Judgment.)
 
 **Easy** means heart rate under `easy_hr_ceiling` *or* able to speak in full sentences. If they disagree, talking wins. The default ceiling is resting + 70% of (highest − resting), and the user can set it. A fixed percentage of maximum heart rate fits few people, which is why the talk test wins.
 

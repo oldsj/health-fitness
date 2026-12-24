@@ -181,18 +181,18 @@ What the plan must be able to make, so that nobody misses a workout built by han
 | Threshold | 3 × 8 min, 2 min easy, then 3 × 10 and 3 × 12 | One-hour pace | 7 | Yes |
 | Long repeats | 5 × 4 min, 2 min easy | 5K pace | 8 | Yes |
 | Pyramid | 1, 2, 3, 2, 1 min, the same time easy | Feel, then 5K pace | 8 | Yes |
-| Race pace | 3 × 2 km for a 10K, 2 × 20 min for a marathon, or the last quarter of a long run | Race pace | 7 | Yes |
+| Race pace | 3 × 2 km for a 10K, 2 × 20 min for a marathon, or the last quarter of a long run before a half or a marathon | Race pace | 7 | Yes |
 | Time trial, race | 5 km | [Pacer](#pacers) | 9 | Step 48 |
 
 **In `Core`:** each `RunDetails.Step` has a `role` (warm-up, recovery, cool-down, quick), a `target` (feel, heart rate, or a range of pace) and a length by distance, by time or until a `tap`. `QualitySession` is a list of sets, so it can hold a pyramid or repeats by distance. Saved picks and snapshots without these still open.
 
 The phone gives `derive` two lists: `History.hardRuns`, made with `HardRun` from each `run_session` and its pick, and `History.results`, for the paces. Without them it goes by feel, and quick and relaxed comes up each time.
 
-**Fast finish** is part of the long run's distance, not on top of it. It is on once quality runs are [due](recommendation.md#starting-something-new), at most once a week, and never on a day whose limits rule out a quality run. It is left out if it would be more than half of the run, with walking breaks, on a bone that is healing, or while a race is on that the user just wants to finish. One setting turns it off (`fast_finish`). With a target time, some long runs before a race [end at race pace](recommendation.md#building-up) in its place, but only once there is a result to take the pace from.
+**Fast finish** is part of the long run's distance, not on top of it. It is on once quality runs are [due](recommendation.md#starting-something-new), at most once a week, and never on a day whose limits rule out a quality run. It is left out if it would be more than half of the run, with walking breaks, on a bone that is healing, or while a race is on that the user just wants to finish. One setting turns it off (`fast_finish`). With a target time, some long runs before a half or a marathon [end at race pace](recommendation.md#building-up) in its place, but only once there is a result to take the pace from.
 
 ### Which hard session
 
-Without a race, the allowed one that was done longest ago. For a race, [its table](recommendation.md#building-up) goes first. Everything that limits a quality run today stays: when one is due, spacing, 40% of the week, and the distance limit. One that has no room is made shorter: steady to 15 minutes, threshold to 3 × 8, the others to 3 repeats. If that is still too much, the next one takes its turn, and quick and relaxed comes last. It is the only one on a bone that is healing, and by hand on a day that rules a quality run out or before one is due, in the weeks before a race too. The distance is worked out with the pace below, also while the session goes by feel and shows none.
+Without a race, the allowed one that was done longest ago. For a race, [its table](recommendation.md#building-up) goes first. Everything that limits a quality run today stays: when one is due, spacing, 40% of the week, and the distance limit. One that has no room is made shorter: steady to 15 minutes, threshold to 3 × 8, the others to 3 repeats. If that is still too much, the next one takes its turn. Before a race with a target time that is 6 × 2 min. Quick and relaxed comes last, and in a small week its 3 repeats may be more than the 40%. It is the only one on a bone that is healing, and by hand on a day that rules a quality run out or before one is due, in the weeks before a race too. The distance is worked out with the pace below, also while the session goes by feel and shows none.
 
 One that was never done goes first, in the order of the table. A quality run whose kind nobody knows counts for the table, but not as one of the kinds.
 

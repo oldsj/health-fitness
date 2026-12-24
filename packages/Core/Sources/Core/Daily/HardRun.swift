@@ -73,11 +73,16 @@ public struct HardRun: Hashable, Codable, Sendable {
 // MARK: - Which one comes next
 
 extension DayLog {
-    /// The kinds that are allowed on `day`, the one done longest ago first. Never empty.
-    func hardSessions(on day: LocalDate) -> [HardSession] {
-        let runs = days.reduce(0) {
+    /// Quality runs in the last 42 days.
+    func qualityRuns(on day: LocalDate) -> Int {
+        days.reduce(0) {
             (0..<42).contains(day.days(since: $1.day)) ? $0 + ($1.kinds[.quality] ?? 0) : $0
         }
+    }
+
+    /// The kinds that are allowed on `day`, the one done longest ago first. Never empty.
+    func hardSessions(on day: LocalDate) -> [HardSession] {
+        let runs = qualityRuns(on: day)
         var last: [HardSession: LocalDate] = [:]
         for run in hardRuns ?? [] where run.day <= day { last[run.kind] = run.day }
         let allowed = HardSession.allCases.filter { $0.fewestRuns <= runs }

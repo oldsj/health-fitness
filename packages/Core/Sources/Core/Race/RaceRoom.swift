@@ -10,8 +10,8 @@ struct RaceRoom {
     var most = RaceLevel(longKm: 0, weekKm: 0)
     /// The furthest that each of the easy and long runs can go in the time of its day.
     private var easyKm: [Double] = []
-    /// And each quality run.
-    private var hardKm: [Double] = []
+    /// The minutes that each quality run has, and how far that is at an easy pace.
+    private var hard: [(minutes: Double, km: Double)] = []
     private let unit: DistanceUnit
     private let longShareMax: Double
 
@@ -45,11 +45,11 @@ struct RaceRoom {
         layout.owed = own
         layout.intent = isTarget ? .target : .finish
 
-        var km: [(kind: WorkoutKind, most: Double)] = []
+        var km: [(kind: WorkoutKind, minutes: Double, most: Double)] = []
         let cells = layout.solve().cells
         for (day, cell) in zip(layout.days, cells) {
             let minutes = plan.freeDay(day.date)?.minutes.map(Double.init) ?? .infinity
-            km += cell.kinds.filter(\.isRun).map { ($0, minutes / pace) }
+            km += cell.kinds.filter(\.isRun).map { ($0, minutes, minutes / pace) }
         }
         for kind in [WorkoutKind.long, .quality, .easy] { mix[kind] = km.count { $0.kind == kind } }
         runs = km.count
@@ -60,7 +60,7 @@ struct RaceRoom {
         most.longKm = runs > 0 ? unit.roundedDown(km: long, isGrowing: true) : 0
         most.weekKm = km.reduce(0) { $0 + min($1.most, long) }
         easyKm = km.filter { $0.kind != .quality }.map(\.most)
-        hardKm = km.filter { $0.kind == .quality }.map(\.most)
+        hard = km.filter { $0.kind == .quality }.map { ($0.minutes, $0.most) }
 
         if runs < own.runs {
             let free = layout.days.count(where: \.isFree)
@@ -75,18 +75,19 @@ struct RaceRoom {
 
     /// What is left of `level` in such a week.
     ///
-    /// - Parameter sessions: How far each of its quality runs goes, the longest form first. Without them
-    ///   a quality run counts as an easy one.
-    func held(_ level: RaceLevel, sessions: [[Double]] = []) -> RaceLevel {
+    /// - Parameter sessions: All forms of each of its quality runs, in the order a day tries them.
+    ///   Without them a quality run counts as an easy one.
+    func held(_ level: RaceLevel, sessions: [[QualitySize]] = []) -> RaceLevel {
         var level = level.capped(by: most)
         guard runs > 0 else { return level }
-        let others = sessions.isEmpty ? easyKm + hardKm : easyKm
-        /// All quality runs, as the day sizes them: at most a share of the week, but in no shorter form
-        /// than the last.
+        let others = sessions.isEmpty ? easyKm + hard.map(\.km) : easyKm
+        /// All quality runs, as the day sizes them. The last form may be more than its share of the week.
         func qualityKm(_ level: RaceLevel) -> Double {
-            zip(sessions, hardKm).reduce(0) { sum, run in
-                let size = run.0.first { $0 <= level.weekKm * RunLengths.qualityShare } ?? run.0.last ?? 0
-                return sum + min(size, run.1, level.longKm)
+            zip(sessions, hard).reduce(0) { sum, run in
+                let (sizes, day) = run
+                return sum
+                    + (fitting(sizes, day.minutes, level)?.km
+                        ?? min(sizes.last?.km ?? 0, day.km, level.longKm))
             }
         }
         // Without a long run the easy ones are all about as long, and a single run is the whole week.
@@ -108,10 +109,30 @@ struct RaceRoom {
         }
     }
 
+    /// The first form of a quality run that fits its minutes, the cap on a single run and the share of
+    /// the week.
+    private func fitting(_ sizes: [QualitySize], _ minutes: Double, _ level: RaceLevel) -> QualitySize? {
+        let most = min(level.weekKm * RunLengths.qualityShare, level.longKm)
+        return sizes.first { Double($0.minutes) <= minutes && $0.km <= most }
+    }
+
+    /// Which session the week's first quality run comes to. The easy runs get what it leaves of the week.
+    func session(_ sizes: [QualitySize], in level: RaceLevel) -> QualitySession {
+        hard.first.flatMap { fitting(sizes, $0.minutes, level) }?.session ?? .light
+    }
+
     /// The furthest that the longest run may go in a week of `weekKm`.
     func mostLongKm(ofWeek weekKm: Double) -> Double {
         runs == 1 ? weekKm : weekKm * longShareMax
     }
+}
+
+/// One form of a quality run.
+struct QualitySize {
+    /// In its longest form.
+    var session: QualitySession
+    var km: Double
+    var minutes: Int
 }
 
 /// Laying out a week takes a while, and the other ways on ask for the same weeks.
@@ -122,7 +143,7 @@ final class RaceRooms {
     }
 
     private var known: [Key: RaceRoom] = [:]
-    private var knownSizes: [QualitySession: [Double]] = [:]
+    private var knownSizes: [[QualitySession]: [QualitySize]] = [:]
     private let make: (Mix, Bool) -> RaceRoom
     private let pace: Double
 
@@ -138,10 +159,18 @@ final class RaceRooms {
         return room
     }
 
-    /// How far a quality run goes, in each of its forms.
-    func sizes(of session: QualitySession) -> [Double] {
-        let sizes = knownSizes[session] ?? session.sizes.map { $0.runKm(pace: pace) }
-        knownSizes[session] = sizes
+    /// All forms of a quality run, in the order a day tries them.
+    func sizes(of session: QualitySession, isTarget: Bool) -> [QualitySize] {
+        let sessions = session.orLess(isTarget: isTarget)
+        let sizes =
+            knownSizes[sessions]
+            ?? (sessions + [.light]).flatMap { session in
+                session.sizes.map {
+                    QualitySize(
+                        session: session, km: $0.runKm(pace: pace), minutes: $0.runMinutes(pace: pace))
+                }
+            }
+        knownSizes[sessions] = sizes
         return sizes
     }
 }

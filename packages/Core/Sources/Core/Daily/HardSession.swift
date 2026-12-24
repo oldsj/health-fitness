@@ -137,6 +137,19 @@ public struct QualitySession: Hashable, Codable, Sendable {
         return all
     }
 
+    /// This one and what to try next when it has no room, on the way to a race. Quick and relaxed comes
+    /// after them.
+    func orLess(isTarget: Bool) -> [QualitySession] {
+        isTarget && self != .short && self != .light ? [self, .short] : [self]
+    }
+
+    /// The whole run, with the easy minutes before and after.
+    ///
+    /// - Parameter pace: Easy minutes a km.
+    func runMinutes(pace: Double) -> Int {
+        2 * RunLengths.easyBeforeQuality + Int((minutes(pace: pace) - 1e-9).rounded(.up))
+    }
+
     /// The hard part, with the easy minutes between.
     ///
     /// - Parameter pace: Easy minutes a km.

@@ -237,7 +237,9 @@ struct RacePlanner {
             guard phase != .race, phase != .recover else { return (level, room.mix, session) }
             var sessions = Array(repeating: QualitySession.light, count: room.mix.quality)
             if let session { sessions[0] = session }
-            return (room.held(level, sessions: sessions.map(rooms.sizes(of:))), room.mix, session)
+            let sizes = sessions.map { rooms.sizes(of: $0, isTarget: isTarget) }
+            let held = room.held(level, sessions: sizes)
+            return (held, room.mix, sizes.first.map { room.session($0, in: held) })
         }
         let week = fit(mix)
         guard !goal.isTarget, week.quality != nil, phase != .race else { return week }

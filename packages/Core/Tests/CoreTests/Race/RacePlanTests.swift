@@ -416,6 +416,8 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         var mix = Mix.running
         /// 1 is Monday.
         var freeDays = Array(1...7)
+        /// From Monday to Friday. `nil` is all the time there is.
+        var minutes: Int?
     }
 
     static let ways: [Way] = [
@@ -427,6 +429,8 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         Way(weekKm: 24, longKm: 10, km: 21.0975, weeks: 10, freeDays: [2, 4, 7]),
         // One long run and one quality run a week, which is as long as its session.
         Way(weekKm: 24, longKm: 10, km: 21.0975, weeks: 10, target: 7000, freeDays: [1, 3, 5]),
+        // The race's own sessions take longer than that.
+        Way(weekKm: 24, longKm: 10, km: 21.0975, weeks: 10, target: 7000, minutes: 45),
     ]
 
     /// Follows the plan from the first Monday to three weeks after the race, one morning at a time.
@@ -438,9 +442,12 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         goal.mix = way.mix
         history.race = goal
         var config = Config()
-        config.plan.freeDays = way.freeDays.map { .init(weekday: $0) }
+        config.plan.freeDays = way.freeDays.map {
+            .init(weekday: $0, minutes: $0 < 6 ? way.minutes : nil)
+        }
         let promised = racePlan(for: goal, history, config: config)
         var longs: [Double] = []
+        var qualityRuns = 0
         for offset in 0..<(7 * way.weeks + 28) {
             let day = monday.adding(days: offset)
             history.through = day
@@ -458,6 +465,7 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
                 #expect(planned.km <= cap + 1e-6, "\(day)")
             }
             if (1...2).contains(goal.day.days(since: day)) { #expect(pick.pick.kind != .lift) }
+            if pick.pick.kind == .quality, day < goal.day { qualityRuns += 1 }
             if pick.pick.kind == .long || (way.mix.long == 0 && day < goal.day) {
                 longs.append(planned?.km ?? 0)
             }
@@ -473,6 +481,8 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         }
         // What was promised on the first day is what came of it.
         #expect(abs((longs.max() ?? 0) - promised.reached.longKm) <= 0.6, "\(longs)")
+        // One a week, whatever room its day has.
+        if way.target != nil { #expect(qualityRuns >= way.weeks - 1) }
     }
 
     @Test func aStopWritesNoPlanAndASoreSpotNeverHelps() throws {

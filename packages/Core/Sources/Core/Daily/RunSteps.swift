@@ -25,7 +25,7 @@ extension WeekPlanner {
         return .init(repeats: set.count, steps: steps)
     }
 
-    /// The session that a race or a sore spot sets, or else the kind done longest ago that has room.
+    /// The first with room: of what a race or a sore spot sets, or else the kind done longest ago.
     func quality(
         on date: LocalDate, _ limits: Limits, most: Double, minutes: Int?, _ log: DayLog
     ) -> Workout? {
@@ -46,15 +46,17 @@ extension WeekPlanner {
         }
         // Before the race's own: a bone, and a choice by hand on a day that rules quality out.
         if limits.qualityPerWeek != nil { return run(.light, isLast: true) }
+        var sessions = log.hardSessions(on: date).map { log.session($0, on: date) }
         if let session = lengths.session {
             // Two hard ones in a week would be too much.
             let isSecond = log.days.contains {
                 date.weekStart <= $0.day && $0.day < date && $0.kinds[.quality] ?? 0 > 0
             }
-            return run(targets?.quality != nil && isSecond ? .light : session, isLast: true)
+            sessions = (targets?.quality != nil && isSecond ? .light : session)
+                .orLess(isTarget: targets?.intent == .target)
         }
-        for kind in log.hardSessions(on: date) {
-            if let workout = run(log.session(kind, on: date), isLast: false) { return workout }
+        for session in sessions {
+            if let workout = run(session, isLast: false) { return workout }
         }
         return run(.light, isLast: true)
     }
@@ -71,9 +73,7 @@ extension WeekPlanner {
     ) -> Workout? {
         let easy = RunLengths.easyBeforeQuality
         func km(_ size: QualitySession) -> Double { size.runKm(pace: lengths.pace, hardPace: hardPace) }
-        func length(_ size: QualitySession) -> Int {
-            2 * easy + Int((size.minutes(pace: lengths.pace) - 1e-9).rounded(.up))
-        }
+        func length(_ size: QualitySession) -> Int { size.runMinutes(pace: lengths.pace) }
         let sizes = session.sizes
         guard
             let size = sizes.first(where: {
