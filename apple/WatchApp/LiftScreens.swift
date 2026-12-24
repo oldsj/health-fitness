@@ -281,11 +281,11 @@ private struct RestScreen: View {
                 ZStack(alignment: .bottom) {
                     words(.white, .white.opacity(0.75))
                     words(PieceKind.lift.ink, PieceKind.lift.ink.opacity(0.85))
-                        .accessibilityHidden(true)
                         .background(PieceKind.lift.color)
                         .mask(alignment: .bottom) { Rectangle().frame(height: height) }
-                        // The buttons are in the one below.
+                        // The button is in the one below.
                         .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             }
         }
@@ -368,7 +368,7 @@ private struct RepsButton: View {
             } label: {
                 VStack(spacing: 0) {
                     Text(exercise.reps(reps)).font(.headline)
-                    Text(set.isMissed ? "of \(set.plan.reps)" : "Tap for fewer").font(.caption2)
+                    Text(set.isMissed ? "of \(set.plan.reps)" : "Fewer? Tap").font(.caption2)
                         .lineLimit(1).minimumScaleFactor(0.7).opacity(0.85)
                 }
             }
