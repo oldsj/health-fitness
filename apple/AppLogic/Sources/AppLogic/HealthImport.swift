@@ -202,9 +202,15 @@ public struct HealthImport: Sendable {
                 try writer.save(workout, id: id)
             }
             // A run that the user deleted in Health is gone here too, or our own record would bring it back.
-            for run in try writer.reader.all(RunSession.self, days: range(plus: 1))
-            where gone.contains(where: run.body.isRun) && !workouts.values.contains(where: run.body.isRun) {
-                try writer.delete(RunSession.self, run.id)
+            // Only the phone does this, and tells the watch. The watch's Health keeps about a week, so there a
+            // workout can go without the user, and the phone would delete its record of the run too.
+            if store.role == .phone {
+                for run in try writer.reader.all(RunSession.self, days: range(plus: 1))
+                where gone.contains(where: run.body.isRun)
+                    && !workouts.values.contains(where: run.body.isRun)
+                {
+                    try writer.delete(RunSession.self, run.id)
+                }
             }
             try writer.linkCheckIns(today: today)
         }

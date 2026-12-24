@@ -11,9 +11,10 @@
     enum RecorderTest {
         static func recorder() -> Recorder {
             // The test app has no database. What it wants to know, it reads from Health afterwards.
-            Recorder(in: .applicationSupportDirectory, metadata: [HealthReader.testKey: true]) { run in
-                UserDefaults.standard.set([run.id.uuidString: run.activeSeconds], forKey: secondsKey)
-            }
+            Recorder(
+                in: .applicationSupportDirectory, metadata: [HealthReader.testKey: true],
+                hasRecord: { seconds(of: $0.uuidString) != nil },
+                save: { UserDefaults.standard.set([$0.id.uuidString: $0.activeSeconds], forKey: secondsKey) })
         }
 
         nonisolated private static let secondsKey = "s10.seconds"

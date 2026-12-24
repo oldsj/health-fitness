@@ -523,6 +523,34 @@ private func recorded(_ pick: UUID, km: Double, parts: [PartResult] = []) -> Run
     #expect(try pair.phone.known(at: end).log.weekKm(on: today) == before)
 }
 
+@Test func onlyThePhoneDeletesARunThatLeftHealth() async throws {
+    let pair = try await Pair()
+    let run = recorded(UUID(), km: 4)
+    let end = run.endedAt
+    func has(_ device: Phone) throws -> Bool {
+        try device.store.read { try $0.find(RunSession.self, RecordID(run.id)) } != nil
+    }
+    try pair.watch.store.write(now: end) { try $0.save(run) }
+    try pair.sendDay(at: end)
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: end)
+    let workout = HealthWorkout(
+        id: UUID(), kind: .run, start: run.startedAt, end: end, timeZone: zone,
+        source: "com.example.app.watchkitapp", km: 4)
+    let health = FakeHealth([workout])
+    for device in [pair.watch, pair.phone] { try await device.read(health, at: end) }
+
+    // The watch keeps about a week of Health, and clears the rest by itself.
+    await health.delete(workout.id)
+    try await pair.watch.read(health, at: end)
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: end)
+    #expect(try has(pair.watch) && has(pair.phone))
+
+    // On the phone only the user deletes one.
+    try await pair.phone.read(health, at: end)
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: end)
+    #expect(try !has(pair.phone) && !has(pair.watch))
+}
+
 @Test func theKindsOfHardRunsComeFromOurOwnRuns() async throws {
     let phone = try Phone()
     let output = """

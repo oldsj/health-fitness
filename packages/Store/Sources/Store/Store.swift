@@ -17,7 +17,7 @@ public struct Store: Sendable {
     }
 
     let database: DatabaseQueue
-    let role: Role
+    public let role: Role
     /// Names this database as the place an edit was made. Made up when the database is created.
     public let deviceID: RecordID
 
