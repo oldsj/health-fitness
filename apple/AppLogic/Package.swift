@@ -13,9 +13,10 @@ let package = Package(
     dependencies: [
         .package(path: "../../packages/Core"),
         .package(path: "../../packages/Store"),
+        .package(path: "../RunPlan"),
     ],
     targets: [
-        .target(name: "AppLogic", dependencies: ["Core", "Store"]),
+        .target(name: "AppLogic", dependencies: ["Core", "Store", "RunPlan"]),
         .target(name: "Invented", dependencies: ["AppLogic", .product(name: "Vectors", package: "Core")]),
         .testTarget(name: "AppLogicTests", dependencies: ["AppLogic", "Invented"]),
     ]

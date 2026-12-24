@@ -4,12 +4,22 @@ import SwiftUI
 
 @main
 struct PhoneApp: App {
+    /// Here and not in a view, because the watch can wake the app in the background, without a screen.
+    private let model = AppModel()
+
+    init() {
+        #if DEBUG
+            if Demo() != nil { return }
+        #endif
+        model.connectWatch()
+    }
+
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-                if let demo = Demo() { DemoTabs(demo: demo) } else { Root() }
+                if let demo = Demo() { DemoTabs(demo: demo) } else { Root(model: model) }
             #else
-                Root()
+                Root(model: model)
             #endif
         }
     }
@@ -17,12 +27,11 @@ struct PhoneApp: App {
 
 /// Opens the database, and shows setup or the app.
 private struct Root: View {
-    @State private var model = AppModel()
+    @Bindable var model: AppModel
     @State private var cover: Cover?
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        @Bindable var model = model
         Group {
             switch model.phase {
             case .opening: Rectangle().fill(.paper).ignoresSafeArea()

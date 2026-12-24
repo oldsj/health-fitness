@@ -5,21 +5,33 @@ import SwiftUI
 /// workout, the place that the piece lands in.
 struct TodayScreen: View {
     let day: DayPiece
+    /// What to know before starting, a line each.
+    var notes: [String] = []
     /// One sentence, as on the phone.
     let reason: String
+    /// When the phone was last heard from, if that is long ago.
+    var last: String?
     /// The workout is saved: show the place, still open.
     let isSaved: Bool
     /// Then set this inside `withAnimation(.pieceDrop)`.
     let isIn: Bool
-    /// Nil for a workout that this app doesn't start, such as a ride.
-    let start: (() -> Void)?
+    /// Below Start: where to start or log a workout that this app doesn't start, such as a ride, and
+    /// whether the pick may still change.
+    var next: [String] = []
+    /// Nil for one of those.
+    var start: (() -> Void)?
+    /// The check-in of a sore spot. After the workout it is the main button.
+    var check: (name: String, action: () -> Void)?
 
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         // On the smallest watch, and with large text, it scrolls.
         ViewThatFits(in: .vertical) {
-            page(FlatPlace(day: day, isIn: isIn || day.state == .done).frame(minHeight: 56, maxHeight: 110))
+            // Smaller if that keeps the check-in's button on the screen.
+            page(
+                FlatPlace(day: day, isIn: isIn || day.state == .done)
+                    .frame(minHeight: check == nil ? 56 : 36, maxHeight: 110))
             ScrollView { page(FlatPlace(day: day, isIn: isIn || day.state == .done).frame(height: 80)) }
         }
         .navigationTitle(day.weekday.short)
@@ -34,9 +46,13 @@ struct TodayScreen: View {
                 Text(day.kind == .rest ? reason : day.state == .skipped ? "Skipped" : "Done")
                     .font(day.kind == .rest ? .footnote : .body)
                     .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                small
+                if let check, isSaved || day.state == .done {
+                    Button(check.name, action: check.action).buttonStyle(.main)
+                }
             }
+            .multilineTextAlignment(.center)
             .scenePadding(.horizontal)
         } else {
             ready
@@ -60,17 +76,23 @@ struct TodayScreen: View {
                 .font(.footnote)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+            small
             if let start {
-                Button(action: start) {
-                    Text("Start").fontWeight(.semibold).foregroundStyle(day.kind.ink)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(day.kind.color)
-            } else {
-                Text("Start it in Workout").font(.footnote).foregroundStyle(.secondary)
+                Button("Start", action: start)
+                    .buttonStyle(MainButton(fill: AnyShapeStyle(day.kind.color), ink: day.kind.ink))
+                    .handGestureShortcut(.primaryAction)
             }
+            ForEach(next, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
+            if let check { Button(check.name, action: check.action).buttonStyle(.quiet) }
         }
+        .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
+        .scenePadding(.horizontal)
+    }
+
+    @ViewBuilder private var small: some View {
+        ForEach(notes, id: \.self) { Text($0).font(.footnote) }
+        if let last { Text(last).font(.footnote).foregroundStyle(.secondary) }
     }
 
     private var name: some View {

@@ -24,12 +24,14 @@ public struct HealthWorkout: Hashable, Sendable {
     public var isUsersEffort: Bool
     /// Saved by the test app, so it never counts.
     public var isTest: Bool
+    /// The plan it was started from, if it was one of ours. It is the ID of the pick.
+    public var planID: UUID?
 
     public init(
         id: UUID, kind: Kind, start: Date, end: Date, timeZone: TimeZone, source: String,
         isIndoor: Bool? = nil, km: Double? = nil, activeMinutes: Double? = nil,
         averageHeartRate: Double? = nil,
-        effort: Double? = nil, isUsersEffort: Bool = false, isTest: Bool = false
+        effort: Double? = nil, isUsersEffort: Bool = false, isTest: Bool = false, planID: UUID? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -44,6 +46,7 @@ public struct HealthWorkout: Hashable, Sendable {
         self.effort = effort
         self.isUsersEffort = isUsersEffort
         self.isTest = isTest
+        self.planID = planID
     }
 }
 
@@ -217,6 +220,7 @@ extension Store::Workout {
         avgHR = found.averageHeartRate
         effort = found.effort
         effortSource = found.effort.map { _ in found.isUsersEffort ? .user : .apple }
+        plannedSessionID = found.planID.map(RecordID.init) ?? plannedSessionID
     }
 
     /// Which of two copies counts: our own lift, then Apple's Workout app, then others.

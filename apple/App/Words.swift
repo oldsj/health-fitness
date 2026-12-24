@@ -448,7 +448,7 @@ extension WeekShift {
 
 extension String {
     /// "on Thursday", but "tomorrow"
-    fileprivate var onDay: String { ["today", "tomorrow", "yesterday"].contains(self) ? self : "on \(self)" }
+    var onDay: String { ["today", "tomorrow", "yesterday"].contains(self) ? self : "on \(self)" }
     fileprivate var withArticle: String { ("aeiou".contains(first ?? " ") ? "an " : "a ") + self }
 }
 

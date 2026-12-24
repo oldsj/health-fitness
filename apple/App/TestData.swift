@@ -1,5 +1,6 @@
 #if DEBUG
     import AppLogic
+    import Core
     import Design
     import Foundation
     import Invented
@@ -30,6 +31,17 @@
             )
         }
 
+        static let ageKey = "dayAge"
+
+        /// The day as it was some days ago, to see the watch without its phone. `nil` sends the real one.
+        static func oldDay(_ known: Known) -> DaySnapshot? {
+            let age = UserDefaults.standard.integer(forKey: ageKey)
+            guard age > 0 else { return nil }
+            var history = known.history
+            history.through = known.today.adding(days: -age)
+            return DaySnapshot(derive(history, config: known.config), config: known.config)
+        }
+
         static let stories: [Story] = {
             guard let url = Bundle.main.url(forResource: "pain", withExtension: "json"),
                 let data = try? Data(contentsOf: url)
@@ -42,6 +54,7 @@
     struct TestRows: View {
         @AppStorage(TestData.key) private var person = ""
         @AppStorage(TestData.lastNightKey) private var lastNight = "usual"
+        @AppStorage(TestData.ageKey) private var dayAge = 0
         @Environment(AppModel.self) private var model
 
         var body: some View {
@@ -62,6 +75,12 @@
                         Button("\(story.id) \(story.title)") { model.load(story) }
                     }
                 }
+                Picker("The watch's day", selection: $dayAge) {
+                    Text("Today's").tag(0)
+                    Text("4 days old").tag(4)
+                    Text("8 days old").tag(8)
+                }
+                .onChange(of: dayAge) { model.sendDay() }
                 Button("Do today's workout in 4 seconds") {
                     Task {
                         try? await Task.sleep(for: .seconds(4))

@@ -42,30 +42,20 @@ final class AppModel {
 
     @ObservationIgnored private var store: Store!
     @ObservationIgnored private var file: LocalStateFile!
-
-    /// Everything the app keeps is in this folder.
-    static var folder: URL {
-        .applicationSupportDirectory.appending(path: "Data", directoryHint: .isDirectory)
-    }
+    @ObservationIgnored private var exchange: Exchange!
+    @ObservationIgnored private let link = Link()
+    /// There is a watch with the app, so a run starts there.
+    private(set) var hasWatch = false
 
     // MARK: Opening
 
     func open() {
         guard phase != .ready else { return }
         do {
-            var folder = Self.folder
-            // Readable after the first unlock, so that the watch and Health can be answered later on
-            // while the phone is locked. New files in the folder get the same protection.
-            try FileManager.default.createDirectory(
-                at: folder, withIntermediateDirectories: true,
-                attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try folder.setResourceValues(values)
-
-            let url = folder.appending(path: "app.sqlite")
+            let url = try DataFolder.make().appending(path: "app.sqlite")
             store = try Store(url: url, as: .phone)
             file = LocalStateFile(beside: url, of: store, now: .now)
+            exchange = Exchange(store, file: file)
             try load(isReading: true)
             phase = .ready
         } catch {
@@ -82,6 +72,7 @@ final class AppModel {
         week = try store.read { try WeekSettings($0) }
         pick = known.decide()
         if local.isSetUp, !isReading { try store.write(now: .now) { try $0.keep(pick, known) } }
+        sendToWatch(day: !isReading)
     }
 
     /// The week that a pick belongs to, as a picture.
@@ -200,6 +191,54 @@ final class AppModel {
             .flatMap { AppLogic.daysLeft(ofBuild: $0, today: known.today) }
     }
 
+    // MARK: The watch
+
+    /// Call it when the app starts, also in the background, where the watch can wake it.
+    func connectWatch() {
+        link.onMessage = { [weak self] in self?.receive($0) }
+        link.onDayLost = { [weak self] in try? self?.exchange?.dayWasLost() }
+        link.onReady = { [weak self] in self?.sendToWatch(day: self?.reading == nil) }
+        link.start()
+    }
+
+    /// What the watch hasn't confirmed yet, and the day if it says something new.
+    ///
+    /// - Parameter again: The watch asked for the day.
+    private func sendToWatch(day: Bool, again: Bool = false) {
+        hasWatch = link.isReady
+        guard hasWatch, phase == .ready, local.isSetUp else { return }
+        // What can't be sent now stays on the list.
+        if let records = try? exchange.unsent(), !records.isEmpty { link.send(records) }
+        guard day, let new = try? dayToSend(again: again) else { return }
+        if link.send(day: new.data) { try? exchange.sent(new.sent) }
+    }
+
+    private func dayToSend(again: Bool) throws -> (data: Data, sent: LocalState.LastDay)? {
+        #if DEBUG
+            if let old = TestData.oldDay(known) { return try exchange.day(old, again: again, now: .now) }
+        #endif
+        return try exchange.day(known.snapshot, lastNight: known.lastNight, again: again, now: .now)
+    }
+
+    private func receive(_ message: Data) {
+        open()
+        guard phase == .ready, let received = try? exchange.receive(message, now: .now) else { return }
+        if let reply = received.reply { link.send(receipts: reply) }
+        if received.hasChanges {
+            _ = attempt("Something can't be read") { try load(isReading: reading != nil) }
+        } else if received.isNewDevice {
+            sendToWatch(day: false)
+        }
+        guard received.asksForDay, local.isSetUp else { return }
+        Task {
+            // In the background the system stops the app as soon as it has nothing to do.
+            let task = UIApplication.shared.beginBackgroundTask()
+            await readHealth()
+            sendToWatch(day: true, again: true)
+            UIApplication.shared.endBackgroundTask(task)
+        }
+    }
+
     // MARK: Copies
 
     func makeCopy() -> CopyFile? {
@@ -254,10 +293,14 @@ final class AppModel {
             }
         }
 
-        /// Deletes everything and opens an empty database.
+        /// Sends the watch another day, after `TestData.dayAge` changed.
+        func sendDay() { sendToWatch(day: true, again: true) }
+
+        /// Deletes everything and opens an empty database. The test copy on the watch does the same when it
+        /// gets a day from the new one.
         func startOver() {
-            (store, file, phase) = (nil, nil, .opening)
-            try? FileManager.default.removeItem(at: Self.folder)
+            (exchange, store, file, phase) = (nil, nil, nil, .opening)
+            try? FileManager.default.removeItem(at: DataFolder.url)
             open()
         }
     #endif
