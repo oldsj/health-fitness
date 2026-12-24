@@ -62,6 +62,7 @@
             "plan_week",
             "planned_session",
             "profile",
+            "run_session",
             "workout"
           ]
         }

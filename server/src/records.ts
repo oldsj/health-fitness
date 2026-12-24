@@ -21,6 +21,7 @@ import planWeek1 from "../../schemas/kinds/plan_week.1.json";
 import plannedSession1 from "../../schemas/kinds/planned_session.1.json";
 import profile1 from "../../schemas/kinds/profile.1.json";
 import routineVersion1 from "../../schemas/kinds/routine_version.1.json";
+import runSession1 from "../../schemas/kinds/run_session.1.json";
 import trackEvent1 from "../../schemas/kinds/track_event.1.json";
 import userOverride1 from "../../schemas/kinds/user_override.1.json";
 import visit1 from "../../schemas/kinds/visit.1.json";
@@ -57,6 +58,7 @@ export const kinds: Record<string, { rule: Rule; schemas: Record<number, object>
   planned_session: { rule: "latest", schemas: { 1: plannedSession1 } },
   profile: { rule: "latest", schemas: { 1: profile1 } },
   routine_version: { rule: "add_only", schemas: { 1: routineVersion1 } },
+  run_session: { rule: "latest", schemas: { 1: runSession1 } },
   track_event: { rule: "add_only", schemas: { 1: trackEvent1 } },
   user_override: { rule: "add_only", schemas: { 1: userOverride1 } },
   visit: { rule: "add_only", schemas: { 1: visit1 } },

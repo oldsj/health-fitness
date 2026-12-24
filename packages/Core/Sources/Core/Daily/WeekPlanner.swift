@@ -31,6 +31,8 @@ struct WeekPlanner {
         var jointWeekKm: Double?
         /// A healing bone starts the run-walk table at its first week.
         var healing: (since: LocalDate, openedOn: LocalDate)?
+        /// Hard parts go by feel before this day, because of a sore spot.
+        var feelBefore: LocalDate?
     }
 
     /// What is asked of one layout.
@@ -300,7 +302,7 @@ struct WeekPlanner {
             race.run = targets?.raceKm.map {
                 RunDetails(
                     km: $0, blocks: [.init(repeats: 1, steps: [.init(kind: .run, length: .km($0))])],
-                    effort: 8, noHills: limits.noHills)
+                    effort: 8, noHills: limits.noHills, mostKm: limits.maxRunKm)
             }
             return race
         case .lift:
@@ -342,7 +344,7 @@ struct WeekPlanner {
 
         if kind == .quality {
             guard !limits.isRunWalk, share == 1 else { return nil }
-            return quality(limits, most: most, minutes: minutes)
+            return quality(on: date, limits, most: most, minutes: minutes, log)
         }
         if limits.isRunWalk {
             guard let run = runWalk(km: km, most: most, minutes: minutes, share: share, on: date) else {
@@ -352,52 +354,24 @@ struct WeekPlanner {
             workout.minutes = run.minutes
             workout.run = run.details
             workout.run?.noHills = limits.noHills
+            workout.run?.mostKm = most.isFinite ? most : nil
             return workout
         }
         let fitting = plan.unit.roundedDown(km: min(km, minutes.map { Double($0) / pace } ?? km))
         guard fitting >= RunLengths.shortestKm else { return nil }
         workout.minutes = Int((fitting * pace - 1e-9).rounded(.up))
         workout.run = RunDetails(
-            km: fitting, blocks: [.init(repeats: 1, steps: [.init(kind: .run, length: .km(fitting))])],
+            km: fitting,
+            blocks: [.init(repeats: 1, steps: [.init(kind: .run, length: .km(fitting), target: calmTarget)])],
             effort: kind == .long ? Int(config.training.longEffort) : Int(config.training.easyEffort),
-            noHills: limits.noHills)
+            noHills: limits.noHills, mostKm: most.isFinite ? most : nil)
+        if kind == .long, share == 1, hasFastFinish(on: date, limits, log) {
+            workout.run = workout.run.map { withFastFinish($0, on: date, log) }
+        }
         return workout
     }
 
     private var plan: PlanConfig { config.plan }
-
-    /// Fewer repeats when the day has less room. With too few left it isn't a quality run.
-    private func quality(_ limits: Limits, most: Double, minutes: Int?) -> Workout? {
-        let session = lengths.session
-        let easy = RunLengths.easyBeforeQuality
-        // Hard parts go further in a minute.
-        let round = (Double(session.hardSeconds) / 0.8 + Double(session.easySeconds)) / 60
-        func km(_ repeats: Int) -> Double { (Double(2 * easy) + Double(repeats) * round) / lengths.pace }
-        func length(_ repeats: Int) -> Int {
-            2 * easy + (repeats * (session.hardSeconds + session.easySeconds) + 59) / 60
-        }
-        let fewest = min(session.repeats, RunLengths.fewestRepeats)
-        guard
-            let repeats = (fewest...session.repeats).reversed().first(where: {
-                km($0) <= most && length($0) <= minutes ?? .max
-                    && ($0 == fewest || km($0) <= lengths.qualityKm)
-            })
-        else { return nil }
-        var workout = Workout(.quality, title: "Quality run", minutes: length(repeats))
-        let calm = RunDetails.Block(repeats: 1, steps: [.init(kind: .easy, length: .seconds(easy * 60))])
-        workout.run = RunDetails(
-            km: (km(repeats) * 10).rounded(.down) / 10,
-            blocks: [
-                calm,
-                .init(
-                    repeats: repeats,
-                    steps: [
-                        .init(kind: .hard, length: .seconds(session.hardSeconds)),
-                        .init(kind: .easy, length: .seconds(session.easySeconds)),
-                    ]), calm,
-            ], effort: session.effort, noHills: limits.noHills)
-        return workout
-    }
 
     /// Whole rounds of running and walking.
     private func runWalk(
@@ -429,7 +403,7 @@ struct WeekPlanner {
                     .init(
                         repeats: rounds,
                         steps: [
-                            .init(kind: .run, length: .seconds(pattern.run * 60)),
+                            .init(kind: .run, length: .seconds(pattern.run * 60), target: calmTarget),
                             .init(kind: .walk, length: .seconds(pattern.walk * 60)),
                         ])
                 ], effort: Int(config.training.easyEffort)), rounds * length
@@ -541,5 +515,8 @@ extension DayLog {
         }
         if workout.kind == .ride { entry.longestRideMinutes = Double(workout.minutes ?? 0) }
         add(entry)
+        if let session = workout.run?.session {
+            add(hardRuns: [HardRun(id: "planned \(day)", day: day, kind: session)])
+        }
     }
 }

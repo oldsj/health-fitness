@@ -103,6 +103,7 @@ const BODIES = [
   ["scheduled_for", "spec_hash"],
   ["day", "method_version"],
   ["started_at", "source_bundle"],
+  ["started_at", "ended_as"],
   ["day", "emergency"],
   ["opened_on", "area"],
   ["day", "issue_id"],

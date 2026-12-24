@@ -17,7 +17,7 @@ func text(_ workout: Workout) -> String {
     if let run = workout.run {
         parts.append(
             DistanceUnit.km.roundedDown(km: run.km) == run.km ? "\(run.km) km" : "about \(run.km) km")
-        for block in run.blocks where block.repeats > 1 {
+        for block in run.blocks where block.repeats > 1 || block.steps[0].kind == .hard {
             let steps = block.steps.map { step in
                 if case .seconds(let seconds) = step.length {
                     return
