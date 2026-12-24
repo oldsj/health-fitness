@@ -137,6 +137,8 @@ public struct DailyRules: Hashable, Codable, Sendable {
     let start: Limits
     /// Which week of the run-walk start today is in.
     let startWeek: Int?
+    /// The easy day after an emergency sign is still to come. No race before that.
+    let isBackFromEmergency: Bool
     public let caution: Caution
     public let pain: [PainStatus]
     /// Before any other limit, for the "today's cap" line.
@@ -182,7 +184,7 @@ public struct DailyRules: Hashable, Codable, Sendable {
             fire(
                 .emergency, [.emergency(wellbeing.emergencies, isCleared: wellbeing.isCleared)], limits)
         }
-        // R1. A race can still be run against this advice.
+        // R1. For someone who is or was ill a race is still their choice.
         var easyDay = Limits.easy
         easyDay.blockedRuns.insert(.race)
         if wellbeing.isIll {
@@ -365,6 +367,7 @@ public struct DailyRules: Hashable, Codable, Sendable {
         self.later = later
         self.start = startLimits
         self.startWeek = startWeek
+        self.isBackFromEmergency = wellbeing.wasEmergency
         self.caution = caution
         self.pain = pain
         self.runCapKm = cap

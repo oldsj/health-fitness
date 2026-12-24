@@ -277,11 +277,12 @@ struct Decision {
         var limits = normalRules.byHand
         if limits.lift != .none { limits.lift = max(limits.lift, min(normalRules.limits.lift, .light)) }
         guard kind == .race else { return limits }
-        // The app writes no race. Its advice is in the reason. Only an emergency, `stop`, a new sore
-        // spot that nobody has described yet, a healing bone and what someone qualified said hold.
+        // The app writes no race. Its advice is in the reason. Only an emergency with the easy day after
+        // it, `stop`, a new sore spot that nobody has described yet, a healing bone and what someone
+        // qualified said hold.
         let firm = normalRules.fired.filter { $0.rule == .emergency || $0.rule == .stop }.map(\.limits)
         limits = .strictest(firm + normalRules.pain.map(\.raceLimits))
-        if today.hasNewSoreSpot { limits.blockedRuns = .all }
+        if today.hasNewSoreSpot || normalRules.isBackFromEmergency { limits.blockedRuns = .all }
         return limits
     }
 
@@ -292,7 +293,7 @@ struct Decision {
         guard
             let workout = planner.workout(
                 choice.kind, on: day, limits, minutes: minutes, isLight: choice.isLight, log),
-            limits.allows(workout, isOptional: true)
+            limits.allows(workout, isOptional: true), choice.isLight || !planner.isCutShort(workout)
         else { return nil }
         return workout
     }

@@ -288,7 +288,7 @@ A check-in after a session belongs to the day of the session, also when it is sa
 
 Back pain with numbness, weakness or tingling in both legs, numbness around the genitals, or new bladder or bowel trouble is an emergency (R0).
 
-**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill. Feeling fine again isn't enough. A mis-tap can be taken back within 10 minutes; after that, only a doctor's OK counts.
+**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill, and it holds for a race too: a race is the hardest effort there is, so it waits until an easy day has gone well. Feeling fine again isn't enough. A mis-tap can be taken back within 10 minutes; after that, only a doctor's OK counts.
 
 **Signs that mean `worse`:** limping while running, any swelling, a dull spread ache when hopping, or, outside the bone areas, pain when walking.
 
@@ -580,7 +580,7 @@ Quality sessions, each with 10–15 easy minutes before and after:
 | Half, marathon target | 3 × 8 min at effort 7, 2 min easy between | 3 × 12 min; marathon: 2 × 20 min at goal effort |
 | Finish, or no goal | 6 × 30 s quick and relaxed | 15–20 min steady at effort 6 |
 
-With less room (a cap, little time, or a week where this would be over 40% of the distance) a quality run has fewer repeats. With room for fewer than 3 it is an easy run. (Judgment.)
+With less room (a cap, little time, or a week where this would be over 40% of the distance) a quality run has fewer repeats. With room for fewer than 3 it is an easy run. So is a long run that a limit leaves shorter than an easy one, with that limit as the reason. (Judgment.)
 
 **Easy** means heart rate under `easy_hr_ceiling` *or* able to speak in full sentences. If they disagree, talking wins. The default ceiling is resting + 70% of (highest − resting), and the user can set it. A fixed percentage of maximum heart rate fits few people, which is why the talk test wins.
 
@@ -665,7 +665,7 @@ When the user accepts the risk (`risk_accepted`), they get a real plan for the w
 - ill, or not yet back to an easy run after being ill
 - a half marathon or longer that is more than 2× the longest run (3× for shorter races)
 
-It says why, once, and offers the later date. The user can still go, and gets the run-walk plan, except with a `stop` issue: there the app writes no race plan. If the last point is already clear when the goal is set, the app says it then.
+It says why, once, and offers the later date. The user can still go, and gets the run-walk plan, except with a `stop` issue: there the app writes no race plan. After an emergency sign the easy day comes first, whatever the user chooses. If the last point is already clear when the goal is set, the app says it then.
 
 ### Race day
 
@@ -877,7 +877,7 @@ Volume is only compared within one exercise. Light days show as hollow points an
 - **Easier**, **swap** (up to 2 alternatives), **something else**, or **not today**. One tap, no reason needed.
 - Harder than suggested is allowed too, with the reason shown once. That covers rest days, spacing, caution points, being ill, the days after a race and an old `derived` (R1, R3, R5 to R9).
 - **What protects a sore spot or limits distance holds for a workout chosen by hand too:** R0 and R2 allow no run at all. The easy day after an emergency sign stays easy, also for someone who is ill by then. R4 leaves one short easy run, and none on a bone, in the first 5 days after a strain, when walking hurts, after limping on a run, before a new sore spot is described, or when a doctor's runs for the week are used up. R10, R11, R12 and R14 keep their kinds, distances and minutes, and a bone its one quality run in 7 days. A lift on a day without one is light. (Judgment.)
-- A race chosen by hand is stopped only by R0, R2, a new sore spot that isn't described yet, a healing bone and [limits from a visit](#after-seeing-someone). The rest is advice.
+- A race chosen by hand is stopped only by R0 with the easy day after it, R2, a new sore spot that isn't described yet, a healing bone and [limits from a visit](#after-seeing-someone). The rest is advice.
 - What the user did replaces the plan, and the week is laid out again.
 - Three overrides the same way in 14 days: suggest a setting ("You've made 3 long runs shorter. Move the long run to Sunday?" or "You've swapped 3 runs for rides. Change your week?"). Never change it silently.
 

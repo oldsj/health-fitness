@@ -262,6 +262,11 @@ struct WeekPlanner {
                 else {
                     continue
                 }
+                if isCutShort(workout),
+                    let easy = self.workout(.easy, on: date, limits, minutes: minutes(on: date, ask), log)
+                {
+                    workout = easy
+                }
                 if kind == .lift, lightLegsOn == date { workout.lift?.hasLightLegs = true }
                 workouts.append(workout)
             }
@@ -269,6 +274,11 @@ struct WeekPlanner {
             days.append(LaidWeek.Day(date: date, cell: cell, workouts: workouts))
         }
         return LaidWeek(days: days, lightLegsOn: lightLegsOn, log: log)
+    }
+
+    /// A long run that a limit leaves shorter than an easy one. It is an easy run then.
+    func isCutShort(_ workout: Workout) -> Bool {
+        workout.kind == .long && workout.run?.km ?? 0 < plan.unit.roundedDown(km: lengths.easyKm)
     }
 
     /// One workout inside `limits`. `nil` if there is too little left of it.

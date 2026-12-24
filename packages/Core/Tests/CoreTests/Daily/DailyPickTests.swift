@@ -496,32 +496,59 @@ private func fine(_ day: LocalDate = today) -> Today {
         #expect(!race(.knee, [.gaveWay], .init(noSpeed: true)).isByHand)
     }
 
-    @Test func illOnTheEasyDayAfterAnEmergency() {
-        // Fainted on Tuesday, with a doctor's OK that evening. No training since.
+    /// Fainted on Tuesday, with a doctor's OK that evening. No training since.
+    private func backFromFainting(ill: [Report] = []) -> (history: History, now: Today) {
         var history = steadyRunner(through: today.adding(days: -3))
         history.through = today
-        func chosen(_ kind: WorkoutKind, isOver: Bool) -> Recommendation {
-            var now = fine()
-            let ill = Report(
-                at: at("2026-02-20 06:00"), deviceID: "phone",
-                cleared: isOver ? .init(.passed, day: today, at: at("2026-02-20 06:50")) : nil)
-            now.wellbeing[0].ill = [ill]
-            now.wellbeing.append(
-                WellbeingDay(
-                    day: today.adding(days: -3),
-                    emergencies: [
-                        .fainted: [
-                            Report(
-                                at: at("2026-02-17 07:00"), deviceID: "phone",
-                                cleared: .init(
-                                    .doctor, day: today.adding(days: -3), at: at("2026-02-17 17:00")))
-                        ]
-                    ]))
-            return pick(history, kind, now)
+        var now = fine()
+        now.wellbeing[0].ill = ill
+        now.wellbeing.append(
+            WellbeingDay(
+                day: today.adding(days: -3),
+                emergencies: [
+                    .fainted: [
+                        Report(
+                            at: at("2026-02-17 07:00"), deviceID: "phone",
+                            cleared: .init(
+                                .doctor, day: today.adding(days: -3), at: at("2026-02-17 17:00")))
+                    ]
+                ]))
+        return (history, now)
+    }
+
+    @Test func illOnTheEasyDayAfterAnEmergency() {
+        for passed in [nil, Report.Clearing(.passed, day: today, at: at("2026-02-20 06:50"))] {
+            let ill = Report(at: at("2026-02-20 06:00"), deviceID: "phone", cleared: passed)
+            let (history, now) = backFromFainting(ill: [ill])
+            #expect(!pick(history, .quality, now).isByHand && !pick(history, .long, now).isByHand)
+            #expect(pick(history, .easy, now).isByHand)
         }
-        for isOver in [false, true] {
-            #expect(!chosen(.quality, isOver: isOver).isByHand && !chosen(.long, isOver: isOver).isByHand)
-            #expect(chosen(.easy, isOver: isOver).isByHand)
-        }
+    }
+
+    @Test func noRaceOnTheEasyDayAfterAnEmergency() {
+        var (history, now) = backFromFainting()
+        history.targets = WeekTargets(.finish, raceDay: today, raceKm: 10)
+        let race = pick(history, .race, now)
+        #expect(!race.isByHand && race.pick.kind != .race && race.reason.rule == .daily(.ill))
+        #expect(!race.somethingElse.contains { $0.choice.kind == .race })
+        // The day after that easy day it is on again.
+        history.runs.append(run(1, 4))
+        now.choice = nil
+        #expect(pick(history, nil, now).pick.kind == .race)
+    }
+
+    @Test func aLongRunWithLittleLeftOfItIsAnEasyRun() {
+        var config = Config()
+        config.plan.longRunDays = [today.weekday]
+        var history = steadyRunner()
+        let isLong = decide(derive(history, config: config), fine(), config: config)
+        #expect(isLong.pick.kind == .long)
+        history.pain = [
+            spot(
+                .knee, openedAgo: 12, mornings: 0, visit: visit(ago: 10, .init(longestRunKm: 3)), in: history)
+        ]
+        let cut = decide(derive(history, config: config), fine(), config: config)
+        #expect(cut.pick.kind == .easy && cut.pick.run?.km == 3)
+        #expect(cut.reason.rule == .daily(.painLimits))
     }
 }

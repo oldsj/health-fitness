@@ -22,7 +22,11 @@ extension Decision {
                     $0.reasons.contains { if case .caution = $0 { true } else { false } }
                 }
             }
-            guard let blocker else { return planReason(pick, laid, tomorrow) }
+            guard let blocker else {
+                let left = planner.workout(was.kind, on: day, rules.limits, minutes: minutes, log)
+                let isCut = pick.kind == .easy && left.map(planner.isCutShort) == true
+                return (isCut ? shorterReason(was, pick) : nil) ?? planReason(pick, laid, tomorrow)
+            }
             // The advice to see someone stands alone.
             let cause = cause(blocker)
             if blocker.rule == .stop {
