@@ -21,7 +21,7 @@ final class LiftRecorder {
     var startDate: Date? { session?.startDate }
 
     /// Asks for access the first time.
-    func start(at date: Date) async {
+    func start(_ lift: UUID, at date: Date) async {
         guard session == nil else { return }
         await health.askForAccess()
         do {
@@ -29,6 +29,8 @@ final class LiftRecorder {
             session = new
             follow(new)
             try await new.start(at: date)
+            // From the start on it can be told which lift it is. Without it now, `save` adds it.
+            try? await new.builder.addMetadata(HealthKitLifts.metadata(for: lift))
         } catch {
             stopFollowing()
             session?.discard()
@@ -36,28 +38,62 @@ final class LiftRecorder {
         }
     }
 
-    /// Goes on with the session from before a crash. Returns whether there was one, and leaves a run alone.
-    func recover() async -> Bool {
-        if session != nil { return true }
-        guard let old = try? await WorkoutSession.recovered(in: health.store),
-            old.activity == .traditionalStrengthTraining
-        else { return false }
-        session = old
-        follow(old)
-        return true
+    enum Recovery {
+        case found, none
+        /// HealthKit failed, or something else is being recorded. There may be a session of a lift.
+        case unknown
+    }
+
+    /// Goes on with the session from before a crash.
+    func recover() async -> Recovery {
+        if session != nil { return .found }
+        do {
+            guard let old = try await WorkoutSession.recovered(in: health.store) else { return .none }
+            guard old.activity == .traditionalStrengthTraining else { return .unknown }
+            session = old
+            follow(old)
+            return .found
+        } catch {
+            return .unknown
+        }
     }
 
     func pause() { session?.pause() }
     func resume() { session?.resume() }
 
-    /// Ends the session and saves its workout. `nil` if there was none, if it wasn't saved, or if a locked
-    /// watch can't say. `LiftsToHealth` looks which of these it is.
-    func save(lift: UUID, endingAt end: Date) async -> UUID? {
+    /// Ends the measuring and saves the workout. `nil` if nothing was recorded, if it couldn't be saved, or if
+    /// a locked watch can't say. `LiftsToHealth` looks which of these it is.
+    ///
+    /// Throws while the watch is locked. Then the recording is still here for the next try.
+    func save(lift: UUID, endingAt end: Date) async throws -> UUID? {
         guard let session else { return nil }
-        self.session = nil
         await session.stop(at: end)
         stopFollowing()
-        return try? await session.save(endingAt: end, metadata: HealthKitLifts.metadata(for: lift))?.uuid
+        for triesLeft in [2, 1, 0] {
+            do {
+                // The app may have stopped right after Health took it.
+                if let saved = try await health.workout(ofLift: lift) {
+                    discard()
+                    return saved
+                }
+                let metadata = HealthKitLifts.metadata(for: lift)
+                if session.builder.metadata[HKMetadataKeyExternalUUID] == nil, session.builder.endDate == nil
+                {
+                    try await session.builder.addMetadata(metadata)
+                }
+                let workout = try await session.save(endingAt: end, metadata: metadata)
+                self.session = nil
+                return workout?.uuid
+            } catch {
+                if triesLeft > 0 {
+                    try? await Task.sleep(for: .seconds(2))
+                } else if (error as? HKError)?.code == .errorDatabaseInaccessible {
+                    throw error
+                }
+            }
+        }
+        discard()
+        return nil
     }
 
     func discard() {

@@ -159,7 +159,7 @@ final class LiftModel {
             // One that was finished or deleted on the phone has no summary here.
             if live == nil, let lift {
                 stop()
-                Task { await endRecording(of: lift.id) }
+                Task { await oneAtATime { await endRecording(of: lift.id) } }
             }
             lift = live
             if isNews { rest = newRest(live).flatMap { $0.end > now ? $0 : nil } }
@@ -180,23 +180,50 @@ final class LiftModel {
         }
     }
 
-    /// Once after a launch: goes on with the recording, and saves to Health what a crash kept from it.
+    /// After a launch, and when the system says that it started the app again: goes on with the recording,
+    /// and saves to Health what a crash kept from it.
     func recover() async {
         guard let recorder else { return }
-        let isLive = lift?.state == .live && !isForgotten
-        if await recorder.recover() {
-            if lift?.state != .live {
-                // The lift was finished, but not its recording.
-                let last = try? store?.read { try $0.lifts().last { $0.state == .finished } }
-                let started = recorder.startDate ?? .distantPast
-                let isOfLast = last.map { abs($0.startedAt.date.timeIntervalSince(started)) < 5 } ?? false
-                await endRecording(of: isOfLast ? last?.id : nil)
+        await oneAtATime {
+            var found = await recorder.recover()
+            for _ in 0..<2 where found == .unknown {
+                try? await Task.sleep(for: .seconds(1))
+                found = await recorder.recover()
             }
-        } else if isLive, let lift {
-            // The watch was restarted. One that covers all of the lift is still one workout.
-            await recorder.start(at: lift.startedAt.date)
+            switch found {
+            case .found: if lift?.state != .live { await endLeftRecording() }
+            // The watch was restarted. A recording that covers all of the lift is still one workout.
+            case .none: await record()
+            // Another session, or another workout for a finished lift, could be a second one. A lift that
+            // goes on without its recording gets a plain workout at the end.
+            case .unknown: return
+            }
+            guard recorder.startDate == nil || lift?.state == .live else { return }
+            try? await saver?.run(now: .now)
         }
-        await oneAtATime { [saver] in try? await saver?.run(now: .now) }
+    }
+
+    /// When the app comes to the front: Health may not have taken the last recording yet.
+    func saveLeftRecording() async {
+        await oneAtATime { if recorder?.startDate != nil, lift?.state != .live { await endLeftRecording() } }
+    }
+
+    // The next four only inside `oneAtATime`.
+
+    /// Records the lift that goes on, unless that happens already.
+    private func record() async {
+        guard let lift, lift.state == .live, !isForgotten, let id = UUID(uuidString: lift.id.text) else {
+            return
+        }
+        await recorder?.start(id, at: lift.startedAt.date)
+    }
+
+    /// The lift was finished, but not its recording.
+    private func endLeftRecording() async {
+        let last = try? store?.read { try $0.lifts().last { $0.state == .finished } }
+        let started = recorder?.startDate ?? .distantPast
+        let isOfLast = last.map { abs($0.startedAt.date.timeIntervalSince(started)) < 5 } ?? false
+        await endRecording(of: isOfLast ? last?.id : nil)
     }
 
     /// Saves the recording of a lift that is over, or drops it if there is no such lift anymore.
@@ -205,7 +232,21 @@ final class LiftModel {
         if let lift, lift.state == .finished { await save(lift) } else { recorder?.discard() }
     }
 
-    /// Saving to Health twice at the same time could save a lift twice.
+    /// The recording becomes the workout in Health, or without one a plain workout does.
+    private func save(_ lift: LiftSession) async {
+        guard let id = UUID(uuidString: lift.id.text) else { return }
+        do {
+            let workout = try await recorder?.save(
+                lift: id, endingAt: (lift.endedAt ?? lift.lastActivity).date)
+            try await saver?.save(lift, as: workout, now: .now)
+            if let effort = lift.effort { try await saver?.rate(lift, effort: effort, now: .now) }
+        } catch {
+            // The next look or launch tries again.
+        }
+    }
+
+    /// Everything about the recording and Health. Two at the same time could miss each other's session or
+    /// workout, and make a second one.
     private func oneAtATime(_ work: () async -> Void) async {
         while isSaving { try? await Task.sleep(for: .milliseconds(100)) }
         isSaving = true
@@ -275,7 +316,7 @@ final class LiftModel {
         schedule()
         Task {
             await reminders.ask()
-            await recorder?.start(at: started.lift.startedAt.date)
+            await oneAtATime { await record() }
         }
     }
 
@@ -365,7 +406,8 @@ final class LiftModel {
     func explainSkip(_ reason: LiftEvent.Reason) {
         guard let skip, change(nil, { try $0.explainSkip(of: skip.exercise.id, in: $1.id, because: reason) })
         else { return }
-        moveOn()
+        clear()
+        schedule()
     }
 
     // MARK: Something hurts
@@ -390,13 +432,13 @@ final class LiftModel {
         guard isSaved else { return }
         ruledOut = []
         clear()
-        moveOn(isByItself: false)
+        schedule()
     }
 
     func keepGoing() {
         if isForgotten, let lift {
             keptGoing = lift.id
-            Task { await recorder?.start(at: lift.startedAt.date) }
+            Task { await recover() }
         }
         (stopQuestion, isForgotten) = (nil, false)
         schedule()
@@ -418,23 +460,13 @@ final class LiftModel {
         guard change(haptic, { try $0.finishLift($1.id, at: end) }), let done = self.lift else { return }
         results = (try? store?.read { try $0.results(of: done.id) }) ?? []
         stop()
-        Task { await save(done) }
+        Task { await oneAtATime { await save(done) } }
         hasChanged()
     }
 
-    /// The recording becomes the workout in Health, or without one a plain workout does.
-    private func save(_ lift: LiftSession) async {
-        guard let id = UUID(uuidString: lift.id.text) else { return }
-        await oneAtATime {
-            let workout = await recorder?.save(lift: id, endingAt: (lift.endedAt ?? lift.lastActivity).date)
-            // If it fails, the next launch tries again.
-            _ = try? await saver?.save(lift, as: workout, now: .now)
-        }
-    }
-
     func rate(_ effort: Double) {
-        guard change(.click, { try $0.editLift($1.id, effort: effort) }), let lift, let saver else { return }
-        Task { await oneAtATime { try? await saver.rate(lift, effort: effort, now: .now) } }
+        guard change(.click, { try $0.editLift($1.id, effort: effort) }), let lift else { return }
+        Task { await oneAtATime { await save(lift) } }
     }
 
     /// Closes the summary.
@@ -465,9 +497,12 @@ final class LiftModel {
 
     /// On to the next set, or to the end after the last one.
     func moveOn(isByItself: Bool = false) {
-        let wasRest = rest != nil
+        let (wasRest, wasSkip) = (rest != nil, skip != nil)
         (rest, changeover, skip, hasCrown) = (nil, nil, nil, false)
-        guard current != nil else { return finish() }
+        guard current != nil else {
+            // After a skip only a tap finishes, because the user may want to take something up again.
+            return wasSkip && isByItself ? schedule() : finish()
+        }
         if isByItself { WKInterfaceDevice.current().play(wasRest ? .notification : .directionUp) }
         schedule()
     }

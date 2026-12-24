@@ -124,7 +124,14 @@ final class WatchModel {
         if lifting.lift?.state == .live, !isEmergency { return lifting.look() }
         reload()
         askForDay()
+        await lifting.saveLeftRecording()
         await readHealth()
+    }
+
+    /// The system started the app again after a crash during a workout.
+    func recoverWorkout() async {
+        open()
+        if phase == .ready { await lifting.recover() }
     }
 
     // MARK: Changing something
