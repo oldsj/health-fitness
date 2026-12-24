@@ -93,9 +93,13 @@ run_session    (pick_id, started_at, ended_at, day, tz, indoor, active_s, km, mo
                 ended_as, parts_json, splits_json)      -- id: the run's ID, the same as in Health
                -- ended_as: done | early | felt_wrong | lost
                -- parts_json: [{role, repeat, of, seconds, km, avg_hr, target, result}]
+               -- role: warm_up | run | hard | quick | recovery | walk | cool_down
+               -- target: {by: feel} | {by: heart_rate, at_most} | {by: pace, fastest, slowest}
                -- result: done | short | skipped | added
+               -- splits_json: [{km, seconds, avg_hr}]
 ```
 
+- What nobody measured is left out: the distance on a treadmill, a heart rate, the pick of a run that went on without its plan. Seconds leave out the pauses, and a pace is in seconds a km.
 - The watch writes it, and the phone passes it on to the server. The later edit wins.
 - `workout` keeps coming from Health and doesn't change. The two are joined by time and `pick_id`.
 

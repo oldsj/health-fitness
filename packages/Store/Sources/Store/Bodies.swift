@@ -1,5 +1,7 @@
 // The content of each kind of record. The tables are described in docs/architecture.md.
 
+import Core
+
 private func require(_ condition: Bool, _ field: String) throws {
     guard condition else { throw StoreError.damaged(field) }
 }
@@ -672,6 +674,246 @@ public struct Workout: RecordBody {
         try requirePositive(avgHR, "avg_hr")
         try require((0...10).contains(effort ?? 0), "effort")
         try requirePositive(sessionLoad, "session_load")
+    }
+}
+
+// MARK: Recorded by our app
+
+/// A run that our own watch app recorded, with how each part of it went. The record's ID is the
+/// run's, which Health has too. The `Workout` still comes from Health: the two are joined by
+/// `pickID` and time. It never says where the run was. Only Health has the route.
+public struct RunSession: RecordBody {
+    public enum Ending: String, FieldValue, CaseIterable {
+        case done, early
+        /// "Something feels wrong" ended it.
+        case feltWrong = "felt_wrong"
+        /// The watch stopped, for example with an empty battery, and what was left was saved later.
+        case lost
+    }
+
+    /// What a part is held to. A pace is in seconds a km.
+    public typealias Target = RunDetails.Step.Target
+
+    /// One step of the plan as it was run, with repeats written out.
+    public struct Part: Hashable, FieldGroup {
+        /// A step's role, or else its kind.
+        public enum Role: String, FieldValue, CaseIterable {
+            case warmUp = "warm_up"
+            case run, hard, quick, recovery, walk
+            case coolDown = "cool_down"
+
+            public init(_ step: RunDetails.Step) {
+                self =
+                    switch (step.role, step.kind) {
+                    case (.warmUp, _): .warmUp
+                    case (.recovery, _): .recovery
+                    case (.coolDown, _): .coolDown
+                    case (.quick, _): .quick
+                    case (nil, .run): .run
+                    case (nil, .hard): .hard
+                    case (nil, .walk): .walk
+                    // From a pick without roles.
+                    case (nil, .easy): .recovery
+                    }
+            }
+        }
+        public enum Result: String, FieldValue, CaseIterable {
+            case done, short, skipped
+            /// The user asked for one more.
+            case added
+        }
+
+        public var role: Role
+        /// Which of the repeats, from 1, and of how many. `nil` for a part that comes once.
+        public var number: Int?
+        public var of: Int?
+        /// Without the pauses.
+        public var seconds: Double
+        /// `nil` if it wasn't measured, which is not the same as 0.
+        public var km: Double?
+        public var avgHR: Double?
+        public var target: Target?
+        public var result: Result
+
+        public init(
+            role: Role, number: Int? = nil, of: Int? = nil, seconds: Double, km: Double? = nil,
+            avgHR: Double? = nil, target: Target? = nil, result: Result
+        ) {
+            self.role = role
+            self.number = number
+            self.of = of
+            self.seconds = seconds
+            self.km = km
+            self.avgHR = avgHR
+            self.target = target
+            self.result = result
+        }
+
+        public static let keys: Set = [
+            "role", "repeat", "of", "seconds", "km", "avg_hr", "target", "result",
+        ]
+        public init(_ fields: Fields) throws {
+            role = try fields.need("role")
+            number = try fields.maybe("repeat")
+            of = try fields.maybe("of")
+            seconds = try fields.need("seconds")
+            km = try fields.maybe("km")
+            avgHR = try fields.maybe("avg_hr")
+            target = try fields.maybe("target")
+            result = try fields.need("result")
+            try require(number ?? 1 >= 1, "repeat")
+            try require(of ?? 1 >= 1, "of")
+            try requirePositive(seconds, "seconds")
+            try requirePositive(km, "km")
+            try requirePositive(avgHR, "avg_hr")
+        }
+        public var json: JSON {
+            .fields([
+                "role": role.json, "repeat": number?.json, "of": of?.json, "seconds": seconds.json,
+                "km": km?.json, "avg_hr": avgHR?.json, "target": target?.json, "result": result.json,
+            ])
+        }
+    }
+
+    /// A whole mile or km in the user's unit, or the last piece, which is shorter.
+    public struct Split: Hashable, FieldGroup {
+        public var km: Double
+        /// Without the pauses.
+        public var seconds: Double
+        public var avgHR: Double?
+
+        public init(km: Double, seconds: Double, avgHR: Double? = nil) {
+            self.km = km
+            self.seconds = seconds
+            self.avgHR = avgHR
+        }
+
+        public static let keys: Set = ["km", "seconds", "avg_hr"]
+        public init(_ fields: Fields) throws {
+            km = try fields.need("km")
+            seconds = try fields.need("seconds")
+            avgHR = try fields.maybe("avg_hr")
+            try requirePositive(km, "km")
+            try requirePositive(seconds, "seconds")
+            try requirePositive(avgHR, "avg_hr")
+        }
+        public var json: JSON {
+            .fields(["km": km.json, "seconds": seconds.json, "avg_hr": avgHR?.json])
+        }
+    }
+
+    /// `nil` for a run that went on without its plan.
+    public var pickID: RecordID?
+    public var startedAt: Moment
+    public var endedAt: Moment
+    public var day: Day
+    public var tz: String
+    public var indoor: Bool
+    /// Without the pauses.
+    public var activeSeconds: Double
+    /// `nil` if nothing measured it, which is not the same as 0.
+    public var km: Double?
+    /// `RunDetails.mostKm` of the pick: the furthest that day's limits let it go.
+    public var mostKm: Double?
+    public var endedAs: Ending
+    /// In the order they were run.
+    public var parts: [Part]
+    public var splits: [Split]
+
+    public init(
+        pickID: RecordID? = nil, startedAt: Moment, endedAt: Moment, day: Day, tz: String, indoor: Bool,
+        activeSeconds: Double, km: Double? = nil, mostKm: Double? = nil, endedAs: Ending,
+        parts: [Part] = [], splits: [Split] = []
+    ) {
+        self.pickID = pickID
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.day = day
+        self.tz = tz
+        self.indoor = indoor
+        self.activeSeconds = activeSeconds
+        self.km = km
+        self.mostKm = mostKm
+        self.endedAs = endedAs
+        self.parts = parts
+        self.splits = splits
+    }
+
+    public static let kind = Kind.runSession
+    public static let rule = MergeRule.latest
+    public static let dayField: String? = "day"
+    public static let columns: [Column] = [
+        .text("pick_id"), .text("started_at"), .text("ended_at"), .text("day"), .text("tz"),
+        .bool("indoor"), .real("active_s"), .real("km"), .real("most_km"), .text("ended_as"),
+        .json("parts"), .json("splits"),
+    ]
+    static let table = """
+        CREATE TABLE run_session (
+            id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
+            pick_id TEXT, started_at TEXT NOT NULL, ended_at TEXT NOT NULL, day TEXT NOT NULL,
+            tz TEXT NOT NULL, indoor INTEGER NOT NULL, active_s REAL NOT NULL, km REAL, most_km REAL,
+            ended_as TEXT NOT NULL, parts_json TEXT NOT NULL, splits_json TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX run_session_day ON run_session (day);
+        """
+    public init(_ fields: Fields) throws {
+        pickID = try fields.maybe("pick_id")
+        startedAt = try fields.need("started_at")
+        endedAt = try fields.need("ended_at")
+        day = try fields.need("day")
+        tz = try fields.need("tz")
+        indoor = try fields.need("indoor")
+        activeSeconds = try fields.need("active_s")
+        km = try fields.maybe("km")
+        mostKm = try fields.maybe("most_km")
+        endedAs = try fields.need("ended_as")
+        parts = try fields.need("parts")
+        splits = try fields.need("splits")
+    }
+    public var json: JSON {
+        .fields([
+            "pick_id": pickID?.json, "started_at": startedAt.json, "ended_at": endedAt.json,
+            "day": day.json, "tz": tz.json, "indoor": indoor.json, "active_s": activeSeconds.json,
+            "km": km?.json, "most_km": mostKm?.json, "ended_as": endedAs.json, "parts": parts.json,
+            "splits": splits.json,
+        ])
+    }
+    public func check() throws {
+        try requirePositive(activeSeconds, "active_s")
+        try requirePositive(km, "km")
+        try requirePositive(mostKm, "most_km")
+    }
+}
+
+extension RunDetails.Step.Target: FieldGroup {
+    private enum By: String, FieldValue, CaseIterable {
+        case feel, pace
+        case heartRate = "heart_rate"
+    }
+
+    public static var keys: Set<String> { ["by", "at_most", "fastest", "slowest"] }
+    public init(_ fields: Fields) throws {
+        let by: By = try fields.need("by")
+        switch by {
+        case .feel: self = .feel
+        case .heartRate: self = .heartRate(atMost: try fields.need("at_most"))
+        case .pace: self = .pace(fastest: try fields.need("fastest"), slowest: try fields.need("slowest"))
+        }
+        switch self {
+        case .feel: break
+        case .heartRate(let most): try requirePositive(most, "at_most")
+        case .pace(let fastest, let slowest):
+            try requirePositive(fastest, "fastest")
+            try requirePositive(slowest, "slowest")
+        }
+    }
+    public var json: JSON {
+        switch self {
+        case .feel: .object(["by": By.feel.json])
+        case .heartRate(let most): .object(["by": By.heartRate.json, "at_most": most.json])
+        case .pace(let fastest, let slowest):
+            .object(["by": By.pace.json, "fastest": fastest.json, "slowest": slowest.json])
+        }
     }
 }
 

@@ -383,7 +383,11 @@ workout        (type, started_at, ended_at, day, tz, source_bundle, group_id, co
                -- effort_source: user | apple | default
                -- indoor: missing if Health doesn't say     active_min: without pauses
 run_effort     -- best stretches of each run. Release 2, see records.md
-run_session    -- a run our app recorded, with its parts and splits. Step 44, see running.md
+
+-- recorded by our app
+run_session    (pick_id, started_at, ended_at, day, tz, indoor, active_s, km, most_km,
+                ended_as, parts_json, splits_json)                -- id: the run's, as in Health
+               -- its parts and splits are in running.md. No position, ever
 
 -- only the user knows
 day_feel       (day, feel_json, ill_json, emergency_json)         -- fine | tired | ill
