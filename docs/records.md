@@ -215,7 +215,7 @@ result     (id, day, what, value_milli, unit, reps, method, race, workout_uuid,
 
 ### Reading a jump file
 
-Some phone apps, such as My Jump Lab, save results as a CSV file with undocumented columns. So this is built only after someone has looked at a real file: names of the columns, unit, date format, and whether other people are in it.
+Some jump apps save results as a CSV file with undocumented columns. So this is built only after someone has looked at a real file: names of the columns, unit, date format, and whether other people are in it.
 
 - Next to the [StrongLifts reader](architecture.md#importing-stronglifts-history): preview, count of rows not read, undo as a batch.
 - `source_key` is the date and time, the kind of jump and the height, so a second import adds nothing. A typed result of the same day, kind and height within 0.5 cm is shown as a likely duplicate, and left out by default.
@@ -239,4 +239,4 @@ Read as full text or abstract. Solid for how much lifts and jumps vary from day 
 
 - How often Apple Watch saves a distance sample during a run, and how exact current models are under 1 km or on a treadmill.
 - Whether a Track workout leaves its [lap length](https://developer.apple.com/documentation/healthkit/hkmetadatakeylaplength) in Health. If it does, 400 and 800 m could come from laps later.
-- The format of a My Jump Lab file. HealthKit has no type for jump height, so Health isn't a way in.
+- The format of a jump app's file. HealthKit has no type for jump height, so Health isn't a way in.

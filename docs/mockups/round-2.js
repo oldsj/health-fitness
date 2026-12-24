@@ -61,8 +61,8 @@ const COURSES = {
 };
 all('[data-course]').forEach(n => { n.innerHTML = course(...COURSES[n.dataset.course]); });
 one('[data-days]').innerHTML = week7.s.map((p, day) => {
-  const over = day < week7.done, now = day === week7.done, n = dateOf(week7, day).split(' ')[1], sub = p[0] === 'rest' ? (day ? '' : 'You keep Mondays free') : size(p) + (p[0] === 'lift' ? p[3].n === 'A' ? ', legs' : ', no legs' : '');
-  return `<li class="${now ? 'now' : over ? 'over' : ''}"><span class="d">${DAYS[day].slice(0, 3)}<b>${n}</b></span><span class="k">${day || p[0] !== 'rest' ? kindName(p) : 'Day off'}${sub ? `<small>${sub}</small>` : ''}</span><span class="st">${over ? ICON.check + 'Done' : now ? 'Today' : ''}</span></li>`;
+  const over = day < week7.done, now = day === week7.done, n = dateOf(week7, day).split(' ')[1], sub = p[0] === 'rest' ? (day ? '' : 'After the long run') : size(p) + (p[0] === 'lift' ? p[3].n === 'A' ? ', legs' : ', no legs' : '');
+  return `<li class="${now ? 'now' : over ? 'over' : ''}"><span class="d">${DAYS[day].slice(0, 3)}<b>${n}</b></span><span class="k">${kindName(p)}${sub ? `<small>${sub}</small>` : ''}</span><span class="st">${over ? ICON.check + 'Done' : now ? 'Today' : ''}</span></li>`;
 }).join('');
 
 /* ---------- The puzzle ---------- */
