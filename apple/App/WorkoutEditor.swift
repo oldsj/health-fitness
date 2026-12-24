@@ -349,7 +349,26 @@ extension SetScheme {
             set($0)
         }, in: range, step: step
     ) {
-        LabeledContent(name, value: "\(value)\(unit)").monospacedDigit()
+        StepperLabel(name: name, value: "\(value)\(unit)")
+    }
+}
+
+/// The number goes under the name with large text, so that no word is broken.
+private struct StepperLabel: View {
+    let name: String
+    let value: String
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        if size.isAccessibilitySize {
+            VStack(alignment: .leading) {
+                Text(name)
+                Text(value).foregroundStyle(.quietText)
+            }
+            .monospacedDigit()
+        } else {
+            LabeledContent(name, value: value).monospacedDigit()
+        }
     }
 }
 

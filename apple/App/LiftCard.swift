@@ -135,7 +135,7 @@ struct LiftCard: View {
                 Text("To fit the time").font(.headline)
                 ForEach(plan.cuts, id: \.self) { cut in
                     HStack {
-                        Text(cut.words(next.book, plan.workoutID, lifting))
+                        Text(cut.words(plan.exercises, next.book, plan.workoutID, lifting))
                         Spacer(minLength: 8)
                         Button("Put back") { model.wish { $0.keptCuts.insert(cut) } }.frame(minHeight: 44)
                     }

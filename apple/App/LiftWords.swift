@@ -174,9 +174,15 @@ extension SkippedExercise {
 }
 
 extension TimeCut {
-    func words(_ plan: LiftBook, _ workoutID: String, _ lifting: Lifting) -> String {
+    /// `planned` names what is done today, which a sore spot may have swapped.
+    func words(
+        _ planned: [PlannedExercise], _ book: LiftBook, _ workoutID: String, _ lifting: Lifting
+    ) -> String {
         func name(_ slotID: String) -> String {
-            plan.workout(workoutID)?.slots.first { $0.id == slotID }.map { lifting.name($0.exerciseID) } ?? ""
+            let id =
+                planned.first { $0.slotID == slotID }?.exerciseID
+                ?? book.workout(workoutID)?.slots.first { $0.id == slotID }?.exerciseID
+            return id.map { lifting.name($0) } ?? ""
         }
         return switch self {
         case .shorterRests: "Shorter rests for the lighter sets"
