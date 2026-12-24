@@ -250,11 +250,11 @@ The week as cells that fit together, on Today, Plan and the watch. It shows what
 
 ### The week
 
-- **Which days are cells.** A training day is a day with a workout from [the mix](recommendation.md#the-mix). With 5 or more of them, the week shows all seven days, rest days included. With fewer, it shows only the training days, and nothing says "3 of 7".
+- **Always seven cells,** one for each day, for everyone. Everyone sleeps and eats every day, whatever they train. A day without a workout is a whole rest cell, or the walk or easy ride the plan has for it. Nothing says "3 of 7", and no day looks empty.
 - **The days read like text:** left to right, row by row. Seven days are rows of 2, 3 and 2.
-- **Every number of cells has its own finished shape,** and all cells are the same size. So a light week looks as whole as a hard one. Extra workouts never add a cell.
+- **All cells are the same size,** so a light week looks as whole as a hard one. Extra workouts never add a cell.
 - **In a cell:** the day, the icon and the minutes. The color says what kind of day it is.
-- **Under the cells is the base,** with a sign for sleep and one for food. It looks the same every week, for everyone, and has no level, number or word. A tap opens last night.
+- **Under the cells is the base,** with a sign for sleep and one for food. It looks the same every week, for everyone, and has no level, number or word. A tap opens last night. **Open:** the owner wants sleep and food under each cell, still as one foundation, and may want the cells to snap together. Three versions are in [mockups/snap](mockups/snap/index.html).
 
 ### States
 
@@ -663,7 +663,7 @@ These came up while drawing the screens. Points 1 to 3 are now in recommendation
 | 4 | A dull spread ache when hopping, in a bone area | Still `worse`. Both hop questions are asked |
 | 5 | A new sore spot on the watch | Inside "Something feels wrong", so there is one place to look |
 | 6 | Double Tap on the rest screen means "Go now", so a second pinch right after logging would skip the rest | Ignored for the same 1.5 seconds |
-| 7 | Days a week differ from person to person | A finished shape for every number of cells. [Rest days](#the-week) are cells only with 5 or more training days |
+| 7 | Days a week differ from person to person | Always [seven cells](#the-week). A day off is a rest cell, as whole as the others |
 | 8 | A long day could have a larger cell | No. The cells would no longer fit, and a light week would look small |
 | 9 | A workout that wasn't done could leave a hole | No. It looks like damage, and it would stay for good. It is a plain cell |
 | 10 | Finished weeks could pile up as a tower | No. Only the top week can be read, and it looks as if it could fall. Past weeks are a column of small flat honeycombs |
