@@ -64,6 +64,9 @@ extension Config {
         atMost("caution.easy", caution.easy, CautionConfig().easy)
         atMost("caution.rest", caution.rest, CautionConfig().rest)
 
+        atMost("derivedOKDays", plan.derivedOKDays, PlanConfig().derivedOKDays)
+        atMost("derivedMaxDays", plan.derivedMaxDays, PlanConfig().derivedMaxDays)
+
         let (running, normal) = (training, TrainingConfig())
         atMost("runStep", running.runStep, normal.runStep)
         atMost("runStepRiskAccepted", running.runStepRiskAccepted, normal.runStepRiskAccepted)

@@ -178,7 +178,7 @@ public struct Lift: Hashable, Codable, Sendable {
     }
 }
 
-/// A bike ride. It never counts as running. Walks never count as training, so they aren't kept.
+/// A bike ride. It never counts as running.
 public struct Ride: Hashable, Codable, Sendable {
     public var id: String
     public var day: LocalDate
@@ -212,4 +212,24 @@ public struct Ride: Hashable, Codable, Sendable {
         SessionLoad(
             value: (effort?.value ?? config.easyEffort) * minutes, isEstimate: effort?.source != .user)
     }
+
+    /// One of the week's rides, planned that way or not.
+    func countsForWeek(_ config: TrainingConfig) -> Bool { isPlanned || minutes >= config.countsFromMinutes }
+}
+
+/// A walk that was recorded as a workout. It never counts as training.
+public struct Walk: Hashable, Codable, Sendable {
+    public var id: String
+    public var day: LocalDate
+    public var minutes: Double
+    public var isPlanned: Bool
+
+    public init(id: String, day: LocalDate, minutes: Double, isPlanned: Bool = false) {
+        self.id = id
+        self.day = day
+        self.minutes = minutes
+        self.isPlanned = isPlanned
+    }
+
+    func countsForWeek(_ config: TrainingConfig) -> Bool { isPlanned || minutes >= config.countsFromMinutes }
 }

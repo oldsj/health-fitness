@@ -1,0 +1,155 @@
+/// The answer for one day: the pick, why, and the rest of the week. The output of `decide`, kept
+/// as `pick.output_json`.
+public struct Recommendation: Hashable, Codable, Sendable {
+    public var day: LocalDate
+    public var engineVersion: Int
+    public var configVersion: Int
+
+    /// Today's main workout, or rest.
+    public var pick: Workout
+    /// A second workout for today, after `pick`. Only if the user allows two on this day.
+    public var second: SecondWorkout?
+    /// Today's workout is done, and `pick` is rest. Show `tomorrow`.
+    public var isDone: Bool
+    /// The user chose the pick. The reason then says what the rules think of it.
+    public var isByHand: Bool
+    /// On a day of rest: a walk or an easy ride, if the user likes one. Never owed.
+    public var optional: Workout?
+
+    public var reason: Reason
+    /// What the plan had for today and what became of it: "Quality moves to tomorrow."
+    public var changes: [WorkoutChange]
+    /// Up to 2 lines on what would change the pick.
+    public var wouldChange: [String]
+
+    /// Change today: up to 2, inside today's limits, the easier one first. "Not today" is always
+    /// possible and isn't in here.
+    public var alternatives: [Option]
+    /// Everything else the user may still choose by hand, with what the rules say about it. No run
+    /// while one is ruled out for good.
+    public var somethingElse: [Option]
+
+    public var facts: Facts
+    /// Without the ones that are only about running when nothing in the week is a run.
+    public var rulesFired: [FiredRule]
+    /// The strictest of every rule. The pick is inside them.
+    public var limits: Limits
+    public var pain: [PainStatus]
+    public var confidence: Confidence
+    /// Ask for these.
+    public var missing: [MissingInput]
+
+    public var week: WeekPlan
+    /// Also when tomorrow is in the next week.
+    public var tomorrow: WeekDay
+
+    public enum Confidence: String, Hashable, Codable, Sendable { case high, medium, low }
+}
+
+public struct SecondWorkout: Hashable, Codable, Sendable {
+    public var workout: Workout
+    /// Leave this long after the first one ends. `nil` when right after it is fine.
+    public var hoursAfter: Int?
+}
+
+/// Why, in one sentence.
+public struct Reason: Hashable, Codable, Sendable {
+    public var text: String
+    /// What decided the pick.
+    public var rule: ReasonRule
+    /// The kinds of data behind the sentence, so that a sore spot never shows on a watch face.
+    public var uses: [DataKind]
+}
+
+/// A daily rule, or what stood behind the pick when none of them changed it.
+public enum ReasonRule: Hashable, Codable, Sendable {
+    /// The week as laid out.
+    case plan
+    /// Something new starts small.
+    case start
+    case daily(RuleID)
+
+    /// "plan", "start" or the rule's number, such as "R8".
+    public var name: String {
+        switch self {
+        case .plan: "plan"
+        case .start: "start"
+        case .daily(let rule): rule.rawValue
+        }
+    }
+}
+
+public enum DataKind: String, Hashable, Codable, Sendable, CaseIterable {
+    /// The mix, free days and what is done of the week.
+    case week
+    /// What was done on the days before.
+    case training
+    /// Distances run.
+    case running
+    case recovery, sleep, feel
+    /// Being ill, or an emergency sign.
+    case illness
+    case pain
+    case time
+    case race
+}
+
+/// What became of a workout that the plan had for today.
+public struct WorkoutChange: Hashable, Codable, Sendable {
+    public var kind: WorkoutKind
+    public var from: LocalDate
+    /// `nil` when it is dropped.
+    public var to: LocalDate?
+}
+
+/// One line of Change today. Pass `choice` back to `decide` to see what it does to the week.
+public struct Option: Hashable, Codable, Sendable {
+    public var choice: Choice
+    public var workout: Workout
+    /// What the rules have against it. Say it once.
+    public var note: Reason?
+}
+
+/// The numbers behind the pick, for "What went into this".
+public struct Facts: Hashable, Codable, Sendable {
+    /// `nil` while the app doesn't read sleep.
+    public var recovery: RecoveryReport?
+    /// This week, by kind.
+    public var done: [WorkoutKind: Int]
+    /// The mix as it holds this week: a kind that is still too new counts as the easier one.
+    public var mix: Mix
+    /// `nil` for someone with no run in 28 days and none in the week.
+    public var running: Running?
+
+    public struct Running: Hashable, Codable, Sendable {
+        /// The last 7 days. `nil` if one of them isn't known.
+        public var weekKm: Double?
+        public var usualWeekKm: Double?
+        public var longestKm: Double?
+        /// The furthest a run may go today, before any other limit.
+        public var capKm: Double
+        public var ratio: Double?
+    }
+}
+
+/// Monday to Sunday.
+public struct WeekPlan: Hashable, Codable, Sendable {
+    public var start: LocalDate
+    /// All seven days.
+    public var days: [WeekDay]
+    /// The days that the picture of the week shows as cells. See `WeekPlan.cells(...)`.
+    public var cells: [LocalDate]
+
+    public subscript(day: LocalDate) -> WeekDay? { days.first { $0.day == day } }
+}
+
+/// One day of the week, and one cell of its picture.
+public struct WeekDay: Hashable, Codable, Sendable {
+    public var day: LocalDate
+    /// What was done, the main one first. Also for a day that wasn't planned that way.
+    public var done: [WorkoutKind]
+    /// The day's main workout, done first. Rest on a day that is over or done: see `done`.
+    public var main: Workout
+    /// A second one on the same day. The cell stays one cell, with `main` as its icon.
+    public var second: SecondWorkout?
+}

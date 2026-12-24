@@ -14,6 +14,13 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     public internal(set) var hasHardRun = false
     /// `heavy_legs`
     public internal(set) var hasHeavyLegs = false
+    /// What counts for the week, by kind. A run of a kind that nobody knows is in `unknownRuns`.
+    public internal(set) var kinds: [WorkoutKind: Int] = [:]
+    public internal(set) var unknownRuns = 0
+    /// Easy and long runs, for the user's own pace.
+    public internal(set) var steadyKm = 0.0
+    public internal(set) var steadyMinutes = 0.0
+    public internal(set) var longestRideMinutes = 0.0
     /// The IDs of what is in here, so nothing is added twice.
     @Sorted var sessions: Set<String> = []
 
@@ -28,6 +35,11 @@ public struct TrainingDay: Hashable, Codable, Sendable {
         isTraining = isTraining || other.isTraining
         hasHardRun = hasHardRun || other.hasHardRun
         hasHeavyLegs = hasHeavyLegs || other.hasHeavyLegs
+        kinds.merge(other.kinds, uniquingKeysWith: +)
+        unknownRuns += other.unknownRuns
+        steadyKm += other.steadyKm
+        steadyMinutes += other.steadyMinutes
+        longestRideMinutes = max(longestRideMinutes, other.longestRideMinutes)
         sessions.formUnion(other.sessions)
     }
 }
@@ -47,19 +59,20 @@ public struct DayLog: Hashable, Codable, Sendable {
     public var statedLongestKm: Double?
 
     public init(
-        runs: [Run] = [], lifts: [Lift] = [], rides: [Ride] = [], from: LocalDate?, through: LocalDate,
-        statedLongestKm: Double? = nil, config: TrainingConfig
+        runs: [Run] = [], lifts: [Lift] = [], rides: [Ride] = [], walks: [Walk] = [], from: LocalDate?,
+        through: LocalDate, statedLongestKm: Double? = nil, config: TrainingConfig
     ) {
         self.from = from
         self.through = through
         self.statedLongestKm = statedLongestKm
-        add(runs: runs, lifts: lifts, rides: rides, config: config)
+        add(runs: runs, lifts: lifts, rides: rides, walks: walks, config: config)
     }
 
     /// Adds sessions. One whose ID is already in here is skipped, so adding it again changes
     /// nothing. To correct a session, or to join a part to a run that is in here, make a new log.
     public mutating func add(
-        runs: [Run] = [], lifts: [Lift] = [], rides: [Ride] = [], config: TrainingConfig
+        runs: [Run] = [], lifts: [Lift] = [], rides: [Ride] = [], walks: [Walk] = [],
+        config: TrainingConfig
     ) {
         var byDay = Dictionary(uniqueKeysWithValues: days.map { ($0.day, $0) })
         var seen = days.reduce(into: Set()) { $0.formUnion($1.sessions) }
@@ -77,21 +90,35 @@ public struct DayLog: Hashable, Codable, Sendable {
                 $0.runs = 1
                 $0.isTraining = true
                 $0.hasHardRun = run.isHard(config)
+                if let kind = run.kind { $0.kinds = [WorkoutKind(kind): 1] } else { $0.unknownRuns = 1 }
+                if run.kind != .race, run.kind != .quality {
+                    $0.steadyKm = run.km
+                    $0.steadyMinutes = run.minutes
+                }
             }
         }
         for lift in lifts where lift.counts(config) && seen.insert(lift.id).inserted {
             add(lift.day) {
                 $0.sessions = [lift.id]
                 $0.lifts = 1
+                $0.kinds = [.lift: 1]
                 $0.isTraining = true
                 $0.hasHeavyLegs = lift.isHeavyOnLegs(config)
             }
         }
-        for ride in rides where ride.isTraining(config) && seen.insert(ride.id).inserted {
+        for ride in rides where seen.insert(ride.id).inserted {
             add(ride.day) {
                 $0.sessions = [ride.id]
-                $0.isTraining = true
+                $0.isTraining = ride.isTraining(config)
                 $0.hasHardRun = ride.isHard(config)
+                $0.longestRideMinutes = ride.minutes
+                if ride.countsForWeek(config) { $0.kinds = [.ride: 1] }
+            }
+        }
+        for walk in walks where walk.countsForWeek(config) && seen.insert(walk.id).inserted {
+            add(walk.day) {
+                $0.sessions = [walk.id]
+                $0.kinds = [.walk: 1]
             }
         }
         days = byDay.values.sorted { $0.day < $1.day }

@@ -50,6 +50,12 @@ public struct LocalDate: Hashable, Sendable {
                 ? LocalDate(year: 1, month: 1, day: 1)! : LocalDate(year: 9999, month: 12, day: 31)!)
     }
 
+    /// 1 is Monday, 7 is Sunday.
+    public var weekday: Int { (dayNumber + 2) % 7 + 1 }
+
+    /// The Monday of this date's week.
+    public var weekStart: LocalDate { adding(days: 1 - weekday) }
+
     /// The inverse of `dayNumber`. Returns `nil` outside the years 1 to 9999.
     init?(dayNumber: Int) {
         // 146_097 is the days in 400 years. Round down, so days before the start work too.
