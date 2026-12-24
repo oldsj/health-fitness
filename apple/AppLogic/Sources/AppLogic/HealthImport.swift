@@ -110,11 +110,17 @@ public struct HealthImport: Sendable {
     let store: Store
     let source: any HealthSource
     let file: LocalStateFile
+    /// The bundle ID of this app. Of two copies, its own one counts.
+    let own: String?
 
-    public init(into store: Store, from source: any HealthSource, file: LocalStateFile) {
+    public init(
+        into store: Store, from source: any HealthSource, file: LocalStateFile,
+        own: String? = Bundle.main.bundleIdentifier
+    ) {
         self.store = store
         self.source = source
         self.file = file
+        self.own = own
     }
 
     /// - Parameter onMonth: Called after each month, with how many are done.
@@ -169,9 +175,11 @@ public struct HealthImport: Sendable {
         guard !found.isEmpty || !deleted.isEmpty else { return false }
         try store.write(now: now) { writer in
             var days = found.compactMap { LocalMoment($0.start, in: $0.timeZone)?.day }
+            var gone: [Store::Workout] = []
             for id in deleted.map(RecordID.init) {
                 guard let old = try writer.reader.find(Store::Workout.self, id) else { continue }
                 days.append(old.body.day.date)
+                gone.append(old.body)
                 try writer.delete(Store::Workout.self, id)
             }
             guard let first = days.min(), let last = days.max() else { return }
@@ -186,8 +194,13 @@ public struct HealthImport: Sendable {
                 let id = RecordID(workout.id)
                 workouts[id] = Store::Workout(workout, updating: workouts[id])
             }
-            for (id, workout) in countingOnce(workouts) where range(plus: 1).contains(workout.day) {
+            for (id, workout) in countingOnce(workouts, own: own) where range(plus: 1).contains(workout.day) {
                 try writer.save(workout, id: id)
+            }
+            // A run that the user deleted in Health is gone here too, or our own record would bring it back.
+            for run in try writer.reader.all(RunSession.self, days: range(plus: 1))
+            where gone.contains(where: run.body.isRun) && !workouts.values.contains(where: run.body.isRun) {
+                try writer.delete(RunSession.self, run.id)
             }
             try writer.linkCheckIns(today: today)
         }
@@ -223,8 +236,11 @@ extension Store::Workout {
         plannedSessionID = found.planID.map(RecordID.init) ?? plannedSessionID
     }
 
-    /// Which of two copies counts: our own lift, then Apple's Workout app, then others.
-    fileprivate var rank: Int { liftSessionID != nil ? 0 : sourceBundle.hasPrefix("com.apple.") ? 1 : 2 }
+    /// Which of two copies counts: our own, then the one of Apple's Workout app, then others.
+    fileprivate func rank(_ own: String?) -> Int {
+        liftSessionID != nil || isOurs(sourceBundle, own: own)
+            ? 0 : sourceBundle.hasPrefix("com.apple.") ? 1 : 2
+    }
 
     fileprivate var seconds: Double { endedAt.date.timeIntervalSince(startedAt.date) }
 
@@ -239,11 +255,13 @@ extension Store::Workout {
 
 /// Marks copies of one workout from different apps, so that it counts once. A copy has the ID of the
 /// workout it is a copy of as its `groupID`.
-func countingOnce(_ workouts: [RecordID: Store::Workout]) -> [RecordID: Store::Workout] {
+func countingOnce(
+    _ workouts: [RecordID: Store::Workout], own: String? = nil
+) -> [RecordID: Store::Workout] {
     var result = workouts
     var counted: [(id: RecordID, workout: Store::Workout)] = []
     let order = workouts.sorted {
-        ($0.value.rank, -$0.value.seconds, $0.key) < ($1.value.rank, -$1.value.seconds, $1.key)
+        ($0.value.rank(own), -$0.value.seconds, $0.key) < ($1.value.rank(own), -$1.value.seconds, $1.key)
     }
     for (id, workout) in order {
         let original = counted.first { workout.isCopy(of: $0.workout) }

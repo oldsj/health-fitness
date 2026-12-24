@@ -126,15 +126,28 @@ public struct Known: Sendable {
             through: health.lastRead.flatMap { LocalMoment($0, in: timeZone)?.day } ?? today,
             timeZone: timeZone.identifier)
         let runsOfDay = Dictionary(grouping: workouts.filter { $0.body.type == "run" }) { $0.body.day.date }
+        let recorded = try reader.recordedRuns(among: counted, today: today)
+        let sentLog = sent?.snapshot.derived.log
         history.runs = workouts.filter { $0.body.type == "run" }.map { run in
             let day = run.body.day.date
             // Its plan says it, or else the pick of its day. With two on a day, nobody knows which one
             // was meant.
+            let ours = recorded.first { $0.workout?.id == run.id }
             let kind =
-                run.body.plannedSessionID.flatMap(past.kind(ofPlan:))
+                (run.body.plannedSessionID ?? ours?.session.body.pickID).flatMap(past.kind(ofPlan:))
                 ?? (runsOfDay[day]?.count == 1 ? past.kind(ofRunOn: day, km: run.body.km) : nil)
-            return Run(run, isRace: races.contains(run.id), orElse: kind)
+            return Run(
+                run, id: ours?.id(in: sentLog), isRace: races.contains(run.id), orElse: kind)
         }
+        // Our own runs count from the end on, also when Health doesn't have them yet or never gets them.
+        history.runs += recorded.filter { $0.workout == nil }.map { run in
+            Run(
+                id: run.id(in: sentLog), day: run.session.body.day.date,
+                start: run.session.body.startedAt.date, minutes: run.session.body.activeSeconds / 60,
+                km: run.session.body.km ?? 0, kind: run.session.body.pickID.flatMap(past.kind(ofPlan:)))
+        }
+        history.hardRuns = try recorded.filter { !isLeftOut.contains($0.workout?.id ?? $0.session.id) }
+            .compactMap { try $0.hardRun(reader) }
         history.lifts = workouts.filter { $0.body.type == "lift" }.map { lift in
             let legs = reply(Question.trainedLegs, about: lift.id).flatMap(Bool.init(json:))
             return Lift(lift, trainedLegs: legs ?? (profile?.liftsTrainLegs == true ? true : nil))
@@ -230,13 +243,17 @@ extension Store::Workout {
 }
 
 extension Run {
-    /// - Parameter other: The kind if the workout itself doesn't say.
-    fileprivate init(_ saved: Saved<Store::Workout>, isRace: Bool, orElse other: RunKind?) {
+    /// - Parameters:
+    ///   - id: That of our own record of it.
+    ///   - other: The kind if the workout itself doesn't say.
+    fileprivate init(
+        _ saved: Saved<Store::Workout>, id: String?, isRace: Bool, orElse other: RunKind?
+    ) {
         let run = saved.body
         let kind = isRace ? .race : run.runClass.flatMap { RunKind(rawValue: $0.rawValue) } ?? other
         // A run without a distance still counts as a run.
         self.init(
-            id: saved.id.text, day: run.day.date, start: run.startedAt.date, minutes: run.minutes,
+            id: id ?? saved.id.text, day: run.day.date, start: run.startedAt.date, minutes: run.minutes,
             km: run.km ?? 0, kind: kind, effort: Effort(run))
     }
 }

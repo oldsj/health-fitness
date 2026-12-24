@@ -295,8 +295,12 @@ extension Known {
                 state: day.day == today ? .today : .planned)
         }
         if let done = day.done.first {
-            let minutes = workouts.filter { $0.body.day.date == day.day && $0.body.isKind(done) }
+            var minutes = workouts.filter { $0.body.day.date == day.day && $0.body.isKind(done) }
                 .reduce(0) { $0 + $1.body.minutes }
+            if minutes == 0, done.isRun {
+                // Ours, before Health has it.
+                minutes = history.runs.filter { $0.day == day.day }.reduce(0) { $0 + $1.minutes }
+            }
             return WeekCell(day: day.day, kind: done, minutes: Int(minutes.rounded()), state: .done)
         }
         if day.day < today, let planned = past.workouts(on: day.day).first {

@@ -75,6 +75,7 @@ public struct Exchange: Sendable {
     /// needs of them in the day, and reads its own Health.
     static let kinds: Set<Kind> = [
         .painIssue, .painCheck, .visit, .dayFeel, .answer, .userOverride, .pick, .pickStart,
+        .runSession,
     ]
     /// The most in one message. Apple doesn't say where its limit is.
     public static let mostBytes = 40_000
