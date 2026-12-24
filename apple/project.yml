@@ -57,6 +57,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
         CODE_SIGN_ENTITLEMENTS: App/App.entitlements
         INFOPLIST_KEY_NSHealthShareUsageDescription: Reads your workouts, heart rate, distance and effort, to pick today's workout. All of it stays on this phone.
+        # App Store Connect asks for this one too, also from an app that only reads.
+        INFOPLIST_KEY_NSHealthUpdateUsageDescription: The app only reads from Health. It saves nothing there.
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
     dependencies:

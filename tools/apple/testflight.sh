@@ -96,8 +96,11 @@ finish() {
   fi
   # shellcheck disable=SC2016
   if grep -q '\$(' "$file"; then stop "$file holds a build setting. Fill it in here before signing."; fi
-  if grep -q 'developer\.healthkit' "$file" && [ -z "$(key NSHealthShareUsageDescription)" ]; then
-    stop "$name uses Health and doesn't say why."
+  # Apple wants both texts, also from an app that only reads.
+  if grep -q 'developer\.healthkit' "$file"; then
+    for text in NSHealthShareUsageDescription NSHealthUpdateUsageDescription; do
+      [ -n "$(key $text)" ] || stop "$name uses Health and has no $text."
+    done
   fi
   codesign --force --sign - --entitlements "$file" --generate-entitlement-der "$bundle" 2>"$work/log" ||
     stop "$name can't be signed."
