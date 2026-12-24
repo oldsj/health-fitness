@@ -513,6 +513,10 @@ import_batch   (source, file_sha256, parser_version, at, counts_json)
 
 **Top set and back-off sets.** Each set has its own target and role, and the slot has the back-off drop, such as 10% below the top set. The result is rounded to the nearest weight the user can load, ties down, and is always below the top set. For example, the plan is a top set at 200 lb with back-offs at 180. The user does 195, and 10% less is 175.5, so the watch changes the open back-offs to 175. Sets already done, or weights the user changed by hand, stay as they are.
 
+**Exercises to choose from.** `AppLogic` has a list of common exercises with their muscles, loaded areas and swaps. Each has a fixed ID, so two devices never make two squats, and becomes an `exercise` record once it is in a workout or stands in for one that is. For an exercise the user makes up, the loaded areas are guessed from its muscles on the careful side, because a sore spot must count from the first day.
+
+**What the user asks of today's lift,** such as another workout, other minutes or a cut put back, holds for that day. It is in the phone's `LocalState` and doesn't go to the watch yet.
+
 **What happened to a set or exercise.** The rules in `recommendation.md` can treat each of these differently:
 
 | What happened | Stored as |
