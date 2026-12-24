@@ -36,10 +36,15 @@ extension Known {
     /// On the watch: how many days old what the phone sent is.
     public var age: Int { sent.map { max(0, today.days(since: $0.snapshot.derived.asOf)) } ?? 0 }
 
-    /// The run is on, as far as this app can tell. The Workout app doesn't say when one ends or was never
-    /// begun, so after this many hours it counts as over.
-    public func isOutOnRun(now: Date) -> Bool {
-        runStarted.map { (0..<Self.longestRunHours * 3_600).contains(now.timeIntervalSince($0)) } ?? false
+    /// The run is on, as far as this app can tell, until it comes in from Health. The Workout app doesn't
+    /// say when one ends or was never begun, so after this many hours it counts as over.
+    ///
+    /// - Parameter start: `LocalState.runStarted`.
+    public func isOutOnRun(since start: Date?, now: Date) -> Bool {
+        guard let start, (0..<Self.longestRunHours * 3_600).contains(now.timeIntervalSince(start)) else {
+            return false
+        }
+        return !workouts.contains { $0.body.type == "run" && $0.body.endedAt.date > start }
     }
     private static let longestRunHours = 6.0
 }

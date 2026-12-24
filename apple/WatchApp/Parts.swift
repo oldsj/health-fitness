@@ -72,15 +72,36 @@ struct Message<Actions: View>: View {
 }
 
 extension View {
-    /// Says that something wasn't saved. A sheet needs one of its own, because it covers the one below.
+    /// Says that something wasn't saved. Every sheet needs one of its own, because only the screen on top
+    /// can show it.
     func showsProblem(of model: WatchModel, if isShown: Bool = true) -> some View {
-        alert(
-            model.problem ?? "",
-            isPresented: Binding {
-                isShown && model.problem != nil
-            } set: { isPresented in
-                if !isPresented { model.problem = nil }
+        modifier(ProblemAlert(model: model, isShown: isShown))
+    }
+}
+
+private struct ProblemAlert: ViewModifier {
+    let model: WatchModel
+    let isShown: Bool
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                model.screens.removeAll { $0 == id }
+                model.screens.append(id)
             }
-        ) {}
+            .onDisappear { model.screens.removeAll { $0 == id } }
+            .alert(
+                "That wasn't saved",
+                isPresented: Binding {
+                    isShown && model.hasProblem && model.screens.last == id
+                } set: { isPresented in
+                    if !isPresented { model.hasProblem = false }
+                }
+            ) {
+                Button("OK") {}
+            } message: {
+                Text("Try again.")
+            }
     }
 }

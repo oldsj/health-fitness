@@ -187,9 +187,8 @@ extension Writer {
             inputs: JSON(parsing: known.inputs(choosing: known.choice).encoded()))
     }
 
-    /// The user starts today's run on the watch. Returns the ID that the finished run has to carry, so
-    /// that it says which pick it was.
-    public func start(_ pick: Recommendation, _ known: Known) throws -> UUID {
+    /// Returns the ID of the pick.
+    fileprivate func start(_ pick: Recommendation, _ known: Known) throws -> UUID {
         try keep(pick, known)
         guard let id = try reader.lastPick(on: Day(known.today), madeOn: .watch)?.id,
             let plan = UUID(uuidString: id.text)
@@ -216,20 +215,25 @@ extension Writer {
     }
 }
 
+extension Store {
+    /// The user starts today's run on the watch. Returns the ID that the finished run has to carry, so
+    /// that it says which pick it was.
+    ///
+    /// The database keeps only the first start of a pick, so the time of the last one is in `file`.
+    public func startRun(
+        _ pick: Recommendation, _ known: Known, file: LocalStateFile, now: Date
+    ) throws -> UUID {
+        var id: UUID?
+        try write(now: now) { id = try $0.start(pick, known) }
+        try file.update { $0.runStarted = now }
+        return id!
+    }
+}
+
 extension Reader {
     fileprivate func lastPick(on day: Day, madeOn device: Device? = nil) throws -> Saved<Pick>? {
         try all(Pick.self, days: day...day).filter { device == nil || $0.body.madeOn == device }
             .max { ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID) }
-    }
-
-    /// When a run was last started from the watch on this day.
-    func lastStart(on day: Day) throws -> Date? {
-        let runs = Set(
-            try all(Pick.self, days: day...day).filter {
-                WorkoutKind(rawValue: $0.body.kind.rawValue)?.isRun == true
-            }.map(\.id))
-        return try all(PickStart.self, days: day...day).filter { runs.contains($0.body.pickID) }
-            .map(\.editedAt.date).max()
     }
 
     /// What the user last chose for a day.

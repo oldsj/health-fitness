@@ -196,6 +196,7 @@ final class AppModel {
     /// Call it when the app starts, also in the background, where the watch can wake it.
     func connectWatch() {
         link.onMessage = { [weak self] in self?.receive($0) }
+        link.onDayLost = { [weak self] in try? self?.exchange?.dayWasLost() }
         link.onReady = { [weak self] in self?.sendToWatch(day: self?.reading == nil) }
         link.start()
     }
@@ -209,8 +210,7 @@ final class AppModel {
         // What can't be sent now stays on the list.
         if let records = try? exchange.unsent(), !records.isEmpty { link.send(records) }
         guard day, let new = try? dayToSend(again: again) else { return }
-        link.send(day: new.data)
-        try? exchange.sent(new.sent)
+        if link.send(day: new.data) { try? exchange.sent(new.sent) }
     }
 
     private func dayToSend(again: Bool) throws -> (data: Data, sent: LocalState.LastDay)? {

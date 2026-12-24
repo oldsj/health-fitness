@@ -15,8 +15,9 @@ struct TodayScreen: View {
     let isSaved: Bool
     /// Then set this inside `withAnimation(.pieceDrop)`.
     let isIn: Bool
-    /// Where to start or log a workout that this app doesn't start, such as a ride.
-    var next: String?
+    /// Below Start: where to start or log a workout that this app doesn't start, such as a ride, and
+    /// whether the pick may still change.
+    var next: [String] = []
     /// Nil for one of those.
     var start: (() -> Void)?
     /// The check-in of a sore spot. After the workout it is the main button.
@@ -42,13 +43,13 @@ struct TodayScreen: View {
                 Text(day.kind == .rest ? reason : day.state == .skipped ? "Skipped" : "Done")
                     .font(day.kind == .rest ? .footnote : .body)
                     .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 small
                 if let check, isSaved || day.state == .done {
                     Button(check.name, action: check.action).buttonStyle(.main)
                 }
             }
+            .multilineTextAlignment(.center)
             .scenePadding(.horizontal)
         } else {
             ready
@@ -78,7 +79,7 @@ struct TodayScreen: View {
                     .buttonStyle(MainButton(fill: AnyShapeStyle(day.kind.color), ink: day.kind.ink))
                     .handGestureShortcut(.primaryAction)
             }
-            if let next { Text(next).font(.footnote).foregroundStyle(.secondary) }
+            ForEach(next, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
             if let check { Button(check.name, action: check.action).buttonStyle(.quiet) }
         }
         .multilineTextAlignment(.center)

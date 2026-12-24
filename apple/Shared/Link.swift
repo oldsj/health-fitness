@@ -17,6 +17,8 @@ final class Link: NSObject {
     var onMessage: (Data) -> Void = { _ in }
     /// The time to send what is left: the connection is ready, or the other app has just come up.
     var onReady: () -> Void = {}
+    /// The last day couldn't be delivered.
+    var onDayLost: () -> Void = {}
 
     private var session: WCSession { .default }
     #if DEBUG && targetEnvironment(simulator)
@@ -78,28 +80,40 @@ final class Link: NSObject {
     }
 
     private func queue(_ data: Data, _ kind: Kind) {
-        if data.count > Exchange.mostBytes { return sendFile(data, kind) }
-        session.transferUserInfo([kind.rawValue: data])
+        if data.count > Exchange.mostBytes {
+            sendFile(data, kind)
+        } else {
+            session.transferUserInfo([kind.rawValue: data])
+        }
     }
 
-    /// The day. Only the last one matters, so it takes the place of one that hasn't gone yet.
-    func send(day data: Data) {
-        guard isReady, !isSentToFolder([data], .day) else { return }
+    /// The day. Only the last one matters, so it takes the place of one that hasn't gone yet. Returns
+    /// whether it is on its way.
+    func send(day data: Data) -> Bool {
+        guard isReady else { return false }
+        if isSentToFolder([data], .day) { return true }
         if data.count <= Exchange.mostBytes,
             (try? session.updateApplicationContext([Kind.day.rawValue: data])) != nil
         {
-            return
+            return true
         }
         // Too large for the system.
-        for transfer in session.outstandingFileTransfers
-        where transfer.file.metadata?["kind"] as? String == Kind.day.rawValue { transfer.cancel() }
-        sendFile(data, .day)
+        for transfer in daysOnTheirWay { transfer.cancel() }
+        return sendFile(data, .day)
     }
 
-    private func sendFile(_ data: Data, _ kind: Kind) {
+    private var daysOnTheirWay: [WCSessionFileTransfer] {
+        session.outstandingFileTransfers.filter {
+            $0.file.metadata?["kind"] as? String == Kind.day.rawValue
+        }
+    }
+
+    @discardableResult
+    private func sendFile(_ data: Data, _ kind: Kind) -> Bool {
         let url = DataFolder.url.appending(path: "sending-\(UUID().uuidString)")
-        guard (try? data.write(to: url)) != nil else { return }
+        guard (try? data.write(to: url)) != nil else { return false }
         session.transferFile(url, metadata: ["kind": kind.rawValue])
+        return true
     }
 
     /// Only in the simulator.
@@ -178,5 +192,12 @@ extension Link: WCSessionDelegate {
 
     nonisolated func session(
         _ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: (any Error)?
-    ) { try? FileManager.default.removeItem(at: fileTransfer.file.fileURL) }
+    ) {
+        try? FileManager.default.removeItem(at: fileTransfer.file.fileURL)
+        guard error != nil, fileTransfer.file.metadata?["kind"] as? String == Kind.day.rawValue else {
+            return
+        }
+        // One that a newer day took the place of isn't lost.
+        Task { @MainActor in if daysOnTheirWay.isEmpty { onDayLost() } }
+    }
 }

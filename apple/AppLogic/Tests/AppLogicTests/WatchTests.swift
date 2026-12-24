@@ -280,6 +280,90 @@ private func aStopTakesTheRunAwayOnBoth(_ stop: Stop, isOnWatch: Bool) async thr
     #expect(try pair.today()?.pick != nil)
 }
 
+/// Described again on the same day, it keeps its ID and gets a stop sign.
+@Test func aStopInAKnownSoreSpotLeavesNoPickUntilItsDay() async throws {
+    let pair = try await Pair()
+    let knee = try pair.phone.openKnee()
+    try pair.sendDay()
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: now)
+    #expect(try hasRun(#require(try pair.today()?.pick)))
+
+    let time = now.addingTimeInterval(60)
+    var draft = SpotDraft(area: .knee)
+    (draft.side, draft.isNew, draft.signs) = (.left, true, [.cantBearWeight])
+    let known = try pair.phone.known(at: time)
+    var id: RecordID?
+    try pair.phone.store.write(now: time) { id = try $0.openSpot(draft, known) }
+    #expect(try id == knee && !hasRun(pair.phone.known(at: time).decide()))
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: time)
+    #expect(try #require(try pair.today(at: time)).pick == nil)
+    try pair.sendDay(at: time)
+    #expect(try !hasRun(#require(try pair.today(at: time)?.pick)))
+}
+
+/// The watch's screens go through these answers one at a time, so they never show a sign next to its switch.
+@Test func changingACheckInOnTheWatchKeepsItsStop() async throws {
+    let pair = try await Pair()
+    _ = try pair.phone.openKnee()
+    let time = now.addingTimeInterval(60)
+    try Stop.sign.report(on: pair.phone, pair.phone.known(at: time), at: time)
+    try pair.sendDay(at: time)
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: time)
+
+    func change(at time: Date, _ change: (inout CheckInAnswers) -> Void) throws {
+        let known = try #require(try pair.today(at: time)).known
+        let last = try #require(known.spots[0].checks.last)
+        let ask = try #require(known.spots[0].change(last, known))
+        var answers = CheckInAnswers(ask.shown?.body)
+        change(&answers)
+        try pair.watch.store.write(now: time) {
+            try $0.saveCheckIn(
+                answers, to: ask, issue: known.spots[0].id, config: known.config, today: known.today)
+        }
+        try pair.send(pair.watchSide, to: pair.phoneSide, at: time)
+    }
+    func canRun(at time: Date) throws -> (watch: Bool, phone: Bool) {
+        (
+            try hasRun(#require(try pair.today(at: time)?.pick)),
+            try hasRun(pair.phone.known(at: time).decide())
+        )
+    }
+    let second = now.addingTimeInterval(120)
+    try change(at: second) { answers in
+        answers.during = 2
+        answers.sayNothingNew()
+    }
+    #expect(try canRun(at: second) == (false, false))
+    let third = now.addingTimeInterval(180)
+    try change(at: third) { answers in
+        answers.say(.limpRunning)
+        answers.sayNothingNew()
+    }
+    #expect(try canRun(at: third) == (false, false))
+    // Only taking back both signs clears it.
+    let fourth = now.addingTimeInterval(240)
+    try change(at: fourth) { answers in
+        answers.takeBack(.limpWalking)
+        answers.takeBack(.limpRunning)
+    }
+    #expect(try canRun(at: fourth) == (true, true))
+}
+
+@Test func painDuringARunIsAboutThatRun() async throws {
+    let pair = try await Pair()
+    _ = try pair.phone.openKnee()
+    try pair.sendDay()
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: now)
+    let known = try #require(try pair.today()).known
+    let time = now.addingTimeInterval(600)
+    #expect(
+        Set(known.spots[0].asks(known, runStarted: nil, now: time).map(\.moment)) == [
+            .morning, .afterSession,
+        ])
+    let asks = known.spots[0].asks(known, runStarted: now, now: time)
+    #expect(asks.map(\.moment) == [.afterSession] && asks[0].session == nil && asks[0].asksDuring)
+}
+
 // MARK: Running it
 
 @Test func theRunInTheWorkoutAppIsTheOneOfThePick() async throws {
@@ -295,9 +379,18 @@ private func aStopTakesTheRunAwayOnBoth(_ stop: Stop, isOnWatch: Bool) async thr
     #expect(spec.allSteps.map(\.heartRate) == [.init(ceiling: 145)])
     #expect(spec.place == .outdoor)
 
-    var plan: UUID?
-    try pair.watch.store.write(now: now) { plan = try $0.start(pick, state.known) }
-    #expect(try #require(try pair.today()).known.isOutOnRun(now: now.addingTimeInterval(600)))
+    func isOut(at time: Date) throws -> Bool {
+        try #require(try pair.today(at: time)).known
+            .isOutOnRun(since: pair.watch.file.state.runStarted, now: time)
+    }
+    let plan = try pair.watch.store.startRun(pick, state.known, file: pair.watch.file, now: now)
+    #expect(try isOut(at: now.addingTimeInterval(600)))
+    // It failed, and the same pick is started again.
+    try pair.watch.file.update { $0.runStarted = nil }
+    #expect(try !isOut(at: now.addingTimeInterval(610)))
+    let retry = now.addingTimeInterval(620)
+    #expect(try pair.watch.store.startRun(pick, state.known, file: pair.watch.file, now: retry) == plan)
+    #expect(try isOut(at: now.addingTimeInterval(700)))
     try pair.send(pair.watchSide, to: pair.phoneSide, at: now)
 
     // Cut short, so only its plan says which run it was.
@@ -309,7 +402,7 @@ private func aStopTakesTheRunAwayOnBoth(_ stop: Stop, isOnWatch: Bool) async thr
     let onPhone = try pair.phone.known(at: end)
     #expect(onPhone.history.runs.last?.kind == .easy && onPhone.decide().isDone)
     let onWatch = try #require(try pair.today(at: end))
-    #expect(!onWatch.known.isOutOnRun(now: end) && onWatch.pick?.isDone == true)
+    #expect(try !isOut(at: end) && onWatch.pick?.isDone == true)
 }
 
 private func easyRunToday() throws -> UserOverride {

@@ -29,7 +29,10 @@ final class WatchModel {
     private(set) var hasChanged = false
     /// The user came back without running.
     var isBack = false
-    var problem: String?
+    /// Something wasn't saved.
+    var hasProblem = false
+    /// The screens that can say so, the one on top last.
+    var screens: [UUID] = []
     /// The day on which the user was last asked whether they want a harder workout than the pick.
     var warnedOn: LocalDate?
 
@@ -56,9 +59,13 @@ final class WatchModel {
     }
 
     var isOutOnRun: Bool {
-        guard let known, let started = known.runStarted, known.isOutOnRun(now: .now) else { return false }
-        return started > file.state.lastFailedStart ?? .distantPast && pick?.isDone != true && !couldNotStart
-            && !isBack
+        guard let known, pick?.isDone != true, !isBack else { return false }
+        return known.isOutOnRun(since: file.state.runStarted, now: .now)
+    }
+
+    /// The check-ins for a sore spot that hurts right now.
+    func asksNow(_ spot: Known.Spot) -> [CheckInAsk] {
+        known.map { spot.asks($0, runStarted: file.state.runStarted, now: .now) } ?? []
     }
 
     // MARK: Opening
@@ -117,7 +124,7 @@ final class WatchModel {
         do {
             try store.write(now: .now, change)
         } catch {
-            problem = "That wasn't saved. Try again."
+            hasProblem = true
             return false
         }
         (hasChanged, couldNotStart) = (false, false)
@@ -237,13 +244,12 @@ final class WatchModel {
             return
         }
         do {
-            var id: UUID?
-            try store.write(now: .now) { id = try $0.start(pick, known) }
+            let id = try store.startRun(pick, known, file: file, now: .now)
             isBack = false
             reload()
-            try await starter.start(run, id: id!)
+            try await starter.start(run, id: id)
         } catch {
-            try? file.update { $0.lastFailedStart = .now }
+            try? file.update { $0.runStarted = nil }
             couldNotStart = true
         }
     }

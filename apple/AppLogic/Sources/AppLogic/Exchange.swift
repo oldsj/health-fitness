@@ -132,6 +132,9 @@ public struct Exchange: Sendable {
 
     public func sent(_ day: LocalState.LastDay) throws { try file.update { $0.lastDay = day } }
 
+    /// The last day never arrived, so it goes out again the next time.
+    public func dayWasLost() throws { try file.update { $0.lastDay?.hash = "" } }
+
     // MARK: Receiving
 
     public struct Received: Equatable, Sendable {

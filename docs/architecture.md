@@ -603,7 +603,7 @@ A sign saved on the watch must reach the phone even if the app dies a moment lat
 - **A message** holds the sender's database ID, records, receipts, and whether the watch asks for a day. It is compressed JSON of at most 40 KB. More records go in several messages.
 - **The first contact** is the day, which names the phone, or the watch's hello. Each side then connects to the other in `Store`. There is one phone and one watch at a time: another one takes the place of the old one and gets everything again.
 - **The day** goes out after every change that makes it different, and again when the watch asks. The watch asks when it opens without a pick or with a day from before today, which wakes the phone's app.
-- **A sore spot that the day doesn't have yet** leaves the watch without a pick until the next day arrives, because a pick would ignore it.
+- **A sore spot that isn't the same in the day and in the watch's database** leaves the watch without a pick until both have arrived, because a pick could miss a stop. Describing one again on the same day counts too.
 - **Last night** goes with the day, because the snapshot holds only the nights before it. As long as it is missing, the watch asks for a new day whenever it opens. It doesn't read nights itself yet.
 - **The watch reads its own Health** for the workouts since the day was made. Without access they count as unknown, not as none.
 - **Each device keeps its own picks.** The ID of a pick that is started goes onto the finished run, so the run says which pick it was. WorkoutKit does that by its plan ID.

@@ -186,13 +186,16 @@ private struct PickPage: View {
         return "Last update \(Weekday(rawValue: day.weekday)!.name)"
     }
 
-    private var next: String? {
-        switch kind {
-        case .rest: nil
-        case .lift: "Log it in StrongLifts"
-        case .ride, .walk: "Start it in Workout"
-        default: model.couldNotStart ? model.starter.byHand : nil
-        }
+    private var next: [String] {
+        let start: String? =
+            switch kind {
+            case .rest: nil
+            case .lift: "Log it in StrongLifts"
+            case .ride, .walk: "Start it in Workout"
+            default: model.couldNotStart ? model.starter.byHand : nil
+            }
+        let isWaiting = pick.facts.recovery?.status == .waiting
+        return [start, isWaiting ? "Waiting for last night's sleep" : nil].compactMap(\.self)
     }
 
     /// The first sore spot that wants to know how the workout went, or how it is this morning.
@@ -270,7 +273,13 @@ private struct FeelPage: View {
             VStack(spacing: 6) {
                 if model.known?.wellbeing.isIll == true {
                     Text("You said you're ill. No training until it has passed.").font(.footnote)
-                    Button("It has passed", action: hasPassed).buttonStyle(QuietButton(minHeight: 44))
+                    if ill.isEmpty {
+                        // The report is still on its way, and only the day says so.
+                        Text("You said this on your phone. Say there when it has passed.").font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Button("It has passed", action: hasPassed).buttonStyle(QuietButton(minHeight: 44))
+                    }
                 } else {
                     HStack(spacing: 6) {
                         feel("Fine", .fine)
@@ -302,11 +311,11 @@ private struct FeelPage: View {
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
+    private var ill: [OpenReport] { model.reports.filter { $0.what == .ill } }
+
     private func hasPassed() {
         model.save { writer in
-            try writer.takeBack(
-                model.reports.filter { $0.what == .ill }, because: .passed, undoMinutes: 0,
-                today: Day(model.day))
+            try writer.takeBack(ill, because: .passed, undoMinutes: 0, today: Day(model.day))
             try writer.saveFeel(.fine, on: Day(model.day))
         }
     }

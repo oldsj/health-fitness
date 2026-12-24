@@ -199,6 +199,14 @@ public struct CheckInAnswers: Hashable, Sendable {
         }
     }
 
+    // One screen at a time doesn't show every sign next to its switch. There, a sign goes only when the user
+    // takes back that one. Otherwise a stop could go without anyone having said so.
+
+    /// "None" to "Any of these?". What was said before stays.
+    public mutating func sayNothingNew() { signs = signs ?? [] }
+    public mutating func say(_ sign: PainSign) { signs = (signs ?? []).union([sign]) }
+    public mutating func takeBack(_ sign: PainSign) { signs?.remove(sign) }
+
     public func isComplete(for ask: CheckInAsk) -> Bool {
         signs != nil && (during != nil || !ask.asksDuring) && (thisMorning != nil || !ask.asksThisMorning)
     }
@@ -239,13 +247,26 @@ extension Known.Spot {
                     asksThisMorning: true, shown: nil))
         }
         if !asks.contains(where: { $0.moment == .afterSession }) {
-            // A workout that Health doesn't have yet.
-            asks.append(
-                CheckInAsk(
-                    moment: .afterSession, day: known.today, session: nil, asksDuring: true,
-                    asksThisMorning: morning == nil, shown: nil))
+            asks.append(askOfNewSession(known))
         }
         return asks
+    }
+
+    /// The check-ins for something that hurts right now. During a run it can only be about that one.
+    ///
+    /// - Parameter runStarted: `LocalState.runStarted`.
+    public func asks(_ known: Known, runStarted: Date?, now: Date) -> [CheckInAsk] {
+        known.isOutOnRun(since: runStarted, now: now) ? [askOfNewSession(known)] : asks(known, now: now)
+    }
+
+    /// About a workout that Health doesn't have yet.
+    private func askOfNewSession(_ known: Known) -> CheckInAsk {
+        let hasMorning = checks.contains {
+            $0.body.moment == .morning && $0.body.day.date == known.today
+        }
+        return CheckInAsk(
+            moment: .afterSession, day: known.today, session: nil, asksDuring: true,
+            asksThisMorning: !hasMorning, shown: nil)
     }
 
     /// To correct a check-in. On the day itself and the next, because later on a mis-tap and a sore spot

@@ -78,17 +78,42 @@ struct CheckIn: View {
 
     private var signGroups: [SignGroup] { spot.record.issue.area.signGroups(isCheckIn: true) }
 
-    private var signs: some View {
+    /// The signs that were on when the check-in opened, or that were chosen in it.
+    private var said: [PainSign] { (answers.signs ?? []).sorted() }
+
+    @ViewBuilder private var signs: some View {
+        if said.isEmpty {
+            ScrollView {
+                VStack(spacing: 8) {
+                    Text("Any of these?").font(.headline)
+                    Text(signGroups.sentence).font(.footnote).foregroundStyle(.secondary)
+                    Button("None") { finish() }.buttonStyle(.main)
+                    Button("Yes, something") { path.append(.groups) }.buttonStyle(.quiet)
+                }
+                .multilineTextAlignment(.center)
+                .scenePadding(.horizontal)
+            }
+        } else {
+            saidBefore
+        }
+    }
+
+    /// Nothing that was said goes without the user taking it back, because it may be what stops the runs.
+    private var saidBefore: some View {
         ScrollView {
             VStack(spacing: 8) {
-                Text("Any of these?").font(.headline)
-                Text(signGroups.sentence).font(.footnote).foregroundStyle(.secondary)
-                Button("None") { finish([]) }.buttonStyle(.main)
-                Button("Yes, something") {
-                    answers.signs = nil
-                    path.append(.groups)
+                Text("You said").font(.headline)
+                Text(said.map(\.choice).joined(separator: ". ")).font(.footnote)
+                Button("Still true") { finish() }.buttonStyle(.main)
+                Button("Something else too") { path.append(.groups) }.buttonStyle(.quiet)
+                ForEach(said, id: \.self) { sign in
+                    Button {
+                        answers.takeBack(sign)
+                    } label: {
+                        Text("Not true: \(sign.choice)").font(.footnote)
+                    }
+                    .buttonStyle(.quiet)
                 }
-                .buttonStyle(.quiet)
             }
             .multilineTextAlignment(.center)
             .scenePadding(.horizontal)
@@ -105,11 +130,10 @@ struct CheckIn: View {
     private func choices(_ group: SignGroup) -> some View {
         List(group.signs, id: \.self) { sign in
             Button(sign.choice) {
-                let chosen = (answers.signs ?? []).union([sign])
+                answers.say(sign)
                 if sign.leads(to: spot.record.issue.area) == .stop {
-                    finish(chosen)
+                    finish()
                 } else {
-                    answers.signs = chosen
                     path.append(.more)
                 }
             }
@@ -121,10 +145,10 @@ struct CheckIn: View {
     private var more: some View {
         ScrollView {
             VStack(spacing: 8) {
-                Text((answers.signs ?? []).sorted().map(\.choice).joined(separator: ". "))
+                Text(said.map(\.choice).joined(separator: ". "))
                     .font(.footnote).foregroundStyle(.secondary)
                 Text("Anything else?").font(.headline)
-                Button("No, that's all") { finish(answers.signs ?? []) }.buttonStyle(.main)
+                Button("No, that's all") { finish() }.buttonStyle(.main)
                 Button("Yes") { path = path.prefix { $0 != .groups } + [.groups] }.buttonStyle(.quiet)
             }
             .multilineTextAlignment(.center)
@@ -135,8 +159,8 @@ struct CheckIn: View {
     // MARK: The result
 
     /// Saves it at once, so that a check-in is never lost on its last screen.
-    private func finish(_ signs: Set<PainSign>) {
-        answers.signs = signs
+    private func finish() {
+        answers.sayNothingNew()
         var id: RecordID?
         let isSaved = model.save {
             id = try $0.saveCheckIn(answers, to: ask, issue: spot.id, config: model.config, today: model.day)

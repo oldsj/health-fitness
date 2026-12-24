@@ -7,10 +7,18 @@ import SwiftUI
 /// The only place to report an emergency sign. Those come first, then the everyday ones, all on one screen.
 /// Double Tap does nothing here.
 struct FeelsWrong: View {
-    private enum Step { case choices, stop, spots, newSpot }
+    private enum Step { case choices, stop, spots, moments, newSpot }
+    private struct Check: Identifiable {
+        let spot: Known.Spot
+        let ask: CheckInAsk
+        var id: CheckInAsk { ask }
+    }
 
     @State private var step = Step.choices
-    @State private var checking: Known.Spot?
+    @State private var spot: Known.Spot?
+    @State private var checking: Check?
+    /// Nobody had said yet today that something new is sore, so this tap can be a mistake.
+    @State private var isFirstReport = false
     /// So that all four fit on the smallest watch.
     @ScaledMetric(relativeTo: .footnote) private var small = 10.5
     @Environment(WatchModel.self) private var model
@@ -22,18 +30,15 @@ struct FeelsWrong: View {
             case .choices: choices
             case .stop: StopNow()
             case .spots: spots
+            case .moments: moments
             case .newSpot: newSpot
             }
         }
-        .sheet(item: $checking, onDismiss: { dismiss() }, content: checkIn)
+        .sheet(item: $checking, onDismiss: { dismiss() }) {
+            CheckIn(spot: $0.spot, ask: $0.ask).environment(model)
+        }
         // Nothing may cover "Stop now", so there it is a line of text.
         .showsProblem(of: model, if: step != .stop)
-    }
-
-    @ViewBuilder private func checkIn(_ spot: Known.Spot) -> some View {
-        if let known = model.known {
-            CheckIn(spot: spot, ask: spot.asks(known, now: .now)[0]).environment(model)
-        }
     }
 
     private var choices: some View {
@@ -78,14 +83,36 @@ struct FeelsWrong: View {
 
     private var spots: some View {
         List {
-            ForEach(open) { spot in Button(spot.name.capitalizedFirst) { checking = spot } }
+            ForEach(open) { spot in Button(spot.name.capitalizedFirst) { ask(about: spot) } }
             Button("Something else", action: reportNewSpot)
         }
         .navigationTitle("Where is it?")
         .toolbarTitleDisplayMode(.inline)
     }
 
+    private func ask(about spot: Known.Spot) {
+        let asks = model.asksNow(spot)
+        self.spot = spot
+        if asks.count == 1 { checking = Check(spot: spot, ask: asks[0]) } else { step = .moments }
+    }
+
+    /// The pain of a workout and that of the morning are different questions.
+    private var moments: some View {
+        List {
+            if let spot {
+                ForEach(model.asksNow(spot)) { ask in
+                    Button(ask.moment == .morning ? "This morning" : "After training") {
+                        checking = Check(spot: spot, ask: ask)
+                    }
+                }
+            }
+        }
+        .navigationTitle("When?")
+        .toolbarTitleDisplayMode(.inline)
+    }
+
     private func reportNewSpot() {
+        isFirstReport = model.known?.hasNewSoreSpot == false
         if model.save({ try $0.answer(Answer.newSoreSpot, .bool(true), on: model.day) }) { step = .newSpot }
     }
 
@@ -96,12 +123,14 @@ struct FeelsWrong: View {
             text: "Describe it on your phone when you can."
         ) {
             Button("Done") { dismiss() }.buttonStyle(.main)
-            Button("I tapped this by mistake") {
-                if model.save({ try $0.answer(Answer.newSoreSpot, .bool(false), on: model.day) }) {
-                    dismiss()
+            if isFirstReport {
+                Button("I tapped this by mistake") {
+                    if model.save({ try $0.answer(Answer.newSoreSpot, .bool(false), on: model.day) }) {
+                        dismiss()
+                    }
                 }
+                .buttonStyle(.quiet)
             }
-            .buttonStyle(.quiet)
         }
     }
 }
@@ -137,7 +166,7 @@ private struct StopNow: View {
                     Button("Call 911") { WKApplication.shared().openSystemURL(URL(string: "tel:911")!) }
                         .buttonStyle(MainButton(fill: AnyShapeStyle(.stop)))
                 }
-                if model.problem != nil {
+                if model.hasProblem {
                     Text("This wasn't saved. Don't train until a doctor says you can.").font(.footnote)
                 }
                 Button("It has passed") { dismiss() }.buttonStyle(.quiet)
@@ -168,6 +197,9 @@ struct NoTraining: View {
     @Environment(WatchModel.self) private var model
 
     private var isCleared: Bool { model.known?.wellbeing.isCleared == true }
+    /// What a doctor's OK would clear. Empty while the report is still on its way from the phone, and only
+    /// the day says so.
+    private var emergencies: [OpenReport] { model.reports.filter { $0.what != .ill } }
 
     var body: some View {
         Message(
@@ -176,7 +208,10 @@ struct NoTraining: View {
                 ? "Tomorrow starts with an easy day."
                 : "Talk to a doctor before you train again, even if you feel fine now."
         ) {
-            if !isCleared {
+            if !isCleared, emergencies.isEmpty {
+                Text("You said this on your phone. Once a doctor says you can train, say it there.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else if !isCleared {
                 Button("A doctor says I can train") { isSure = true }.buttonStyle(.main).padding(.top, 6)
             }
         }
@@ -186,8 +221,7 @@ struct NoTraining: View {
             Button("Yes, a doctor said so") {
                 model.save {
                     try $0.takeBack(
-                        model.reports.filter { $0.what != .ill }, because: .doctor, undoMinutes: 0,
-                        today: Day(model.day))
+                        emergencies, because: .doctor, undoMinutes: 0, today: Day(model.day))
                 }
             }
         }

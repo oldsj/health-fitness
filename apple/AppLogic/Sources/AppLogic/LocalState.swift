@@ -20,8 +20,8 @@ public struct LocalState: Codable, Equatable, Sendable {
     var peer: String?
     /// On the phone, the last day that went to the watch.
     var lastDay: LastDay?
-    /// On the watch, when a run last failed to start. A start before that didn't lead to one.
-    public var lastFailedStart: Date?
+    /// On the watch, when a run was last started. `nil` again if that failed.
+    public var runStarted: Date?
 
     public struct LastDay: Codable, Equatable, Sendable {
         var made: Date

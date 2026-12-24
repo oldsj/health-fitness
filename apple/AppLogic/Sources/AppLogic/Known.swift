@@ -67,11 +67,9 @@ public struct Known: Sendable {
     public let nights: [NightValues]?
     /// On the watch: the day that the phone sent, which everything here is on top of.
     public let sent: SentDay?
-    /// On the watch: a sore spot has arrived that the day from the phone doesn't have yet. A pick would
-    /// leave it out, so there is none until the next day comes.
+    /// On the watch: what was said about a sore spot isn't the same here and in the day from the phone. A
+    /// pick could leave out a stop, so there is none until both have arrived.
     public let isBehind: Bool
-    /// When today's run was started on the watch, until it comes in from Health.
-    public let runStarted: Date?
     let past: PastPicks
     let inputCounter: Int
 
@@ -160,9 +158,6 @@ public struct Known: Sendable {
         history.statedLongestKm = stated.flatMap(Double.init(json:))
         let log = sent?.log(with: history, health, on: today) ?? derive(history, config: config).log
         self.log = log
-        runStarted = try reader.lastStart(on: Day(today)).flatMap { start in
-            workouts.contains { $0.body.type == "run" && $0.body.endedAt.date > start } ? nil : start
-        }
 
         // Sore spots.
         let visits = try reader.visits()
@@ -182,7 +177,10 @@ public struct Known: Sendable {
                 status: record.status(on: today, log: log, config: config))
         }
 
-        isBehind = sent != nil && !spots.allSatisfy { sentPain[$0.id.text] != nil }
+        // One that is described again keeps its ID, so the ID alone isn't enough.
+        isBehind =
+            try sent != nil
+            && !spots.allSatisfy { try sentPain[$0.id.text]?.issue == Core::PainIssue($0.issue) }
 
         // How the user feels.
         reports = try reader.openReports()
