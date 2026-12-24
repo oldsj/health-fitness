@@ -25,13 +25,11 @@ it("has every schema in schemas/kinds", () => {
 
 // With a different rule here, the phone and the server would send a record back and forth forever.
 it("has the same merge rule for each kind as the app", async () => {
-  const [read] = Object.values(
-    import.meta.glob<string>("../../packages/Store/Sources/Store/Bodies.swift", {
-      query: "?raw",
-      import: "default",
-    }),
-  );
-  const swift = (await read?.()) ?? "";
+  const files = import.meta.glob<string>("../../packages/Store/Sources/Store/*Bodies.swift", {
+    query: "?raw",
+    import: "default",
+  });
+  const swift = (await Promise.all(Object.values(files).map((read) => read()))).join("\n");
   const snake = (name = "") => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
   const found = swift.matchAll(/let kind = Kind\.(\w+)\s+.*let rule = MergeRule\.(\w+)/g);
   const app = Object.fromEntries([...found].map(([, kind, rule]) => [snake(kind), snake(rule)]));

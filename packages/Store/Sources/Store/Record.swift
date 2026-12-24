@@ -23,6 +23,11 @@ public enum Kind: String, CaseIterable, Sendable {
     case painCheck = "pain_check"
     case visit, answer
     case userOverride = "user_override"
+    // Lifting
+    case gym, exercise
+    case routineVersion = "routine_version"
+    case trackEvent = "track_event"
+    case liftEvent = "lift_event"
     // What the app said
     case pick
     case pickStart = "pick_start"
@@ -47,6 +52,11 @@ public enum Kind: String, CaseIterable, Sendable {
         case .visit: Visit.self
         case .answer: Answer.self
         case .userOverride: UserOverride.self
+        case .gym: SavedGym.self
+        case .exercise: SavedExercise.self
+        case .routineVersion: RoutineVersion.self
+        case .trackEvent: TrackEvent.self
+        case .liftEvent: LiftEvent.self
         case .pick: Pick.self
         case .pickStart: PickStart.self
         }

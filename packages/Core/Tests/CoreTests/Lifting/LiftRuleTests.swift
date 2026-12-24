@@ -135,6 +135,21 @@ func gapBands(days: Int, weight: Double) {
 }
 
 /// The table under "Pain and lifting". The squat loads the knee high and the lower back low.
+@Test func aSessionIsJudgedByItsOwnPlan() {
+    // The track is no longer the one that the plan came from, because an older session was corrected.
+    func weight(_ stored: Weight?, planned: Weight, _ reps: [Int?], _ target: RepTarget) -> Weight? {
+        let row = lift("barbell row")
+        let sets = reps.map { LiftSetResult(planned: planned, reps: $0) }
+        return LiftTrack(weight: stored).recording(
+            LiftExerciseResult(sets: sets), on: day(0), slot: slot("barbell row", 3, target), exercise: row,
+            loads: LoadableWeights(for: row, in: kgGym)
+        ).track.weight
+    }
+    #expect(weight(.kg(62.5), planned: .kg(60), [5, 5, 3], RepTarget(5)) == .kg(60))
+    #expect(weight(.kg(60), planned: .kg(62.5), [8, 8, 8], RepTarget(8, to: 12)) == .kg(62.5))
+    #expect(weight(nil, planned: .kg(60), [5, 5, 5], RepTarget(5)) == .kg(62.5))
+}
+
 @Test func soreAreasLimitTheLoad() throws {
     var squat = lift("squat")
     squat.substitutes = []

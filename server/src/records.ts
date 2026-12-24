@@ -6,9 +6,12 @@ import config1 from "../../schemas/kinds/config.1.json";
 import dailyMetric1 from "../../schemas/kinds/daily_metric.1.json";
 import dailyMetric2 from "../../schemas/kinds/daily_metric.2.json";
 import dayFeel1 from "../../schemas/kinds/day_feel.1.json";
+import exercise1 from "../../schemas/kinds/exercise.1.json";
 import firstPlan1 from "../../schemas/kinds/first_plan.1.json";
+import gym1 from "../../schemas/kinds/gym.1.json";
 import handMove1 from "../../schemas/kinds/hand_move.1.json";
 import issuedPlan1 from "../../schemas/kinds/issued_plan.1.json";
+import liftEvent1 from "../../schemas/kinds/lift_event.1.json";
 import notice1 from "../../schemas/kinds/notice.1.json";
 import painCheck1 from "../../schemas/kinds/pain_check.1.json";
 import painIssue1 from "../../schemas/kinds/pain_issue.1.json";
@@ -17,7 +20,9 @@ import pickStart1 from "../../schemas/kinds/pick_start.1.json";
 import planWeek1 from "../../schemas/kinds/plan_week.1.json";
 import plannedSession1 from "../../schemas/kinds/planned_session.1.json";
 import profile1 from "../../schemas/kinds/profile.1.json";
+import routineVersion1 from "../../schemas/kinds/routine_version.1.json";
 import runSession1 from "../../schemas/kinds/run_session.1.json";
+import trackEvent1 from "../../schemas/kinds/track_event.1.json";
 import userOverride1 from "../../schemas/kinds/user_override.1.json";
 import visit1 from "../../schemas/kinds/visit.1.json";
 import workout1 from "../../schemas/kinds/workout.1.json";
@@ -38,9 +43,12 @@ export const kinds: Record<string, { rule: Rule; schemas: Record<number, object>
   config: { rule: "add_only", schemas: { 1: config1 } },
   daily_metric: { rule: "latest", schemas: { 1: dailyMetric1, 2: dailyMetric2 } },
   day_feel: { rule: "by_field", schemas: { 1: dayFeel1 } },
+  exercise: { rule: "latest", schemas: { 1: exercise1 } },
   first_plan: { rule: "add_only", schemas: { 1: firstPlan1 } },
+  gym: { rule: "latest", schemas: { 1: gym1 } },
   hand_move: { rule: "latest", schemas: { 1: handMove1 } },
   issued_plan: { rule: "latest", schemas: { 1: issuedPlan1 } },
+  lift_event: { rule: "add_only", schemas: { 1: liftEvent1 } },
   notice: { rule: "add_only", schemas: { 1: notice1 } },
   pain_check: { rule: "by_field", schemas: { 1: painCheck1 } },
   pain_issue: { rule: "by_field", schemas: { 1: painIssue1 } },
@@ -49,7 +57,9 @@ export const kinds: Record<string, { rule: Rule; schemas: Record<number, object>
   plan_week: { rule: "latest", schemas: { 1: planWeek1 } },
   planned_session: { rule: "latest", schemas: { 1: plannedSession1 } },
   profile: { rule: "latest", schemas: { 1: profile1 } },
+  routine_version: { rule: "add_only", schemas: { 1: routineVersion1 } },
   run_session: { rule: "latest", schemas: { 1: runSession1 } },
+  track_event: { rule: "add_only", schemas: { 1: trackEvent1 } },
   user_override: { rule: "add_only", schemas: { 1: userOverride1 } },
   visit: { rule: "add_only", schemas: { 1: visit1 } },
   workout: { rule: "latest", schemas: { 1: workout1 } },

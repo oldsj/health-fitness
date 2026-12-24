@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/gym.1.json",
+  "description": "What there is to lift in one place.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "gear"
+  ],
+  "properties": {
+    "name": {
+      "$ref": "../common.json#/$defs/text"
+    },
+    "gear": {
+      "$ref": "../common.json#/$defs/gym_gear"
+    }
+  }
+}
