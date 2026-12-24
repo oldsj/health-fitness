@@ -6,7 +6,7 @@ import SwiftUI
 /// The Plan tab: the race on top, then this week, day by day, with a way to move a workout.
 struct PlanScreen: View {
     @State private var opened: DayPiece?
-    @State private var moving: WeekCell?
+    @State private var moving: Moving?
     @State private var isSetting = false
     @Environment(AppModel.self) private var model
 
@@ -28,7 +28,7 @@ struct PlanScreen: View {
         }
         .sheet(isPresented: $isSetting) { GoalSheet(race: nil) }
         .sheet(item: $opened) { DaySheet(day: $0) }
-        .sheet(item: $moving) { MoveSheet(cell: $0) }
+        .sheet(item: $moving) { MoveSheet(cell: $0.cell) }
     }
 
     // MARK: The race
@@ -89,7 +89,7 @@ struct PlanScreen: View {
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             if cell.canMove {
-                Button("Move") { moving = cell }
+                Button("Move") { moving = Moving(cell: cell) }
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Move \(cell.day.text())'s \(cell.kind.name)")
             }
@@ -109,9 +109,13 @@ struct PlanScreen: View {
     }
 }
 
-extension WeekCell: @retroactive Identifiable {
-    public var id: LocalDate { day }
+/// The workout that the list of days is open for.
+private struct Moving: Identifiable {
+    let cell: WeekCell
+    var id: LocalDate { cell.day }
+}
 
+extension WeekCell {
     fileprivate var canMove: Bool { [.today, .planned].contains(state) && kind != .rest && kind != .race }
 }
 
