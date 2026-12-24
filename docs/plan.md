@@ -47,7 +47,6 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 8 | Last night: sleep, HRV, recovery score | Partly | 5 (S4), 7 | 11, 14 | |
 | 9 | Check against real history, on the phone | Yes | 8 | 10, 11 | |
 | 10 | Complication and fixes from daily use | Yes | 7 | 9, 11 | |
-| 40 | Several short nights make a day easier | No | 2, 8 (the math) | 3 to 26 | |
 | | **Gate 1** | | | | |
 | | **Release 2: goals and the week plan** | | | | |
 | 11 | Race plan rules | No | 3 | 4 to 10, 14 to 17 | |
@@ -257,7 +256,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 | Lane | Files | Steps |
 |---|---|---|
-| Rules | `packages/Core`, `packages/Measure`, `vectors/` | 2, 3, 8 (math), 11, 14, 24, 25, 27, 30 (rules), 31, 40, 41 (rules) |
+| Rules | `packages/Core`, `packages/Measure`, `vectors/` | 2, 3, 8 (math), 11, 14, 24, 25, 27, 30 (rules), 31, 41 (rules) |
 | Data | `packages/Store`, `server/`, `schemas/` | 4, 15, 16, 17, 21 (server), 28, 30 (file), 41 (storage) |
 | Apps | `apple/` | 5, 6, 7, 8 (reading), 9, 10, 12, 13, 18 to 23, 26, 29, 30 (screens), 32 to 37, 42, 43 |
 
@@ -297,7 +296,7 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 - **For the week and Rearrange:** a call that checks one move and returns what else moves, or the rule that stopped it. Also estimated minutes for each planned run, from the user's own recent pace.
 - **Active rest and six days a week** are tested: a walk or easy ride on a day off never uses up a training day.
 - **Builds:** `derive` and `decide` as in the [contract](recommendation.md#engine-contract), [the mix](recommendation.md#the-mix) with its settings, the plan without a goal, [starting something new](recommendation.md#starting-something-new), the [week layout](recommendation.md#laying-out-the-week), the full output with its reason, and the day snapshot. A small command, `swift run pick <vector file>`, prints a pick as text.
-- **Not in here:** race week (R13, step 11), [several short nights](recommendation.md#several-short-nights) (step 40), and "one lift a week for at most 2 weeks" (`lift_floor_per_week`), which needs the plans of earlier weeks.
+- **Not in here:** race week (R13, step 11), and "one lift a week for at most 2 weeks" (`lift_floor_per_week`), which needs the plans of earlier weeks.
 - **Left over:**
   - Bone edge after a long layoff starts from the week that was really run. That is lost once the break is no longer in the 90 days of the log, and the limit on the week goes back to 50% of the old week. Keep that week with the issue.
   - `longShareMax`, `runWalkWeeks` and `startRunMinutes` have no bound yet in `ConfigBounds.swift`, so a saved setting could loosen them.
@@ -364,8 +363,8 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 ### 8. Last night
 
-- **Builds:** one [sleep night](learnings.md#sleep-nights) function used everywhere, RMSSD with SDNN as the fallback (first look at [Apple's new RMSSD type](learnings.md#hrv)), sleeping heart rate, baselines, the [recovery score](recommendation.md#recovery-score), the 7-night trend, and "waiting for last night". Recovery and running load on the Body screen. The math needs no Xcode and can start after step 3. Reading on the watch follows what S4 showed.
-- **Done when:** all invented nights in [learnings.md](learnings.md#test-data) pass. Worked examples 1 to 3 score 81, 39 and 12. A missing night gives no score, never yesterday's. On three mornings the watch shows a score with the phone still locked, or does what the S4 row above says.
+- **Builds:** one [sleep night](learnings.md#sleep-nights) function used everywhere, RMSSD with SDNN as the fallback (first look at [Apple's new RMSSD type](learnings.md#hrv)), sleeping heart rate, naps, baselines, the [recovery score](recommendation.md#recovery-score) with sleep as its third part (the math is in `Core`; `Store` still needs `nap_min`), the 7-night trend, and "waiting for last night". Recovery and running load on the Body screen. The math needs no Xcode and can start after step 3. Reading on the watch follows what S4 showed.
+- **Done when:** all invented nights in [learnings.md](learnings.md#test-data) pass. Worked examples 1 to 3 score 81, 28 and 12, and Z1 to Z11 pass. A missing night gives no score, never yesterday's. On three mornings the watch shows a score with the phone still locked, or does what the S4 row above says.
 
 ### 9. Check against real history, on the phone
 
@@ -376,12 +375,6 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 
 - **Builds:** the complication and Smart Stack card with today's pick, a prompt update when the pick changes, a sore spot's history chart, messages shown only once, large text and VoiceOver labels, and the owner's list of annoyances.
 - **Done when:** the watch face shows the new pick shortly after it changes on the phone, and [gate 1](#gate-1-is-the-daily-pick-good-enough-to-rely-on) passes.
-
-### 40. Several short nights
-
-- **Size:** one small pull request in `Core`. It should be in before step 8 shows sleep on the devices, but nothing waits for it. How often the rule may speak up is [open](recommendation.md#several-short-nights).
-- **Builds:** [several short nights](recommendation.md#several-short-nights): naps kept beside the night, usual sleep in the baselines, the rule as a second way into R8 with its own reason, and its 7 days in 28. It adds no caution point.
-- **Done when:** Z1 to Z11 pass. Over thousands of random histories, a pick with the rule is never harder than without it, never becomes rest because of it, and is easier because of it on at most 7 days in any 28. An unknown night is never taken as short. The [split test](recommendation.md#engine-contract) still holds.
 
 ## Release 2
 

@@ -130,7 +130,8 @@ extension Decision {
         switch pick.kind {
         case .rest: return restReason(laid, tomorrow)
         case .quality:
-            let isReady = recovery?.score?.band == .ready
+            // Sleep alone can't say that.
+            let isReady = recovery?.score?.band == .ready && recovery?.score?.heartBand != nil
             return Reason(
                 text: isReady
                     ? "You're recovered, and this is your quality day." : "This is your quality day.",
@@ -217,7 +218,11 @@ extension Decision {
             case .daysInRow(let count): return ("You've trained \(Words.days(count)) in a row", [.training])
             case .caution(_, let signs): return self.signs(signs)
             case .nothingSaysFine:
-                return ("There's no recovery score, and you haven't said you feel fine", [.recovery, .feel])
+                return (
+                    recovery?.score == nil
+                        ? "There's no recovery score, and you haven't said you feel fine"
+                        : "Only your sleep is known, and you haven't said you feel fine", [.recovery, .feel]
+                )
             case .hardRunYesterday: return ("Yesterday was a hard one", [.training])
             case .heavyLegsYesterday: return ("You lifted yesterday", [.training])
             case .yesterdayUnknown: return ("Yesterday hasn't synced yet", [.training])
@@ -297,16 +302,23 @@ extension Decision {
         return (two.map(\.text).joined(separator: " and ").sentence, uses)
     }
 
-    /// The one place that puts last night into words. It has the whole report, `recovery`, so a line
-    /// can also name the part of the score that did it: "recovery is low after four short nights".
+    /// The one place that puts last night into words. Sleep is named only when the score would be in
+    /// a better band without it: "recovery is low after four short nights".
     private func recoveryLine(_ sign: RecoveryCaution) -> (text: String, uses: [DataKind]) {
-        let hours = config.recovery
+        var (after, uses) = ("", [DataKind.recovery])
+        if let score = recovery?.score, score.isLowFromSleep {
+            after =
+                score.shortNights == 1
+                ? " after a short night"
+                : " after \(Words.numbers[min(score.shortNights, Words.numbers.count - 1)]) short nights"
+            uses.append(.sleep)
+        }
         return switch sign {
-        case .recoveryLow: ("recovery is low", [.recovery])
-        case .recoveryVeryLow: ("recovery is very low", [.recovery])
+        case .recoveryLow: ("recovery is low\(after)", uses)
+        case .recoveryVeryLow: ("recovery is very low\(after)", uses)
         case .veryLowTwoMornings: ("recovery is very low for the second morning", [.recovery])
-        case .sleptShort: ("you slept under \(Words.number(hours.sleepShortHours)) hours", [.sleep])
-        case .sleptVeryShort: ("you slept under \(Words.number(hours.sleepVeryShortHours)) hours", [.sleep])
+        case .sleptShort:
+            ("you slept under \(Words.number(config.recovery.sleepShortHours)) hours", [.sleep])
         case .hrvTrendLow: ("your HRV has been low lately", [.recovery])
         }
     }

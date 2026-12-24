@@ -8,6 +8,8 @@ public struct NightValues: Hashable, Codable, Sendable {
     public let hoursAsleep: Double?
     /// The source missed part of the night, so its readings count but its hours don't.
     public let missedSleep: Bool
+    /// Naps recorded on `day`, so far.
+    public let napHours: Double
     /// Median RMSSD of the night's beat series, in milliseconds.
     public let rmssd: Double?
     /// Mean of the night's SDNN readings, in milliseconds. A different scale from RMSSD.
@@ -16,16 +18,20 @@ public struct NightValues: Hashable, Codable, Sendable {
     public let sleepingHeartRate: Double?
 
     public init(
-        day: LocalDate, hoursAsleep: Double?, missedSleep: Bool = false, rmssd: Double?, sdnn: Double?,
-        sleepingHeartRate: Double?
+        day: LocalDate, hoursAsleep: Double?, missedSleep: Bool = false, napHours: Double = 0,
+        rmssd: Double?, sdnn: Double?, sleepingHeartRate: Double?
     ) {
         self.day = day
         self.hoursAsleep = missedSleep ? nil : hoursAsleep
         self.missedSleep = missedSleep
+        self.napHours = napHours
         self.rmssd = rmssd
         self.sdnn = sdnn
         self.sleepingHeartRate = sleepingHeartRate
     }
+
+    /// The night with its naps. `nil` if the night's own hours are unknown.
+    public var hoursWithNaps: Double? { hoursAsleep.map { $0 + napHours } }
 
     /// Each number comes from one source: the first in the preferred order that has enough
     /// readings. Samples from outside the night are ignored, so a whole day can be passed in.
@@ -38,6 +44,7 @@ public struct NightValues: Hashable, Codable, Sendable {
             day: night.day,
             hoursAsleep: night.hoursAsleep,
             missedSleep: night.missedSleep,
+            napHours: night.napHours,
             rmssd: Self.firstUsable(beats.filter { window.contains($0.start) }, by: \.source, config) {
                 median($0.compactMap { $0.rmssd(config) })
             },

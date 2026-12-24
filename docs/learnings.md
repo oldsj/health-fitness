@@ -11,7 +11,7 @@ How the app uses these ideas each morning is in [recommendation.md](recommendati
 | Sleep nights | Gap-based sessions, longest one wins, dated by the local wake day, one source per night | Write one definition and use it everywhere |
 | HRV | Only readings taken during sleep; also computed from beat-to-beat data | Use filtered RMSSD as the main number, SDNN as the fallback, never mixed |
 | Resting heart rate | Own sleeping heart rate, not Apple's daily resting value | Average in 5-minute bins so uneven sampling doesn't skew it |
-| Recovery score | Each input against its own recent baseline; "calibrating" until enough nights | New weights, sleep moved out, floors and caps on the math (see recommendation.md) |
+| Recovery score | Each input against its own recent baseline; "calibrating" until enough nights | New weights, sleep over four nights that can only lower it, floors and caps on the math (see recommendation.md) |
 | Ingest | Idempotent writes, raw data kept until parsed, source stored with every sample | Read HealthKit with anchored queries; no export files, no upload tokens |
 | Run efforts | Best stretches from 1 km to the marathon, from distance samples; Riegel predictions | Read samples from HealthKit; same checks on sample quality |
 | Lifting history | One row per set | One-time private import, then lifts are logged in the app |

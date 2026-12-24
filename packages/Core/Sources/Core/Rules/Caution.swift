@@ -1,6 +1,6 @@
 /// A sign that today should be easier. One alone is common and usually noise.
 public enum CautionSign: Hashable, Codable, Sendable {
-    /// From sleep or recovery.
+    /// From last night.
     case recovery(RecoveryCaution)
     case tired
     /// This week with today's run against the usual week.

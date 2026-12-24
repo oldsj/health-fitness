@@ -15,6 +15,9 @@ public struct SleepNight: Hashable, Sendable {
     /// Another source has much more sleep for the same night, so this one missed part of it,
     /// for example because the watch ran out of power.
     public private(set) var missedSleep = false
+    /// Other sleep that ended on the same day, from one source. 0 if none was recorded: a nap
+    /// the watch missed can only make a day easier.
+    public private(set) var napHours = 0.0
 
     /// The first moment asleep.
     public var start: Date { asleep[0].lowerBound }
@@ -29,7 +32,8 @@ public struct SleepNight: Hashable, Sendable {
     ///
     /// The longest session that ends on a day is its night. If a preferred source, such as
     /// the watch, recorded the same night, its session is used instead. Sources never mix.
-    /// A short session later in the day is a nap, so a day may have sleep but no night.
+    /// A short session later in the day is a nap, so a day may have sleep but no night. Naps are
+    /// kept with the night of their day.
     public static func nights(
         from segments: [SleepSegment], config: RecoveryConfig = RecoveryConfig()
     ) -> [SleepNight] {
@@ -48,6 +52,9 @@ public struct SleepNight: Hashable, Sendable {
                     $0.source != night.source && $0.overlaps(night)
                         && $0.recordedHours - night.recordedHours >= config.missedSleepHours
                 }
+                let naps = sessions.filter { $0.day == night.day && !$0.overlaps(night) }
+                let source = naps.map(\.source).min { config.rank($0) < config.rank($1) }
+                night.napHours = naps.filter { $0.source == source }.reduce(0) { $0 + $1.recordedHours }
                 return night
             }
             .sorted { $0.day < $1.day }

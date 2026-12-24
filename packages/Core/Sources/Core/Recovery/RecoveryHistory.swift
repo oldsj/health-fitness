@@ -31,11 +31,14 @@ public struct RecoveryBaselines: Hashable, Codable, Sendable {
     public let rmssd: Baseline?
     public let sdnn: Baseline?
     public let heartRate: Baseline?
+    /// Hours asleep with naps.
+    public let sleep: Baseline?
 
-    public init(rmssd: Baseline?, sdnn: Baseline?, heartRate: Baseline?) {
+    public init(rmssd: Baseline?, sdnn: Baseline?, heartRate: Baseline?, sleep: Baseline? = nil) {
         self.rmssd = rmssd
         self.sdnn = sdnn
         self.heartRate = heartRate
+        self.sleep = sleep
     }
 
     /// From the calendar days before `day`. The night of `day` itself is left out.
@@ -46,7 +49,8 @@ public struct RecoveryBaselines: Hashable, Codable, Sendable {
         self.init(
             rmssd: Baseline(recent.compactMap { $0.lnHRV(.rmssd) }),
             sdnn: Baseline(recent.compactMap { $0.lnHRV(.sdnn) }),
-            heartRate: Baseline(recent.compactMap(\.sleepingHeartRate)))
+            heartRate: Baseline(recent.compactMap(\.sleepingHeartRate)),
+            sleep: Baseline(recent.compactMap(\.hoursWithNaps)))
     }
 
     public func hrv(_ measure: HRVMeasure) -> Baseline? {
@@ -60,8 +64,8 @@ public struct RecoveryBaselines: Hashable, Codable, Sendable {
 /// What `derive` keeps about past nights, so that `decide` needs only last night.
 public struct RecoveryHistory: Hashable, Codable, Sendable {
     public let baselines: RecoveryBaselines
-    /// The nights of the last 7 days, for the trend. They have dates, so the window can move
-    /// on by itself when the history is a few days old.
+    /// The nights of the last 7 days, for the trend and the sleep part of the score. They have
+    /// dates, so the window can move on by itself when the history is a few days old.
     public let recentNights: [NightValues]
     /// The scores of the last 2 days that had one, each against its own baseline.
     public let recentScores: [RecoveryScore]
@@ -87,7 +91,7 @@ public struct RecoveryHistory: Hashable, Codable, Sendable {
             recentNights: past.filter { day.days(since: $0.day) <= config.trendDays },
             recentScores: past.filter { day.days(since: $0.day) <= 2 }.compactMap { night in
                 RecoveryScore(
-                    night: night,
+                    night: night, before: past,
                     baselines: RecoveryBaselines(for: night.day, nights: past, config: config),
                     config: config)
             })

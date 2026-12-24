@@ -16,7 +16,7 @@
           {"weekday": 7, "kind": "run_long", "km": 11}
         ]
       },
-      "night": {"hrv": 47, "usual_hrv": 45, "hrv_sd": 0.16, "heart": 57, "usual_heart": 58, "heart_sd": 2.2, "hours": 7.33},
+      "night": {"hrv": 47, "usual_hrv": 45, "hrv_sd": 0.16, "heart": 57, "usual_heart": 58, "heart_sd": 2.2, "hours": 7.33, "usual_hours": 7.25, "hours_sd": 1.0, "hours_before": [7.5, 7.0, 7.25]},
       "feel": "fine",
       "expect": {
         "pick": "run_quality", "score": 81, "minutes": 44, "rule": "plan",
@@ -26,7 +26,7 @@
     },
     {
       "id": "2",
-      "title": "Two small signs make an easy day",
+      "title": "A low morning after a short night",
       "today": "2026-03-04",
       "goal": {"intent": "finish"},
       "history": {
@@ -39,10 +39,33 @@
         ]
       },
       "so_far": [{"weekday": 1, "kind": "lift"}],
-      "night": {"hrv": 30, "usual_hrv": 35, "hrv_sd": 0.20, "heart": 63.5, "usual_heart": 62, "heart_sd": 1.8, "hours": 5.42},
+      "night": {"hrv": 30, "usual_hrv": 35, "hrv_sd": 0.20, "heart": 63.5, "usual_heart": 62, "heart_sd": 1.8, "hours": 5.42, "usual_hours": 7, "hours_sd": 1.0, "hours_before": [7, 7.2, 6.8]},
       "expect": {
-        "pick": "run_easy", "score": 39, "rule": "R8",
-        "reason": "Recovery is low and you slept under 6 hours, so today is easy. Quality moves to tomorrow.",
+        "pick": "run_easy", "score": 28, "rule": "R8",
+        "reason": "Recovery is very low after a short night, so today is easy. Quality moves to tomorrow.",
+        "week": ["lift", "rest", "run_easy", "run_quality", "lift", "rest", "run_long"]
+      }
+    },
+    {
+      "id": "2b",
+      "title": "Four short nights and a somewhat low HRV",
+      "today": "2026-03-04",
+      "goal": {"intent": "finish"},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 1, "kind": "lift"},
+          {"weekday": 3, "kind": "run_quality", "km": 6},
+          {"weekday": 5, "kind": "run_easy", "km": 6},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "so_far": [{"weekday": 1, "kind": "lift"}],
+      "night": {"hrv": 40, "usual_hrv": 45, "hrv_sd": 0.16, "heart": 58.5, "usual_heart": 58, "heart_sd": 2.2, "hours": 6, "usual_hours": 7.5, "hours_sd": 1.0, "hours_before": [6.4, 6.2, 6.3]},
+      "feel": "fine",
+      "expect": {
+        "pick": "run_easy", "score": 26, "rule": "R8",
+        "reason": "Recovery is very low after four short nights, so today is easy. Quality moves to tomorrow.",
         "week": ["lift", "rest", "run_easy", "run_quality", "lift", "rest", "run_long"]
       }
     },
@@ -61,7 +84,8 @@
       },
       "so_far": [{"weekday": 1, "kind": "lift"}, {"weekday": 2, "kind": "run_easy", "km": 5}],
       "night": {
-        "hrv": 49, "usual_hrv": 70, "hrv_sd": 0.22, "heart": 52.5, "usual_heart": 49, "heart_sd": 2.0, "hours": 6.67,
+        "hrv": 49, "usual_hrv": 70, "hrv_sd": 0.22, "heart": 52.5, "usual_heart": 49, "heart_sd": 2.0,
+        "hours": 6.67, "usual_hours": 6.67, "hours_sd": 1.0, "hours_before": [6.67, 6.67, 6.67],
         "yesterday_hrv": 52, "yesterday_heart": 52
       },
       "expect": {
