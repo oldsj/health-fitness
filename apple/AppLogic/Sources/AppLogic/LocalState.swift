@@ -25,6 +25,8 @@ public struct LocalState: Codable, Equatable, Sendable {
     var lastDay: LastDay?
     /// On the watch, when a run was last started. `nil` again if that failed.
     public var runStarted: Date?
+    /// What the user asked of today's lift.
+    public var liftWishes: LiftWishes?
 
     public struct LastDay: Codable, Equatable, Sendable {
         var made: Date
