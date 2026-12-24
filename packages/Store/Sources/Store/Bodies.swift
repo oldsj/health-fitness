@@ -485,7 +485,10 @@ public struct DailyMetric: RecordBody {
     public var hrvRMSSD: Double?
     public var hrvSDNN: Double?
     public var sleepingHR: Double?
+    /// Left out if part of the night wasn't recorded.
     public var asleepMin: Double?
+    /// Other sleep that ended on the day. Left out if there is none in Health.
+    public var napMin: Double?
     public var score: Int?
     public var scoreParts: JSON?
     /// Names of what Health didn't have.
@@ -494,8 +497,8 @@ public struct DailyMetric: RecordBody {
 
     public init(
         day: Day, tz: String, hrvRMSSD: Double? = nil, hrvSDNN: Double? = nil, sleepingHR: Double? = nil,
-        asleepMin: Double? = nil, score: Int? = nil, scoreParts: JSON? = nil, missing: [String] = [],
-        methodVersion: Int
+        asleepMin: Double? = nil, napMin: Double? = nil, score: Int? = nil, scoreParts: JSON? = nil,
+        missing: [String] = [], methodVersion: Int
     ) {
         self.day = day
         self.tz = tz
@@ -503,6 +506,7 @@ public struct DailyMetric: RecordBody {
         self.hrvSDNN = hrvSDNN
         self.sleepingHR = sleepingHR
         self.asleepMin = asleepMin
+        self.napMin = napMin
         self.score = score
         self.scoreParts = scoreParts
         self.missing = missing
@@ -514,8 +518,8 @@ public struct DailyMetric: RecordBody {
     public static let dayField: String? = "day"
     public static let columns: [Column] = [
         .text("day"), .text("tz"), .real("hrv_rmssd"), .real("hrv_sdnn"), .real("sleeping_hr"),
-        .real("asleep_min"), .integer("score"), .json("score_parts"), .json("missing"),
-        .integer("method_version"),
+        .real("asleep_min"), .real("nap_min"), .integer("score"), .json("score_parts"),
+        .json("missing"), .integer("method_version"),
     ]
     public init(_ fields: Fields) throws {
         day = try fields.need("day")
@@ -524,6 +528,7 @@ public struct DailyMetric: RecordBody {
         hrvSDNN = try fields.maybe("hrv_sdnn")
         sleepingHR = try fields.maybe("sleeping_hr")
         asleepMin = try fields.maybe("asleep_min")
+        napMin = try fields.maybe("nap_min")
         score = try fields.maybe("score")
         scoreParts = try fields.maybe("score_parts")
         missing = try fields.need("missing")
@@ -532,8 +537,9 @@ public struct DailyMetric: RecordBody {
     public var json: JSON {
         .fields([
             "day": day.json, "tz": tz.json, "hrv_rmssd": hrvRMSSD?.json, "hrv_sdnn": hrvSDNN?.json,
-            "sleeping_hr": sleepingHR?.json, "asleep_min": asleepMin?.json, "score": score?.json,
-            "score_parts": scoreParts, "missing": missing.json, "method_version": methodVersion.json,
+            "sleeping_hr": sleepingHR?.json, "asleep_min": asleepMin?.json, "nap_min": napMin?.json,
+            "score": score?.json, "score_parts": scoreParts, "missing": missing.json,
+            "method_version": methodVersion.json,
         ])
     }
     public var fixedID: RecordID? { .made(from: "daily_metric", day.text) }
@@ -542,6 +548,7 @@ public struct DailyMetric: RecordBody {
         try requirePositive(hrvSDNN, "hrv_sdnn")
         try requirePositive(sleepingHR, "sleeping_hr")
         try requirePositive(asleepMin, "asleep_min")
+        try requirePositive(napMin, "nap_min")
         try require((1...100).contains(score ?? 1), "score")
         try require(missing.allSatisfy(\.isName), "missing")
         try requirePositive(methodVersion, "method_version")
