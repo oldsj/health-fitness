@@ -24,9 +24,13 @@ public struct BestResult: Hashable, Codable, Sendable {
         results.filter { $0.counts(on: day) }.min { ($0.pace5K, $1.day) < ($1.pace5K, $0.day) }
     }
 
+    /// No faster than anyone can run. If not, it was typed or measured wrong. Holds for any distance.
+    var isPossible: Bool { km > 0 && seconds >= RecordConfig().fastestPace * km }
+
+    /// Whether these paces may follow from it on `day`.
     func counts(on day: LocalDate) -> Bool {
         (0..<Self.countsForDays).contains(day.days(since: self.day)) && Self.distances.contains(km)
-            && seconds > 0
+            && isPossible
     }
 
     /// The predicted 5K pace, in seconds a km.
@@ -41,16 +45,22 @@ extension DayLog {
     func target(
         for kind: HardSession, on day: LocalDate, feelBefore: LocalDate?, config: Config
     ) -> RunDetails.Step.Target {
-        guard kind != .quick, kind != .steady, let best, best.counts(on: day),
+        guard kind != .quick, kind != .steady, let pace = hardPace(for: kind, on: day),
             feelBefore.map({ $0 <= day }) ?? true, !isJustBack(on: day, config.training),
             (hardRuns ?? []).count(where: { $0.kind == kind && $0.day < day }) >= Self.firstByFeel
         else { return .feel }
-        let pace =
-            (kind == .threshold ? best.paceHour : best.pace5K) * correction(since: best.day, before: day)
         // To the nearest 5 seconds in the user's unit, as it is shown.
         let unitKm = config.plan.unit == .km ? 1 : 1.609344
         func shown(_ pace: Double) -> Int { Int(((pace * unitKm / 5).rounded() * 5 / unitKm).rounded()) }
         return .pace(fastest: shown(pace), slowest: shown(pace * Self.rangeWidth))
+    }
+
+    /// How fast the hard parts are likely to be, in seconds a km, whether or not it is shown. `nil`
+    /// without a result.
+    func hardPace(for kind: HardSession?, on day: LocalDate) -> Double? {
+        guard let best, best.counts(on: day) else { return nil }
+        return (kind == .threshold || kind == .steady ? best.paceHour : best.pace5K)
+            * correction(since: best.day, before: day)
     }
 
     /// The first ones of each kind have no pace.

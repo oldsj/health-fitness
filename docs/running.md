@@ -192,7 +192,7 @@ The phone gives `derive` two lists: `History.hardRuns`, made with `HardRun` from
 
 ### Which hard session
 
-Without a race, the allowed one that was done longest ago. For a race, [its table](recommendation.md#building-up) goes first. Everything that limits a quality run today stays: when one is due, spacing, 40% of the week, and the distance limit. One that has no room is made shorter: steady to 15 minutes, threshold to 3 × 8, the others to 3 repeats. If that is still too much, the next one takes its turn, and quick and relaxed comes last. On a bone that is healing it is the only one.
+Without a race, the allowed one that was done longest ago. For a race, [its table](recommendation.md#building-up) goes first. Everything that limits a quality run today stays: when one is due, spacing, 40% of the week, and the distance limit. One that has no room is made shorter: steady to 15 minutes, threshold to 3 × 8, the others to 3 repeats. If that is still too much, the next one takes its turn, and quick and relaxed comes last. It is the only one on a bone that is healing, and by hand on a day that rules a quality run out or before one is due, in the weeks before a race too. The distance is worked out with the pace below, also while the session goes by feel and shows none.
 
 One that was never done goes first, in the order of the table. A quality run whose kind nobody knows counts for the table, but not as one of the kinds.
 
@@ -215,10 +215,10 @@ Change today, Something else lists up to three other hard sessions that fit toda
 | Threshold | The pace you could hold for one hour |
 | Race pace | The goal, or the predicted pace if that is slower |
 
-- **From what:** the best result of the last 84 days between a mile and 16 km. A race, a typed time, or the best stretch inside a run. Predicted [as for a race](recommendation.md#keeping-the-plan-current). The best stretch of an easy run is slower than what you can do, so this errs on the careful side.
+- **From what:** the best result of the last 84 days between a mile and 16 km. A race, a typed time, or the best stretch inside a run. Predicted [as for a race](recommendation.md#keeping-the-plan-current). A result faster than 2:10 a km is a mistake and isn't used. The best stretch of an easy run is slower than what you can do, so this errs on the careful side.
 - **As a range:** from that pace to 4% slower. It shows as "10:05 to 10:25".
 - **By feel first:** the first two sessions of each kind show no target, only "Hard, 8 of 10. A few words at a time". So does any session without a result, on a treadmill, or in the first two weeks after a break or a sore spot. The pick doesn't know about the treadmill, so there the recorder drops the pace.
-- **Faster in small steps:** 1% after two sessions in a row with every repeat in the range or faster, and an effort no higher than planned, at most once a week. A session that nobody rated doesn't count as one. **Slower at once:** 2% after a session cut short, or 2 points harder than planned. All paces come from one result, so they move together, and a new best result starts again.
+- **Faster in small steps:** 1% after two sessions in a row with every repeat in the range or faster, and an effort no higher than planned, at most once a week. A session that nobody rated doesn't count as one. **Slower at once:** 2% after a session cut short, or 2 points harder than planned, also one by feel. Such a session doesn't make the next threshold or steady one longer. All paces come from one result, so they move together, and a new best result starts again.
 - **Feel wins.** The range is a guide on a hot or hilly day, and the app says so.
 
 *Example.* The best 5K is 30:00. Repeats get 6:00 to 6:15 a km. One hour would be 9.6 km, so threshold gets 6:15 to 6:30.
