@@ -1,4 +1,6 @@
+import AppLogic
 import Foundation
+import Store
 import UserNotifications
 
 /// Notifications for a lift that work when the app doesn't: the end of a rest, and a lift that nobody
@@ -12,6 +14,7 @@ struct LiftReminders {
     /// The app plays a haptic when the rest ends and takes the notification back, so it only comes if the app
     /// couldn't.
     private static let delay = 2.0
+    private static let afterLastSet = 5.0 * 60
 
     private var center: UNUserNotificationCenter { .current() }
 
@@ -22,14 +25,22 @@ struct LiftReminders {
     func ask() async { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
 
     /// In place of those from before.
-    func set(restEnd: Date?, next: String?, forgottenAt: Date) {
+    ///
+    /// - Parameter isOver: No set is left, only the finish.
+    func set(restEnd: Date?, next: String?, lastSet: Date, isOver: Bool) {
         cancel()
         if let restEnd {
             add(.restOver, "Rest is over", next ?? "", at: restEnd + Self.delay)
         }
-        add(
-            .forgotten, "Still lifting?", "An hour without a set. Open the app to finish the lift.",
-            at: forgottenAt)
+        if isOver {
+            add(
+                .forgotten, "All sets done", "Open the app to finish the lift.",
+                at: lastSet + Self.afterLastSet)
+        } else {
+            add(
+                .forgotten, "Still lifting?", "An hour without a set. Open the app to finish the lift.",
+                at: lastSet + LiftSession.forgottenAfter)
+        }
     }
 
     func cancel() {

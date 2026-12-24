@@ -38,8 +38,9 @@ extension [WorkoutOfLift] {
     public func whole(lastSet: Date) -> WorkoutOfLift? {
         filter { !$0.isShort(lastSet: lastSet) }.max { $0.end < $1.end }
     }
-    /// For the one that replaces these.
-    public var nextVersion: Int { (map(\.version).max() ?? 0) + 1 }
+    /// For the next one, which replaces these. Never the version that the recording has from its start, because
+    /// Health may still save that by itself.
+    public var nextVersion: Int { (map(\.version).max() ?? 1) + 1 }
 }
 
 /// Makes sure that Health gets one workout for each lift, also after a crash at the worst moment. It can be

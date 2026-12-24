@@ -33,7 +33,7 @@ extension Pair {
         return lift
     }
 
-    /// Described on the phone while the lift goes on.
+    /// Described on the phone. The swelling makes it "worse". From 7 on it would be a stop.
     fileprivate func kneeHurts(at time: Date) throws -> Known {
         let knee = try phone.openKnee()
         let checked = try phone.known()
@@ -41,7 +41,7 @@ extension Pair {
         let ask = try #require(spot.asks(checked, runStarted: nil, isLifting: true, now: now).first)
         #expect(ask.moment == .afterSession && ask.session == nil)
         var answers = CheckInAnswers()
-        (answers.during, answers.thisMorning, answers.signs) = (8, 1, [])
+        (answers.during, answers.thisMorning, answers.signs) = (4, 1, [.swelling])
         try phone.store.write(now: now) {
             try $0.saveCheckIn(answers, to: ask, issue: knee, config: checked.config, today: checked.today)
         }
@@ -332,6 +332,30 @@ private actor FakeLiftHealth: LiftHealth {
     let lift = try pair.watch.store.startLift(plan, pick, known, now: now, in: zone).lift
     #expect(lift.exercises[0].plan.exercise.areas[.knee] == .low)
     #expect(try pair.kneeHurts(at: now + 60).ruledOut(in: lift).map(\.plan.name) == ["Deadlift"])
+}
+
+@Test func whatWasMadeLighterForASoreSpotGoesOn() async throws {
+    let pair = try await Pair().withWorkouts()
+    var wishes = LiftWishes(day: today)
+    wishes.workoutID = InventedLifts.liftB.text
+    try pair.phone.file.update { $0.liftWishes = wishes }
+    #expect(try pair.kneeHurts(at: now).spots.first?.status.limits.areas[.knee] == .avoid)
+    let (plan, pick, known) = try pair.liftDay(at: now + 60)
+    let lift = try pair.watch.store.startLift(plan, pick, known, now: now + 60, in: zone).lift
+    #expect(lift.exercises.contains { $0.plan.name == "Deadlift" })
+    #expect(known.ruledOut(in: lift).isEmpty)
+}
+
+@Test func aLiftThatIsFinishedLateWasOverAtItsLastSet() async throws {
+    let pair = try await Pair().withWorkouts()
+    let (plan, pick, known) = try pair.liftDay(at: now)
+    var lift = try pair.watch.store.startLift(plan, pick, known, now: now, in: zone).lift
+    // With sets left the user may only be waiting for a rack.
+    #expect(lift.end(finishedAt: now + 15 * 60) == nil && lift.end(finishedAt: now + 3_600) == now)
+    while let set = lift.current {
+        try pair.watch.store.write(now: now + 60) { lift = try $0.log(set, reps: set.goal, in: lift) }
+    }
+    #expect(lift.end(finishedAt: now + 5 * 60) == nil && lift.end(finishedAt: now + 15 * 60) == now + 60)
 }
 
 @Test func painBetweenTwoExercisesIsAboutTheOneBefore() async throws {

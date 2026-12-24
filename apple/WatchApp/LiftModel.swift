@@ -84,8 +84,8 @@ final class LiftModel {
 
     static let changeoverSeconds = 8.0
     private static let skipSeconds = 6.0
-    /// So long after a tap that logged a set or changed its reps, the whole bottom of the rest screen is the reps button, and a quick extra tap
-    /// can't start the next set.
+    /// So long after a tap that logged a set or changed its reps, the whole bottom of the rest screen is the
+    /// reps button, and a quick extra tap can't start the next set.
     private static let extraTapSeconds = 1.5
 
     /// - Parameters:
@@ -182,10 +182,11 @@ final class LiftModel {
         isIll = today?.known.wellbeing.isIll == true
         pause(isEmergency && lift?.state == .live)
         // Nobody goes on with it after that.
-        if isEmergency, isForgotten, let lift {
-            finish(at: lift.lastActivity.date, haptic: nil)
-            self.lift = nil
+        if isEmergency, isForgotten {
+            end(haptic: nil)
+            lift = nil
         }
+        endIfOver()
     }
 
     /// After a launch, and when the system says that it started the app again: goes on with the recording,
@@ -291,6 +292,7 @@ final class LiftModel {
     func look(now: Date = .now) {
         guard let lift, lift.isForgotten(at: now), lift.id != keptGoing else { return }
         isForgotten = true
+        endIfOver()
     }
 
     /// An emergency stops the timers, the haptics and the recording. The sets stay.
@@ -427,6 +429,8 @@ final class LiftModel {
         picked = nil
         guard let set = current, weight != set.weight else { return }
         change { try $0.changeWeight(of: set.id, to: weight, in: $1.id) }
+        // The reminder has the weight in it.
+        schedule()
     }
 
     func doFirst(_ exercise: LiftSession.Exercise) {
@@ -474,6 +478,7 @@ final class LiftModel {
 
     /// Stops these exercises and goes on with the rest. To the rules it isn't a miss.
     func stopExercises(_ exercises: [LiftSession.Exercise]) {
+        guard taps.allows(.now) else { return }
         let isSaved = change { writer, lift in
             var lift = lift
             for exercise in exercises {
@@ -488,6 +493,7 @@ final class LiftModel {
     }
 
     func keepGoing() {
+        guard taps.allows(.now) else { return }
         if isForgotten, let lift {
             keptGoing = lift.id
             Task { await recover() }
@@ -498,11 +504,21 @@ final class LiftModel {
 
     // MARK: The end
 
-    /// - Parameter end: Now, or when the last set was done in a lift that the user forgot.
-    func finish(at end: Date? = nil, haptic: WKHapticType? = .stop) {
+    /// The button. If the last set was long ago, the lift was over then.
+    func finish() {
+        guard taps.allows(.now) else { return }
+        end()
+    }
+
+    /// With every set done, an hour later nobody has to say so. A set can still be corrected on the phone.
+    private func endIfOver() {
+        guard let lift, lift.state == .live, lift.isForgotten(at: .now), current == nil, mayGoOn, !isPaused
+        else { return }
+        end(haptic: nil)
+    }
+
+    private func end(haptic: WKHapticType? = .stop) {
         guard let lift, lift.state == .live else { return }
-        // After an hour without a set it was over at the last one.
-        let end = end ?? (lift.isForgotten(at: .now) ? lift.lastActivity.date : nil)
         // Warm-ups alone are no lift. They would count as a day with heavy legs.
         guard lift.doneSets > 0 else {
             guard change(haptic, { try $0.discardLift($1) }) else { return }
@@ -511,6 +527,7 @@ final class LiftModel {
             recorder?.discard()
             return hasChanged()
         }
+        let end = lift.end(finishedAt: .now)
         guard change(haptic, { try $0.finishLift($1.id, at: end) }), let done = self.lift else { return }
         results = (try? store?.read { try $0.results(of: done.id) }) ?? []
         stop()
@@ -557,7 +574,7 @@ final class LiftModel {
         taps.note(.now)
         (rest, changeover, skip, hasCrown) = (nil, nil, nil, false)
         // Only a tap finishes. The user may want to undo something, or take an exercise up again.
-        guard current != nil || isByItself else { return finish() }
+        guard current != nil || isByItself else { return end() }
         if isByItself { WKInterfaceDevice.current().play(wasRest ? .notification : .directionUp) }
         schedule()
     }
@@ -567,18 +584,23 @@ final class LiftModel {
     private func schedule() {
         timer?.cancel()
         guard !isPaused, let lift, lift.state == .live else { return reminders.cancel() }
-        // Nobody is told to go on with something that may be over.
-        let mayGoOn = stopQuestion == nil && ruledOut.isEmpty && !isIll
+        let last = lift.lastActivity.date
+        let isOver = current == nil
         reminders.set(
-            restEnd: mayGoOn ? rest?.end : nil, next: current.map { words(for: $0) },
-            forgottenAt: lift.lastActivity.date + LiftSession.forgottenAfter)
-        guard mayGoOn, let end = skip?.end ?? changeover?.end ?? rest?.end else { return }
+            restEnd: mayGoOn ? rest?.end : nil, next: current.map { words(for: $0) }, lastSet: last,
+            isOver: isOver)
+        guard mayGoOn else { return }
+        let next = skip?.end ?? changeover?.end ?? rest?.end
+        guard let end = next ?? (isOver ? last + LiftSession.forgottenAfter : nil) else { return }
         timer = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow)), tolerance: .zero)
             guard !Task.isCancelled else { return }
-            self?.moveOn(isByItself: true)
+            if next == nil { self?.endIfOver() } else { self?.moveOn(isByItself: true) }
         }
     }
+
+    /// Nobody is told to go on with something that may be over.
+    private var mayGoOn: Bool { stopQuestion == nil && ruledOut.isEmpty && !isIll }
 
     private func words(for set: LiftSession.Set) -> String {
         exercise(of: set).map { "\($0.plan.name), \($0.load(of: set))" } ?? ""

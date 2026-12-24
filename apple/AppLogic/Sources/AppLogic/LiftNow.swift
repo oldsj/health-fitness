@@ -60,9 +60,18 @@ extension LiftSession {
 
     /// Nobody has logged a set for this long, so the user probably forgot to finish.
     public static let forgottenAfter = 60.0 * 60
+    /// The same once every set is done.
+    private static let overAfter = 10.0 * 60
 
     public func isForgotten(at now: Date) -> Bool {
         state == .live && now.timeIntervalSince(lastActivity.date) >= Self.forgottenAfter
+    }
+
+    /// When a lift that is finished now was over: at its last set, if that was long ago. `nil` means now.
+    public func end(finishedAt now: Date) -> Date? {
+        let last = lastActivity.date
+        let limit = current == nil ? Self.overAfter : Self.forgottenAfter
+        return now.timeIntervalSince(last) >= limit ? last : nil
     }
 
     /// Leg work that a run tomorrow has to know about. Light sets and easy ones aren't.
@@ -74,8 +83,8 @@ extension LiftSession {
 }
 
 extension Known {
-    /// The exercises with sets left that a sore spot rules out by now. The plan never had them if it was
-    /// known before the start, so this is about what came up during the lift.
+    /// The exercises with sets left that a sore spot rules out by now. If it was known before the start, the
+    /// plan left them out or made them lighter, so this is about what came up during the lift.
     public func ruledOut(in lift: LiftSession) -> [LiftSession.Exercise] {
         lift.exercises.filter { $0.isOpen && rulesOut($0) }
     }
@@ -89,12 +98,22 @@ extension Known {
         spots.contains { spot in
             let limits = spot.status.limits
             if limits.avoidExercises.contains(exercise.plan.exercise.id) { return true }
-            // Before a lift the plan makes one lighter that loads the spot a little. During the lift it is
-            // out, because it would go on at full weight.
             return limits.areas.contains { area, limit in
-                exercise.plan.exercise.areas[area] != nil && limit >= .avoid
+                switch exercise.plan.exercise.areas[area] {
+                case .high: limit >= .avoid
+                // Before a lift the plan makes it lighter. Without that it would go on at full weight.
+                case .low: limit == .stop || limit == .avoid && !exercise.plan.isLighterForSoreSpot
+                case nil: false
+                }
             }
         }
+    }
+}
+
+extension ExercisePlan {
+    /// The user may go on until it hurts more than its limit.
+    fileprivate var isLighterForSoreSpot: Bool {
+        planned?.notes.contains { if case .stopIfOverLimit = $0 { true } else { false } } == true
     }
 }
 

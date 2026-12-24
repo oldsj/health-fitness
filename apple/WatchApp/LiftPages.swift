@@ -116,11 +116,7 @@ struct FinishPage: View {
     var body: some View {
         if let lift = lifting.lift {
             Message(title: "Finish now?", text: text(lift)) {
-                Button("Finish") {
-                    page = nil
-                    lifting.finish()
-                }
-                .buttonStyle(.main)
+                Button("Finish") { lifting.finish() }.buttonStyle(.main)
                 Button("Go on") { page = nil }.buttonStyle(.quiet)
             }
         }
@@ -204,7 +200,7 @@ struct WeightPage: View {
             .closeButton { (lifting.picked, page) = (nil, nil) }
             .onAppear { load(exercise, lift) }
             // It outlives this page, which goes away with the wrist down.
-            .onChange(of: index) { if let weight, weight != set.weight { lifting.picked = weight } }
+            .onChange(of: index) { lifting.picked = weight == set.weight ? nil : weight }
             .accessibilityElement(children: .contain)
             .accessibilityValue(weight.map(exercise.plan.exercise.words) ?? "")
             .accessibilityAdjustableAction { move($0 == .increment ? 1 : -1) }

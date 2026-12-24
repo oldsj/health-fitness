@@ -44,6 +44,7 @@ struct LiftScreens: View {
             (isSore, isAsked) = (false, false)
         }
         .onChange(of: page) { lifting.notePage() }
+        .onChange(of: lifting.screen) { lifting.notePage() }
         // The set of a menu may be gone, for example after a message from the phone.
         .onChange(of: lifting.lift?.state) { page = nil }
     }
@@ -64,8 +65,7 @@ struct LiftScreens: View {
             }
         case .forgotten:
             Message(title: "Still lifting?", text: "Your last set was at \(lastSet).") {
-                Button("Finish as of then") { lifting.finish(at: lifting.lift?.lastActivity.date) }
-                    .buttonStyle(.main)
+                Button("Finish as of then") { lifting.finish() }.buttonStyle(.main)
                 Button("Go on") { lifting.keepGoing() }.buttonStyle(.quiet)
             }
         case .nothingLeft:
@@ -552,6 +552,11 @@ private struct DimmedLift: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            VStack(spacing: 2) {
+                Text("All sets done").font(.headline).foregroundStyle(PieceKind.lift.color)
+                Text("Finish the lift").font(.footnote).foregroundStyle(.secondary)
+            }
         }
     }
 }
