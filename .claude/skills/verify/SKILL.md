@@ -7,6 +7,7 @@ description: Prove that a change works end to end by running the real thing on i
 
 Run the changed thing the way its user would, then try to break it. A proof has three parts: it does what the step's "Done when" in [docs/plan.md](../../../docs/plan.md) says, it refuses what it must refuse, and the logs show nothing they shouldn't.
 
+- Check what you changed and what depends on it. The "Go through" lists below are to pick from, not to do in full each time.
 - Use invented data only. Nothing here touches Cloudflare, a login, a real device or anyone's exports.
 - The Mac is shared. Run builds with `nice -n 10`, and only one heavy job at a time across all worktrees.
 
