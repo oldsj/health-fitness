@@ -96,9 +96,22 @@ extension Phone {
     #expect(kinds(moved.pick.week) == kinds(week) && kinds(week) != kinds(pick.week))
     #expect(moved.known.hasMoves)
 
-    // Feeling tired changes today, and the move stays. So it does the day after.
+    // Feeling tired changes today, and the move stays. So it does the day after. (A workout that was
+    // missed comes before a move, so today's is done.)
     try phone.store.write(now: now.addingTimeInterval(3)) { try $0.saveFeel(.tired, on: Day(today)) }
-    #expect(try phone.open(at: now.addingTimeInterval(4)).pick.week[move.to]?.main.kind == move.kind)
+    let tired = try phone.open(at: now.addingTimeInterval(4)).pick
+    #expect(tired.week[move.to]?.main.kind == move.kind)
+    if tired.pick.kind != .rest {
+        try phone.store.write(now: now.addingTimeInterval(3_600)) {
+            try $0.save(
+                Store::Workout(
+                    type: tired.pick.kind.isRun ? "run" : tired.pick.kind.rawValue,
+                    startedAt: Moment(now.addingTimeInterval(1_800)),
+                    endedAt: Moment(now.addingTimeInterval(3_600)), day: Day(today), tz: zone.identifier,
+                    sourceBundle: "com.example.test", km: tired.pick.run?.km))
+        }
+        try phone.open(at: now.addingTimeInterval(3_601))
+    }
     let next = try phone.open(at: now.addingTimeInterval(86_400))
     #expect(next.known.hasMoves && next.pick.week[move.to]?.main.kind == move.kind)
 
