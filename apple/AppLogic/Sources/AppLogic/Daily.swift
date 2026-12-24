@@ -30,6 +30,8 @@ struct PastPicks: Sendable {
     private var waiting: Pick?
     /// The one right after that, once it is kept.
     private var afterWaiting: Pick?
+    /// The kind of run that each was, by its ID.
+    private var runs: [RecordID: RunKind] = [:]
 
     init(_ reader: Reader, today: LocalDate, configVersion: Int) throws {
         let saved = try reader.all(Store::Pick.self, days: Day(today.adding(days: -Self.days))...Day(today))
@@ -37,6 +39,9 @@ struct PastPicks: Sendable {
         // One that can't be read was made by another version. Then that day's plan isn't known.
         func read(_ pick: Saved<Store::Pick>) -> Pick? {
             try? JSONDecoder().decode(Pick.self, from: Data(pick.body.output.text.utf8))
+        }
+        for pick in saved {
+            runs[pick.id] = WorkoutKind(rawValue: pick.body.kind.rawValue)?.runKind
         }
         for (day, picks) in Dictionary(grouping: saved, by: \.body.day.date) {
             last[day] = picks.last.flatMap(read)
@@ -81,6 +86,9 @@ struct PastPicks: Sendable {
         return run.kind.runKind
     }
 
+    /// The kind of a run that was started from a pick. The pick's ID is the ID of the plan.
+    func kind(ofPlan id: RecordID) -> RunKind? { runs[id] }
+
     func has(_ kind: WorkoutKind, on day: LocalDate) -> Bool {
         workouts(on: day).contains { $0.kind == kind }
     }
@@ -119,7 +127,13 @@ struct PastPicks: Sendable {
 // MARK: The pick
 
 extension Known {
+    /// All that is known, for the watch. On the watch it is what the phone sent.
+    public var snapshot: DaySnapshot {
+        sent?.snapshot ?? DaySnapshot(derive(history, config: config), config: config)
+    }
+
     /// Everything `decide` is given. All that the phone knows is in the history, also what is from today.
+    /// The watch adds what is new since the phone sent the day.
     ///
     /// - Parameter choice: What the user chose under Change today.
     public func inputs(choosing choice: Core::Choice?) -> PickInputs {
@@ -127,7 +141,18 @@ extension Known {
         now.hasNewSoreSpot = hasNewSoreSpot
         now.choice = choice
         now.lastNight = lastNight
-        return PickInputs(DaySnapshot(derive(history, config: config), config: config), now)
+        if let sent {
+            let new = sent.newer(in: history)
+            (now.runs, now.lifts, now.rides, now.walks) = (new.runs, new.lifts, new.rides, new.walks)
+            now.trainingThrough = log.through
+            now.checkIns = spots.flatMap(\.record.checkIns)
+            now.visits = spots.flatMap(\.record.visits)
+            now.wellbeing = history.wellbeing.days
+            // The phone's own plan of today is the best there is. On the days after, the picks made since
+            // say more.
+            if sent.snapshot.derived.asOf < today { now.week = history.week }
+        }
+        return PickInputs(snapshot, now)
     }
 
     /// Today's pick, with what the user has chosen.
@@ -146,7 +171,10 @@ extension Writer {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let output = try JSON(parsing: encoder.encode(pick))
         let today = Day(known.today)
-        if let last = try reader.lastPick(on: today)?.body, last.output.text == output.text,
+        // Only this device's own last one. If each answered the other's pick with another one, the phone
+        // and the watch would go on forever.
+        let device: Device = known.sent == nil ? .phone : .watch
+        if let last = try reader.lastPick(on: today, madeOn: device)?.body, last.output.text == output.text,
             last.inputCounter == known.inputCounter
         {
             return
@@ -154,10 +182,20 @@ extension Writer {
         try savePick(
             Pick(
                 day: today, kind: SessionKind(rawValue: pick.pick.kind.rawValue)!, output: output,
-                engineVersion: String(pick.engineVersion), configVersion: pick.configVersion, madeOn: .phone,
-                hasLastNight: known.hasLastNight(in: pick),
-                inputCounter: known.inputCounter),
+                engineVersion: String(pick.engineVersion), configVersion: pick.configVersion, madeOn: device,
+                hasLastNight: known.hasLastNight(in: pick), inputCounter: known.inputCounter),
             inputs: JSON(parsing: known.inputs(choosing: known.choice).encoded()))
+    }
+
+    /// The user starts today's run on the watch. Returns the ID that the finished run has to carry, so
+    /// that it says which pick it was.
+    public func start(_ pick: Recommendation, _ known: Known) throws -> UUID {
+        try keep(pick, known)
+        guard let id = try reader.lastPick(on: Day(known.today), madeOn: .watch)?.id,
+            let plan = UUID(uuidString: id.text)
+        else { throw StoreError.refused("no pick to start") }
+        try start(pick: id)
+        return plan
     }
 
     /// Saves what the user chose under Change today. `nil` goes back to the app's own pick.
@@ -179,8 +217,19 @@ extension Writer {
 }
 
 extension Reader {
-    fileprivate func lastPick(on day: Day) throws -> Saved<Pick>? {
-        try all(Pick.self, days: day...day).max { ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID) }
+    fileprivate func lastPick(on day: Day, madeOn device: Device? = nil) throws -> Saved<Pick>? {
+        try all(Pick.self, days: day...day).filter { device == nil || $0.body.madeOn == device }
+            .max { ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID) }
+    }
+
+    /// When a run was last started from the watch on this day.
+    func lastStart(on day: Day) throws -> Date? {
+        let runs = Set(
+            try all(Pick.self, days: day...day).filter {
+                WorkoutKind(rawValue: $0.body.kind.rawValue)?.isRun == true
+            }.map(\.id))
+        return try all(PickStart.self, days: day...day).filter { runs.contains($0.body.pickID) }
+            .map(\.editedAt.date).max()
     }
 
     /// What the user last chose for a day.

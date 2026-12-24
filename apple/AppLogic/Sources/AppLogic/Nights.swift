@@ -2,8 +2,14 @@ import Core
 import Foundation
 
 extension Known {
-    /// The one that ended today. Never an older one.
-    public var lastNight: NightValues? { nights?.last { $0.day == today } }
+    /// The one that ended today. Never an older one. The watch has it from the phone.
+    public var lastNight: NightValues? {
+        if let sent {
+            sent.lastNight?.day == today ? sent.lastNight : nil
+        } else {
+            nights?.last { $0.day == today }
+        }
+    }
 
     /// Sleep alone isn't enough if the readings of the heart may still come.
     func hasLastNight(in pick: Recommendation) -> Bool {

@@ -3,8 +3,9 @@ import Foundation
 import Store
 import Synchronization
 
-/// What this phone remembers beside the database: how far reading Health got, and when the last copy
-/// was saved. It names the database it belongs to, so with a new one everything starts over.
+/// What this phone or watch remembers beside the database: how far reading Health got, when the last copy
+/// was saved, and the other device. It names the database it belongs to, so with a new one everything starts
+/// over.
 ///
 /// A new field has to be optional, or the file of an older version no longer opens.
 public struct LocalState: Codable, Equatable, Sendable {
@@ -15,6 +16,17 @@ public struct LocalState: Codable, Equatable, Sendable {
     public var lastCopy: Date?
     /// When this database was first opened here. The reminder to save a copy counts from it.
     public var firstOpened: Date
+    /// The database on the phone or watch that this one exchanges with.
+    var peer: String?
+    /// On the phone, the last day that went to the watch.
+    var lastDay: LastDay?
+    /// On the watch, when a run last failed to start. A start before that didn't lead to one.
+    public var lastFailedStart: Date?
+
+    public struct LastDay: Codable, Equatable, Sendable {
+        var made: Date
+        var hash: String
+    }
 
     /// "Save a copy" is suggested this long after the last one.
     public static let daysBetweenCopies = 14

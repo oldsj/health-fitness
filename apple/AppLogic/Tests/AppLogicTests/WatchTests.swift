@@ -1,0 +1,346 @@
+import Core
+import Foundation
+import Invented
+import RunPlan
+import Store
+import Testing
+
+@testable import AppLogic
+
+/// A phone and a watch, and what is on its way between them. Nothing arrives until the test says so.
+private struct Pair {
+    let phone = try! Phone()
+    let watch = try! Phone(as: .watch)
+    let days: SentDayFile
+    let phoneSide: Exchange
+    let watchSide: Exchange
+
+    init() async throws {
+        days = SentDayFile(
+            beside: FileManager.default.temporaryDirectory.appending(path: "day-\(UUID().uuidString).sqlite"))
+        phoneSide = Exchange(phone.store, file: phone.file)
+        watchSide = Exchange(watch.store, file: watch.file)
+        var week = WeekSettings(locale: Locale(identifier: "de_DE"))
+        week.mix = StartingMix.running.mix()
+        week.heartRateLimit = 145
+        try phone.store.write(now: now.addingTimeInterval(-9 * 86_400)) { try week.save($0) }
+        try await phone.read(InventedHealth(.runner, now: now, calendar: calendar))
+        _ = try phoneSide.receive(watchSide.hello(asksForDay: true), now: now)
+    }
+
+    /// The phone works everything out again, and the watch gets it.
+    @discardableResult
+    func sendDay(at time: Date = now) throws -> Bool {
+        let known = try phone.known(at: time)
+        try phone.store.write(now: time) { try $0.keep(known.decide(), known) }
+        guard let day = try phoneSide.day(known.snapshot, lastNight: known.lastNight, now: time) else {
+            return false
+        }
+        #expect(day.data.count < Exchange.mostBytes)
+        try phoneSide.sent(day.sent)
+        return try watchSide.receive(day: day.data, into: days, now: time)
+    }
+
+    /// Everything that waits on one side goes to the other, and the receipts come back.
+    func send(_ from: Exchange, to other: Exchange, at time: Date) throws {
+        for message in try from.unsent() {
+            guard let reply = try other.receive(message, now: time).reply else { continue }
+            #expect(try from.receive(reply, now: time).reply == nil)
+        }
+    }
+
+    func today(at time: Date = now) throws -> WatchToday? {
+        try days.day().map {
+            try watch.store.watchToday(sent: $0, health: watch.file.state.health, now: time, in: zone)
+        }
+    }
+}
+
+private func hasRun(_ pick: Recommendation) -> Bool {
+    ([pick.pick, pick.second?.workout].compactMap(\.self)
+        + (pick.alternatives + pick.somethingElse).map(\.workout)).contains(where: \.kind.isRun)
+}
+
+// MARK: The day
+
+@Test func theWatchPicksByItselfButNeverWithoutADay() async throws {
+    let pair = try await Pair()
+    #expect(try pair.today() == nil)
+    try pair.sendDay()
+    let known = try pair.phone.known()
+    #expect(try pair.today()?.pick == known.decide())
+
+    // The next morning, with the phone off.
+    let tomorrow = now.addingTimeInterval(18 * 3_600)
+    let next = try #require(try pair.today(at: tomorrow)?.pick)
+    #expect(next.day == today.adding(days: 1))
+
+    // Neither answers the other's pick with another one.
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: tomorrow)
+    try pair.sendDay(at: tomorrow)
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: tomorrow)
+    _ = try pair.today(at: tomorrow)
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: tomorrow)
+    #expect(try !pair.sendDay(at: tomorrow))
+    #expect(try pair.today(at: tomorrow) != nil)
+    #expect(try pair.watchSide.unsent().isEmpty && pair.phoneSide.unsent().isEmpty)
+}
+
+@Test func theWatchHasLastNightFromThePhone() async throws {
+    let pair = try await Pair()
+    let nights = InventedNights(.runner, lastNight: .poor, now: now, calendar: calendar)
+    try await NightImport(into: pair.phone.store, from: nights, file: pair.phone.file).run(now: now, in: zone)
+    try pair.sendDay()
+    let pick = try #require(try pair.today()?.pick)
+    #expect(pick.facts.recovery?.score != nil)
+    #expect(try pick == pair.phone.known().decide())
+    // The morning after, it isn't last night anymore.
+    let next = try #require(try pair.today(at: now.addingTimeInterval(18 * 3_600))?.pick)
+    #expect(next.facts.recovery?.score == nil)
+}
+
+@Test func anOldDayIsHeldBack() async throws {
+    let pair = try await Pair()
+    try pair.sendDay()
+    func pick(after days: Int) throws -> Recommendation {
+        let time = now.addingTimeInterval(Double(days) * 86_400)
+        // Fine every day, so that nothing else holds it back.
+        try pair.watch.store.write(now: time) { try $0.saveFeel(.fine, on: Day(today.adding(days: days))) }
+        return try #require(try pair.today(at: time)?.pick)
+    }
+    let order: [Recommendation.Confidence] = [.low, .medium, .high]
+    func rank(_ pick: Recommendation) -> Int { order.firstIndex(of: pick.confidence)! }
+
+    let fresh = try pick(after: 0)
+    let old = try pick(after: 4)
+    #expect(rank(old) < rank(fresh))
+    for days in 8...14 {
+        let pick = try pick(after: days)
+        #expect(pick.confidence == .low)
+        let all = [pick.pick] + pick.alternatives.map(\.workout)
+        #expect(all.allSatisfy { !$0.kind.isHardRun && $0.kind != .long && ($0.kind != .lift || $0.isLight) })
+    }
+
+    // An older one that comes late changes nothing, and one that can't be read leaves no pick.
+    let late = try #require(
+        try pair.phoneSide.day(pair.phone.known().snapshot, again: true, now: now.addingTimeInterval(-60)))
+    try pair.sendDay(at: now.addingTimeInterval(86_400))
+    let held = try pair.days.day()
+    #expect(late.sent.made < held!.made)
+    #expect(try !pair.watchSide.receive(day: late.data, into: pair.days, now: now))
+    #expect(try pair.days.day() == held)
+    _ = try pair.watchSide.receive(day: Data("newer".utf8), into: pair.days, now: now)
+    #expect(throws: StoreError.fromNewerApp) { try pair.today() }
+}
+
+// MARK: Answers
+
+@Test func aCheckInMadeWithThePhoneOffArrivesOnce() async throws {
+    let pair = try await Pair()
+    let knee = try pair.phone.openKnee()
+    try pair.sendDay()
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: now)
+
+    let tomorrow = now.addingTimeInterval(18 * 3_600)
+    let day = today.adding(days: 1)
+    func checkIn(_ pain: Int, at time: Date) throws {
+        let known = try #require(try pair.today(at: time)?.known)
+        let spot = try #require(known.spots.first)
+        let ask =
+            try spot.checks.last.flatMap { spot.change($0, known) }
+            ?? #require(spot.asks(known, now: time).first { $0.moment == .morning })
+        var answers = CheckInAnswers(ask.shown?.body)
+        (answers.thisMorning, answers.signs) = (pain, [])
+        if ask.asksDuring { answers.during = 1 }
+        try pair.watch.store.write(now: time) {
+            try $0.saveCheckIn(answers, to: ask, issue: knee, config: known.config, today: known.today)
+        }
+    }
+    try checkIn(2, at: tomorrow)
+    let first = try pair.watchSide.unsent()
+    #expect(!first.isEmpty)
+
+    // Lost, sent again and then twice at once, with the receipts lost too.
+    for message in try pair.watchSide.unsent() + first {
+        #expect(try pair.phoneSide.receive(message, now: tomorrow).reply != nil)
+    }
+    #expect(try pair.watchSide.unsent().count == first.count)
+    func checks() throws -> [Saved<PainCheck>] {
+        try pair.phone.store.read { try $0.painChecks(issue: knee) }
+    }
+    #expect(try checks().map(\.body.day) == [Day(day)])
+    #expect(try checks().first?.body.thisMorning?.value == 2)
+
+    // Corrected before the receipt for the first one comes. The old message arriving late loses nothing.
+    let receipt = try #require(try pair.phoneSide.receive(first[0], now: tomorrow).reply)
+    try checkIn(4, at: tomorrow.addingTimeInterval(60))
+    _ = try pair.watchSide.receive(receipt, now: tomorrow)
+    #expect(try !pair.watchSide.unsent().isEmpty)
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: tomorrow)
+    _ = try pair.phoneSide.receive(first[0], now: tomorrow)
+    #expect(try checks().map(\.body.thisMorning?.value) == [4])
+    #expect(try pair.watchSide.unsent().isEmpty)
+}
+
+@Test func aNewPhoneGetsEverythingAgain() async throws {
+    let pair = try await Pair()
+    let knee = try pair.phone.openKnee()
+    try pair.sendDay()
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: now)
+    try pair.watch.store.write(now: now) { try $0.saveFeel(.tired, on: Day(today)) }
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: now)
+    #expect(try pair.watchSide.unsent().isEmpty)
+
+    let other = try Phone()
+    let side = Exchange(other.store, file: other.file)
+    _ = try pair.watchSide.receive(side.hello(asksForDay: false), now: now)
+    try pair.send(pair.watchSide, to: side, at: now)
+    #expect(try other.store.read { try $0.issue(knee) } != nil)
+    #expect(try other.store.read { try $0.feel(on: Day(today)) }?.feel?.value == .tired)
+}
+
+// MARK: Stops
+
+private enum Stop: CaseIterable {
+    case emergency, sign, newSoreSpot
+
+    /// As the screens on both devices save it.
+    func report(on device: Phone, _ known: Known, at time: Date) throws {
+        try device.store.write(now: time) { writer in
+            switch self {
+            case .emergency:
+                try writer.reportEmergency(
+                    EmergencySign.chestFaintOrBreath.rawValue, on: Day(known.today))
+            case .newSoreSpot: try writer.answer(Answer.newSoreSpot, .bool(true), on: known.today)
+            case .sign:
+                let spot = known.spots[0]
+                let ask = spot.asks(known, now: time)[0]
+                var answers = CheckInAnswers()
+                (answers.during, answers.thisMorning, answers.signs) = (1, 1, [.limpWalking])
+                try writer.saveCheckIn(
+                    answers, to: ask, issue: spot.id, config: known.config, today: known.today)
+            }
+        }
+    }
+}
+
+@Test(arguments: Stop.allCases, [true, false])
+private func aStopTakesTheRunAwayOnBoth(_ stop: Stop, isOnWatch: Bool) async throws {
+    let pair = try await Pair()
+    _ = try pair.phone.openKnee()
+    try pair.sendDay()
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: now)
+    func onPhone(_ time: Date) throws -> (known: Known, pick: Recommendation) {
+        let known = try pair.phone.known(at: time)
+        return (known, known.decide())
+    }
+    let before = try #require(try pair.today())
+    #expect(try hasRun(#require(before.pick)) && hasRun(onPhone(now).pick))
+
+    let time = now.addingTimeInterval(60)
+    if isOnWatch {
+        try stop.report(on: pair.watch, before.known, at: time)
+        // Here at once, and there with the message.
+        #expect(try !hasRun(#require(try pair.today(at: time)?.pick)))
+        try pair.send(pair.watchSide, to: pair.phoneSide, at: time)
+    } else {
+        try stop.report(on: pair.phone, onPhone(time).known, at: time)
+        #expect(try !hasRun(onPhone(time).pick))
+        // The answer alone is enough, before a new day comes.
+        try pair.send(pair.phoneSide, to: pair.watchSide, at: time)
+    }
+    #expect(try !hasRun(onPhone(time).pick))
+    #expect(try !hasRun(#require(try pair.today(at: time)?.pick)))
+
+    // No choice by hand brings it back, on either.
+    let later = now.addingTimeInterval(120)
+    for kind in [WorkoutKind.easy, .quality, .long, .race] {
+        #expect(try !onPhone(later).known.decide(choosing: Choice(kind)).pick.kind.isRun)
+        #expect(try !#require(try pair.today(at: later)).known.decide(choosing: Choice(kind)).pick.kind.isRun)
+    }
+    try pair.watch.store.write(now: later) { writer in
+        let today = try #require(before.pick)
+        try writer.choose(Choice(.easy), insteadOf: today, before.known)
+    }
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: later)
+    try pair.sendDay(at: later)
+    #expect(try !hasRun(onPhone(later).pick))
+    #expect(try !hasRun(#require(try pair.today(at: later)?.pick)))
+}
+
+/// The day knows of every sore spot. One that arrives before it leaves the watch without a pick.
+@Test func aSoreSpotBeforeItsDayLeavesNoPick() async throws {
+    let pair = try await Pair()
+    try pair.sendDay()
+    #expect(try pair.today()?.pick != nil)
+    _ = try pair.phone.openKnee()
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: now)
+    #expect(try #require(try pair.today()).pick == nil)
+    try pair.sendDay()
+    #expect(try pair.today()?.pick != nil)
+}
+
+// MARK: Running it
+
+@Test func theRunInTheWorkoutAppIsTheOneOfThePick() async throws {
+    let pair = try await Pair()
+    try pair.sendDay()
+    try pair.watch.store.write(now: now) { try $0.save(easyRunToday()) }
+    let state = try #require(try pair.today())
+    let pick = try #require(state.pick)
+    #expect(pick.pick.kind == .easy)
+    let km = try #require(pick.pick.run?.km)
+    let spec = try #require(RunSpec(pick.pick, unit: .km))
+    #expect(spec.allSteps.map(\.goal) == [.distance(km, .kilometers)])
+    #expect(spec.allSteps.map(\.heartRate) == [.init(ceiling: 145)])
+    #expect(spec.place == .outdoor)
+
+    var plan: UUID?
+    try pair.watch.store.write(now: now) { plan = try $0.start(pick, state.known) }
+    #expect(try #require(try pair.today()).known.isOutOnRun(now: now.addingTimeInterval(600)))
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: now)
+
+    // Cut short, so only its plan says which run it was.
+    let end = now.addingTimeInterval(1_200)
+    let run = HealthWorkout(
+        id: UUID(), kind: .run, start: now.addingTimeInterval(60), end: end, timeZone: zone,
+        source: "com.apple.health", km: km / 4, planID: plan)
+    for device in [pair.phone, pair.watch] { try await device.read(FakeHealth([run]), at: end) }
+    let onPhone = try pair.phone.known(at: end)
+    #expect(onPhone.history.runs.last?.kind == .easy && onPhone.decide().isDone)
+    let onWatch = try #require(try pair.today(at: end))
+    #expect(!onWatch.known.isOutOnRun(now: end) && onWatch.pick?.isDone == true)
+}
+
+private func easyRunToday() throws -> UserOverride {
+    UserOverride(
+        day: Day(today), kind: .swap, from: .null,
+        to: try JSON(parsing: JSONEncoder().encode(Choice(.easy))))
+}
+
+@Test func aRunIsNeverLongerThanThePick() throws {
+    func workout(_ kind: String, _ blocks: String) throws -> Core::Workout {
+        let json = """
+            {"kind": "\(kind)", "title": "Run", "isLight": false, "maxHeartRate": 140,
+             "run": {"km": 6, "effort": 3, "noHills": false, "blocks": [\(blocks)]}}
+            """
+        return try JSONDecoder().decode(Core::Workout.self, from: Data(json.utf8))
+    }
+    let miles = 4.25 * 1.609344
+    let long = try workout(
+        "run_long", #"{"repeats": 1, "steps": [{"kind": "run", "length": {"km": {"_0": \#(miles)}}}]}"#)
+    #expect(RunSpec(long, unit: .miles)?.allSteps.map(\.goal) == [.distance(4.25, .miles)])
+
+    let calm = #"{"repeats": 1, "steps": [{"kind": "easy", "length": {"seconds": {"_0": 600}}}]}"#
+    let hard = #"""
+        {"repeats": 6, "steps": [{"kind": "hard", "length": {"seconds": {"_0": 120}}},
+        {"kind": "easy", "length": {"seconds": {"_0": 90}}}]}
+        """#
+    let spec = try #require(
+        RunSpec(workout("run_quality", [calm, hard, calm].joined(separator: ",")), unit: .km))
+    #expect(spec.warmUp?.goal == .time(seconds: 600) && spec.coolDown?.goal == .time(seconds: 600))
+    #expect(spec.blocks.map(\.repeats) == [6])
+    #expect(spec.blocks[0].steps.map(\.kind) == [.work, .recovery])
+    #expect(spec.blocks[0].steps.map(\.step.heartRate) == [nil, .init(ceiling: 140)])
+    #expect(try RunSpec(workout("lift", calm), unit: .km) == nil)
+}

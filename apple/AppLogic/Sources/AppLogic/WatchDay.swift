@@ -1,0 +1,68 @@
+import Core
+import Foundation
+import Store
+
+// What the watch adds to the day that the phone sent.
+
+extension SentDay {
+    /// What the watch saw in Health that the phone may not have had yet. The rules skip what they have.
+    func newer(in history: History) -> (runs: [Run], lifts: [Lift], rides: [Ride], walks: [Walk]) {
+        let day = snapshot.derived.asOf
+        return (
+            history.runs.filter { $0.day >= day }, history.lifts.filter { $0.day >= day },
+            history.rides.filter { $0.day >= day }, history.walks.filter { $0.day >= day }
+        )
+    }
+
+    /// The training that both know of, day by day.
+    func log(with history: History, _ health: HealthImport.Progress, on today: LocalDate) -> DayLog {
+        var log = snapshot.derived.log
+        let new = newer(in: history)
+        log.add(
+            runs: new.runs, lifts: new.lifts, rides: new.rides, walks: new.walks,
+            config: snapshot.config.training)
+        // Without access Health is empty and doesn't say why, so only one that has given something can say
+        // that a day had nothing. The watch keeps about a week of it.
+        if health.hasFound, health.lastRead != nil,
+            today.days(since: snapshot.derived.asOf) <= snapshot.config.plan.derivedMaxDays
+        {
+            log.through = max(log.through, history.through)
+        }
+        return log
+    }
+}
+
+extension Known {
+    /// On the watch: how many days old what the phone sent is.
+    public var age: Int { sent.map { max(0, today.days(since: $0.snapshot.derived.asOf)) } ?? 0 }
+
+    /// The run is on, as far as this app can tell. The Workout app doesn't say when one ends or was never
+    /// begun, so after this many hours it counts as over.
+    public func isOutOnRun(now: Date) -> Bool {
+        runStarted.map { (0..<Self.longestRunHours * 3_600).contains(now.timeIntervalSince($0)) } ?? false
+    }
+    private static let longestRunHours = 6.0
+}
+
+/// Today on the watch.
+public struct WatchToday: Sendable {
+    public let known: Known
+    /// `nil` while something about a sore spot is still on its way from the phone. Then nobody knows
+    /// whether a run is fine.
+    public let pick: Recommendation?
+}
+
+extension Store {
+    /// Works out today on the watch, by itself, from the last day that the phone sent and all that was said
+    /// since. Call it when the app opens, after every change and message, and again before a run starts.
+    public func watchToday(
+        sent: SentDay, health: HealthImport.Progress, now: Date, in timeZone: TimeZone
+    ) throws -> WatchToday {
+        let known = try refresh(health: health, now: now, in: timeZone, sent: sent)
+        guard !known.isBehind else { return WatchToday(known: known, pick: nil) }
+        let pick = known.decide()
+        try write(now: now) { try $0.keep(pick, known) }
+        let mayOffer = try read { try $0.pickToOffer(on: Day(known.today)) != nil }
+        return WatchToday(known: known, pick: mayOffer ? pick : nil)
+    }
+}
