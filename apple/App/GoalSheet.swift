@@ -186,16 +186,23 @@ private struct VerdictPage: View {
     private var unit: WeekSettings.DistanceUnit { model.week?.distanceUnit ?? .km }
 
     var body: some View {
-        Page(title: title, button: button, isReady: plan.offers.isEmpty || chosen != nil) {
-            if let chosen {
-                save(chosen.goal, chosen.kind == .goAhead ? risk : nil)
-            } else {
-                save(plan.goal, nil)
+        ScrollViewReader { scroll in
+            Page(title: title, button: button, isReady: plan.offers.isEmpty || chosen != nil) {
+                if let chosen {
+                    save(chosen.goal, chosen.kind == .goAhead ? risk : nil)
+                } else {
+                    save(plan.goal, nil)
+                }
+            } content: {
+                Section { VerdictRows(plan: plan) }
+                if !plan.offers.isEmpty {
+                    Section("The ways on") { ForEach(plan.offers, id: \.self, content: row) }
+                }
             }
-        } content: {
-            Section { VerdictRows(plan: plan) }
-            if !plan.offers.isEmpty {
-                Section("The ways on") { ForEach(plan.offers, id: \.self, content: row) }
+            // The risk has to be on screen before the button below it is tapped.
+            .onChange(of: chosen) { _, offer in
+                guard let offer, offer.kind == .goAhead else { return }
+                withAnimation { scroll.scrollTo(offer, anchor: .top) }
             }
         }
         .onAppear {

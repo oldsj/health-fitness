@@ -58,11 +58,20 @@ struct GoalScreen: View {
         return Section {
             ForEach(plan.weeks, id: \.start) { week in
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(week.start == model.known.today.weekStart ? "This week" : week.start.shortText())
-                            .font(.headline)
-                        Spacer()
-                        Text(week.name).font(.subheadline).foregroundStyle(.quietText)
+                    let name = Text(
+                        week.start == model.known.today.weekStart ? "This week" : week.start.shortText()
+                    ).font(.headline)
+                    let phase = Text(week.name).font(.subheadline).foregroundStyle(.quietText)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline) {
+                            name
+                            Spacer()
+                            phase
+                        }
+                        VStack(alignment: .leading) {
+                            name
+                            phase
+                        }
                     }
                     Bar(share: most > 0 ? week.weekKm / most : 0, isPale: week.phase != .build)
                     Text(week.words(unit)).font(.subheadline)
