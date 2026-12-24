@@ -33,10 +33,14 @@ extension WeekPlanner {
             let own = session.kind.map {
                 log.target(for: $0, on: date, feelBefore: bounds.feelBefore, config: config)
             }
+            let target = session.target ?? own ?? .feel
+            // By feel it is likely to be as fast as the pace that isn't shown.
+            var hardPace = log.hardPace(for: session.kind, on: date)
+            if case .pace(let fastest, _) = target { hardPace = Double(fastest) }
             return quality(
-                session, session.target ?? own ?? .feel, limits, most: most, minutes: minutes,
-                isLast: isLast)
+                session, target, hardPace: hardPace, limits, most: most, minutes: minutes, isLast: isLast)
         }
+        // Before the race's own: a bone, and a choice by hand on a day that rules quality out.
         if limits.qualityPerWeek != nil { return run(.light, isLast: true) }
         if let session = lengths.session { return run(session, isLast: true) }
         for kind in log.hardSessions(on: date) {
@@ -47,15 +51,17 @@ extension WeekPlanner {
 
     /// Less of it when the day has less room. With too little left it isn't a quality run.
     ///
-    /// - Parameter isLast: Nothing else is tried after it, so in a small week its shortest form may be
-    ///   more than the share that quality has.
+    /// - Parameters:
+    ///   - hardPace: What the length is worked out with, in seconds a km. `target` is only what is shown.
+    ///   - isLast: Nothing else is tried after it, so in a small week its shortest form may
+    ///     be more than the share that quality has.
     private func quality(
-        _ session: QualitySession, _ target: RunDetails.Step.Target, _ limits: Limits, most: Double,
-        minutes: Int?, isLast: Bool
+        _ session: QualitySession, _ target: RunDetails.Step.Target, hardPace: Double?, _ limits: Limits,
+        most: Double, minutes: Int?, isLast: Bool
     ) -> Workout? {
         let easy = RunLengths.easyBeforeQuality
         func km(_ size: QualitySession) -> Double {
-            (Double(2 * easy) + size.easyMinutes(pace: lengths.pace, target: target)) / lengths.pace
+            (Double(2 * easy) + size.easyMinutes(pace: lengths.pace, hardPace: hardPace)) / lengths.pace
         }
         func length(_ size: QualitySession) -> Int {
             2 * easy + Int((size.minutes(pace: lengths.pace) - 1e-9).rounded(.up))
@@ -92,10 +98,12 @@ extension WeekPlanner {
 
     /// The same distance, with a few quick parts and a cool-down in place of its last part. A run that
     /// would be mostly finish stays as it is, and so does one with walking breaks.
-    func withFastFinish(_ run: RunDetails) -> RunDetails {
+    func withFastFinish(_ run: RunDetails, on date: LocalDate, _ log: DayLog) -> RunDetails {
         let finish = QualitySession([.init(6, .seconds(20), easySeconds: 60)], effort: run.effort)
         let coolDown = 5
-        let finishKm = (finish.easyMinutes(pace: lengths.pace) + Double(coolDown)) / lengths.pace
+        let finishMinutes = finish.easyMinutes(
+            pace: lengths.pace, hardPace: log.hardPace(for: .quick, on: date))
+        let finishKm = (finishMinutes + Double(coolDown)) / lengths.pace
         guard run.blocks.count == 1, var main = run.blocks.first, main.repeats == 1, main.steps.count == 1,
             case .km(let km) = main.steps[0].length, finishKm <= km / 2
         else { return run }
