@@ -281,7 +281,7 @@ None of them stops the first wrist version.
 |---|---|---|
 | Real | The owner's | TestFlight |
 | Test copy (`.dev`) | Invented, except in the [restore test](#the-restore-test) | Xcode |
-| Test app, steps 5 and 18 (`.probe`) | Invented only. Shows counts from real Health data but stores none. Workouts it saves are marked as tests, ignored by the real app, and removed with one button. The test run itself is saved by Apple's Workout app, so only the owner can delete it, in Fitness | TestFlight, no cable needed |
+| Test app, steps 5 and 18 (`.probe`) | Invented only. Shows counts from real Health data but stores none. Workouts it saves, and the test run with its route, are marked as tests, ignored by the real app, and removed with one button. The run of S1 is saved by Apple's Workout app, so only the owner can delete it, in Fitness | TestFlight, no cable needed |
 
 - **Invented mode.** The test copy can load any story from `vectors/`, so every screen and every stop can be shown without real data. Screenshots come only from here.
 
