@@ -99,7 +99,7 @@ final class WatchModel {
             exchange = Exchange(store, file: file)
             phase = .ready
             try load()
-            Task { await recoverRun() }
+            Task { await recoverRun(after: .launch) }
         } catch {
             phase = .failed(error as? StoreError)
         }
@@ -305,10 +305,11 @@ final class WatchModel {
     }
 
     /// At launch, and when the system says that there is a workout to go on with.
-    func recoverRun() async {
+    func recoverRun(after call: Recorder.Call) async {
         open()
         guard phase == .ready, source != nil else { return }
         await recorder.recover(
+            after: call,
             orElse: RunScript(
                 title: "Run", kind: pick?.pick.kind.isRun == true ? pick!.pick.kind : .easy,
                 unit: config.plan.unit, mostKm: pick?.pick.run?.mostKm, parts: []))

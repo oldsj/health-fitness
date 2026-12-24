@@ -11,7 +11,7 @@ struct WatchApp: App {
             if Demo() != nil { return }
         #endif
         model.connect()
-        AppDelegate.recover = { [model] in await model.recoverRun() }
+        AppDelegate.recover = { [model] in await model.recoverRun(after: .system) }
     }
 
     var body: some Scene {

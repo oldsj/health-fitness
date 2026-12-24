@@ -63,7 +63,7 @@ struct RunPage: View {
             Text(timerInterval: .now...Date.now.addingTimeInterval(left), countsDown: true)
                 .multilineTextAlignment(.center)
         } else {
-            tight(face.big, by: 0.045 * size.number)
+            tight(face.big, by: 0.02 * size.number)
         }
     }
 
@@ -76,7 +76,7 @@ struct RunPage: View {
         HStack(spacing: 0) {
             ForEach(face.small, id: \.unit) { small in
                 VStack(spacing: 0) {
-                    tight(small.number, by: 0.03 * size.small)
+                    tight(small.number, by: 0.015 * size.small)
                         .font(.system(size: size.small, weight: .bold))
                         .monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.6)

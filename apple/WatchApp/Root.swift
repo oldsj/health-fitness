@@ -44,6 +44,11 @@ struct Root: View {
         .environment(model)
         .fullScreenCover(isPresented: $isWrong) { FeelsWrong().environment(model) }
         .showsProblem(of: model)
+        .alert("A run can't be read", isPresented: .constant(model.recorder.hasUnreadRun)) {
+            Button("OK") { model.recorder.noted() }
+        } message: {
+            Text("It stays on your watch. A newer version of the app may open it.")
+        }
         .onChange(of: phase, initial: true) {
             if phase == .background { wasAway = true }
             guard phase == .active else { return }

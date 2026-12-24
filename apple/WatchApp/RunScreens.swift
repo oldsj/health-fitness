@@ -166,7 +166,7 @@ private struct RunDone: View {
             model.known?.wellbeing.isIll == true
                 ? "Rest until it passes, and tell the app when you're better." : nil,
             model.known?.hasNewSoreSpot == true ? "Describe the sore spot on your phone when you can." : nil,
-            isComplete ? nil : "Not all of it is saved yet. Open the app again later.",
+            isComplete ? nil : "Not all of it is saved yet. The app tries again.",
             recorder.isWithoutLocation ? "Without a route, because the app can't use your location." : nil,
             recorder.wasEndedBySystem ? "Another app started a workout, which ended this one." : nil,
         ].compactMap(\.self)
