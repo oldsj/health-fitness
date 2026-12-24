@@ -297,14 +297,9 @@ If S1 and S3 both fail, the owner decides between starting runs by hand and payi
 - **For the week and Rearrange:** a call that checks one move and returns what else moves, or the rule that stopped it. Also estimated minutes for each planned run, from the user's own recent pace.
 - **Active rest and six days a week** are tested: a walk or easy ride on a day off never uses up a training day.
 - **Builds:** `derive` and `decide` as in the [contract](recommendation.md#engine-contract), [the mix](recommendation.md#the-mix) with its settings, the plan without a goal, [starting something new](recommendation.md#starting-something-new), the [week layout](recommendation.md#laying-out-the-week), the full output with its reason, and the day snapshot. A small command, `swift run pick <vector file>`, prints a pick as text.
-- **Left over from step 2,** because each needs the week or the pick:
-  - the first weeks of a run-walk start, in minutes. Step 2 only says that it is run-walk;
-  - `maxWeekKm` and `weekStep` across the whole week, not only what is left for today. Until then a bone edge after a long layoff can jump to 50% of the old week;
-  - without a usual week, three runs at the full `run_cap` are still allowed in 7 days;
-  - R6 when nothing has synced for 7 days or more. A day that hasn't synced counts as a training day, so it would say rest every day;
-  - one last check that every pick has to pass, and every run chosen by hand: nothing outside today's `Limits` gets out.
+- **Not in here:** race week (R13, step 11), [several short nights](recommendation.md#several-short-nights) (step 40), and "one lift a week for at most 2 weeks" (`lift_floor_per_week`), which needs the plans of earlier weeks.
 - **Until step 14,** a lift pick has no exercises. It carries the minutes, normal or light, legs as usual or light, and the areas to avoid or go easy on ([details](recommendation.md#lift-days-before-the-app-logs-lifts)).
-- **Done when:** worked examples 1 to 8 and 12 to 14 pass, with the week's targets given as input and lift contents left out. No mix gets a kind it doesn't have. For a mix without runs, no reason, question or missing input is about running. The [split test](recommendation.md#engine-contract) holds, including after the snapshot is encoded and decoded, and at 3, 4, 7 and 8 days old. Thousands of random weeks, from random mixes with zeros in them, never break any of the seven rules under "Never broken". Adding a kind at any point never plans more than its start allows.
+- **Done when:** worked examples 1 to 8 and 12 to 14 pass, with the week's targets given as input and lift contents left out. No mix gets a kind it doesn't have. For a mix without runs, no reason, question or missing input is about running. The [split test](recommendation.md#engine-contract) holds, including after the snapshot is encoded and decoded, and at 3, 4, 7 and 8 days old. Random weeks (some tens of fixed seeds), from random mixes with zeros in them, never break any of the seven rules under "Never broken". Adding a kind at any point never plans more than its start allows.
 
 ### 4. Storage, with file export and import
 

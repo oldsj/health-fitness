@@ -12,6 +12,8 @@ let package = Package(
     targets: [
         .target(name: "Core"),
         .target(name: "Vectors", dependencies: ["Core"]),
+        // `swift run pick ../../vectors/days.json`
+        .executableTarget(name: "pick", dependencies: ["Core", "Vectors"]),
         .testTarget(name: "CoreTests", dependencies: ["Core", "Vectors"]),
     ]
 )

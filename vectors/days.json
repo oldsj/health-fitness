@@ -1,0 +1,416 @@
+{
+  "format": 1,
+  "days": [
+    {
+      "id": "1",
+      "title": "Normal quality day",
+      "today": "2026-03-03",
+      "goal": {"intent": "target"},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 11}
+        ]
+      },
+      "night": {"hrv": 47, "usual_hrv": 45, "hrv_sd": 0.16, "heart": 57, "usual_heart": 58, "heart_sd": 2.2, "hours": 7.33},
+      "feel": "fine",
+      "expect": {
+        "pick": "run_quality", "score": 81, "minutes": 44, "rule": "plan",
+        "reason": "You're recovered, and this is your quality day.",
+        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"]
+      }
+    },
+    {
+      "id": "2",
+      "title": "Two small signs make an easy day",
+      "today": "2026-03-04",
+      "goal": {"intent": "finish"},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 1, "kind": "lift"},
+          {"weekday": 3, "kind": "run_quality", "km": 6},
+          {"weekday": 5, "kind": "run_easy", "km": 6},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "so_far": [{"weekday": 1, "kind": "lift"}],
+      "night": {"hrv": 30, "usual_hrv": 35, "hrv_sd": 0.20, "heart": 63.5, "usual_heart": 62, "heart_sd": 1.8, "hours": 5.42},
+      "expect": {
+        "pick": "run_easy", "score": 39, "rule": "R8",
+        "reason": "Recovery is low and you slept under 6 hours, so today is easy. Quality moves to tomorrow.",
+        "week": ["lift", "rest", "run_easy", "run_quality", "lift", "rest", "run_long"]
+      }
+    },
+    {
+      "id": "3",
+      "title": "Very low two mornings running",
+      "today": "2026-03-05",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 1, "kind": "lift"},
+          {"weekday": 2, "kind": "run_easy", "km": 5},
+          {"weekday": 4, "kind": "run_quality", "km": 5},
+          {"weekday": 7, "kind": "run_long", "km": 9}
+        ]
+      },
+      "so_far": [{"weekday": 1, "kind": "lift"}, {"weekday": 2, "kind": "run_easy", "km": 5}],
+      "night": {
+        "hrv": 49, "usual_hrv": 70, "hrv_sd": 0.22, "heart": 52.5, "usual_heart": 49, "heart_sd": 2.0, "hours": 6.67,
+        "yesterday_hrv": 52, "yesterday_heart": 52
+      },
+      "expect": {
+        "pick": "rest", "score": 12, "rule": "R7",
+        "reason": "Recovery is very low for the second morning, so rest today.",
+        "week": ["lift", "run_easy", "rest", "rest", "lift", "rest", "run_long"]
+      }
+    },
+    {
+      "id": "4",
+      "title": "A managed niggle keeps the long run",
+      "today": "2026-03-07",
+      "goal": {"intent": "finish", "week_km": 27, "long_km": 13},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 1, "kind": "lift"},
+          {"weekday": 2, "kind": "run_easy", "km": 7},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 7},
+          {"weekday": 6, "kind": "run_long", "km": 12}
+        ]
+      },
+      "so_far": [
+        {"weekday": 1, "kind": "lift"},
+        {"weekday": 2, "kind": "run_easy", "km": 7},
+        {"weekday": 3, "kind": "lift"},
+        {"weekday": 4, "kind": "run_easy", "km": 7}
+      ],
+      "night": {"hrv": 53, "usual_hrv": 55, "hrv_sd": 0.18, "heart": 54.2, "usual_heart": 54, "heart_sd": 2.0, "hours": 7.5},
+      "spots": [
+        {
+          "opened_days_ago": 21,
+          "story": {
+            "id": "knee",
+            "title": "Kneecap tendon, 3 during and 1 by morning",
+            "issue": {"area": "knee", "answer": "yes", "before": {"usual_week_km": 26, "has_run_in_90_days": true, "two_week_average_km": 26, "longest_km": 12}},
+            "check_ins": [{"day": 1, "every": 2, "until": 21, "during": 3, "morning": 1}],
+            "expect": []
+          }
+        }
+      ],
+      "expect": {
+        "pick": "run_long", "km": 12.5, "rule": "R10",
+        "reason": "Your knee has settled by each morning, so the long run stays, growing slowly.",
+        "week": ["lift", "run_easy", "lift", "run_easy", "rest", "run_long", "rest"]
+      }
+    },
+    {
+      "id": "5",
+      "title": "Getting worse",
+      "today": "2026-03-03",
+      "goal": {"intent": "target"},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 1, "kind": "run_easy", "km": 6},
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 4, "kind": "lift"},
+          {"weekday": 6, "kind": "run_long", "km": 10}
+        ]
+      },
+      "so_far": [{"weekday": 1, "kind": "run_easy", "km": 6}],
+      "feel": "fine",
+      "spots": [
+        {
+          "opened_days_ago": 0,
+          "story": {
+            "id": "knee",
+            "title": "Outer knee, 4 during the run and 4 this morning, slightly swollen",
+            "issue": {"area": "knee", "answer": "no", "signs": ["swelling"], "before": {"usual_week_km": 22, "has_run_in_90_days": true, "two_week_average_km": 22, "longest_km": 10}},
+            "check_ins": [{"day": 0, "during": 4, "morning": 4}],
+            "expect": []
+          }
+        }
+      ],
+      "expect": {
+        "pick": "lift", "light": false, "rule": "R4",
+        "week": ["run_easy", "lift", "rest", "lift", "rest", "rest", "rest"]
+      }
+    },
+    {
+      "id": "6",
+      "title": "Stop and see someone",
+      "today": "2026-03-04",
+      "goal": {"intent": "target"},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 1, "kind": "lift"},
+          {"weekday": 2, "kind": "run_easy", "km": 6},
+          {"weekday": 3, "kind": "run_quality", "km": 6},
+          {"weekday": 6, "kind": "run_long", "km": 10}
+        ]
+      },
+      "so_far": [{"weekday": 1, "kind": "lift"}, {"weekday": 2, "kind": "run_easy", "km": 6}],
+      "feel": "fine",
+      "spots": [
+        {
+          "opened_days_ago": 0,
+          "story": {
+            "id": "foot",
+            "title": "One sore spot on the bone, aches at night",
+            "issue": {"area": "foot", "signs": ["one_spot_on_bone", "pain_at_rest"], "before": {"usual_week_km": 22, "has_run_in_90_days": true, "two_week_average_km": 22, "longest_km": 10}},
+            "expect": []
+          }
+        }
+      ],
+      "expect": {
+        "pick": "lift", "light": false, "rule": "R2",
+        "reason": "This pattern can be a bone stress injury. Please see a doctor or physio before you run again.",
+        "week": ["lift", "run_easy", "lift", "rest", "rest", "rest", "rest"]
+      }
+    },
+    {
+      "id": "7",
+      "title": "A high ratio alone doesn't block, the cap on one run does",
+      "today": "2026-03-08",
+      "goal": {"long_km": 12},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 4.5},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 3.5},
+          {"weekday": 7, "kind": "run_long", "km": 7}
+        ],
+        "also": [{"days_ago": 14, "kind": "run_easy", "km": 8}]
+      },
+      "so_far": [
+        {"weekday": 1, "kind": "run_easy", "km": 7.5},
+        {"weekday": 2, "kind": "run_quality", "km": 7.5},
+        {"weekday": 3, "kind": "lift"},
+        {"weekday": 5, "kind": "lift"}
+      ],
+      "night": {"hrv": 47, "usual_hrv": 45, "hrv_sd": 0.16, "heart": 57.2, "usual_heart": 58, "heart_sd": 2.2, "hours": 7.33},
+      "expect": {
+        "pick": "run_long", "km": 8.5, "rule": "R11",
+        "reason": "8.5 km today: a little past your longest run this month.",
+        "week": ["run_easy", "run_quality", "lift", "rest", "lift", "rest", "run_long"]
+      }
+    },
+    {
+      "id": "8a",
+      "title": "Crowded week, target time",
+      "today": "2026-03-03",
+      "settings": {"mix": {"long": 1, "quality": 1, "easy": 2, "lift": 2}, "free": [2, 4, 6, 7], "two": [4]},
+      "goal": {"intent": "target"},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 7},
+          {"weekday": 4, "kind": "run_easy", "km": 8},
+          {"weekday": 6, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 14}
+        ]
+      },
+      "feel": "fine",
+      "expect": {
+        "pick": "run_quality",
+        "week": ["rest", "run_quality", "rest", "lift+run_easy", "rest", "run_long", "lift"]
+      }
+    },
+    {
+      "id": "8b",
+      "title": "The same week, just finish",
+      "today": "2026-03-03",
+      "settings": {"mix": {"long": 1, "quality": 1, "easy": 2, "lift": 2}, "free": [2, 4, 6, 7], "two": [4]},
+      "goal": {"intent": "finish"},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_easy", "km": 7},
+          {"weekday": 4, "kind": "run_easy", "km": 8},
+          {"weekday": 6, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 14}
+        ]
+      },
+      "feel": "fine",
+      "expect": {
+        "pick": "lift", "reason": "First of two lifts this week.",
+        "week": ["rest", "lift", "rest", "lift+run_easy", "rest", "run_long", "run_easy"]
+      }
+    },
+    {
+      "id": "8c",
+      "title": "The same week with 3 runs: nothing is dropped",
+      "today": "2026-03-03",
+      "settings": {"free": [2, 4, 6, 7], "two": [4]},
+      "goal": {"intent": "target"},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 7},
+          {"weekday": 4, "kind": "run_easy", "km": 8},
+          {"weekday": 6, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 14}
+        ]
+      },
+      "feel": "fine",
+      "expect": {
+        "pick": "run_quality",
+        "week": ["rest", "run_quality", "rest", "lift+run_easy", "rest", "run_long", "lift"]
+      }
+    },
+    {
+      "id": "12a",
+      "title": "An unplanned lift yesterday",
+      "today": "2026-03-04",
+      "goal": {"intent": "target"},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 10}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [{"weekday": 2, "kind": "lift"}],
+      "feel": "fine",
+      "expect": {
+        "pick": "run_easy", "rule": "R9",
+        "reason": "You lifted yesterday, so today is easy. Quality moves to tomorrow.",
+        "week": ["rest", "lift", "run_easy", "run_quality", "lift", "rest", "run_long"]
+      }
+    },
+    {
+      "id": "12b",
+      "title": "Quality all the same",
+      "today": "2026-03-04",
+      "goal": {"intent": "target"},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 10}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [{"weekday": 2, "kind": "lift"}],
+      "feel": "fine",
+      "choice": "run_quality",
+      "expect": {
+        "pick": "run_quality", "rule": "R9", "reason": "Legs may still be tired from yesterday.",
+        "week": ["rest", "lift", "run_quality", "lift", "run_easy", "run_long", "rest"]
+      }
+    },
+    {
+      "id": "13a",
+      "title": "Lifts only, low and tired",
+      "today": "2026-03-04",
+      "settings": {"mix": {"lift": 3}},
+      "history": {
+        "weeks": 10,
+        "week": [{"weekday": 1, "kind": "lift"}, {"weekday": 3, "kind": "lift"}, {"weekday": 5, "kind": "lift"}]
+      },
+      "so_far": [{"weekday": 1, "kind": "lift"}],
+      "night": {"hrv": 46, "usual_hrv": 52, "hrv_sd": 0.20, "heart": 61.3, "usual_heart": 60, "heart_sd": 1.8, "hours": 7},
+      "feel": "tired",
+      "expect": {
+        "pick": "lift", "light": true, "rule": "R8",
+        "reason": "Recovery is low and you feel tired, so today's lift is light.",
+        "week": ["lift", "rest", "lift", "rest", "lift", "rest", "rest"]
+      }
+    },
+    {
+      "id": "13b",
+      "title": "Lifts only, at 4 points",
+      "today": "2026-03-04",
+      "settings": {"mix": {"lift": 3}},
+      "history": {
+        "weeks": 10,
+        "week": [{"weekday": 1, "kind": "lift"}, {"weekday": 3, "kind": "lift"}, {"weekday": 5, "kind": "lift"}]
+      },
+      "so_far": [{"weekday": 1, "kind": "lift"}],
+      "night": {
+        "hrv": 36, "usual_hrv": 52, "hrv_sd": 0.20, "heart": 64, "usual_heart": 60, "heart_sd": 1.8, "hours": 7,
+        "yesterday_hrv": 36, "yesterday_heart": 64
+      },
+      "expect": {
+        "pick": "rest", "rule": "R7",
+        "week": ["lift", "rest", "rest", "lift", "rest", "lift", "rest"]
+      }
+    },
+    {
+      "id": "13c",
+      "title": "Lifts only, and a run by hand",
+      "today": "2026-03-04",
+      "settings": {"mix": {"lift": 3}},
+      "history": {
+        "weeks": 10,
+        "week": [{"weekday": 1, "kind": "lift"}, {"weekday": 3, "kind": "lift"}, {"weekday": 5, "kind": "lift"}]
+      },
+      "so_far": [{"weekday": 1, "kind": "lift"}],
+      "feel": "fine",
+      "choice": "run_easy",
+      "expect": {
+        "pick": "run_easy", "minutes": 21,
+        "week": ["lift", "rest", "run_easy", "lift", "rest", "lift", "rest"]
+      }
+    },
+    {
+      "id": "14a",
+      "title": "Rides, and only two free days",
+      "today": "2026-03-05",
+      "settings": {"mix": {"ride": 2, "lift": 2, "walk": 1}, "free": [4, 6]},
+      "history": {
+        "weeks": 10,
+        "week": [{"weekday": 4, "kind": "lift"}, {"weekday": 6, "kind": "lift"}],
+        "also": [{"days_ago": 9, "kind": "ride", "minutes": 35}]
+      },
+      "feel": "fine",
+      "expect": {
+        "pick": "lift", "rule": "plan", "reason": "This week's lift.",
+        "week": ["rest", "rest", "rest", "lift", "rest", "ride", "rest"],
+        "week_minutes": {"6": 40}
+      }
+    },
+    {
+      "id": "14b",
+      "title": "The same Saturday with a swollen knee",
+      "today": "2026-03-07",
+      "settings": {"mix": {"ride": 2, "lift": 2, "walk": 1}, "free": [4, 6]},
+      "history": {
+        "weeks": 10,
+        "week": [{"weekday": 4, "kind": "lift"}, {"weekday": 6, "kind": "lift"}],
+        "also": [{"days_ago": 11, "kind": "ride", "minutes": 35}]
+      },
+      "so_far": [{"weekday": 4, "kind": "lift"}],
+      "feel": "fine",
+      "spots": [
+        {
+          "opened_days_ago": 0,
+          "story": {
+            "id": "knee",
+            "title": "Knee joint, swollen",
+            "issue": {"area": "knee", "answer": "no", "signs": ["swelling"], "before": {"has_run_in_90_days": false}},
+            "expect": []
+          }
+        }
+      ],
+      "expect": {
+        "pick": "lift", "rule": "R4", "reason": "Your knee is swollen, so lift today.",
+        "week": ["rest", "rest", "rest", "lift", "rest", "lift", "rest"]
+      }
+    }
+  ]
+}
