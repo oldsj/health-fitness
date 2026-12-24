@@ -263,7 +263,7 @@ struct RacePlanner {
                 restart = nil
                 level = room.held(back.capped(by: start.level))
                 level.longKm = unit.roundedDown(
-                    km: min(level.longKm, level.weekKm * config.plan.longShareMax, mostKm()), isGrowing: true)
+                    km: min(level.longKm, room.mostLongKm(ofWeek: level.weekKm), mostKm()), isGrowing: true)
                 weeks.append(Built(phase: .build, level: level, counts: true))
                 continue
             }
@@ -313,7 +313,9 @@ struct RacePlanner {
         next.longKm = max(next.longKm, config.training.runCapFloorKm)
         next = next.capped(by: most)
         next.longKm = min(next.longKm, mostKm)
-        if room.runs > 1 { next.longKm = min(next.longKm, next.weekKm * plan.longShareMax) }
+        // A single run grows as a long run does.
+        if room.runs == 1 { next.weekKm = next.longKm }
+        next.longKm = min(next.longKm, room.mostLongKm(ofWeek: next.weekKm))
         // The runs can't go further than they are rounded to. What is over the longest run stays.
         next.longKm = plan.unit.roundedDown(km: next.longKm, isGrowing: true)
         return room.held(next)
@@ -345,8 +347,10 @@ struct RacePlanner {
             }
             if index < start.weeksOff { level = RaceLevel(longKm: 0, weekKm: 0) }
             if index == 0, let most = start.mostThisWeekKm, level.weekKm > most {
-                level = RaceLevel(longKm: min(level.longKm, most * config.plan.longShareMax), weekKm: most)
+                level = RaceLevel(longKm: min(level.longKm, room.mostLongKm(ofWeek: most)), weekKm: most)
             }
+            // In a lighter week the longest run is cut by more than the week.
+            if room.runs == 1, level.longKm > 0 { level.weekKm = min(level.weekKm, level.longKm) }
             let mix = mix(phase, level, number: firstIndex + index - calendar.steady, start, days: days)
             let fitting = rooms.room(for: mix, isTarget: goal.isTarget && !goal.riskAccepted).mix
             weeks.append(
@@ -359,7 +363,7 @@ struct RacePlanner {
             let isRaceWeek = index == calendar.tapers.count - 1 && !calendar.hasShortRaceWeek
             var level = peak.scaled(share)
             level.longKm = config.plan.unit.roundedDown(
-                km: min(level.longKm, level.weekKm * config.plan.longShareMax), isGrowing: true)
+                km: min(level.longKm, room.mostLongKm(ofWeek: level.weekKm)), isGrowing: true)
             if isRaceWeek { level.longKm = 0 }
             add(isRaceWeek ? .race : .taper, level)
         }

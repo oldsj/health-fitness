@@ -7,6 +7,7 @@ struct RaceRoom {
     /// The furthest that the longest run can go, and all of them.
     var most = RaceLevel(longKm: 0, weekKm: 0)
     private let unit: DistanceUnit
+    private let longShareMax: Double
 
     /// - Parameters:
     ///   - monday: Of any week. They are all the same to it.
@@ -16,6 +17,7 @@ struct RaceRoom {
         mix = own
         runs = 0
         unit = plan.unit
+        longShareMax = plan.longShareMax
         // Every run is a ride then.
         guard !plan.ridesForRuns else { return }
 
@@ -53,13 +55,18 @@ struct RaceRoom {
     /// What is left of `level` in such a week.
     func held(_ level: RaceLevel) -> RaceLevel {
         var level = level.capped(by: most)
-        // Without a long run they are all about as long.
-        if mix.long == 0, runs > 0 {
+        // Without a long run they are all about as long, and a single run is the whole week.
+        if mix.long == 0 || runs == 1, runs > 0 {
             level.longKm = min(
                 level.longKm, unit.roundedDown(km: level.weekKm / Double(runs), isGrowing: true))
         }
         level.weekKm = min(level.weekKm, Double(runs) * level.longKm)
         return level
+    }
+
+    /// The furthest that the longest run may go in a week of `weekKm`.
+    func mostLongKm(ofWeek weekKm: Double) -> Double {
+        runs == 1 ? weekKm : weekKm * longShareMax
     }
 }
 

@@ -564,7 +564,7 @@ For other distances, interpolate by distance. A race shorter than 5K uses the 5K
 Work back from race day: taper weeks first, build weeks before them. Weeks run from Monday, and race week is the last taper week. With a race on Monday to Wednesday the taper ends the week before, and a few easy days follow. A goal set from Friday on starts on the next Monday.
 
 - **Week:** last build week × 1.10, or + 1.5 km if that's more, up to "good". Never more than the number of runs × the longest run, so with two runs a week some verdicts stay at "thin". The app then says that a third run would change it.
-- **Longest run** (the long run, or the longest easy run in a week without one): × 1.10, no more than 60% of the week, up to "good".
+- **Longest run** (the long run, or the longest easy run in a week without one): × 1.10, no more than 60% of the week, up to "good". With one run a week, that run is the week: the 60% doesn't apply, and lighter weeks and the taper shorten it like any long run.
 - **Someone new to running:** the four weeks of the [run-walk start](#the-run-walk-start) come first and count as build weeks. The build-up then goes on from 2.5 km for each run (20 minutes at the pace used until there is one). Its first step may reach `run_cap_floor_km`.
 - **Cutback:** every 4th week (every 3rd with an injury in the last 8 weeks) at 75% of the week and 70% of the long run. The next week builds on the week before the cutback. Skip a cutback that lands on the last build week.
 - **While the user is [losing weight on purpose](food-and-weight.md#what-a-cut-changes-in-training):** 5% steps, and it ends before the last 4 build weeks.
