@@ -98,9 +98,16 @@ A run in two parts less than 15 minutes apart is one run. Runs include treadmill
 | `run_cap` | `longest_30 × (1 + run_step)`. If a new longest run was set in the last 6 days: `longest_30 × 1.0`. Never below `run_cap_floor_km`, which is also the cap when there is no run to go by |
 | `base_km` | Median of the last four 7-day running totals, not counting race days. 0 if there was no running, unknown without history |
 | `session_load` | Effort (1–10) × minutes, for runs, rides and lifts. Effort comes from the user's rating, else Apple's estimate, else a default: easy run or ride 3, long 4, quality 7, lift 5. Estimates are marked |
-| `hard_run` | Quality, long or race, or any run or ride with effort ≥ 7 |
+| `hard_run` | Quality, long or race, or any run or ride with effort ≥ 7. Also a run that nobody named or rated, because it may have been one |
 | `heavy_legs` | A lift with at least 4 leg work sets at effort ≥ 7 or not rated, or a lift with unknown content where the user hasn't said "no legs" |
 | `training_day` | A day with a run, a lift or a planned ride. Any other ride counts if it's longer than `rest_ride_max_min` or harder than easy. Walks don't count |
+
+**A run without a kind**, from Health or another app, counts as what it looks like. (Judgment.)
+
+- **Long:** at least 80% of the longest run in the 30 days before that week, and at least 1.2 times the usual one (the median). It's a `hard_run` whatever its effort. With effort ≥ 7 it is the week's quality run too.
+- **Quality:** effort ≥ 7, from the user's rating or Apple's estimate.
+- **Easy:** any other. A long or quality run that the week no longer owes counts as an easy one, as it does with a kind.
+- **Effort unknown:** the careful answer. It is a hard run for the day after, and for a bone's one quality run in 7 days. In the week it counts as an easy run, or as the quality run once the easy ones are done.
 
 The engine works in kilometers. Distances shown or sent to the watch round **down**, to 0.5 km or a quarter mile, so rounding never breaks a cap.
 

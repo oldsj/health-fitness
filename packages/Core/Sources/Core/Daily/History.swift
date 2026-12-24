@@ -47,6 +47,9 @@ public struct History: Hashable, Codable, Sendable {
     /// today.wellbeing = [WellbeingDay(day: day, feel: FeelAnswer(.fine, at: anyMoment))]
     /// let pick = decide(derived, today, config: config)
     /// ```
+    ///
+    /// Go from the oldest morning to the newest and hand each week's plan on in `today.week`. Without
+    /// it nobody knows that a quality run was missed, and it comes back day after day.
     public func morning(of day: LocalDate) -> History {
         var past = History(from: from, through: day.adding(days: -1), timeZone: timeZone)
         past.runs = runs.filter { $0.day < day }

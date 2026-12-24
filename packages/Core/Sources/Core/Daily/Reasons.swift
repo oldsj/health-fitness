@@ -218,12 +218,15 @@ extension Decision {
             case .daysInRow(let count): return ("You've trained \(Words.days(count)) in a row", [.training])
             case .caution(_, let signs): return self.signs(signs)
             case .nothingSaysFine:
+                let known = recovery?.score == nil ? "There's no recovery score" : "Only your sleep is known"
+                let feel = rules.missing.contains(.feel) ? "you haven't said you feel fine" : "you feel tired"
+                return ("\(known), and \(feel)", [.recovery, .feel])
+            case .hardRunYesterday:
                 return (
-                    recovery?.score == nil
-                        ? "There's no recovery score, and you haven't said you feel fine"
-                        : "Only your sleep is known, and you haven't said you feel fine", [.recovery, .feel]
+                    isSureOfYesterday
+                        ? "Yesterday was a hard one" : "Yesterday's run may have been a hard one",
+                    [.training]
                 )
-            case .hardRunYesterday: return ("Yesterday was a hard one", [.training])
             case .heavyLegsYesterday: return ("You lifted yesterday", [.training])
             case .yesterdayUnknown: return ("Yesterday hasn't synced yet", [.training])
             case .runCap: return ("Runs grow in small steps", [.running])
@@ -235,10 +238,20 @@ extension Decision {
             case .runWalkStart: return ("You're just starting to run", [.running])
             case .shortOfTime(let minutes, _): return ("You have \(minutes) minutes today", [.time])
             case .oldData(let days):
-                return ("The last update from your phone is \(Words.days(days)) old", [.training])
+                return ("Your training was last updated \(Words.days(days)) ago", [.training])
             }
         }
         return ("A rule asks for it", [.week])
+    }
+
+    /// A run that nobody named or rated only may have been hard.
+    private var isSureOfYesterday: Bool {
+        let yesterday = day.adding(days: -1)
+        guard let entry = log[yesterday], entry.unnamed.contains(where: { $0.isHard == nil }) else {
+            return true
+        }
+        return entry.kinds.keys.contains(where: \.isHardRun)
+            || entry.unnamed.contains { log.look(of: $0, on: yesterday) != .easy }
     }
 
     private func soreSpot(_ spot: PainStatus) -> String {
@@ -385,7 +398,8 @@ extension Decision {
                         hasRuns
                             ? "One normal night brings back easy running."
                             : "One normal night brings back your plan.")
-                case .nothingSaysFine: lines.append("Saying that you feel fine.")
+                case .nothingSaysFine where rules.missing.contains(.feel):
+                    lines.append("Saying that you feel fine.")
                 case .shortOfTime(_, let needed):
                     lines.append("With \(needed) minutes you could do all of it.")
                 default: break
