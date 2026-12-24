@@ -3,6 +3,9 @@ import Testing
 
 @testable import Core
 
+/// Some days ago. Runs that start at the same time are taken for parts of one run.
+private func evening(_ back: Int) -> Date { RandomHistory.start.addingTimeInterval(-Double(back) * 86_400) }
+
 /// An invented person who has run for long enough to have quality runs, some with a sore spot.
 struct RandomRunner {
     var config = Config()
@@ -21,26 +24,33 @@ struct RandomRunner {
         }
         history = History(from: day.adding(days: -89), through: day, timeZone: "UTC")
         let longKm = Double(random.int(4...18))
+        // Half of them have done a hard session every week, each kind in turn. Only then do the later
+        // kinds and the paces come up.
+        let isRegular = random.chance(0.5)
+        let first = random.int(0...5)
         for back in 1...84 {
             let date = day.adding(days: -back)
             let kind: RunKind? =
                 switch date.weekday {
                 case 2: .easy
-                case 4: random.pick([.easy, .quality])
+                case 4: isRegular ? .quality : random.pick([.easy, .quality])
                 case 6: .long
                 default: nil
                 }
-            guard let kind, random.chance(0.9) else { continue }
+            guard let kind, isRegular || random.chance(0.9) else { continue }
             let km = kind == .long ? longKm : max(3, longKm / 2)
             history.runs.append(
                 Run(
-                    id: "run\(back)", day: date, start: RandomHistory.start, minutes: km * 6.5, km: km,
+                    id: "run\(back)", day: date, start: evening(back), minutes: km * 6.5, km: km,
                     kind: kind))
         }
-        for run in history.runs where run.kind == .quality && random.chance(0.7) {
+        for (index, run) in history.runs.filter({ $0.kind == .quality }).enumerated()
+        where isRegular || random.chance(0.7) {
+            let kinds = HardSession.allCases
             history.hardRuns.append(
                 HardRun(
-                    id: run.id, day: run.day, kind: random.pick(HardSession.allCases),
+                    id: run.id, day: run.day,
+                    kind: isRegular ? kinds[(first + index) % kinds.count] : random.pick(kinds),
                     result: random.pick([nil, .onTarget, .tooHard, .between])))
         }
         if random.chance(0.6) {
@@ -66,7 +76,8 @@ struct RandomRunner {
         }
         #expect(try open(120, 120) == .short)
         #expect(try open(60, 120) == QualitySession(repeats: 6, hardSeconds: 60, easySeconds: 120, effort: 8))
-        #expect(try JSONDecoder().decode(QualitySession.self, from: JSONEncoder().encode(.light)) == .light)
+        let new = QualitySession.light
+        #expect(try JSONDecoder().decode(QualitySession.self, from: JSONEncoder().encode(new)) == new)
     }
 }
 
@@ -111,25 +122,49 @@ func fastFinishStaysInsideTheLongRun(seed: Int) throws {
     }
 }
 
+/// The run by hand on `day` of someone who runs 6, 6 and 12 km a week. The last few Thursdays were the
+/// hard sessions in `done`, the newest last.
+private func chosen(_ kind: WorkoutKind, on day: String, done: [HardSession] = []) throws -> Workout {
+    let day = LocalDate(day)!
+    var history = History(from: day.adding(days: -89), through: day, timeZone: "UTC")
+    for back in 1...84 {
+        let date = day.adding(days: -back)
+        guard [2, 4, 6].contains(date.weekday) else { continue }
+        let km = date.weekday == 6 ? 12.0 : 6
+        var run = Run(
+            id: "\(back)", day: date, start: evening(back), minutes: km * 6, km: km,
+            kind: date.weekday == 6 ? .long : .easy)
+        let week = (back - 1) / 7
+        if date.weekday == 4, week < done.count {
+            run.kind = .quality
+            history.hardRuns.append(HardRun(id: run.id, day: date, kind: done.reversed()[week]))
+        }
+        history.runs.append(run)
+    }
+    var today = Today(at: LocalMoment(day: day, hour: 7), trainingThrough: day)
+    today.choice = Choice(kind)
+    today.wellbeing = [WellbeingDay(day: day, feel: FeelAnswer(.fine, at: RandomHistory.start))]
+    let pick = decide(derive(history, config: Config()), today, config: Config())
+    #expect(pick.isByHand)
+    return pick.pick
+}
+
 @Test func aLongRunEndsFast() throws {
     // Not one of the random ones, so that this fails if the finish never comes.
-    var history = History(from: LocalDate("2026-01-05")!, through: LocalDate("2026-03-14")!, timeZone: "UTC")
-    for back in 1...60 {
-        let day = history.through.adding(days: -back)
-        guard [2, 4, 6].contains(day.weekday) else { continue }
-        let km = day.weekday == 6 ? 12.0 : 6
-        history.runs.append(
-            Run(
-                id: "\(back)", day: day, start: RandomHistory.start, minutes: km * 6, km: km,
-                kind: day.weekday == 6 ? .long : .easy))
-    }
-    var today = Today(at: LocalMoment(day: history.through, hour: 7), trainingThrough: history.through)
-    today.choice = Choice(.long)
-    today.wellbeing = [WellbeingDay(day: today.day, feel: FeelAnswer(.fine, at: RandomHistory.start))]
-    let pick = decide(derive(history, config: Config()), today, config: Config()).pick
-    let run = try #require(pick.run)
-    #expect(pick.kind == .long && run.effort == 4 && run.blocks.map(\.repeats) == [1, 6, 1])
+    let run = try #require(chosen(.long, on: "2026-03-14").run)
+    #expect(run.effort == 4 && run.blocks.map(\.repeats) == [1, 6, 1])
     #expect(run.blocks.last?.steps.first?.role == .coolDown)
+}
+
+@Test func theKindDoneLongestAgoComesNext() throws {
+    func next(_ done: HardSession...) throws -> HardSession? {
+        try chosen(.quality, on: "2026-03-12", done: done).run?.session
+    }
+    #expect(try next(.quick) == .quick, "one quality run so far")
+    #expect(try next(.quick, .quick) == .steady)
+    #expect(try next(.quick, .steady, .short) == .pyramid)
+    #expect(try next(.quick, .steady, .short, .pyramid) == .threshold)
+    #expect(try next(.pyramid, .threshold, .long, .steady, .quick, .short) == .pyramid)
 }
 
 /// Whatever kind comes up holds to every limit that a quality run has, none comes before its row in the
@@ -179,8 +214,7 @@ func everyKindStaysInsideTheLimits(seed: Int) throws {
     private func log(_ done: [(back: Int, kind: HardSession, result: HardRun.Result?)]) -> DayLog {
         let runs = stride(from: 1, through: 80, by: 2).map {
             Run(
-                id: "\($0)", day: day.adding(days: -$0), start: RandomHistory.start, minutes: 36, km: 6,
-                kind: .easy)
+                id: "\($0)", day: day.adding(days: -$0), start: evening($0), minutes: 36, km: 6, kind: .easy)
         }
         var log = DayLog(runs: runs, from: day.adding(days: -89), through: day, config: TrainingConfig())
         log.add(
