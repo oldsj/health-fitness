@@ -1,5 +1,6 @@
 import AppLogic
 import Core
+import Design
 import Foundation
 import Store
 
@@ -300,6 +301,166 @@ extension Store::Visit {
     }
 }
 
+// MARK: The pick
+
+extension WorkoutKind {
+    var name: String {
+        switch self {
+        case .quality: "quality run"
+        case .long: "long run"
+        case .race: "race"
+        case .lift: "lift"
+        case .easy: "easy run"
+        case .ride: "ride"
+        case .walk: "walk"
+        case .rest: "rest"
+        }
+    }
+
+    var piece: PieceKind {
+        switch self {
+        case .quality, .race: .hardRun
+        case .long: .longRun
+        case .easy: .easyRun
+        case .lift: .lift
+        case .ride: .ride
+        case .walk: .walk
+        case .rest: .rest
+        }
+    }
+}
+
+extension DayPiece {
+    init(_ cell: WeekCell) {
+        let kind = cell.kind.piece
+        let title = cell.workout?.name ?? (cell.kind == .race ? "Race" : nil)
+        self.init(
+            Weekday(rawValue: cell.day.weekday)!, kind, title: title == kind.name ? nil : title,
+            minutes: cell.minutes == 0 ? nil : cell.minutes, state: State(cell.state),
+            insteadOf: cell.insteadOf?.piece)
+    }
+}
+
+extension DayPiece.State {
+    fileprivate init(_ state: WeekCell.State) {
+        self =
+            switch state {
+            case .planned: .planned
+            case .today: .today
+            case .done: .done
+            case .skipped: .skipped
+            }
+    }
+}
+
+extension Core::Workout {
+    /// "Light lift"
+    var name: String {
+        guard isLight else { return title }
+        return kind == .lift ? "Light lift" : "Shorter \(title.lowercased())"
+    }
+
+    /// "2.5 mi, about 27 min"
+    func length(_ unit: WeekSettings.DistanceUnit) -> String {
+        guard let minutes else { return "" }
+        guard let run else { return "\(minutes) min" }
+        return "\(unit.limit(km: run.km)), about \(minutes) min"
+    }
+
+    /// How to do it, a line each.
+    func how(_ unit: WeekSettings.DistanceUnit) -> [String] {
+        var lines: [String] = []
+        if let run {
+            let steps = run.blocks.compactMap(\.words)
+            lines.append(
+                steps.isEmpty ? "\(unit.limit(km: run.km)), easy" : steps.joined(separator: ", then "))
+            if !steps.isEmpty, let calm = run.blocks.first, calm.words == nil {
+                lines.append("\(calm.steps[0].words) before and after")
+            }
+            if run.noHills { lines.append("No hills") }
+        }
+        if let maxHeartRate { lines.append("Heart rate under \(maxHeartRate)") }
+        if let lift {
+            lines.append(lift.mode == .light ? "About 10% lighter, a third fewer sets" : "As usual")
+            if lift.hasLightLegs { lines.append("Go light on your legs") }
+            lines += lift.avoid.map { "Skip anything that works your \($0.name)" }
+            lines += lift.goEasy.map { "Go lighter on your \($0.name), and don't add weight" }
+        }
+        return lines
+    }
+}
+
+extension RunDetails.Block {
+    /// "6 times 2 minutes hard, 2 minutes easy". `nil` for a plain part.
+    fileprivate var words: String? {
+        guard repeats > 1 || steps.contains(where: { $0.kind == .walk }) else { return nil }
+        return "\(repeats) times " + steps.map(\.words).joined(separator: ", ")
+    }
+}
+
+extension RunDetails.Step {
+    fileprivate var words: String {
+        switch length {
+        case .km(let km): "\(km.formatted()) km \(kind.rawValue)"
+        case .seconds(let seconds) where seconds % 60 == 0:
+            "\(counted(seconds / 60, "minute")) \(kind.rawValue)"
+        case .seconds(let seconds): "\(seconds) seconds \(kind.rawValue)"
+        }
+    }
+}
+
+extension LocalDate {
+    /// "today", "tomorrow", "Thursday"
+    func name(on today: LocalDate) -> String {
+        switch days(since: today) {
+        case -1: "yesterday"
+        case 0: "today"
+        case 1: "tomorrow"
+        default: Weekday(rawValue: weekday)!.name
+        }
+    }
+}
+
+extension WeekShift {
+    /// "Thursday's lift moves to Friday."
+    func words(on today: LocalDate) -> String {
+        guard let from else { return "There's \(kind.name.withArticle) \(to!.name(on: today).onDay)." }
+        let workout =
+            from == today
+            ? "The \(kind.name)" : "\(from.name(on: today).capitalizedFirst)'s \(kind.name)"
+        guard let to else { return "\(workout) is left out this week." }
+        return "\(workout) moves to \(to.name(on: today))."
+    }
+}
+
+extension String {
+    /// "on Thursday", but "tomorrow"
+    fileprivate var onDay: String { ["today", "tomorrow", "yesterday"].contains(self) ? self : "on \(self)" }
+    fileprivate var withArticle: String { ("aeiou".contains(first ?? " ") ? "an " : "a ") + self }
+}
+
+extension Known.Spot {
+    /// The user's own numbers: "It was at 5 when you trained on Sunday, and at 3 this morning."
+    func numbers(on today: LocalDate) -> String? {
+        let during = checks.last { $0.body.during != nil }
+        let morning = checks.last { $0.body.thisMorning != nil }
+        let parts = [
+            during.map { check in
+                // A morning asks about the last training before it, and only the check-in knows its day.
+                let day = check.body.moment == .afterSession ? check.body.day.date.name(on: today).onDay : nil
+                return
+                    "at \(check.body.during!.value) \(["when you trained", day].compactMap(\.self).joined(separator: " "))"
+            },
+            morning.map { check in
+                let day = check.body.day.date
+                return
+                    "at \(check.body.thisMorning!.value) \(day == today ? "this morning" : "on the morning of \(day.text())")"
+            },
+        ].compactMap(\.self)
+        return parts.isEmpty ? nil : "It was " + parts.joined(separator: ", and ") + "."
+    }
+}
+
 // MARK: Numbers
 
 extension Profile.DistanceUnit {
@@ -338,7 +499,7 @@ extension WeekMix {
     /// "1 long run, 1 easy run, 2 lifts"
     var words: String {
         [
-            (long, "long run"), (quality, "hard run"), (easy, "easy run"), (ride, "ride"), (lift, "lift"),
+            (long, "long run"), (quality, "quality run"), (easy, "easy run"), (ride, "ride"), (lift, "lift"),
             (walk, "walk"),
         ].filter { $0.0 > 0 }.map { counted($0.0, $0.1) }.joined(separator: ", ")
     }

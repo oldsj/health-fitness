@@ -40,6 +40,8 @@ struct SettingsScreen: View {
                 TestRows()
             #endif
             Section {
+                NavigationLink("How today's workout is picked") { HowItPicks() }
+                NavigationLink("The last 30 mornings") { MorningsScreen() }
                 if let days = model.daysLeft {
                     LabeledContent("Days left on this test version", value: "\(days)")
                 }
@@ -70,11 +72,14 @@ struct SettingsScreen: View {
 /// Everything that setup asked, on one page.
 private struct WeekEditor: View {
     @State var week: WeekSettings
+    /// The days left, as this week would lay them out.
+    @State private var picture: WeekPiece?
     @Environment(AppModel.self) private var model
 
     var body: some View {
         NavigationStack {
             Form {
+                if let picture { Section("This week") { WeekView(picture).padding(.vertical, 8) } }
                 MixRows(week: $week)
                 if week.mix.runs > 0 {
                     Section { Toggle("Ride instead of running for now", isOn: $week.ridesForRuns) }
@@ -85,6 +90,7 @@ private struct WeekEditor: View {
             }
             .navigationTitle("Your week")
             .sheetButtons(isReady: week.isPossible) { model.save(week.save) }
+            .onChange(of: week, initial: true) { picture = model.picture(of: week) }
         }
     }
 }

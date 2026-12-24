@@ -49,6 +49,12 @@
                         Button("\(story.id) \(story.title)") { model.load(story) }
                     }
                 }
+                Button("Do today's workout in 4 seconds") {
+                    Task {
+                        try? await Task.sleep(for: .seconds(4))
+                        model.doTodaysWorkout()
+                    }
+                }
                 Button("Delete everything and start over", role: .destructive) { model.startOver() }
             }
         }

@@ -38,7 +38,7 @@ extension DayPiece {
         return parts.joined(separator: " · ")
     }
 
-    /// "Easy run, 20 min, instead of hard run, today"
+    /// "Easy run, 20 min, instead of quality run, today"
     var words: String {
         var parts = [name]
         if state != .skipped, let minutes = minutes { parts.append("\(minutes) min") }

@@ -124,7 +124,7 @@ struct MixRows: View {
         Section {
             if hasMoreRuns || week.mix.long + week.mix.quality > 0 {
                 row("Long runs", $week.mix.long, 0...1)
-                row("Hard runs", $week.mix.quality, 0...2)
+                row("Quality runs", $week.mix.quality, 0...2)
             }
             row("Easy runs", $week.mix.easy, 0...6)
             row("Rides", $week.mix.ride, 0...6)

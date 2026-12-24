@@ -1,0 +1,129 @@
+import Core
+import Foundation
+import Invented
+import Store
+import Testing
+
+@testable import AppLogic
+
+/// 6 in the morning, some days after the Wednesday.
+private func morning(_ days: Int) -> Date {
+    calendar.date(byAdding: .day, value: days, to: now)!.addingTimeInterval(-6 * 3_600)
+}
+
+extension Phone {
+    fileprivate func setUp(_ start: StartingMix, _ change: (inout WeekSettings) -> Void = { _ in }) throws {
+        var week = WeekSettings(locale: Locale(identifier: "de_DE"))
+        week.mix = start.mix()
+        change(&week)
+        try store.write(now: now.addingTimeInterval(-9 * 86_400)) { try week.save($0) }
+    }
+
+    /// What the app does when it opens, and after every change.
+    fileprivate func open(at time: Date) throws -> (known: Known, pick: Recommendation) {
+        let known = try known(at: time)
+        let pick = known.decide()
+        try store.write(now: time) { try $0.keep(pick, known) }
+        return (known, pick)
+    }
+}
+
+@Test(arguments: StartingMix.allCases) func everyMixGetsAPick(_ start: StartingMix) async throws {
+    let phone = try Phone()
+    try phone.setUp(start)
+    try await phone.read(InventedHealth(start == .running ? .runner : .lifter, now: now, calendar: calendar))
+    let (known, pick) = try phone.open(at: now)
+    let cells = known.cells(pick)
+    #expect(cells.count == 7 && cells.contains { $0.state == .planned && $0.kind != .rest })
+    let text = try String(decoding: JSONEncoder().encode(pick), as: UTF8.self).lowercased()
+    #expect(text.contains("long run") == (start == .running))
+    #expect(known.config.plan.freeDays.count == 7 && known.config.plan.unit == .km)
+}
+
+/// A Tuesday with a quality run, which needs the user to feel fine.
+@Test func tiredIsNotForGood() async throws {
+    let phone = try Phone()
+    try phone.setUp(.running)
+    let monday = morning(-2)
+    try await phone.read(InventedHealth(.runner, now: monday, calendar: calendar), at: monday)
+    _ = try phone.open(at: monday)
+
+    let tuesday = morning(-1)
+    try await phone.read(InventedHealth(.runner, now: tuesday, calendar: calendar), at: tuesday)
+    let day = Day(today.adding(days: -1))
+    try phone.store.write(now: tuesday) { try $0.saveFeel(.tired, on: day) }
+    let tired = try phone.open(at: tuesday.addingTimeInterval(1))
+    #expect(tired.pick.pick.kind != .quality && tired.pick.changes.map(\.kind) == [.quality])
+    try phone.store.write(now: tuesday.addingTimeInterval(2)) { try $0.saveFeel(.fine, on: day) }
+    let fine = try phone.open(at: tuesday.addingTimeInterval(3))
+    #expect(fine.pick.pick.kind == .quality)
+    #expect(fine.known.cells(fine.pick).prefix(2).map(\.state) == [.skipped, .today])
+
+    // Looking again keeps no second copy.
+    _ = try phone.open(at: tuesday.addingTimeInterval(4))
+    #expect(try phone.store.read { try $0.all(Pick.self, days: day...day) }.count == 2)
+
+    // The run comes in, and nobody said what it was.
+    let km = try #require(fine.pick.pick.run?.km)
+    func run(km: Double) throws -> (known: Known, pick: Recommendation) {
+        let at = tuesday.addingTimeInterval(7_200)
+        try phone.store.write(now: at) { writer in
+            try writer.save(
+                Store::Workout(
+                    type: "run", startedAt: Moment(at.addingTimeInterval(-2_000)), endedAt: Moment(at),
+                    day: day,
+                    tz: zone.identifier, sourceBundle: "com.example.runs", km: km),
+                id: RecordID("0c0c0c0c-0000-4000-8000-0000000000aa")!)
+        }
+        return try phone.open(at: at.addingTimeInterval(1))
+    }
+    // Far longer than the pick, so it was another run.
+    #expect(try run(km: 2 * km).known.history.runs.last?.kind == nil)
+    let done = try run(km: km)
+    #expect(done.known.history.runs.last?.kind == .quality)
+    #expect(done.pick.isDone && done.known.cells(done.pick)[1].state == .done)
+}
+
+@Test func aChoiceHoldsForTheDayAndNeverBeatsAStop() async throws {
+    let phone = try Phone()
+    try phone.setUp(.running)
+    try await phone.read(InventedHealth(.runner, now: now, calendar: calendar))
+    let own = try phone.open(at: now)
+    func choose(_ choice: Core::Choice?, after seconds: Double) throws -> Recommendation {
+        let time = now.addingTimeInterval(seconds)
+        let before = try phone.open(at: time)
+        try phone.store.write(now: time) { try $0.choose(choice, insteadOf: before.pick, before.known) }
+        return try phone.open(at: time.addingTimeInterval(1)).pick
+    }
+    let easy = try choose(Core::Choice(.easy), after: 10)
+    #expect(easy.isByHand && easy.pick.kind == .easy)
+    // It was planned for a later day, so it only moved.
+    #expect(own.pick.week.days.contains { $0.day > today && $0.main.kind == .easy })
+    #expect(!easy.shifts(from: own.pick).contains { $0.kind == .easy })
+    #expect(try choose(nil, after: 20).pick == own.pick.pick)
+    let rest = try choose(.notToday, after: 30)
+    #expect(rest.isByHand && rest.pick.kind == .rest)
+    #expect(try phone.known(at: morning(1)).choice == nil)
+
+    #expect(try choose(Core::Choice(.easy), after: 40).pick.kind == .easy)
+    var draft = SpotDraft(area: .knee)
+    (draft.side, draft.isNew, draft.signs) = (.left, true, [.gaveWay])
+    let known = try phone.known(at: now.addingTimeInterval(50))
+    try phone.store.write(now: now.addingTimeInterval(60)) { try $0.openSpot(draft, known) }
+    let stopped = try phone.open(at: now.addingTimeInterval(70)).pick
+    #expect(!stopped.isByHand && !stopped.pick.kind.isRun)
+    #expect(!(stopped.alternatives + stopped.somethingElse).contains { $0.workout.kind.isRun })
+}
+
+@Test func theLastMorningsAreBesideWhatWasDone() async throws {
+    let phone = try Phone()
+    try phone.setUp(.running)
+    try await phone.read(InventedHealth(.runner, now: now, calendar: calendar))
+    let known = try phone.known()
+    let mornings = known.mornings()
+    #expect(mornings.map(\.day) == (1...30).map { today.adding(days: -$0) })
+    #expect(mornings.contains { !$0.done.isEmpty } && mornings.contains { $0.done.isEmpty })
+    #expect(mornings.allSatisfy { morning in morning.done.allSatisfy { $0.body.day.date == morning.day } })
+    // What was done that day or later doesn't change it.
+    #expect(mornings.allSatisfy { !$0.pick.isDone })
+}

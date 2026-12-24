@@ -163,9 +163,9 @@ public struct HealthImport: Sendable {
         try store.write(now: now) { writer in
             var days = found.compactMap { LocalMoment($0.start, in: $0.timeZone)?.day }
             for id in deleted.map(RecordID.init) {
-                guard let old = try writer.reader.find(Workout.self, id) else { continue }
+                guard let old = try writer.reader.find(Store::Workout.self, id) else { continue }
                 days.append(old.body.day.date)
-                try writer.delete(Workout.self, id)
+                try writer.delete(Store::Workout.self, id)
             }
             guard let first = days.min(), let last = days.max() else { return }
             // A copy from another app can be on the day before or after, and so can a copy of that.
@@ -173,11 +173,11 @@ public struct HealthImport: Sendable {
                 Day(first.adding(days: -count))...Day(last.adding(days: count))
             }
             var workouts = Dictionary(
-                uniqueKeysWithValues: try writer.reader.all(Workout.self, days: range(plus: 2))
+                uniqueKeysWithValues: try writer.reader.all(Store::Workout.self, days: range(plus: 2))
                     .map { ($0.id, $0.body) })
             for workout in found {
                 let id = RecordID(workout.id)
-                workouts[id] = Workout(workout, updating: workouts[id])
+                workouts[id] = Store::Workout(workout, updating: workouts[id])
             }
             for (id, workout) in countingOnce(workouts) where range(plus: 1).contains(workout.day) {
                 try writer.save(workout, id: id)
@@ -188,16 +188,16 @@ public struct HealthImport: Sendable {
     }
 }
 
-extension Workout {
+extension Store::Workout {
     /// Keeps what didn't come from Health, such as the plan it belongs to.
-    init(_ found: HealthWorkout, updating old: Workout?) {
+    init(_ found: HealthWorkout, updating old: Store::Workout?) {
         // Apple adds the ID of the watch or phone to its own bundle ID.
         let apple = "com.apple.health"
         let source = found.source.hasPrefix(apple + ".") ? apple : found.source
         let day = Day(LocalMoment(found.start, in: found.timeZone)!.day)
         self =
             old
-            ?? Workout(
+            ?? Store::Workout(
                 type: found.kind.rawValue, startedAt: Moment(found.start), endedAt: Moment(found.end),
                 day: day,
                 tz: found.timeZone.identifier, sourceBundle: source)
@@ -221,7 +221,7 @@ extension Workout {
     fileprivate var seconds: Double { endedAt.date.timeIntervalSince(startedAt.date) }
 
     /// Of the same type, and they overlap by at least half of the shorter one.
-    fileprivate func isCopy(of other: Workout) -> Bool {
+    fileprivate func isCopy(of other: Store::Workout) -> Bool {
         guard type == other.type else { return false }
         let overlap =
             min(endedAt, other.endedAt).date.timeIntervalSince(max(startedAt, other.startedAt).date)
@@ -231,9 +231,9 @@ extension Workout {
 
 /// Marks copies of one workout from different apps, so that it counts once. A copy has the ID of the
 /// workout it is a copy of as its `groupID`.
-func countingOnce(_ workouts: [RecordID: Workout]) -> [RecordID: Workout] {
+func countingOnce(_ workouts: [RecordID: Store::Workout]) -> [RecordID: Store::Workout] {
     var result = workouts
-    var counted: [(id: RecordID, workout: Workout)] = []
+    var counted: [(id: RecordID, workout: Store::Workout)] = []
     let order = workouts.sorted {
         ($0.value.rank, -$0.value.seconds, $0.key) < ($1.value.rank, -$1.value.seconds, $1.key)
     }

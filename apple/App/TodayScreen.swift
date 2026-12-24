@@ -6,9 +6,13 @@ import SwiftUI
 /// Nothing here starts or finishes a workout. That happens on the watch, and when the workout is
 /// saved the piece snaps into the week by itself. After that, and on a rest day from the morning,
 /// it shows the week with today in it.
-struct TodayScreen: View {
+struct TodayScreen<More: View>: View {
     let week: WeekPiece
     let today: Weekday
+    /// How to do it, a line each: "6 times 2 minutes hard".
+    let how: [String]
+    /// What a day of rest says below its name.
+    let rest: String
     /// One sentence: "Four short nights, so today is easy."
     let reason: String
     /// What to do now: "Ready on your watch". Nil if there is nothing true to say.
@@ -16,6 +20,8 @@ struct TodayScreen: View {
     /// Set inside `withAnimation(.pieceDrop)` when the workout is saved. When the piece has landed,
     /// the day in `week` becomes done.
     let isIn: Bool
+    /// Everything below it.
+    @ViewBuilder let more: More
 
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -29,6 +35,13 @@ struct TodayScreen: View {
                         .foregroundStyle(.quietText)
                         .multilineTextAlignment(.center)
                         .padding(.top, 4)
+                    ForEach(how, id: \.self) {
+                        Text($0)
+                            .font(.callout)
+                            .foregroundStyle(.quietText)
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 2)
+                    }
                     if day.state == .today {
                         open(day).transition(.identity)
                     } else {
@@ -36,16 +49,18 @@ struct TodayScreen: View {
                             WeekPicture(week: week)
                             if day.kind == .rest { Reason(reason) }
                         }
-                        .padding(.vertical, 22)
+                        .padding(.vertical, 14)
                         .transition(.identity)
                     }
                 } else {
                     ScreenTitle("Nothing today")
                     WeekPicture(week: week).padding(.vertical, 22)
                 }
+                more
             }
             .padding(.horizontal, 22)
-            .padding(.vertical, 20)
+            .padding(.top, 4)
+            .padding(.bottom, 20)
             .frame(maxWidth: .infinity)
         }
         .background(.paper)
@@ -60,7 +75,7 @@ struct TodayScreen: View {
             TodayPlace(day: day, isIn: isIn, week: week)
             if !textSize.isAccessibilitySize { why }
         }
-        .padding(.vertical, 22)
+        .padding(.vertical, 14)
     }
 
     private var why: some View {
@@ -80,9 +95,18 @@ struct TodayScreen: View {
     private func line(_ day: DayPiece) -> String {
         switch day.state {
         case .skipped: "Skipped. Nothing is owed."
-        case .done where day.kind == .rest: "Nothing to do. A walk is fine."
+        case .done where day.kind == .rest: rest
         case .done: "\(day.line) · Done"
         case .today, .planned: day.line
         }
+    }
+}
+
+extension TodayScreen where More == EmptyView {
+    init(week: WeekPiece, today: Weekday, reason: String, next: String?, isIn: Bool) {
+        self.init(
+            week: week, today: today, how: [], rest: "Nothing to do. A walk is fine.", reason: reason,
+            next: next, isIn: isIn
+        ) { EmptyView() }
     }
 }
