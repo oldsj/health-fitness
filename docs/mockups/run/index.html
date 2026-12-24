@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>A run on the watch</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{color-scheme:light;--paper:#fcfcfa;--ink:#171b20;--quiet:#555f68;--line:#dce1e5;--fill:#f0f2f4;--switch:#fff;--focus:#2f6fd0;
+  --hardmark:#d8481f;--easymark:#12876a;--band:#dfe4e8;--done:#cbd3d8;
+  background:var(--paper);color:var(--ink);font:400 17px/1.38 -apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+:root[data-theme=dark]{color-scheme:dark;--paper:#101316;--ink:#f6f7fa;--quiet:#acb8c3;--line:#2c343b;--fill:#1b2025;--switch:#3b444e;--focus:#93bfff;
+  --hardmark:#d8481f;--easymark:#14a07f;--band:#2c343b;--done:#55636e}
+body{overflow-x:hidden}
+main{max-width:1080px;margin:auto;padding:max(22px,env(safe-area-inset-top)) 22px 60px}
+h1,h2,.big{font-weight:800;font-stretch:125%;letter-spacing:-.035em;line-height:1.08}
+h1{font-size:32px}h2{font-size:25px;margin:64px 0 8px}
+p{max-width:36em}.q{color:var(--quiet)}h1+p{margin-top:8px}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.theme{flex:none;min-height:44px;padding:0 4px;color:var(--quiet);font-size:15px;font-weight:600}
+
+/* choices under the watch */
+.stage{margin-top:26px;display:flex;flex-direction:column;align-items:center}
+.seg{display:flex;width:100%;max-width:386px;background:var(--fill);border-radius:14px;padding:3px;margin-top:10px}
+.seg button{flex:1;min-height:44px;border-radius:11px;font-size:15.5px;font-weight:600;color:var(--quiet);padding:0 4px;line-height:1.15}
+.seg button[aria-pressed=true]{background:var(--switch);color:var(--ink);box-shadow:0 1px 3px #0002}
+.seg button:disabled{opacity:.4;cursor:default}
+.lab{width:100%;max-width:386px;font-size:14px;color:var(--quiet);margin:16px 0 -5px 4px}
+.cue{min-height:50px;margin:14px 0 2px;text-align:center;font-weight:600;font-size:16.5px;display:flex;align-items:center;justify-content:center;max-width:21em}
+.jump{width:100%;max-width:386px;min-height:52px;border-radius:100px;background:var(--ink);color:var(--paper);font-weight:650;margin-top:14px}
+.jump:disabled{opacity:.35;cursor:default}
+
+/* the watch. One px inside .scr is one point on the real screen */
+.w{zoom:var(--z,1);position:relative;background:#30353a;flex:none}
+.w.s46{border-radius:64px;padding:var(--b,12px)}.w.s40{border-radius:44px;padding:var(--b,10px)}
+.w.live::before{content:"";position:absolute;right:-9px;top:62px;width:10px;height:50px;border-radius:3px 6px 6px 3px;background:repeating-linear-gradient(0deg,#596169 0 2px,#394047 2px 5px)}
+.w.live::after{content:"";position:absolute;right:-3px;top:150px;width:4px;height:62px;border-radius:0 4px 4px 0;background:#434a51}
+.w.s40.live::before{top:46px;height:42px}.w.s40.live::after{top:120px;height:50px}
+.w.buzz{animation:buzz .42s}
+@keyframes buzz{0%,100%{transform:none}15%,55%{transform:translateX(-2.5px)}35%,75%{transform:translateX(2.5px)}}
+.scr{position:relative;overflow:hidden;background:#000;color:#f6f7fa;font-size:16px;line-height:1.2;user-select:none;-webkit-user-select:none;font-variant-numeric:tabular-nums}
+.s46 .scr{width:208px;height:248px;border-radius:53px;--m:12px;--sm:30px;--un:13px;--cap:17px;--st:17px;--bh:62px;--bar:22px;--bt:25px}
+.s40 .scr{width:162px;height:197px;border-radius:35px;--m:8px;--sm:26px;--un:11.5px;--cap:15px;--st:15px;--bh:48px;--bar:17px;--bt:21px;font-size:14px}
+.st{position:absolute;left:calc(var(--m) + 9px);right:calc(var(--m) + 9px);top:12px;display:flex;justify-content:space-between;font-size:var(--st);font-weight:700;line-height:1.25;z-index:2;white-space:nowrap}
+.s40 .st{top:8px;left:calc(var(--m) + 6px);right:calc(var(--m) + 6px)}
+.st span:last-child{font-weight:500}
+.num{position:absolute;left:0;right:0;top:35px;text-align:center}
+.s40 .num{top:26px}
+.num b{display:block;font-weight:800;letter-spacing:-.045em;line-height:.84}
+.num em{display:block;font-style:normal;font-weight:650;font-size:var(--cap);margin-top:2px}
+.two{position:absolute;left:var(--m);right:var(--m);bottom:calc(var(--bh) + 4px);display:flex;justify-content:space-around;text-align:center;font-size:var(--sm);font-weight:700;letter-spacing:-.03em;line-height:.94}
+.two small{display:block;font-size:var(--un);font-weight:600;letter-spacing:0;color:#acb8c3;line-height:1}
+.band{position:absolute;left:0;right:0;bottom:0;height:var(--bh);font-weight:800;font-size:var(--bt);letter-spacing:-.02em;text-align:center}
+.band i{position:absolute;left:0;top:0;right:0;height:var(--bar);background:linear-gradient(90deg,var(--c) calc(100%*var(--f)),var(--dim) 0)}
+.band b{position:absolute;left:0;right:0;top:calc(var(--bar) + 1px);line-height:1.2}
+.off .num b,.off .two,.off .st{color:#9aa3ab}.off .num em,.off .two small{color:#7f8a94}
+.off .band{color:#9aa3ab}.off .band i{height:5px;top:calc(var(--bar) - 9px);opacity:.6;left:12%;right:12%;border-radius:3px}
+.paused .num b,.paused .two{opacity:.5}
+/* the screen we passed on */
+.flood{position:absolute;inset:0;color:#f6f7fa}.flood.on{background:var(--c);color:var(--ci)}
+.flood.on .two small{color:inherit}
+.flood .left{position:absolute;left:0;right:0;bottom:15px;text-align:center;font-weight:800;font-size:var(--bt)}
+
+/* pages of buttons */
+.pg{position:absolute;inset:38px var(--m) var(--m);display:flex;flex-direction:column;gap:6px}
+.s40 .pg{inset:28px var(--m) var(--m);gap:5px}
+.pg h3{font-size:17px;line-height:1.18;font-weight:700;padding:0 6px}.s40 .pg h3{font-size:15px}
+.pg p{padding:0 6px;font-size:15.5px;color:#d5dfe7}.s40 .pg p{font-size:13.5px}
+.t{font-weight:800;font-stretch:125%;letter-spacing:-.04em;font-size:27px;line-height:1.02;padding:0 5px}.s40 .t{font-size:22px}
+.b{min-height:44px;border-radius:17px;background:#23282d;font-weight:650;font-size:16.5px;line-height:1.12;padding:4px 8px}
+.s40 .b{min-height:35px;border-radius:13px;font-size:14px}
+.b small{display:block;font-weight:500;font-size:.76em;color:#acb8c3;margin-top:1px}
+.go{background:var(--c,#fff);color:var(--ci,#000);min-height:52px;border-radius:26px 26px 40px 40px;font-size:19px;font-weight:750;margin-top:auto}
+.s40 .go{min-height:44px;font-size:16px;border-radius:20px 20px 27px 27px}
+.last{border-radius:17px 17px 40px 40px}.s40 .last{border-radius:13px 13px 27px 27px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:6px;flex:1}.s40 .g2{gap:5px}.g2 .b{min-height:0}
+.wide{grid-column:1/-1}
+.stop{background:#b3261e;color:#fff}
+.step{display:flex;align-items:center;justify-content:space-between;flex:1}
+.step b{font-size:62px;font-weight:800;letter-spacing:-.04em;line-height:1}.s40 .step b{font-size:48px}
+.step .b{width:50px;height:50px;border-radius:50%;font-size:26px;padding:0}.s40 .step .b{width:40px;height:40px;font-size:21px}
+.wr .b{font-size:15.5px;padding:3px 6px;min-height:0}.wr .g2{flex:none;height:46px}.wr .b small{font-size:12px;line-height:1.1}
+.s40 .wr{gap:4px}.s40 .wr .b{font-size:13px;padding:2px 5px;line-height:1.08}.s40 .wr .g2{height:33px}.s40 .wr .b small{font-size:10.5px}
+.halt .t{font-size:26px;color:#ff8a80}.halt p{color:#fff;font-weight:600;font-size:15px;line-height:1.16}.halt .last{min-height:48px;padding-bottom:9px}
+.s40 .halt .t{font-size:20px}.s40 .halt{gap:3px}.s40 .halt p{font-size:13px;line-height:1.1}.s40 .halt .b{min-height:32px}.s40 .halt .last{min-height:35px;padding-bottom:6px}
+.tight{gap:4px}.tight .b{min-height:40px}.tight .go{min-height:46px}.s40 .tight{gap:3px}.s40 .tight .b{min-height:31px}.s40 .tight .go{min-height:38px}
+.center{text-align:center}
+.shape{flex:none;display:block;width:calc(100% + 2*var(--m));margin:2px calc(-1*var(--m))}
+.rows{font-size:16.5px;font-weight:650;display:grid;gap:5px;padding:2px 6px}.s40 .rows{font-size:14px;gap:3px}
+.rows div{display:flex;gap:8px}.rows span{color:#acb8c3;font-weight:500;width:3.1em;flex:none}
+.count{position:absolute;inset:0;width:100%;font-size:130px;font-weight:800;color:var(--c);letter-spacing:-.05em}
+.place{display:block;flex:none;overflow:visible;margin:-2px auto 0}
+.piece{transform-origin:center;transform-box:fill-box;animation:drop .8s cubic-bezier(.55,.02,.85,.55) both}
+@keyframes drop{0%{transform:scale(1.5);opacity:0}25%{opacity:1}100%{transform:none}}
+.still .piece{animation:none}
+@media(prefers-reduced-motion:reduce){.piece{animation-name:fade}.w.buzz{animation:none}@keyframes fade{0%{opacity:0}}}
+
+/* every screen in both sizes */
+.all{display:grid;grid-template-columns:repeat(auto-fill,minmax(356px,1fr));gap:26px 18px;margin:22px -14px 0}
+.all figure{display:grid;justify-items:center}
+.all div.pair{display:flex;align-items:center;gap:7px;--z:.94;--b:4px}
+.all .w.s46{border-radius:57px}.all .w.s40{border-radius:39px}
+.all figcaption{font-size:15px;font-weight:600;margin-top:7px;color:var(--quiet);text-align:center;max-width:24em}
+.all button{pointer-events:none}
+.duo{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;margin-top:20px;--z:.9;--b:6px}
+.duo figure{text-align:center;font-size:15px;font-weight:600;color:var(--quiet)}.duo .w{margin:0 auto 7px;width:max-content}
+
+/* the page on the phone */
+.phone{max-width:390px;margin:20px auto 0;border:1px solid var(--line);border-radius:34px;padding:26px 22px 30px}
+.phone h3{font-size:19px;font-weight:700;letter-spacing:-.015em;margin:30px 0 8px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.head .big{font-size:34px}.head svg{flex:none}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);margin-top:18px;font-variant-numeric:tabular-nums}
+.facts b{display:block;font-size:25px;font-weight:750;letter-spacing:-.03em;line-height:1.15}.facts span{font-size:14.5px;color:var(--quiet)}
+.say{font-size:20px;font-weight:650;letter-spacing:-.015em;line-height:1.28;margin-top:18px}
+.phone svg text{font:500 13px -apple-system,system-ui,sans-serif;fill:var(--quiet);font-variant-numeric:tabular-nums}
+.phone svg text.v{fill:var(--ink);font-weight:650;font-size:15px}
+.phone table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.phone th{font-size:14px;font-weight:500;color:var(--quiet);text-align:right;padding:4px 0}
+.phone td{text-align:right;padding:9px 0;border-top:1px solid var(--line)}
+.phone th:first-child,.phone td:first-child{text-align:left}
+.note{background:var(--fill);border-radius:16px;padding:13px 15px;margin-top:26px;font-size:15.5px}
+.tip{min-height:22px;font-size:14.5px;color:var(--quiet);margin-top:2px}
+
+/* what the plan can make */
+.kinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 34px;margin-top:14px}
+.kinds li{list-style:none;border-top:1px solid var(--line);padding:13px 0 15px}
+.kinds b{font-weight:700}.kinds span{color:var(--quiet);font-size:15.5px;display:block;margin:1px 0 8px}
+.kinds svg{display:block;width:100%;height:42px}
+.dec{margin-top:12px;display:grid;gap:10px;padding-left:20px;max-width:38em}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div><h1>A run on the watch</h1><p class="q">Our own app records it, with the steps from the plan. The runner and every number are invented.</p></div>
+    <button class="theme" id="theme"></button>
+  </div>
+
+  <section class="stage" aria-label="Try a run">
+    <div id="live"></div>
+    <div class="cue" id="cue" aria-live="polite"></div>
+    <div class="seg" id="page" aria-label="Page on the watch"></div>
+    <button class="jump" id="jump">To the next change</button>
+    <div class="lab">Run</div><div class="seg" id="run"></div>
+    <div class="lab">Speed</div><div class="seg" id="speed"></div>
+    <div class="lab">Watch</div><div class="seg" id="size"></div>
+    <div class="seg" id="wrist"></div>
+  </section>
+
+  <h2>Every screen, both sizes</h2>
+  <p class="q">46 mm on the left, 40 mm on the right. On an iPhone they are about as big as on the wrist. Hold it at arm’s length.</p>
+  <div class="all" id="all"></div>
+
+  <h2>The run on the phone</h2>
+  <p class="q" id="from"></p>
+  <div class="phone" id="phone"></div>
+
+  <h2>What the plan can make</h2>
+  <p class="q">Nobody builds these. The plan picks one. Another that fits today is one tap away. Wide is long, high is hard.</p>
+  <ul class="kinds" id="kinds"></ul>
+
+  <h2>The screen we passed on</h2>
+  <p class="q">The whole display is one color that drains. You catch it from the corner of your eye, but its edge cuts through the digits, and a bright screen costs battery.</p>
+  <div class="duo" id="duo"></div>
+
+  <h2>Chosen for now</h2>
+  <ol class="dec">
+    <li>The big number is the one to act on: heart rate on an easy run, pace in a hard part, time left in a recovery.</li>
+    <li>The route stays in Apple Health. The app keeps none and draws no map.</li>
+    <li>Runs are no longer listed in Apple’s Workout app. That app is only the fallback.</li>
+    <li>Without a race, the hard run changes from week to week, gentle kinds first.</li>
+    <li>The first two of each kind go by feel. After that your own recent runs give the pace.</li>
+  </ol>
+</main>
+
+<script>
+'use strict';
+// ---------- look ----------
+const COLOR = {easy:['#60d6ad','#094934'], hard:['#ff895d','#722407'], long:['#80b9ff','#103c79'], gray:['#394550','#d5dfe7'], rest:['#bbcce1','#293f61']};
+const line=(d,w=2.8)=>`<path d="${d}" stroke="currentColor" stroke-width="${w}" fill="none"/>`;
+const fill=d=>`<path d="${d}" fill="currentColor" fill-rule="evenodd"/>`;
+const turn=(ink,t)=>`<g transform="${t}">${ink}</g>`;
+const shoe=fill('M2 20V11Q2 8 5 9L9 12Q12 13 14 8L16 7 22 14 28 16Q31 17 30 20L23 21H12L8 20Z M17 11L14 14 16 16 19 13Z M21 15 18 18 20 19 23 16Z')+line('M3 24H10L13 25H22L29 23',2.7);
+const ICON={easy:shoe, hard:line('M2 10H8M3 16H6M2 22H5',2.9)+turn(shoe,'translate(10 2) rotate(15 12 16) scale(.71 .9)'),
+  rest:fill('M2 6Q5 2 8 6L15 16H27Q31 16 30 21H10Z')+line('M14 19L9 27M21 19L25 27M9 12H19',3)};
+const draw=(k,size,ink,x=0,y=0)=>`<g transform="translate(${x} ${y}) scale(${size/32}) translate(-16 -16)" color="${ink}" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</g>`;
+const icon=(k,size,ink)=>`<svg width="${size}" height="${size}" viewBox="-16 -16 32 32" aria-hidden="true">${draw(k,32,ink)}</svg>`;
+
+// Tuesday's cell in the honeycomb, seen from above, with its tabs. Same shape for the place and the piece.
+const R=56, HALF=Math.sqrt(3)*R/2, CORNER=[[0,-R],[HALF,-R/2],[HALF,R/2],[0,R],[-HALF,R/2],[-HALF,-R/2]];
+const NEXT=[false,false,true,true,true,false];
+function cell(tabs=true){
+  let d=`M0 ${-R}`;
+  CORNER.forEach(([x,y],i)=>{
+    const [u,v]=CORNER[(i+1)%6], end=`L${u.toFixed(2)} ${v}`;
+    if(!tabs||!NEXT[i]){d+=end;return}
+    const dx=(u-x)/R, dy=(v-y)/R, s=i<3?1:-1, p=(a,b)=>`${((x+u)/2+dx*a+s*dy*b).toFixed(2)} ${((y+v)/2+dy*a-s*dx*b).toFixed(2)}`;
+    d+=`L${p(-8,0)}Q${p(-6,0)} ${p(-6,2)}L${p(-6,4.5)}Q${p(-6,7.5)} ${p(-3,7.5)}L${p(3,7.5)}Q${p(6,7.5)} ${p(6,4.5)}L${p(6,2)}Q${p(6,0)} ${p(8,0)}${end}`;
+  });
+  return d+'Z';
+}
+function place(kind,h){
+  const [c,ink]=COLOR[kind], d=cell(h>=72), w=h*1.12;
+  return `<svg class="place" width="${w}" height="${h}" viewBox="-70 -64 140 128" aria-label="The piece is in its place">
+    <path d="${d}" fill="${c}"/><path d="${d}" fill="#171d23" transform="scale(.93)"/>${draw(kind,56,c)}
+    <g class="piece"><path d="${d}" fill="${c}"/>${draw(kind,58,ink)}</g></svg>`;
+}
+
+// ---------- the runs ----------
+const hard=(n,of)=>({role:'hard',secs:180,n,of}), rec=()=>({role:'rec',secs:120});
+const RUNS={
+  easy:{pick:'Easy',name:'Easy run',kind:'easy',most:4.2,line:'3.5 mi, about 41 min',short:'Time for easy miles.',why:'Two days since your last hard run.',
+    parts:()=>[{role:'run',mi:3.5}],tomorrow:['hard','Hard run','5 × 3 min']},
+  reps:{pick:'Repeats',name:'Hard run',kind:'hard',most:4.4,line:'5 × 3 min, 43 min',short:'You’re recovered.',why:'You’re recovered, and this is your day for it.',range:[580,600],
+    parts:()=>[{role:'warm',secs:600},...[1,2,3,4,5].flatMap(n=>n<5?[hard(n,5),rec()]:[hard(n,5)]),{role:'cool',secs:600}],tomorrow:['easy','Easy run','3 mi']},
+  pacer:{pick:'Pacer',name:'5K in 30:00',kind:'hard',most:5.4,line:'10 min easy first',short:'You asked for a test.',why:'You asked for this test.',goal:1800,
+    parts:()=>[{role:'warm',secs:600},{role:'pacer',mi:3.107},{role:'cool',secs:300}],tomorrow:['rest','Rest','A walk is fine']}
+};
+const LIMIT=150, EFFORT={run:3,warm:3,rec:2,cool:3,hard:8,pacer:9};
+const clock=s=>{s=Math.max(0,Math.round(s));const m=Math.floor(s/60);return `${m}:${String(s%60).padStart(2,'0')}`};
+const pace5=s=>clock(Math.round(s/5)*5), tint=r=>r==='hard'||r==='pacer'?'hard':'easy';
+
+function begin(id){
+  return {id,run:RUNS[id],parts:RUNS[id].parts(),i:0,t:0,mi:0,hr:96,pt:0,p0:0,hrs:0,hist:[],splits:[],s0:0,shr:0,sn:0,done:[],added:0,
+    page:'start',paused:false,over:false,saidLimit:false,above:0,lastEase:-999,ready:false,cue:'',cueAt:0,pain:null,effort:null,how:'done'};
+}
+// How this invented runner moves
+function runner(s){
+  const p=s.parts[s.i], r=p?p.role:'run', w=Math.sin(s.t/61)*7+Math.sin(s.t/17)*4;
+  if(r==='hard')return [[597,591,588,594,583,586,590][p.n-1]+w*.5,168+p.n];
+  if(r==='rec')return [805+w,142];
+  if(r==='warm')return [718+w,136];
+  if(r==='cool')return [735+w,138];
+  if(r==='pacer'){const d=s.mi-s.p0;return [d<.45?592+w*.4:573.5+w*.4,170+d*4]}
+  const hill=s.mi>1.92&&s.mi<2.1;
+  return [(hill?742:703)+w+(s.t<30?40:0),hill?161:143+w*.35];
+}
+function say(s,text){s.cue=text;s.cueAt++}
+function finish(s,result){
+  const p=s.parts[s.i], mi=s.mi-s.p0;
+  s.done.push({role:p.role,n:p.n,of:p.of,secs:s.pt,mi,hr:s.pt?s.hrs/s.pt:s.hr,pace:mi>.005?s.pt/mi:0,result:result==='done'&&p.added?'added':result});
+  s.i++;s.pt=0;s.p0=s.mi;s.hrs=0;s.ready=false;
+  const q=s.parts[s.i];
+  if(!q){s.over=true;say(s,'Long buzz: that’s the run');return}
+  if(tint(q.role)==='hard')say(s,q.role==='pacer'?'Rising buzz: go. The pacer starts':`Rising buzz: go. ${q.n} of ${q.of}`);
+  else say(s,'Falling buzz: ease off');
+}
+const leftOf=s=>{const p=s.parts[s.i];return p?(p.mi?p.mi-(s.mi-s.p0):p.secs-s.pt):0};
+function second(s){
+  const [pace,to]=runner(s), p=s.parts[s.i];
+  s.t++;s.pt++;s.mi+=1/pace;s.hr+=(to-s.hr)/32;s.hrs+=s.hr;s.shr+=s.hr;s.sn++;s.now=s.now?s.now+(pace-s.now)/12:pace;
+  if(s.t%5===0)s.hist.push([s.t,s.hr,p?p.role:'run']);
+  if(Math.floor(s.mi)>s.splits.length){s.splits.push([1,s.t-s.s0,s.shr/s.sn]);s.s0=s.t;s.shr=s.sn=0}
+  if(p&&tint(p.role)==='easy'&&p.role==='run'){
+    s.above=s.hr>LIMIT?s.above+1:0;
+    if(s.above>=30&&s.t-s.lastEase>=120){s.lastEase=s.t;say(s,'Falling buzz: ease off. Over 150 for 30 seconds')}
+  }
+  if(p){
+    const q=s.parts[s.i+1], left=leftOf(s);
+    if(q&&tint(q.role)==='hard'&&!s.ready&&left<=5){s.ready=true;say(s,'One tick: get ready')}
+    if(left<=1e-9)finish(s,'done');
+  }
+  if(!s.saidLimit&&s.mi>=s.run.most){s.saidLimit=true;say(s,'Long buzz: that’s today’s limit. It keeps recording')}
+}
+function advance(s,secs){for(let k=0;k<secs&&!s.paused&&s.page!=='start'&&!isEnded(s);k++)second(s)}
+const isEnded=s=>['end','knee','signs','signsYes','effort','bye','sos','passed','ill'].includes(s.page);
+function mayAdd(s){
+  const p=s.parts[s.i];
+  if(s.id!=='reps'||!p||s.added>1)return false;
+  const last=p.role==='hard'&&p.n===p.of, cool=p.role==='cool'&&s.pt<60;
+  if(!last&&!cool)return false;
+  return s.mi+(last?leftOf(s)/590:0)+120/805+180/590+600/735<=s.run.most;
+}
+function oneMore(s){
+  const p=s.parts[s.i], of=s.parts.filter(q=>q.role==='hard').length+1;
+  const extra={...hard(of,of),added:true};
+  s.parts.forEach(q=>{if(q.of)q.of=of});
+  if(p.role==='hard')s.parts.splice(s.i+1,0,rec(),extra);
+  else s.parts.splice(s.i,1,{...rec(),secs:Math.max(120,s.pt+30)},extra,{role:'cool',secs:600});
+  s.added++;s.page='run';
+}
+function totals(s){return {mi:s.mi,secs:s.t}}
+
+// ---------- the watch ----------
+const probe=document.createElement('span');
+probe.style.cssText='position:absolute;visibility:hidden;white-space:nowrap;font:800 100px -apple-system,system-ui,sans-serif;letter-spacing:-.045em;font-variant-numeric:tabular-nums';
+document.body.append(probe);
+const known={};
+function fit(text,room,max){
+  const key=text.replace(/\d/g,'0');
+  if(!known[key]){probe.textContent=key;known[key]=probe.getBoundingClientRect().width}
+  return Math.min(max,Math.floor(100*room/known[key]));
+}
+function reading(s){
+  const p=s.parts[s.i], left=leftOf(s), hr=[Math.round(s.hr),'heart'], now=[pace5(s.now||705),'pace'], mi=[s.mi.toFixed(2),'miles'];
+  if(!p){
+    const more=s.run.most-s.mi;
+    return {label:'That’s the run',tone:'gray',big:s.mi.toFixed(2),cap:'miles',two:[[clock(s.t),'time'],now],
+      left:more>0?`${more.toFixed(1)} mi to limit`:'Past the limit',frac:Math.max(0,more/(s.run.most-3.5||1))};
+  }
+  const total=p.mi||p.secs, frac=Math.max(0,Math.min(1,left/total)), tone=tint(p.role), when=p.mi?`${Math.max(0,left).toFixed(left<1?2:1)} mi left`:`${clock(left)} left`;
+  const avg=s.pt>=15?s.pt/(s.mi-s.p0):0;
+  if(p.role==='hard'){
+    const [a,b]=s.run.range, note=!avg?`${clock(a)} to ${clock(b)}`:avg<a-5?'Ease off':avg>b+5?'A bit quicker':`${clock(a)} to ${clock(b)}`;
+    return {label:`${p.n} of ${p.of}`,tone,big:avg?pace5(avg):'–:––',cap:note,two:[hr,mi],left:when,frac};
+  }
+  if(p.role==='rec'){const q=s.parts[s.i+1];return {label:'Recovery',tone,big:clock(left),cap:q&&q.n?`Next: ${q.n} of ${q.of}`:'',two:[hr,now],left:'Easy',frac}}
+  if(p.role==='pacer'){
+    const d=s.mi-s.p0, ahead=d/p.mi*s.run.goal-s.pt, need=(s.run.goal-s.pt)/Math.max(.02,p.mi-d);
+    return {label:s.run.name,tone,big:s.pt<15?'0:00':clock(Math.abs(ahead)),cap:s.pt<15||Math.abs(ahead)<1?'on time':ahead>0?'ahead':'behind',two:[[pace5(need),'for the rest'],[pace5(s.now),'now']],left:when,frac};
+  }
+  return {label:{run:'Easy',warm:'Warm-up',cool:'Cool-down'}[p.role],tone,big:String(hr[0]),cap:s.hr>LIMIT?'Ease off':`under ${LIMIT}`,two:[now,mi],left:when,frac};
+}
+const dim=c=>'#'+[1,3,5].map(n=>Math.round(parseInt(c.slice(n,n+2),16)*.27).toString(16).padStart(2,'0')).join('');
+const TIME={start:'6:42'};
+const wall=s=>{const m=42+Math.floor(s.t/60);return `${6+Math.floor(m/60)}:${String(m%60).padStart(2,'0')}`};
+
+function runPage(s,size,o){
+  const r=reading(s), [c,ci]=COLOR[r.tone], W=size===46?208-26:162-16, max=size===46?92:73, px=fit(r.big,W,max), f=r.frac;
+  const label=s.paused?'Paused':r.label, room=size===46?66:54;
+  const parts=(on)=>`<div class="st"><span style="${on||o.flood?'':`color:${r.tone==='gray'?'#d5dfe7':c}`}">${label}</span><span>${wall(s)}</span></div>
+    <div class="num"><b style="font-size:${px}px;padding-top:${Math.max(0,(max-px)*.36)}px">${r.big}</b><em>${r.cap||'&nbsp;'}</em></div>
+    <div class="two">${r.two.map(([v,u])=>`<span>${v}<small>${u}</small></span>`).join('')}</div>`;
+  if(o.flood){
+    const l=`<div class="left">${r.left}</div>`;
+    return `<div class="flood">${parts(true)}${l}</div><div class="flood on" style="--c:${c};--ci:${ci};clip-path:inset(${(100-100*f).toFixed(1)}% 0 0 0)">${parts(true)}${l}</div>`;
+  }
+  return parts()+`<div class="band" style="--c:${c};--ci:${ci};--dim:${dim(c)};--f:${f.toFixed(3)}"><i></i><b>${r.left}</b></div>`;
+}
+function bars(parts,o={}){
+  const mins=parts.map(p=>p.mi?p.mi*(p.role==='pacer'?9.66:11.75):p.secs/60), sum=mins.reduce((a,b)=>a+b,0), H=o.h||60, W=300, gap=1.6;
+  let x=0;
+  return `<svg class="shape" viewBox="0 0 ${W} ${H+4}" height="${H+4}" preserveAspectRatio="none" aria-hidden="true">`+parts.map((p,i)=>{
+    const w=mins[i]/sum*W, h=H*(p.effort||EFFORT[p.role])/10, tone=o.tone?o.tone(p,i):COLOR[tint(p.role)][0], at=x; x+=w;
+    return `<rect x="${(at+gap/2).toFixed(2)}" y="${(H-h+4).toFixed(2)}" width="${Math.max(1,w-gap).toFixed(2)}" height="${h.toFixed(2)}" rx="2.4" fill="${tone}"/>`;
+  }).join('')+(o.at!=null?`<rect x="${(o.at*W-1.2).toFixed(1)}" y="0" width="2.4" height="${H+4}" fill="#fff"/>`:'')+'</svg>';
+}
+const WORD={run:'Easy',warm:'Warm-up',rec:'2 min easy',cool:'10 min easy',hard:'3 min hard',pacer:'5K'};
+function stepsPage(s,size){
+  const mins=p=>p.mi?p.mi*(p.role==='pacer'?9.66:11.75)*60:p.secs, sum=s.parts.reduce((a,p)=>a+mins(p),0);
+  const before=s.parts.slice(0,s.i).reduce((a,p)=>a+mins(p),0), p=s.parts[s.i], at=p?(before+(1-Math.max(0,leftOf(s))/(p.mi||p.secs))*mins(p))/sum:1;
+  const name=q=>q?(q.role==='hard'?`Hard, ${q.n} of ${q.of}`:q.role==='cool'?`${q.secs/60} min easy`:WORD[q.role]):'';
+  const rows=[['Now',p?name(p):'Past the plan'],['Next',p?name(s.parts[s.i+1])||'That’s the run':'End it when you like'],['Then',p&&s.parts[s.i+1]?name(s.parts[s.i+2])||'That’s the run':'']].filter(r=>r[1]);
+  return `<div class="st"><span>Steps</span><span>${wall(s)}</span></div><div class="pg">${bars(s.parts,{h:size===46?62:37,at,tone:(q,i)=>{const c=COLOR[tint(q.role)][0];return i<s.i?c:dim2(c)}})}
+    <div class="rows" style="margin-top:6px">${rows.map(r=>`<div><span>${r[0]}</span>${r[1]}</div>`).join('')}</div>
+    <p style="margin-top:auto;padding-bottom:${size===46?14:8}px" class="center">${s.mi.toFixed(2)} mi, ${clock(s.t)}</p></div>`;
+}
+const dim2=c=>'#'+[1,3,5].map(n=>Math.round(parseInt(c.slice(n,n+2),16)*.52).toString(16).padStart(2,'0')).join('');
+const btn=(act,text,cls='',style='')=>`<button class="b ${cls}" data-act="${act}" style="${style}">${text}</button>`;
+function result(s){
+  const h=s.done.filter(d=>d.role==='hard'), full=h.filter(d=>d.result!=='skipped'&&d.result!=='short');
+  if(s.id==='reps')return h.length===0?'The easy part counts.':full.length===h.length&&h.length>=5?`All ${['','','','','','five','six','seven'][h.length]} hard parts done.`:`${full.length} of ${Math.max(5,h.length)} hard parts done.`;
+  const p=s.done.find(d=>d.role==='pacer');
+  if(s.id==='pacer')return p&&p.result==='done'?`5K in ${clock(p.secs)}.`:'It counts as what you ran.';
+  return s.mi>=3.499?'The whole run, easy.':'It counts as what you ran.';
+}
+function screen(s,size,o={}){
+  const kind=s.run.kind, [c,ci]=COLOR[kind], tone=`--c:${c};--ci:${ci}`, st=(l='')=>`<div class="st"><span>${l}</span><span>${s.t?wall(s):TIME.start}</span></div>`, L=size===46;
+  switch(o.page||s.page){
+    case 'run':return runPage(s,size,o);
+    case 'steps':return stepsPage(s,size);
+    case 'start':return st('Today')+`<div class="pg"><div class="t">${s.run.name}</div><p style="color:#f6f7fa">${s.run.line}</p>${bars(s.parts,{h:L?30:28})}<p>${L?s.run.why:s.run.short}</p>${btn('go','Start','go',tone)}</div>`;
+    case 'count':return `<button class="count" data-act="skipcount" style="--c:${c}" aria-label="Skip the countdown">${s.count}</button>`;
+    case 'controls':{
+      const steps=s.id!=='easy'&&!s.over, add=mayAdd(s);
+      return st()+`<div class="pg"><div class="g2">${btn('pause',s.paused?'Go on':'Pause')}${btn('end','End')}${steps?btn('skip',`Skip this${L?`<small>${WORD[s.parts[s.i].role]==='5K'?'The 5K':{hard:'Hard part',rec:'Recovery',warm:'Warm-up',cool:'Cool-down'}[s.parts[s.i].role]}</small>`:''}`,add?'':'wide'):''}${add?btn('more',`One more${L?'<small>It still fits</small>':''}`):''}</div>${btn('wrong','Something feels wrong','last',`min-height:${L?56:44}px`)}</div>`;
+    }
+    case 'ask':return st()+`<div class="pg tight"><div class="t" style="font-size:${L?25:21}px">End here?</div><p>${s.mi.toFixed(1)} mi in ${clock(s.t)}. It counts as what you ran.</p><div style="margin-top:auto"></div>${btn('back','Keep going')}${btn('endnow','End the run','go','margin-top:0;background:#fff;color:#000')}</div>`;
+    case 'end':return st('Run done')+`<div class="pg">${place(kind,L?84:50)}<div class="center" style="font-weight:750;font-size:${L?21:17}px;letter-spacing:-.02em">${s.mi.toFixed(2)} mi in ${clock(s.t)}</div><p class="center">${result(s)}</p>${btn('knee','Check the knee','go',tone)}</div>`;
+    case 'knee':return st()+`<div class="pg"><h3>Left knee, at its worst on the run?</h3><div class="step">${btn('less','−','','')}<b${s.pain==null?' style="opacity:.35;font-weight:500"':''}>${s.pain==null?'–':s.pain}</b>${btn('plus','+','','')}</div><p class="center" style="color:#acb8c3">of 10. Last time 2</p>${btn(s.pain==null?'none':'signs','Next','go',`margin-top:0;background:#fff;color:#000;${s.pain==null?'opacity:.4':''}`)}</div>`;
+    case 'signs':return st()+`<div class="pg tight"><h3>Any of these?</h3><p style="font-size:${L?14:12}px;color:#acb8c3">Limping, swelling, giving way, locking, numbness, a pop, or sore to walk or hop on</p><div style="margin-top:auto"></div>${btn('signsyes','Yes, something')}${btn('nosigns','None','go','margin-top:0;background:#fff;color:#000')}</div>`;
+    case 'signsYes':return st()+`<div class="pg"><h3>What is it?</h3><p>From here it’s the same as any check-in. Not drawn again here.</p>${btn('nosigns','Go on','go','background:#fff;color:#000')}</div>`;
+    case 'effort':return st()+`<div class="pg"><h3>How hard was it?</h3><div class="g2" style="grid-template-columns:1fr">${['Easy','Fairly hard','Hard','All I had'].map((w,i)=>btn('effort'+i,w,i===3?'last':'')).join('')}</div></div>`;
+    case 'bye':{const [k,n,l]=s.run.tomorrow;return st()+`<div class="pg"><div class="t" style="font-size:${L?25:21}px">Done for today</div><p>${s.pain>4?'The knee was worse than last time. What comes tomorrow waits for how it is in the morning.':'Saved in Apple Health. The details are on your phone.'}</p>${s.pain>4?'</div>':`<div style="margin-top:auto;padding:0 6px ${L?16:6}px"><p style="padding:0;color:#acb8c3">Tomorrow</p><div style="display:flex;gap:9px;align-items:center;font-weight:700;margin-top:3px">${icon(k,L?28:23,COLOR[k][0])}<span>${n}<br><span style="font-weight:500">${l}</span></span></div></div></div>`}`}
+    case 'wrong':return st()+`<div class="pg wr">${btn('sos','Chest pain, fainted or very short of breath','','flex:1')}${btn('sos','Back pain with numb or weak legs<small>Or numb between the legs, or new bladder or bowel trouble</small>','','flex:1.5')}<div class="g2">${btn('where','A sore spot','','border-bottom-left-radius:'+(L?36:25)+'px')}${btn('ill','Just ill','','border-bottom-right-radius:'+(L?36:25)+'px')}</div></div>`;
+    case 'sos':return st()+`<div class="pg halt"><div class="t">Stop now</div><p>Call 911 or your local emergency number. Tell someone near you.</p><div style="margin-top:auto"></div>${btn('call','Call 911','stop')}${btn('passed','It has passed','last')}</div>`;
+    case 'passed':return st()+`<div class="pg"><div class="t" style="font-size:${L?25:21}px">No more today</div><p>Talk to a doctor before you train again, even if you feel fine now. Your run is saved.</p></div>`;
+    case 'ill':return st()+`<div class="pg"><div class="t" style="font-size:${L?25:21}px">Rest until it passes</div><p>Your run is saved. Tell the app when you’re better. The first run back is an easy one.</p></div>`;
+    case 'where':return st()+`<div class="pg"><h3>Where?</h3>${btn('walk','Left knee<small>Already being watched</small>','','min-height:'+(L?60:48)+'px')}${btn('walk','Somewhere new<small>Describe it on your phone later</small>','','min-height:'+(L?60:48)+'px')}</div>`;
+    case 'walk':return st()+`<div class="pg tight"><h3 style="font-size:${L?20:16.5}px">Stop running and walk back</h3><p>That’s enough for today.</p><div style="margin-top:auto"></div>${btn('keepwalk','Keep recording the walk')}${btn('endnow','End the run','go','margin-top:0;background:#fff;color:#000')}</div>`;
+  }
+  return '';
+}
+function watch(s,size,o={}){
+  const off=o.off&&(o.page||s.page)==='run';
+  return `<div class="w s${size} ${o.live?'live':''} ${o.still?'still':''}"><div class="scr ${off?'off':''} ${s.paused&&(o.page||s.page)==='run'?'paused':''}">${screen(s,size,o)}</div></div>`;
+}
+
+// ---------- try it ----------
+const $=id=>document.getElementById(id);
+const ui={run:'reps',speed:10,size:46,off:false};
+let s=begin(ui.run), shown='', shell=0, lastCue=0;
+const inRun=()=>['run','steps','controls'].includes(s.page);
+function paint(){
+  const key=ui.size;
+  if(shell!==key){$('live').innerHTML=`<div class="w s${ui.size} live" style="--z:${ui.size===46?1.34:1.52}"><div class="scr"></div></div>`;shell=key;shown=''}
+  const box=$('live').firstChild, scr=box.firstChild, html=screen(s,ui.size,{});
+  if(html!==shown){scr.innerHTML=html;shown=html}
+  const main=s.page==='run';
+  scr.className='scr'+(ui.off&&main?' off':'')+(s.paused&&main?' paused':'');
+  if(s.cueAt!==lastCue){
+    lastCue=s.cueAt;$('cue').textContent=s.cue;
+    if(s.cue.includes('uzz')||s.cue.includes('tick')){box.classList.remove('buzz');void box.offsetWidth;box.classList.add('buzz')}
+  }
+  const run=inRun();
+  for(const b of $('page').children){b.disabled=!run;b.setAttribute('aria-pressed',run&&b.dataset.v===s.page)}
+  $('jump').disabled=isEnded(s)||s.paused||s.over&&s.saidLimit;
+  $('jump').textContent=s.page==='start'?'Start the run':s.over?'To today’s limit':'To the next change';
+}
+function choices(id,list,get,set){
+  $(id).innerHTML=list.map(([v,t])=>`<button data-v="${v}">${t}</button>`).join('');
+  const mark=()=>{for(const b of $(id).children)b.setAttribute('aria-pressed',String(get())===b.dataset.v)};
+  $(id).onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){set(b.dataset.v);mark();paint()}};mark();
+}
+function restart(id){ui.run=id;s=begin(id);lastCue=0;shown='';$('cue').textContent='Tap Start on the watch';phone()}
+function end(){
+  if(!s.over&&s.parts[s.i]&&s.pt>0){const p=s.parts[s.i];s.how='early';finish(s,p.role==='run'||p.role==='cool'||p.role==='warm'?'done':'short')}
+  s.over=true;s.paused=false;s.page='end';say(s,'One short buzz as the piece goes in');phone();
+}
+const ACT={
+  go(){s.page='count';s.count=3;tickDown()},
+  skipcount(){s.page='run';say(s,'Recording')},
+  pause(){s.paused=!s.paused;s.page='run';say(s,s.paused?'Paused. The part waits too':'Going on')},
+  end(){s.over?end():s.page='ask'}, back(){s.page='run'}, endnow(){end()},
+  skip(){finish(s,'skipped');s.page='run'}, more(){oneMore(s);say(s,'One more, with a recovery before it')},
+  wrong(){s.page='wrong'},
+  sos(){s.how='wrong';s.page='sos';say(s,'The run is ended and saved. No buzz from here on');phone()},
+  call(){$('cue').textContent='In this mock-up the button does nothing'}, passed(){s.page='passed'},
+  ill(){s.how='wrong';s.page='ill';phone()}, where(){s.page='where'}, walk(){s.page='walk'},
+  keepwalk(){s.parts=s.parts.slice(0,s.i);s.over=true;s.how='wrong';s.page='run';say(s,'Recording the walk. No more cues')},
+  knee(){s.page='knee'}, less(){s.pain=Math.max(0,(s.pain??2)-1)}, plus(){s.pain=s.pain==null?2:Math.min(10,s.pain+1)}, none(){},
+  signs(){s.page='signs'}, signsyes(){s.page='signsYes'}, nosigns(){s.page=s.run.kind==='hard'?'effort':'bye'}
+};
+[0,1,2,3].forEach(i=>ACT['effort'+i]=()=>{s.effort=i;s.page='bye';phone()});
+function tickDown(){const mine=s;setTimeout(()=>{if(s!==mine||s.page!=='count')return;s.count--;if(s.count>0)tickDown();else ACT.skipcount();paint()},700)}
+let from=null;
+$('live').addEventListener('click',e=>{if(from&&from.moved)return;const b=e.target.closest('[data-act]');if(b){ACT[b.dataset.act]();paint()}});
+// Swipe right for the controls, and the Crown or a swipe up for the steps
+$('live').addEventListener('pointerdown',e=>{from={x:e.clientX,y:e.clientY,moved:false}});
+addEventListener('pointerup',e=>{
+  if(!from)return;
+  const dx=e.clientX-from.x, dy=e.clientY-from.y;
+  if(Math.abs(dx)>34&&Math.abs(dx)>Math.abs(dy)&&inRun()){from.moved=true;s.page=dx>0?'controls':'run';paint()}
+});
+$('live').style.touchAction='pan-y';
+$('live').addEventListener('wheel',e=>{if(!inRun())return;e.preventDefault();s.page=e.deltaY>0?'steps':'run';paint()},{passive:false});
+$('jump').onclick=()=>{
+  if(s.page==='start'){ACT.go();ACT.skipcount();paint();return}
+  s.page='run';
+  if(s.over){while(!s.saidLimit)second(s)}
+  else{const i=s.i, near=()=>{const p=s.parts[s.i], l=leftOf(s);return p.mi?l<=.012:l<=7};if(near())while(s.i===i)second(s);else while(s.i===i&&!near())second(s)}
+  paint();
+};
+choices('page',[['controls','Controls'],['run','The run'],['steps','Steps']],()=>s.page,v=>{if(inRun())s.page=v});
+choices('run',Object.entries(RUNS).map(([k,r])=>[k,r.pick]),()=>ui.run,restart);
+choices('speed',[[1,'Real time'],[10,'10 ×'],[60,'60 ×']],()=>ui.speed,v=>ui.speed=+v);
+choices('size',[[46,'46 mm'],[40,'40 mm']],()=>ui.size,v=>ui.size=+v);
+choices('wrist',[[false,'Wrist up'],[true,'Wrist down']],()=>ui.off,v=>ui.off=v==='true');
+
+// ---------- every screen, both sizes ----------
+function at(id,test,page='run',o={}){const q=begin(id);q.page='run';let n=0;while(!test(q)&&n++<9000)second(q);q.page=page;return [q,o]}
+const third=q=>q.parts[q.i]&&q.parts[q.i].role==='hard'&&q.parts[q.i].n===3&&q.pt>=96;
+const finished=q=>{if(!q.over)return false;return true};
+const ALL=[
+  ['Before the start',at('reps',()=>true,'start')],
+  ['Easy: heart rate, and the miles left',at('easy',q=>q.mi>=1.84)],
+  ['A hard part: its pace so far, and the time left',at('reps',third)],
+  ['A recovery: the time left is the big number',at('reps',q=>q.done.length===6&&q.pt>=52)],
+  ['Pacer: ahead or behind',at('pacer',q=>q.i===1&&q.mi-q.p0>=1.9)],
+  ['Wrist down: the same places, dimmer',at('reps',third,'run',{off:true})],
+  ['Steps, with the Crown',at('reps',third,'steps')],
+  ['Controls, with a swipe',at('reps',q=>q.parts[q.i]&&q.parts[q.i].n===5&&q.pt>90,'controls')],
+  ['Something feels wrong',at('reps',third,'wrong')],
+  ['Stop',at('reps',third,'sos')],
+  ['The piece is in',at('reps',finished,'end')],
+  ['Afterwards, for a sore spot',at('reps',finished,'knee')]
+];
+$('all').innerHTML=ALL.map(([cap,[q,o]])=>`<figure><div class="pair" aria-hidden="true">${watch(q,46,{...o,still:true})}${watch(q,40,{...o,still:true})}</div><figcaption>${cap}</figcaption></figure>`).join('');
+$('all').querySelectorAll('button').forEach(b=>b.tabIndex=-1);
+$('duo').innerHTML=[['Hard part',at('reps',third)],['Recovery',at('reps',q=>q.done.length===6&&q.pt>=52)],['Easy run',at('easy',q=>q.mi>=1.5)]].map(([cap,[q]])=>`<figure>${watch(q,40,{flood:true})}${cap}</figure>`).join('');
+
+// ---------- the run on the phone ----------
+const whole={};
+function finishedRun(id){if(!whole[id]){const q=begin(id);q.page='run';while(!q.over)second(q);q.page='end';whole[id]=q}return whole[id]}
+function phone(){
+  const live=isEnded(s)&&s.t>0, q=live?s:finishedRun(ui.run), kind=q.run.kind, h=q.done.filter(d=>d.role==='hard'), css=v=>`var(--${v})`;
+  $('from').textContent=live?'This is the run you just did above.':'As it looks after the whole run. End one above, and yours is here instead.';
+  const avg=q.hist.reduce((a,x)=>a+x[1],0)/Math.max(1,q.hist.length);
+  let out=`<div class="head"><div><div class="q" style="font-size:15px">Tuesday</div><div class="big">${q.run.name}</div></div><svg width="66" height="70" viewBox="-60 -64 120 128" aria-hidden="true"><path d="${cell(false)}" fill="${COLOR[kind][0]}"/>${draw(kind,60,COLOR[kind][1])}</svg></div>
+    <div class="facts"><div><b>${q.mi.toFixed(2)}</b><span>miles</span></div><div><b>${clock(q.t)}</b><span>time</span></div><div><b>${Math.round(avg)}</b><span>heart rate</span></div></div>`;
+  const ok=h.filter(d=>d.result!=='skipped'&&d.result!=='short'), [a,b]=q.run.range||[], inside=ok.filter(d=>d.pace>=a-5&&d.pace<=b+5);
+  const fast=ok.length?ok.reduce((x,y)=>y.pace<x.pace?y:x):null, nth=['','first','second','third','fourth','fifth','sixth','seventh'], count=n=>['None','One','Two','Three','Four','Five','Six','Seven'][n];
+  const over=q.hist.filter(x=>x[1]>LIMIT).length*5/60, pc=q.done.find(d=>d.role==='pacer');
+  const words=q.how==='wrong'?'You stopped because something felt wrong. That was right.'
+    :q.id==='reps'?(ok.length===1?`The ${nth[ok[0].n]} was ${inside.length?'in':'outside'} your range.`:ok.length?`${inside.length===ok.length?`All ${count(ok.length).toLowerCase()}`:`${count(inside.length)} of ${count(ok.length).toLowerCase()}`} in your range. The ${nth[fast.n]} was the fastest.`:'You stopped before a hard part was done. The miles count.')
+    :q.id==='pacer'?(pc&&pc.result==='done'?`5K in ${clock(pc.secs)}, ${Math.abs(Math.round(1800-pc.secs))} seconds ${pc.secs<=1800?'ahead of':'behind'} the pacer.`:'You stopped before the 5K was over. The miles count.')
+    :over>=1?`Under ${LIMIT}, but for ${Math.round(over)} ${Math.round(over)===1?'minute':'minutes'} on the hill.`:`Under ${LIMIT} all the way.`;
+  out+=`<p class="say">${words}</p>`;
+  if(q.done.length>1){
+    const longest=q.done.map(d=>({role:d.role,secs:Math.max(d.secs,20),result:d.result}));
+    out+=`<div style="margin-top:14px">${bars(longest,{h:64,tone:d=>d.result==='skipped'?css('done'):COLOR[tint(d.role)][0]}).replace('class="shape"','style="display:block;width:100%"')}</div><div class="tip">Each part, as wide as it was long</div>`;
+  }
+  if(ok.length){
+    // Fast is on the right. One row for each hard part, on the range it was meant to have.
+    const W=344,row=36,lo=625,hi=565,x=v=>46+(lo-Math.max(hi,Math.min(lo,v)))/(lo-hi)*(W-46-62),H=h.length*row+26;
+    out+=`<h3>The hard parts</h3><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Pace of each hard part">
+      <rect x="${x(b)}" y="0" width="${x(a)-x(b)}" height="${H-26}" rx="6" fill="${css('band')}"/>
+      ${h.map((d,i)=>{const y=i*row+row/2,skip=!ok.includes(d),cx=skip?0:x(d.pace);return `<text x="0" y="${y+5}">${d.n}${d.result==='added'?' extra':''}</text><line x1="46" x2="${W-62}" y1="${y}" y2="${y}" stroke="${css('line')}" stroke-width="1"/>${skip?'':`<circle cx="${cx}" cy="${y}" r="6.5" fill="${css('hardmark')}" stroke="${css('paper')}" stroke-width="2"/>`}<text class="v" x="${W}" y="${y+5}" text-anchor="end">${skip?(d.result==='skipped'?'Skipped':'Stopped'):clock(d.pace)}</text>`}).join('')}
+      <text x="${(x(a)+x(b))/2}" y="${H-7}" text-anchor="middle">Range ${clock(a)} to ${clock(b)}</text></svg><div class="tip">Minutes a mile. Further right is faster</div>`;
+  }
+  const last=q.mi-q.splits.length, rows=[...q.splits.map((m,i)=>[String(i+1),m[1],m[2]])];
+  if(last>.05)rows.push([last.toFixed(2),(q.t-q.s0)/last,q.sn?q.shr/q.sn:q.hr]);
+  if(rows.length)out+=`<h3>Miles</h3><table><thead><tr><th>Mile</th><th>Pace</th><th>Heart rate</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r[0]}</td><td>${clock(r[1])}</td><td>${Math.round(r[2])}</td></tr>`).join('')}</tbody></table>`;
+  if(q.hist.length>3){
+    const W=344,H=128,min=90,max=190,end=q.hist.at(-1)[0],X=t=>t/end*(W-34),Y=v=>H-18-(v-min)/(max-min)*(H-26), pts=q.hist.map(p=>`${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('L');
+    out+=`<h3>Heart rate</h3><svg id="hr" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Heart rate over the run" style="touch-action:pan-y">
+      ${[100,180].map(v=>`<text x="${W}" y="${Y(v)+4}" text-anchor="end">${v}</text>`).join('')}
+      <line x1="0" x2="${W-34}" y1="${Y(LIMIT)}" y2="${Y(LIMIT)}" stroke="${css('quiet')}" stroke-width="1" stroke-dasharray="4 4"/><text x="${W}" y="${Y(LIMIT)+4}" text-anchor="end">${LIMIT}</text>
+      <path d="M${pts}" fill="none" stroke="${css(kind==='hard'?'hardmark':'easymark')}" stroke-width="2" stroke-linejoin="round"/>
+      <circle id="dot" r="5" fill="${css('ink')}" stroke="${css('paper')}" stroke-width="2" visibility="hidden"/>
+      <text x="0" y="${H-2}">0:00</text><text x="${W-34}" y="${H-2}" text-anchor="end">${clock(q.t)}</text></svg><div class="tip" id="tip">Dashed: your limit for easy parts. Touch the line for a value</div>`;
+  }
+  const next=q.how==='wrong'?'The next pick waits for how you feel tomorrow.':q.id==='reps'&&inside.length>=5?'One more like this, and your range gets 1% faster: 9:35 to 9:55.':q.id==='reps'?'Your range stays 9:40 to 10:00.':q.id==='pacer'?'The paces of your hard runs now come from this result.':'An easy run never sets a pace. It’s your heart rate that counts.';
+  out+=`<div class="note"><b>What it changes</b><br>${next}</div><p class="q" style="font-size:14.5px;margin-top:16px">Saved in Apple Health once, with the route. Only Health has the route.</p>`;
+  $('phone').innerHTML=out;
+  const svg=$('hr');
+  if(svg)svg.onpointermove=svg.onpointerdown=e=>{
+    const box=svg.getBoundingClientRect(), f=(e.clientX-box.left)/box.width*344/310, p=q.hist[Math.max(0,Math.min(q.hist.length-1,Math.round(f*(q.hist.length-1))))];
+    $('dot').setAttribute('cx',p[0]/q.hist.at(-1)[0]*310);$('dot').setAttribute('cy',128-18-(p[1]-90)/100*102);$('dot').setAttribute('visibility','visible');
+    $('tip').textContent=`${Math.round(p[1])} at ${clock(p[0])}`;
+  };
+}
+
+// ---------- what the plan can make ----------
+const P=(role,m,effort)=>({role,secs:m*60,effort}), rep=(n,a,b)=>Array.from({length:n},(_,i)=>i<n-1?[a,b]:[a]).flat();
+$('kinds').innerHTML=[
+  ['Easy','By heart rate, or by talking',[P('run',38)]],
+  ['Long run with a fast finish','6 × 20 seconds quick, 1 minute easy',[{role:'long',secs:72*60,effort:4},...rep(6,P('hard',.7,7),P('rec',1.3,3)),P('cool',5)]],
+  ['Run and walk','Run 1 minute, walk 2, seven times',rep(7,P('run',1,4),P('rec',2,1.5))],
+  ['Quick and relaxed','6 × 30 seconds, 90 seconds easy',[P('warm',10),...rep(6,P('hard',.9,6),P('rec',1.6)),P('cool',10)]],
+  ['Short repeats','6 × 2 minutes, 2 minutes easy',[P('warm',10),...rep(6,P('hard',2),P('rec',2)),P('cool',10)]],
+  ['Long repeats','5 × 1 km at your 5K pace',[P('warm',10),...rep(5,P('hard',6),P('rec',2)),P('cool',10)]],
+  ['Threshold','3 × 8 minutes at a pace you could hold for an hour',[P('warm',10),...rep(3,P('hard',8,7),P('rec',2)),P('cool',10)]],
+  ['Pyramid','1, 2, 3, 2, 1 minutes',[P('warm',10),...[1,2,3,2,1].flatMap((m,i)=>i<4?[P('hard',m),P('rec',m)]:[P('hard',m)]),P('cool',10)]],
+  ['Race pace','2 × 20 minutes at the pace of your race',[P('warm',10),P('hard',20,7),P('rec',3),P('hard',20,7),P('cool',10)]],
+  ['Pacer','5K toward a time, ahead or behind',[P('warm',10),P('hard',30,9),P('cool',5)]]
+].map(([n,l,p])=>`<li><b>${n}</b><span>${l}</span>${bars(p,{h:38,tone:q=>q.role==='long'?COLOR.long[0]:COLOR[tint(q.role)][0]}).replace('class="shape"','')}</li>`).join('');
+
+// ---------- start ----------
+const root=document.documentElement, wants=matchMedia('(prefers-color-scheme:dark)');
+function theme(dark){root.dataset.theme=dark?'dark':'light';$('theme').textContent=dark?'Light':'Dark'}
+theme(wants.matches);$('theme').onclick=()=>theme(root.dataset.theme!=='dark');
+restart(ui.run);paint();
+let then=0, debt=0;
+(function frame(now){
+  const dt=Math.min(.25,(now-then)/1000||0);then=now;
+  if(s.page!=='start'&&s.page!=='count'&&!isEnded(s)&&!s.paused){
+    debt+=dt*ui.speed;const n=Math.floor(debt);
+    if(n){debt-=n;advance(s,n);paint()}
+  }
+  requestAnimationFrame(frame);
+})(0);
+</script>
+</body>
+</html>
