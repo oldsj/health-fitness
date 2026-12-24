@@ -191,11 +191,14 @@ private struct RaceDay: View {
         @Environment(AppModel.self) private var model
 
         var body: some View {
-            Menu("Set an invented race") {
+            Menu {
                 button("10K today", 10, 0)
                 button("10K in 5 days", 10, 5)
                 button("Marathon in 5 days, best effort", 42.195, 5, goesAhead: true)
                 button("10K two days ago", 10, -2)
+            } label: {
+                Text("Set an invented race").frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
             }
         }
 

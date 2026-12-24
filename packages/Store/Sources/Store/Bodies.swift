@@ -2,7 +2,7 @@
 
 import Core
 
-private func require(_ condition: Bool, _ field: String) throws {
+func require(_ condition: Bool, _ field: String) throws {
     guard condition else { throw StoreError.damaged(field) }
 }
 

@@ -82,7 +82,7 @@ struct TodayPage: View {
 
     private var today: some View {
         let now = Shown(
-            day: known.today, week: model.picture(), how: pick.pick.how(unit) + night,
+            day: known.today, week: model.picture(), how: how(pick.pick) + night,
             reason: pick.reason.text,
             next: next)
         let shown = landing ?? now
@@ -123,6 +123,19 @@ struct TodayPage: View {
             "Last night is in. Before that, today was \(was.kind == .rest ? "a day of rest" : was.words(unit))."
         }
         return [pick.facts.recovery?.line, before].compactMap(\.self)
+    }
+
+    /// Today's lift, while the pick has one that isn't done.
+    private var lift: NextLift? {
+        guard !pick.isDone, pick.pick.kind == .lift || pick.second?.workout.kind == .lift else { return nil }
+        return model.nextLift
+    }
+
+    private func how(_ workout: Core::Workout) -> [String] {
+        guard workout.kind == .lift, let lift else { return workout.how(unit) }
+        let exercises = lift.plan.exercises.map { model.lifting.name($0.exerciseID) }
+        return ["\(model.lifting.workoutName(lift.plan.workoutID)): \(exercises.joined(separator: ", "))"]
+            + (lift.needs.mode == .light ? ["About 10% lighter, a third fewer sets"] : [])
     }
 
     /// Below the name of a day of rest.
@@ -174,6 +187,10 @@ struct TodayPage: View {
                         second.workout.length(unit),
                         second.hoursAfter.map { "at least \($0) hours later" } ?? "right after is fine",
                     ].joined(separator: ", "))
+            }
+            if let lift { LiftCard(next: lift) }
+            if pick.pick.kind == .lift, !pick.isDone, model.lifting.workouts.isEmpty {
+                fact("Your workouts", "Add them under Lift, and today's weights show here.")
             }
             rows
             GoalRows()

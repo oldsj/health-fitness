@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/track_event.1.json",
+  "description": "Something the user did to a line of progression between two lifts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "track_id",
+    "kind"
+  ],
+  "properties": {
+    "track_id": {
+      "$ref": "../common.json#/$defs/id"
+    },
+    "kind": {
+      "enum": [
+        "weight_set",
+        "usual_backoff_drop",
+        "copied"
+      ]
+    },
+    "weight": {
+      "$ref": "../common.json#/$defs/weight"
+    },
+    "from_track_id": {
+      "$ref": "../common.json#/$defs/id"
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "weight"
+      ],
+      "properties": {
+        "kind": {
+          "const": "weight_set"
+        },
+        "from_track_id": false
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "usual_backoff_drop"
+        },
+        "weight": false,
+        "from_track_id": false
+      }
+    },
+    {
+      "required": [
+        "from_track_id"
+      ],
+      "properties": {
+        "kind": {
+          "const": "copied"
+        },
+        "weight": false
+      }
+    }
+  ]
+}

@@ -334,7 +334,7 @@ public struct Reader {
         ).map { try record(kind, $0, body: nil) }
     }
 
-    private func fetch<Body: RecordBody>(
+    func fetch<Body: RecordBody>(
         _ type: Body.Type, where condition: String, _ arguments: StatementArguments
     ) throws -> [Saved<Body>] {
         let order = (Body.dayField.map { [$0] } ?? []) + ["edited_at", "device_id", "id"]

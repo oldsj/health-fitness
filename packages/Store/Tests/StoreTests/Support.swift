@@ -49,6 +49,14 @@ extension Store {
         return value!
     }
 
+    func insert(_ body: any RecordBody, id: RecordID) throws {
+        try merge([
+            Record(
+                kind: type(of: body).kind, id: id, editedAt: moment("02T06:00"), deviceID: Samples.device,
+                body: body.json)
+        ])
+    }
+
     /// Puts in whole records of any kind, as if they came from another device.
     func insert(_ bodies: [any RecordBody], editedAt: Moment, from device: RecordID = .new()) throws {
         try merge(
@@ -57,6 +65,15 @@ extension Store {
                     kind: type(of: body).kind, id: body.fixedID ?? .new(), editedAt: editedAt,
                     deviceID: device, body: body.json)
             })
+    }
+}
+
+/// Every row that is worked out from lift events.
+func derived(_ store: Store) throws -> [String] {
+    try store.database.read { db in
+        try ["lift_session", "session_exercise", "lift_set", "track_state"].flatMap { table in
+            try Row.fetchAll(db, sql: "SELECT * FROM \(table)").map { "\(table) \($0)" }.sorted()
+        }
     }
 }
 
@@ -77,7 +94,9 @@ enum Samples {
         ])
     }
 
-    static var all: [any RecordBody] {
+    static var all: [any RecordBody] { basics + lifts.map(\.1) }
+
+    private static var basics: [any RecordBody] {
         let session = PlannedSession(
             weekStart: day("2026-03-02"), date: day("2026-03-05"), dayOrder: 1, kind: .runQuality,
             light: true, minutes: 48, spec: json(#"{"steps":[{"km":1.5,"repeat":4}],"hr_max":150}"#),
@@ -207,7 +226,8 @@ enum Samples {
 
     /// Every sample, and a deleted record.
     static func fill(_ store: Store) throws {
-        try store.insert(all, editedAt: moment("31T12:00"), from: device)
+        try store.insert(basics, editedAt: moment("31T12:00"), from: device)
+        for (id, body) in lifts { try store.insert(body, id: id) }
         try store.write(now: at("31T13:00")) { writer in
             let gone = Availability(date: day("2026-03-20"), minutes: 30, twoSessionsOK: false)
             try writer.delete(Availability.self, writer.save(gone))

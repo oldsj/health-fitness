@@ -55,7 +55,9 @@
           "enum": [
             "availability",
             "daily_metric",
+            "exercise",
             "goal",
+            "gym",
             "hand_move",
             "issued_plan",
             "plan_week",

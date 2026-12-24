@@ -12,7 +12,7 @@ public struct HardRun: Hashable, Codable, Sendable {
     public var id: String
     public var day: LocalDate
     public var kind: HardSession
-    /// `nil` for one without a range of pace, and when nobody recorded its parts.
+    /// `nil` when nobody recorded its parts, and for one by feel that wasn't too hard.
     public var result: Result?
 
     public init(id: String, day: LocalDate, kind: HardSession, result: Result? = nil) {
@@ -56,10 +56,12 @@ public struct HardRun: Hashable, Codable, Sendable {
     public init?(id: String, day: LocalDate, run: RunDetails, parts: [Part], effort: Double?) {
         guard let kind = run.session else { return nil }
         self.init(id: id, day: day, kind: kind)
-        guard parts.contains(where: \.hasPace) else { return }
+        guard !parts.isEmpty else { return }
         let planned = run.blocks.reduce(0) { $0 + $1.repeats * $1.steps.count { $0.kind == .hard } }
         if parts.count(where: \.isWhole) < planned || effort ?? 0 >= Double(run.effort + 2) {
             result = .tooHard
+        } else if !parts.contains(where: \.hasPace) {
+            result = nil
         } else if let effort, effort <= Double(run.effort), parts.allSatisfy(\.isOnTarget) {
             result = .onTarget
         } else {
@@ -84,10 +86,12 @@ extension DayLog {
             + allowed.filter { last[$0] != nil }.sorted { last[$0]! < last[$1]! }
     }
 
-    /// One of the kinds, as long as it is by now. Steady and threshold grow with each one done.
+    /// One of the kinds, as long as it is by now. Steady and threshold grow with each one done that
+    /// wasn't too hard.
     func session(_ kind: HardSession, on day: LocalDate) -> QualitySession {
         let done = (hardRuns ?? []).count {
-            $0.kind == kind && (1...BestResult.countsForDays).contains(day.days(since: $0.day))
+            $0.kind == kind && $0.result != .tooHard
+                && (1...BestResult.countsForDays).contains(day.days(since: $0.day))
         }
         return switch kind {
         case .quick: .light

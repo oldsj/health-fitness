@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/exercise.1.json",
+  "description": "One of the user's exercises.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "rules",
+    "track_scope",
+    "archived"
+  ],
+  "properties": {
+    "name": {
+      "$ref": "../common.json#/$defs/text"
+    },
+    "rules": {
+      "$ref": "../common.json#/$defs/exercise_rules"
+    },
+    "track_scope": {
+      "description": "Whether the same exercise in two workouts moves one weight or two.",
+      "enum": [
+        "auto",
+        "shared",
+        "per_workout"
+      ]
+    },
+    "archived": {
+      "type": "boolean"
+    },
+    "note": {
+      "$ref": "../common.json#/$defs/text"
+    }
+  }
+}

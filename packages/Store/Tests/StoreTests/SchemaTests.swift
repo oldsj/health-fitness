@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Store
@@ -7,10 +8,21 @@ import Testing
 /// any other so that a rule can't be skipped without notice.
 struct SchemaChecker {
     let folder = repo.appending(path: "schemas")
+    /// Each file is read once. The checks below ask for them many thousand times.
+    private static let files = Mutex<[URL: JSON]>([:])
+
+    private func read(_ url: URL) throws -> JSON {
+        try Self.files.withLock { files in
+            if let file = files[url] { return file }
+            let file = try JSON(parsing: Data(contentsOf: url))
+            files[url] = file
+            return file
+        }
+    }
 
     func accepts(_ value: JSON, _ file: String) throws -> Bool {
         let url = folder.appending(path: file)
-        return try accepts(value, try JSON(parsing: Data(contentsOf: url)), in: url)
+        return try accepts(value, try read(url), in: url)
     }
 
     private func accepts(_ value: JSON, _ schema: JSON, in file: URL) throws -> Bool {
@@ -32,7 +44,7 @@ struct SchemaChecker {
             let target =
                 parts[0].isEmpty
                 ? file : file.deletingLastPathComponent().appending(path: parts[0]).standardized
-            var schema = try JSON(parsing: Data(contentsOf: target))
+            var schema = try read(target)
             for key in parts.dropFirst().joined().split(separator: "/") {
                 guard case .object(let object) = schema, let next = object[String(key)] else {
                     throw StoreError.damaged("no \(ref)")

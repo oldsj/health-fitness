@@ -270,7 +270,15 @@ struct VerdictRows: View {
         if let better = plan.withAnotherRun, plan.verdict != .onHold {
             Text("With one more run a week it would be \(better.words.lowercased()).")
         }
-        if plan.verdict != .onHold, let heldBack = plan.heldBack {
+        // The sentence of a race that is too tight says this itself.
+        if [.thin, .onTrack].contains(plan.verdict), plan.runsLeftOut > 0 {
+            Text(
+                "Your free days have room for \(plan.runsAWeek) of the \(plan.runsAWeek + plan.runsLeftOut) runs a week."
+            )
+        }
+        if let bone = plan.healingBone {
+            Text("It's the bone in your \(bone.name). Until it has healed, there's no way to go ahead.")
+        } else if plan.verdict != .onHold, let heldBack = plan.heldBack {
             Text("\(heldBack) slows the build-up down for now.")
         }
         if let time = plan.predicted(for: plan.goal) { Text(time) }

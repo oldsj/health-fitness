@@ -88,6 +88,10 @@
                         model.doTodaysWorkout()
                     }
                 }
+                if model.nextLift != nil {
+                    Button("Do the next lift, every rep") { model.doNextLift(missing: false) }
+                    Button("Do the next lift, and miss a rep") { model.doNextLift(missing: true) }
+                }
                 Button("Delete everything and start over", role: .destructive) { model.startOver() }
             }
         }

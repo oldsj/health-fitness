@@ -141,6 +141,11 @@ private struct Judge {
 
         let done = sets.filter { reps($0) != nil }
         let missed = done.filter { reps($0)! < target.low }
+        // An older session that is corrected or arrives late changes the track under this one. This one is
+        // still judged from the weight it was planned with, and the next one goes on from there.
+        if let planned = done.first?.planned, planned != update.track.weight.flatMap({ loads.fit($0) }) {
+            update.track.moveTo(planned, because: .start)
+        }
         if update.track.weight == nil {
             update.outcome = foundStart(done, missed: missed, track: &update.track)
         } else if !missed.isEmpty {
