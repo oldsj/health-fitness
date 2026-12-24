@@ -236,7 +236,9 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 - **Double Tap.** Mark the main button with [`handGestureShortcut(.primaryAction)`](https://developer.apple.com/documentation/watchos-apps/enabling-double-tap). Each screen gets one primary action, and it must be visible. It needs Apple Watch Series 9, Ultra 2 or SE 3, or later.
 - **Action button** (Ultra only). [`StartWorkoutIntent`](https://developer.apple.com/documentation/appintents/actionbuttonarticle) starts today's lift. While the session runs, a donated "Log set" intent becomes the button's next action **[S6]**.
 - **Crash or relaunch.** The set log is already in the database. On launch, `handleActiveWorkoutRecovery()` and [`recoverActiveWorkoutSession`](https://developer.apple.com/documentation/healthkit/hkhealthstore/recoveractiveworkoutsession(completion:)) bring back the session. If that fails, keep logging and save a plain workout with the right start and end times.
-- **No phone.** The watch holds the routine, equipment, next weights and last time's numbers. After workout A it calculates B itself.
+- **No phone.** The watch holds the routine, equipment, next weights and last time's numbers. After workout A it calculates B itself. The lift settings come with the day, because settings aren't sent as records.
+- **A lift counts for the day from its finish,** from our own log. Once Health has its workout, the two are one by the lift session ID.
+- **Something hurts during a lift.** `Known.ruledOut(in:)` names the exercises with sets left that a sore spot rules out by now, wherever it was reported. The watch offers nothing else until the user has stopped them.
 - **Abandoned workout.** After 60 minutes without a set, notify once. At the next launch, offer to finish it as of the last set.
 
 ### Phone and watch in the same session
@@ -255,7 +257,9 @@ One `HKWorkout` per lift, saved by the device that ran the session:
 
 - type, start, end, heart rate and active energy;
 - `HKMetadataKeySyncIdentifier` and `HKMetadataKeyExternalUUID` set to our lift session ID, so a retry can't create a second workout;
-- an effort score of 1 to 10 if the user gives one, linked with [`relateWorkoutEffortSample`](https://developer.apple.com/documentation/healthkit/hkhealthstore/relateworkouteffortsample(_:with:activity:completion:)).
+- an effort score if the user gives one, with the same four answers as [after a hard run](running.md#after-the-run), linked with [`relateWorkoutEffortSample`](https://developer.apple.com/documentation/healthkit/hkhealthstore/relateworkouteffortsample(_:with:activity:completion:)).
+
+`LiftsToHealth` in `AppLogic` makes sure of the one workout. It looks for one with the lift's ID before it saves a plain one, and runs again at every start for the lifts of the last week that this device started. On a locked watch nobody can tell whether it is there, so it waits.
 
 HealthKit has no type for sets, reps or weight lifted (searched the current docs index and the 27.3 SDK headers). Don't pack them into metadata: any app allowed to read workouts could see them, and our own store would still be needed to query them. Editing a set later doesn't touch Health unless the start or end time changes.
 

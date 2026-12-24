@@ -252,11 +252,15 @@ extension Known.Spot {
         return asks
     }
 
-    /// The check-ins for something that hurts right now. During a run it can only be about that one.
+    /// The check-ins for something that hurts right now. During a run or a lift it can only be about that
+    /// one.
     ///
     /// - Parameter runStarted: `LocalState.runStarted`.
-    public func asks(_ known: Known, runStarted: Date?, now: Date) -> [CheckInAsk] {
-        known.isOutOnRun(since: runStarted, now: now) ? [askOfNewSession(known)] : asks(known, now: now)
+    public func asks(
+        _ known: Known, runStarted: Date?, isLifting: Bool = false, now: Date
+    ) -> [CheckInAsk] {
+        isLifting || known.isOutOnRun(since: runStarted, now: now)
+            ? [askOfNewSession(known)] : asks(known, now: now)
     }
 
     /// About a workout that Health doesn't have yet.
