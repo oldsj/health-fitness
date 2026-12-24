@@ -15,9 +15,9 @@ struct RunPage: View {
     @Environment(\.isLuminanceReduced) private var isDim
 
     var body: some View {
+        let face = RunFace(now)
         GeometryReader { space in
             let size = Sizes(width: space.size.width)
-            let face = RunFace(now)
             ZStack(alignment: .top) {
                 Text(notice ?? (now.isPaused ? "Paused" : face.label))
                     .font(.system(size: size.caption, weight: .bold))

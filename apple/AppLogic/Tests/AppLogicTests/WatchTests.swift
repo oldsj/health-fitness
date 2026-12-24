@@ -519,8 +519,8 @@ private func recorded(_ pick: UUID, km: Double, parts: [PartResult] = []) -> Run
     try phone.store.write(now: now) { writer in
         id = try writer.savePick(
             Pick(
-                day: Day(today), kind: .runQuality, output: JSON(parsing: Data(output.utf8)), engineVersion: "1",
-                configVersion: 1, madeOn: .watch, hasLastNight: true, inputCounter: 0),
+                day: Day(today), kind: .runQuality, output: JSON(parsing: Data(output.utf8)),
+                engineVersion: "1", configVersion: 1, madeOn: .watch, hasLastNight: true, inputCounter: 1),
             inputs: .object([:]))
         try writer.save(recorded(UUID(uuidString: id!.text)!, km: 1, parts: [whole, short]))
     }
