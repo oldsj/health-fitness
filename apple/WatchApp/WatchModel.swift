@@ -83,7 +83,7 @@ final class WatchModel {
             days = SentDayFile(beside: url)
             exchange = Exchange(store, file: file)
             lifting.open(
-                store, recorder: source == nil ? nil : LiftRecorder(),
+                store, file, recorder: source == nil ? nil : LiftRecorder(),
                 send: { [weak self] in self?.send($0) },
                 hasChanged: { [weak self] in self?.reload() })
             phase = .ready

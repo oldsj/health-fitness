@@ -14,6 +14,8 @@ extension LiftSession.Exercise {
     public var canResume: Bool {
         !isOpen && sets.contains { $0.role != .warmup && $0.state != .done }
     }
+    /// The user may do one more set than planned. Not of one that was skipped or stopped.
+    public var canAddSet: Bool { !isSkipped && reason == nil }
     /// The set to go on with.
     public var next: LiftSession.Set? {
         guard isOpen else { return nil }
@@ -49,13 +51,14 @@ extension LiftSession {
     /// The rest that the last set started. It is longer after a miss, also when the reps were only corrected
     /// after the tap. `nil` if there is none. It may be over.
     public var rested: Break? {
-        guard let rest, let last = lastLogged, let next = current, let exercise = exercise(of: last.id),
-            exercise.sets.contains(next)
+        // An exercise's last set starts none. If the user then adds one more, the rest began with that set.
+        guard let last = lastLogged, let next = current, let exercise = exercise(of: last.id),
+            exercise.sets.contains(next),
+            let start = rest?.startedAt ?? (next.isAdded ? last.loggedAt : nil)
         else { return nil }
         let planned = next.plan.restSeconds
         let afterMiss = exercise.plan.exercise.restAfterMiss ?? book.config.restAfterMiss
-        return Break(
-            start: rest.startedAt.date, seconds: last.isMissed ? max(planned, afterMiss) : planned)
+        return Break(start: start.date, seconds: last.isMissed ? max(planned, afterMiss) : planned)
     }
 
     /// Nobody has logged a set for this long, so the user probably forgot to finish.
