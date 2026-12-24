@@ -1,22 +1,22 @@
 # Working rules
 
-An iPhone and Apple Watch app that picks today's workout, with a small sync server. "App" is a placeholder name.
+An iPhone and Apple Watch app that picks today's workout, with a small sync server. It is called "Training" under its icon. In code it stays `App`.
 
-Read your step in [docs/plan.md](docs/plan.md) before you start. The rules of the app are in [docs/recommendation.md](docs/recommendation.md), how it is built in [docs/architecture.md](docs/architecture.md), the pitfalls in [docs/learnings.md](docs/learnings.md) and the screens in [docs/ui.md](docs/ui.md). What we protect, and the rules for it, are in [docs/SECURITY.md](docs/SECURITY.md). If a doc turns out to be wrong, fix it in the same pull request.
+Read your step in [docs/plan.md](docs/plan.md) before you start. What the app is for is in [docs/product.md](docs/product.md). The rules of the app are in [docs/recommendation.md](docs/recommendation.md), how it is built in [docs/architecture.md](docs/architecture.md), the pitfalls in [docs/learnings.md](docs/learnings.md) and the screens in [docs/ui.md](docs/ui.md). What we protect, and the rules for it, are in [docs/SECURITY.md](docs/SECURITY.md). If a doc turns out to be wrong, fix it in the same pull request.
 
 ## Commands
 
 - `make setup` once per clone. It installs the server's packages and the pre-push hook, which covers every worktree.
-- While you work, run only the part you changed: `make core`, or `swift test --filter` for less. `make help` lists the parts.
-- `make check-mac` once before a merge that touches `packages/Store` or `apple/`. It covers what CI skips while the repo is private. CI runs the rest on the pull request, so don't run it here too. `make check` runs everything, in turn.
+- While you work, build what you changed and run only its own tests: `swift test --filter`, or one part of `make help`.
+- CI runs everything on the pull request, so don't run it here too. Only while the repo is private, or when CI can't start: `make check-mac` once before the merge.
 - `make check-text FILE=path` before posting a pull request title, description or screenshot. Without `FILE` it reads stdin.
 - `make check-history` checks every commit on the branch.
 
-Passing checks are not proof that a change works. Before you call it done, follow the [verify skill](.claude/skills/verify/SKILL.md) and put its proof report in the pull request.
+Look at a feature once, at its end: one short run in a simulator or against the local Worker, as in the [verify skill](.claude/skills/verify/SKILL.md), with its result in the pull request. No walk-through after each edit, and no repeats to be sure.
 
 ## Nothing private, ever
 
-This repo is public, or will be. Once pushed, assume it is public for good.
+This repo is public. Once pushed, it is public for good.
 
 - Everything here is invented: examples, fixtures, screenshots, names, places and numbers. Never start from someone's real training, injury or goal and change the numbers.
 - No real names, places, hostnames, or account, team or device IDs. Use `com.example` and `TEAMID`. Real values go in `apple/Config/Local.xcconfig`, `Local.mk` and `server/.dev.vars`, which git ignores.
@@ -49,7 +49,11 @@ Each lane edits its own files, so work can run side by side:
 
 ## Tests
 
-Keep them light, because this is early software: no tests of screens, wording or trivial code, and no coverage target. Reviews read the diff, with one targeted check when something looks wrong, not a rebuild. Tests use Swift Testing, because `XCTest` needs Xcode. A bug that reached the owner gets a test. Never drop or weaken a test that guards one of these:
+Early software gets the minimum, and it runs fast. Test only what is on the list below. No tests of screens, wording or simple code, and no coverage target. A bug that reached the owner gets a test only if it touches the list. Aim for about a minute for all local tests: make a slow one faster, not weaker.
+
+Reviewers read the diff, with one targeted check when something looks wrong. They don't rebuild. Tests use Swift Testing.
+
+Never drop or weaken a test that guards one of these:
 
 - pain stops, the distance cap, and "unknown is not zero"
 - lost or doubled sets

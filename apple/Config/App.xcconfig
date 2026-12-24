@@ -1,7 +1,8 @@
 // Every name and ID the apps use. These are placeholders: the real ones go in
 // Local.xcconfig, which git ignores. Copy Local.xcconfig.example to start.
 
-APP_DISPLAY_NAME = App
+// The label under the icon, on the phone and the watch.
+APP_DISPLAY_NAME = Training
 BUNDLE_ID_PREFIX = com.example
 DEVELOPMENT_TEAM = TEAMID
 

@@ -1,0 +1,38 @@
+# Product
+
+An iPhone and Apple Watch app that says what to do today and why, then records it. It is called "Training" under its icon, and every example in this repo is invented.
+
+## Who it's for
+
+Someone who runs and lifts around a normal life, wears an Apple Watch, and doesn't want to plan each week or build workouts by hand. It works without a goal, on any number of days a week. It is made for one person first.
+
+## What it does
+
+1. **Picks today's workout** and gives one plain sentence of why, from recent training, last night's recovery, sore spots and the goal, if there is one.
+2. **Guides and records it on the watch.** Runs come from the plan with their steps. Lifts come with the next weight.
+3. **Shows progress** toward a race, or in personal bests without one.
+
+## What makes it good
+
+- **It works without the phone.** The watch has the pick, the lift and the run, and sends them later.
+- **It loses nothing.** A set or a run survives a crash, a dead battery and a phone left at home.
+- **It is careful with pain.** A stop holds everywhere, and nothing makes a day harder than the plan.
+- **It says what it doesn't know.** Missing is not zero.
+- **It stays out of the way.** No streaks, no guilt, and only the questions that change the answer.
+
+## What it isn't
+
+- Not medical advice, and it never names an injury.
+- Not a social network, a coach's tool or a calorie counter.
+- Not a black box: fixed rules pick the workout, and every pick lists the ones it used.
+
+## Two speeds that matter
+
+| Speed | Target | How to measure |
+|---|---|---|
+| A set done as planned | One tap, saved within 100 ms and before the haptic | The app logs the time from each tap to disk. How to read it is in the [verify skill](../.claude/skills/verify/SKILL.md) |
+| Raise the wrist during a lift | The current set is already on the screen | By hand, on a real watch |
+
+## More
+
+The rules are in [recommendation.md](recommendation.md), the design principles and screens in [ui.md](ui.md#principles), what we protect in [SECURITY.md](SECURITY.md), and the order of work in [plan.md](plan.md).

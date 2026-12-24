@@ -117,18 +117,24 @@ struct LiftCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Stepper(
                 value: Binding {
-                    next.minutes
+                    next.minutes ?? min(180, (plan.minutes + 4) / 5 * 5)
                 } set: { minutes in
                     model.wish { $0.minutes = minutes }
                 }, in: 10...180,
                 step: 5
             ) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Time you have: \(next.minutes) min").font(.headline)
-                    Text(
-                        plan.fits ? "This takes about \(plan.minutes)." : "This needs about \(plan.minutes)."
-                    )
-                    .foregroundStyle(.quietText)
+                    if let minutes = next.minutes {
+                        Text("Time you have: \(minutes) min").font(.headline)
+                        Text(
+                            plan.fits
+                                ? "This takes about \(plan.minutes)." : "This needs about \(plan.minutes)."
+                        )
+                        .foregroundStyle(.quietText)
+                    } else {
+                        Text("About \(plan.minutes) min").font(.headline)
+                        Text("Less time today? Set it here.").foregroundStyle(.quietText)
+                    }
                 }
             }
             if !plan.cuts.isEmpty || !next.needs.keptCuts.isEmpty {

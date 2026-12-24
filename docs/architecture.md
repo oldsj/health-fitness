@@ -2,7 +2,7 @@
 
 Checked against public documentation on December 23, 2026 (iOS and watchOS 27.3, Xcode 27.3). The app requires iOS 27 and watchOS 27 or later. Every example value here is invented. **[Not confirmed]** marks a claim that Apple, Cloudflare or StrongLifts does not document clearly. **[S1]** to **[S10]** always mean the [real-device tests](#real-device-tests). Release numbers are those in [Releases](#releases).
 
-"The app" is a placeholder name. See [Renaming](#repo-config-and-renaming).
+It is called "Training" under its icon. See [Renaming](#repo-config-and-renaming).
 
 Related docs: [recommendation.md](recommendation.md) defines the rules that pick a workout, plan toward a goal and suggest the next weight. [learnings.md](learnings.md) covers how to compute sleep nights, HRV and run efforts, and the pitfalls of the StrongLifts file. This doc defines where those rules run and what they can read and store.
 
@@ -236,7 +236,9 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 - **Double Tap.** Mark the main button with [`handGestureShortcut(.primaryAction)`](https://developer.apple.com/documentation/watchos-apps/enabling-double-tap). Each screen gets one primary action, and it must be visible. It needs Apple Watch Series 9, Ultra 2 or SE 3, or later.
 - **Action button** (Ultra only). [`StartWorkoutIntent`](https://developer.apple.com/documentation/appintents/actionbuttonarticle) starts today's lift. While the session runs, a donated "Log set" intent becomes the button's next action **[S6]**.
 - **Crash or relaunch.** The set log is already in the database. On launch, `handleActiveWorkoutRecovery()` and [`recoverActiveWorkoutSession`](https://developer.apple.com/documentation/healthkit/hkhealthstore/recoveractiveworkoutsession(completion:)) bring back the session. If that fails, keep logging and save a plain workout with the right start and end times.
-- **No phone.** The watch holds the routine, equipment, next weights and last time's numbers. After workout A it calculates B itself.
+- **No phone.** The watch holds the routine, equipment, next weights and last time's numbers. After workout A it calculates B itself. The lift settings come with the day, because settings aren't sent as records.
+- **A lift counts for the day from its finish,** from our own log. Once Health has its workout, the two are one by the lift session ID.
+- **Something hurts during a lift.** `Known.ruledOut(in:)` names the exercises with sets left that a sore spot rules out by now, wherever it was reported. The watch offers nothing else until the user has stopped them.
 - **Abandoned workout.** After 60 minutes without a set, notify once. At the next launch, offer to finish it as of the last set.
 
 ### Phone and watch in the same session
@@ -255,7 +257,9 @@ One `HKWorkout` per lift, saved by the device that ran the session:
 
 - type, start, end, heart rate and active energy;
 - `HKMetadataKeySyncIdentifier` and `HKMetadataKeyExternalUUID` set to our lift session ID, so a retry can't create a second workout;
-- an effort score of 1 to 10 if the user gives one, linked with [`relateWorkoutEffortSample`](https://developer.apple.com/documentation/healthkit/hkhealthstore/relateworkouteffortsample(_:with:activity:completion:)).
+- an effort score if the user gives one, with the same four answers as [after a hard run](running.md#after-the-run), linked with [`relateWorkoutEffortSample`](https://developer.apple.com/documentation/healthkit/hkhealthstore/relateworkouteffortsample(_:with:activity:completion:)).
+
+`LiftsToHealth` in `AppLogic` makes sure of the one workout. It looks for one with the lift's ID before it saves a plain one, and runs again at every start for the lifts of the last week that this device started. On a locked watch nobody can tell whether it is there, so it waits.
 
 HealthKit has no type for sets, reps or weight lifted (searched the current docs index and the 27.3 SDK headers). Don't pack them into metadata: any app allowed to read workouts could see them, and our own store would still be needed to query them. Editing a set later doesn't touch Health unless the start or end time changes.
 
@@ -515,7 +519,7 @@ import_batch   (source, file_sha256, parser_version, at, counts_json)
 
 **Exercises to choose from.** `AppLogic` has a list of common exercises with their muscles, loaded areas and swaps. Each has a fixed ID, so two devices never make two squats, and becomes an `exercise` record once it is in a workout or stands in for one that is. For an exercise the user makes up, the loaded areas are guessed from its muscles on the careful side, because a sore spot must count from the first day.
 
-**What the user asks of today's lift,** such as another workout, other minutes or a cut put back, holds for that day. It is in the phone's `LocalState` and doesn't go to the watch yet.
+**What the user asks of today's lift,** such as another workout, other minutes or a cut put back, holds for that day. It is in the phone's `LocalState` and goes to the watch with the day. Both plan with `Reader.nextLift`, so they show the same lift.
 
 **What happened to a set or exercise.** The rules in `recommendation.md` can treat each of these differently:
 
@@ -599,7 +603,7 @@ A sign saved on the watch must reach the phone even if the app dies a moment lat
 |---|---|
 | `updateApplicationContext` | Day snapshot. Only the latest matters |
 | `transferFile` | A snapshot too big for the context |
-| `transferUserInfo` | Lift events, sore spots, pain check-ins, feel, answers, overrides, picks, and receipts. Queued until delivered |
+| `transferUserInfo` | Gyms, exercises, workouts and their weights, lift events, sore spots, pain check-ins, feel, answers, overrides, picks, and receipts. Queued until delivered |
 | `sendMessage` | The same bytes a second time while both apps are open, because the queue can take minutes and the simulator has none. Getting them twice does no harm |
 | `transferCurrentComplicationUserInfo` | A changed pick, so the complication updates soon |
 | Mirrored session data | Live lift events, as a fast path |
@@ -608,6 +612,8 @@ A sign saved on the watch must reach the phone even if the app dies a moment lat
 
 - **A message** holds the sender's database ID, records, receipts, and whether the watch asks for a day. It is compressed JSON of at most 40 KB. More records go in several messages.
 - **The first contact** is the day, which names the phone, or the watch's hello. Each side then connects to the other in `Store`. There is one phone and one watch at a time: another one takes the place of the old one and gets everything again.
+- **To send another kind,** add it to `Exchange.kinds`. `LocalState.peerKinds` remembers the kinds that the other device was last brought up to date with. If they aren't the same anymore, each side connects again the first time it sends or hears something, so that what was saved before the update goes out too. An app that doesn't know a kind yet leaves it unconfirmed, and gets it again until it is updated.
+- **A logged set** goes out by itself at once, and doesn't replace what still waits. Everything unconfirmed goes again at the next start of the app.
 - **The day** goes out after every change that makes it different, and again when the watch asks. The watch asks when it opens without a pick or with a day from before today, which wakes the phone's app.
 - **A sore spot that isn't the same in the day and in the watch's database** leaves the watch without a pick until both have arrived, because a pick could miss a stop. Describing one again on the same day counts too.
 - **Last night** goes with the day, because the snapshot holds only the nights before it. As long as it is missing, the watch asks for a new day whenever it opens. It doesn't read nights itself yet.
@@ -824,13 +830,25 @@ A one-time import on the phone. The user exports in StrongLifts under [Settings 
 
 ### Uploading to TestFlight
 
-`make testflight APP=probe`, or `APP=app`, builds the app with its watch app in Release and uploads it. It refuses placeholder IDs, uncommitted changes and a commit that isn't on `main`. `make testflight-archive` does the same build and checks, and sends nothing.
+**From GitHub.** Run [`ios-release.yml`](../.github/workflows/ios-release.yml) from `main`, or push a tag such as `ios-v0.2`. It calls the [shared workflow](https://github.com/oldsj/workflows) on a GitHub Mac, which costs nothing for a public repo. The environment `testflight` holds five secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID` and `IOS_BUNDLE_ID`, the full ID of the phone app. All five are secrets, so that GitHub hides them in the log, which anyone can read. It uploads the main app only.
 
-- **No device or certificate is needed.** Archiving with automatic signing needs a development profile, which needs a registered device. So the archive only gets a local signature that holds the entitlements. The export signs again for the App Store, with a [certificate that Apple keeps](https://developer.apple.com/help/account/certificates/cloud-managed-certificates/), through the account in Xcode. The first upload, of the test app on 2026-12-23, worked this way.
+**From the Mac,** as the fallback and for the test app: `make testflight APP=probe`, or `APP=app`, builds the app with its watch app in Release and uploads it. It refuses placeholder IDs, uncommitted changes and a commit that isn't on `main`. `make testflight-archive` does the same build and checks, and sends nothing. `make testflight-send` uploads that archive later.
+
+- **No device or certificate is needed.** Archiving with automatic signing needs a development profile, which needs a registered device. So the archive only gets a local signature that holds the entitlements. The export signs again for the App Store, with a [certificate that Apple keeps](https://developer.apple.com/help/account/certificates/cloud-managed-certificates/), through an App Store Connect API key, or the account in Xcode if there is no key.
 - **The build number** is the time in UTC, such as `202603011530`, so it always goes up and says when the 90 days end.
 - **Builds are marked internal only,** so none can go to outside testers or the App Store.
 - **Encryption:** the apps use only Apple's own, so `ITSAppUsesNonExemptEncryption` is `NO`. Check that again before adding a library that brings its own.
 - **Privacy manifest:** the test app declares `UserDefaults`. The main app and its watch app have none, because their release builds use no API on the list (checked with `nm -u` on 2026-12-23), and GRDB brings its own. Add one as soon as a release build uses [an API on Apple's list](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
+
+#### The upload key
+
+With an App Store Connect API key, an upload needs no Xcode login, and is meant to work while the Mac is locked. Without one it uses Xcode's account, which needs an unlocked screen.
+
+1. In App Store Connect, Users and Access, Integrations, make a **team key** with the **Admin** role. Lower roles can upload, but signing with the certificate that Apple keeps is an extra permission for them, and Apple describes no way to give it to a team key. The role of a key can't be changed later.
+2. Put the file at `~/.appstoreconnect/private_keys/AuthKey_<key ID>.p8`, mode 600, in a folder with mode 700.
+3. Put `ASC_KEY_ID=` and `ASC_ISSUER_ID=` in `~/.config/health-fitness/app-store-connect.env`, mode 600.
+
+The key reaches every app in the account. It is kept in the password manager and in the GitHub environment `testflight`, and on the Mac only while the fallback needs it. Never in the repo or a log. If it leaks, revoke it on the same page and make a new one.
 
 #### What Apple must know before the first upload
 
@@ -915,7 +933,7 @@ docs/
 - `xcode-27`: database tests and unsigned builds. The [image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) defaults to Xcode 27.1, so select 27.3.
 - Pin actions by commit. Never use `pull_request_target`.
 - Deploy the Worker from `main` only, after tests, using a token from a protected GitHub environment. Only the deploy step sees it.
-- Upload to TestFlight from the Mac at first, so no signing keys go to GitHub.
+- TestFlight uploads run only from `main` or a release tag, in an environment that no other branch can use.
 
 ## Releases
 

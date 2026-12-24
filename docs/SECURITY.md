@@ -8,8 +8,6 @@ What this project protects, from whom, and the rules that follow. The design is 
 
 Please report privately, not in an issue or pull request. On GitHub, open this repo's **Security** tab, then **Advisories**, and choose **Report a vulnerability**. Say what you did, what happened, and what someone could gain. Use invented data, never anyone's real health data. One person maintains this in spare time, so there is no promised response time and no bounty.
 
-> **To do when the repo goes public:** turn on private vulnerability reporting, in Settings, Advanced Security. Until then the button isn't there. Remove this note once it is on.
-
 Only the newest version on `main` is supported.
 
 ## What we protect
@@ -60,7 +58,7 @@ In this order:
 | Words typed in the daily log are read only by Apple's model on the phone, never by one on a server | Step 43, kept by review |
 | No iCloud, and the database stays out of device backups. Database files use iOS file protection | Now, on the phone and the watch: `apple/Shared/DataFolder.swift` |
 | The app switcher shows a plain cover in place of the app | Now on the phone: `Cover` in `apple/App/Look.swift` |
-| The test copy never reads Health on a real device | Now: `apple/App/TestData.swift` and `apple/WatchApp/WatchModel.swift` |
+| The test copy never reads or saves to Health on a real device | Now: `apple/App/TestData.swift` and `apple/WatchApp/WatchModel.swift` |
 | Never log a request body, a record or its ID, or a sender's address or place. Log only store, user and device IDs, counts and timings | Now: `server/src/log.ts`, with `server/test/logs.test.ts`. Cloudflare's request log and traces are off in `server/wrangler.jsonc`. `npm run restore-check` in `server/` also searches everything a running Worker prints |
 | Health data is never sold, used for ads, or sent to anyone else. There is no analytics code | Now: there is none. Kept by review |
 | Delete removes the user's stores, copies, tokens and backups, and nobody else's | Now: `server/test/delete.test.ts` |
@@ -98,7 +96,7 @@ In this order:
 | Dependencies are pinned to exact versions, and npm install scripts don't run | Now: the lock files and `server/.npmrc` |
 | GitHub actions are pinned to commits, CI can only read the repo, and `pull_request_target` is never used | Now: `.github/workflows/ci.yml`, kept by review |
 | Only the last step of a deploy sees the token, from `main`, after the owner approves | Step 21 |
-| Signing keys never go to GitHub. Builds for the phone are uploaded from the Mac | Step 7 |
+| Only a build from `main` or a release tag can read the Apple upload key. No pull request can. Uploads need no approval, because each build can only reach the owner's own testers. There is no certificate or profile to steal: Apple keeps them | Now: `.github/workflows/ios-release.yml`, and the GitHub environment `testflight` |
 
 ## When something leaks
 

@@ -184,7 +184,7 @@ Records from imported history are kept, marked as imported.
 
 ## Test data
 
-The old repo's tests contain real readings. **Do not copy its fixtures, sample files or code comments.** Write new made-up data, including:
+Write new made-up data. **Copy nothing from the old repo.** Include:
 
 - a night split by a long wake-up, a nap, a night across midnight, a daylight-saving night, a night while changing time zones, and two sources for one night;
 - a beat series with dropped beats and gaps;
