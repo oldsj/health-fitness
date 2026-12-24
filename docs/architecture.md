@@ -830,13 +830,23 @@ A one-time import on the phone. The user exports in StrongLifts under [Settings 
 
 ### Uploading to TestFlight
 
-`make testflight APP=probe`, or `APP=app`, builds the app with its watch app in Release and uploads it. It refuses placeholder IDs, uncommitted changes and a commit that isn't on `main`. `make testflight-archive` does the same build and checks, and sends nothing.
+`make testflight APP=probe`, or `APP=app`, builds the app with its watch app in Release and uploads it. It refuses placeholder IDs, uncommitted changes and a commit that isn't on `main`. `make testflight-archive` does the same build and checks, and sends nothing. `make testflight-send` uploads that archive later.
 
-- **No device or certificate is needed.** Archiving with automatic signing needs a development profile, which needs a registered device. So the archive only gets a local signature that holds the entitlements. The export signs again for the App Store, with a [certificate that Apple keeps](https://developer.apple.com/help/account/certificates/cloud-managed-certificates/), through the account in Xcode. The first upload, of the test app on 2026-12-23, worked this way.
+- **No device or certificate is needed.** Archiving with automatic signing needs a development profile, which needs a registered device. So the archive only gets a local signature that holds the entitlements. The export signs again for the App Store, with a [certificate that Apple keeps](https://developer.apple.com/help/account/certificates/cloud-managed-certificates/), through an App Store Connect API key, or the account in Xcode if there is no key.
 - **The build number** is the time in UTC, such as `202603011530`, so it always goes up and says when the 90 days end.
 - **Builds are marked internal only,** so none can go to outside testers or the App Store.
 - **Encryption:** the apps use only Apple's own, so `ITSAppUsesNonExemptEncryption` is `NO`. Check that again before adding a library that brings its own.
 - **Privacy manifest:** the test app declares `UserDefaults`. The main app and its watch app have none, because their release builds use no API on the list (checked with `nm -u` on 2026-12-23), and GRDB brings its own. Add one as soon as a release build uses [an API on Apple's list](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
+
+#### The upload key
+
+With an App Store Connect API key, an upload needs no Xcode login, and is meant to work while the Mac is locked. Without one it uses Xcode's account, which needs an unlocked screen.
+
+1. In App Store Connect, Users and Access, Integrations, make a **team key** with the **Admin** role. Lower roles can upload, but signing with the certificate that Apple keeps is an extra permission for them, and Apple describes no way to give it to a team key. The role of a key can't be changed later.
+2. Put the file at `~/.appstoreconnect/private_keys/AuthKey_<key ID>.p8`, mode 600, in a folder with mode 700.
+3. Put `ASC_KEY_ID=` and `ASC_ISSUER_ID=` in `~/.config/health-fitness/app-store-connect.env`, mode 600.
+
+The key reaches every app in the account, so it stays on this Mac and in the password manager, never in the repo, a log or CI. If it leaks, revoke it on the same page and make a new one.
 
 #### What Apple must know before the first upload
 
