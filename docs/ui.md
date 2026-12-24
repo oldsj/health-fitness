@@ -449,7 +449,7 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 
 **The check-in on the watch** uses the same signs, words and results as the phone. After a run it asks the worst during it, and in the morning how it is now. Yes opens the four groups, then that group's choices, each on one screen. A `stop` answer goes straight to the result. Any other answer asks "Anything else?", because more than one can be true. The answers are saved when the result shows, so nothing is lost if the wrist goes down. "Change my answers" corrects them. If signs were saved before, the question is "You said" with those signs, and the main button is "Still true". A sign goes only with "Not true", because it may be what stops the runs. Under "Something feels wrong" it asks about the run that is on, and otherwise whether it was this morning or after training. For the four bone areas the first group is "On the bone".
 
-**The run hand-off,** until step 44 and as the fallback. Start opens the run in Apple's Workout app. Depending on test S1, Apple's app may need a second tap. When the run is saved, our app matches it to the plan and asks about open sore spots. If the Workout app doesn't take the run, the pick shows the distance and heart rate limit with "Start an outdoor run in Workout".
+**The run hand-off,** only if the user doesn't let our app save to Health. Start opens the run in Apple's Workout app. Depending on test S1, Apple's app may need a second tap. When the run is saved, our app matches it to the plan and asks about open sore spots. If the Workout app doesn't take the run, the pick shows the distance and heart rate limit with "Start a run in Workout".
 
 ### During a run
 
@@ -475,9 +475,11 @@ Our own recorder, from step 44. Everything has to be read in one glance, moving,
 
 **Controls.** Pause and End. With steps also Skip and, when [it fits](running.md#following-the-steps), One more. Below them, across the whole width: Something feels wrong. End asks once if the plan isn't done: "End here? 2.1 of 3.5 mi. It counts as what you ran."
 
-**Before the start:** today's run, then Start. Below it "On a treadmill". Three seconds count down, and a tap skips them.
+**Before the start:** today's run, then Start. Below it "On a treadmill". Three seconds count down, and a tap skips them. The first time, one screen says what the watch is about to ask for and why, with Go on and Not now.
 
-**Afterwards:** the piece goes in, then the sore spot, then for a hard run "How hard was it?" with four answers ([order](running.md#after-the-run)).
+**Afterwards:** the piece goes in, then the sore spot, which can wait with Later, then for a hard run "How hard was it?" with four answers ([order](running.md#after-the-run)).
+
+**Something feels wrong, during a run.** An emergency sign ends the run and shows the stop screen. Just ill ends it too: "Rest until it passes". A sore spot ends the steps at the first tap, and then asks where it is. Next comes "Stop running and walk back", with End the run and Keep recording the walk. The number and the signs are asked for after the run.
 
 The mock-up is [mockups/run/index.html](mockups/run/index.html), with the screen we passed on: the whole display as one color that drains. It is easier to catch from the corner of the eye. But its edge runs through the digits, and a bright screen costs battery.
 

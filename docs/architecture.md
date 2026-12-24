@@ -117,7 +117,7 @@ Releases 1 and 2 need no server. It earns its place in release 3, because logged
 
 ### Runs
 
-**Use our own session.** How it works is in [running.md](running.md). The owner decided it, because making and managing workouts for Apple's app by hand is what this app should end. Step 7 opens the run in the Workout app until step 44 is there, and that stays as the fallback.
+**Use our own session.** How it works is in [running.md](running.md). The owner decided it, because making and managing workouts for Apple's app by hand is what this app should end. Opening the run in the Workout app, from step 7, stays as the fallback.
 
 | | WorkoutKit, opened from our watch app | WorkoutKit, scheduled from the phone | Our own session |
 |---|---|---|---|
@@ -228,14 +228,14 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 
 ### How it works on the watch
 
-- **Session.** Start `HKWorkoutSession` with `traditionalStrengthTraining`, indoor. Turn on the Workout processing background mode, and the Audio mode, which Apple's [guide](https://developer.apple.com/documentation/healthkit/running-workout-sessions) requires for haptics during a session.
+- **Session.** Start `HKWorkoutSession` with `traditionalStrengthTraining`, indoor. `WorkoutSession` in `apple/RunRecorder` starts, recovers and ends it, for lifts and runs alike. Turn on the Workout processing background mode, and the Audio mode, which Apple's [guide](https://developer.apple.com/documentation/healthkit/running-workout-sessions) requires for haptics during a session.
 - **Rest timer.** Store the start time and target length, never a countdown. The time left is then right after a crash or relaunch.
 - **Haptics with the wrist down.** [`WKInterfaceDevice.play`](https://developer.apple.com/documentation/watchkit/wkinterfacedevice/play(_:)) works in the background only during an active workout session. Heart rate collection pauses while the haptic plays, so use one short pattern. Also schedule a local notification for the end of rest and cancel it when the haptic plays **[S5]**.
 - **Always On.** During a session our screen stays up with the wrist down, at a lower refresh rate, and buttons still work ([Apple](https://developer.apple.com/documentation/watchos-apps/designing-your-app-for-the-always-on-state)). Use system timer text, which keeps updating. Watches without Always On show the same screen on wrist raise.
 - **Digital Crown.** [`digitalCrownRotation`](https://developer.apple.com/documentation/swiftui/view/digitalcrownrotation(detent:from:through:by:sensitivity:iscontinuous:ishapticfeedbackenabled:onchange:onidle:)) with one click per weight step or rep. It edits a number only after the user taps that number. Otherwise it changes pages, so a brushed Crown can't change a weight.
 - **Double Tap.** Mark the main button with [`handGestureShortcut(.primaryAction)`](https://developer.apple.com/documentation/watchos-apps/enabling-double-tap). Each screen gets one primary action, and it must be visible. It needs Apple Watch Series 9, Ultra 2 or SE 3, or later.
 - **Action button** (Ultra only). [`StartWorkoutIntent`](https://developer.apple.com/documentation/appintents/actionbuttonarticle) starts today's lift. While the session runs, a donated "Log set" intent becomes the button's next action **[S6]**.
-- **Crash or relaunch.** The set log is already in the database. On launch, `handleActiveWorkoutRecovery()` and [`recoverActiveWorkoutSession`](https://developer.apple.com/documentation/healthkit/hkhealthstore/recoveractiveworkoutsession(completion:)) bring back the session. If that fails, keep logging and save a plain workout with the right start and end times.
+- **Crash or relaunch.** The set log is already in the database. On launch, `handleActiveWorkoutRecovery()` and [`recoverActiveWorkoutSession`](https://developer.apple.com/documentation/healthkit/hkhealthstore/recoveractiveworkoutsession(completion:)) bring back the session. There is one for the whole app, so lifts and runs look one after the other, the lift first if one is under way. Each leaves the other's session alone, and neither starts one before the other has saved its own. If that fails, keep logging and save a plain workout with the right start and end times.
 - **No phone.** The watch holds the routine, equipment, next weights and last time's numbers. After workout A it calculates B itself. The lift settings come with the day, because settings aren't sent as records.
 - **A lift counts for the day from its finish,** from our own log. Once Health has its workout, the two are one by the lift session ID.
 - **Something hurts during a lift.** `Known.ruledOut(in:)` names the exercises with sets left that a sore spot rules out by now, wherever it was reported. The watch offers nothing else until the user has stopped them.
@@ -305,7 +305,7 @@ The background delivery entitlement is `com.apple.developer.healthkit.background
 
 1. Keep every source workout with its UUID and the source app's bundle ID. Never store, log or send the source *name*, which often contains the owner's first name. The ID of Apple's Workout app ends in a code for the device, so only `com.apple.health` is kept.
 2. Group workouts of matching type when they overlap by at least half of the shorter one.
-3. Choose one to count: a run or lift that our app recorded first, then Apple's Workout app, then others. Step 44 adds the run.
+3. Choose one to count: a run or lift that our app recorded first, then Apple's Workout app, then others.
 4. Take heart rate from the raw samples in that time window, whichever app recorded the workout.
 5. Count the group once, for training load and for what the week still owes.
 6. Leave out any workout that has the metadata key `TestWorkout`. The test app puts it on every workout it saves.
@@ -616,7 +616,7 @@ A sign saved on the watch must reach the phone even if the app dies a moment lat
 - **Last night** goes with the day, because the snapshot holds only the nights before it. As long as it is missing, the watch asks for a new day whenever it opens. It doesn't read nights itself yet.
 - **The watch reads its own Health** for the workouts since the day was made. Without access they count as unknown, not as none.
 - **Each device keeps its own picks.** The ID of a pick that is started goes onto the finished run, so the run says which pick it was. WorkoutKit does that by its plan ID.
-- **What runs a planned run** is one type, `RunStarter` in `apple/WatchApp`. Now it hands the run to Apple's Workout app. A recorder of our own takes its place there, and has to put the pick's ID on the workout that it saves.
+- **What runs a planned run** is one type, `RunStarter` in `apple/WatchApp`. It starts [our recorder](running.md), or hands the run to Apple's Workout app if ours can't save to Health. Both put the pick's ID on the workout.
 
 The watch ignores a snapshot older than the one it has. If it can't read one, because the phone's app is newer, it shows no pick. Activate `WCSession` at app start on both sides so background launches can receive data. Never put a token in the application context, which stays on disk. Test on real devices, because the simulator doesn't cover all of this.
 

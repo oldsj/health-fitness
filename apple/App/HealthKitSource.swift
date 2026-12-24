@@ -95,18 +95,26 @@ struct HealthKitSource: HealthSource {
                     averageHeartRate: try await averageHeartRate(during: workout),
                     effort: effort?.value, isUsersEffort: effort?.isUsers == true,
                     isTest: workout.metadata?["TestWorkout"] != nil,
-                    planID: kind == .run ? try? await workout.workoutPlan?.id : nil,
+                    planID: kind == .run ? await plan(of: workout) : nil,
                     liftID: kind == .lift ? liftID(of: workout) : nil))
         }
         return result
     }
 
+    /// The pick that a run was started from. Our recorder writes it on the workout, and Apple's Workout app
+    /// keeps the plan.
+    private func plan(of run: HKWorkout) async -> UUID? {
+        if isOurs(run.sourceRevision.source.bundleIdentifier),
+            let pick = (run.metadata?["PickID"] as? String).flatMap(UUID.init(uuidString:))
+        {
+            return pick
+        }
+        return try? await run.workoutPlan?.id
+    }
+
     /// Only from this app, on the watch or the phone. Others use the same key for IDs of their own.
     private func liftID(of workout: HKWorkout) -> UUID? {
-        let ours = (Bundle.main.bundleIdentifier ?? "").replacing(".watchkitapp", with: "")
-        guard !ours.isEmpty, workout.sourceRevision.source.bundleIdentifier.hasPrefix(ours) else {
-            return nil
-        }
+        guard isOurs(workout.sourceRevision.source.bundleIdentifier) else { return nil }
         return (workout.metadata?[HKMetadataKeyExternalUUID] as? String).flatMap(UUID.init(uuidString:))
     }
 

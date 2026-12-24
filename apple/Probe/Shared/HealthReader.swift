@@ -220,8 +220,16 @@ struct HealthReader: Sendable {
         _ = try await builder.finishWorkout()
     }
 
-    /// Removes the workouts this app saved, and nothing else. Returns how many.
+    /// Removes the workouts this app saved with their routes, and nothing else. Returns how many workouts.
     func removeTestWorkouts() async throws -> Int {
+        // This app has no other routes and distances. Without permission to write them there are none.
+        for type in [HKSeriesType.workoutRoute(), Self.distance]
+        where store.authorizationStatus(for: type) == .sharingAuthorized {
+            let own = HKQuery.predicateForObjects(from: HKSource.default())
+            do {
+                try await store.deleteObjects(of: type, predicate: own)
+            } catch let error as HKError where error.code == .errorNoData {}
+        }
         let ours = NSCompoundPredicate(andPredicateWithSubpredicates: [
             HKQuery.predicateForObjects(from: HKSource.default()),
             HKQuery.predicateForObjects(withMetadataKey: Self.testKey),
@@ -235,7 +243,7 @@ struct HealthReader: Sendable {
 
     // MARK: Helpers
 
-    private func samples<Sample: HKSample>(
+    func samples<Sample: HKSample>(
         _ predicates: [HKSamplePredicate<Sample>], newestFirst limit: Int? = nil
     ) async throws -> [Sample] {
         try await HKSampleQueryDescriptor(

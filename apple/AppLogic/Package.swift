@@ -14,9 +14,14 @@ let package = Package(
         .package(path: "../../packages/Core"),
         .package(path: "../../packages/Store"),
         .package(path: "../RunPlan"),
+        .package(path: "../RunRecorder"),
     ],
     targets: [
-        .target(name: "AppLogic", dependencies: ["Core", "Store", "RunPlan"]),
+        .target(
+            name: "AppLogic",
+            dependencies: [
+                "Core", "Store", "RunPlan", .product(name: "RunFollowing", package: "RunRecorder"),
+            ]),
         .target(name: "Invented", dependencies: ["AppLogic", .product(name: "Vectors", package: "Core")]),
         .testTarget(name: "AppLogicTests", dependencies: ["AppLogic", "Invented"]),
     ]

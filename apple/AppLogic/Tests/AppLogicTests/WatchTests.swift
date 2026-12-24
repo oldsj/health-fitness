@@ -6,6 +6,7 @@ import Store
 import Testing
 
 @testable import AppLogic
+@testable import RunFollowing
 
 /// A phone and a watch, and what is on its way between them. Nothing arrives until the test says so.
 struct Pair {
@@ -457,4 +458,93 @@ private func easyRunToday() throws -> UserOverride {
     #expect(spec.blocks[0].steps.map(\.kind) == [.work, .recovery])
     #expect(spec.blocks[0].steps.map(\.step.heartRate) == [nil, .init(ceiling: 140)])
     #expect(try RunSpec(workout("lift", calm), unit: .km) == nil)
+}
+
+// MARK: Our own recorder
+
+/// A run that the recorder saved for a pick.
+private func recorded(_ pick: UUID, km: Double, parts: [PartResult] = []) -> RunRecord {
+    RunRecord(
+        id: UUID(), pickID: pick, title: "Run", kind: .easy, startedAt: now,
+        endedAt: now.addingTimeInterval(1_500),
+        timeZone: zone.identifier, isIndoor: false, activeSeconds: 1_440, km: km, mostKm: 6, end: .done,
+        parts: parts, splits: [Split(km: 1, seconds: 360)])
+}
+
+@Test func ourOwnRunCountsOnceBeforeAndAfterHealthHasIt() async throws {
+    let pair = try await Pair()
+    try pair.sendDay()
+    try pair.watch.store.write(now: now) { try $0.save(easyRunToday()) }
+    let state = try #require(try pair.today())
+    let pick = try #require(state.pick)
+    let before = try #require(state.known.log.weekKm(on: today))
+    let id = try pair.watch.store.startRun(pick, state.known, file: pair.watch.file, now: now)
+    let run = recorded(id, km: 4)
+    let end = now.addingTimeInterval(1_600)
+    // Twice, as after a crash.
+    for _ in 1...2 { try pair.watch.store.write(now: end) { try $0.save(run) } }
+
+    func check(_ what: Comment) throws {
+        let watch = try #require(try pair.today(at: end))
+        let phone = try pair.phone.known(at: end)
+        #expect(watch.pick?.isDone == true && phone.decide().isDone, what)
+        for log in [watch.known.log, phone.log] {
+            let km = try #require(log.weekKm(on: today))
+            #expect(abs(km - before - 4) < 1e-9, what)
+        }
+    }
+    #expect(try pair.today(at: end)?.pick?.isDone == true)
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: end)
+    try check("Before Health has it")
+
+    // One device reads Health before the other, and Apple's app recorded the run too.
+    func inHealth(_ source: String, _ km: Double) -> HealthWorkout {
+        HealthWorkout(
+            id: UUID(), kind: .run, start: run.startedAt, end: run.endedAt, timeZone: zone, source: source,
+            km: km, activeMinutes: 24)
+    }
+    let ours = inHealth("com.example.app.watchkitapp", 4)
+    let health = FakeHealth([inHealth("com.apple.health.1", 4.3), ours])
+    func read(_ device: Phone) async throws {
+        try await HealthImport(into: device.store, from: health, file: device.file, own: "com.example.app")
+            .run(now: end, in: zone)
+    }
+    try pair.sendDay(at: end)
+    try await read(pair.watch)
+    try check("Only the watch has read Health")
+    try await read(pair.phone)
+    try check("Both have")
+    try pair.sendDay(at: end)
+    try check("The phone's day has it")
+
+    // Deleted by the user, both copies.
+    for workout in await health.all { await health.delete(workout.id) }
+    try await read(pair.phone)
+    #expect(try pair.phone.known(at: end).log.weekKm(on: today) == before)
+}
+
+@Test func theKindsOfHardRunsComeFromOurOwnRuns() async throws {
+    let phone = try Phone()
+    let output = """
+        {"pick": {"kind": "run_quality", "title": "Quality run", "isLight": false,
+         "run": {"km": 8, "effort": 8, "noHills": false, "session": "short_repeats", "blocks": [{"repeats": 2,
+         "steps": [{"kind": "hard", "length": {"seconds": {"_0": 180}}, "target": {"pace": {"fastest": 280,
+         "slowest": 290}}}]}]}}}
+        """
+    let hard = RunScript.Part(.hard, .seconds(180), target: .pace(fastest: 280, slowest: 290), of: 2)
+    let whole = PartResult(
+        part: hard, from: .init(seconds: 0, km: 0), to: .init(seconds: 180, km: 0.64), result: .done)
+    var short = whole
+    (short.to, short.result) = (.init(seconds: 60, km: 0.2), .short)
+    var id: RecordID?
+    try phone.store.write(now: now) { writer in
+        id = try writer.savePick(
+            Pick(
+                day: Day(today), kind: .runQuality, output: JSON(parsing: Data(output.utf8)),
+                engineVersion: "1", configVersion: 1, madeOn: .watch, hasLastNight: true, inputCounter: 1),
+            inputs: .object([:]))
+        try writer.save(recorded(UUID(uuidString: id!.text)!, km: 1, parts: [whole, short]))
+    }
+    let runs = try phone.known().history.hardRuns
+    #expect(runs.map(\.kind) == [.short] && runs.map(\.result) == [.tooHard])
 }

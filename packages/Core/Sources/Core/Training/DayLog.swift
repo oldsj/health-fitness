@@ -146,6 +146,9 @@ public struct DayLog: Hashable, Codable, Sendable {
         days = byDay.values.sorted { $0.day < $1.day }
     }
 
+    /// Whether the session with this ID is in here.
+    public func has(_ session: String) -> Bool { days.contains { $0.sessions.contains(session) } }
+
     mutating func add(_ entry: TrainingDay) {
         if let index = days.firstIndex(where: { $0.day == entry.day }) {
             days[index].add(entry)

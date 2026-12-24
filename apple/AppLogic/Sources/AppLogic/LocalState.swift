@@ -23,7 +23,8 @@ public struct LocalState: Codable, Equatable, Sendable {
     var peerKinds: [String]?
     /// On the phone, the last day that went to the watch.
     var lastDay: LastDay?
-    /// On the watch, when a run was last started. `nil` again if that failed.
+    /// On the watch, when a run was last started. `nil` again if that failed, and once our own recorder has
+    /// saved or dropped it.
     public var runStarted: Date?
     /// On the phone, what the user asked of today's lift.
     public var liftWishes: LiftWishes?
