@@ -1,5 +1,6 @@
 //! Everything about one user, in an object of its own.
 use crate::{
+    crash,
     directory::{Caller, News},
     fault::{Answer, Fault, Outcome, answer, bad_request, refuse},
     file, http,
@@ -109,6 +110,7 @@ pub struct UserStore {
 
 impl DurableObject for UserStore {
     fn new(state: State, env: Env) -> Self {
+        crash::drop_other_hooks();
         let sql = state.storage().sql();
         let store = Self {
             state,

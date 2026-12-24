@@ -5,6 +5,7 @@
 //! the Worker at once: the calls fail, the next one gets a fresh copy, and the alarm is retried.
 //! worker's next release does this itself (cloudflare/workers-rs#1206); this file can go then, as
 //! long as the message still stays out of the log.
+use std::sync::Once;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(module = "cloudflare:workers")]
@@ -22,6 +23,19 @@ extern "C" {
 
 #[worker::event(start)]
 fn start() {
+    set_hook();
+    abort_on_error();
+}
+
+/// Call it before any work, in the Worker and in each object. The `worker` crate also sets a hook at
+/// the start, after ours, and that one prints the whole message. This leaves only ours, so the
+/// message stays out of the log even if `abortIsolate` ever returns.
+pub fn drop_other_hooks() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(set_hook);
+}
+
+fn set_hook() {
     std::panic::set_hook(Box::new(|panic| {
         // Only the place: the message can quote what a device sent.
         if let Some(at) = panic.location() {
@@ -29,5 +43,4 @@ fn start() {
         }
         abort_isolate("panic");
     }));
-    abort_on_error();
 }

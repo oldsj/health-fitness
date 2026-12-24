@@ -33,6 +33,7 @@ mod entry {
 }
 
 async fn receive(request: &Request, env: &Env) -> Result<Response> {
+    crash::drop_other_hooks();
     let started = now();
     // For this request's log line: IDs, counts and sizes only.
     let mut facts = Facts::new();

@@ -1,6 +1,7 @@
 //! One object for the whole server: users, their stores, tokens and codes, and what is due. It holds
 //! no health data. Its alarm runs every hour, so whatever failed is tried again.
 use crate::{
+    crash,
     database::Database,
     fault::{Answer, Fault, Outcome, answer, refuse},
     file, log, object,
@@ -185,6 +186,7 @@ pub struct Directory {
 
 impl DurableObject for Directory {
     fn new(state: State, env: Env) -> Self {
+        crash::drop_other_hooks();
         let db = Database::new(state.storage());
         // If it fails, so does whatever needs the tables.
         let _ = state.storage().sql().exec(TABLES, None);
