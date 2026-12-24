@@ -1,16 +1,19 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { env } from "cloudflare:workers";
-import { expect, it, vi } from "vitest";
-import { OPERATOR_KEY } from "./invented";
-import { call, directory, inventedOne, newChanges, operate, Phone, userOf } from "./support";
+import { expect, it } from "vitest";
+import {
+  call,
+  errorsThatLeft,
+  fail,
+  inventedOne,
+  newChanges,
+  OPERATOR_KEY,
+  operate,
+  Phone,
+  runAlarm,
+  server,
+  userOf,
+} from "./support";
 
 it("logs IDs, counts and times, and nothing that a device or operator sent", async () => {
-  const lines: string[] = [];
-  for (const level of ["debug", "log", "info", "warn", "error"] as const) {
-    vi.spyOn(console, level).mockImplementation((...parts) => {
-      lines.push(parts.map(String).join(" "));
-    });
-  }
   const marker = "INVENTED-MARKER";
   const from = "203.0.113.99";
   const secrets = [marker, from, OPERATOR_KEY];
@@ -42,26 +45,19 @@ it("logs IDs, counts and times, and nothing that a device or operator sent", asy
   await call("GET /v1/ops/status", { key: marker, from });
   await call("POST /v1/pair", { body: { code: marker, name: marker }, from });
   await call("POST /v1/pair", { body: marker, from });
-  vi.spyOn(env.BACKUPS, "put").mockRejectedValueOnce(new Error(marker));
+  await fail("put", marker);
   expect((await operate("POST /v1/ops/backups")).failed).toBe(1);
-  vi.spyOn(env.BACKUPS, "head").mockRejectedValueOnce(new SyntaxError(`${marker}\n${marker}`));
+  await fail("head", `${marker}\n${marker}`);
   const body = { backup: backups[0].backup, store_id: crypto.randomUUID() };
   const failed = await call("POST /v1/ops/restores", { key: OPERATOR_KEY, body });
   expect([failed.status, failed.body]).toEqual([500, { error: "internal" }]);
 
-  // The runtime logs what leaves an object, and this can't see that. So nothing in it may leave.
-  vi.spyOn(env.BACKUPS, "put").mockRejectedValueOnce(new Error(marker));
-  const store = env.STORES.getByName(phone.store_id);
-  await runInDurableObject(store, async (instance) => {
-    const saving = instance.backUp(`${user_id}/new.json`, phone.store_id);
-    await expect(saving).rejects.toThrow(/^internal$/);
-  });
-
   await phone.call("DELETE /v1/account");
-  await runDurableObjectAlarm(directory());
+  await runAlarm();
 
+  const lines = server.getLogs().map(({ message }) => message);
   const events = lines.map((line) => JSON.parse(line));
-  const text = lines.join("\n");
+  const text = [...lines, ...(await errorsThatLeft())].join("\n");
   for (const secret of secrets) expect(text).not.toContain(secret);
   // There is a line for each kind of thing that happened, and it says who.
   expect(events).toContainEqual({

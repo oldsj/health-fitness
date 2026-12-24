@@ -7,13 +7,12 @@
   },
   "scripts": {
     "types": "wrangler types --strict-vars=false",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc && tsc -p test",
     "test": "vitest run",
     "restore-check": "node scripts/restore-check.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
-    "@cloudflare/vitest-plugin": "1.13.2",
     "@types/node": "24.19.5",
     "typescript": "7.1.2",
     "vitest": "5.1.2",
