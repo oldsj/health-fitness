@@ -25,6 +25,8 @@ jobs:
   server:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      CARGO_INCREMENTAL: 0 # it only makes the cache bigger
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,7 +36,27 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: server/package-lock.json
-      - run: make server types lint-ts
+      # The image has rustup. server/rust-toolchain.toml names the version.
+      - run: rustup toolchain install --profile minimal
+        working-directory: server
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: worker-build
+        with:
+          path: |
+            ~/.cargo/bin/worker-build
+            ~/.cache/worker-build
+          key: worker-build-0.9.0-ubuntu-24.04-1
+      - if: steps.worker-build.outputs.cache-hit != 'true'
+        run: ../tools/ci/install-worker-build.sh
+        working-directory: server
+      # The compiled dependencies. Our own crates are always compiled again.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            server/target
+          key: crates-${{ hashFiles('server/Cargo.lock', 'server/rust-toolchain.toml') }}
+      - run: make server lint-rust types lint-ts
 
   # GitHub doesn't have the private word list, so this checks everything but the words.
   # The pre-push hook checks those, before anything leaves the Mac.

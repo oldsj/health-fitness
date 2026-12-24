@@ -1,7 +1,7 @@
 // The world around the built Worker, for tests only: its clock, and storage that fails or takes long.
 //
-// `built-worker` is the server exactly as it is built (see support.ts), in whatever language. It
-// doesn't know about any of this. The tests steer it with requests to /world.
+// `built-worker` is the server exactly as it is built (see support.ts). It doesn't know about any of
+// this. The tests steer it with requests to /world.
 import * as server from "built-worker";
 
 const RealDate = Date;

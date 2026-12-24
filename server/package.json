@@ -6,9 +6,10 @@
     "node": ">=24"
   },
   "scripts": {
-    "types": "wrangler types --strict-vars=false",
-    "typecheck": "tsc && tsc -p test",
-    "test": "vitest run",
+    "build": "cd crates/worker && worker-build --release",
+    "test": "npm run build && cargo test --quiet --locked --package records && vitest run",
+    "lint": "cargo fmt --all --check && cargo clippy --quiet --locked --workspace --target wasm32-unknown-unknown -- -D warnings",
+    "typecheck": "tsc",
     "restore-check": "node scripts/restore-check.mjs"
   },
   "devDependencies": {
@@ -17,8 +18,5 @@
     "typescript": "7.1.2",
     "vitest": "5.1.2",
     "wrangler": "4.177.0"
-  },
-  "dependencies": {
-    "@cfworker/json-schema": "4.1.7"
   }
 }

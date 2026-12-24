@@ -36,9 +36,7 @@ export function shipped(): Loose {
   const { rawConfig } = experimental_readRawConfig({ config: `${root}wrangler.jsonc` });
   const { env: _, build: __, secrets: ___, ...config } = rawConfig as Loose;
   const OPERATOR_KEY_HASH = createHash("sha256").update(OPERATOR_KEY).digest("hex");
-  // SERVER_MAIN runs the same tests against another build of the server.
-  const main = process.env.SERVER_MAIN ?? config.main;
-  return { ...config, main, vars: { ...config.vars, OPERATOR_KEY_HASH } };
+  return { ...config, vars: { ...config.vars, OPERATOR_KEY_HASH } };
 }
 
 // Each file of tests has a Worker of its own: the built one, with test/world.js around it.

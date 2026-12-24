@@ -1,5 +1,0 @@
-{
-  // The tests run in Node, so they don't get the types of the Workers runtime.
-  "extends": "../tsconfig.json",
-  "include": [".", "../vitest.config.ts"]
-}

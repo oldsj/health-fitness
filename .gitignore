@@ -34,7 +34,6 @@ DerivedData/
 xcuserdata/
 node_modules/
 .wrangler/
-/server/worker-configuration.d.ts
 target/
 /server/crates/worker/build*/
 .DS_Store

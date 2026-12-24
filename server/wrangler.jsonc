@@ -2,9 +2,13 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   // Placeholder. The Worker's name is set only in this file.
   "name": "app-server",
-  "main": "src/index.ts",
+  "main": "crates/worker/build/index.js",
+  "build": {
+    "command": "npm run build",
+    "watch_dir": ["crates/records/src", "crates/worker/src"]
+  },
   "compatibility_date": "2026-12-17",
-  // For `createHash`, which hashes in one go. `crypto.subtle` would let other requests in between.
+  // For `node:crypto`, which hashes in one go. `crypto.subtle` would let other requests in between.
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,

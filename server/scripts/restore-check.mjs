@@ -180,8 +180,6 @@ async function start() {
       ...["dev", "--local", "--ip", "127.0.0.1", "--port", "0", "--inspector-port", "0"],
       ...["--env-file", vars, "--persist-to", join(folder, "state")],
       "--show-interactive-dev-session=false",
-      // As in the tests: another build of the server.
-      ...(process.env.SERVER_MAIN ? [process.env.SERVER_MAIN] : []),
     ],
     {
       cwd: server,
