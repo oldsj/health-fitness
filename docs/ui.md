@@ -503,28 +503,33 @@ On the "Run done" screen and the lift summary, today's open place shows and the 
 
 It must be at least as quick as StrongLifts. The [speed table](architecture.md#speed-requirements) is the test. Tap through it in the mock-ups.
 
-**The set.** From the top: ⋯ and Undo, exercise and which set, a row of blocks for all its sets, the weight with a ± button, plates a side, last time, and the big button: "✓ 5 reps". One tap logs the set with the planned reps and starts the rest. Warm-ups work the same way, with no rest after them.
+**Before the first lift** Start explains once why the watch is about to ask for Health and notifications: to tap the user when a rest is over with the wrist down. It never asks during a lift. If the answer is no, the timer still taps while the app is in front.
 
-**Rest.** The color drains from the screen as time runs out, so it can be read without reading. Below the clock: the next set, its plates, and last time. With [bar speed](measuring.md#bar-speed) turned on, one line with the last set's speed. At the bottom:
+**Start** says what the workout takes, and when it was cut: "Shortened to fit 40 min: 6 of 15 sets".
+
+**The set.** From the top: ⋯ and Undo, exercise and which set, a row of blocks for all its sets, the weight with a ± button, plates a side, last time if there is room, and the big button: "✓ 5 reps". One tap logs the set with the planned reps and starts the rest. Warm-ups work the same way. Only the last one has a rest after it.
+
+**Rest.** The color drains from the screen as time runs out, so it can be read without reading. Below the clock: the next set, its plates, and which set it is, such as "Set 4 of 5". A tap there changes its weight while the rest goes on. With [bar speed](measuring.md#bar-speed) turned on, one line with the last set's speed. At the bottom:
 
 - **Left:** the reps just logged. Each tap takes one off, for a missed set. The first tap also gives the Crown to that number.
 - **Right:** Go now.
 
 The next set comes back by itself when rest ends.
 
-**Three details that prevent mistakes**
+**Four details that prevent mistakes**
 
 1. For about 1.5 seconds after a set is logged, the whole bottom of the screen counts as the reps button. A quick extra tap can then never land on Go now.
 2. Undo stays at the top left from the moment a set is logged.
-3. After an exercise's last set there is no rest. Without a rest screen there would be nowhere to correct the reps, so a short **changeover** screen shows the reps button, next time's weight and the next exercise. It moves on by itself after about 8 seconds, or with Next.
+3. After an exercise's last set there is no rest. Without a rest screen there would be nowhere to correct the reps, so a short **changeover** screen shows the reps button, next time's weight and the next exercise. It moves on by itself after about 8 seconds, or with Next. After the last exercise it moves on to "All sets done", because only a tap finishes the lift.
+4. For 0.6 seconds after any tap or new screen, nothing is logged or undone. The buttons of the rest are where the big button comes.
 
 **Missed reps.** The rest grows to 5 minutes, and a missed top set shows the lighter back-off weight at once: "Back-offs drop to 155".
 
-**Change weight.** Tap the weight, turn the Crown or tap − and +, Done. A drawing shows the plates. If the top set changes, "Back-offs follow: 170".
+**Change weight.** Tap the weight, also the next one during the rest, turn the Crown or tap − and +, Done. If the wrist goes down before Done, the number is still there afterwards. A drawing shows the plates. If the top set changes, "Back-offs follow: 170".
 
-**Skip or finish.** ⋯ opens: Skip (or Stop) this exercise, Do another first, Something feels wrong, Finish the lift. Before a warm-up it also offers "Skip the warm-up". Skipping takes two taps. A reason can be given afterwards, on a screen that goes away after about 6 seconds: in use, no time, tired or sore. "Sore" opens "Something feels wrong". Undo on that screen takes back the skip. Later, "Do another first" also has what was skipped or stopped, but nothing that a sore spot rules out. Finish says what it counts as: "8 of 12 sets done. That counts as a full lift. Nothing counts as missed."
+**Skip or finish.** ⋯, also on the changeover, opens: Skip (or Stop) this exercise, Something feels wrong, Do another first, Finish the lift. Before a warm-up it also offers "Skip the warm-up". Skipping takes two taps. A reason can be given afterwards, on a screen that goes away after about 6 seconds: in use, no time, tired or sore. "Sore" opens "Something feels wrong". Undo on that screen takes back the skip. Later, "Do another first" also has what was skipped or stopped, but nothing that a sore spot rules out. Finish says what it counts as: "8 of 12 sets done. That counts as a full lift. Nothing counts as missed."
 
-**The last set** ends the lift: after its changeover the summary comes by itself. After an hour without a set the app asks whether to finish as of the last one.
+**The last set.** After its changeover comes "All sets done", with Finish the lift, Undo, and Take one up again if an exercise was skipped or stopped. The changeover has Finish too. After an hour without a set the app asks whether to finish as of the last one.
 
 **Summary.** Sets, minutes, [the piece going in](#a-piece-goes-in), "How hard was it?" with the four answers of a hard run, next time's weight for each exercise, and one line if there was a [new best](records.md#where-it-shows).
 
@@ -542,7 +547,7 @@ The next set comes back by itself when rest ends.
 | End a run early | A swipe and 2 |
 | Start a lift | 1 |
 | Log a set as planned | 1, or Double Tap, or the Action button |
-| Whole Lift A, all 12 sets and 11 warm-ups | 24, with Start. Without warm-ups, 13 |
+| Whole Lift A, all 12 sets and 11 warm-ups | 25, with Start and Finish. Without warm-ups, 14 |
 | Missed 2 reps | 2 more |
 | Go before the rest is over | 1 |
 | Change the weight | 2 and the Crown |

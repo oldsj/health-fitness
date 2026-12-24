@@ -85,7 +85,15 @@ final class AppModel {
 
     /// The week that a pick belongs to, as a picture.
     func picture(_ pick: Recommendation? = nil) -> WeekPiece {
-        WeekPiece(days: known.cells(pick ?? self.pick).map(DayPiece.init))
+        WeekPiece(
+            days: known.cells(pick ?? self.pick).map { cell in
+                var day = DayPiece(cell)
+                // What today's lift takes, not what the week is planned with.
+                if pick == nil, cell.kind == .lift, day.state == .today, let nextLift {
+                    day.minutes = nextLift.plan.minutes
+                }
+                return day
+            })
     }
 
     /// This week with other settings.

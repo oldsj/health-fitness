@@ -4,6 +4,32 @@ import Design
 import Store
 import SwiftUI
 
+// MARK: Before the first lift
+
+/// Why the watch is about to ask for Health and notifications.
+struct LiftAccess: View {
+    let lifting: LiftModel
+    let onDone: () -> Void
+    @State private var isAsking = false
+
+    var body: some View {
+        Message(
+            title: "Before your first lift",
+            text: "Allow Health and notifications, so the watch can tap you when a rest is over."
+        ) {
+            Button("OK") {
+                isAsking = true
+                Task {
+                    await lifting.ask()
+                    onDone()
+                }
+            }
+            .buttonStyle(.main)
+            .disabled(isAsking)
+        }
+    }
+}
+
 // MARK: The menu
 
 struct LiftMenu: View {
@@ -21,6 +47,7 @@ struct LiftMenu: View {
                         lifting.skipExercise()
                     }
                 }
+                Button("Something feels wrong", action: onWrong)
                 if !lifting.others.isEmpty || !lifting.resumable.isEmpty {
                     Button(lifting.others.isEmpty ? "Take one up again" : "Do another first") {
                         page = .others
@@ -32,7 +59,6 @@ struct LiftMenu: View {
                         lifting.skipWarmUps()
                     }
                 }
-                Button("Something feels wrong", action: onWrong)
                 Button("Finish the lift") { page = .finish }
                 if let beats = lifting.recorder?.heartRate {
                     Label("\(beats)", systemImage: "heart.fill").font(.footnote).foregroundStyle(.secondary)
@@ -54,18 +80,18 @@ struct OtherExercises: View {
     var body: some View {
         List {
             ForEach(lifting.others) { exercise in
-                row(exercise, exercise.openWork.first?.load) { lifting.doFirst(exercise) }
+                row(exercise, exercise.openWork.first.map(exercise.load)) { lifting.doFirst(exercise) }
             }
             ForEach(lifting.resumable) { exercise in
-                row(
-                    exercise,
-                    exercise.doneWork > 0 ? "You stopped it. Go on" : "You skipped it. Do it after all"
-                ) {
-                    lifting.resume(exercise)
-                }
+                row(exercise, words(exercise)) { lifting.resume(exercise) }
             }
         }
         .closeButton { page = .menu }
+    }
+
+    private func words(_ exercise: LiftSession.Exercise) -> String {
+        if exercise.reason == .pain { return "It hurt. Only if it's fine now" }
+        return exercise.doneWork > 0 ? "You stopped it. Go on" : "You skipped it. Do it after all"
     }
 
     private func row(
@@ -133,15 +159,10 @@ struct WeightPage: View {
                 Text(exercise.name(of: set)).font(.footnote).foregroundStyle(.secondary)
                 HStack(spacing: 4) {
                     step("minus", "Lighter", -1)
-                    Text(
-                        weight.map {
-                            (exercise.plan.exercise.equipment == .added && $0.milli > 0 ? "+" : "")
-                                + $0.number
-                        } ?? "–"
-                    )
-                    .font(.system(size: 34, weight: .heavy).width(.expanded).monospacedDigit())
-                    .lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: .infinity)
-                    .accessibilityHidden(true)
+                    Text(weight.map { number($0, exercise) } ?? "–")
+                        .font(.system(size: 34, weight: .heavy).width(.expanded).monospacedDigit())
+                        .lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: .infinity)
+                        .accessibilityHidden(true)
                     step("plus", "Heavier", 1)
                 }
                 if let weight {
@@ -152,8 +173,11 @@ struct WeightPage: View {
                         PlatesDrawing(
                             plates: plates, heaviest: lift.start.gym.plates.map(\.weight).max() ?? 1)
                     }
-                    Text(exercise.plan.exercise.loading(weight, in: lift.start.gym) ?? weight.unit.rawValue)
-                        .font(.footnote).foregroundStyle(.secondary)
+                    Text(
+                        exercise.plan.exercise.loading(weight, in: lift.start.gym)
+                            ?? exercise.plan.exercise.words(for: weight)
+                    )
+                    .font(.footnote).foregroundStyle(.secondary)
                     if let backoff = backoff(exercise, lift, weight) {
                         Text("Back-offs follow: \(backoff.number)").font(.footnote)
                     }
@@ -177,8 +201,10 @@ struct WeightPage: View {
                 $index, from: 0, through: Double(max(0, values.count - 1)), by: 1, sensitivity: .low,
                 isContinuous: false, isHapticFeedbackEnabled: true
             )
-            .closeButton { page = nil }
+            .closeButton { (lifting.picked, page) = (nil, nil) }
             .onAppear { load(exercise, lift) }
+            // It outlives this page, which goes away with the wrist down.
+            .onChange(of: index) { if let weight, weight != set.weight { lifting.picked = weight } }
             .accessibilityElement(children: .contain)
             .accessibilityValue(weight.map(exercise.plan.exercise.words) ?? "")
             .accessibilityAdjustableAction { move($0 == .increment ? 1 : -1) }
@@ -188,11 +214,20 @@ struct WeightPage: View {
     private func load(_ exercise: LiftSession.Exercise, _ lift: LiftSession) {
         values = lift.book.loads(for: exercise.plan.exercise.id)?.values ?? []
         // One from another gym or unit goes to the nearest that can be loaded here.
-        let now = set.weight.map { $0.unit == unit ? $0.milli : Int($0.value(in: unit) * 1_000) }
+        let now =
+            (lifting.picked ?? set.weight).map {
+                $0.unit == unit ? $0.milli : Int($0.value(in: unit) * 1_000)
+            } ?? (exercise.plan.exercise.equipment == .added ? 0 : nil)
         let start = now.flatMap { now in values.indices.min { abs(values[$0] - now) < abs(values[$1] - now) }
         }
         index = Double(start ?? 0)
         isFocused = true
+    }
+
+    /// Help is less weight, so it says which of the two it is.
+    private func number(_ weight: Weight, _ exercise: LiftSession.Exercise) -> String {
+        guard exercise.plan.exercise.equipment == .added else { return weight.number }
+        return weight.milli == 0 ? "0" : (weight.milli > 0 ? "+" : "−") + weight.number
     }
 
     private func backoff(

@@ -9,6 +9,7 @@ struct Root: View {
     @Bindable var model: WatchModel
     @State private var page = PageName.today
     @State private var isWrong = false
+    @State private var isSore = false
     @State private var wasAway = true
     @Environment(\.scenePhase) private var phase
 
@@ -31,7 +32,7 @@ struct Root: View {
                 if model.isEmergency {
                     NoTraining()
                 } else if model.lifting.isOn {
-                    LiftScreens(lifting: model.lifting, isWrong: $isWrong)
+                    LiftScreens(lifting: model.lifting, isWrong: $isWrong, isSore: $isSore)
                 } else if let known = model.known {
                     pages(known)
                 } else {
@@ -40,7 +41,7 @@ struct Root: View {
             }
         }
         .environment(model)
-        .fullScreenCover(isPresented: $isWrong) { FeelsWrong().environment(model) }
+        .fullScreenCover(isPresented: $isWrong) { FeelsWrong(isSore: $isSore).environment(model) }
         .showsProblem(of: model)
         .onChange(of: phase, initial: true) {
             if phase == .background { wasAway = true }
@@ -102,6 +103,8 @@ private struct PickPage: View {
     let known: Known
     let pick: Recommendation
     @State private var isStarting = false
+    /// Before the first lift.
+    @State private var isAsking = false
     @State private var checking: SpotCheck?
     /// What was on screen before the workout was saved, until its piece is in.
     @State private var landing: DayPiece?
@@ -109,8 +112,12 @@ private struct PickPage: View {
     @Environment(WatchModel.self) private var model
 
     private var today: DayPiece {
-        known.cells(pick).first { $0.day == known.today }.map(DayPiece.init)
+        var today =
+            known.cells(pick).first { $0.day == known.today }.map(DayPiece.init)
             ?? DayPiece(Weekday(rawValue: known.today.weekday)!, .rest, state: .done)
+        // What this lift takes, not what the week is planned with.
+        if let lift = model.lifting.next?.lift { today.minutes = lift.plan.minutes }
+        return today
     }
     private var kind: WorkoutKind { pick.pick.kind }
     private var isRun: Bool { kind.isRun && !pick.isDone }
@@ -123,6 +130,12 @@ private struct PickPage: View {
         )
         .disabled(isStarting)
         .sheet(item: $checking) { CheckIn(spot: $0.spot, ask: $0.ask).environment(model) }
+        .sheet(isPresented: $isAsking) {
+            LiftAccess(lifting: model.lifting) {
+                isAsking = false
+                model.startLift()
+            }
+        }
         .onChange(of: today) { before, now in
             guard landing == nil, before.id == now.id, before.state == .today, now.state == .done,
                 now.kind != .rest
@@ -140,7 +153,7 @@ private struct PickPage: View {
     private var onStart: (() -> Void)? {
         if let lift = model.lifting.next {
             guard lift.canStart else { return nil }
-            return { model.startLift() }
+            return { startLift() }
         }
         guard isRun, !model.couldNotStart else { return nil }
         return { start() }
@@ -150,6 +163,14 @@ private struct PickPage: View {
         isStarting = true
         Task {
             await model.start()
+            isStarting = false
+        }
+    }
+
+    private func startLift() {
+        isStarting = true
+        Task {
+            if await model.lifting.hasToAsk() { isAsking = true } else { model.startLift() }
             isStarting = false
         }
     }

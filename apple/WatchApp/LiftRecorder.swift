@@ -19,18 +19,18 @@ final class LiftRecorder {
     @ObservationIgnored private var following: [Task<Void, Never>] = []
 
     var startDate: Date? { session?.startDate }
+    /// The lift that is being recorded.
+    var liftID: UUID? {
+        (session?.builder.metadata[HKMetadataKeyExternalUUID] as? String).flatMap(UUID.init)
+    }
 
-    /// Asks for access the first time.
     func start(_ lift: UUID, at date: Date) async {
         guard session == nil else { return }
-        await health.askForAccess()
         do {
             let new = try WorkoutSession(.traditionalStrengthTraining, .indoor, in: health.store)
             session = new
             follow(new)
-            try await new.start(at: date)
-            // From the start on it can be told which lift it is. Without it now, `save` adds it.
-            try? await new.builder.addMetadata(HealthKitLifts.metadata(for: lift))
+            try await new.start(at: date, metadata: HealthKitLifts.metadata(for: lift, version: 1))
         } catch {
             stopFollowing()
             session?.discard()
@@ -65,23 +65,21 @@ final class LiftRecorder {
     /// a locked watch can't say. `LiftsToHealth` looks which of these it is.
     ///
     /// Throws while the watch is locked. Then the recording is still here for the next try.
-    func save(lift: UUID, endingAt end: Date) async throws -> UUID? {
+    func save(lift: UUID, lastSet: Date, endingAt end: Date) async throws -> UUID? {
         guard let session else { return nil }
         await session.stop(at: end)
         stopFollowing()
         for triesLeft in [2, 1, 0] {
             do {
                 // The app may have stopped right after Health took it.
-                if let saved = try await health.workout(ofLift: lift) {
+                let there = try await health.workouts(ofLift: lift)
+                if let whole = there.whole(lastSet: lastSet) {
                     discard()
-                    return saved
+                    return whole.id
                 }
-                let metadata = HealthKitLifts.metadata(for: lift)
-                if session.builder.metadata[HKMetadataKeyExternalUUID] == nil, session.builder.endDate == nil
-                {
-                    try await session.builder.addMetadata(metadata)
-                }
-                let workout = try await session.save(endingAt: end, metadata: metadata)
+                let workout = try await session.save(
+                    endingAt: end,
+                    metadata: HealthKitLifts.metadata(for: lift, version: there.nextVersion))
                 self.session = nil
                 return workout?.uuid
             } catch {
@@ -139,46 +137,63 @@ struct HealthKitLifts: LiftHealth {
     static let heartRate = HKQuantityType(.heartRate)
     private static let effort = HKQuantityType(.workoutEffortScore)
 
+    private static let shared: Set<HKSampleType> = [.workoutType(), effort]
+    private static let read: Set<HKObjectType> = [
+        .workoutType(), heartRate, HKQuantityType(.activeEnergyBurned),
+    ]
+
+    func isUndecided() async -> Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        let status = try? await store.statusForAuthorizationRequest(toShare: Self.shared, read: Self.read)
+        return status == .shouldRequest
+    }
+
     func askForAccess() async {
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        try? await store.requestAuthorization(
-            toShare: [.workoutType(), Self.effort],
-            read: [.workoutType(), Self.heartRate, HKQuantityType(.activeEnergyBurned)])
+        try? await store.requestAuthorization(toShare: Self.shared, read: Self.read)
     }
 
     /// The same for a workout that was recorded and for a plain one. Health keeps one workout for each sync
-    /// identifier of an app. The sets and weights stay out of it.
-    static func metadata(for lift: UUID) -> [String: any Sendable] {
+    /// identifier of an app, the one with the highest version. The sets and weights stay out of it.
+    static func metadata(for lift: UUID, version: Int) -> [String: any Sendable] {
         [
             HKMetadataKeyExternalUUID: lift.uuidString, HKMetadataKeySyncIdentifier: lift.uuidString,
-            HKMetadataKeySyncVersion: 1, HKMetadataKeyIndoorWorkout: true,
+            HKMetadataKeySyncVersion: version, HKMetadataKeyIndoorWorkout: true,
             HKMetadataKeyTimeZone: TimeZone.current.identifier,
         ]
     }
 
-    func workout(ofLift lift: UUID) async throws -> UUID? {
-        try await find([
+    func workouts(ofLift lift: UUID) async throws -> [WorkoutOfLift] {
+        try await find(
             HKQuery.predicateForObjects(
                 withMetadataKey: HKMetadataKeyExternalUUID, allowedValues: [lift.uuidString])
-        ])?.uuid
+        ).map {
+            let version = ($0.metadata?[HKMetadataKeySyncVersion] as? NSNumber)?.intValue
+            return WorkoutOfLift(id: $0.uuid, end: $0.endDate, version: version ?? 1)
+        }
     }
 
-    private func find(_ conditions: [NSPredicate]) async throws -> HKWorkout? {
-        let ours = [HKQuery.predicateForObjects(from: HKSource.default())] + conditions
-        return try await HKSampleQueryDescriptor(
-            predicates: [.workout(NSCompoundPredicate(andPredicateWithSubpredicates: ours))],
-            sortDescriptors: [], limit: 1
-        ).result(for: store).first
+    /// Only workouts of this app.
+    private func find(_ condition: NSPredicate) async throws -> [HKWorkout] {
+        let ours = NSCompoundPredicate(
+            andPredicateWithSubpredicates: [HKQuery.predicateForObjects(from: HKSource.default()), condition])
+        return try await HKSampleQueryDescriptor(predicates: [.workout(ours)], sortDescriptors: [])
+            .result(for: store)
     }
 
-    func save(lift: UUID, from start: Date, to end: Date) async throws -> UUID {
+    func delete(_ workouts: [UUID]) async throws {
+        let found = try await find(HKQuery.predicateForObjects(with: Set(workouts)))
+        if !found.isEmpty { try await store.delete(found) }
+    }
+
+    func save(lift: UUID, from start: Date, to end: Date, version: Int) async throws -> UUID {
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .traditionalStrengthTraining
         configuration.locationType = .indoor
         let builder = HKWorkoutBuilder(healthStore: store, configuration: configuration, device: .local())
         do {
             try await builder.beginCollection(at: start)
-            try await builder.addMetadata(Self.metadata(for: lift))
+            try await builder.addMetadata(Self.metadata(for: lift, version: version))
             try await builder.endCollection(at: end)
             guard let workout = try await builder.finishWorkout() else {
                 // It is saved, but the watch was locked meanwhile. The next look finds it.
@@ -192,7 +207,7 @@ struct HealthKitLifts: LiftHealth {
     }
 
     func rate(_ workout: UUID, effort: Double) async throws {
-        guard let workout = try await find([HKQuery.predicateForObject(with: workout)]) else { return }
+        guard let workout = try await find(HKQuery.predicateForObject(with: workout)).first else { return }
         let sample = HKQuantitySample(
             type: Self.effort, quantity: HKQuantity(unit: .appleEffortScore(), doubleValue: effort),
             start: workout.startDate, end: workout.endDate)

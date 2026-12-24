@@ -14,8 +14,10 @@ struct LiftScreens: View {
     @State private var page: LiftPage?
     /// Opens "Something feels wrong". It is on `Root`, so that "Stop now" stays when an emergency closes this.
     @Binding var isWrong: Bool
-    /// The check-ins and new sore spots before "Something feels wrong" was opened.
-    @State private var before = 0
+    /// Something was said to be sore there since it was opened.
+    @Binding var isSore: Bool
+    /// The exercise is over already, so nobody is asked about the next one.
+    @State private var isAsked = false
     @Environment(WatchModel.self) private var model
     @Environment(\.isLuminanceReduced) private var isDimmed
 
@@ -35,7 +37,13 @@ struct LiftScreens: View {
                 screen
             }
         }
-        .onChange(of: isWrong) { if !isWrong { lifting.askToStop(because: said > before) } }
+        .onChange(of: isWrong) {
+            lifting.notePage()
+            guard !isWrong else { return }
+            lifting.askToStop(because: isSore && !isAsked)
+            (isSore, isAsked) = (false, false)
+        }
+        .onChange(of: page) { lifting.notePage() }
         // The set of a menu may be gone, for example after a message from the phone.
         .onChange(of: lifting.lift?.state) { page = nil }
     }
@@ -45,7 +53,7 @@ struct LiftScreens: View {
         case .set(let set): SetScreen(lifting: lifting, set: set, page: $page)
         case .rest(let rest): RestScreen(lifting: lifting, rest: rest, page: $page)
         case .changeover(let changeover):
-            ChangeoverScreen(lifting: lifting, changeover: changeover)
+            ChangeoverScreen(lifting: lifting, changeover: changeover, page: $page)
         case .skipped(let skip): SkippedScreen(lifting: lifting, skip: skip, onSore: sore)
         case .stop(let exercises, let isRuledOut):
             StopScreen(lifting: lifting, exercises: exercises, isRuledOut: isRuledOut, page: $page)
@@ -61,7 +69,7 @@ struct LiftScreens: View {
                 Button("Go on") { lifting.keepGoing() }.buttonStyle(.quiet)
             }
         case .nothingLeft:
-            Message(title: "Nothing left to do") {
+            Message(title: lifting.resumable.isEmpty ? "All sets done" : "Nothing left to do") {
                 Button("Finish the lift") { lifting.finish() }.buttonStyle(.main)
                 if !lifting.resumable.isEmpty {
                     Button("Take one up again") { page = .others }.buttonStyle(.quiet)
@@ -78,18 +86,14 @@ struct LiftScreens: View {
 
     // MARK: Something hurts
 
-    private var said: Int {
-        (model.known?.spots.flatMap(\.checks).count ?? 0) + (model.known?.hasNewSoreSpot == true ? 1 : 0)
-    }
-
     private func openWrong() {
-        (page, before, isWrong) = (nil, said, true)
+        (page, isSore, isAsked, isWrong) = (nil, false, false, true)
     }
 
-    /// "Sore" as the reason for a skip. The exercise is over already, so nobody is asked about the next one.
+    /// "Sore" as the reason for a skip.
     private func sore() {
         lifting.explainSkip(.pain)
-        (before, isWrong) = (.max, true)
+        (isSore, isAsked, isWrong) = (false, true, true)
     }
 }
 
@@ -133,9 +137,7 @@ private struct SetScreen: View {
     }
 
     @ViewBuilder private func details(_ exercise: LiftSession.Exercise, hasLast: Bool) -> some View {
-        let loading = lifting.lift.flatMap { lift in
-            set.weight.flatMap { exercise.plan.exercise.loading($0, in: lift.start.gym) }
-        }
+        let loading = lifting.lift.flatMap { exercise.plan.exercise.loading(set.weight, in: $0.start.gym) }
         if let loading { small(loading, .mainText) }
         if lifting.isNotSaved {
             small("That wasn't saved", .stop)
@@ -145,9 +147,12 @@ private struct SetScreen: View {
             small("Start light, up to 7 out of 10", .quietText)
         } else if hasLast {
             small(
-                set.role == .warmup ? "Warm-up, no rest after" : exercise.lastTime(for: set) ?? " ",
-                .quietText)
+                exercise.lastTime(for: set) ?? (isBeforeWarmUp(exercise) ? "No rest after" : " "), .quietText)
         }
+    }
+
+    private func isBeforeWarmUp(_ exercise: LiftSession.Exercise) -> Bool {
+        set.role == .warmup && exercise.openSets.contains { $0.role == .warmup && $0.id != set.id }
     }
 
     private func small(_ text: String, _ style: SurfaceStyle) -> some View {
@@ -177,7 +182,8 @@ private struct SetScreen: View {
     private func spoken(_ exercise: LiftSession.Exercise) -> String {
         [
             exercise.plan.name, exercise.name(of: set).lowercased(),
-            set.weight.map(exercise.plan.exercise.words), exercise.reps(set.goal), "Log it",
+            set.weight.map(exercise.plan.exercise.words), exercise.reps(set.goal),
+            set.weight == nil ? "Choose the weight" : "Log it",
         ].compactMap(\.self).joined(separator: ", ")
     }
 }
@@ -278,6 +284,8 @@ private struct RestScreen: View {
                         .accessibilityHidden(true)
                         .background(PieceKind.lift.color)
                         .mask(alignment: .bottom) { Rectangle().frame(height: height) }
+                        // The buttons are in the one below.
+                        .allowsHitTesting(false)
                 }
             }
         }
@@ -301,15 +309,26 @@ private struct RestScreen: View {
                 .multilineTextAlignment(.center)
             if let next = lifting.current, let exercise = lifting.exercise(of: next), let lift = lifting.lift
             {
-                Text("Next \(next.load)").font(.headline)
-                if let weight = next.weight,
-                    let loading = exercise.plan.exercise.loading(weight, in: lift.start.gym)
-                {
-                    Text(loading).font(.footnote).foregroundStyle(quiet)
+                // The rest goes on while the weight changes.
+                Button {
+                    page = .weight
+                } label: {
+                    VStack(spacing: 1) {
+                        HStack(spacing: 4) {
+                            Text("Next \(exercise.load(of: next))").font(.headline)
+                            Image(systemName: "plus.forwardslash.minus").font(.footnote.bold())
+                                .foregroundStyle(quiet)
+                        }
+                        if let loading = exercise.plan.exercise.loading(next.weight, in: lift.start.gym) {
+                            Text(loading).font(.footnote).foregroundStyle(quiet)
+                        }
+                        Text(note(next, exercise, lift)).font(.footnote).foregroundStyle(quiet)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(.rect)
                 }
-                if let note = note(next, exercise, lift) {
-                    Text(note).font(.footnote).foregroundStyle(quiet)
-                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Changes the weight")
             }
             Spacer(minLength: 62)
         }
@@ -320,16 +339,17 @@ private struct RestScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    /// "Set 4 of 5", and what a miss changes.
     private func note(
         _ next: LiftSession.Set, _ exercise: LiftSession.Exercise, _ lift: LiftSession
-    ) -> String? {
-        guard let last = lift.lastLogged, last.isMissed else { return exercise.lastTime(for: next) }
+    ) -> String {
+        guard let last = lift.lastLogged, last.isMissed else { return exercise.name(of: next) }
         if last.role == .top, next.role == .backoff, let weight = next.weight, let planned = next.plan.weight,
             weight.milli < planned.milli
         {
             return "Back-offs drop to \(weight.number)"
         }
-        return "Longer rest after a miss"
+        return "\(exercise.name(of: next)), longer rest"
     }
 }
 
@@ -399,6 +419,7 @@ private struct DarkButton: ButtonStyle {
 private struct ChangeoverScreen: View {
     let lifting: LiftModel
     let changeover: LiftModel.Changeover
+    @Binding var page: LiftPage?
 
     var body: some View {
         VStack(spacing: 3) {
@@ -410,9 +431,9 @@ private struct ChangeoverScreen: View {
             if let set = lifting.current, let exercise = lifting.exercise(of: set) {
                 Text(exercise.plan.name).font(.system(.title3, weight: .heavy).width(.expanded))
                     .foregroundStyle(PieceKind.lift.color)
-                Text(set.load).font(.headline)
-                if let weight = set.weight, let gym = lifting.lift?.start.gym,
-                    let loading = exercise.plan.exercise.loading(weight, in: gym)
+                Text(exercise.load(of: set)).font(.headline)
+                if let gym = lifting.lift?.start.gym,
+                    let loading = exercise.plan.exercise.loading(set.weight, in: gym)
                 {
                     Text(loading).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -432,7 +453,7 @@ private struct ChangeoverScreen: View {
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .padding(8)
-        .liftToolbar(lifting)
+        .liftToolbar(lifting, onMenu: { page = .menu })
     }
 }
 
@@ -478,13 +499,20 @@ private struct StopScreen: View {
 
     var body: some View {
         let names = exercises.map { $0.plan.name.lowercased() }.formatted(.list(type: .and))
+        // All of its sets are done, but its weight shouldn't go up.
+        let isOver = !exercises.contains(where: \.isOpen)
         Message(
-            title: "Stop \(names)" + (isRuledOut ? "" : "?"),
-            text: "Your sets are saved, and it isn't a miss."
+            title: isOver ? "Did \(names) hurt?" : "Stop \(names)" + (isRuledOut ? "" : "?"),
+            text: isOver
+                ? "Then it stays at the same weight next time."
+                : "Your sets are saved, and it isn't a miss."
         ) {
-            Button("Carry on with the rest") { lifting.stopExercises(exercises) }.buttonStyle(.main)
+            Button(isOver ? "Yes" : "Carry on with the rest") { lifting.stopExercises(exercises) }
+                .buttonStyle(.main)
             Button("Finish the lift") { lifting.finish() }.buttonStyle(.quiet)
-            if !isRuledOut { Button("Keep going") { lifting.keepGoing() }.buttonStyle(.quiet) }
+            if !isRuledOut {
+                Button(isOver ? "No, keep going" : "Keep going") { lifting.keepGoing() }.buttonStyle(.quiet)
+            }
         }
     }
 }
@@ -497,20 +525,24 @@ private struct DimmedLift: View {
 
     var body: some View {
         if let set = lifting.current, let exercise = lifting.exercise(of: set), let lift = lifting.lift {
+            let weight = lifting.picked ?? set.weight
             VStack(alignment: .leading, spacing: 2) {
                 if case .rest(let rest) = lifting.screen {
                     Text("Rest").font(.headline).foregroundStyle(PieceKind.lift.color)
                     Text(timerInterval: rest.start...max(rest.end, rest.start + 1), countsDown: true)
                         .font(.system(size: 42, weight: .medium).width(.expanded).monospacedDigit())
-                    Text("Next \(set.load)").font(.headline).fontWeight(.medium)
+                    Text(
+                        "Next " + (lifting.picked.map(exercise.plan.exercise.words) ?? exercise.load(of: set))
+                    )
+                    .font(.headline).fontWeight(.medium)
                 } else {
                     Text(exercise.plan.name).font(.headline).foregroundStyle(PieceKind.lift.color)
-                    Text(set.weight.map(exercise.plan.exercise.words) ?? "No weight yet")
+                    Text(weight.map(exercise.plan.exercise.words) ?? "No weight yet")
                         .font(.system(size: 34, weight: .medium).width(.expanded).monospacedDigit())
                     Text(exercise.reps(set.goal)).font(.headline).fontWeight(.medium)
                 }
-                if let loading = set.weight.flatMap({ exercise.plan.exercise.loading($0, in: lift.start.gym) }
-                ) {
+                Text(lifting.picked == nil ? exercise.name(of: set) : "Not set yet").font(.footnote)
+                if let loading = exercise.plan.exercise.loading(weight, in: lift.start.gym) {
                     Text(loading).font(.footnote)
                 }
                 Spacer(minLength: 0)

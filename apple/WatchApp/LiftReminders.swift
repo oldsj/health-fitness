@@ -15,6 +15,10 @@ struct LiftReminders {
 
     private var center: UNUserNotificationCenter { .current() }
 
+    func isUndecided() async -> Bool {
+        await center.notificationSettings().authorizationStatus == .notDetermined
+    }
+
     func ask() async { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
 
     /// In place of those from before.

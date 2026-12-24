@@ -8,19 +8,16 @@ import Store
 extension Weight {
     /// "185" or "62.5", without the sign.
     var number: String { abs(value).formatted(.number.precision(.fractionLength(0...2))) }
-    var text: String { "\(number) \(unit.rawValue)" }
 }
 
 extension LiftExercise {
-    /// As it is on the screen: "185 lb", "+12.5 lb", "Body weight", or "20 lb help".
-    func words(for weight: Weight) -> String {
-        guard equipment == .added else { return weight.text }
-        return weight.milli == 0
-            ? "Body weight" : weight.milli > 0 ? "+\(weight.text)" : "\(weight.text) help"
+    /// How to load it, and whether it is for each side. `nil` when there is nothing to say.
+    func loading(_ weight: Weight?, in gym: Gym) -> String? {
+        let parts = [weight.flatMap { load($0, in: gym) }, oneSided ? "each side" : nil].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: ", ").capitalizedFirst
     }
 
-    /// How to load it. `nil` when there is nothing to say.
-    func loading(_ weight: Weight, in gym: Gym) -> String? {
+    private func load(_ weight: Weight, in gym: Gym) -> String? {
         switch equipment {
         case .barbell:
             gym.platesPerSide(for: weight, exerciseID: id).map { plates in
@@ -63,8 +60,10 @@ extension LiftSession.Exercise {
         guard let weight = first.lifted, weight.milli != 0 else {
             return "Last time " + sets.compactMap(\.reps).map(String.init).joined(separator: ", ")
         }
-        guard sets.allSatisfy({ $0.lifted == weight }) else { return "Last time \(weight.number) × \(reps)" }
-        return "Last time \(weight.number) × "
+        // The unit is on the screen already, but help isn't weight.
+        let load = plan.exercise.equipment == .added ? plan.exercise.words(for: weight) : weight.number
+        guard sets.allSatisfy({ $0.lifted == weight }) else { return "Last time \(load) × \(reps)" }
+        return "Last time \(load) × "
             + sets.compactMap(\.reps).map(String.init).joined(separator: ", ")
     }
 
@@ -81,11 +80,6 @@ extension LiftSession.Exercise {
     }
 }
 
-extension LiftSession.Set {
-    /// "160 lb × 8"
-    var load: String { [weight?.text, "\(goal)"].compactMap(\.self).joined(separator: " × ") }
-}
-
 extension LiftToday {
     /// Short, so that Start is on the screen too.
     var summary: String {
@@ -97,6 +91,7 @@ extension LiftToday {
     var notes: [String] {
         let plan = lift.plan
         var notes = canStart ? [] : ["Nothing in it is fine to do today"]
+        if let cut { notes.append(cut) }
         switch lift.departure?.reason {
         case .pain: notes.append("The other one loads what is sore")
         case .keyRunTomorrow: notes.append("Easy on your legs, for tomorrow's run")
@@ -108,7 +103,14 @@ extension LiftToday {
             let what = areas.isEmpty ? "what you were told to avoid" : "what loads your \(areas[0].name)"
             notes.append("Without \(what)")
         }
-        if !plan.fits { notes.append("This needs about \(plan.minutes) minutes") }
         return notes
+    }
+
+    /// "Shortened to fit 40 min: 6 of 15 sets"
+    private var cut: String? {
+        let plan = lift.plan
+        guard let minutes = lift.minutes, !plan.cuts.isEmpty else { return nil }
+        let what = plan.workSets < lift.allSets ? "\(plan.workSets) of \(lift.allSets) sets" : "shorter rests"
+        return "Shortened to fit \(minutes) min: \(what)"
     }
 }

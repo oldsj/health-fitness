@@ -1,5 +1,4 @@
-// A copy of the one in apple/RunRecorder (step 44). Once that is here, delete this file, add the package to
-// WatchApp in project.yml and import RunRecorder in LiftRecorder.swift.
+// Step 44 has one like it for runs in apple/RunRecorder. It joins the two.
 
 #if os(watchOS)
     import Foundation
@@ -46,7 +45,7 @@
         }
 
         /// The session that was going on when the app crashed or was closed. `nil` when there was none, or when
-        /// it hadn't begun.
+        /// it hadn't begun. An error means that nobody knows.
         public static func recovered(in store: HKHealthStore) async throws -> WorkoutSession? {
             guard let session = try await store.recoverActiveWorkoutSession() else { return nil }
             guard session.associatedWorkoutBuilder().startDate != nil else {
@@ -63,9 +62,12 @@
         /// Warms up the sensors. Call it before a countdown.
         public func prepare() { session.prepare() }
 
-        public func start(at date: Date) async throws {
+        /// - Parameter metadata: Is there from the start on, so that a crash can't separate it from the workout.
+        public func start(at date: Date, metadata: [String: any Sendable]) async throws {
             session.startActivity(with: date)
             try await builder.beginCollection(at: date)
+            // `save` adds it again. The recording goes on without it.
+            try? await builder.addMetadata(metadata)
         }
 
         public func pause() { session.pause() }
@@ -81,18 +83,22 @@
             }
         }
 
-        /// Saves it to Health and ends the session. `nil` means that it is saved, and can't be read because the
-        /// watch is locked.
+        /// Saves it to Health and then ends the session. `nil` means that it is saved, and can't be read because
+        /// the watch is locked. After an error everything is still here for another try.
         @discardableResult
         public func save(
             endingAt date: Date, events: [HKWorkoutEvent] = [], metadata: [String: any Sendable]
         ) async throws -> HKWorkout? {
-            defer { session.end() }
-            if builder.endDate == nil { try await builder.endCollection(at: date) }
-            try await builder.addMetadata(metadata)
-            // Without its parts it is still the workout.
-            if !events.isEmpty { try? await builder.addWorkoutEvents(events) }
-            return try await builder.finishWorkout()
+            // Nothing can be added once the collection has ended.
+            if builder.endDate == nil {
+                try await builder.addMetadata(metadata)
+                // Without its parts it is still the workout.
+                if !events.isEmpty { try? await builder.addWorkoutEvents(events) }
+                try await builder.endCollection(at: date)
+            }
+            let workout = try await builder.finishWorkout()
+            session.end()
+            return workout
         }
 
         /// Ends it without a workout in Health.

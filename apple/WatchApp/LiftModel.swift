@@ -64,8 +64,14 @@ final class LiftModel {
     private var keptGoing: RecordID?
     /// "Do another first"
     private var chosen: RecordID?
+    /// After a launch nothing was found to go on with.
+    @ObservationIgnored private var recordsFromNextSet = false
     /// When a tap last changed the reps or logged a set.
     private var lastTap = Date.distantPast
+    @ObservationIgnored private var taps = TapGuard()
+    /// Chosen on the weight page, but not with Done yet. It is here because that page goes away with the wrist
+    /// down.
+    var picked: Weight?
 
     @ObservationIgnored private var store: Store?
     @ObservationIgnored private var saver: LiftsToHealth?
@@ -78,7 +84,7 @@ final class LiftModel {
 
     static let changeoverSeconds = 8.0
     private static let skipSeconds = 6.0
-    /// So long after a tap the whole bottom of the rest screen is the reps button, and a quick extra tap
+    /// So long after a tap that logged a set or changed its reps, the whole bottom of the rest screen is the reps button, and a quick extra tap
     /// can't start the next set.
     private static let extraTapSeconds = 1.5
 
@@ -123,7 +129,9 @@ final class LiftModel {
 
     /// In the test copy `-rest 5` makes every rest that short.
     private func newRest(_ lift: LiftSession?) -> LiftSession.Break? {
-        guard let rest = lift?.rested else { return nil }
+        guard let last = lift?.rested else { return nil }
+        // The clock may have been set back since.
+        let rest = LiftSession.Break(start: min(last.start, .now), seconds: last.seconds)
         #if DEBUG
             if let seconds = UserDefaults.standard.string(forKey: "rest").flatMap(Int.init) {
                 return LiftSession.Break(start: rest.start, seconds: min(rest.seconds, seconds))
@@ -182,7 +190,10 @@ final class LiftModel {
 
     /// After a launch, and when the system says that it started the app again: goes on with the recording,
     /// and saves to Health what a crash kept from it.
-    func recover() async {
+    ///
+    /// - Parameter mayStart: The user is lifting right now. Without that a new recording could end the
+    ///   workout of another app.
+    func recover(mayStart: Bool = false) async {
         guard let recorder else { return }
         await oneAtATime {
             var found = await recorder.recover()
@@ -190,13 +201,22 @@ final class LiftModel {
                 try? await Task.sleep(for: .seconds(1))
                 found = await recorder.recover()
             }
+            recordsFromNextSet = false
             switch found {
-            case .found: if lift?.state != .live { await endLeftRecording() }
+            case .found:
+                if let lift, lift.state == .live, isRecording(lift) {
+                    if isPaused { recorder.pause() }
+                } else {
+                    await endLeftRecording()
+                    recordsFromNextSet = true
+                }
             // The watch was restarted. A recording that covers all of the lift is still one workout.
-            case .none: await record()
+            case .none: if mayStart { await record() } else { recordsFromNextSet = true }
             // Another session, or another workout for a finished lift, could be a second one. A lift that
             // goes on without its recording gets a plain workout at the end.
-            case .unknown: return
+            case .unknown:
+                recordsFromNextSet = true
+                return
             }
             guard recorder.startDate == nil || lift?.state == .live else { return }
             try? await saver?.run(now: .now)
@@ -208,36 +228,48 @@ final class LiftModel {
         await oneAtATime { if recorder?.startDate != nil, lift?.state != .live { await endLeftRecording() } }
     }
 
-    // The next four only inside `oneAtATime`.
+    // The next five only inside `oneAtATime`.
 
     /// Records the lift that goes on, unless that happens already.
     private func record() async {
-        guard let lift, lift.state == .live, !isForgotten, let id = UUID(uuidString: lift.id.text) else {
-            return
-        }
+        guard let lift, lift.state == .live, !isForgotten, !isPaused, let id = UUID(uuidString: lift.id.text)
+        else { return }
         await recorder?.start(id, at: lift.startedAt.date)
     }
 
-    /// The lift was finished, but not its recording.
+    /// The recording has the ID of its lift, unless Health refused it at the start.
+    private func isRecording(_ lift: LiftSession) -> Bool {
+        guard let recorder, let started = recorder.startDate else { return false }
+        if let id = recorder.liftID { return id == UUID(uuidString: lift.id.text) }
+        return abs(lift.startedAt.date.timeIntervalSince(started)) < 5
+    }
+
+    /// Its lift was finished, but not the recording.
     private func endLeftRecording() async {
-        let last = try? store?.read { try $0.lifts().last { $0.state == .finished } }
-        let started = recorder?.startDate ?? .distantPast
-        let isOfLast = last.map { abs($0.startedAt.date.timeIntervalSince(started)) < 5 } ?? false
-        await endRecording(of: isOfLast ? last?.id : nil)
+        let lifts = try? store?.read { reader in
+            try reader.lifts().suffix(20).compactMap { try reader.lift($0.id) }
+        }
+        await endRecording(of: lifts?.last { isRecording($0) }?.id)
     }
 
     /// Saves the recording of a lift that is over, or drops it if there is no such lift anymore.
     private func endRecording(of id: RecordID?) async {
         let lift = id.flatMap { id in try? store?.read { try $0.lift(id) } }
-        if let lift, lift.state == .finished { await save(lift) } else { recorder?.discard() }
+        if let lift, lift.state == .finished, isRecording(lift) {
+            await save(lift)
+        } else {
+            recorder?.discard()
+        }
     }
 
     /// The recording becomes the workout in Health, or without one a plain workout does.
     private func save(_ lift: LiftSession) async {
         guard let id = UUID(uuidString: lift.id.text) else { return }
         do {
-            let workout = try await recorder?.save(
-                lift: id, endingAt: (lift.endedAt ?? lift.lastActivity).date)
+            let end = (lift.endedAt ?? lift.lastActivity).date
+            let workout =
+                isRecording(lift)
+                ? try await recorder?.save(lift: id, lastSet: lift.lastSet ?? end, endingAt: end) : nil
             try await saver?.save(lift, as: workout, now: .now)
             if let effort = lift.effort { try await saver?.rate(lift, effort: effort, now: .now) }
         } catch {
@@ -314,21 +346,38 @@ final class LiftModel {
         (lift, next) = (started.lift, nil)
         send(started.records)
         schedule()
-        Task {
-            await reminders.ask()
-            await oneAtATime { await record() }
-        }
+        Task { await oneAtATime { await record() } }
     }
+
+    /// The watch has questions before the first lift. During a lift there are none.
+    func hasToAsk() async -> Bool {
+        if await reminders.isUndecided() { return true }
+        return await recorder?.health.isUndecided() == true
+    }
+
+    /// Whatever the answers are, the lift can start. Without them the timer still taps the wrist while the app
+    /// is in front.
+    func ask() async {
+        await recorder?.health.askForAccess()
+        await reminders.ask()
+    }
+
+    /// The page over the lift has changed, so a tap may have been meant for the one before.
+    func notePage() { taps.note(.now) }
 
     /// The big button.
     func log() {
-        // A finger that bounces must not log the next warm-up too.
-        guard let set = current, Date.now.timeIntervalSince(lastTap) > 0.4 else { return }
+        guard let set = current, taps.allows(.now) else { return }
         guard change(.success, { try $0.log(set, reps: set.goal, in: $1) }) else { return }
-        (chosen, hasCrown, lastTap) = (nil, false, .now)
+        (chosen, hasCrown, lastTap, picked) = (nil, false, .now, nil)
+        taps.note(.now)
         rest = newRest(lift)
         if set.role != .warmup, let done = exercise(of: set), !done.isOpen { showChangeover(done) }
         schedule()
+        if recordsFromNextSet {
+            recordsFromNextSet = false
+            Task { await recover(mayStart: true) }
+        }
     }
 
     /// The reps button during the rest: one less with each tap.
@@ -347,6 +396,7 @@ final class LiftModel {
             change(haptic, { try $0.log(last, reps: max(0, reps), in: $1) })
         else { return }
         lastTap = .now
+        taps.note(.now)
         if rest != nil { rest = newRest(lift) }
         if changeover != nil, let done = exercise(of: last) { showChangeover(done) }
         schedule()
@@ -363,6 +413,7 @@ final class LiftModel {
 
     /// Takes back the last set, or right after a skip the skip.
     func undo() {
+        guard taps.allows(.now) else { return }
         if let skip { return resume(skip.exercise) }
         guard let last = lift?.lastLogged, let exercise = exercise(of: last),
             change(.click, { try $0.reopenSet(last, in: $1.id) })
@@ -373,6 +424,7 @@ final class LiftModel {
     }
 
     func setWeight(_ weight: Weight) {
+        picked = nil
         guard let set = current, weight != set.weight else { return }
         change { try $0.changeWeight(of: set.id, to: weight, in: $1.id) }
     }
@@ -415,9 +467,9 @@ final class LiftModel {
     /// After "Something feels wrong": what the rules leave out now is already known. If the user said that
     /// something is sore and the rules can't tell which exercise loads it, they are asked.
     func askToStop(because isSore: Bool) {
-        guard isSore, ruledOut.isEmpty, lift?.state == .live else { return }
-        // During the rest it is about the exercise of the set before it.
-        stopQuestion = exercise(of: rest == nil ? current : lift?.lastLogged)
+        guard isSore, ruledOut.isEmpty, let lift, lift.state == .live else { return }
+        stopQuestion = lift.exerciseThatHurts(current: current, isChangeover: changeover != nil)
+        schedule()
     }
 
     /// Stops these exercises and goes on with the rest. To the rules it isn't a miss.
@@ -449,8 +501,10 @@ final class LiftModel {
     /// - Parameter end: Now, or when the last set was done in a lift that the user forgot.
     func finish(at end: Date? = nil, haptic: WKHapticType? = .stop) {
         guard let lift, lift.state == .live else { return }
-        // Without a set there is nothing to keep.
-        guard lift.exercises.contains(where: { $0.sets.contains { $0.state == .done } }) else {
+        // After an hour without a set it was over at the last one.
+        let end = end ?? (lift.isForgotten(at: .now) ? lift.lastActivity.date : nil)
+        // Warm-ups alone are no lift. They would count as a day with heavy legs.
+        guard lift.doneSets > 0 else {
             guard change(haptic, { try $0.discardLift($1) }) else { return }
             stop()
             self.lift = nil
@@ -479,6 +533,8 @@ final class LiftModel {
     // MARK: Time
 
     private func clear() {
+        taps.note(.now)
+        picked = nil
         (rest, changeover, skip, stopQuestion, chosen, hasCrown) = (nil, nil, nil, nil, nil, false)
         isForgotten = false
     }
@@ -497,12 +553,11 @@ final class LiftModel {
 
     /// On to the next set, or to the end after the last one.
     func moveOn(isByItself: Bool = false) {
-        let (wasRest, wasSkip) = (rest != nil, skip != nil)
+        let wasRest = rest != nil
+        taps.note(.now)
         (rest, changeover, skip, hasCrown) = (nil, nil, nil, false)
-        guard current != nil else {
-            // After a skip only a tap finishes, because the user may want to take something up again.
-            return wasSkip && isByItself ? schedule() : finish()
-        }
+        // Only a tap finishes. The user may want to undo something, or take an exercise up again.
+        guard current != nil || isByItself else { return finish() }
         if isByItself { WKInterfaceDevice.current().play(wasRest ? .notification : .directionUp) }
         schedule()
     }
@@ -512,11 +567,12 @@ final class LiftModel {
     private func schedule() {
         timer?.cancel()
         guard !isPaused, let lift, lift.state == .live else { return reminders.cancel() }
-        let end = skip?.end ?? changeover?.end ?? rest?.end
+        // Nobody is told to go on with something that may be over.
+        let mayGoOn = stopQuestion == nil && ruledOut.isEmpty && !isIll
         reminders.set(
-            restEnd: rest?.end, next: current.map { words(for: $0) },
+            restEnd: mayGoOn ? rest?.end : nil, next: current.map { words(for: $0) },
             forgottenAt: lift.lastActivity.date + LiftSession.forgottenAfter)
-        guard let end, stopQuestion == nil, ruledOut.isEmpty else { return }
+        guard mayGoOn, let end = skip?.end ?? changeover?.end ?? rest?.end else { return }
         timer = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow)), tolerance: .zero)
             guard !Task.isCancelled else { return }
@@ -525,7 +581,7 @@ final class LiftModel {
     }
 
     private func words(for set: LiftSession.Set) -> String {
-        [exercise(of: set)?.plan.name, set.load].compactMap(\.self).joined(separator: ", ")
+        exercise(of: set).map { "\($0.plan.name), \($0.load(of: set))" } ?? ""
     }
 }
 

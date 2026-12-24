@@ -89,12 +89,10 @@ extension Known {
         spots.contains { spot in
             let limits = spot.status.limits
             if limits.avoidExercises.contains(exercise.plan.exercise.id) { return true }
+            // Before a lift the plan makes one lighter that loads the spot a little. During the lift it is
+            // out, because it would go on at full weight.
             return limits.areas.contains { area, limit in
-                switch exercise.plan.exercise.areas[area] {
-                case .high: limit >= .avoid
-                case .low: limit == .stop
-                case nil: false
-                }
+                exercise.plan.exercise.areas[area] != nil && limit >= .avoid
             }
         }
     }

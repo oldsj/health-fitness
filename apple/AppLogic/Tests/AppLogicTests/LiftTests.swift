@@ -33,6 +33,23 @@ extension Pair {
         return lift
     }
 
+    /// Described on the phone while the lift goes on.
+    fileprivate func kneeHurts(at time: Date) throws -> Known {
+        let knee = try phone.openKnee()
+        let checked = try phone.known()
+        let spot = try #require(checked.spots.first)
+        let ask = try #require(spot.asks(checked, runStarted: nil, isLifting: true, now: now).first)
+        #expect(ask.moment == .afterSession && ask.session == nil)
+        var answers = CheckInAnswers()
+        (answers.during, answers.thisMorning, answers.signs) = (8, 1, [])
+        try phone.store.write(now: now) {
+            try $0.saveCheckIn(answers, to: ask, issue: knee, config: checked.config, today: checked.today)
+        }
+        try sendDay(at: time)
+        try send(phoneSide, to: watchSide, at: time)
+        return try #require(try today(at: time)).known
+    }
+
     fileprivate func withWorkouts() throws -> Pair {
         try phone.store.write(now: now) { try InventedLifts.save($0) }
         try sendDay()
@@ -163,27 +180,49 @@ extension Pair {
     #expect(lift.rested?.seconds == 180)
 }
 
+@Test func aBouncedTapLogsNothing() {
+    var taps = TapGuard()
+    #expect(taps.allows(now))
+    taps.note(now)
+    #expect(!taps.allows(now + 0.3) && taps.allows(now + 0.7))
+    // The clock was set back.
+    #expect(taps.allows(now - 60))
+}
+
+@Test func helpIsNotAddedWeight() {
+    let pullUp = LiftExercise(id: "x", equipment: .added, mainMuscles: [.back])
+    #expect(pullUp.words(for: .lb(-20)) == "20 lb help" && pullUp.words(for: .lb(20)) == "+20 lb")
+    #expect(pullUp.words(for: .lb(0)) == "Body weight")
+}
+
 // MARK: Health
 
 /// Health on the watch. It can save something and then lose the answer, as in a crash.
 private actor FakeLiftHealth: LiftHealth {
-    private(set) var workouts: [(lift: UUID, id: UUID, start: Date, end: Date)] = []
+    private(set) var workouts: [(lift: UUID, id: UUID, start: Date, end: Date, version: Int)] = []
     private(set) var efforts: [UUID: Double] = [:]
     var isCrashing = false
     var isLocked = false
+    var isRefusing = false
 
-    func set(isCrashing: Bool = false, isLocked: Bool = false) {
-        (self.isCrashing, self.isLocked) = (isCrashing, isLocked)
+    func set(isCrashing: Bool = false, isLocked: Bool = false, isRefusing: Bool = false) {
+        (self.isCrashing, self.isLocked, self.isRefusing) = (isCrashing, isLocked, isRefusing)
     }
-    func workout(ofLift lift: UUID) throws -> UUID? {
+    /// What Health does by itself when the watch shuts down during a lift.
+    func saveByItself(lift: UUID, from start: Date, to end: Date) {
+        workouts.append((lift, UUID(), start, end, 1))
+    }
+    func workouts(ofLift lift: UUID) throws -> [WorkoutOfLift] {
         if isLocked { throw CocoaError(.fileReadNoPermission) }
-        return workouts.first { $0.lift == lift }?.id
+        return workouts.filter { $0.lift == lift }.map { .init(id: $0.id, end: $0.end, version: $0.version) }
     }
-    func save(lift: UUID, from start: Date, to end: Date) throws -> UUID {
-        workouts.append((lift, UUID(), start, end))
+    func save(lift: UUID, from start: Date, to end: Date, version: Int) throws -> UUID {
+        if isRefusing { throw CocoaError(.fileWriteNoPermission) }
+        workouts.append((lift, UUID(), start, end, version))
         if isCrashing { throw CancellationError() }
         return workouts.last!.id
     }
+    func delete(_ ids: [UUID]) { workouts.removeAll { ids.contains($0.id) } }
     func rate(_ workout: UUID, effort: Double) { efforts[workout] = effort }
 }
 
@@ -222,6 +261,31 @@ private actor FakeLiftHealth: LiftHealth {
     #expect(await other.workouts.isEmpty)
 }
 
+@Test func aWorkoutThatEndsBeforeTheLastSetIsReplaced() async throws {
+    let pair = try await Pair().withWorkouts()
+    let lift = try pair.doLift(at: now)
+    let id = try #require(UUID(uuidString: lift.id.text))
+    let lastSet = try #require(lift.lastSet)
+    let health = FakeLiftHealth()
+    let saver = LiftsToHealth(pair.watch.store, health)
+    await health.saveByItself(lift: id, from: now, to: now + 300)
+    let short = await health.workouts[0].id
+
+    // It stays until there is a better one.
+    await health.set(isRefusing: true)
+    await #expect(throws: CocoaError.self) { try await saver.run(now: now) }
+    #expect(await health.workouts.map(\.id) == [short])
+    await health.set()
+    try await saver.run(now: now)
+    let all = await health.workouts
+    #expect(all.count == 1 && all[0].id != short && all[0].version == 2 && all[0].end == lift.endedAt?.date)
+
+    // One with the last set in it stays, also when the lift ended later.
+    let whole = WorkoutOfLift(id: UUID(), end: lastSet, version: 1)
+    let early = WorkoutOfLift(id: UUID(), end: lastSet - 60, version: 2)
+    #expect([early, whole].whole(lastSet: lastSet) == whole && [early].whole(lastSet: lastSet) == nil)
+}
+
 @Test func ourLiftCountsOnceWithAndWithoutHealth() async throws {
     let pair = try await Pair().withWorkouts()
     let lift = try pair.doLift(at: now)
@@ -257,27 +321,45 @@ private actor FakeLiftHealth: LiftHealth {
 
 // MARK: Sore spots
 
+/// Before a lift the plan would make it lighter. This one has begun.
+@Test func aSoreSpotDuringALiftAlsoRulesOutWhatLoadsItALittle() async throws {
+    let pair = try await Pair().withWorkouts()
+    var wishes = LiftWishes(day: today)
+    wishes.workoutID = InventedLifts.liftB.text
+    try pair.phone.file.update { $0.liftWishes = wishes }
+    try pair.sendDay()
+    let (plan, pick, known) = try pair.liftDay(at: now)
+    let lift = try pair.watch.store.startLift(plan, pick, known, now: now, in: zone).lift
+    #expect(lift.exercises[0].plan.exercise.areas[.knee] == .low)
+    #expect(try pair.kneeHurts(at: now + 60).ruledOut(in: lift).map(\.plan.name) == ["Deadlift"])
+}
+
+@Test func painBetweenTwoExercisesIsAboutTheOneBefore() async throws {
+    let pair = try await Pair().withWorkouts()
+    let (plan, pick, known) = try pair.liftDay(at: now)
+    var lift = try pair.watch.store.startLift(plan, pick, known, now: now, in: zone).lift
+    func hurts(_ isChangeover: Bool = false) -> String? {
+        lift.exerciseThatHurts(current: lift.current, isChangeover: isChangeover)?.plan.name
+    }
+    #expect(hurts() == "Front squat")
+    while let set = lift.current, lift.exercise(of: set.id)?.plan.name == "Front squat" {
+        try pair.watch.store.write(now: now) { lift = try $0.log(set, reps: set.goal, in: lift) }
+        #expect(hurts() == "Front squat")
+    }
+    // The bench is next, first on the changeover and then without a set.
+    #expect(hurts(true) == "Front squat" && hurts() == "Front squat")
+    let first = try #require(lift.current)
+    try pair.watch.store.write(now: now) { lift = try $0.log(first, reps: first.goal, in: lift) }
+    #expect(hurts() == "Bench")
+}
+
 @Test func aSoreSpotDuringALiftRulesOutWhatLoadsIt() async throws {
     let pair = try await Pair().withWorkouts()
     let (plan, pick, known) = try pair.liftDay(at: now)
     let lift = try pair.watch.store.startLift(plan, pick, known, now: now, in: zone).lift
     #expect(known.ruledOut(in: lift).isEmpty)
 
-    // Described on the phone while the lift goes on.
-    let knee = try pair.phone.openKnee()
-    let checked = try pair.phone.known()
-    let spot = try #require(checked.spots.first)
-    let ask = try #require(spot.asks(checked, runStarted: nil, isLifting: true, now: now).first)
-    #expect(ask.moment == .afterSession && ask.session == nil)
-    var answers = CheckInAnswers()
-    (answers.during, answers.thisMorning, answers.signs) = (8, 1, [])
-    try pair.phone.store.write(now: now) {
-        try $0.saveCheckIn(answers, to: ask, issue: knee, config: checked.config, today: today)
-    }
-    try pair.sendDay(at: now + 60)
-    try pair.send(pair.phoneSide, to: pair.watchSide, at: now + 60)
-
-    let after = try #require(try pair.today(at: now + 60)).known
+    let after = try pair.kneeHurts(at: now + 60)
     #expect(after.ruledOut(in: lift).map(\.plan.name) == ["Front squat"])
     // It is no miss, and it isn't offered again.
     var going = lift
@@ -288,6 +370,8 @@ private actor FakeLiftHealth: LiftHealth {
     let next = try #require(going.current)
     #expect(going.exercise(of: next.id)?.plan.name == "Bench")
     #expect(!going.exercises[0].isOpen && after.resumable(in: going).isEmpty)
+    // The bench hasn't begun and the squat was stopped for pain already.
+    #expect(going.exerciseThatHurts(current: next, isChangeover: false)?.plan.name == "Bench")
     // Stopped without a sore spot that rules it out, it can be taken up again.
     #expect(known.resumable(in: going).map(\.plan.name) == ["Front squat"])
     try pair.watch.store.write(now: now + 100) {
