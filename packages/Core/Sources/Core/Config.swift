@@ -11,6 +11,7 @@ public struct Config: Hashable, Codable, Sendable {
     public var recovery = RecoveryConfig()
     public var lifting = LiftConfig()
     public var plan = PlanConfig()
+    public var race = RaceConfig()
 
     public init() {}
 
@@ -31,6 +32,7 @@ public struct Config: Hashable, Codable, Sendable {
         recovery = try saved.settings(.recovery, or: recovery)
         lifting = try saved.settings(.lifting, or: lifting)
         plan = try saved.settings(.plan, or: plan)
+        race = try saved.settings(.race, or: race)
         guard looseSettings.isEmpty else {
             throw DecodingError.dataCorrupted(
                 .init(

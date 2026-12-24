@@ -8,6 +8,8 @@ public enum HardSession: String, Hashable, Codable, Sendable, CaseIterable {
     case pyramid
     case threshold
     case long = "long_repeats"
+    /// Only on the way to a race with a target time. It never takes a turn.
+    case racePace = "race_pace"
 
     /// Allowed from this many quality runs in the last 42 days. See "Which hard session" in
     /// `docs/running.md`.
@@ -16,6 +18,7 @@ public enum HardSession: String, Hashable, Codable, Sendable, CaseIterable {
         case .quick: 0
         case .steady, .short, .pyramid: 2
         case .threshold, .long: 4
+        case .racePace: .max
         }
     }
 }
@@ -109,8 +112,9 @@ public struct QualitySession: Hashable, Codable, Sendable {
     /// isn't a quality run anymore.
     var sizes: [QualitySession] {
         var all = [self]
-        // These two get shorter parts, not fewer.
-        let least: Int? = kind == .steady ? 15 : kind == .threshold ? 8 : nil
+        // These two get shorter parts, not fewer. So do two of 20 minutes.
+        let least: Int? =
+            kind == .steady || self == .racePace20Minutes ? 15 : kind == .threshold ? 8 : nil
         if let least {
             guard case .seconds(let seconds)? = sets.first?.hard else { return all }
             for minutes in stride(from: seconds / 60 - 1, through: least, by: -1) {
@@ -133,6 +137,19 @@ public struct QualitySession: Hashable, Codable, Sendable {
         return all
     }
 
+    /// This one and what to try next when it has no room, on the way to a race. Quick and relaxed comes
+    /// after them.
+    func orLess(isTarget: Bool) -> [QualitySession] {
+        isTarget && self != .short && self != .light ? [self, .short] : [self]
+    }
+
+    /// The whole run, with the easy minutes before and after.
+    ///
+    /// - Parameter pace: Easy minutes a km.
+    func runMinutes(pace: Double) -> Int {
+        2 * RunLengths.easyBeforeQuality + Int((minutes(pace: pace) - 1e-9).rounded(.up))
+    }
+
     /// The hard part, with the easy minutes between.
     ///
     /// - Parameter pace: Easy minutes a km.
@@ -153,6 +170,11 @@ public struct QualitySession: Hashable, Codable, Sendable {
             }
             return sum + Double(set.count) * (hard + Double(set.easySeconds) / 60)
         }
+    }
+
+    /// How far the whole run goes, with the easy minutes before and after.
+    func runKm(pace: Double, hardPace: Double? = nil) -> Double {
+        (Double(2 * RunLengths.easyBeforeQuality) + easyMinutes(pace: pace, hardPace: hardPace)) / pace
     }
 
     /// A hard km takes about this share of an easy one.

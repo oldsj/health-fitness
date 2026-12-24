@@ -292,6 +292,76 @@
       }
     },
     {
+      "id": "9",
+      "title": "Too little time for a half marathon",
+      "today": "2026-03-02",
+      "race": {"km": 21.0975, "weeks": 8},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 1, "kind": "lift"},
+          {"weekday": 2, "kind": "run_easy", "km": 4},
+          {"weekday": 4, "kind": "lift"},
+          {"weekday": 5, "kind": "run_easy", "km": 4},
+          {"weekday": 7, "kind": "run_long", "km": 6}
+        ]
+      },
+      "feel": "fine",
+      "expect": {
+        "pick": "lift", "verdict": "too_tight",
+        "week": ["lift", "run_easy", "lift", "run_easy", "rest", "run_long", "rest"]
+      }
+    },
+    {
+      "id": "10",
+      "title": "Cold start, and a 10K in 10 weeks",
+      "today": "2026-03-02",
+      "race": {"km": 10, "weeks": 10},
+      "history": {"weeks": 0, "week": [], "known_days": 0, "stated_longest_km": 4.5},
+      "feel": "fine",
+      "expect": {
+        "pick": "lift", "light": true, "verdict": "thin",
+        "week": ["lift", "run_easy", "lift", "run_easy", "rest", "run_long", "rest"]
+      }
+    },
+    {
+      "id": "11",
+      "title": "A strain breaks the plan for a half marathon",
+      "today": "2026-03-05",
+      "race": {"km": 21.0975, "weeks": 12, "set_days_ago": 3},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 1, "kind": "run_easy", "km": 8},
+          {"weekday": 2, "kind": "lift"},
+          {"weekday": 3, "kind": "run_easy", "km": 8},
+          {"weekday": 4, "kind": "lift"},
+          {"weekday": 6, "kind": "run_long", "km": 12}
+        ]
+      },
+      "so_far": [{"weekday": 1, "kind": "run_easy", "km": 5}],
+      "feel": "fine",
+      "spots": [
+        {
+          "opened_days_ago": 2,
+          "story": {
+            "id": "hamstring",
+            "title": "Hamstring strain, three days old",
+            "issue": {
+              "area": "back_of_thigh", "strained_days_ago": 1,
+              "before": {"usual_week_km": 28, "has_run_in_90_days": true, "two_week_average_km": 28, "longest_km": 12}
+            },
+            "check_ins": [{"day": 1, "morning": 4}, {"day": 2, "morning": 3}],
+            "expect": []
+          }
+        }
+      ],
+      "expect": {
+        "pick": "lift", "light": false, "verdict": "too_tight", "rule": "plan",
+        "week": ["run_easy", "rest", "rest", "lift", "rest", "lift", "rest"]
+      }
+    },
+    {
       "id": "12a",
       "title": "An unplanned lift yesterday",
       "today": "2026-03-04",
@@ -434,6 +504,22 @@
       "expect": {
         "pick": "lift", "rule": "R4", "reason": "Your knee is swollen, so lift today.",
         "week": ["rest", "rest", "rest", "lift", "rest", "lift", "rest"]
+      }
+    },
+    {
+      "id": "15",
+      "title": "A first 5K without ever having run",
+      "today": "2026-03-02",
+      "settings": {"mix": {"lift": 2, "walk": 3}},
+      "race": {"km": 5, "weeks": 12},
+      "history": {
+        "weeks": 10,
+        "week": [{"weekday": 2, "kind": "walk"}, {"weekday": 4, "kind": "walk"}, {"weekday": 6, "kind": "walk"}]
+      },
+      "feel": "fine",
+      "expect": {
+        "pick": "lift", "light": true, "verdict": "thin",
+        "week": ["lift", "run_easy", "lift", "run_easy", "walk", "rest", "rest"]
       }
     }
   ]

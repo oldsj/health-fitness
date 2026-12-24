@@ -1,7 +1,7 @@
 import Foundation
 
 /// The version of the rules. Goes up when the same input can give another answer.
-public let engineVersion = 3
+public let engineVersion = 4
 
 /// What `derive` hands on. Together with what is new today it is all that `decide` needs, so a
 /// watch can pick without the phone.
@@ -20,6 +20,8 @@ public struct Derived: Hashable, Codable, Sendable {
     public let wellbeing: WellbeingLog
     public let week: SavedWeek?
     public let targets: WeekTargets?
+    /// The race, with its verdict and what it asks of the next weeks.
+    public let race: RaceOutlook?
 }
 
 /// Turns the history into what the pick needs. Run it on the phone after new data or an edit, and
@@ -28,16 +30,7 @@ public struct Derived: Hashable, Codable, Sendable {
 /// - Parameter history: Everything through `history.through`. What is dated later is left out.
 public func derive(_ history: History, config: Config) -> Derived {
     let last = history.through
-    let first = last.adding(days: -89)
-    func isRecent(_ day: LocalDate) -> Bool { first <= day && day <= last }
-    var log = DayLog(
-        runs: history.runs.filter { isRecent($0.day) }, lifts: history.lifts.filter { isRecent($0.day) },
-        rides: history.rides.filter { isRecent($0.day) },
-        walks: history.walks.filter { isRecent($0.day) },
-        from: history.from.map { max($0, first) }, through: last,
-        statedLongestKm: history.statedLongestKm, config: config.training)
-    log.add(hardRuns: history.hardRuns.filter { isRecent($0.day) })
-    log.best = BestResult.best(of: history.results, on: last)
+    let log = DayLog(history, config.training)
     return Derived(
         asOf: last, timeZone: history.timeZone, engineVersion: engineVersion, configVersion: config.version,
         log: log,
@@ -49,7 +42,31 @@ public func derive(_ history: History, config: Config) -> Derived {
                 baselines: RecoveryBaselines(for: last, nights: nights, config: config.recovery),
                 recentNights: recent.recentNights, recentScores: recent.recentScores)
         },
-        pain: history.pain, wellbeing: history.wellbeing, week: history.week, targets: history.targets)
+        pain: history.pain, wellbeing: history.wellbeing, week: history.week, targets: history.targets,
+        // Nobody can ask for a race that has no plan.
+        race: history.race.flatMap { goal in
+            guard goal.refusal == nil else { return nil }
+            let planner = RacePlanner(goal, on: last, log: log, pain: history.pain, config: config)
+            return RaceOutlook(planner.plan(), racePace: planner.racePace(from: history.results))
+        })
+}
+
+extension DayLog {
+    /// The last 90 days.
+    init(_ history: History, _ config: TrainingConfig) {
+        let last = history.through
+        let first = last.adding(days: -89)
+        func isRecent(_ day: LocalDate) -> Bool { first <= day && day <= last }
+        self.init(
+            runs: history.markedRuns.filter { isRecent($0.day) },
+            lifts: history.lifts.filter { isRecent($0.day) },
+            rides: history.rides.filter { isRecent($0.day) },
+            walks: history.walks.filter { isRecent($0.day) },
+            from: history.from.map { max($0, first) }, through: last,
+            statedLongestKm: history.statedLongestKm, config: config)
+        add(hardRuns: history.hardRuns.filter { isRecent($0.day) })
+        best = BestResult.best(of: history.results, on: last)
+    }
 }
 
 /// The day snapshot: what the phone sends to the watch.

@@ -49,6 +49,7 @@ import Testing
             case "recovery": expected.recovery = RecoveryConfig()
             case "lifting": expected.lifting = LiftConfig()
             case "plan": expected.plan = PlanConfig()
+            case "race": expected.race = RaceConfig()
             default: Issue.record("\(name) isn't covered here")
             }
             #expect(without == expected, "\(name)")
@@ -98,6 +99,12 @@ import Testing
             ("caution.rest", { $0.caution.rest = 9 }), ("breaks", { $0.training.breaks = [] }),
             ("breaks", { $0.training.breaks[2].isRunWalk = false }),
             ("races", { $0.training.races = [] }), ("races", { $0.training.races[3].restDays = 1 }),
+            ("weekStep", { $0.plan.weekStep = 0.2 }),
+            ("runWalkWeeks", { $0.plan.runWalkWeeks.removeFirst() }),
+            ("race.needs", { $0.race.needs[2].finish.least.longKm = 12 }),
+            ("race.tapers", { $0.race.tapers[3].shares = [0.6, 0.4] }),
+            ("race.cutbackEvery", { $0.race.cutbackEvery = 5 }),
+            ("race.worseShare", { $0.race.worseShare = 0.8 }),
         ]
         for (name, change) in loose {
             var config = Config()

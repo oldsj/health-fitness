@@ -25,7 +25,7 @@ it("has every schema in schemas/kinds", () => {
 
 // With a different rule here, the phone and the server would send a record back and forth forever.
 it("has the same merge rule for each kind as the app", async () => {
-  const files = import.meta.glob<string>("../../packages/Store/Sources/Store/*Bodies.swift", {
+  const files = import.meta.glob<string>("../../packages/Store/Sources/Store/*.swift", {
     query: "?raw",
     import: "default",
   });

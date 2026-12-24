@@ -372,17 +372,19 @@ extension Core::Workout {
     func length(_ unit: WeekSettings.DistanceUnit) -> String {
         guard let minutes else { return "" }
         guard let run else { return "\(minutes) min" }
-        return "\(unit.limit(km: run.km)), about \(minutes) min"
+        return "\(unit.planned(km: run.km)), about \(minutes) min"
     }
 
     /// How to do it, a line each.
     func how(_ unit: WeekSettings.DistanceUnit) -> [String] {
         var lines: [String] = []
-        if let run {
+        // Nothing shortens a race, and it isn't easy.
+        if kind == .race, let run { lines.append(unit.text(km: run.km)) }
+        if let run, kind != .race || run.isRunWalk {
             let steps = run.blocks.compactMap(\.words).joined(separator: ", then ")
             // A long run with a fast finish is easy until its last part.
             let hasFinish = !steps.isEmpty && run.blocks.first?.steps.first?.kind == .run && !run.isRunWalk
-            if steps.isEmpty || hasFinish { lines.append("\(unit.limit(km: run.km)), easy") }
+            if steps.isEmpty || hasFinish { lines.append("\(unit.planned(km: run.km)), easy") }
             if !steps.isEmpty { lines.append(hasFinish ? "At the end \(steps)" : steps) }
             if !steps.isEmpty, !hasFinish, let calm = run.blocks.first, calm.words == nil {
                 lines.append("\(calm.steps[0].words) before and after")
@@ -485,9 +487,19 @@ extension Profile.DistanceUnit {
         "\((km / self.km).formatted(.number.precision(.fractionLength(0...1)))) \(symbol)"
     }
 
+    /// The length of a planned run. The rules have rounded it, on the way to a race to a tenth, so this
+    /// only cuts off what is left of the conversion.
+    func planned(km: Double) -> String {
+        let length = (value(ofKm: km) * 100 + 1e-6).rounded(.down) / 100
+        return "\(length.formatted(.number.precision(.fractionLength(0...2)))) \(symbol)"
+    }
+
     /// Rounded down, so that rounding never breaks a limit.
-    func limit(km: Double) -> String {
-        let rounded = (self == .km ? Core::DistanceUnit.km : .miles).roundedDown(km: km)
+    ///
+    /// - Parameter isGrowing: On the way to a race, where runs go in smaller steps.
+    func limit(km: Double, isGrowing: Bool = false) -> String {
+        let rounded = (self == .km ? Core::DistanceUnit.km : .miles)
+            .roundedDown(km: km, isGrowing: isGrowing)
         return "\((rounded / self.km).formatted(.number.precision(.fractionLength(0...2)))) \(symbol)"
     }
 

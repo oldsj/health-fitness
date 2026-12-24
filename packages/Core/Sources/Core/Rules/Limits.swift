@@ -98,6 +98,13 @@ public struct Limits: Hashable, Codable, Sendable {
         return limits
     }()
 
+    /// This many days before a race, at most 7.
+    static func raceWeek(days: Int) -> Limits {
+        var limits = Limits()
+        limits.lift = days <= 2 ? .none : .light
+        return limits
+    }
+
     /// No training run of any kind.
     public var allowsNoRun: Bool { blockedRuns.isSuperset(of: .training) }
 

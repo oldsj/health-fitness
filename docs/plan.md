@@ -311,7 +311,6 @@ None of them stops the first wrist version.
 - **Not in here:** race week (R13, step 11), and "one lift a week for at most 2 weeks" (`lift_floor_per_week`), which needs the plans of earlier weeks.
 - **Left over:**
   - Bone edge after a long layoff starts from the week that was really run. That is lost once the break is no longer in the 90 days of the log, and the limit on the week goes back to 50% of the old week. Keep that week with the issue.
-  - `longShareMax`, `runWalkWeeks` and `startRunMinutes` have no bound yet in `ConfigBounds.swift`, so a saved setting could loosen them.
 - **Until step 14,** a lift pick has no exercises. It carries the minutes, normal or light, legs as usual or light, and the areas to avoid or go easy on ([details](recommendation.md#lift-days-before-the-app-logs-lifts)).
 - **Done when:** worked examples 1 to 8 and 12 to 14 pass, with the week's targets given as input and lift contents left out. No mix gets a kind it doesn't have. For a mix without runs, no reason, question or missing input is about running. The [split test](recommendation.md#engine-contract) holds, including after the snapshot is encoded and decoded, and at 3, 4, 7 and 8 days old. Random weeks (some tens of fixed seeds), from random mixes with zeros in them, never break any of the seven rules under "Never broken". Adding a kind at any point never plans more than its start allows.
 
@@ -435,21 +434,30 @@ Two pull requests. The first needs no Xcode and can start now:
 
 ### 48. Pacers and extras
 
-- **Builds:** [pacers](running.md#pacers) for races and time trials, an optional voice, the Action button on Ultra for the next step, race-pace parts, and typing a treadmill's distance. Each can ship alone.
+- **Builds:** [pacers](running.md#pacers) for races and time trials, an optional voice, the Action button on Ultra for the next step, and typing a treadmill's distance. Each can ship alone.
 - **Done when:** on an invented 5K with GPS 1% long, a tap at each marker brings the finish within 3 seconds of the target.
 
 ## Release 2
 
 ### 11. Race plan rules
 
-- **Rounding:** the forecast uses the same rounded distances as real runs. Extra miles do raise the next week's start, within the caps, because each week starts from what was actually done.
+- **Rounding:** the forecast uses the same rounded distances as real runs, and on the way to a race those are [finer](recommendation.md#quantities). Extra miles do raise the next week's start, within the caps, because each week starts from what was actually done.
 - **Builds:** race needs, [what a race adds](recommendation.md#what-a-race-adds) to the mix, the build-up, also for someone who has never run, cutbacks, taper, verdicts and offers, injuries in the forecast, best-effort plans, race day, R13, predicted times, and falling behind. The best efforts it predicts from are an input, worked out in [step 27](#27-record-rules).
 - **Done when:** the [build-weeks table](recommendation.md#is-there-enough-time), worked examples 9 to 11 and 15, and the finish-or-target table pass. A race never adds more than its table says, and the mix is unchanged after it. No rule shortens a race. No training run breaks the cap. Adding an injury never improves a verdict. With a `stop`, no race plan is written.
+- **Left over:**
+  - With a `derived` that is 1 to 3 days old, the pick differs on about 8% of days, by up to 1.2 km, though the [contract](recommendation.md#engine-contract) says never.
+  - `RaceAdvice.tooFar(ratio: .infinity)`, for a race with no run before it, can't be written as JSON.
+  - From the review, still to look at: weeks that shrink while a bone heals (cause unknown), sore spots left out of the forecast's cap, free days from Monday to Friday only, the 30-day cap after a marathon, only the latest race counting for easy weeks, and 20% growth after an old break.
+  - The first session at race pace shows a pace, though [running.md](running.md#paces-from-your-own-runs) says the first two of a kind go by feel.
+  - In a rare case after a break, a verdict gets better with fewer runs.
+  - The quality run takes the first day it may, not one with more time. With 20 minutes on weekdays it ends up on the weekend, and the long run on a short day.
+  - `isLate` counts the weeks before a session with `calendar.builds`, also when `addWeeksNeeded` tries another number of weeks.
 
 ### 12. Goal and week screens
 
 - **Builds:** the [week and past weeks](ui.md#the-honeycomb) and Rearrange, adding a goal and seeing what it adds to the week, the verdict with its number and offers, accepting the risk with the exact text shown, the week on phone and watch, moving a session, and race week and race day on the watch.
 - **Done when:** invented stories for on track, thin, too tight, on hold and best effort can each be opened on both devices, and so can a week and past weeks with no runs in them. Changing the date asks for the risk again. A missed long run moves by at most 2 days, or is dropped with a reason.
+- **Left over:** past weeks, "Training for a race?" in setup, dragging in Rearrange (a button and a list do it now), and a notice when the verdict changes.
 
 ### 13. Dropped
 

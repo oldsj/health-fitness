@@ -172,6 +172,8 @@ Rows for a kind that isn't in the week are hidden. A change to the week shows th
 
 Two views, Week and Past weeks, picked at the top. Both use [the honeycomb](#the-honeycomb).
 
+In the first version the goal is on top, there are no past weeks, and a workout moves with the Move button beside its day, which opens the list described under Rearrange.
+
 **The week.** From top to bottom:
 
 1. "17 miles and two lifts. Easy run today." Or "Three lifts and a walk. Rest today."
@@ -429,6 +431,8 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 | --- | --- | --- |
 | Today, run | The piece beside the name and minutes, then the reason. What to do in it is on Steps | Start |
 | Today, ride or walk | Name, minutes, heart rate limit for a ride, the reason, "Start it in Workout" | None |
+| Today, in the last 7 days before a race | Also the countdown: "5 days to your 10K" | As that day |
+| Today, race | "Race", the distance on Steps | Start |
 | Today, rest | "Rest", the reason, tomorrow. From release 2 the week's cells | None |
 | Today, lift, before there are workouts in the app | "Lift", minutes, the reason, what to avoid, where to log | None |
 | Today, lift | "Lift", minutes, the reason, the workout with its exercises, and what is left out because of a sore spot | Start |

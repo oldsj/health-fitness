@@ -273,6 +273,17 @@ extension DailyRules {
         #expect(DailyRules(day).limits.blockedRuns.contains(.race) && !DailyRules(day).limits.forbidsRuns)
     }
 
+    @Test func theLastDaysBeforeARace() {
+        let ways: [(Int, LiftLimit)] = [(8, .normal), (7, .light), (3, .light), (2, .none), (1, .none)]
+        for (days, lift) in ways {
+            var day = input()
+            day.daysToRace = days
+            let rules = DailyRules(day)
+            #expect(rules.limits.lift == lift, "\(days) days before")
+            #expect(rules.ids.contains(.raceWeek) == (days <= 7))
+        }
+    }
+
     @Test func weekCapsLeaveWhatIsLeft() {
         // 17 days off after 20 km weeks: half of that, and 4 km are done.
         let runs = (0..<4).map { run(20 + $0 * 7, 20) } + [run(2, 4)]

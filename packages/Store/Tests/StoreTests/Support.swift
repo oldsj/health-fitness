@@ -144,6 +144,11 @@ enum Samples {
                 weekPattern: [.init(weekday: 2, minutes: 50, twoSessionsOK: true)]),
             Config(version: 2, values: ["run_step": .number(0.1), "long_run_days": json("[6,7]")]),
             Availability(date: day("2026-03-04"), minutes: 0, twoSessionsOK: false),
+            Goal(
+                setOn: day("2026-03-02"), raceDay: day("2026-06-14"), km: 21.0975, targetSeconds: 7_200,
+                mix: .init(long: 1, quality: 1, easy: 2, ride: 0, lift: 2, walk: 1),
+                risk: .init(shownText: "Your longest run would be about 9 km.", at: moment("02T07:00"))),
+            Goal(setOn: day("2026-03-01"), raceDay: day("2026-05-10"), km: 5, state: .ended),
             week,
             PlanWeek(weekStart: day("2026-03-09"), revision: 0, phase: .steady),
             session,

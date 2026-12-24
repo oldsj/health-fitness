@@ -16,7 +16,8 @@ func text(_ workout: Workout) -> String {
     if workout.lift?.hasLightLegs == true { parts.append("legs light") }
     if let run = workout.run {
         parts.append(
-            DistanceUnit.km.roundedDown(km: run.km) == run.km ? "\(run.km) km" : "about \(run.km) km")
+            DistanceUnit.km.roundedDown(km: run.km, isGrowing: true) == run.km
+                ? "\(run.km) km" : "about \(run.km) km")
         for block in run.blocks where block.repeats > 1 || block.steps[0].kind == .hard {
             let steps = block.steps.map { step in
                 if case .seconds(let seconds) = step.length {
@@ -50,6 +51,9 @@ func show(_ story: DayStory, _ pick: Recommendation) {
     if let optional = pick.optional { print("  If you like: \(text(optional))") }
     print("  Why      \(pick.reason.text) [\(pick.reason.rule.name)]")
     for line in pick.wouldChange { print("  Changes  \(line)") }
+    if let goal = pick.goal {
+        print("  Race     \(goal.countdown), \(goal.isBestEffort ? "best effort" : goal.verdict.rawValue)")
+    }
     let week = zip(weekdays, pick.week.days).map { name, day in
         let planned = [day.main, day.second?.workout].compactMap(\.self).filter { $0.kind != .rest }.map {
             let km = $0.run.map { " \($0.km)" } ?? ""

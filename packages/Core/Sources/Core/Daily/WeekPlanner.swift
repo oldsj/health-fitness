@@ -129,8 +129,10 @@ struct WeekPlanner {
     }
 
     func layout(_ ask: Ask) -> WeekLayout {
+        let left = weekDays.filter { $0 >= day }
+        let longRunDays = config.plan.longRunDays(among: left.filter { !daysOff.contains($0) })
         var layout = WeekLayout(
-            days: weekDays.filter { $0 >= day }.map { layoutDay($0, ask) },
+            days: left.map { layoutDay($0, ask, longRunDays: longRunDays) },
             maxTrainDays: config.plan.maxTrainDays, maxDaysInRow: config.training.maxDaysInRow)
         layout.owed = owed
         layout.done = done.mix
@@ -172,12 +174,12 @@ struct WeekPlanner {
             trained: entry.isTraining)
     }
 
-    private func layoutDay(_ date: LocalDate, _ ask: Ask) -> WeekLayout.Day {
+    private func layoutDay(_ date: LocalDate, _ ask: Ask, longRunDays: Set<LocalDate>) -> WeekLayout.Day {
         let isToday = date == day
         let free = config.plan.freeDay(date)
         var result = WeekLayout.Day(date: date)
         result.isFree = !daysOff.contains(date) && (free != nil || (isToday && ask.minutes ?? 0 > 0))
-        result.isLongRunDay = config.plan.longRunDays.contains(date.weekday)
+        result.isLongRunDay = longRunDays.contains(date)
         result.allowsTwo = free?.allowsTwo == true
         result.hasCaution = isToday && ask.hasCaution
         for moved in log.days where (0...6).contains(date.days(since: moved.day)) {
@@ -239,7 +241,11 @@ struct WeekPlanner {
     func limits(on date: LocalDate, _ log: DayLog) -> Limits {
         var limits = bounds.later
         var cap = Limits()
-        cap.maxRunKm = log.runCapKm(on: date, step: limits.runStep, config: config.training)
+        cap.maxRunKm = log.runCapKm(
+            on: date,
+            step: limits.runStep
+                ?? (targets?.isBestEffort == true ? config.training.runStepRiskAccepted : nil),
+            config: config.training)
         for week in bounds.weekCaps {
             cap.maxRunKm = min(cap.maxRunKm!, log.kmLeft(on: date, of: week.km, since: week.from))
         }
@@ -247,6 +253,9 @@ struct WeekPlanner {
         if date == bounds.easyDay { limits.tighten(with: .easy) }
         if let after = log.afterRace(on: date, config: config.training) {
             limits.tighten(with: after.isRest ? .rest : .easy)
+        }
+        if let days = targets?.raceDay?.days(since: date), (1...7).contains(days) {
+            limits.tighten(with: .raceWeek(days: days))
         }
         return limits
     }
@@ -282,7 +291,12 @@ struct WeekPlanner {
 
     /// A long run that a limit leaves shorter than an easy one. It is an easy run then.
     func isCutShort(_ workout: Workout) -> Bool {
-        workout.kind == .long && workout.run?.km ?? 0 < plan.unit.roundedDown(km: lengths.easyKm)
+        workout.kind == .long && workout.run?.km ?? 0 < rounded(lengths.easyKm)
+    }
+
+    /// On the way to a race the steps are finer.
+    private func rounded(_ km: Double) -> Double {
+        plan.unit.roundedDown(km: km, isGrowing: targets?.mix != nil)
     }
 
     /// One workout inside `limits`. `nil` if there is too little left of it.
@@ -301,8 +315,11 @@ struct WeekPlanner {
             var race = Workout(.race, title: "Race")
             race.run = targets?.raceKm.map {
                 RunDetails(
-                    km: $0, blocks: [.init(repeats: 1, steps: [.init(kind: .run, length: .km($0))])],
-                    effort: 8, noHills: limits.noHills, mostKm: limits.maxRunKm)
+                    km: $0, blocks: steady($0, targets?.walkBreaks, nil).blocks,
+                    // Just finishing is an easy effort for the first half.
+                    effort: targets?.walkBreaks == nil ? 8 : Int(config.training.longEffort),
+                    // No `mostKm`: nothing shortens a race.
+                    noHills: limits.noHills)
             }
             return race
         case .lift:
@@ -357,21 +374,51 @@ struct WeekPlanner {
             workout.run?.mostKm = most.isFinite ? most : nil
             return workout
         }
-        let fitting = plan.unit.roundedDown(km: min(km, minutes.map { Double($0) / pace } ?? km))
+        let fitting = rounded(min(km, minutes.map { Double($0) / pace } ?? km))
         guard fitting >= RunLengths.shortestKm else { return nil }
-        workout.minutes = Int((fitting * pace - 1e-9).rounded(.up))
+        let breaks = kind == .long ? targets?.walkBreaks : nil
+        if breaks != nil { workout.title = "Long run with walking breaks" }
+        let steady = steady(fitting, breaks, calmTarget)
+        workout.minutes = steady.minutes
         workout.run = RunDetails(
-            km: fitting,
-            blocks: [.init(repeats: 1, steps: [.init(kind: .run, length: .km(fitting), target: calmTarget)])],
+            km: fitting, blocks: steady.blocks,
             effort: kind == .long ? Int(config.training.longEffort) : Int(config.training.easyEffort),
             noHills: limits.noHills, mostKm: most.isFinite ? most : nil)
         if kind == .long, share == 1, hasFastFinish(on: date, limits, log) {
-            workout.run = workout.run.map { withFastFinish($0, on: date, log) }
+            workout.run = workout.run.map { withFinish($0, on: date, log) }
         }
         return workout
     }
 
     private var plan: PlanConfig { config.plan }
+
+    /// All of `km` at one effort, with a walking break after each stretch if there are any.
+    private func steady(
+        _ km: Double, _ breaks: PlanConfig.RunWalk?, _ target: RunDetails.Step.Target?
+    ) -> (blocks: [RunDetails.Block], minutes: Int) {
+        var blocks: [RunDetails.Block] = []
+        var (rest, minutes) = (km, 0.0)
+        if let breaks {
+            let round = Double(breaks.run) / lengths.pace + Double(breaks.walk) / RunLengths.walkPace
+            let rounds = Int(km / round + 1e-9)
+            if rounds > 0 {
+                blocks.append(
+                    .init(
+                        repeats: rounds,
+                        steps: [
+                            .init(kind: .run, length: .seconds(breaks.run * 60), target: target),
+                            .init(kind: .walk, length: .seconds(breaks.walk * 60)),
+                        ]))
+            }
+            rest = ((km - Double(rounds) * round) * 100).rounded() / 100
+            minutes = Double(rounds * (breaks.run + breaks.walk))
+        }
+        if rest > 0 {
+            blocks.append(
+                .init(repeats: 1, steps: [.init(kind: .run, length: .km(rest), target: target)]))
+        }
+        return (blocks, Int((minutes + rest * lengths.pace - 1e-9).rounded(.up)))
+    }
 
     /// Whole rounds of running and walking.
     private func runWalk(

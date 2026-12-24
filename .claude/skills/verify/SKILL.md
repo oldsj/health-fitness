@@ -56,7 +56,7 @@ fi
 ```sh
 cat >.wrangler/verify/ask.sh <<'EOF'
 run=.wrangler/verify
-records=../vectors/store/export-4.json   # invented, one of every kind
+records=../vectors/store/export-5.json   # invented, one of every kind
 ask() { curl -sS -w '%{stderr}\n%{http_code}\n' -X "$1" "$(cat $run/url)/v1/$2" -H "authorization: Bearer $3" -d "${4-}"; }
 ops() { ask "$1" "ops/$2" "$(cat $run/operator-key)" "${3-}"; }
 phone() { ask "$1" "$2" "$(jq -r .token $run/phone)" "${3-}"; }
@@ -198,6 +198,7 @@ xcrun simctl io $phone screenshot <file in your scratch folder>.png
 - **Without `-invented`** the app asks the simulator's Health, which is empty: "No data found. Check permissions."
 - **`-lastNight poor`** (or `short`, `missing`, `batteryRanOut`, `withoutHeart`) changes the last invented night. `SIMCTL_CHILD_TZ=<zone>` before `xcrun simctl launch`, with a zone where it is 5 to 10 AM now, shows "Waiting for last night's sleep".
 - **Settings, "Test copy"** switches the invented person and last night, loads a sore spot from `vectors/pain.json`, does today's workout after 4 seconds, so that you can watch the piece go in, or starts over.
+- **A race:** the Plan tab sets one. Settings, "Test copy", "Set an invented race" has race day, race week, best effort and the days after a race.
 - **To tap through it,** use a small UI test project in your scratch folder, not in the repo.
 - **Go through:** setup with each mix up to Today, and only Running mentions a long run. Fine, Tired and back, Change today with Undo, "Not today" and back, the week, and the last 30 mornings. Today's workout done, once from the menu and once saved to Health by another app. A sore spot opened, checked in, corrected, stopped and looked at. Each emergency sign. A copy saved, everything deleted, and the copy brought in again. Last night of each kind, on Today and Body. An update: the version from before, set up on nights in the simulator's Health, and the new one installed over it. Light, dark and the largest text.
 - **Clean up:** `xcrun simctl delete $phone`. Delete only your own.

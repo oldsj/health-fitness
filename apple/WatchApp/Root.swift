@@ -212,6 +212,8 @@ private struct PickPage: View {
         if let second = pick.second {
             lines.append("Then: \(second.workout.name.lowercased()), \(second.workout.length(model.unit))")
         }
+        // From race week on. On the day itself the pick says it.
+        if let goal = pick.goal, (1...7).contains(goal.daysLeft) { lines.append(goal.countdown) }
         if model.hasChanged { lines.append("Today has changed. Look again before you start.") }
         return lines
     }
@@ -290,7 +292,7 @@ private struct StepsPage: View {
             }
         let length =
             switch step.length {
-            case .km(let km): unit.limit(km: km)
+            case .km(let km): workout.kind == .race ? unit.text(km: km) : unit.planned(km: km)
             case .seconds(let seconds):
                 seconds % 60 == 0 ? "\(seconds / 60) min" : "\(seconds) sec"
             case .tap: "Until you tap,"

@@ -155,4 +155,13 @@ public struct PlanConfig: Hashable, Codable, Sendable {
     }
 
     func freeDay(_ day: LocalDate) -> FreeDay? { freeDays.first { $0.weekday == day.weekday } }
+
+    /// Of the preferred days for the long run, the free ones with the most time.
+    func longRunDays(among dates: [LocalDate]) -> Set<LocalDate> {
+        let free = dates.filter { longRunDays.contains($0.weekday) }.compactMap { date in
+            freeDay(date).map { (date: date, minutes: $0.minutes ?? .max) }
+        }
+        let most = free.map(\.minutes).max()
+        return Set(free.filter { $0.minutes == most }.map(\.date))
+    }
 }

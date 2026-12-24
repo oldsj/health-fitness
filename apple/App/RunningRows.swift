@@ -22,7 +22,9 @@ struct RunningRows: View {
                 ? "Done for today"
                 : model.pick.limits.allowsNoRun
                     ? "No run"
-                    : unit.limit(km: min(running.capKm, model.pick.limits.maxRunKm ?? .infinity)))
+                    : unit.limit(
+                        km: min(running.capKm, model.pick.limits.maxRunKm ?? .infinity),
+                        isGrowing: model.pick.goal != nil))
     }
 }
 

@@ -177,7 +177,7 @@ private func largeFile(in folder: TestFolder) throws -> (Data, count: Int) {
         good.replacing(#""version":1,"records""#, with: #""version":2,"records""#), { $0 == .fromNewerApp })
     try refused(
         good.replacing(#""schema":1}"#, with: #""schema":2}"#, maxReplacements: 1), { $0 == .fromNewerApp })
-    try refused(good.replacing(#""kind":"visit""#, with: #""kind":"goal""#), { $0 == .fromNewerApp })
+    try refused(good.replacing(#""kind":"visit""#, with: #""kind":"made_up""#), { $0 == .fromNewerApp })
     try refused(good.replacing(#""minutes":0"#, with: #""minutes":-1"#), damaged)
     try refused(good.replacing(#""question":"#, with: #""colour":1,"question":"#), damaged)
     // One day's record under another day's ID.

@@ -11,6 +11,7 @@ enum Migrations {
         }
         migrator.registerMigration("3") { db in try db.execute(sql: LiftTables.sql) }
         migrator.registerMigration("4") { db in try db.execute(sql: RunSession.table) }
+        migrator.registerMigration("5") { db in try db.execute(sql: Goal.table) }
         return migrator
     }
 

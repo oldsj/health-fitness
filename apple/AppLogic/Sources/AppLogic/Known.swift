@@ -59,7 +59,7 @@ public struct Known: Sendable {
     /// What the user chose for today under Change today.
     public let choice: Core::Choice?
     /// What the pick is made from. On the watch only what it saw itself.
-    public let history: History
+    public internal(set) var history: History
     /// Its training, day by day.
     public let log: DayLog
     /// The last 80 nights that Health has, oldest first. `nil` until all of them were read, and as long
@@ -71,7 +71,11 @@ public struct Known: Sendable {
     /// pick could leave out a stop, so there is none until both have arrived.
     public let isBehind: Bool
     let past: PastPicks
-    let inputCounter: Int
+    var inputCounter: Int
+    /// The race as it is saved. `nil` on the watch, which gets what it needs of it in the day.
+    let goal: Saved<Goal>?
+    /// The IDs of the notices about it.
+    let toldBeforeRace: Set<RecordID>
 
     /// - Parameter sent: On the watch, the day from the phone.
     public init(
@@ -220,6 +224,18 @@ public struct Known: Sendable {
         history.wellbeing = feel
         history.pain = spots.map(\.record)
         history.week = past.week(on: today)
+        // The phone knows what was moved by hand and when a race was set. The watch only has its word.
+        if let phone = sent?.snapshot.derived.week, phone.start == history.week?.start {
+            history.week?.moves = phone.moves
+            if !phone.first.isEmpty { history.week?.first = phone.first }
+        }
+        let goal = try reader.goal()
+        self.goal = goal
+        toldBeforeRace = try goal == nil ? [] : Set(reader.all(Notice.self).map(\.id))
+        history.race = goal.map { RaceGoal($0.body) }
+        history.results = history.runs.filter { $0.kind == .race && $0.km > 0 && $0.minutes > 0 }.map {
+            BestResult(day: $0.day, km: $0.km, seconds: $0.minutes * 60)
+        }
         self.history = history
     }
 }

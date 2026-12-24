@@ -75,6 +75,7 @@
                         Button("\(story.id) \(story.title)") { model.load(story) }
                     }
                 }
+                InventedRaces()
                 Picker("The watch's day", selection: $dayAge) {
                     Text("Today's").tag(0)
                     Text("4 days old").tag(4)

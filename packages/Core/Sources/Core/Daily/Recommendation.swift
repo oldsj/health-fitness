@@ -30,6 +30,8 @@ public struct Recommendation: Hashable, Codable, Sendable {
     public var somethingElse: [Option]
 
     public var facts: Facts
+    /// The race the user trains for, until its day is over.
+    public var goal: GoalFacts?
     /// Without the ones that are only about running when nothing in the week is a run.
     public var rulesFired: [FiredRule]
     /// The strictest of every rule. The pick is inside them.
@@ -129,6 +131,27 @@ public struct Facts: Hashable, Codable, Sendable {
         /// The furthest a run may go today, before any other limit.
         public var capKm: Double
         public var ratio: Double?
+    }
+}
+
+/// "On track. 9 weeks to your 10K."
+public struct GoalFacts: Hashable, Codable, Sendable {
+    public var km: Double
+    /// "10K", "half marathon"
+    public var name: String
+    public var day: LocalDate
+    public var verdict: RaceVerdict
+    /// Show "best effort" in place of the verdict.
+    public var isBestEffort: Bool
+    public var daysLeft: Int
+    /// What this week is for. `nil` while the plan is on hold.
+    public var phase: RaceWeek.Phase?
+
+    /// "9 weeks to your 10K", to the nearest week, and days in the last two.
+    public var countdown: String {
+        if daysLeft <= 0 { return "Your \(name) is today" }
+        return daysLeft < 14
+            ? "\(Words.days(daysLeft)) to your \(name)" : "\((daysLeft + 3) / 7) weeks to your \(name)"
     }
 }
 

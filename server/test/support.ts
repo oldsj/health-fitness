@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { expect, vi } from "vitest";
-import exportFile from "../../vectors/store/export-4.json?raw";
+import exportFile from "../../vectors/store/export-5.json?raw";
 import { UserStore } from "../src/store";
 import { OPERATOR_KEY } from "./invented";
 

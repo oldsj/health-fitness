@@ -84,15 +84,21 @@ struct RunLengths {
         weekKm = week
         shareOfKm = week
         qualityKm = week * Self.qualityShare
+        // A single run is the whole week. A race also asks for shorter ones than the last.
         longKm =
             mix.runs == 1
-            ? max(week, longest)
+            ? max(week, targets?.weekKm == nil ? longest : startKm)
             : max(min(max(targets?.longKm ?? longest, week / runs), week * plan.longShareMax), startKm)
         let mostEasy = mix.long > 0 ? longKm : plan.noLongMaxMinutes / pace
         if mix.easy > 0 {
             let hard = session ?? log.session(log.hardSessions(on: day)[0], on: day)
-            let minutes = Double(Self.easyBeforeQuality * 2) + hard.minutes(pace: pace)
-            let quality = min(minutes / pace, qualityKm) * Double(mix.quality)
+            let (pace, most) = (pace, qualityKm)
+            func km(_ session: QualitySession) -> Double {
+                min((Double(Self.easyBeforeQuality * 2) + session.minutes(pace: pace)) / pace, most)
+            }
+            // On the way to a race a second one is quick and relaxed.
+            let second = targets?.quality == nil ? hard : .light
+            let quality = mix.quality > 0 ? km(hard) + Double(mix.quality - 1) * km(second) : 0
             easyKm = (week - (mix.long > 0 ? longKm : 0) - quality) / Double(mix.easy)
         } else {
             // Only for one that the user adds by hand.

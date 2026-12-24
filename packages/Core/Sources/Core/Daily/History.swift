@@ -15,7 +15,8 @@ public struct History: Hashable, Codable, Sendable {
     public var walks: [Walk] = []
     /// Which hard session each quality run was, for the ones that are known, from the last 90 days.
     public var hardRuns: [HardRun] = []
-    /// Results that the paces of hard sessions may follow from. The best one is used.
+    /// Results that the paces of hard sessions and a race time may follow from. The best one is used.
+    /// The rules for records say which stretches count (step 27).
     public var results: [BestResult] = []
     /// What the user said their longest run of the past month was. 0 is "I haven't run".
     public var statedLongestKm: Double?
@@ -24,13 +25,18 @@ public struct History: Hashable, Codable, Sendable {
     /// against the pick's confidence.
     public var nights: [NightValues]?
     public var wellbeing = WellbeingLog()
-    /// Every open issue.
+    /// Every open issue. With a race also the ones that closed in the last 8 weeks, because the way to
+    /// it has more lighter weeks then.
     public var pain: [PainRecord] = []
 
     /// The plan the app saved for this week. Without it the pick still works, but a missed workout
     /// isn't known as one.
     public var week: SavedWeek?
-    /// What a race, or a wish for a longer run, asks of the week. Step 11 fills it for a race.
+    /// The race the user trains for. The weeks until then follow from it. Leave it here for 30 days after
+    /// the race too, unless its run is marked as one: until then a run of that day counts for the
+    /// distance cap.
+    public var race: RaceGoal?
+    /// What a wish for a longer run asks of the week. Not used while there is a race.
     public var targets: WeekTargets?
 
     public init(from: LocalDate?, through: LocalDate, timeZone: String) {
@@ -56,7 +62,7 @@ public struct History: Hashable, Codable, Sendable {
     /// it nobody knows that a quality run was missed, and it comes back day after day.
     public func morning(of day: LocalDate) -> History {
         var past = History(from: from, through: day.adding(days: -1), timeZone: timeZone)
-        past.runs = runs.filter { $0.day < day }
+        past.runs = markedRuns.filter { $0.day < day }
         past.lifts = lifts.filter { $0.day < day }
         past.rides = rides.filter { $0.day < day }
         past.walks = walks.filter { $0.day < day }
@@ -65,6 +71,9 @@ public struct History: Hashable, Codable, Sendable {
         past.statedLongestKm = statedLongestKm
         return past
     }
+
+    /// With the run on the day of the race as one.
+    var markedRuns: [Run] { race?.marked(runs) ?? runs }
 }
 
 /// One workout on one day of a plan. A day with two has two of these, the first one first.
@@ -127,6 +136,16 @@ public struct WeekTargets: Hashable, Codable, Sendable {
     /// `nil` takes the light one for `finish` and 6 × 2 minutes for `target`. Without a race it is the
     /// kind that was done longest ago.
     public var quality: QualitySession?
+    /// Seconds a km, for a `quality` at race pace and for the end of the long run. `nil` goes by feel.
+    public var racePace: Double?
+    /// The last quarter of the long run is at race pace.
+    public var endsAtRacePace = false
+    /// The week with what the race adds to it. `nil` keeps the user's own.
+    public var mix: Mix?
+    /// The user accepted the risk of a short build-up, so the long run may take bigger steps.
+    public var isBestEffort = false
+    /// Walking breaks for the long runs and the race, from the first minutes on.
+    public var walkBreaks: PlanConfig.RunWalk?
 
     public init(_ intent: Intent?, raceDay: LocalDate? = nil, raceKm: Double? = nil) {
         self.intent = intent
