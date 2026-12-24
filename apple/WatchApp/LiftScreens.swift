@@ -349,7 +349,7 @@ private struct RepsButton: View {
                 VStack(spacing: 0) {
                     Text(exercise.reps(reps)).font(.headline)
                     Text(set.isMissed ? "of \(set.plan.reps)" : "Tap for fewer").font(.caption2)
-                        .opacity(0.85)
+                        .lineLimit(1).minimumScaleFactor(0.7).opacity(0.85)
                 }
             }
             .buttonStyle(DarkButton(isCrowned: lifting.hasCrown))
