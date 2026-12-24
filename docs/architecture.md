@@ -589,7 +589,7 @@ A sign saved on the watch must reach the phone even if the app dies a moment lat
 |---|---|
 | `updateApplicationContext` | Day snapshot. Only the latest matters |
 | `transferFile` | A snapshot too big for the context |
-| `transferUserInfo` | Lift events, sore spots, pain check-ins, feel, answers, overrides, picks, and receipts. Queued until delivered |
+| `transferUserInfo` | Gyms, exercises, workouts and their weights, lift events, sore spots, pain check-ins, feel, answers, overrides, picks, and receipts. Queued until delivered |
 | `sendMessage` | The same bytes a second time while both apps are open, because the queue can take minutes and the simulator has none. Getting them twice does no harm |
 | `transferCurrentComplicationUserInfo` | A changed pick, so the complication updates soon |
 | Mirrored session data | Live lift events, as a fast path |
@@ -598,6 +598,8 @@ A sign saved on the watch must reach the phone even if the app dies a moment lat
 
 - **A message** holds the sender's database ID, records, receipts, and whether the watch asks for a day. It is compressed JSON of at most 40 KB. More records go in several messages.
 - **The first contact** is the day, which names the phone, or the watch's hello. Each side then connects to the other in `Store`. There is one phone and one watch at a time: another one takes the place of the old one and gets everything again.
+- **To send another kind,** add it to `Exchange.kinds`. `LocalState.peerKinds` remembers the kinds that the other device was last brought up to date with. If they aren't the same anymore, each side connects again the first time it sends or hears something, so that what was saved before the update goes out too. An app that doesn't know a kind yet leaves it unconfirmed, and gets it again until it is updated.
+- **A logged set** goes out by itself at once, and doesn't replace what still waits. Everything unconfirmed goes again at the next start of the app.
 - **The day** goes out after every change that makes it different, and again when the watch asks. The watch asks when it opens without a pick or with a day from before today, which wakes the phone's app.
 - **A sore spot that isn't the same in the day and in the watch's database** leaves the watch without a pick until both have arrived, because a pick could miss a stop. Describing one again on the same day counts too.
 - **Last night** goes with the day, because the snapshot holds only the nights before it. As long as it is missing, the watch asks for a new day whenever it opens. It doesn't read nights itself yet.
