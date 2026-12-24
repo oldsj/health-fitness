@@ -1,6 +1,10 @@
 import Foundation
 import Observation
 
+#if os(watchOS)
+    import RunRecorder
+#endif
+
 /// What every screen needs. Made once, at launch.
 @MainActor @Observable
 final class ProbeModel {
@@ -9,6 +13,9 @@ final class ProbeModel {
     let answers = Answers()
     let wakeUps = WakeUps()
     let connection = Connection()
+    #if os(watchOS)
+        let recorder = RecorderTest.recorder()
+    #endif
 
     init() {
         connection.onAnswer = { [answers] in answers.add($0) }
