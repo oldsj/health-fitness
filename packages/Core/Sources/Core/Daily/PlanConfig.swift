@@ -92,6 +92,8 @@ public struct PlanConfig: Hashable, Codable, Sendable {
     public var paceMinutes = 8.0
     /// `long_share_max`
     public var longShareMax = 0.6
+    /// `easy_over_usual`: an easy run is at most this many times the usual one.
+    public var easyOverUsual = 1.15
     /// `week_step`: this share, or this many km if that is more.
     public var weekStep = 0.10
     public var weekStepKm = 1.5

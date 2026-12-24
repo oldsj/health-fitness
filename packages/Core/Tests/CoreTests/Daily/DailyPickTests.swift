@@ -577,6 +577,32 @@ private func fine(_ day: LocalDate = today) -> Today {
         #expect(unrated.hasHardRun(on: today.adding(days: -1)) && unrated.qualityInWeek(on: today) == 1)
     }
 
+    /// Five runs a week until now, and three in the mix.
+    @Test func anEasyRunDoesNotTakeAllThatIsLeft() {
+        var history = steadyRunner()
+        history.runs = (1...60).compactMap { ago -> Run? in
+            switch today.adding(days: -ago).weekday {
+            case 1, 3, 5: run(ago, 6)
+            case 2: run(ago, 7, .quality)
+            case 7: run(ago, 13, .long)
+            default: nil
+            }
+        }
+        let monday = today.weekStart
+        history = history.morning(of: monday)
+        func easyKm(upTo times: Double) -> Double {
+            var config = Config()
+            config.plan.easyOverUsual = times
+            let week = decide(derive(history, config: config), fine(monday), config: config).week
+            return week.days.first { $0.main.kind == .easy }?.main.run?.km ?? 0
+        }
+        #expect(easyKm(upTo: 1.15) == 6.5 && easyKm(upTo: 100) > 10)
+        // A race sets the distance of its weeks.
+        history.targets = WeekTargets(.finish)
+        history.targets?.weekKm = 38
+        #expect(easyKm(upTo: 1.15) > 10)
+    }
+
     @Test func someoneWhoSaidTheyAreTiredHasAnswered() {
         let tuesday = today.adding(days: -3)
         var now = fine(tuesday)

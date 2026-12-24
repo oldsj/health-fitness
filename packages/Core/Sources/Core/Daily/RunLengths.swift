@@ -93,6 +93,13 @@ struct RunLengths {
             easyKm = week / max(3, runs)
         }
         easyKm = min(max(easyKm, mix.easy > 0 ? shortKm : startKm), mostEasy)
+        // What is left of a usual week isn't all for the easy runs. A race, a way back and a sore joint
+        // have a distance to reach.
+        if targets?.weekKm == nil, back == nil, startWeek == nil, jointWeekKm == nil,
+            let usualEasy = log.usualEasyKm(on: day)
+        {
+            easyKm = min(easyKm, max(usualEasy * plan.easyOverUsual, startKm))
+        }
     }
 }
 

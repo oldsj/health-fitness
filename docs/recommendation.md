@@ -524,7 +524,13 @@ All of this is judgment.
 
 A goal is **none**, or a **distance** (5K to marathon), a **date** and an intent: **just finish** or a **target time**.
 
-**With no goal the week is simply the mix.** Running stays at 90–100% of `base_km`, spread over the runs in the mix, and grows only if asked. Lifts follow [their own rules](#lifting), and rides and walks keep their length. Cutback weeks belong to running that grows, so nothing else has them.
+**With no goal the week is simply the mix.** Running stays at 90–100% of `base_km`, spread over the runs in the mix, and grows only if asked. It is less when [easy runs](#easy-runs-stay-near-the-usual-one) would get much longer. Lifts follow [their own rules](#lifting), and rides and walks keep their length. Cutback weeks belong to running that grows, so nothing else has them.
+
+#### Easy runs stay near the usual one
+
+An easy run is at most `easy_over_usual` (1.15) times the median easy run of the 30 days before this week, or 20 minutes if that's more. Someone who ran five times a week and now asks for three doesn't get all of the old distance in one easy run: what is left over stays unused. (Judgment.)
+
+This only ever shortens an easy run. It doesn't hold where the week has a distance to reach: for a race, on the way back after a break or with a sore joint, and in the run-walk start.
 
 ### What a race adds
 
@@ -933,6 +939,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | Growth back after a stop of 7 days or more | 20% a week. Bone edge and healing bone: 10% | J |
 | `week_step` | 10%, or 1.5 km if more | J |
 | `long_share_max` | 60% of the week | J |
+| `easy_over_usual` | 1.15 times the median easy run of 30 days | J |
 | `cutback_every`, size | 4 weeks; 75% week, 70% long | J |
 | `acwr_high` | 1.5, one caution point | J |
 | `easy_hr_ceiling` | 70% of heart rate reserve | J |

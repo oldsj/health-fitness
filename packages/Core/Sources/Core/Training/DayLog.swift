@@ -18,6 +18,8 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     public internal(set) var kinds: [WorkoutKind: Int] = [:]
     var unnamed: [UnnamedRun] = []
     public var unknownRuns: Int { unnamed.count }
+    /// Each run that is known to be an easy one, in km.
+    var easyRuns: [Double] = []
     /// Easy and long runs, for the user's own pace.
     public internal(set) var steadyKm = 0.0
     public internal(set) var steadyMinutes = 0.0
@@ -38,6 +40,7 @@ public struct TrainingDay: Hashable, Codable, Sendable {
         hasHeavyLegs = hasHeavyLegs || other.hasHeavyLegs
         kinds.merge(other.kinds, uniquingKeysWith: +)
         unnamed += other.unnamed
+        easyRuns += other.easyRuns
         steadyKm += other.steadyKm
         steadyMinutes += other.steadyMinutes
         longestRideMinutes = max(longestRideMinutes, other.longestRideMinutes)
@@ -101,6 +104,7 @@ public struct DayLog: Hashable, Codable, Sendable {
                 let isHard = run.effort.map { $0.value >= config.hardEffort }
                 if let kind = run.kind {
                     $0.kinds = [WorkoutKind(kind): 1]
+                    if kind == .easy, isHard != true { $0.easyRuns = [run.km] }
                 } else {
                     $0.unnamed = [UnnamedRun(km: run.km, isHard: isHard)]
                 }
@@ -277,6 +281,14 @@ extension DayLog {
             return .long
         }
         return run.isHard == true ? .quality : .easy
+    }
+
+    /// The median easy run of the 30 days before the week of `day`. `nil` without one.
+    func usualEasyKm(on day: LocalDate) -> Double? {
+        let easy = window(day.weekStart.adding(days: -1), from: 29, to: 0).flatMap { entry in
+            entry.easyRuns + entry.unnamed.filter { look(of: $0, on: entry.day) == .easy }.map(\.km)
+        }.sorted()
+        return easy.isEmpty ? nil : easy[(easy.count - 1) / 2]
     }
 
     /// `hard_run` on that day. Whether an unnamed run was a long one, only the runs before it show.
