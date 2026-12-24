@@ -8,6 +8,8 @@ public enum HardSession: String, Hashable, Codable, Sendable, CaseIterable {
     case pyramid
     case threshold
     case long = "long_repeats"
+    /// Only on the way to a race with a target time. It never takes a turn.
+    case racePace = "race_pace"
 
     /// Allowed from this many quality runs in the last 42 days. See "Which hard session" in
     /// `docs/running.md`.
@@ -16,6 +18,7 @@ public enum HardSession: String, Hashable, Codable, Sendable, CaseIterable {
         case .quick: 0
         case .steady, .short, .pyramid: 2
         case .threshold, .long: 4
+        case .racePace: .max
         }
     }
 }
@@ -109,8 +112,9 @@ public struct QualitySession: Hashable, Codable, Sendable {
     /// isn't a quality run anymore.
     var sizes: [QualitySession] {
         var all = [self]
-        // These two get shorter parts, not fewer.
-        let least: Int? = kind == .steady ? 15 : kind == .threshold ? 8 : nil
+        // These two get shorter parts, not fewer. So do two of 20 minutes.
+        let least: Int? =
+            kind == .steady || self == .racePace20Minutes ? 15 : kind == .threshold ? 8 : nil
         if let least {
             guard case .seconds(let seconds)? = sets.first?.hard else { return all }
             for minutes in stride(from: seconds / 60 - 1, through: least, by: -1) {

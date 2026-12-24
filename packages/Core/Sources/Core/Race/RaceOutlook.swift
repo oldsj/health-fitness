@@ -8,13 +8,16 @@ public struct RaceOutlook: Hashable, Codable, Sendable {
     public private(set) var weeks: [RaceWeek]
     /// With a best-effort plan: for the long runs and the race.
     public let walkBreaks: PlanConfig.RunWalk?
+    /// Seconds a km for the parts at race pace. `nil` goes by feel.
+    public let racePace: Double?
 
-    init(_ plan: RacePlan) {
+    init(_ plan: RacePlan, racePace: Double?) {
         goal = plan.goal
         verdict = plan.verdict
         isBestEffort = plan.isBestEffort
         weeks = Array(plan.weeks.prefix(3))
         walkBreaks = plan.walkBreaks
+        self.racePace = racePace
     }
 
     /// With a `stop` that came after the plan was made, on the watch for example.
@@ -51,6 +54,9 @@ public struct RaceOutlook: Hashable, Codable, Sendable {
         guard week.weekKm > 0 else { return targets }
         targets.weekKm = week.weekKm
         targets.longKm = week.longKm
+        targets.quality = week.quality
+        targets.racePace = racePace
+        targets.endsAtRacePace = week.endsAtRacePace
         if week.start > asOf, week.phase == .build,
             // What was run in the easy weeks after a race says nothing.
             weeks.first(where: { $0.start == week.start.adding(days: -7) })?.phase != .recover,

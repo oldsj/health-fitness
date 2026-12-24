@@ -186,6 +186,41 @@ private func chosen(
     let race = WeekTargets(.target, raceDay: LocalDate("2026-04-12"), raceKm: 10)
     #expect(try kind(.fine, race) == .short)
     #expect(try kind(.tired, race) == .quick)
+    var racePace = race
+    racePace.quality = .racePace2K(.km)
+    #expect(try kind(.fine, racePace) == .racePace)
+    #expect(try kind(.tired, racePace) == .quick)
+}
+
+/// At 4:10 a km for 2 × 20 minutes, whether the pace is shown or, after a sore spot, goes by feel.
+@Test func racePaceStaysUnderTheCap() {
+    var seen: Set<Bool> = []
+    for seed in 1...30 {
+        var person = RandomRunner(seed: seed)
+        var targets = WeekTargets(.target, raceDay: person.day.adding(days: 40), raceKm: 42.195)
+        (targets.quality, targets.racePace) = (.racePace20Minutes, 250)
+        person.history.targets = targets
+        let usual = Decision(derive(person.history, config: person.config), person.today, person.config)
+            .planner
+        for feelBefore in [nil, person.day.adding(days: 1)] {
+            var bounds = usual.bounds
+            bounds.feelBefore = feelBefore
+            let planner = WeekPlanner(
+                day: usual.day, log: usual.log, bounds: bounds, startWeek: usual.startWeek, saved: nil,
+                targets: usual.targets, daysOff: [], config: usual.config)
+            let limits = planner.limits(on: usual.day, usual.log)
+            let workout = planner.workout(.quality, on: usual.day, limits, minutes: nil, usual.log)
+            guard let run = workout?.run, run.session == .racePace else { continue }
+            let steps = run.blocks.flatMap { block in (0..<block.repeats).flatMap { _ in block.steps } }
+            let km = steps.reduce(0.0) { sum, step in
+                guard case .seconds(let seconds) = step.length else { return sum }
+                return sum + Double(seconds) / (step.kind == .hard ? 250 : planner.lengths.pace * 60)
+            }
+            #expect(km <= run.mostKm ?? 0, "seed \(seed)")
+            seen.insert(steps.contains { $0.kind == .hard && $0.target != .feel })
+        }
+    }
+    #expect(seen == [true, false])
 }
 
 /// Easy at 6:00 a km and a 5K in 20:00: a hard part goes further than at 80% of the easy pace. The

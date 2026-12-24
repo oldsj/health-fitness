@@ -429,7 +429,7 @@ Two pull requests. The first needs no Xcode and can start now:
 
 ### 48. Pacers and extras
 
-- **Builds:** [pacers](running.md#pacers) for races and time trials, an optional voice, the Action button on Ultra for the next step, race-pace parts, and typing a treadmill's distance. Each can ship alone.
+- **Builds:** [pacers](running.md#pacers) for races and time trials, an optional voice, the Action button on Ultra for the next step, and typing a treadmill's distance. Each can ship alone.
 - **Done when:** on an invented 5K with GPS 1% long, a tap at each marker brings the finish within 3 seconds of the target.
 
 ## Release 2

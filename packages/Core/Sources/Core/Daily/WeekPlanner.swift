@@ -383,7 +383,7 @@ struct WeekPlanner {
             effort: kind == .long ? Int(config.training.longEffort) : Int(config.training.easyEffort),
             noHills: limits.noHills, mostKm: most.isFinite ? most : nil)
         if kind == .long, share == 1, hasFastFinish(on: date, limits, log) {
-            workout.run = workout.run.map { withFastFinish($0, on: date, log) }
+            workout.run = workout.run.map { withFinish($0, on: date, log) }
         }
         return workout
     }

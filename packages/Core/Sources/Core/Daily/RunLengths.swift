@@ -92,8 +92,13 @@ struct RunLengths {
         let mostEasy = mix.long > 0 ? longKm : plan.noLongMaxMinutes / pace
         if mix.easy > 0 {
             let hard = session ?? log.session(log.hardSessions(on: day)[0], on: day)
-            let minutes = Double(Self.easyBeforeQuality * 2) + hard.minutes(pace: pace)
-            let quality = min(minutes / pace, qualityKm) * Double(mix.quality)
+            let (pace, most) = (pace, qualityKm)
+            func km(_ session: QualitySession) -> Double {
+                min((Double(Self.easyBeforeQuality * 2) + session.minutes(pace: pace)) / pace, most)
+            }
+            // On the way to a race a second one is quick and relaxed.
+            let second = targets?.quality == nil ? hard : .light
+            let quality = mix.quality > 0 ? km(hard) + Double(mix.quality - 1) * km(second) : 0
             easyKm = (week - (mix.long > 0 ? longKm : 0) - quality) / Double(mix.easy)
         } else {
             // Only for one that the user adds by hand.

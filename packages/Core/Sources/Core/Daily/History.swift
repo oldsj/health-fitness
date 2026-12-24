@@ -136,6 +136,10 @@ public struct WeekTargets: Hashable, Codable, Sendable {
     /// `nil` takes the light one for `finish` and 6 × 2 minutes for `target`. Without a race it is the
     /// kind that was done longest ago.
     public var quality: QualitySession?
+    /// Seconds a km, for a `quality` at race pace and for the end of the long run. `nil` goes by feel.
+    public var racePace: Double?
+    /// The last quarter of the long run is at race pace.
+    public var endsAtRacePace = false
     /// The week with what the race adds to it. `nil` keeps the user's own.
     public var mix: Mix?
     /// The user accepted the risk of a short build-up, so the long run may take bigger steps.

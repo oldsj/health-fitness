@@ -215,6 +215,30 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         check(Mix(easy: 5, lift: 1), 10, 3000, Mix(long: 1, quality: 1, easy: 3, lift: 1))
     }
 
+    /// The goal is a half marathon in 7000 s.
+    @Test func racePaceIsNeverMoreThanTheUserCanDo() {
+        var history = runner(30, 12)
+        history.race = race(half, weeks: 9, target: 7000)
+        func pace(_ best: Double, _ hardRun: HardRun.Result? = nil) -> Double? {
+            history.results = [BestResult(day: monday.adding(days: -9), km: half, seconds: best)]
+            history.hardRuns =
+                hardRun == nil
+                ? []
+                : [
+                    HardRun(id: "a", day: monday.adding(days: -6), kind: .threshold, result: hardRun)
+                ]
+            return derive(history, config: Config()).race?.racePace.map { ($0 * half).rounded() }
+        }
+        #expect(pace(6500) == 7000 && pace(7500) == 7500)
+        // Nobody can run that, so it says nothing about the goal either.
+        #expect(pace(1200) == nil)
+        // After a session that was too hard: 2% slower, and an early one, however late it is.
+        let late = racePlan(for: history.race!, history, config: Config()).weeks[5].quality
+        #expect(pace(7000, .tooHard) == 7140)
+        let next = racePlan(for: history.race!, history, config: Config()).weeks[5].quality
+        #expect(late == .threshold(minutes: 12) && next == .threshold(minutes: 8))
+    }
+
     /// Lifts take two of three free days, and a run in 60 minutes doesn't get far.
     @Test func onlyRunsThatFitCount() {
         var config = Config()

@@ -100,6 +100,8 @@ extension DayLog {
         case .pyramid: .pyramid
         case .threshold: .threshold(minutes: min(12, 8 + 2 * done))
         case .long: .long
+        // Its race says how long it is.
+        case .racePace: .racePace20Minutes
         }
     }
 }

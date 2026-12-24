@@ -574,16 +574,16 @@ Work back from race day: taper weeks first, build weeks before them. Weeks run f
 | --- | --- | --- |
 | Volume | Stops at the "finish" numbers | Keeps growing to the "target" numbers |
 | Quality | None in the first 4 build weeks, then at most one light session a week | One a week from the start, once [due](#starting-something-new). A second only with at least 4 runs a week, 30 km a week and 4 steady weeks |
-| Long run | Easy, run-walk welcome | Easy; in the last 4 build weeks the final quarter may be at goal effort |
-| Cutback week | No quality | One short quality run |
+| Long run | Easy, run-walk welcome | Easy. In every other one of the last 4 build weeks the final quarter is at [race pace](running.md#paces-from-your-own-runs) |
+| Cutback week | No quality | One early session, in the room it has |
 
-Quality sessions, each with 10–15 easy minutes before and after:
+Quality sessions, each with 10–15 easy minutes before and after. Late is the last 4 build weeks. The taper goes back to the early one, and race week is quick and relaxed. So is a second one in a week. After a session that was [too hard](running.md#paces-from-your-own-runs) the next is an early one, whatever week it is, and the long run doesn't end at race pace:
 
 | | Early | Late |
 | --- | --- | --- |
-| 5K, 10K target | 6 × 2 min hard (effort 8), 2 min easy between | 5 × 4 min |
-| Half, marathon target | 3 × 8 min at effort 7, 2 min easy between | 3 × 12 min; marathon: 2 × 20 min at goal effort |
-| Finish | 6 × 30 s quick and relaxed | 15–20 min steady at effort 6 |
+| 5K, 10K target | 6 × 2 min hard (effort 8), 2 min easy between | 5 × 4 min; 10K: in turn with 3 × 2 km at race pace, 2 min easy between, in the weeks when the long run stays easy |
+| Half, marathon target | 3 × 8 min at effort 7, 2 min easy between | 3 × 12 min; marathon: 2 × 20 min at race pace, 2 min easy between |
+| Finish | 6 × 30 s quick and relaxed | 15 min steady at effort 6, and 20 in the last two weeks |
 | No goal | 6 × 30 s quick and relaxed | [All kinds in turn](running.md#which-hard-session) |
 
 All kinds of sessions, and how their paces follow from the user's own runs, are in [running.md](running.md#kinds-of-runs).

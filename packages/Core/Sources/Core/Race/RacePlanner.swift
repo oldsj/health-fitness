@@ -353,10 +353,14 @@ struct RacePlanner {
             if room.runs == 1, level.longKm > 0 { level.weekKm = min(level.weekKm, level.longKm) }
             let mix = mix(phase, level, number: firstIndex + index - calendar.steady, start, days: days)
             let fitting = rooms.room(for: mix, isTarget: goal.isTarget && !goal.riskAccepted).mix
-            weeks.append(
-                RaceWeek(
-                    start: monday.adding(days: 7 * index), phase: phase, weekKm: level.weekKm,
-                    longKm: level.longKm, mix: fitting))
+            var week = RaceWeek(
+                start: monday.adding(days: 7 * index), phase: phase, weekKm: level.weekKm,
+                longKm: level.longKm,
+                mix: fitting)
+            let left = calendar.steady + calendar.builds - index
+            if week.mix.quality > 0 { week.quality = quality(phase, left: left) }
+            week.endsAtRacePace = week.mix.long > 0 && endsAtRacePace(phase, left: left)
+            weeks.append(week)
         }
         for week in levels { add(week.phase, week.level) }
         for (index, share) in calendar.tapers.enumerated() {

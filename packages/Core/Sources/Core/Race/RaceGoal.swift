@@ -109,6 +109,10 @@ public struct RaceWeek: Hashable, Codable, Sendable {
     public var longKm: Double
     /// The week's workouts, with a quality run only if it has one.
     public var mix: Mix
+    /// What that quality run is. A second one is quick and relaxed.
+    public var quality: QualitySession?
+    /// The last quarter of the long run is at race pace, once there is a result to take it from.
+    public var endsAtRacePace = false
 }
 
 /// The way to a race, from what is known today. Make it again when a week rolls over, two key
