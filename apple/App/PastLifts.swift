@@ -59,7 +59,7 @@ private struct PastLiftScreen: View {
                 }
                 if let note = lift.note { Section("Note") { Text(note) } }
             }
-            .navigationTitle("\(lift.start.workoutName), \(lift.start.day.date.text())")
+            .navigationTitle("\(lift.start.workoutName), \(lift.day.date.text())")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $editing) { set in
                 if let exercise = lift.exercises.first(where: { $0.sets.contains { $0.id == set.id } }) {
