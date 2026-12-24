@@ -1,6 +1,6 @@
 # Build plan
 
-The part down to [Gates](#gates) takes five or six minutes. After it come short details, then notes for builders. "The app" is a placeholder name, and every example here is invented.
+The part down to [Gates](#gates) takes five or six minutes. After it come short details, then notes for builders. It is called "Training" under its icon, and every example here is invented.
 
 Related docs: [recommendation.md](recommendation.md) has the rules, [architecture.md](architecture.md) says how they are built, [learnings.md](learnings.md) has the pitfalls, and [ui.md](ui.md) has the screens. [food-and-weight.md](food-and-weight.md) covers food, the optional logs, and losing or gaining weight. [records.md](records.md) covers personal bests and progress without a goal, [measuring.md](measuring.md) jumps from video and bar speed, and [running.md](running.md) recording runs ourselves.
 
@@ -135,7 +135,7 @@ Minutes are attention, not waiting. Agents write, review and merge the code.
 | | Cloudflare: choose the hostname, create the limited token, save it in GitHub, run `wrangler login`, and approve the script that makes the operator keys. The agents write the exact clicks | 25 |
 | | Check the import preview and confirm it | 20 |
 | **Gate 3** | Do the speed test, and compare the restored copy with the original | 30 |
-| | Log at least 4 real lifts in our app, two of each workout. At two a week, that is about two weeks | |
+| | Log at least 4 real lifts in our app, two of each workout. | |
 | **Step 30**, only to import jumps from another app | Save that app's CSV file and [look at its first row](records.md#reading-a-jump-file): names of the columns, unit, date format, other people in it | 1 |
 | **Steps 33 to 36**, to trust the numbers | Film 30 jumps on two days, pick the frames twice, and drop something from 1 m ([M1, M2](measuring.md#the-real-tests)) | 30 |
 | | Bar travel with a tape, 30 reps on video (M4). Then a few normal lifts with the phone on a tripod | 15 |
@@ -146,7 +146,7 @@ Work stops at each one until the owner says yes. An agent's message is never a y
 
 | | Point | What is at stake |
 |---|---|---|
-| **OK 1** | The first push to a public repo, in step 1 | Everything in it is public for good |
+| **OK 1** | The repo goes public. **Given by the owner on 2026-12-24,** if the full check of its content and history is clean | Everything in it is public for good |
 | **OK 2** | The test app reads real Health data, in step 5. **Given by the owner on 2026-12-23,** for reading on the owner's own devices, with nothing sent | It shows counts and times on the devices and stores nothing |
 | **OK 3** | The first wrist version loads real history, in step 7 | It stays on the phone and watch |
 | **OK 4** | The first deploy to Cloudflare, in step 21 | Invented data only |
@@ -163,7 +163,7 @@ Each goes ahead as recommended unless the owner says otherwise.
 | Question | Recommended |
 |---|---|
 | Can the first wrist version come without a recovery score? | Yes. It arrives one step later, once S4 has its three nights |
-| When does the repo go public? | After step 1, when the personal-data check works. Not before |
+| When does the repo go public? | Once the personal-data check is clean for everything that becomes public: every commit, pull request, comment and log |
 | Must every test deploy with invented data wait for the owner? | Only the first one (OK 4) |
 | Can the app plan more than 3 lifts a week? | Not yet. Lifts need a day between them, because until step 14 the app can't tell whether two lifts work the same muscles. A 4th done by hand counts. Ask again after step 14 |
 | Can it plan hard or long rides? | No, until someone asks. Rides are easy and as long as the user sets. A harder one done by hand counts |
@@ -552,14 +552,14 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 - **Builds:** everything in the [speed table](architecture.md#speed-requirements): log, missed reps, rest, weight change, undo, skip, stop early, finish. Also crash recovery, the workout and effort saved to Health, and working out the next workout with no phone.
 - **Done when,** in the test copy: a whole invented workout takes one tap per set done as planned. With the phone off, A then B can be done, and both arrive later. A forced crash loses no set. The workout appears in Health once. Each set is on disk before the haptic, within 100 ms on the owner's watch.
-- **Left over for the next build:** one more set than planned, the exercises and "Do the other one" before Start, times that VoiceOver reads well, and the Action button. Also from the review: a workout of another app that overlaps a lift for only a minute, an effort that is changed after it went to Health, a day with less time than the lift takes that doesn't say so, and a haptic for a tap that was ignored.
+- **Left over for the next build:** times that VoiceOver reads well, and the Action button. Also from the review: a workout of another app that overlaps a lift for only a minute, an effort that is changed after it went to Health, a day with less time than the lift takes that doesn't say so, and a haptic for a tap that was ignored.
 
 ### 21. Server live, phone syncing, restore tested
 
 1. Bucket, hostname and token are set up in the owner's private infrastructure, not in this repo.
 2. **OK 4:** deploy lab. The test copy pairs, syncs an invented story, and is wiped and restored.
 3. Deploy live, empty, and open `/v1/health` once, which starts the hourly timer. Check that it shows a finished backup the next morning.
-4. Before OK 5, the owner decides how long backups stay after a delete (`BACKUP_DAYS_AFTER_DELETE` in `server/wrangler.jsonc`), and turns on strong two-factor sign-in for the Cloudflare account. The reminder to save a file stays on after the server is live, as a copy outside Cloudflare. Deleting in the app also clears the phone and watch.
+4. Before OK 5, the owner decides how long backups stay after a delete (`BACKUP_DAYS_AFTER_DELETE` in `server/wrangler.jsonc`). The Cloudflare account must have strong two-factor sign-in. The reminder to save a file stays on after the server is live, as a copy outside Cloudflare. Deleting in the app also clears the phone and watch.
 5. **OK 5:** the real app pairs and sends its data, from [the list that `Store` keeps](architecture.md#what-still-has-to-be-sent).
 
 - **The app shows** when it last synced and when the last backup finished, and warns after 2 days without either.
@@ -694,10 +694,10 @@ GitHub-hosted runners only, which cost nothing for a public repo.
 | Every pull request, on macOS | Storage tests. From step 5, tests of the run plan code and unsigned builds of the phone and watch apps |
 | By hand, from `main` | Deploy to lab or live. The job waits for the owner's approval in GitHub, and only its last step sees the token |
 
-- While the repo is private, macOS minutes cost extra, so the macOS job is skipped and `make check` on the Mac covers it. It starts by itself once the repo is public.
+- The macOS jobs run only while the repo is public, because macOS minutes cost extra in a private one. If it is private, `make check-mac` covers them.
 - GitHub doesn't have the private word list, so CI checks everything but the words.
 - Outside contributors' workflows need approval before they run. `pull_request_target` is never used. Actions are pinned by commit.
-- Builds go to TestFlight from the Mac, so GitHub has no signing keys.
+- [Builds go to TestFlight](architecture.md#uploading-to-testflight) from a GitHub Mac, from `main` or a release tag. Only that job can read the upload key.
 - Before each TestFlight build: `make check` passes, and an export from the last version opens in the new one.
 - Before each live deploy: a backup has just finished.
 - If CI can't start, run the same checks on the Mac and say so in the pull request.

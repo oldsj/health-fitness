@@ -1,6 +1,6 @@
 # UI design
 
-How the iPhone and Apple Watch apps look, read and behave. "The app" is a placeholder name.
+How the iPhone and Apple Watch apps look, read and behave. It is called "Training" under its icon.
 
 The pictures are in [mockups/index.html](mockups/index.html). Open it in a browser, best on a phone. It needs no server and loads nothing from outside. The runner, dates and numbers there are invented and tell one story, so they agree from screen to screen. The watch lift and the watch run can be tapped through.
 
@@ -198,7 +198,7 @@ Two views, Week and Past weeks, picked at the top. Both use [the honeycomb](#the
 | W4 | "No lift on the long run day." |
 | W5 | "That would be seven days without rest." |
 | W6 | "Leg lifting stops two days before the race." |
-| W7 | "You keep Mondays free." |
+| W7 | "You keep Fridays free." |
 
 In release 2 the app can't see what is in a lift, so every lift counts as leg lifting. Fewer moves fit, and both lifts are called "Lift".
 
@@ -432,6 +432,7 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 | Today, rest | "Rest", the reason, tomorrow. From release 2 the week's cells | None |
 | Today, lift, before there are workouts in the app | "Lift", minutes, the reason, what to avoid, where to log | None |
 | Today, lift | "Lift", minutes, the reason, the workout with its exercises, and what is left out because of a sore spot | Start |
+| Exercises, one page down from Today, lift | Each exercise with its sets, weight and plates | "Do B instead", for each other workout |
 | During a lift | [The lift logger](#watch-lift-logger), in place of all pages | The set |
 | Steps | Each part with its effort or heart rate limit. Repeats are one block: "6 times" | None |
 | How do you feel? | Fine, Tired, Ill, Something feels wrong | None |
@@ -507,7 +508,7 @@ It must be at least as quick as StrongLifts. The [speed table](architecture.md#s
 
 **Before the first lift** Start explains once why the watch is about to ask for Health and notifications: to tap the user when a rest is over with the wrist down. It never asks during a lift. If the answer is no, the timer still taps while the app is in front.
 
-**Start** says what the workout takes, and when it was cut: "Shortened to fit 40 min: 6 of 15 sets".
+**Start** says what the workout takes, and when it was cut: "A, cut to 6 of 15 sets to fit 40 min", or "still over 40 min" if what is never cut takes longer. One page down are its exercises with their weights, and "Do B instead". That holds until the user asks for something else on the phone.
 
 **The set.** From the top: ⋯ and Undo, exercise and which set, a row of blocks for all its sets, the weight with a ± button, plates a side, last time if there is room, and the big button: "✓ 5 reps". One tap logs the set with the planned reps and starts the rest. Warm-ups work the same way. Only the last one has a rest after it.
 
@@ -529,7 +530,9 @@ The next set comes back by itself when rest ends.
 
 **Change weight.** Tap the weight, also the next one during the rest, turn the Crown or tap − and +, Done. If the wrist goes down before Done, the number is still there afterwards. A drawing shows the plates. If the top set changes, "Back-offs follow: 170".
 
-**Skip or finish.** ⋯, also on the changeover, opens: Skip (or Stop) this exercise, Something feels wrong, Do another first, Finish the lift. Before a warm-up it also offers "Skip the warm-up". Skipping takes two taps. A reason can be given afterwards, on a screen that goes away after about 6 seconds: in use, no time, tired or sore. "Sore" opens "Something feels wrong". Undo on that screen takes back the skip. Later, "Do another first" also has what was skipped or stopped, but nothing that a sore spot rules out. Finish says what it counts as: "8 of 12 sets done. That counts as a full lift. Nothing counts as missed."
+**One more set.** In ⋯, on the changeover as "+1 set", and after the last set. It has the weight and the rest of the last one. It is no part of the plan, so it can't be a miss, and it changes no weight once there is one.
+
+**Skip or finish.** ⋯, also on the changeover, opens: Skip (or Stop) this exercise, Something feels wrong, One more set, Do another first, Finish the lift. Before a warm-up it also offers "Skip the warm-up". Skipping takes two taps. A reason can be given afterwards, on a screen that goes away after about 6 seconds: in use, no time, tired or sore. "Sore" opens "Something feels wrong". Undo on that screen takes back the skip. Later, "Do another first" also has what was skipped or stopped, but nothing that a sore spot rules out. Finish says what it counts as: "8 of 12 sets done. That counts as a full lift. Nothing counts as missed."
 
 **The last set.** After its changeover comes "All sets done", with Finish the lift, Undo, and Take one up again if an exercise was skipped or stopped. The changeover has Finish too. A notification reminds after 5 minutes. A lift finished more than 10 minutes after its last set ends at that set, and after an hour it finishes by itself. With sets left, the app asks after an hour whether to finish as of the last one.
 

@@ -1,6 +1,6 @@
 # Product
 
-An iPhone and Apple Watch app that says what to do today and why, then records it. "The app" is a placeholder name, and every example in this repo is invented.
+An iPhone and Apple Watch app that says what to do today and why, then records it. It is called "Training" under its icon, and every example in this repo is invented.
 
 ## Who it's for
 

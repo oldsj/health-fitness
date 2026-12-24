@@ -141,8 +141,10 @@ struct HealthKitLifts: LiftHealth {
     private static let effort = HKQuantityType(.workoutEffortScore)
 
     private static let shared: Set<HKSampleType> = [.workoutType(), effort]
+    /// With the effort, which is only written here: the app reads it elsewhere, and asking for it without
+    /// reading made Health forget that answer and ask again.
     private static let read: Set<HKObjectType> = [
-        .workoutType(), heartRate, HKQuantityType(.activeEnergyBurned),
+        .workoutType(), heartRate, HKQuantityType(.activeEnergyBurned), effort,
     ]
 
     func isUndecided() async -> Bool {

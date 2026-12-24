@@ -2,7 +2,7 @@
 
 Checked against public documentation on December 23, 2026 (iOS and watchOS 27.3, Xcode 27.3). The app requires iOS 27 and watchOS 27 or later. Every example value here is invented. **[Not confirmed]** marks a claim that Apple, Cloudflare or StrongLifts does not document clearly. **[S1]** to **[S10]** always mean the [real-device tests](#real-device-tests). Release numbers are those in [Releases](#releases).
 
-"The app" is a placeholder name. See [Renaming](#repo-config-and-renaming).
+It is called "Training" under its icon. See [Renaming](#repo-config-and-renaming).
 
 Related docs: [recommendation.md](recommendation.md) defines the rules that pick a workout, plan toward a goal and suggest the next weight. [learnings.md](learnings.md) covers how to compute sleep nights, HRV and run efforts, and the pitfalls of the StrongLifts file. This doc defines where those rules run and what they can read and store.
 
@@ -830,7 +830,9 @@ A one-time import on the phone. The user exports in StrongLifts under [Settings 
 
 ### Uploading to TestFlight
 
-`make testflight APP=probe`, or `APP=app`, builds the app with its watch app in Release and uploads it. It refuses placeholder IDs, uncommitted changes and a commit that isn't on `main`. `make testflight-archive` does the same build and checks, and sends nothing. `make testflight-send` uploads that archive later.
+**From GitHub.** Run [`ios-release.yml`](../.github/workflows/ios-release.yml) from `main`, or push a tag such as `ios-v0.2`. It calls the [shared workflow](https://github.com/oldsj/workflows) on a GitHub Mac, which costs nothing for a public repo. The environment `testflight` holds five secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID` and `IOS_BUNDLE_ID`, the full ID of the phone app. All five are secrets, so that GitHub hides them in the log, which anyone can read. It uploads the main app only.
+
+**From the Mac,** as the fallback and for the test app: `make testflight APP=probe`, or `APP=app`, builds the app with its watch app in Release and uploads it. It refuses placeholder IDs, uncommitted changes and a commit that isn't on `main`. `make testflight-archive` does the same build and checks, and sends nothing. `make testflight-send` uploads that archive later.
 
 - **No device or certificate is needed.** Archiving with automatic signing needs a development profile, which needs a registered device. So the archive only gets a local signature that holds the entitlements. The export signs again for the App Store, with a [certificate that Apple keeps](https://developer.apple.com/help/account/certificates/cloud-managed-certificates/), through an App Store Connect API key, or the account in Xcode if there is no key.
 - **The build number** is the time in UTC, such as `202603011530`, so it always goes up and says when the 90 days end.
@@ -846,7 +848,7 @@ With an App Store Connect API key, an upload needs no Xcode login, and is meant 
 2. Put the file at `~/.appstoreconnect/private_keys/AuthKey_<key ID>.p8`, mode 600, in a folder with mode 700.
 3. Put `ASC_KEY_ID=` and `ASC_ISSUER_ID=` in `~/.config/health-fitness/app-store-connect.env`, mode 600.
 
-The key reaches every app in the account, so it stays on this Mac and in the password manager, never in the repo, a log or CI. If it leaks, revoke it on the same page and make a new one.
+The key reaches every app in the account. It is kept in the password manager and in the GitHub environment `testflight`, and on the Mac only while the fallback needs it. Never in the repo or a log. If it leaks, revoke it on the same page and make a new one.
 
 #### What Apple must know before the first upload
 
@@ -931,7 +933,7 @@ docs/
 - `xcode-27`: database tests and unsigned builds. The [image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) defaults to Xcode 27.1, so select 27.3.
 - Pin actions by commit. Never use `pull_request_target`.
 - Deploy the Worker from `main` only, after tests, using a token from a protected GitHub environment. Only the deploy step sees it.
-- Upload to TestFlight from the Mac at first, so no signing keys go to GitHub.
+- TestFlight uploads run only from `main` or a release tag, in an environment that no other branch can use.
 
 ## Releases
 

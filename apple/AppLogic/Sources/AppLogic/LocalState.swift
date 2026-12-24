@@ -26,8 +26,16 @@ public struct LocalState: Codable, Equatable, Sendable {
     /// On the watch, when a run was last started. `nil` again if that failed, and once our own recorder has
     /// saved or dropped it.
     public var runStarted: Date?
-    /// What the user asked of today's lift.
+    /// On the phone, what the user asked of today's lift.
     public var liftWishes: LiftWishes?
+    /// On the watch, the same in place of what came from the phone.
+    var liftChoice: LiftChoice?
+
+    /// It holds until the user asks for something else on the phone.
+    struct LiftChoice: Codable, Equatable, Sendable {
+        var wishes: LiftWishes
+        var insteadOf: LiftWishes?
+    }
 
     public struct LastDay: Codable, Equatable, Sendable {
         var made: Date
@@ -39,6 +47,23 @@ public struct LocalState: Codable, Equatable, Sendable {
 
     public func needsCopy(now: Date) -> Bool {
         now.timeIntervalSince(lastCopy ?? firstOpened) >= Double(Self.daysBetweenCopies) * 86_400
+    }
+
+    /// On the watch, what the user asked of today's lift, there or on the phone.
+    public func wishes(_ known: Known) -> LiftWishes? {
+        let sent = known.sent?.liftWishes
+        guard let liftChoice, liftChoice.insteadOf == sent, liftChoice.wishes.day == known.today else {
+            return sent
+        }
+        return liftChoice.wishes
+    }
+
+    /// Another of the user's workouts for today, chosen on the watch. The time they have stays.
+    public mutating func choose(_ workoutID: String, _ known: Known) {
+        var wishes = LiftWishes(day: known.today)
+        if let now = self.wishes(known), now.day == known.today { wishes.minutes = now.minutes }
+        wishes.workoutID = workoutID
+        liftChoice = LiftChoice(wishes: wishes, insteadOf: known.sent?.liftWishes)
     }
 }
 

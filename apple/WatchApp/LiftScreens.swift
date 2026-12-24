@@ -74,6 +74,9 @@ struct LiftScreens: View {
                 if !lifting.resumable.isEmpty {
                     Button("Take one up again") { page = .others }.buttonStyle(.quiet)
                 }
+                if lifting.exerciseToAddTo != nil {
+                    Button("One more set") { lifting.addSet() }.buttonStyle(.quiet)
+                }
                 Button("Undo") { lifting.undo() }.buttonStyle(.quiet)
             }
         case .summary: LiftSummaryScreen(lifting: lifting)
@@ -285,6 +288,7 @@ private struct RestScreen: View {
                         .mask(alignment: .bottom) { Rectangle().frame(height: height) }
                         // The button is in the one below.
                         .allowsHitTesting(false)
+                        .accessibilityElement(children: .ignore)
                         .accessibilityHidden(true)
                 }
             }
@@ -413,6 +417,22 @@ private struct DarkButton: ButtonStyle {
     }
 }
 
+/// Beside words. It takes taps a little around it too.
+private struct SmallButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.footnote.bold())
+            .fixedSize()
+            .padding(.horizontal, 10)
+            .frame(minHeight: 32)
+            .background(Color(white: 0.2), in: .capsule)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .padding(.vertical, 6)
+            .contentShape(.rect)
+            .padding(.vertical, -6)
+    }
+}
+
 // MARK: Between exercises
 
 /// There is no rest after an exercise's last set, so this is where its reps can still be corrected.
@@ -423,9 +443,19 @@ private struct ChangeoverScreen: View {
 
     var body: some View {
         VStack(spacing: 3) {
-            Text("\(changeover.done.plan.name) done").font(.footnote).foregroundStyle(.secondary)
-            if let next = changeover.done.nextTime(changeover.result) {
-                Text("Next time \(next)").font(.footnote.weight(.semibold))
+            HStack(spacing: 4) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(changeover.done.plan.name) done").foregroundStyle(.secondary)
+                    if let next = changeover.done.nextTime(changeover.result) {
+                        Text("Next time \(next)").fontWeight(.semibold)
+                    }
+                }
+                .font(.footnote)
+                Spacer(minLength: 0)
+                if lifting.exerciseToAddTo != nil {
+                    Button("+1 set") { lifting.addSet() }.buttonStyle(SmallButton())
+                        .accessibilityLabel("One more set of \(changeover.done.plan.name)")
+                }
             }
             Spacer(minLength: 0)
             if let set = lifting.current, let exercise = lifting.exercise(of: set) {

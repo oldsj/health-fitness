@@ -9,6 +9,10 @@ public struct LiftToday: Equatable, Sendable {
     /// "Lift A"
     public let name: String
     public let lift: NextLift
+    /// Of each exercise in it, by ID.
+    public let names: [String: String]
+    /// The user's other workouts.
+    public let others: [NamedWorkout]
     /// Not if everything in it is ruled out for today.
     public var canStart: Bool { !lift.plan.exercises.isEmpty }
 }
@@ -16,13 +20,21 @@ public struct LiftToday: Equatable, Sendable {
 extension Store {
     /// Today's lift, the same one that the phone shows. `nil` when today isn't a lift, or as long as the user
     /// has no workouts or no gym in this app.
-    public func liftToday(_ pick: Recommendation, _ known: Known, now: Date) throws -> LiftToday? {
+    ///
+    /// - Parameter wishes: From `LocalState.wishes`.
+    public func liftToday(
+        _ pick: Recommendation, _ known: Known, wishes: LiftWishes?, now: Date
+    ) throws -> LiftToday? {
         guard !pick.isDone, pick.pick.kind == .lift else { return nil }
         return try read { reader in
-            // The settings, and what the user asked of today's lift on the phone, come with the day.
+            // The settings come with the day.
             let lifting = try Lifting(reader, config: known.config.lifting)
-            return try reader.nextLift(lifting, for: pick, wishes: known.sent?.liftWishes, now: now).map {
-                LiftToday(name: lifting.workoutName($0.plan.workoutID), lift: $0)
+            return try reader.nextLift(lifting, for: pick, wishes: wishes, now: now).map { next in
+                let ids = Set(next.plan.exercises.map(\.exerciseID))
+                return LiftToday(
+                    name: lifting.workoutName(next.plan.workoutID), lift: next,
+                    names: Dictionary(uniqueKeysWithValues: ids.map { ($0, lifting.name($0)) }),
+                    others: lifting.workouts.filter { $0.workout.id != next.plan.workoutID })
             }
         }
     }
