@@ -100,7 +100,7 @@ private struct PickPage: View {
     let known: Known
     let pick: Recommendation
     @State private var isStarting = false
-    @State private var checking: Known.Spot?
+    @State private var checking: SpotCheck?
     /// What was on screen before the workout was saved, until its piece is in.
     @State private var landing: DayPiece?
     @State private var isIn = false
@@ -120,9 +120,7 @@ private struct PickPage: View {
             start: onStart, check: check
         )
         .disabled(isStarting)
-        .sheet(item: $checking) { spot in
-            CheckIn(spot: spot, ask: spot.asks(known, now: .now)[0]).environment(model)
-        }
+        .sheet(item: $checking) { CheckIn(spot: $0.spot, ask: $0.ask).environment(model) }
         .onChange(of: today) { before, now in
             guard landing == nil, before.id == now.id, before.state == .today, now.state == .done,
                 now.kind != .rest
@@ -200,15 +198,22 @@ private struct PickPage: View {
 
     /// The first sore spot that wants to know how the workout went, or how it is this morning.
     private var check: (name: String, action: () -> Void)? {
-        let spot = known.spots.first { spot in
-            guard spot.status.state != .resolved else { return false }
-            return pick.isDone
-                ? spot.asks(known, now: .now)[0].session != nil
-                : spot.status.needsCheckIn && spot.status.state != .stop
+        for spot in known.spots where spot.status.state != .resolved {
+            let asks = spot.asks(known, now: .now)
+            if pick.isDone {
+                // The workout itself may be only on the phone yet.
+                let isAbout = kind == .lift || (kind.isRun && spot.status.area.affectsRunning)
+                let isChecked = spot.checks.contains {
+                    $0.body.moment == .afterSession && $0.body.day.date == known.today
+                }
+                guard isAbout, !isChecked, let ask = asks.first(where: { $0.moment == .afterSession })
+                else { continue }
+                return ("Check your \(spot.name)", { checking = SpotCheck(spot: spot, ask: ask) })
+            } else if spot.status.needsCheckIn, spot.status.state != .stop {
+                return ("How is your \(spot.name)?", { checking = SpotCheck(spot: spot, ask: asks[0]) })
+            }
         }
-        return spot.map { spot in
-            (pick.isDone ? "Check your \(spot.name)" : "How is your \(spot.name)?", { checking = spot })
-        }
+        return nil
     }
 }
 

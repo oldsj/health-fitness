@@ -4,6 +4,13 @@ import Design
 import Store
 import SwiftUI
 
+/// A check-in to open.
+struct SpotCheck: Identifiable {
+    let spot: Known.Spot
+    let ask: CheckInAsk
+    var id: CheckInAsk { ask }
+}
+
 /// The check-in for one sore spot, one question on each screen. The same signs, words and results as on
 /// the phone.
 struct CheckIn: View {

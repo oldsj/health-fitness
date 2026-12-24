@@ -8,15 +8,10 @@ import SwiftUI
 /// Double Tap does nothing here.
 struct FeelsWrong: View {
     private enum Step { case choices, stop, spots, moments, newSpot }
-    private struct Check: Identifiable {
-        let spot: Known.Spot
-        let ask: CheckInAsk
-        var id: CheckInAsk { ask }
-    }
 
     @State private var step = Step.choices
     @State private var spot: Known.Spot?
-    @State private var checking: Check?
+    @State private var checking: SpotCheck?
     /// Nobody had said yet today that something new is sore, so this tap can be a mistake.
     @State private var isFirstReport = false
     /// So that all four fit on the smallest watch.
@@ -93,7 +88,7 @@ struct FeelsWrong: View {
     private func ask(about spot: Known.Spot) {
         let asks = model.asksNow(spot)
         self.spot = spot
-        if asks.count == 1 { checking = Check(spot: spot, ask: asks[0]) } else { step = .moments }
+        if asks.count == 1 { checking = SpotCheck(spot: spot, ask: asks[0]) } else { step = .moments }
     }
 
     /// The pain of a workout and that of the morning are different questions.
@@ -102,7 +97,7 @@ struct FeelsWrong: View {
             if let spot {
                 ForEach(model.asksNow(spot)) { ask in
                     Button(ask.moment == .morning ? "This morning" : "After training") {
-                        checking = Check(spot: spot, ask: ask)
+                        checking = SpotCheck(spot: spot, ask: ask)
                     }
                 }
             }

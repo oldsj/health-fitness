@@ -217,10 +217,10 @@ xcrun simctl launch $phone com.example.app.dev -invented runner -link $link   # 
 xcrun simctl launch $watch com.example.app.dev.watchkitapp -invented YES -link $link   # YES leaves its Health alone
 ```
 
-- **`-link` stands in for WatchConnectivity,** which doesn't work here: the phone's simulator has no `appconduitd`, so its session never activates. The files in the folder are what would be sent, and they wait until the other app runs. So this proves what is sent and what each side does with it, never the sending itself.
+- **`-link` stands in for WatchConnectivity,** which doesn't work here: the phone's simulator has no `appconduitd`, so its session never activates. The files in the folder are what would be sent, and they wait until the other app runs. So this proves what is sent and what each side does with it, never the sending itself. Shut down any other watch that uses the folder, or it takes the messages.
 - **With the phone off:** terminate the phone's app, answer on the watch, and launch it again. The answer has to be there once.
 - **An old day:** Settings, "Test copy", "The watch's day". 4 days old says "Last update" with the weekday, 8 days old offers only easy, light or rest.
-- **Start** ends in "Start an outdoor run in Workout" there, because the simulator's Workout app doesn't take a plan. "Do today's workout in 4 seconds" on the phone finishes the day.
+- **Start** ends in "Start an outdoor run in Workout" there after some seconds, because the simulator's Workout app doesn't take a plan. "Do today's workout in 4 seconds" on the phone finishes the day.
 - **Go through:** the watch before the phone's setup, then each kind of day, Steps, each feel, a check-in with None, with a sign that stops and with one that doesn't, Change today with Undo, a new sore spot, and each emergency sign up to "A doctor says I can train". Do each stop once on the watch and once on the phone, and look at both.
 - **Clean up:** `xcrun simctl delete $watch $phone`.
 

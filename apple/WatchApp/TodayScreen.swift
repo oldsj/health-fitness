@@ -28,7 +28,10 @@ struct TodayScreen: View {
     var body: some View {
         // On the smallest watch, and with large text, it scrolls.
         ViewThatFits(in: .vertical) {
-            page(FlatPlace(day: day, isIn: isIn || day.state == .done).frame(minHeight: 56, maxHeight: 110))
+            // Smaller if that keeps the check-in's button on the screen.
+            page(
+                FlatPlace(day: day, isIn: isIn || day.state == .done)
+                    .frame(minHeight: check == nil ? 56 : 36, maxHeight: 110))
             ScrollView { page(FlatPlace(day: day, isIn: isIn || day.state == .done).frame(height: 80)) }
         }
         .navigationTitle(day.weekday.short)
