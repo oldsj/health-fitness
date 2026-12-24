@@ -410,6 +410,7 @@ Easy and long runs. Runs with steps still open in the Workout app until step 45.
   - A short copy that Health replaces by itself may leave its route behind.
   - Setting a log aside fails without a word if there is an `.unread` file with that name.
   - A run started right after launch doesn't wait until the lifts have looked for their session.
+  - If Health only has errors for both at launch, and the runs find a lift's session in a later look, the lift gets it at the next launch.
   - If Start turns up an older run that was lost, today's run counts as started until that question is answered.
 
 ### 45. Steps from the plan

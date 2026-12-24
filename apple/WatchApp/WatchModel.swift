@@ -46,7 +46,9 @@ final class WatchModel {
 
     /// Our own recorder. It says itself what it is doing, and `Root` shows its screens while it does.
     @ObservationIgnored private(set) lazy var recorder: Recorder = {
-        let recorder = Recorder(in: DataFolder.url) { [weak self] in try self?.save(run: $0) }
+        let recorder = Recorder(
+            in: DataFolder.url, hasRecord: { [weak self] in try self?.hasRecord(of: $0) == true },
+            save: { [weak self] in try self?.save(run: $0) })
         recorder.mustStop = { [weak self] in self?.isEmergency == true }
         return recorder
     }()
@@ -376,6 +378,10 @@ final class WatchModel {
         try store.write(now: .now) { try $0.save(run) }
         try? file.update { $0.runStarted = nil }
         reload()
+    }
+
+    private func hasRecord(of run: UUID) throws -> Bool {
+        try store.read { try $0.find(RunSession.self, RecordID(run)) } != nil
     }
 
     /// An emergency sign or being ill ends the run, and what there is of it is saved.

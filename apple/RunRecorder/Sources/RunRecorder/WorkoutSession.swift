@@ -46,18 +46,28 @@
         /// Another kind of workout is being recorded, for example a lift while the runs look for theirs.
         public struct AnotherKind: Error {}
 
+        /// Found by a part of the app that it doesn't belong to. Health gives a session only to the first one who
+        /// asks, and has an error for the next, so it waits here for the part that records its kind.
+        private static var waiting: HKWorkoutSession?
+
         /// The session that was there when the app crashed or was closed. It may be running, paused or stopped.
         ///
         /// `nil` when there was none, or when it hadn't begun. `AnotherKind` when it belongs to another part of
-        /// the app, and then it isn't touched. Any other error says nothing about whether there is one, so don't
+        /// the app, which gets it when it asks. Any other error says nothing about whether there is one, so don't
         /// save a copy of the workout after it.
         public static func recovered(
             _ activity: HKWorkoutActivityType, in store: HKHealthStore
         ) async throws -> WorkoutSession? {
-            try Rehearsal.reach(.recovering)
-            guard let session = try await store.recoverActiveWorkoutSession(), session.state != .ended
-            else { return nil }
+            if waiting == nil {
+                try Rehearsal.reach(.recovering)
+                if let found = try await store.recoverActiveWorkoutSession() { waiting = found }
+            }
+            guard let session = waiting, session.state != .ended else {
+                waiting = nil
+                return nil
+            }
             guard session.workoutConfiguration.activityType == activity else { throw AnotherKind() }
+            waiting = nil
             let builder = session.associatedWorkoutBuilder()
             guard let start = session.startDate ?? builder.startDate else {
                 // It crashed in the countdown.

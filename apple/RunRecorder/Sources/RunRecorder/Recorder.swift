@@ -63,6 +63,7 @@
         @ObservationIgnored public var mustStop: () -> Bool = { false }
 
         @ObservationIgnored private let health: RunHealth
+        @ObservationIgnored private let hasRecord: (UUID) throws -> Bool
         @ObservationIgnored private let saveRecord: (RunRecord) throws -> Void
         @ObservationIgnored private var follower: RunFollower?
         @ObservationIgnored private var log: RunLog?
@@ -86,12 +87,15 @@
         /// - Parameters:
         ///   - folder: Where the app keeps its data. The logs go in `Runs`, with the folder's file protection.
         ///   - metadata: Put on every workout, for example to mark it as a test.
+        ///   - hasRecord: Whether our database has the run with this ID.
         ///   - save: Puts the run in our database. It can come again with the same ID, and then replaces it.
         public init(
-            in folder: URL, metadata: [String: any Sendable] = [:], save: @escaping (RunRecord) throws -> Void
+            in folder: URL, metadata: [String: any Sendable] = [:],
+            hasRecord: @escaping (UUID) throws -> Bool, save: @escaping (RunRecord) throws -> Void
         ) {
             self.folder = folder.appending(path: "Runs", directoryHint: .isDirectory)
             health = RunHealth(metadata: metadata)
+            self.hasRecord = hasRecord
             saveRecord = save
         }
 
@@ -191,8 +195,10 @@
         public func somethingFeelsWrong() { tap(.feelsWrong) }
 
         /// After an emergency sign, or when the user is ill: ends the run and keeps what there is of it, without
-        /// a question that nobody would answer then.
+        /// a question that nobody would answer then. Nobody sees the last screen either, so what wasn't saved
+        /// doesn't wait for its button.
         public func stop() {
+            if case .saved(_, isComplete: false) = phase { return done() }
             somethingFeelsWrong()
             end()
         }
@@ -291,6 +297,11 @@
                 try? self.log?.keep()
                 return await save()
             }
+            // Only one can get a session, so a look that is going on ends first. It may find the run. The answer
+            // isn't in the log yet, because it would end a run that goes on.
+            while isRecovering { try? await Task.sleep(for: .milliseconds(100)) }
+            guard phase == .saving, source == nil else { return }
+            self.log = log
             // Health gets a copy from the log only if no session has the run after all.
             do {
                 if let session = try await session(for: .keep) { return await goOn(in: session, with: [log]) }
@@ -347,7 +358,9 @@
             if isComplete { try? log.delete() } else { isUnfinished = true }
             // The session of a run that isn't in Health still has its route and heart rate.
             if isInHealth || source == nil { forget() }
-            if !isQuiet { phase = .saved(record, isComplete: isComplete) }
+            guard !isQuiet else { return }
+            phase = .saved(record, isComplete: isComplete)
+            if mustStop() { stop() }
         }
 
         private func saveToHealth(_ history: RunHistory) async -> Bool {
@@ -459,8 +472,7 @@
                 }
                 isUnfinished = false
             } else {
-                // The question comes again if it still fits.
-                (phase, log) = (.idle, nil)
+                // This can take seconds, and a question stays on the screen. The user may answer it meanwhile.
                 let found: WorkoutSession?
                 do { found = try await session(for: call) } catch {
                     // There may be one, and with a copy from the log Health would have the run twice. After some
@@ -470,6 +482,8 @@
                     found = nil
                     isSure = false
                 }
+                // The question comes again if it still fits. After "Keep it" `keep` goes on from here.
+                if phase != .saving { (phase, log) = (.idle, nil) }
                 if let found {
                     return await goOn(in: found, with: await logs(whileRunning: runID(of: found)))
                 }
@@ -484,7 +498,7 @@
                 self.log = log
                 await save(isQuiet: true, toHealth: isSure)
             }
-            if let log = logs.first(where: \.history.asksToKeep) {
+            if phase != .saving, let log = logs.first(where: \.history.asksToKeep) {
                 self.log = log
                 phase = .askingToKeep(log.history.record)
             }
@@ -526,9 +540,12 @@
                     let log = try RunLog(reading: url)
                     // Its run may have gone on without it, and be saved. As long as Health can't be asked, nobody
                     // knows, and "Drop it" would take all of that run out of Health. So that error skips the log.
-                    if RunLog.isAside(url), log.history.script.id != run,
+                    if RunLog.isAside(url), log.history.script.id != run, !log.history.state.isDropped,
                         try await health.hasAll(of: log.history)
                     {
+                        // The run may have gone on after this log, so it never replaces a record.
+                        let record = log.history.record
+                        if try !hasRecord(record.id) { try saveRecord(record) }
                         try? log.delete()
                         continue
                     }
