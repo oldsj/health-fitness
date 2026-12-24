@@ -37,6 +37,20 @@ extension DayPiece {
         if let minutes { parts.append("\(minutes) min") }
         return parts.joined(separator: " · ")
     }
+
+    /// "Easy run, 20 min, instead of hard run, today"
+    var words: String {
+        var parts = [name]
+        if state != .skipped, let minutes = minutes { parts.append("\(minutes) min") }
+        if let insteadOf = insteadOf { parts.append("instead of \(insteadOf.name.lowercased())") }
+        switch state {
+        case .planned: break
+        case .today: parts.append("today")
+        case .done: if kind != .rest { parts.append("done") }
+        case .skipped: parts.append("skipped")
+        }
+        return parts.joined(separator: ", ")
+    }
 }
 
 /// The days of a week as text. At the accessibility sizes the cells can't grow with it, so
@@ -49,7 +63,7 @@ struct DayLines: View {
             ForEach(week.days) { day in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(day.weekday.name).font(.headline).foregroundStyle(.mainText)
-                    Text(words(day)).foregroundStyle(.quietText)
+                    Text(day.words).foregroundStyle(.quietText)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(day.spoken)
@@ -57,30 +71,48 @@ struct DayLines: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-
-    private func words(_ day: DayPiece) -> String {
-        var parts = [day.name]
-        if day.state != .skipped, let minutes = day.minutes { parts.append("\(minutes) min") }
-        if let insteadOf = day.insteadOf { parts.append("instead of \(insteadOf.name.lowercased())") }
-        switch day.state {
-        case .planned: break
-        case .today: parts.append("today")
-        case .done: if day.kind != .rest { parts.append("done") }
-        case .skipped: parts.append("skipped")
-        }
-        return parts.joined(separator: ", ")
-    }
 }
 
-/// The picture of a week and, with very large text, its days in words.
+/// The picture of a week and, with very large text, its days in words. A tap on a day opens its
+/// piece.
 struct WeekPicture: View {
     let week: WeekPiece
+    @State private var opened: DayPiece?
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(spacing: 30) {
-            WeekView(week).accessibilityHidden(textSize.isAccessibilitySize)
+            WeekView(week) { opened = $0 }.accessibilityHidden(textSize.isAccessibilitySize)
             if textSize.isAccessibilitySize { DayLines(week: week) }
         }
+        .sheet(item: $opened) { DaySheet(day: $0) }
+    }
+}
+
+/// One day of the week: its whole piece, and what the two layers under it are.
+struct DaySheet: View {
+    let day: DayPiece
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ScreenTitle(day.weekday.name)
+                    Text(day.words)
+                        .foregroundStyle(.quietText)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 2)
+                    PieceView(day).frame(maxWidth: 176).padding(.vertical, 18).accessibilityHidden(true)
+                    LayerKey()
+                }
+                .padding(.horizontal, 22)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .background(.paper)
+            .toolbar { Button(role: .close) { dismiss() } }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

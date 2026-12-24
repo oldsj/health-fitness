@@ -1,26 +1,32 @@
-import CoreGraphics
+import SwiftUI
 import Testing
 
 @testable import Design
 
-/// Every number of days is one connected shape without overlaps, in the order of the days.
-@Test(arguments: 1...7) func cellsFitTogetherInDayOrder(count: Int) {
-    let places = Honeycomb.places(count)
-    /// Between two cells that share a side.
-    let step = Honeycomb.step.width
-    func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
+/// Every point of the week lies in exactly one piece: no gap and no overlap at a tab, and nothing
+/// sticks out of the straight outside.
+@Test func piecesFitTogether() {
+    func placed(_ cut: (Weekday) -> Path) -> [Path] {
+        Weekday.allCases.map { day in
+            let at = Honeycomb.middle(day)
+            return cut(day).offsetBy(dx: at.x, dy: at.y)
+        }
+    }
+    let pieces = placed { Honeycomb.outline($0) }
+    let cells = placed { _ in Honeycomb.outline(nil) }
+    var wrong: [CGPoint] = []
+    for x in stride(from: -160.13, through: 160, by: 1.37) {
+        for y in stride(from: -140.17, through: 140, by: 1.37) {
+            let point = CGPoint(x: x, y: y)
+            let isInside = cells.contains { $0.contains(point) }
+            if pieces.count(where: { $0.contains(point) }) != (isInside ? 1 : 0) { wrong.append(point) }
+        }
+    }
+    #expect(wrong.isEmpty)
+}
 
-    #expect(places.count == count)
-    for (index, place) in places.enumerated() {
-        #expect(places[(index + 1)...].allSatisfy { distance(place, $0) > step - 0.01 })
-    }
-    var reached = [places[0]]
-    while let next = places.first(where: { place in
-        !reached.contains(place) && reached.contains { distance($0, place) < step + 0.01 }
-    }) {
-        reached.append(next)
-    }
-    #expect(reached.count == count)
-    // Row by row, like text.
-    #expect(places == places.sorted { ($0.y, $0.x) < ($1.y, $1.x) })
+@Test func aWeekAlwaysHasSevenDays() {
+    let week = WeekPiece(days: [DayPiece(.friday, .lift), DayPiece(.monday, .lift), DayPiece(.monday, .walk)])
+    #expect(week.days.map(\.weekday) == Weekday.allCases)
+    #expect(week.days.map(\.kind) == [.lift, .rest, .rest, .rest, .lift, .rest, .rest])
 }

@@ -80,16 +80,17 @@ public struct DayPiece: Hashable, Sendable, Identifiable {
     }
 }
 
-/// One week as a picture.
+/// One week as a picture. It always has seven days, for everyone.
 public struct WeekPiece: Hashable, Sendable {
-    /// One for each day that is a cell, Monday first. Which days those are is up to the caller:
-    /// docs/ui.md has the rule.
+    /// Monday to Sunday.
     public let days: [DayPiece]
 
-    /// If a day is given twice, the first one counts: extra workouts never add a cell.
+    /// A day that isn't given is a planned rest day. If a day is given twice, the first one counts:
+    /// extra workouts never add a cell.
     public init(days: [DayPiece]) {
-        var seen: Set<Weekday> = []
-        self.days = days.filter { seen.insert($0.weekday).inserted }.sorted { $0.weekday < $1.weekday }
+        self.days = Weekday.allCases.map { weekday in
+            days.first { $0.weekday == weekday } ?? DayPiece(weekday, .rest)
+        }
     }
 
     /// Nothing is left to do, whatever was skipped.

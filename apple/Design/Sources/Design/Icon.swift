@@ -39,7 +39,7 @@ public struct IconShape: Shape {
     }
 }
 
-/// The Objects icons of docs/mockups/seven/icons.js, on its grid of 32. The path data and the
+/// The Objects icons of the mock-ups' icons.js, on their grid of 32. The path data and the
 /// transforms are the same, so a new drawing can be pasted from a mock-up.
 enum Drawing {
     static let grid: CGFloat = 32
@@ -75,8 +75,20 @@ enum Drawing {
             join(
                 line("M4 4V12Q4 17 9 17T14 12V4M9 4V28", 2.65),
                 fill("M26 3Q19 6 19 18L24 19V28Q26 31 28 28V5Q28 2 26 3Z"))
-        case .longRun, .rest, .sleep:
-            StandIn.drawing(icon)
+        // The owner saw the next three in docs/mockups/snap and hasn't confirmed them. Each stands by
+        // itself, so another drawing can be pasted in from a mock-up's icons.js.
+        case .longRun:
+            join(
+                shoe.applying(CGAffineTransform(translationX: 1, y: -4).scaledBy(x: 0.93, y: 0.87)),
+                fill("M12 20H15L12 30H3ZM18 20H21L30 30H21Z"))
+        case .rest:
+            join(
+                fill("M2 6Q5 2 8 6L15 16H27Q31 16 30 21H10Z"),
+                line("M14 19L9 27M21 19L25 27M9 12H19", 3))
+        case .sleep:
+            join(
+                fill("M23 3C9 3 9 23 25 22L29 21C26 29 15 33 7 26C-2 18 4 1 17 2Z"),
+                fill("M23 5L25 10 30 12 25 14 23 19 21 14 16 12 21 10Z"))
         }
     }
 
