@@ -36,6 +36,8 @@ private struct LiftImportScreen: View {
     @State var draft: LiftImportDraft
     @State private var starts: [LiftImportDraft.Start] = []
     @State private var isAdding = false
+    /// How many lifts are in, while they are being added.
+    @State private var added = 0
     /// The sheet shows its own, because the screen below it can't.
     @State private var problem: AppModel.Problem?
     @Environment(AppModel.self) private var model
@@ -48,10 +50,12 @@ private struct LiftImportScreen: View {
                 title: "From StrongLifts",
                 note: "Look it over first. Nothing is saved until you add it, and you can undo it later.",
                 button: isAdding
-                    ? "Adding…" : lifts == 0 ? "Nothing to add" : "Add \(counted(lifts, "lift"))",
+                    ? "Added \(added) of \(lifts)"
+                    : lifts == 0 ? "Nothing to add" : "Add \(counted(lifts, "lift"))",
                 isReady: draft.isReady && lifts > 0 && !isAdding, action: add
             ) {
                 found
+                if !draft.twins.isEmpty { twins }
                 if !draft.names.isEmpty { names }
                 if !draft.offers.isEmpty { offers }
                 if !starts.isEmpty { weights }
@@ -70,9 +74,10 @@ private struct LiftImportScreen: View {
     }
 
     private func add() {
-        isAdding = true
+        (isAdding, added) = (true, 0)
         Task {
-            if await model.add(draft) { dismiss() } else { (problem, model.problem) = (model.problem, nil) }
+            let isDone = await model.add(draft) { count in Task { @MainActor in added = max(added, count) } }
+            if isDone { dismiss() } else { (problem, model.problem) = (model.problem, nil) }
             isAdding = false
         }
     }
@@ -91,6 +96,9 @@ private struct LiftImportScreen: View {
             count("Changed in StrongLifts, replaced here", .changed)
             count("You changed them here, so they stay", .edited)
             count("You logged them in this app too, left out", .logged)
+            if draft.missing > 0 {
+                LabeledContent("Here, but not in this file, so they stay", value: "\(draft.missing)")
+            }
         } footer: {
             Text(
                 "Short sets aren't marked as missed, because the file doesn't say what was planned. If Apple Health has a lift too, it counts once."
@@ -101,6 +109,48 @@ private struct LiftImportScreen: View {
     @ViewBuilder private func count(_ name: String, _ fate: LiftImportDraft.Fate) -> some View {
         let count = draft.count(fate)
         if count > 0 { LabeledContent(name, value: "\(count)") }
+    }
+
+    private var twins: some View {
+        ForEach(draft.twins) { twin in
+            Section {
+                Picker(
+                    "\(twin.name), \(twin.day.longText())",
+                    selection: Binding {
+                        twin.answer
+                    } set: {
+                        if let answer = $0 { draft.answer(answer, for: twin.id) }
+                    }
+                ) {
+                    if twin.answer == nil { Text("Choose").tag(LiftImportDraft.Twin.Answer?.none) }
+                    ForEach(twin.others) { other in
+                        Text(words(other)).tag(LiftImportDraft.Twin.Answer?.some(.same(other.id)))
+                    }
+                    Text("None of them").tag(LiftImportDraft.Twin.Answer?.some(.another))
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } header: {
+                Text("\(twin.name), \(twin.day.longText())")
+            } footer: {
+                Text(
+                    "\(twin.start.map { "The file says \(clock($0)). " } ?? "")If it is one of these, it counts once."
+                )
+            }
+        }
+    }
+
+    private func clock(_ minutes: Int) -> String {
+        let calendar = Calendar.current
+        let time = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: .now)
+        return time?.formatted(date: .omitted, time: .shortened) ?? ""
+    }
+
+    /// "Lift A in this app, 6:05 PM, 45 min"
+    private func words(_ other: LiftImportDraft.Twin.Other) -> String {
+        let place = other.name.map { "\($0) in this app" } ?? "In Apple Health"
+        let minutes = Int((other.end.timeIntervalSince(other.start) / 60).rounded())
+        return "\(place), \(other.start.formatted(date: .omitted, time: .shortened)), \(minutes) min"
     }
 
     private var names: some View {
@@ -235,11 +285,13 @@ private struct LiftImportScreen: View {
 private struct Answers: Equatable {
     let choices: [LiftImportDraft.Name.Choice?]
     let tops: [Bool?]
+    let twins: [LiftImportDraft.Twin.Answer?]
     let takesOffers: Bool
 
     init(_ draft: LiftImportDraft) {
         choices = draft.names.map(\.choice)
         tops = draft.offers.flatMap { $0.slots.map(\.hasTop) }
+        twins = draft.twins.map(\.answer)
         takesOffers = draft.takesOffers
     }
 }
@@ -354,6 +406,7 @@ extension StrongLiftsFile.Unread {
         case .noSets: "Exercises without a set, maybe skipped"
         case .zeroReps: "Sets with no reps"
         case .set: "Sets that can't be read"
+        case .time: "Lifts with a time that can't be right"
         case .weight: "Sets without a weight"
         }
     }
@@ -365,6 +418,8 @@ extension StrongLiftsFile.Refusal {
         case .notText:
             "This isn't a text file. In StrongLifts, use Settings, Export Data, and choose the CSV file."
         case .empty: "There is nothing in this file."
+        case .openQuote(let line):
+            "Text in quotes begins on line \(line) and never ends. The file may be cut off. Export it again."
         case .missing(let columns):
             "The first line has to name the columns, in English. Missing: \(columns.formatted(.list(type: .and)))."
         case .unclearUnit:
@@ -392,8 +447,11 @@ extension AppModel {
         } ?? []
     }
 
-    func add(_ draft: LiftImportDraft) async -> Bool {
-        await change("Nothing was brought in") { try $0.save(draft, tz: TimeZone.current.identifier) }
+    /// - Parameter onProgress: Called away from the screen, now and then, with how many are in.
+    func add(_ draft: LiftImportDraft, onProgress: @escaping @Sendable (Int) -> Void) async -> Bool {
+        await change("Nothing was brought in") {
+            try $0.save(draft, tz: TimeZone.current.identifier) { if $0 % 20 == 0 { onProgress($0) } }
+        }
     }
 
     func undo(_ batch: LiftImport) async {
