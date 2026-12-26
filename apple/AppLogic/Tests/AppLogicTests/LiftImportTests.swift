@@ -118,6 +118,8 @@ extension Phone {
     }
     let corrected = try phone.draft(Data(text.utf8), at: now.addingTimeInterval(300))
     #expect((corrected.count(.edited), corrected.count(.changed), corrected.count(.new)) == (1, 0, 1))
+    let inPounds = Data(String(decoding: example, as: UTF8.self).replacing("KG)", with: "LB)").utf8)
+    #expect(try phone.draft(inPounds, at: now.addingTimeInterval(60)).count(.changed) == 3)
 }
 
 @Test func anImportThatFailsHalfwayLeavesNothing() throws {

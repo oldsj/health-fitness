@@ -186,7 +186,8 @@ public struct LiftImportDraft: Sendable, Identifiable {
             guard !parts.isEmpty else { return nil }
             let time = times[index]
             return ImportedLift(
-                key: lift.key, content: lift.content, workoutName: lift.name, day: Day(lift.day),
+                key: lift.key, content: lift.content(in: file.unit), workoutName: lift.name,
+                day: Day(lift.day),
                 start: Moment(time.start), end: Moment(time.end), isTimed: lift.start != nil, note: lift.note,
                 exercises: parts, replaces: old[index], isAlone: answers[lift.key]?.answer == .another)
         }
@@ -452,7 +453,7 @@ private struct KnownLifts {
             Dictionary(grouping: here, by: \.day.date), Dictionary(grouping: here) { $0.imported?.key }
         )
         func isSame(_ lift: StrongLiftsFile.Lift, _ old: LiftSession) -> Bool {
-            !reader.hasChanged(old, content: lift.content)
+            !reader.hasChanged(old, content: lift.content(in: file.unit))
         }
         /// Finds the one that each of the open ones is. One of the earlier ones is only ever one of them.
         func find(

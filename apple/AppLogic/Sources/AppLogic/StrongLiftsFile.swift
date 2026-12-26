@@ -26,13 +26,16 @@ public struct StrongLiftsFile: Sendable, Equatable {
 
         /// The same when the file is exported again.
         var key: String { "\(Day(day).text) \(number ?? name.folded)" }
-        /// All of it, to notice a change.
-        var content: String {
+        /// All of it, to notice a change. The same number in another unit is another weight.
+        func content(in unit: WeightUnit) -> String {
             let sets = exercises.map { exercise in
                 ([exercise.name] + exercise.sets.map { "\($0.reps)x\($0.milli.map(String.init) ?? "")" })
                     .joined(separator: " ") + (exercise.isSeconds ? " s" : "")
             }
-            let head = [name, start.map(String.init), end.map(String.init), length.map { "\($0)" }, note]
+            let head = [
+                unit.rawValue, name, start.map(String.init), end.map(String.init), length.map { "\($0)" },
+                note,
+            ]
             return (head.map { $0 ?? "" } + sets).joined(separator: "\n")
         }
     }
