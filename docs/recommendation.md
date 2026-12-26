@@ -909,13 +909,15 @@ What needs the past opens in steps. A good import opens all of them at once, bec
 **Without a pick**, before its step is open:
 
 - A lock hides advice, never a limit. An emergency, being ill, a `stop`, a new sore spot and limits from a visit show and hold as always, and check-ins work on both devices.
-- **Nothing is looser than a pick on the same day.** What would keep a run or a lift from being today's pick rules it out here too. Where a user with a pick may [go past the advice](#override), there is none to read here, so the stricter one holds: no run in `worse`, no training when ill, with 6 days in a row or when run down. The short run after two settled mornings comes with `watch`, as always.
+- **Firm: nothing starts.** An emergency, being ill, a `stop`, a running area in `worse`, a new sore spot that isn't described, and the days without a run that a sore spot, a visit, a bone, a break or a run-walk start asks for. Being ill and `worse` are firm only here. With a pick the user can [go past them](#override), after a longer look at why. The short run after two settled mornings comes with `watch`, as always.
+- **Advice is said first, and then the user may.** That goes for a day of rest after 6 in a row (R6), when run down (R7) and after a race (R5), and for a lift on race day or in the 2 days before it. The sentence comes before the start: "You've trained 6 days in a row, so rest is the better choice today." Then "Start a run anyway" is there, but not as the main button. Recording works from the first day, so advice never takes it away.
+- **What is offered is never looser than the same workout chosen by hand:** the distance, easy only, hills, walking breaks, and what a lift leaves out. On a day of rest that is an easy run and a light lift, and a lift after something else that day is light too. There is one exception: with a pick, nobody can choose a lift in the last 2 days before a race.
 - Two rules compare the day with a plan, and there is none: R3 (it is done) and R14 (the minutes of the day). Instead there is one run and one lift a day.
 - The most to run today is shown, and with it what else holds: easy only when the rules allow no quality run, walking breaks, no hills. With nothing known the most is `run_cap_floor_km`, the smallest there is.
 - **The first day back** is easy only and says so. After an emergency sign the most is also no more than the easy run would be, because a long easy run is still a long one.
 - **A sore spot to mind** is named with its pain limit, also a `managed` one.
-- **On race day** the race itself is offered if it would be the pick, and no lift. In the 2 days before it there is no lift either.
-- When a run or a lift isn't possible, the reason is the first rule that rules it out. After one, that one is the reason, unless being ill or a sore spot is.
+- **On race day** the race is offered by the rules for a race chosen by hand. If it wouldn't be the pick, because the user is ill, on the first day back or has a spot in `worse`, that is said first, as advice.
+- When a run or a lift isn't possible, the reason is the first firm rule that rules it out. After one, that one is the reason, unless being ill or a sore spot is.
 
 ### The usual week, from the past
 

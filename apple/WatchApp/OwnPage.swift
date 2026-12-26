@@ -53,12 +53,18 @@ struct OwnPage: View {
 
     @ViewBuilder private var run: some View {
         if own.race != nil || own.run != nil {
+            if let advice = own.runAdvice { small(advice.text) }
             if model.couldNotStart {
                 small(model.starter.byHand)
             } else {
-                Button(own.race == nil ? "Start a run" : "Start your race") { start(isIndoor: false) }
-                    .buttonStyle(.main)
-                    .handGestureShortcut(.primaryAction)
+                let start = own.race == nil ? "Start a run" : "Start your race"
+                if own.runAdvice == nil {
+                    Button(start) { self.start(isIndoor: false) }
+                        .buttonStyle(.main)
+                        .handGestureShortcut(.primaryAction)
+                } else {
+                    Button("\(start) anyway") { self.start(isIndoor: false) }.buttonStyle(.quiet)
+                }
             }
             if let run = own.run {
                 small(["Up to \(model.unit.limit(km: run.mostKm)) today"] + run.words)
@@ -83,7 +89,11 @@ struct OwnPage: View {
     @ViewBuilder private var lift: some View {
         if let next = model.lifting.next {
             if next.canStart {
-                Button("Start \(next.name)", action: startLift).buttonStyle(.quiet)
+                let advice = own.liftAdvice
+                // The same words once.
+                if let advice, !model.runs || advice.text != own.runAdvice?.text { small(advice.text) }
+                Button("Start \(next.name)\(advice == nil ? "" : " anyway")", action: startLift)
+                    .buttonStyle(.quiet)
             }
             ForEach([next.summary] + next.notes, id: \.self) { small($0) }
         } else if let note = own.liftNote {

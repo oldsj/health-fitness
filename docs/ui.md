@@ -128,7 +128,7 @@ Until the past is enough for a pick ([what opens when](recommendation.md#what-op
 1. **Sore spots first,** if one waits for the user, as on any day: a stop with "I saw someone", a check-in, a new one to describe.
 2. **"Waiting for your history":** how far away the pick is, "16 more days until your daily pick", and how many of the 28 days there are so far. If something comes sooner, it is named too: "Before that: 9 more nights until your recovery score".
 3. **Why, and one main button.** Health gave no workouts of other apps, or the user shared only a part of it: "Read Apple Health again". All of it is here: "There is nothing older". The other one, and "Bring in StrongLifts history" for someone who lifts, are quiet buttons below it.
-4. **The most to run today,** with "easy only", "with walking breaks" or "no hills" where that holds, or "No run today" and why. On race day the race. Then the next of the user's own workouts, as on a lift day.
+4. **The most to run today,** with "easy only", "with walking breaks" or "no hills" where that holds, or "No run today" and why. On race day the race. When rest is the better choice, that sentence comes first, under "If you run all the same", and on the lift too. Then the next of the user's own workouts, as on a lift day.
 5. **What is here so far:** recovery, sleep, this week, running, sore spots.
 
 "How do you feel?" and "Something feels wrong" stay at the bottom. "There is nothing older" asks once more and says what follows: the pick starts today, short and easy. Settings has a switch that takes it back.
@@ -491,7 +491,7 @@ Our own recorder, from step 44. Everything has to be read in one glance, moving,
 
 **Controls.** Pause and End. With steps also Skip and, when [it fits](running.md#following-the-steps), One more. Below them, across the whole width: Something feels wrong. End asks once if the plan isn't done: "End here? 2.1 of 3.5 mi. It counts as what you ran."
 
-**Without a pick** there is "Start a run" with how far it may go today, "easy only" and "no hills" where that holds, and the heart rate to stay under, or why no run is possible. On race day it is "Start your race". Below it is "Start Lift A" with the next of the user's own workouts. The check-in is there too. Nothing starts while something about a sore spot is still on its way from the phone.
+**Without a pick** there is "Start a run" with how far it may go today, "easy only" and "no hills" where that holds, and the heart rate to stay under, or why no run is possible. On race day it is "Start your race". When something speaks against it, that sentence comes first and the button is a quiet "Start a run anyway", never the main one. Below it is "Start Lift A" with the next of the user's own workouts, in the same way. The check-in is there too. Nothing starts while something about a sore spot is still on its way from the phone.
 
 **Before the start:** today's run, then Start. Below it "On a treadmill". Three seconds count down, and a tap skips them. The first time, one screen says what the watch is about to ask for and why, with Go on and Not now.
 

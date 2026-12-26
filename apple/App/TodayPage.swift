@@ -106,11 +106,14 @@ struct TodayPage: View {
                         fact(
                             model.own.race != nil
                                 ? "Race day"
-                                : model.own.run == nil ? "No run today" : "The most to run today",
+                                : model.own.run == nil
+                                    ? "No run today"
+                                    : model.own.runAdvice == nil
+                                        ? "The most to run today" : "If you run all the same",
                             mostToRun)
                     }
                     if let nextLift = model.nextLift {
-                        LiftCard(next: nextLift)
+                        LiftCard(next: nextLift, advice: model.own.liftAdvice?.text)
                     } else if model.week?.mix.lift ?? 0 > 0 {
                         fact(
                             "Your workouts",
@@ -142,6 +145,7 @@ struct TodayPage: View {
     private var mostToRun: String {
         guard model.own.race != nil || model.own.run != nil else { return model.mostToRun }
         return [
+            model.own.runAdvice?.text,
             ([model.mostToRun] + (model.own.run?.words ?? [])).joined(separator: ", ") + ".",
             model.own.runNote?.text,
             model.hasWatch

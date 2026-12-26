@@ -327,11 +327,13 @@ final class WatchModel {
         }
         // Its recording would end with the start of ours.
         await lifting.saveLeftRecording()
-        let shown = (pick?.pick, own?.race, own?.run)
+        let shown = (pick?.pick, own?.race, own?.run, own?.runAdvice)
         (couldNotStart, hasChanged, soreOnRun) = (false, false, nil)
         // An answer, a message or midnight may have come since.
         reload()
-        guard phase == .ready, !isEmergency, let known, (pick?.pick, own?.race, own?.run) == shown else {
+        guard phase == .ready, !isEmergency, let known,
+            (pick?.pick, own?.race, own?.run, own?.runAdvice) == shown
+        else {
             hasChanged = true
             return
         }
@@ -417,10 +419,12 @@ final class WatchModel {
 
     /// Starts today's lift, if it is still the one on the screen. Without a pick it is the user's own.
     func startLift() {
-        let shown = lifting.next
+        let shown = (lifting.next, own?.liftAdvice)
         hasChanged = false
         reload()
-        guard phase == .ready, !isEmergency, let known, let lift = lifting.next, lift == shown else {
+        guard phase == .ready, !isEmergency, let known, let lift = lifting.next,
+            (lift, own?.liftAdvice) == shown
+        else {
             hasChanged = true
             return
         }
