@@ -466,10 +466,13 @@ private func easyRunToday() throws -> UserOverride {
 // MARK: Our own recorder
 
 /// A run that the recorder saved for a pick.
-private func recorded(_ pick: UUID, km: Double, parts: [PartResult] = []) -> RunRecord {
-    RunRecord(
-        id: UUID(), pickID: pick, title: "Run", kind: .easy, startedAt: now,
-        endedAt: now.addingTimeInterval(1_500),
+private func recorded(
+    _ pick: UUID, km: Double, parts: [PartResult] = [], daysAgo: Double = 0
+) -> RunRecord {
+    let start = now.addingTimeInterval(-daysAgo * 86_400)
+    return RunRecord(
+        id: UUID(), pickID: pick, title: "Run", kind: .easy, startedAt: start,
+        endedAt: start.addingTimeInterval(1_500),
         timeZone: zone.identifier, isIndoor: false, activeSeconds: 1_440, km: km, mostKm: 6, end: .done,
         parts: parts, splits: [Split(km: 1, seconds: 360)])
 }
@@ -539,6 +542,26 @@ private func recorded(_ pick: UUID, km: Double, parts: [PartResult] = []) -> Run
     try await phone.read(FakeHealth([workout]), at: run.endedAt)
     #expect(try phone.known(at: run.endedAt).workouts.contains { $0.id == RecordID(workout.id) })
     #expect(try weekKm() == before)
+}
+
+/// The week is read from the picks of the last 14 days. What a run was counts for longer.
+@Test func aRunKeepsItsKind() async throws {
+    let phone = try Phone()
+    try phone.store.write(now: now) { writer in
+        for week in 0..<4 {
+            let id = try writer.savePick(
+                Pick(
+                    day: Day(today.adding(days: -7 * week)), kind: .runQuality, output: .object([:]),
+                    engineVersion: "1", configVersion: 1, madeOn: .watch, hasLastNight: true,
+                    inputCounter: 1), inputs: .object([:]))
+            try writer.save(recorded(UUID(uuidString: id.text)!, km: 6, daysAgo: Double(7 * week)))
+        }
+    }
+    func qualityRuns(after days: Int) throws -> Int {
+        try phone.known(at: now.addingTimeInterval(Double(days) * 86_400)).log.days
+            .reduce(0) { $0 + ($1.kinds[.quality] ?? 0) }
+    }
+    for days in [0, 14, 15, 40] { #expect(try qualityRuns(after: days) == 4, "\(days) days later") }
 }
 
 @Test func onlyThePhoneDeletesARunThatLeftHealth() async throws {

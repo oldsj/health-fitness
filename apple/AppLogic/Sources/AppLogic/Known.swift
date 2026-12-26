@@ -152,6 +152,11 @@ public struct Known: Sendable {
                 start: run.session.body.startedAt.date, minutes: run.session.body.activeSeconds / 60,
                 km: run.session.body.km ?? 0, kind: run.session.body.pickID.flatMap(past.kind(ofPlan:)))
         }
+        // The races that nobody named count as races for the distance, and not as results.
+        history.results = history.runs.filter { $0.kind == .race && $0.km > 0 && $0.minutes > 0 }.map {
+            BestResult(day: $0.day, km: $0.km, seconds: $0.minutes * 60)
+        }
+        history.runs = try reader.races(in: timeZone).reduce(history.runs) { $1.marked($0) }
         history.hardRuns = try recorded.filter { !isLeftOut.contains($0.workout?.id ?? $0.session.id) }
             .compactMap { try $0.hardRun(reader) }
 
@@ -235,9 +240,6 @@ public struct Known: Sendable {
         self.goal = goal
         toldBeforeRace = try goal == nil ? [] : Set(reader.all(Notice.self).map(\.id))
         history.race = goal.map { RaceGoal($0.body) }
-        history.results = history.runs.filter { $0.kind == .race && $0.km > 0 && $0.minutes > 0 }.map {
-            BestResult(day: $0.day, km: $0.km, seconds: $0.minutes * 60)
-        }
         self.history = history
     }
 }

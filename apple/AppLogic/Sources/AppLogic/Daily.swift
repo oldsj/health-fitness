@@ -2,7 +2,7 @@ import Core
 import Foundation
 import Store
 
-/// The picks of the last two weeks, as the app showed them.
+/// The picks of the last two weeks, as the app showed them, and what kind each run of the last 90 days was.
 ///
 /// The week's plan is read back from here, so there is no second copy of it. What a day was for is what
 /// the app said last on that day, or else on a day before it. Today's own picks don't count for today:
@@ -40,8 +40,8 @@ struct PastPicks: Sendable {
     private var waiting: Pick?
     /// The one right after that, once it is kept.
     private var afterWaiting: Pick?
-    /// The kind of run that each was, by its ID.
-    private var runs: [RecordID: RunKind] = [:]
+    /// The kind of run that each was, by its ID. It goes back as far as runs count.
+    private let runs: [RecordID: RunKind]
 
     init(_ reader: Reader, today: LocalDate, configVersion: Int) throws {
         let saved = try reader.all(Store::Pick.self, days: Day(today.adding(days: -Self.days))...Day(today))
@@ -50,8 +50,9 @@ struct PastPicks: Sendable {
         func read(_ pick: Saved<Store::Pick>) -> Pick? {
             try? JSONDecoder().decode(Pick.self, from: Data(pick.body.output.text.utf8))
         }
-        for pick in saved {
-            runs[pick.id] = WorkoutKind(rawValue: pick.body.kind.rawValue)?.runKind
+        let oldest = today.adding(days: -HealthImport.months * 30)
+        runs = try reader.pickKinds(days: Day(oldest)...Day(today)).compactMapValues {
+            WorkoutKind(rawValue: $0.rawValue)?.runKind
         }
         for (day, picks) in Dictionary(grouping: saved, by: \.body.day.date) {
             last[day] = picks.last.flatMap(read)

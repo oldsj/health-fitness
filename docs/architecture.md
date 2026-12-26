@@ -314,7 +314,7 @@ An app can delete only the workouts it saved itself. A test run recorded by Appl
 
 **The engine must work with only a Health strength workout.** Sets make it better, for example by showing that yesterday was heavy on the legs, but a strength workout of at least 20 minutes from another app still counts as one lift. The app asks once whether it trained legs.
 
-A finished run links to its plan by `workoutPlan` ID, which is the ID of the pick it was started from, kept in `planned_session_id`. If there is none, match by type and day: the only run of a day takes the kind that the pick had, if its distance is between 0.6 and 1.5 times the planned one. Otherwise its kind stays unknown, and it counts as hard unless its effort says no. The user can say that it was a race, or leave it out.
+A finished run links to its plan by `workoutPlan` ID, which is the ID of the pick it was started from, kept in `planned_session_id`. It has the kind of that pick for as long as it counts, which is 90 days. If there is none, match by type and day: the only run of a day in the last 14 days takes the kind that the pick had, if its distance is between 0.6 and 1.5 times the planned one. Otherwise its kind stays unknown, and it counts as hard unless its effort says no. The user can say that it was a race, or leave it out.
 
 ## Data model
 

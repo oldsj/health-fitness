@@ -31,7 +31,7 @@ public struct RaceGoal: Hashable, Codable, Sendable {
 
     /// A run on race day that went about as far is the race, unless something says what else it was. With
     /// a warm-up of its own nobody else can tell, and it must not count as a long training run.
-    func marked(_ runs: [Run]) -> [Run] {
+    public func marked(_ runs: [Run]) -> [Run] {
         let couldBe = runs.indices.filter { runs[$0].day == day && runs[$0].km >= 0.8 * km }
         guard !couldBe.contains(where: { runs[$0].kind == .race }),
             let race = couldBe.filter({ runs[$0].kind == nil })

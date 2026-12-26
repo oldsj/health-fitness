@@ -694,7 +694,7 @@ This covers any run the user marks as a race, not only the goal. A race counts a
 
 **Soon after another race.** Weeks inside its [easy days](#building-up) are for recovery: easy runs only, at 75% of the usual week, and nothing in the week with only rest days. They aren't build weeks. Growth goes on from there, by up to 20% a week until the week from before that race, and not from the little that was run in between. The long run starts from the longest of the last 30 days, because the cap on a run knows no more than that. Three easy weeks after a marathon leave little of it, so a half soon after one can be "too tight".
 
-**The race itself** is any run on race day of at least 80% of its distance, also if nobody named it, so it never counts as a long training run.
+**The race itself** is any run on race day of at least 80% of its distance, also if nobody named it, so it never counts as a long training run. That holds when the goal is changed or removed afterwards too. If it was changed before race day, a run on that day is like any other.
 
 ## Lifting
 

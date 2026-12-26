@@ -76,6 +76,26 @@ extension Phone {
     #expect(try phone.known(at: now.addingTimeInterval(3)).beforeRace == nil)
 }
 
+/// Nobody said that the run was the race, and the next one is set the day after.
+@Test func anOldRaceIsNotTheLongestTrainingRun() async throws {
+    func longestKm(removedAfter days: Int) async throws -> Double {
+        let phone = try await Phone.runner()
+        let race = RaceGoal(km: 21.1, day: today, setOn: today.adding(days: -70))
+        try phone.store.write(now: now.addingTimeInterval(-10 * 86_400)) { try $0.setRace(race) }
+        let run = HealthWorkout(
+            id: UUID(), kind: .run, start: now, end: now.addingTimeInterval(7_800), timeZone: zone,
+            source: "com.example.runs", km: 21.3)
+        let next = RaceGoal(km: 10, day: today.adding(days: 60), setOn: today.adding(days: 1))
+        try phone.store.write(now: now.addingTimeInterval(Double(days) * 86_400)) { try $0.setRace(next) }
+        try await phone.read(FakeHealth([run]), at: run.end)
+        let known = try phone.known(at: now.addingTimeInterval(20 * 86_400))
+        return try #require(known.log.longestKm(on: known.today))
+    }
+    #expect(try await longestKm(removedAfter: 1) < 12)
+    // The race was off before its day, so this was a training run.
+    #expect(try await longestKm(removedAfter: -2) == 21.3)
+}
+
 @Test func aMoveByHandStays() async throws {
     let phone = try await Phone.runner()
     let (known, pick) = try phone.open(at: now)

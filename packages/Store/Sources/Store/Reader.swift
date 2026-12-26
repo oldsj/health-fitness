@@ -269,6 +269,20 @@ public struct Reader {
         try find(PickStart.self, PickStart.id(pick: pick)) != nil
     }
 
+    /// What each pick of these days was for, by its ID. It reads nothing else of them, so it is quick for
+    /// many days.
+    public func pickKinds(days: ClosedRange<Day>) throws -> [RecordID: SessionKind] {
+        try Row.fetchAll(
+            db, sql: "SELECT id, kind FROM pick WHERE day BETWEEN ? AND ?",
+            arguments: [days.lowerBound.text, days.upperBound.text]
+        ).reduce(into: [:]) { kinds, row in
+            guard let id = RecordID(row["id"]), let kind = SessionKind(rawValue: row["kind"]) else {
+                throw StoreError.damaged("pick")
+            }
+            kinds[id] = kind
+        }
+    }
+
     /// What `decide` was given for this pick. `nil` if another device made it or after 30 days.
     public func inputs(pick: RecordID) throws -> JSON? {
         try String.fetchOne(
