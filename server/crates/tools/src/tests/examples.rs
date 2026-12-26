@@ -1,5 +1,5 @@
 //! Small worked examples, done by hand.
-use super::world::{DEVICE, ALL, World, exported, id, output, questions};
+use super::world::{ALL, DEVICE, World, exported, id, output, questions};
 use crate::{MAX_BYTES, TOOLS, Tool};
 use serde_json::{Value, json};
 
