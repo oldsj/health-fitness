@@ -316,7 +316,7 @@ final class AppModel {
         _ = attempt("Nothing was brought in") {
             let isOpen = url.startAccessingSecurityScopedResource()
             defer { if isOpen { url.stopAccessingSecurityScopedResource() } }
-            let result = try store.importFile(Data(contentsOf: url))
+            let result = try store.bringIn(Data(contentsOf: url))
             try load()
             problem = Problem(
                 title: "The copy is in",

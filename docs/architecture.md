@@ -780,7 +780,7 @@ Releases 1 and 2 store things Health can't rebuild: pain issues, check-ins and v
 
 From release 1, the phone app can **export everything to one JSON file and import it again**. It is the same format as `GET /v1/export` ([schemas/README.md](../schemas/README.md)), so the restore path is tested early. The app shows how old the last export is and reminds the user every two weeks. The user chooses where the file goes, and the app says that it contains health information.
 
-An import is checked in full before anything is written, and then written at once. It merges by the rules above, so on a new phone it should come before setup: a setting saved there first is newer than the one in the file, and stays.
+An import is checked in full before anything is written, and then written at once. It merges by the rules above, so on a new phone it should come before setup: a setting saved there first is newer than the one in the file, and stays. A file is refused, and changes nothing, if the settings that would count after it are looser than [the rules](recommendation.md) allow.
 
 ### Cost
 
