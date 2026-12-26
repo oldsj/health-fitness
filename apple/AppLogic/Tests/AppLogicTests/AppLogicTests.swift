@@ -211,9 +211,10 @@ actor FakeHealth: HealthSource {
     try await phone.read(InventedHealth(.newRunner, now: now, calendar: calendar))
     let known = try phone.known()
     #expect(!known.workouts.isEmpty)
-    // Only 30 days were shared, so the days before are unknown.
-    #expect(known.log.from == today.adding(days: -29))
-    #expect(known.log.needsLongestRun(on: today) == false)
+    // Only 30 days were shared, and nobody said that there is nothing before the first run in them.
+    let first = try #require(known.workouts.map(\.body.day.date).min())
+    #expect(first > today.adding(days: -29) && known.log.from == first)
+    #expect(known.log.needsLongestRun(on: today))
 }
 
 @Test func travelDoesNotMoveAWorkout() async throws {

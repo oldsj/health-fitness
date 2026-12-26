@@ -39,15 +39,13 @@ extension History {
     /// Takes in which days are known, out of the ones that Health was read for.
     ///
     /// Health gives nothing for a day without a workout, and also nothing for one that the app may not read. So
-    /// until the pick is open the days before the first workout are unknown, for the rules as for the steps.
-    /// With 28 known days, or the user's word that there is nothing older, they count as days without training.
-    public mutating func know(from read: LocalDate?, _ past: PastFacts, on day: LocalDate) {
+    /// the days before the first workout are unknown, for the rules as for the steps, however long ago it was.
+    /// Only the user's word that there is nothing older makes them days without training.
+    public mutating func know(from read: LocalDate?, _ past: PastFacts) {
         (from, emptyFrom) = (read, nil)
-        guard let read, past.from.map({ day.days(since: $0) + 1 < DayLog.usualWeekDays }) ?? true else {
-            return
-        }
+        guard let read else { return }
         from = past.from.map { max($0, read) }
-        if past.nothingOlder.contains(.workouts) { emptyFrom = read }
+        if from != read, past.nothingOlder.contains(.workouts) { emptyFrom = read }
     }
 }
 

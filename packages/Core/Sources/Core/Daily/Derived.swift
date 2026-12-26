@@ -68,7 +68,11 @@ extension DayLog {
             walks: history.walks.filter { isRecent($0.day) },
             from: from.map { max($0, first) }, through: last,
             statedLongestKm: history.statedLongestKm, config: config)
-        if history.emptyFrom != nil { hasEmptyStart = true }
+        if history.emptyFrom != nil,
+            history.from.map({ last.days(since: $0) < Self.statedCountsUntil }) ?? true
+        {
+            hasEmptyStart = true
+        }
         add(hardRuns: history.hardRuns.filter { isRecent($0.day) })
         best = BestResult.best(of: history.results, on: last)
     }

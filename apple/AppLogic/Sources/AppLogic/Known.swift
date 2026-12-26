@@ -221,7 +221,7 @@ public struct Known: Sendable {
                 reader, readFrom: history.from,
                 onlyLifts: try reader.goal() == nil && config.plan.mix.hasOnlyLifts, answers)
         // On the watch the day from the phone says it.
-        if sent == nil { history.know(from: history.from, facts, on: today) }
+        if sent == nil { history.know(from: history.from, facts) }
         let derived = derive(history, config: config)
         let log = sent?.log(with: history, health, on: today) ?? derived.log
         self.log = log

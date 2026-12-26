@@ -64,6 +64,8 @@ public struct DayLog: Hashable, Codable, Sendable {
     public static let daysKept = 90
     /// This week and the 3 before it, which the usual week is from.
     public static let usualWeekDays = 28
+    /// What the user said about their longest run counts until the first known day is this far back.
+    static let statedCountsUntil = 29
 
     /// Oldest first. Only days with something in them.
     public private(set) var days: [TrainingDay] = []
@@ -78,7 +80,7 @@ public struct DayLog: Hashable, Codable, Sendable {
     /// What the user said their longest run of the past month was. 0 is "I haven't run". Asked for
     /// once, and used only until there are 30 days of history.
     public var statedLongestKm: Double?
-    /// The first workout is less than 28 days back, and the days before it are empty only by the user's word.
+    /// The first workout is less than 30 days back, and the days before it are empty only by the user's word.
     /// So how far they ran this month is still a question. `nil` is no.
     public var hasEmptyStart: Bool?
     /// The days between the last sync and a plan that went past them. Only while a week is laid out.
@@ -271,7 +273,7 @@ extension DayLog {
     /// What the user said, while it still counts. An old answer must not come back when the last
     /// days haven't synced.
     func statedKm(on day: LocalDate) -> Double? {
-        from.map { day.days(since: $0) >= 29 } ?? false ? nil : statedLongestKm
+        hasMonth(before: day) ? nil : statedLongestKm
     }
 
     /// `run_cap`: the furthest any run but a race may go today.
@@ -288,7 +290,19 @@ extension DayLog {
     /// There aren't 30 days of history that anyone recorded, and the user hasn't said how long their longest
     /// run was.
     public func needsLongestRun(on day: LocalDate) -> Bool {
-        statedLongestKm == nil && (hasEmptyStart == true || from.map { day.days(since: $0) < 29 } ?? true)
+        statedLongestKm == nil && asksLongestRun(on: day)
+    }
+
+    /// The user's answer to that, for as long as it is a question. They have to see it to put a typing
+    /// mistake right.
+    public func longestRunAnswer(on day: LocalDate) -> Double? {
+        asksLongestRun(on: day) ? statedLongestKm : nil
+    }
+
+    private func asksLongestRun(on day: LocalDate) -> Bool { hasEmptyStart == true || !hasMonth(before: day) }
+
+    private func hasMonth(before day: LocalDate) -> Bool {
+        from.map { day.days(since: $0) >= Self.statedCountsUntil } ?? false
     }
 
     /// What a cap on 7 days leaves for today. An unknown day counts as an even share of it, and an open day
@@ -370,10 +384,12 @@ extension DayLog {
     }
 
     /// What an issue needs to know about the running before it was opened.
+    ///
+    /// Of a week that began before the first known day, what is known counts. That is at least what was run,
+    /// so a hold at it is at most too low. Without it a sore spot would get no hold at all.
     public func runningBefore(_ day: LocalDate, config: TrainingConfig) -> RunningBefore {
         let weeks = [0, 7].map { first in
-            isKnown(day, from: first + 6, to: first)
-                ? Array(window(day, from: first + 6, to: first)) : nil
+            isKnown(day.adding(days: -first)) ? Array(window(day, from: first + 6, to: first)) : nil
         }
         let both = weeks.compactMap(\.self)
         let km = both.map { $0.reduce(0) { $0 + $1.runKm } }
