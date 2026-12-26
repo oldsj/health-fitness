@@ -8,6 +8,7 @@ import SwiftUI
 struct LiftScreen: View {
     @State private var sheet: Sheet?
     @State private var deleting: NamedWorkout?
+    @State private var isBringingIn = false
     @Environment(AppModel.self) private var model
 
     private enum Sheet: Identifiable {
@@ -61,6 +62,7 @@ struct LiftScreen: View {
                 }
             }
             .navigationTitle("Lift")
+            .liftFileImporter(isPresented: $isBringingIn)
         }
         .sheet(item: $sheet) { sheet in
             switch sheet {
@@ -100,6 +102,7 @@ struct LiftScreen: View {
                 .foregroundStyle(.mainText)
             }
             Button("Make your own") { sheet = .workout(WorkoutDraft(in: lifting, unit: unit)) }
+            Button("Bring in StrongLifts history") { isBringingIn = true }
         } header: {
             Text("Your workouts")
         } footer: {

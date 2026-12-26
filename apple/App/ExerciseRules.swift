@@ -321,7 +321,7 @@ extension SavedExercise {
 }
 
 /// An exercise that isn't in the list.
-private struct NewExercise: View {
+struct NewExercise: View {
     @State var name: String
     let add: (SavedExercise) -> Void
     @State private var equipment = LiftEquipment.barbell
