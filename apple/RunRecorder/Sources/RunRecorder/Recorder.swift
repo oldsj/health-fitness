@@ -222,7 +222,8 @@
         private func tap(_ event: RunFollower.Event) {
             guard phase == .running else { return }
             let shown = now?.partIndex
-            read()
+            // Nobody is told to go faster in the moment that they stop.
+            read(isSilent: event == .feelsWrong || event == .end)
             // The part that the user saw has just ended by itself, and the tap wasn't for the one after it.
             if event == .next || event == .skip, now?.partIndex != shown { return }
             tell(event)
@@ -262,8 +263,9 @@
             }
         }
 
-        private func read(at date: Date? = nil) {
-            if let reading = reading(at: date) { tell(.reading(reading)) }
+        /// - Parameter isSilent: What it ends goes in the log, but without a haptic.
+        private func read(at date: Date? = nil, isSilent: Bool = false) {
+            if let reading = reading(at: date) { tell(.reading(reading), isSilent: isSilent) }
         }
 
         /// How long the run has gone on is only in our log. Health's own number goes on during Auto-Pause.
@@ -279,11 +281,12 @@
                 heartRateSeconds: measured.heartRate.map { history.activeSeconds(at: $0.at) })
         }
 
-        private func tell(_ event: RunFollower.Event, at date: Date? = nil) {
+        private func tell(_ event: RunFollower.Event, at date: Date? = nil, isSilent: Bool = false) {
             guard let source, let cues = follower?.take(event) else { return }
             // On disk before it is felt, so that a crash never repeats or forgets a part.
             try? log?.add(follower?.takeSteps() ?? [], at: date ?? source.now)
             now = follower?.now
+            guard !isSilent else { return }
             for cue in cues { WKInterfaceDevice.current().play(cue.haptic) }
         }
 
@@ -622,13 +625,13 @@
             }
             if let stopped = session.stopDate {
                 // The end didn't get into the log anymore.
-                read(at: stopped)
+                read(at: stopped, isSilent: true)
                 tell(.end, at: stopped)
                 phase = .saving
                 return await finish()
             }
             if session.isPaused != follower?.state.isPaused { tell(session.isPaused ? .pause : .resume) }
-            read()
+            read(isSilent: mustStop() || endsSteps())
             holdBack()
         }
 
