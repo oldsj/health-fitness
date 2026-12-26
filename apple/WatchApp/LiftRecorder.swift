@@ -211,6 +211,18 @@ struct HealthKitLifts: LiftHealth {
         }
     }
 
+    /// An app can always read what it wrote itself, also when the user doesn't let it read efforts.
+    func isRated(_ workout: UUID) async throws -> Bool {
+        guard let workout = try await find(HKQuery.predicateForObject(with: workout)).first else {
+            return false
+        }
+        let related = HKQuery.predicateForWorkoutEffortSamplesRelated(workout: workout, activity: nil)
+        let efforts = HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: Self.effort, predicate: related)], sortDescriptors: [],
+            limit: 1)
+        return try await !efforts.result(for: store).isEmpty
+    }
+
     func rate(_ workout: UUID, effort: Double) async throws {
         guard let workout = try await find(HKQuery.predicateForObject(with: workout)).first else { return }
         let sample = HKQuantitySample(

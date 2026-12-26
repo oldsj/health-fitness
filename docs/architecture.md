@@ -259,7 +259,7 @@ One `HKWorkout` per lift, saved by the device that ran the session:
 - `HKMetadataKeySyncIdentifier` and `HKMetadataKeyExternalUUID` set to our lift session ID, so a retry can't create a second workout;
 - an effort score if the user gives one, with the same four answers as [after a hard run](running.md#after-the-run), linked with [`relateWorkoutEffortSample`](https://developer.apple.com/documentation/healthkit/hkhealthstore/relateworkouteffortsample(_:with:activity:completion:)).
 
-`LiftsToHealth` in `AppLogic` makes sure of the one workout. It looks for one with the lift's ID before it saves a plain one, and runs again at every start for the lifts of the last week that this device started. On a locked watch nobody can tell whether it is there, so it waits.
+`LiftsToHealth` in `AppLogic` makes sure of the one workout. It looks for one with the lift's ID before it saves a plain one, and runs again at every start for the lifts of the last week that this device started. On a locked watch nobody can tell whether it is there, so it waits. It also adds an effort that Health didn't take the first time, unless the workout has one from the user by now.
 
 HealthKit has no type for sets, reps or weight lifted (searched the current docs index and the 27.3 SDK headers). Don't pack them into metadata: any app allowed to read workouts could see them, and our own store would still be needed to query them. Editing a set later doesn't touch Health unless the start or end time changes.
 
