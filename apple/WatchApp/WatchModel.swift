@@ -340,7 +340,8 @@ final class WatchModel {
                 pick.pick, unit: known.config.plan.unit, isIndoor: isIndoor, id: id)
         } catch {
             try? file.update { $0.runStarted = nil }
-            couldNotStart = !isEmergency
+            // With a stop, nobody is told how to do it by hand.
+            if self.known?.endsSteps == true { hasChanged = true } else { couldNotStart = !isEmergency }
         }
     }
 

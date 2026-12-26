@@ -58,6 +58,8 @@ struct RecorderStarter: RunStarter {
         switch recorder.phase {
         case .failed(.healthRefused):
             recorder.done()
+            // A stop may have come while the watch asked for access.
+            guard !recorder.mustStop(), !recorder.endsSteps() else { throw NotStarted() }
             try await workoutApp.start(workout, unit: unit, isIndoor: isIndoor, id: id)
         case .failed(.notStarted), .idle:
             recorder.done()

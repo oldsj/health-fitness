@@ -62,8 +62,8 @@
         /// once and is kept. Call `stop` when an emergency comes up during a run.
         @ObservationIgnored public var mustStop: () -> Bool = { false }
 
-        /// Whether a sore spot rules out running by now. Then a run that begins or is found after a crash has no
-        /// steps left. Call `somethingFeelsWrong` when that comes up during a run.
+        /// Whether a sore spot rules out running by now. Then no run begins, and one that is found after a crash
+        /// has no steps left. Call `somethingFeelsWrong` when that comes up during a run.
         @ObservationIgnored public var endsSteps: () -> Bool = { false }
 
         @ObservationIgnored private let health: RunHealth
@@ -134,14 +134,14 @@
             phase = .countdown(3)
             source.prepare()
             let countdown = Task {
-                for left in [3, 2, 1] where !mustStop() {
+                for left in [3, 2, 1] where !mustStop() && !endsSteps() {
                     phase = .countdown(left)
                     do { try await source.tick() } catch { return }
                 }
             }
             self.countdown = countdown
             await countdown.value
-            guard !mustStop() else {
+            guard !mustStop(), !endsSteps() else {
                 source.discard()
                 phase = .failed(.notStarted)
                 return
@@ -635,7 +635,7 @@
             holdBack()
         }
 
-        /// What came up before the run was going, or while the app was gone.
+        /// What came up while the run was being started, or while the app was gone.
         private func holdBack() {
             if mustStop() { stop() } else if endsSteps() { somethingFeelsWrong() }
         }
