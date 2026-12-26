@@ -84,6 +84,49 @@ extension Phone {
     #expect(done.pick.isDone && done.known.cells(done.pick)[1].state == .done)
 }
 
+/// From the watch, for example. The phone opens later, and only then does it read Health again.
+@Test func aRunCountsBeforeHealthIsReadAgain() async throws {
+    let phone = try Phone()
+    try phone.setUp(.running)
+    let tuesday = morning(-1)
+    try await phone.read(InventedHealth(.runner, now: tuesday, calendar: calendar), at: tuesday)
+    let before = try phone.open(at: now)
+    #expect(!before.pick.isDone && before.pick.pick.kind.isRun)
+    try phone.store.write(now: now) { writer in
+        try writer.save(
+            Store::Workout(
+                type: "run", startedAt: Moment(now.addingTimeInterval(-2_000)), endedAt: Moment(now),
+                day: Day(today), tz: zone.identifier, sourceBundle: "com.example.app",
+                km: before.pick.pick.run?.km))
+    }
+    let after = try phone.open(at: now.addingTimeInterval(60))
+    #expect(after.pick.isDone)
+    // The days since the last look don't turn into days off.
+    #expect(after.known.history.through == today.adding(days: -1))
+    #expect(after.known.inputs(choosing: nil).today.trainingThrough == today.adding(days: -1))
+}
+
+/// Only a ride of yesterday is here. Whether there was a run too, nobody knows.
+@Test func aDayThatIsPartlyKnownStillCountsAsUnknown() async throws {
+    let phone = try Phone()
+    try phone.setUp(.running)
+    let monday = morning(-2)
+    try await phone.read(InventedHealth(.runner, now: monday, calendar: calendar), at: monday)
+    // Nothing but the days since then holds a hard session back.
+    try phone.store.write(now: now) { try $0.saveFeel(.fine, on: Day(today)) }
+    let before = try phone.open(at: now).pick
+    #expect(before.limits.blockedRuns.contains(.quality))
+    let yesterday = now.addingTimeInterval(-86_400)
+    try phone.store.write(now: now) { writer in
+        try writer.save(
+            Store::Workout(
+                type: "ride", startedAt: Moment(yesterday), endedAt: Moment(yesterday + 1_800),
+                day: Day(today.adding(days: -1)), tz: zone.identifier, sourceBundle: "com.example.app"))
+    }
+    let after = try phone.open(at: now.addingTimeInterval(60)).pick
+    #expect(after.limits.blockedRuns.contains(.quality) && !after.pick.kind.isHardRun)
+}
+
 @Test func aChoiceHoldsForTheDayAndNeverBeatsAStop() async throws {
     let phone = try Phone()
     try phone.setUp(.running)

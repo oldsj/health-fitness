@@ -179,14 +179,17 @@ final class LiftModel {
             if isNews { rest = newRest(live).flatMap { $0.end > now ? $0 : nil } }
             isForgotten = live.map { $0.isForgotten(at: now) && $0.id != keptGoing } ?? false
         }
-        known = today?.known
+        // A day that can't be read says nothing new, so a lift that is going on keeps what was known.
+        if today != nil || lift?.state != .live { known = today?.known }
         next = nil
         if lift == nil, let today, let pick = today.pick {
             next = try store.liftToday(
                 pick, today.known, wishes: file?.state.wishes(today.known), now: now)
         }
-        ruledOut = lift.flatMap { today?.known.ruledOut(in: $0) } ?? []
-        isIll = today?.known.wellbeing.isIll == true
+        ruledOut = lift.flatMap { known?.ruledOut(in: $0) } ?? []
+        isIll =
+            try today?.known.wellbeing.isIll
+            ?? store.read { try $0.openReports() }.contains { $0.what == .ill }
         pause(isEmergency && lift?.state == .live)
         // Nobody goes on with it after that.
         if isEmergency, isForgotten {

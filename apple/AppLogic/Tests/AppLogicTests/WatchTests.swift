@@ -56,6 +56,25 @@ struct Pair {
             try watch.store.watchToday(sent: $0, health: watch.file.state.health, now: time, in: zone)
         }
     }
+
+    /// Described on the phone, with a stop sign. Nothing is sent.
+    fileprivate func kneeStops(at time: Date) throws -> RecordID {
+        var draft = SpotDraft(area: .knee)
+        (draft.side, draft.isNew, draft.signs) = (.left, true, [.cantBearWeight])
+        let known = try phone.known(at: time)
+        var id: RecordID?
+        try phone.store.write(now: time) { id = try $0.openSpot(draft, known) }
+        return try #require(id)
+    }
+
+    /// Closed on the phone as a mistake. Nothing is sent.
+    fileprivate func close(_ knee: RecordID, at time: Date) throws {
+        let known = try phone.known(at: time)
+        let spot = try #require(known.spots.first { $0.id == knee })
+        try phone.store.write(now: time) {
+            try $0.closeIssue(knee, shown: spot.issue.body, checks: spot.checks, today: Day(known.today))
+        }
+    }
 }
 
 private func hasRun(_ pick: Recommendation) -> Bool {
@@ -300,7 +319,9 @@ private func aStopTakesTheRunAwayOnBoth(_ stop: Stop, isOnWatch: Bool) async thr
     #expect(try pair.today()?.pick != nil)
     _ = try pair.phone.openKnee()
     try pair.send(pair.phoneSide, to: pair.watchSide, at: now)
-    #expect(try #require(try pair.today()).pick == nil)
+    let before = try #require(try pair.today())
+    // It isn't a reason to end a run, because it doesn't stop anything.
+    #expect(before.pick == nil && !before.known.endsSteps)
     try pair.sendDay()
     #expect(try pair.today()?.pick != nil)
 }
@@ -311,19 +332,77 @@ private func aStopTakesTheRunAwayOnBoth(_ stop: Stop, isOnWatch: Bool) async thr
     let knee = try pair.phone.openKnee()
     try pair.sendDay()
     try pair.send(pair.phoneSide, to: pair.watchSide, at: now)
-    #expect(try hasRun(#require(try pair.today()?.pick)))
+    let first = try #require(try pair.today())
+    #expect(try hasRun(#require(first.pick)) && !first.known.endsSteps)
 
     let time = now.addingTimeInterval(60)
-    var draft = SpotDraft(area: .knee)
-    (draft.side, draft.isNew, draft.signs) = (.left, true, [.cantBearWeight])
-    let known = try pair.phone.known(at: time)
-    var id: RecordID?
-    try pair.phone.store.write(now: time) { id = try $0.openSpot(draft, known) }
-    #expect(try id == knee && !hasRun(pair.phone.known(at: time).decide()))
+    #expect(try pair.kneeStops(at: time) == knee)
+    #expect(try !hasRun(pair.phone.known(at: time).decide()))
     try pair.send(pair.phoneSide, to: pair.watchSide, at: time)
-    #expect(try #require(try pair.today(at: time)).pick == nil)
+    let between = try #require(try pair.today(at: time))
+    // A run that is going on doesn't wait for the day.
+    #expect(between.pick == nil && between.known.endsSteps)
     try pair.sendDay(at: time)
-    #expect(try !hasRun(#require(try pair.today(at: time)?.pick)))
+    let after = try #require(try pair.today(at: time))
+    #expect(try !hasRun(#require(after.pick)) && after.known.endsSteps)
+}
+
+@Test func aStopInANewSoreSpotHoldsAlsoIfTheDayIsFirst() async throws {
+    let pair = try await Pair()
+    try pair.sendDay()
+    #expect(try !#require(try pair.today()).known.endsSteps)
+
+    let time = now.addingTimeInterval(60)
+    _ = try pair.kneeStops(at: time)
+    try pair.sendDay(at: time)
+    let between = try #require(try pair.today(at: time)).known
+    #expect(between.spots.isEmpty && between.endsSteps)
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: time)
+    #expect(try #require(try pair.today(at: time)).known.endsSteps)
+}
+
+/// Closed as a mistake, it is over for the watch too, also while the other half still has it.
+@Test(arguments: [true, false]) func aStopThatWasLiftedDoesNotComeBack(isDayFirst: Bool) async throws {
+    let pair = try await Pair()
+    let knee = try pair.kneeStops(at: now)
+    try pair.sendDay()
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: now)
+    #expect(try #require(try pair.today()).known.endsSteps)
+
+    let time = now.addingTimeInterval(60)
+    try pair.close(knee, at: time)
+    if isDayFirst {
+        try pair.sendDay(at: time)
+        // Nobody here knows yet which of the two is newer, so the stop holds.
+        #expect(try #require(try pair.today(at: time)).known.endsSteps)
+    }
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: time)
+    #expect(try !#require(try pair.today(at: time)).known.endsSteps)
+    try pair.sendDay(at: time)
+    #expect(try !#require(try pair.today(at: time)).known.endsSteps)
+}
+
+@Test func aClosedSoreSpotStopsAgainOnlyOnceItIsOpenedAgain() async throws {
+    let pair = try await Pair()
+    try pair.sendDay()
+    func endsSteps(after seconds: Double) throws -> Bool {
+        try #require(try pair.today(at: now + seconds)).known.endsSteps
+    }
+    let knee = try pair.kneeStops(at: now + 60)
+    let old = try #require(try pair.phoneSide.day(pair.phone.known(at: now + 60).snapshot, now: now + 60))
+    try pair.phoneSide.sent(old.sent)
+    try pair.close(knee, at: now + 120)
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: now + 120)
+    #expect(try !endsSteps(after: 120))
+    // From before it was closed, and late.
+    #expect(try pair.watchSide.receive(day: old.data, into: pair.days, now: now + 130))
+    #expect(try !endsSteps(after: 130))
+
+    #expect(try pair.kneeStops(at: now + 180) == knee)
+    try pair.sendDay(at: now + 180)
+    #expect(try endsSteps(after: 180))
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: now + 180)
+    #expect(try endsSteps(after: 180))
 }
 
 /// The watch's screens go through these answers one at a time, so they never show a sign next to its switch.
