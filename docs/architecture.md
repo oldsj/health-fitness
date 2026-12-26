@@ -750,6 +750,7 @@ Planned for step 21. Nothing is deployed yet.
 
 - **Released by hand, by the owner,** from a checked commit on `main`. No workflow deploys it, and no key for it is on GitHub, so no pull request or action can reach a release. How the owner's accounts and keys are set up is kept in private notes, not here.
 - **The release script** takes a fresh copy of `main`, checks that all of GitHub's checks passed on that commit, builds without old build files, shows the commit and the environment, and then deploys. Before a live release, a backup must have just finished.
+- **Its address** is one that only the owner can change, because whoever can move a name can pose as the server. That is `workers.dev`, turned on for that environment on purpose, or a domain that no automation can edit. It isn't in this repo.
 - **Only its own storage.** The Worker binds to its own two classes and its own bucket for each environment. CI checks that.
 - **Every request is checked inside the Worker,** by [device token or operator key](#sign-in). If there is ever a web page, it gets a Cloudflare Access application of its own, and the Worker checks that the sign-in was meant for this app.
 
