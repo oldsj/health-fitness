@@ -66,6 +66,15 @@ struct Pair {
         try phone.store.write(now: time) { id = try $0.openSpot(draft, known) }
         return try #require(id)
     }
+
+    /// Closed on the phone as a mistake. Nothing is sent.
+    fileprivate func close(_ knee: RecordID, at time: Date) throws {
+        let known = try phone.known(at: time)
+        let spot = try #require(known.spots.first { $0.id == knee })
+        try phone.store.write(now: time) {
+            try $0.closeIssue(knee, shown: spot.issue.body, checks: spot.checks, today: Day(known.today))
+        }
+    }
 }
 
 private func hasRun(_ pick: Recommendation) -> Bool {
@@ -361,10 +370,7 @@ private func aStopTakesTheRunAwayOnBoth(_ stop: Stop, isOnWatch: Bool) async thr
     #expect(try #require(try pair.today()).known.endsSteps)
 
     let time = now.addingTimeInterval(60)
-    let spot = try #require(try pair.phone.known(at: time).spots.first)
-    try pair.phone.store.write(now: time) {
-        try $0.closeIssue(knee, shown: spot.issue.body, checks: spot.checks, today: Day(today))
-    }
+    try pair.close(knee, at: time)
     if isDayFirst {
         try pair.sendDay(at: time)
         // Nobody here knows yet which of the two is newer, so the stop holds.
@@ -374,6 +380,29 @@ private func aStopTakesTheRunAwayOnBoth(_ stop: Stop, isOnWatch: Bool) async thr
     #expect(try !#require(try pair.today(at: time)).known.endsSteps)
     try pair.sendDay(at: time)
     #expect(try !#require(try pair.today(at: time)).known.endsSteps)
+}
+
+@Test func aClosedSoreSpotStopsAgainOnlyOnceItIsOpenedAgain() async throws {
+    let pair = try await Pair()
+    try pair.sendDay()
+    func endsSteps(after seconds: Double) throws -> Bool {
+        try #require(try pair.today(at: now + seconds)).known.endsSteps
+    }
+    let knee = try pair.kneeStops(at: now + 60)
+    let old = try #require(try pair.phoneSide.day(pair.phone.known(at: now + 60).snapshot, now: now + 60))
+    try pair.phoneSide.sent(old.sent)
+    try pair.close(knee, at: now + 120)
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: now + 120)
+    #expect(try !endsSteps(after: 120))
+    // From before it was closed, and late.
+    #expect(try pair.watchSide.receive(day: old.data, into: pair.days, now: now + 130))
+    #expect(try !endsSteps(after: 130))
+
+    #expect(try pair.kneeStops(at: now + 180) == knee)
+    try pair.sendDay(at: now + 180)
+    #expect(try endsSteps(after: 180))
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: now + 180)
+    #expect(try endsSteps(after: 180))
 }
 
 /// The watch's screens go through these answers one at a time, so they never show a sign next to its switch.

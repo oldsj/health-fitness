@@ -226,8 +226,12 @@ public struct Known: Sendable {
             guard issue != spot.record.issue else { return nil }
             return PainRecord(issue: issue, checkIns: spot.record.checkIns, visits: spot.record.visits)
         }
-        // One that was closed as a mistake is here too, so that an older day doesn't bring it back.
-        let here = Set(issues.map(\.id.text))
+        // A day from before one was closed as a mistake doesn't bring it back. One made after that has it
+        // only if it was opened again. Both times are the phone's, because only the phone closes one.
+        let here = Set(
+            issues.filter { issue in
+                issue.body.closedOn == nil || sent.map { issue.editedAt.date >= $0.made } ?? true
+            }.map(\.id.text))
         let onlySent = sentPain.values.filter { !here.contains($0.issue.id) }.map {
             PainRecord(issue: $0.issue, checkIns: $0.checkIns, visits: $0.visits + coreVisits)
         }
