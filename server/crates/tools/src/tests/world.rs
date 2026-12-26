@@ -1,8 +1,9 @@
 //! Invented records, and a way to ask about them.
-use crate::{Day, Group, Records, Row, Shared, TOOLS, Tool, Wrong};
+use crate::{Day, Edit, Group, Records, Row, Shared, TOOLS, Tool, Wrong};
 use serde_json::{Value, json};
 
 pub const DEVICE: &str = "0c0c0c0c-0000-4000-8000-00000000d0d0";
+pub const WATCH: &str = "0c0c0c0c-0000-4000-8000-00000000d0d1";
 pub const ALL: Shared = Shared {
     sleep_and_heart: true,
     pain_and_illness: true,
@@ -17,6 +18,7 @@ pub struct Record {
     pub kind: String,
     pub id: String,
     pub edited_at: String,
+    pub device: String,
     pub body: Value,
 }
 
@@ -26,14 +28,42 @@ pub fn id(number: usize) -> String {
 
 impl World {
     pub fn add(&mut self, kind: &str, id: String, body: Value) {
-        // Later than all of its days, the way a real one is.
-        let edited_at = format!("2026-04-01T06:00:00.{:03}Z", self.0.len() % 1000);
+        // Early on its own day.
+        let days = ["day", "date", "opened_on", "set_on"].iter();
+        let day = days.filter_map(|name| body[name].as_str()).next();
+        let day = day.unwrap_or("2025-01-01");
+        let edited_at = format!("{day}T05:00:00.{:03}Z", self.0.len() % 1000);
         self.0.push(Record {
             kind: kind.into(),
             id,
             edited_at,
+            device: DEVICE.into(),
             body,
         });
+    }
+
+    /// Something the person said at a minute of a day, on a device.
+    pub fn say(&mut self, kind: &str, day: &str, minute: i64, device: &str) {
+        let number = 700 + self.0.len();
+        self.add(kind, id(number), json!({}));
+        let last = self.0.last_mut().unwrap();
+        last.edited_at = clock(day, minute);
+        last.device = device.into();
+    }
+
+    /// A pick that was made at a minute of its day, and knew what its device knew then.
+    pub fn pick(&mut self, number: usize, output: Value, minute: i64, device: &str) {
+        let day = output["day"].as_str().unwrap().to_string();
+        let first = Day::parse("1970-01-01").unwrap();
+        let days = Day::parse(&day).unwrap().since(first);
+        let body = json!({
+            "day": day, "kind": output["pick"]["kind"], "output": output, "has_last_night": true,
+            "input_counter": (days * 1440 + minute) * 60_000,
+        });
+        self.add("pick", id(number), body);
+        let last = self.0.last_mut().unwrap();
+        last.edited_at = clock(&day, minute);
+        last.device = device.into();
     }
 
     /// Some of the records in `vectors/questions.json`.
@@ -114,12 +144,23 @@ fn row<'a>(record: &'a Record, body: &'a str) -> Row<'a> {
     Row {
         id: &record.id,
         edited_at: &record.edited_at,
-        device_id: DEVICE,
+        device_id: &record.device,
         body,
     }
 }
 
 impl Records for Asked<'_> {
+    fn edits(&self, kind: &str, since: &str, take: &mut dyn FnMut(Edit<'_>)) {
+        let records = self.world.0.iter().filter(|record| record.kind == kind);
+        for record in records.filter(|record| record.edited_at.as_str() >= since) {
+            take(Edit {
+                edited_at: &record.edited_at,
+                device_id: &record.device,
+                body: Some(&record.body.to_string()),
+            });
+        }
+    }
+
     fn each(&self, kind: &str, since: Option<&str>, take: &mut dyn FnMut(Row<'_>)) {
         for (record, body) in self.of(kind) {
             if since.is_none_or(|since| record.edited_at.as_str() >= since) {
@@ -165,11 +206,8 @@ pub fn output(example: &str) -> Value {
     picks.find(|pick| pick["id"] == example).unwrap()["output"].clone()
 }
 
-pub fn pick(output: Value, counter: u32) -> Value {
-    json!({
-        "day": output["day"], "kind": output["pick"]["kind"], "output": output,
-        "has_last_night": true, "input_counter": counter,
-    })
+pub fn clock(day: &str, minute: i64) -> String {
+    format!("{day}T{:02}:{:02}:00.000Z", minute / 60, minute % 60)
 }
 
 /// The records of the phone's own test, with every kind there is.
@@ -180,7 +218,9 @@ pub fn exported() -> World {
         Record {
             kind: text("kind"),
             id: text("id"),
-            edited_at: text("edited_at"),
+            // Before any pick in these tests, on the device that makes them.
+            edited_at: "2026-03-01T05:00:00.000Z".into(),
+            device: DEVICE.into(),
             body: record["body"].clone(),
         }
     });

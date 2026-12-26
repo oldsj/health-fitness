@@ -2,10 +2,10 @@
 use crate::{
     Asked, Tool, Wrong,
     answer::{Answer, Part},
-    input::Period,
     open::{Group::PainAndIllness, Key},
     picks::Picks,
     read::Found,
+    standing::DAYS,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,20 +29,12 @@ pub(crate) const TOOL: Tool = Tool {
     tell,
 };
 
-/// How far back a pick still says how a spot is, and a report on the watch is still new.
-const DAYS: i64 = 7;
 const CHECK_INS: usize = 6;
 
 fn tell(asked: &Asked<'_>) -> Result<Answer, Wrong> {
     let (reader, today) = (&asked.reader, asked.today);
-    let picks = Picks::read(
-        reader,
-        Period {
-            from: today.plus(-DAYS),
-            to: today,
-        },
-    );
-    let latest = picks.latest(today);
+    let picks = Picks::until_now(reader, today, today);
+    let now = picks.now(reader, today);
     let mut issues = reader.all("pain_issue");
     issues.sort_by_key(|issue| std::cmp::Reverse(issue.body.day("opened_on")));
     let checks = reader.all("pain_check");
@@ -63,7 +55,10 @@ fn tell(asked: &Asked<'_>) -> Result<Answer, Wrong> {
     if !new.is_empty() {
         head.set("reported_on_the_watch_on", new);
     }
-    let states = latest.map(|pick| (pick.day, pick.list("pain")));
+    if now.as_ref().is_some_and(|now| !now.stands) {
+        asked.may_not_stand(&mut head);
+    }
+    let states = now.map(|now| (now.pick.day, now.pick.list("pain")));
 
     let rows = issues.iter().map(|issue| {
         let body = &issue.body;

@@ -1,11 +1,11 @@
 //! A week day by day: what was planned, what moved, and what was done.
 use crate::{
-    Asked, Tool, Wrong,
+    Asked, NOT_KNOWN, Tool, Wrong,
     answer::{Answer, Part, Units},
     day::Day,
     input::{Field, Period, Takes},
     lifting,
-    open::Seen,
+    open::{Group::PainAndIllness, Seen},
     picks::{self, Pick, Picks},
     training::{Done, Workouts},
 };
@@ -13,7 +13,8 @@ use crate::{
 pub(crate) const TOOL: Tool = Tool {
     name: "week",
     about: "One week, Monday to Sunday: what the app planned for each day, what moved, and what was done. Use it for \
-        \"what's left this week?\" (`left`). A day with `not_known` has no data yet, which isn't a day off.",
+        \"what's left this week?\" (`left`). A day with `not_known` has no data yet, which isn't a day off. If \
+        `left` is \"not known here\", send them to the app.",
     kinds: &[
         "answer",
         "hand_move",
@@ -24,7 +25,7 @@ pub(crate) const TOOL: Tool = Tool {
         "run_session",
         "workout",
     ],
-    groups: &[],
+    groups: &[PainAndIllness],
     needs: None,
     takes: &[Field {
         name: "day",
@@ -49,13 +50,20 @@ fn tell(asked: &Asked<'_>) -> Result<Answer, Wrong> {
     let units = Units::read(reader);
     let days: Vec<_> = (0..7).map(|number| start.plus(number)).collect();
     let end = start.plus(6);
-    let picks = Picks::read(
-        reader,
-        Period {
+    let (picks, now) = if end >= today {
+        let picks = Picks::until_now(reader, start, today);
+        (picks, true)
+    } else {
+        let days = Period {
             from: start,
             to: end,
-        },
-    );
+        };
+        (Picks::read(reader, days), false)
+    };
+    let now = if now { picks.now(reader, today) } else { None };
+    // A pick has a plan only for its own week.
+    let now = now.filter(|now| now.pick.day >= start);
+    let stands = now.as_ref().filter(|now| now.stands).map(|now| now.pick);
     let lifts = lifting::lifts(reader);
     let all = Workouts::read(reader).all(reader, &lifts);
     // A day counts as known if there is something of that day or a later one, up to today.
@@ -69,7 +77,11 @@ fn tell(asked: &Asked<'_>) -> Result<Answer, Wrong> {
     for &day in &days {
         let mut row = Part::new();
         row.set("day", day).set("weekday", day.weekday());
-        let planned = planned(&picks, start, day, today);
+        let planned = if day < today {
+            was_planned(&picks, start, day)
+        } else {
+            stands.and_then(|pick| is_planned(&picks, pick, day, today))
+        };
         if let Some(planned) = &planned {
             let workouts = planned
                 .iter()
@@ -79,7 +91,8 @@ fn tell(asked: &Asked<'_>) -> Result<Answer, Wrong> {
                 let Some(kind) = workout.word("kind") else {
                     continue;
                 };
-                let is_done = of_day(day).any(|done| done.what == picks::activity(kind));
+                let mut is_done = of_day(day).any(|done| done.what == picks::activity(kind));
+                is_done |= day == today && stands.is_some_and(Pick::is_done);
                 if day >= today && !is_done {
                     let mut part = Part::new();
                     part.set("kind", picks::name(kind)).set("day", day);
@@ -107,43 +120,63 @@ fn tell(asked: &Asked<'_>) -> Result<Answer, Wrong> {
     let mut head = Part::new();
     head.set("from", start).set("to", end).set("today", today);
     head.set("done_so_far", total(&all, start, end, units));
-    // Without a pick this week nobody knows what is left. That isn't "nothing".
-    let latest = picks.latest(today).filter(|pick| pick.day >= start);
-    let knows = latest.and_then(|pick| pick.at("week")).is_some();
     if end >= today {
-        if knows {
+        // Without a pick this week nobody knows what is left. That isn't "nothing".
+        if stands.is_some_and(|pick| pick.at("week").is_some()) {
             head.set("left", left);
         } else {
-            head.set("left", "not known: the app has saved no pick this week");
+            head.set("left", NOT_KNOWN);
+        }
+        // Yesterday's plan, if the app wasn't opened today.
+        let as_of = stands.map(|pick| pick.day);
+        head.maybe("left_as_of", as_of.filter(|day| *day != today));
+        if now.is_some() && stands.is_none() {
+            asked.may_not_stand(&mut head);
         }
     }
-    let mut moved = moved(asked, &picks, start, today);
+    let mut moved = moved(asked, &picks, start, stands);
     let more = moved.len().saturating_sub(MOVED);
     moved.truncate(MOVED);
     head.some("moved", moved).count("moved_left_out", more);
     Ok(Answer::new(head).list("days", rows, 7))
 }
 
-/// What the app had for a day. Up to today that is the day's own pick, or else what an earlier pick of that week had
-/// for it. For the days ahead it is what the latest pick has. `None` if nothing says.
-fn planned(picks: &Picks, start: Day, day: Day, today: Day) -> Option<Vec<&Seen>> {
-    if day <= today
-        && let Some(pick) = picks.before_done(day)
-    {
+/// What the app had for a day that is over: the day's own pick, or else what an earlier pick of that week had for it.
+fn was_planned(picks: &Picks, start: Day, day: Day) -> Option<Vec<&Seen>> {
+    if let Some(pick) = picks.before_done(day) {
         return Some(pick.today()).filter(|today| !today.is_empty());
     }
-    let earlier = |pick: &&Pick| pick.day >= start;
-    let pick = picks.latest(day.plus(-1).min(today)).filter(earlier)?;
-    pick.planned(day)
+    let pick = picks.latest(day.plus(-1))?;
+    pick.planned(day).filter(|_| pick.day >= start)
 }
 
-fn moved(asked: &Asked<'_>, picks: &Picks, start: Day, today: Day) -> Vec<Part> {
-    let days = (0..7)
-        .map(|number| start.plus(number))
-        .filter(|day| *day <= today);
-    let mut moved: Vec<_> = days
-        .filter_map(|day| picks.before_done(day))
-        .flat_map(picks::changes)
+/// What the app has for today or a day ahead, from the pick that stands. Once today's workout is done, what it was.
+fn is_planned<'a>(picks: &'a Picks, pick: &'a Pick, day: Day, today: Day) -> Option<Vec<&'a Seen>> {
+    if day != today || pick.day != today {
+        return pick.planned(day);
+    }
+    let shown = if pick.is_done() {
+        picks.before_done(day).unwrap_or(pick)
+    } else {
+        pick
+    };
+    Some(shown.today()).filter(|today| !today.is_empty())
+}
+
+/// Moves to today or later are over if the pick that stands doesn't have them.
+fn moved(asked: &Asked<'_>, picks: &Picks, start: Day, stands: Option<&Pick>) -> Vec<Part> {
+    let today = asked.today;
+    let still = |kind: &str, day| day < today || stands.is_some_and(|pick| pick.plans(kind, day));
+    let days = (0..7).map(|number| start.plus(number));
+    let of_days = days.filter_map(|day| {
+        if day < today {
+            picks.before_done(day)
+        } else {
+            stands.filter(|pick| pick.day == day)
+        }
+    });
+    let mut moved: Vec<_> = of_days
+        .flat_map(|pick| picks::changes(pick, still))
         .collect();
     // The next days' picks say it again.
     moved.dedup();
@@ -154,7 +187,7 @@ fn moved(asked: &Asked<'_>, picks: &Picks, start: Day, today: Day) -> Vec<Part> 
         let (Some(kind), Some(week)) = (body.word("kind"), body.day("week_start")) else {
             continue;
         };
-        if week == start {
+        if week == start && body.day("to_date").is_none_or(|to| still(kind, to)) {
             let mut part = Part::new();
             part.set("kind", picks::name(kind));
             part.maybe("from", body.day("from_date"))

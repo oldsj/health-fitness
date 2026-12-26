@@ -1,7 +1,8 @@
 //! What the app picked for a day, why, and whether it was done.
 use crate::{
-    Asked, LIMIT, Tool, Wrong,
+    Asked, LIMIT, NOT_KNOWN, Tool, Wrong,
     answer::{Answer, Part, Units},
+    day::Day,
     input::{Field, Period, Takes},
     lifting,
     open::{
@@ -16,7 +17,8 @@ pub(crate) const TOOL: Tool = Tool {
     name: "today",
     about: "What the app picked for a day and why, and what was done. Use it for \"why am I resting today?\". The app's \
         rules made the pick. Report it, and don't suggest anything harder or longer. If there is a `limit`, say that \
-        the app has the reason, and don't guess it.",
+        the app has the reason, and don't guess it. If what was picked is \"not known here\", send them to the app, and \
+        don't fill it in from other days.",
     kinds: &[
         "answer",
         "day_feel",
@@ -46,7 +48,12 @@ fn tell(asked: &Asked<'_>) -> Result<Answer, Wrong> {
     let reader = &asked.reader;
     let units = Units::read(reader);
     let only = Period { from: day, to: day };
-    let picks = Picks::read(reader, only);
+    let is_today = day == asked.today;
+    let picks = if is_today {
+        Picks::until_now(reader, day, day)
+    } else {
+        Picks::read(reader, only)
+    };
     let lifts = lifting::lifts(reader);
     let done = Workouts::read(reader).all(reader, &lifts);
     let done: Vec<_> = done.iter().filter(|done| done.day == day).collect();
@@ -58,15 +65,29 @@ fn tell(asked: &Asked<'_>) -> Result<Answer, Wrong> {
         .first()
         .and_then(|feel| feel.body.at("feel")?.word("value"));
 
-    let leading = picks.leading(day);
-    // After the workout the app picks rest. What was picked before says what the day was for.
-    if let Some(pick) = picks.before_done(day).or(leading) {
-        picked(&mut head, pick, units);
-        let mut is_done = leading.is_some_and(Pick::is_done);
-        is_done |= done.iter().any(|done| is_it(done, pick));
-        if pick.kind != Some("rest") {
+    let now = if is_today {
+        picks.now(reader, day)
+    } else {
+        None
+    };
+    let now = now.filter(|now| now.pick.day == day);
+    if now.as_ref().is_some_and(|now| !now.stands) {
+        head.set("picked", NOT_KNOWN);
+        asked.may_not_stand(&mut head);
+    } else if let Some(pick) = now.map(|now| now.pick).or(picks.leading(day)) {
+        // After the workout the app picks rest. What was picked before says what the day was for.
+        let shown = if pick.is_done() || !is_today {
+            picks.before_done(day).unwrap_or(pick)
+        } else {
+            pick
+        };
+        let is_done = pick.is_done() || done.iter().any(|done| is_it(done, shown));
+        // A move to today or later is over if the pick to go by doesn't have it. For an earlier day nobody looked.
+        let still = |kind: &str, to| to < asked.today || is_today && pick.plans(kind, to);
+        picked(&mut head, shown, pick.is_done(), units, still);
+        if shown.kind != Some("rest") {
             head.set("picked_workout_is_done", is_done);
-            head.set("started_from_the_pick", picks.is_started(pick));
+            head.set("started_from_the_pick", picks.is_started(shown));
         }
     } else {
         head.set("picked", "nothing is saved for this day");
@@ -91,7 +112,14 @@ pub(super) fn said(done: &Done, units: Units) -> Part {
     part
 }
 
-fn picked(head: &mut Part, pick: &Pick, units: Units) {
+/// `is_over`: nothing more of it is to be done.
+fn picked(
+    head: &mut Part,
+    pick: &Pick,
+    is_over: bool,
+    units: Units,
+    still: impl Fn(&str, Day) -> bool,
+) {
     let today = pick.today();
     let mut workouts = today.iter().map(|seen| picks::workout(seen, units));
     let mut first = workouts.next().unwrap_or_default();
@@ -99,14 +127,16 @@ fn picked(head: &mut Part, pick: &Pick, units: Units) {
         first.maybe("kind", pick.kind.map(picks::name));
     }
     head.set("picked", first);
-    head.maybe("and_later", workouts.next());
-    let optional = pick.at("optional").map(|seen| picks::workout(seen, units));
-    head.maybe("only_if_they_like", optional);
+    if !is_over {
+        head.maybe("and_later", workouts.next());
+        let optional = pick.at("optional").map(|seen| picks::workout(seen, units));
+        head.maybe("only_if_they_like", optional);
+    }
     if pick.has("isByHand") {
         head.set("chosen_by_hand", true);
     }
     why(head, pick, units);
-    head.some("moved", picks::changes(pick));
+    head.some("moved", picks::changes(pick, still));
 
     if let Some(recovery) = pick.at("facts").and_then(|facts| facts.at("recovery")) {
         head.set("last_night", last_night(recovery));

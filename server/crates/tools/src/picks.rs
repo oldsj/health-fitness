@@ -1,10 +1,11 @@
 //! What the app picked, from the picks it saved. Nothing here works out a pick.
 use crate::{
     answer::{Part, Units},
-    day::Day,
+    day::{Day, Moment},
     input::Period,
     open::{Key, Seen},
     read::{Found, Reader},
+    standing::{self, DAYS, Held},
 };
 
 pub(crate) struct Pick {
@@ -12,7 +13,9 @@ pub(crate) struct Pick {
     pub day: Day,
     pub kind: Option<&'static str>,
     pub output: Option<Seen>,
-    made: (Key, Key, Key),
+    pub device: Key,
+    pub made: (Key, Key, Key),
+    pub held: Held,
     knows: (Option<Key>, Option<Key>),
 }
 
@@ -22,16 +25,31 @@ pub(crate) struct Picks {
     started: Vec<Key>,
 }
 
+/// What the app says now.
+pub(crate) struct Now<'a> {
+    /// The pick of the last day that has one. It may be older than today.
+    pub pick: &'a Pick,
+    /// Whether it knew all that was said since. If not, its workouts can't be passed on.
+    pub stands: bool,
+}
+
 impl Picks {
     /// The picks for the days of this time.
     pub fn read(reader: &Reader<'_>, days: Period) -> Picks {
         let picks = reader.about("pick", days).into_iter().filter_map(|found| {
-            let Found { id, made, body } = found;
+            let Found {
+                id,
+                made,
+                held,
+                body,
+            } = found;
             Some(Pick {
                 id,
                 day: body.day("day")?,
                 kind: body.word("kind"),
+                device: made.1.clone(),
                 made,
+                held,
                 knows: (
                     body.key("input_counter").cloned(),
                     body.key("has_last_night").cloned(),
@@ -49,6 +67,28 @@ impl Picks {
             picks,
             started: started.collect(),
         }
+    }
+
+    /// The picks to know what the app says now, and those of the days from `from` on.
+    pub fn until_now(reader: &Reader<'_>, from: Day, today: Day) -> Picks {
+        let from = from.min(today.plus(-DAYS));
+        Picks::read(reader, Period { from, to: today })
+    }
+
+    /// The pick to go by today. That a pick was started doesn't count here if another one knows more.
+    pub fn now(&self, reader: &Reader<'_>, today: Day) -> Option<Now<'_>> {
+        let days = self.picks.iter().map(|pick| pick.day);
+        let day = days.filter(|day| *day <= today).max()?;
+        let of_day = self.picks.iter().filter(|pick| pick.day == day);
+        let newest = of_day.max_by(|a, b| a.order().cmp(&b.order()))?;
+        let leading = self.leading(day);
+        let leading = leading.filter(|pick| pick.knows.0 == newest.knows.0);
+        let pick = leading.unwrap_or(newest);
+        let said = reader.said(today.plus(-DAYS));
+        Some(Now {
+            pick,
+            stands: standing::stands(pick, &self.picks, &said, today),
+        })
     }
 
     /// The one that counts on a day, the same as `currentPick` in packages/Store: the one that was started, or else
@@ -70,7 +110,7 @@ impl Picks {
         };
         let mut started = self.started.iter();
         let started = started.find_map(|id| of_day().find(|pick| pick.id == *id));
-        started.or_else(|| of_day().max_by(|a, b| (&a.knows, &a.made).cmp(&(&b.knows, &b.made))))
+        started.or_else(|| of_day().max_by(|a, b| a.order().cmp(&b.order())))
     }
 
     pub fn is_started(&self, pick: &Pick) -> bool {
@@ -85,6 +125,18 @@ impl Picks {
 }
 
 impl Pick {
+    /// The one that knows more is higher.
+    fn order(&self) -> impl Ord + '_ {
+        (&self.knows, &self.made)
+    }
+
+    /// Whether it was made after this was said on its own device. The time of the pick has to say so too, because
+    /// the counter can run ahead of the clock.
+    pub fn knew(&self, said: Moment) -> bool {
+        let counter = self.knows.0.as_ref().and_then(Key::as_counter);
+        counter >= Some(said) && self.made.0.as_moment() >= Some(said)
+    }
+
     pub fn at(&self, name: &str) -> Option<&Seen> {
         self.output.as_ref()?.at(name)
     }
@@ -110,6 +162,12 @@ impl Pick {
         let found = days.find(|entry| entry.day("day") == Some(day))?;
         let second = found.at("second").and_then(|second| second.at("workout"));
         Some([found.at("main"), second].into_iter().flatten().collect())
+    }
+
+    /// Whether it still has this kind of workout on that day.
+    pub fn plans(&self, kind: &str, day: Day) -> bool {
+        let planned = self.planned(day).unwrap_or_default();
+        planned.iter().any(|seen| seen.word("kind") == Some(kind))
     }
 
     /// What it has for its own day.
@@ -164,12 +222,16 @@ fn session(name: &'static str) -> &'static str {
 }
 
 /// What became of workouts that a pick had to move or drop.
-pub(crate) fn changes(pick: &Pick) -> Vec<Part> {
+///
+/// `still`: whether a kind of workout can be said to be on a day.
+pub(crate) fn changes(pick: &Pick, still: impl Fn(&str, Day) -> bool) -> Vec<Part> {
     let changes = pick.list("changes").iter().filter_map(|change| {
         let mut part = Part::new();
-        part.set("kind", name(change.word("kind")?));
+        let kind = change.word("kind")?;
+        part.set("kind", name(kind));
         part.maybe("from", change.day("from"));
         match change.day("to") {
+            Some(to) if !still(kind, to) => return None,
             Some(to) => part.set("to", to),
             None => part.set("dropped", true),
         };

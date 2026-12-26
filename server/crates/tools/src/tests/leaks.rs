@@ -1,6 +1,6 @@
 //! What is closed has no way into an answer. Every question is asked twice: once with everything there, and once
 //! with only what may be seen. The answers have to be the same.
-use super::world::{World, every_way, exported, id, output, pick, questions};
+use super::world::{DEVICE, World, clock, every_way, exported, id, output, questions};
 use crate::{MAX_BYTES, Shared, TOOLS, listed::LISTED, open::Open};
 use serde_json::{Value, json};
 
@@ -25,9 +25,9 @@ fn world() -> World {
     output_today["rulesFired"][0]["reasons"] = reasons;
     let missing = json!([{"painCheckIn": {"issueID": id(3)}}, {"feel": {}}, {"hoursAsleep": {}}, {"training": {}}]);
     output_today["missing"] = missing;
-    world.add("pick", id(2), pick(output_today, 5));
-    world.add("pick", id(901), pick(output("5"), 4));
-    world.add("pick", id(902), pick(race, 3));
+    world.pick(2, output_today, 420, DEVICE);
+    world.pick(901, output("5"), 420, DEVICE);
+    world.pick(902, race, 420, DEVICE);
     world.add_saved("sore_and_ill");
     for (number, day) in ["2026-03-01", "2026-03-02", "2026-03-03", TODAY]
         .into_iter()
@@ -35,7 +35,22 @@ fn world() -> World {
     {
         world.run(910 + number, day, 5.0 + number as f64, 31.0);
     }
+    // All of it was said before the picks, so that they stand.
+    let records = world.0.iter_mut();
+    records.for_each(|record| said_before(&mut record.body));
     world
+}
+
+fn said_before(value: &mut Value) {
+    if value.get("device_id").is_some() {
+        value["device_id"] = DEVICE.into();
+        value["at"] = clock("2026-03-01", 360).into();
+    }
+    match value {
+        Value::Object(fields) => fields.values_mut().for_each(said_before),
+        Value::Array(items) => items.iter_mut().for_each(said_before),
+        _ => {}
+    }
 }
 
 /// Only what may be seen. A closed reason stays as one that nobody knows, because it is said that there is one.
@@ -77,6 +92,16 @@ fn seen(open: &Open, value: &Value, shared: Shared) -> Option<Value> {
     }
 }
 
+/// When and where each answer in a record was given.
+fn stamps(value: &Value, said: &mut Vec<Value>) {
+    if let Some(device) = value.get("device_id") {
+        said.push(json!({"at": value["at"], "device_id": device}));
+    }
+    let inside = value.as_object().into_iter().flat_map(|all| all.values());
+    let inside = inside.chain(value.as_array().into_iter().flatten());
+    inside.for_each(|inside| stamps(inside, said));
+}
+
 /// The same record with a mark in every closed field that it doesn't have.
 fn marked(open: &Open, value: &mut Value) {
     match open {
@@ -116,7 +141,14 @@ fn marked(open: &Open, value: &mut Value) {
 
 #[test]
 fn nothing_closed_reaches_an_answer() {
-    let mut whole = world();
+    nothing_closed_of(world());
+    // The same when the pick may not stand anymore.
+    let mut later = world();
+    later.say("pain_check", TODAY, 500, DEVICE);
+    nothing_closed_of(later);
+}
+
+fn nothing_closed_of(mut whole: World) {
     for record in &mut whole.0 {
         let (_, open) = LISTED
             .iter()
@@ -134,14 +166,17 @@ fn nothing_closed_reaches_an_answer() {
     }
     for shared in every_way() {
         let mut open_only = whole.clone();
-        open_only.0.retain_mut(|record| {
+        for record in &mut open_only.0 {
             let (_, open) = LISTED
                 .iter()
                 .find(|(kind, _)| *kind == record.kind)
                 .unwrap();
-            let body = seen(open, &record.body, shared);
-            body.map(|body| record.body = body).is_some()
-        });
+            // That something was said, and when and where, may count. What it was may not.
+            let mut said = Vec::new();
+            stamps(&record.body, &mut said);
+            record.body = seen(open, &record.body, shared).unwrap_or(json!({}));
+            record.body["neverHeardOf"] = said.into();
+        }
         for (tool, input) in questions("asked") {
             let answer = whole.ask_as(shared, &tool, TODAY, input.clone()).unwrap();
             let without = open_only
@@ -176,7 +211,7 @@ fn a_closed_reason_does_not_say_which() {
         let mut world = World::default();
         let mut output = output("2");
         output["rulesFired"][0]["reasons"] = reasons;
-        world.add("pick", id(1), pick(output, 1));
+        world.pick(1, output, 420, DEVICE);
         world
             .ask_as(Shared::default(), "today", TODAY, json!({}))
             .unwrap()

@@ -13,6 +13,7 @@ mod listed;
 mod open;
 mod picks;
 mod read;
+mod standing;
 #[cfg(test)]
 mod tests;
 mod tool;
@@ -22,11 +23,11 @@ pub use answer::MAX_BYTES;
 pub use day::Day;
 pub use input::Wrong;
 pub use open::{Group, Shared};
-pub use read::{Records, Row};
+pub use read::{Edit, Records, Row};
 
 use answer::{Answer, Part};
 use input::{Field, Input};
-use open::Group::SleepAndHeart;
+use open::Group::{PainAndIllness, SleepAndHeart};
 use read::Reader;
 use serde_json::Value;
 
@@ -113,11 +114,28 @@ impl Tool {
     }
 }
 
-/// Said in place of a reason that isn't shared, or that nobody has listed yet. It doesn't say which.
-const LIMIT: &str = "A limit that isn't shared here is on. The app has the reason.";
+/// Said in place of a reason that isn't shared, or that nobody has listed yet, and of a pick that may not stand
+/// anymore. It doesn't say which, so it has to be true for all of them.
+const LIMIT: &str = "A limit that isn't shared here is on, or may be. The app has the reason.";
+
+/// The same for a pick that may not stand, if sore spots and illness are shared.
+const SINCE: &str = "Something was reported or changed after the app's last pick, so what it picked may not stand. \
+    The app decides: look there.";
+
+const NOT_KNOWN: &str = "not known here";
 
 impl Asked<'_> {
     fn shares_sleep(&self) -> bool {
         self.reader.shared.has(SleepAndHeart)
+    }
+
+    /// Says that what the app picked may not stand. Without the group that a stop belongs to it says no more than that
+    /// there may be a limit, whatever was reported.
+    fn may_not_stand(&self, head: &mut Part) {
+        if self.reader.shared.has(PainAndIllness) {
+            head.set("reported_since", SINCE);
+        } else {
+            head.set("limit", LIMIT);
+        }
     }
 }

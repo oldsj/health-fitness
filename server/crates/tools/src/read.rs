@@ -1,8 +1,10 @@
 //! The way from the caller's records to what a tool may see of them.
 use crate::{
+    day::{Day, Moment},
     input::Period,
     listed::LISTED,
     open::{Key, Open, Seen, Shared},
+    standing::{Held, SAID, Said},
 };
 use records::json;
 use std::cell::Cell;
@@ -17,10 +19,23 @@ pub struct Row<'a> {
     pub body: &'a str,
 }
 
+/// When and where a record was last edited.
+#[derive(Clone, Copy)]
+pub struct Edit<'a> {
+    pub edited_at: &'a str,
+    pub device_id: &'a str,
+    /// Its JSON text, or `None` if it was deleted.
+    pub body: Option<&'a str>,
+}
+
 /// One person's records, to read. There is no way to change one, or to ask for somebody else's.
 ///
 /// If a record can't be opened, remember that and refuse the question. An answer without it would look whole.
 pub trait Records {
+    /// The records of a kind that were last edited from this moment on, deleted ones too. This is asked for kinds
+    /// that aren't shared as well: only when something was said and on which device is read, to see whether a pick
+    /// still stands.
+    fn edits(&self, kind: &str, since: &str, take: &mut dyn FnMut(Edit<'_>));
     /// Every record of a kind, in any order. `since` is a moment, as text: what was last edited before it isn't
     /// needed, so it can be left out without opening it.
     fn each(&self, kind: &str, since: Option<&str>, take: &mut dyn FnMut(Row<'_>));
@@ -34,6 +49,8 @@ pub(crate) struct Found {
     /// Of two edits, the later one is higher. The same on every device.
     pub made: (Key, Key, Key),
     pub body: Seen,
+    /// Of a pick, to see whether it still stands.
+    pub held: Held,
 }
 
 pub(crate) struct Reader<'a> {
@@ -53,6 +70,17 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// What the person said on each device, from this day on: only when it was last.
+    pub fn said(&self, from: Day) -> Said {
+        let since = start(from);
+        let mut said = Said::since(Moment::parse(&since));
+        for kind in SAID {
+            self.records
+                .edits(kind, &since, &mut |edit| said.hear(&edit));
+        }
+        said
+    }
+
     pub fn all(&self, kind: &'static str) -> Vec<Found> {
         self.read(kind, None, |_| true)
     }
@@ -60,7 +88,7 @@ impl<'a> Reader<'a> {
     /// Those about a day of this time. Something about a day is never saved before it began, and nowhere does it
     /// begin more than a day before it does in UTC, so what was last edited earlier can stay closed.
     pub fn about(&self, kind: &'static str, days: Period) -> Vec<Found> {
-        let since = format!("{}T00:00:00.000Z", days.from.plus(-1).text());
+        let since = start(days.from);
         self.read(kind, Some(since), |found| {
             found.body.day("day").is_some_and(|day| days.has(day))
         })
@@ -105,6 +133,7 @@ impl<'a> Reader<'a> {
         Some(Found {
             id: text(row.id),
             made: (text(row.edited_at), text(row.device_id), text(row.id)),
+            held: Held::read(&body),
             body: open.see(&body, self.shared)?,
         })
     }
@@ -112,6 +141,11 @@ impl<'a> Reader<'a> {
     pub fn unreadable(&self) -> usize {
         self.unreadable.get()
     }
+}
+
+/// Before a day began anywhere.
+fn start(day: Day) -> String {
+    format!("{}T00:00:00.000Z", day.plus(-1).text())
 }
 
 /// How a kind may be seen. `None` if all of it is closed.

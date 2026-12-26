@@ -13,7 +13,7 @@ pub enum Group {
     SleepAndHeart,
     /// Sore spots, check-ins, visits, being ill and warning signs.
     PainAndIllness,
-    /// Nothing has it yet. Weight, food and the daily log never reach the server.
+    /// Weight, food and the daily log. No such record exists yet. The switch is ready for them.
     WeightAndFood,
 }
 
@@ -310,6 +310,14 @@ impl Key {
             Value::Bool(flag) => Some(Key::Flag(*flag)),
             Value::Number(number) => Some(Key::Number(Whole(*number))),
             Value::Text(text) => Some(Key::Text(text.clone()?)),
+            _ => None,
+        }
+    }
+
+    /// A counter of the app, which goes by the clock.
+    pub fn as_counter(&self) -> Option<Moment> {
+        match self {
+            Key::Number(number) => Some(Moment::from_counter(number.0)),
             _ => None,
         }
     }

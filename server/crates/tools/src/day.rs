@@ -73,6 +73,11 @@ impl Moment {
         ))
     }
 
+    /// Milliseconds since 1970, as in `input_counter`.
+    pub fn from_counter(milliseconds: f64) -> Moment {
+        Moment(milliseconds as i64)
+    }
+
     pub fn minutes_since(self, other: Moment) -> f64 {
         (self.0 - other.0) as f64 / 60_000.0
     }

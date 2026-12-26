@@ -1,5 +1,5 @@
 //! Small worked examples, done by hand.
-use super::world::{ALL, World, exported, id, output, pick, questions};
+use super::world::{DEVICE, ALL, World, exported, id, output, questions};
 use crate::{MAX_BYTES, TOOLS, Tool};
 use serde_json::{Value, json};
 
@@ -116,8 +116,8 @@ fn a_lift_is_what_its_events_say() {
 #[test]
 fn the_leading_pick_is_the_one_the_app_shows() {
     let mut world = World::default();
-    world.add("pick", id(1), pick(output("2"), 7));
-    world.add("pick", id(2), pick(output("12a"), 6));
+    world.pick(3, output("2"), 420, DEVICE);
+    world.pick(2, output("12a"), 420, DEVICE);
     let today = |world: &World| world.ask("today", "2026-03-04", json!({}));
     let first = today(&world);
     assert_eq!(

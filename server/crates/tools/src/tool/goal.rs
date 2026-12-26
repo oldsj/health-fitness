@@ -2,7 +2,6 @@
 use crate::{
     Asked, LIMIT, Tool, Wrong,
     answer::{Answer, Part, Time, Units},
-    input::Period,
     open::Group::PainAndIllness,
     picks::Picks,
 };
@@ -18,9 +17,6 @@ pub(crate) const TOOL: Tool = Tool {
     takes: &[],
     tell,
 };
-
-/// How far back what the app said still counts. After that it says itself that it is too old.
-const DAYS: i64 = 7;
 
 fn tell(asked: &Asked<'_>) -> Result<Answer, Wrong> {
     let reader = &asked.reader;
@@ -47,14 +43,9 @@ fn tell(asked: &Asked<'_>) -> Result<Answer, Wrong> {
     };
     head.maybe("set_on", goal.day("set_on"));
 
-    let picks = Picks::read(
-        reader,
-        Period {
-            from: asked.today.plus(-DAYS),
-            to: asked.today,
-        },
-    );
-    let latest = picks.latest(asked.today);
+    let picks = Picks::until_now(reader, asked.today, asked.today);
+    let now = picks.now(reader, asked.today);
+    let latest = now.as_ref().map(|now| now.pick);
     let said = latest.and_then(|pick| Some((pick.day, pick.at("goal")?)));
     // Only if that was about this race.
     let said = said.filter(|(_, said)| said.day("day") == day && said.number("km") == km);
@@ -70,6 +61,9 @@ fn tell(asked: &Asked<'_>) -> Result<Answer, Wrong> {
         app.maybe("this_week_is_for", said.word("phase"));
         if said.word("verdict").is_none() {
             app.set("limit", LIMIT);
+        }
+        if now.is_some_and(|now| !now.stands) {
+            asked.may_not_stand(&mut app);
         }
         head.set("the_app_said", app);
     }
