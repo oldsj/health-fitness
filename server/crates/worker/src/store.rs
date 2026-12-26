@@ -1,13 +1,13 @@
 //! Everything about one user, in an object of its own.
 use crate::{
     backup, crash,
-    directory::{Caller, News},
+    directory::{Caller, News, now},
     fault::{Answer, Fault, Outcome, answer, bad_request, refuse},
     file::{self, File},
-    http,
+    history, http,
     log::{self, Facts},
     object,
-    rows::{Rows, create_tables},
+    rows::{Rows, create_tables, remove_expired},
     runtime,
     seal::Unopened,
 };
@@ -45,6 +45,10 @@ pub enum Call {
     BackUp { key: String, store_id: String },
     /// Fills this store from a backup, and checks that it gives the same file again.
     Fill { key: String },
+    /// What changed after a time, see history.rs. No route asks for this yet, or for `PutBack`.
+    Changed { since: i64, below: Option<i64> },
+    /// Makes a new edit from a version that was replaced or deleted.
+    PutBack { version: i64, instead_of: i64 },
     /// Removes everything. A backup under way finishes first, so that it can be deleted after this.
     Wipe,
 }
@@ -105,6 +109,11 @@ struct Counts {
 const SECOND: i64 = 1000;
 const HOUR: i64 = 3600 * SECOND;
 
+/// How long until the next day starts, in UTC. A store does its daily work then.
+fn until_midnight() -> i64 {
+    DAY_MS - now().rem_euclid(DAY_MS)
+}
+
 #[durable_object(alarm)]
 pub struct UserStore {
     state: State,
@@ -127,7 +136,7 @@ impl DurableObject for UserStore {
             let storage = store.state.storage();
             let _alarm = store.state.block_concurrency_while(async move {
                 if storage.get_alarm().await?.is_none() {
-                    storage.set_alarm(DAY_MS).await?;
+                    storage.set_alarm(until_midnight()).await?;
                 }
                 Ok(())
             });
@@ -144,7 +153,7 @@ impl DurableObject for UserStore {
                         self.rows()?;
                         create_tables(&self.state.storage().sql())?;
                         self.set_status(READY)?;
-                        self.state.storage().set_alarm(DAY_MS).await?;
+                        self.state.storage().set_alarm(until_midnight()).await?;
                     }
                     answer(json!(null))
                 }
@@ -160,6 +169,19 @@ impl DurableObject for UserStore {
                 }
                 Call::BackUp { key, store_id } => answer(json!(self.back_up(key, store_id).await?)),
                 Call::Fill { key } => answer(json!(self.fill(&key).await?)),
+                Call::Changed { since, below } => {
+                    self.need_ready()?;
+                    history::changed(&self.rows()?, since, below)
+                }
+                Call::PutBack {
+                    version,
+                    instead_of,
+                } => {
+                    self.need_ready()?;
+                    let rows = self.rows()?;
+                    let undo = || history::undo(&rows, version, instead_of);
+                    runtime::transaction(&self.state.storage(), undo)
+                }
                 Call::Wipe => {
                     let _backup = self.backup.lock().await;
                     self.state.storage().delete_all().await?;
@@ -175,7 +197,7 @@ impl DurableObject for UserStore {
 
     async fn alarm(&self) -> Result<Response> {
         let next = match self.daily() {
-            Ok(true) => DAY_MS,
+            Ok(true) => until_midnight(),
             Ok(false) => SECOND,
             Err(fault) => {
                 if let Fault::Broken(at) = fault {
@@ -332,7 +354,7 @@ impl UserStore {
             return Ok(Filled::BadBackup);
         };
         self.set_status(READY)?;
-        self.state.storage().set_alarm(DAY_MS).await?;
+        self.state.storage().set_alarm(until_midnight()).await?;
         Ok(Filled::Same(facts))
     }
 
@@ -341,6 +363,7 @@ impl UserStore {
         if !self.is_ready()? {
             return Ok(true);
         }
+        remove_expired(&self.state.storage().sql())?;
         self.rows()?.use_newest_key()
     }
 }
@@ -388,7 +411,7 @@ fn apply(
         }
     }
     counts.saved += 1;
-    let version = rows.put(&next, old.as_ref())?;
+    let version = rows.put(&next, old)?;
     Ok(format!(r#"{{"status":"saved","version":{version}}}"#))
 }
 

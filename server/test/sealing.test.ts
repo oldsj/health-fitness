@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from "vitest";
 import { DATA_KEY, NEW_DATA_KEY } from "./sealed";
 import {
+  askStore,
   backups,
   call,
   everythingIn,
@@ -156,6 +157,9 @@ it("replaces a key step by step, and loses nothing on the way", async () => {
   const seen = changes.find((c: { record: { id: string } }) => c.record.id === day.id);
   const change = { base_version: seen.version, record: edited };
   expect((await phone.sync([change])).body.results[0].status).toBe("saved");
+  const history = { changed: { since: Date.now() - 60_000, below: null } };
+  const { body: changed } = await askStore(phone.store_id, history);
+  expect(changed.changes.find((c: { id: string }) => c.id === day.id).before).toBe(null);
   const after = await phone.export();
   expect(JSON.parse(after).records).toHaveLength(invented().length);
 
@@ -166,6 +170,7 @@ it("replaces a key step by step, and loses nothing on the way", async () => {
   for (let runs = 0; runs < 2; runs++) expect(await runAlarm(phone.store_id)).toBe(true);
   await setVars({ DATA_KEYS: NEW_DATA_KEY });
   expect(await phone.export()).toBe(after);
+  expect(await askStore(phone.store_id, history)).toEqual({ status: 200, body: changed });
 
   // A backup keeps the key that it was made with.
   expect(await restore(backup)).toEqual([422, "unknown_key"]);

@@ -165,6 +165,12 @@ const commands = {
     for (const rule of world.rules) commands.release({ rule: world.rules.indexOf(rule) });
     Object.assign(world, { clock: null, vars: {} });
   },
+  /** Asks a store something that no route asks for yet. */
+  ask: async ({ store, call }, env) => {
+    const init = { method: "POST", body: `${JSON.stringify(call)}\n` };
+    const answer = await env.STORES.getByName(store).fetch("https://object/", init);
+    return { status: answer.status, body: await answer.json() };
+  },
   object: async ({ binding, name, path, ...values }, env) => {
     const init = { method: "POST", body: JSON.stringify(values) };
     const asked = env[binding].getByName(name).fetch(`https://world/${path}`, init);

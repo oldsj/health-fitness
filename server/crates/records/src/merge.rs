@@ -82,6 +82,62 @@ pub fn merged(a: &Record, b: &Record) -> Option<Record> {
     }
 }
 
+/// An older version as a new edit, made at a time after the current version. Every device takes it
+/// like any other edit. `None` for a kind that is only added: nothing was ever changed there.
+///
+/// No edit may drop a report of a sign, so all of them stay. And a sore spot that is open stays open,
+/// because closing it takes back its signs, and only the user can say that.
+pub fn put_back(old: &Record, current: &Record, at: &str) -> Option<Record> {
+    let next = Record {
+        edited_at: at.into(),
+        ..old.clone()
+    };
+    match (kinds::merge_rule(&old.kind)?, &old.body, &current.body) {
+        (Merge::AddOnly, ..) => None,
+        (Merge::ByField, Some(old), Some(current_body)) => {
+            let (mut body, current_body) =
+                (json::parse(old).ok()?, json::parse(current_body).ok()?);
+            answer_again(&mut body, &current_body, at, &next.device_id);
+            Some(Record {
+                schema: next.schema.max(current.schema),
+                body: Some(json::canonical(&merged_body(
+                    &next.kind,
+                    body,
+                    &current_body,
+                ))?),
+                ..next
+            })
+        }
+        _ => Some(next),
+    }
+}
+
+/// Gives the answers that differ from the current ones the time of the new edit, because each merges
+/// by its own time.
+fn answer_again(body: &mut Value, current: &Value, at: &str, device: &str) {
+    let word = |name: &str, value: &str| (Some(name.into()), Value::Text(Some(value.into())));
+    let stamp = || vec![word("at", at), word("device_id", device)];
+    let mut again = Vec::new();
+    for name in ["feel", "during", "this_morning"] {
+        let value = |body: &Value| body.get(name)?.get("value").cloned();
+        if let Some(said) = value(body).filter(|said| Some(said) != value(current).as_ref()) {
+            let mut answer = stamp();
+            answer.push((Some("value".into()), said));
+            again.push((name, answer));
+        }
+    }
+    let is_closed = |body: &Value| body.get("closing").is_some_and(|it| it.get("on").is_some());
+    if is_closed(current) && !is_closed(body) {
+        again.push(("closing", stamp()));
+    }
+    if let Value::Object(fields) = body {
+        for (name, answer) in again {
+            fields.retain(|(field, _)| field.as_deref() != Some(name));
+            fields.push((Some(name.into()), Value::Object(answer)));
+        }
+    }
+}
+
 /// How one part of a body merges with the same part of the earlier edit.
 type Rule = fn(&Value, &Value) -> Value;
 

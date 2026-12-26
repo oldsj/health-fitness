@@ -38,6 +38,7 @@ In this order:
 - **An unlocked phone or watch shows the data.** The app has no lock of its own. After the first unlock its files stay readable to the app, so that sets can be saved with the screen locked.
 - **The operator key is a master key.** Whoever holds it can pair a device and read everything that way.
 - **An exported file is not encrypted.** The user decides where it goes, and the app says what is in it.
+- **What is changed or deleted in the app stays on the server for 90 days,** encrypted, so that a mistake can be undone. It is in no export or backup, and deleting the account removes it at once.
 - **A deleted account may leave traces for up to 30 days.** Backups are deleted at once, and if that fails, the server tries again every hour. We haven't confirmed whether Cloudflare's own restore history goes sooner.
 - **We don't defend against** a phone, a Mac or a Cloudflare or Apple account that someone else already controls, or against a government with a court order.
 
@@ -87,6 +88,7 @@ In this order:
 | Every record that comes in is checked against its schema, whether from a device, a sync or a file | Step 4 for files. Now for sync: `server/test/sync.test.ts` |
 | A sign report, and a saved visit, set or answer, can't be lost to another version of the record | Now for sync: `server/crates/records/src/merge.rs`, `server/test/sync.test.ts` |
 | Nightly backups, kept for 30 days, never overwritten. A store that lost its data doesn't count as backed up | Now on the server: `server/test/backup.test.ts`. Live in step 21 |
+| A version that was replaced or deleted is kept for 90 days, encrypted, and can be put back as a new edit. That never takes a sign report away | Now on the server, but no route offers it yet: `server/crates/worker/src/history.rs` and `rows.rs`, with `server/test/history.test.ts` |
 | A restore only fills a new, empty store. Switching to it is a separate step | Now: `server/test/backup.test.ts`. Tested on real backups before gate 3 |
 | Until the server is live, the app exports everything to a file and reminds the user | Now: `apple/App/SettingsScreen.swift`, and the reminder on Today after 14 days |
 

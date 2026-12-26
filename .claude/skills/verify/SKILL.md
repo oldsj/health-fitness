@@ -84,7 +84,7 @@ Sync and export. The same twice, a stale change, one that breaks its schema, and
 ```sh
 . .wrangler/verify/ask.sh
 all='.records[]|{base_version:0,record:.}'
-one='first(.records[]|select(.kind=="availability"))'
+one='first(.records[]|select(.kind=="availability" and .body))'
 count='{cursor, results: (.results|group_by(.status)|map({(.[0].status):length})|add)}'
 send_changes "$all" | jq -c "$count"                # 200, all saved
 send_changes "$all" | jq -c "$count"                # 200, the same cursor

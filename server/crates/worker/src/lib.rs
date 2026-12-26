@@ -6,6 +6,7 @@ mod database;
 mod directory;
 mod fault;
 mod file;
+mod history;
 mod http;
 mod log;
 mod object;

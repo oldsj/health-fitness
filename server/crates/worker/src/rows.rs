@@ -1,19 +1,26 @@
 //! A store's records as they lie in its database, where nobody can read them without our keys. The
 //! table has only what SQL needs: the version, and a keyed hash that finds a kind and ID again.
+//!
+//! A version that was replaced or deleted moves to a table of its own, and stays for 90 days.
 use crate::{
     directory::now,
     fault::{Fault, Outcome},
     runtime::{self, from_hex, hex},
     seal::Keys,
 };
-use records::Record;
+use records::{Record, moment::DAY_MS};
 use std::panic::Location;
 use worker::{Env, SqlStorage, SqlStorageValue, State, Storage};
 
 // `version` counts up over the whole store. It is the cursor too: each change gets the next one.
 const TABLES: &str = "
   CREATE TABLE IF NOT EXISTS record (
-    version INTEGER PRIMARY KEY, name BLOB NOT NULL UNIQUE, sealed BLOB NOT NULL)";
+    version INTEGER PRIMARY KEY, name BLOB NOT NULL UNIQUE, sealed BLOB NOT NULL);
+  CREATE TABLE IF NOT EXISTS kept (
+    version INTEGER PRIMARY KEY, last_day INTEGER NOT NULL, sealed BLOB NOT NULL)";
+
+/// How many whole days a replaced version is kept. It goes when the day after them starts, in UTC.
+pub const KEPT_DAYS: i64 = 90;
 
 /// Which keys have sealed something here: their names, with a space between them.
 const KEYS: &str = "keys";
@@ -39,6 +46,13 @@ pub struct Row {
     pub text: String,
 }
 
+/// A version that isn't the record's own any more.
+pub struct Kept {
+    pub row: Row,
+    pub replaced_at: i64,
+    last_day: i64,
+}
+
 impl Row {
     fn new(version: i64, came_at: i64, record: &Record) -> Self {
         Self {
@@ -54,11 +68,43 @@ impl Row {
     pub fn record(&self) -> Outcome<Record> {
         records::read_line(&self.text).ok_or(Fault::Broken(Location::caller()))
     }
+
+    /// What is sealed. The kind and ID are also in the record, but reading that takes long.
+    fn contents(&self) -> String {
+        let Self {
+            kind,
+            id,
+            came_at,
+            text,
+            ..
+        } = self;
+        format!("{came_at} {kind} {id}\n{text}")
+    }
+
+    fn read(version: i64, contents: &str) -> Option<Self> {
+        let (head, text) = contents.split_once('\n')?;
+        let mut head = head.splitn(3, ' ');
+        Some(Self {
+            version,
+            came_at: head.next()?.parse().ok()?,
+            kind: head.next()?.into(),
+            id: head.next()?.into(),
+            text: text.into(),
+        })
+    }
 }
 
 /// A row opens only under its own version and name, so no two can be swapped.
 fn place(version: i64, name: &[u8]) -> String {
     format!("record {version} {}", hex(name))
+}
+
+fn kept_place(version: i64, last_day: i64) -> String {
+    format!("kept {version} {last_day}")
+}
+
+fn today() -> i64 {
+    now().div_euclid(DAY_MS)
 }
 
 fn kind_and_id(kind: &str, id: &str) -> String {
@@ -67,6 +113,13 @@ fn kind_and_id(kind: &str, id: &str) -> String {
 
 pub fn create_tables(sql: &SqlStorage) -> Outcome {
     sql.exec(TABLES, None)?;
+    Ok(())
+}
+
+/// Removes the versions whose time is up. This needs no key.
+pub fn remove_expired(sql: &SqlStorage) -> Outcome {
+    let delete = "DELETE FROM kept WHERE last_day < ?";
+    sql.exec(delete, vec![today().into()])?;
     Ok(())
 }
 
@@ -116,19 +169,49 @@ impl Rows {
         let Ok([Integer(version), Blob(name), Blob(sealed)]) = <[_; 3]>::try_from(row) else {
             return Err(Fault::Broken(Location::caller()));
         };
-        let text = self.keys.open(&place(version, &name), &sealed)?;
-        let row = String::from_utf8(text).ok().and_then(|text| {
-            let (head, text) = text.split_once('\n')?;
-            let mut head = head.splitn(3, ' ');
-            Some(Row {
-                version,
-                came_at: head.next()?.parse().ok()?,
-                kind: head.next()?.into(),
-                id: head.next()?.into(),
-                text: text.into(),
+        let contents = self.keys.open(&place(version, &name), &sealed)?;
+        let contents = str::from_utf8(&contents).unwrap_or_default();
+        Row::read(version, contents).ok_or(Fault::Broken(Location::caller()))
+    }
+
+    /// The versions that were replaced or deleted, or only one of them.
+    pub fn kept(&self, version: Option<i64>) -> Outcome<impl Iterator<Item = Outcome<Kept>>> {
+        self.select_kept("AND version = coalesce(?, version)", version.into())
+    }
+
+    fn select_kept(
+        &self,
+        rest: &str,
+        value: SqlStorageValue,
+    ) -> Outcome<impl Iterator<Item = Outcome<Kept>>> {
+        let query =
+            format!("SELECT version, last_day, sealed FROM kept WHERE last_day >= ? {rest}");
+        let rows = self.sql.exec(&query, vec![today().into(), value])?.raw();
+        Ok(rows.map(|row| self.open_kept(row?)))
+    }
+
+    fn open_kept(&self, row: Vec<SqlStorageValue>) -> Outcome<Kept> {
+        use SqlStorageValue::{Blob, Integer};
+        let Ok([Integer(version), Integer(last_day), Blob(sealed)]) = <[_; 3]>::try_from(row)
+        else {
+            return Err(Fault::Broken(Location::caller()));
+        };
+        let contents = self.keys.open(&kept_place(version, last_day), &sealed)?;
+        let contents = str::from_utf8(&contents).unwrap_or_default();
+        let kept = contents.split_once(' ').and_then(|(at, contents)| {
+            Some(Kept {
+                row: Row::read(version, contents)?,
+                replaced_at: at.parse().ok()?,
+                last_day,
             })
         });
-        row.ok_or(Fault::Broken(Location::caller()))
+        kept.ok_or(Fault::Broken(Location::caller()))
+    }
+
+    fn seal_kept(&self, kept: &Kept) -> Outcome<Vec<u8>> {
+        let contents = format!("{} {}", kept.replaced_at, kept.row.contents());
+        let place = kept_place(kept.row.version, kept.last_day);
+        self.keys.seal(&place, contents.as_bytes())
     }
 
     pub fn find(&self, kind: &str, id: &str) -> Outcome<Option<Row>> {
@@ -145,6 +228,12 @@ impl Rows {
     pub fn since(&self, version: i64) -> Outcome<impl Iterator<Item = Outcome<Row>>> {
         let rest = "record WHERE version > ? ORDER BY version";
         self.select(rest, vec![version.into()])
+    }
+
+    /// Those below a version, or all of them.
+    pub fn newest_first(&self, below: Option<i64>) -> Outcome<impl Iterator<Item = Outcome<Row>>> {
+        let rest = "record WHERE version < coalesce(?, version + 1) ORDER BY version DESC";
+        self.select(rest, vec![below.into()])
     }
 
     /// Exactly these versions, in this order. Fails if one is gone.
@@ -175,11 +264,24 @@ impl Rows {
         }
     }
 
-    /// Writes a record under the next version, in the place of `old`.
-    pub fn put(&self, record: &Record, old: Option<&Row>) -> Outcome<i64> {
+    /// Writes a record under the next version, in the place of `old`, which is kept.
+    pub fn put(&self, record: &Record, old: Option<Row>) -> Outcome<i64> {
         let version = self.last_version()? + 1;
-        if let Some(old) = old {
-            self.delete(old.version)?;
+        if let Some(row) = old {
+            self.delete(row.version)?;
+            let kept = Kept {
+                row,
+                replaced_at: now(),
+                last_day: today() + KEPT_DAYS,
+            };
+            self.sql.exec(
+                "INSERT INTO kept (version, last_day, sealed) VALUES (?, ?, ?)",
+                vec![
+                    kept.row.version.into(),
+                    kept.last_day.into(),
+                    self.seal_kept(&kept)?.into(),
+                ],
+            )?;
         }
         self.insert(&Row::new(version, now(), record))?;
         Ok(version)
@@ -191,21 +293,13 @@ impl Rows {
     }
 
     fn insert(&self, row: &Row) -> Outcome {
-        let Row {
-            version,
-            kind,
-            id,
-            came_at,
-            text,
-        } = row;
-        let wanted = kind_and_id(kind, id);
+        let wanted = kind_and_id(&row.kind, &row.id);
         let name = self.names.stand_ins(&wanted).next().unwrap_or_default();
-        // The kind and ID are also in the record, but reading that takes long.
-        let text = format!("{came_at} {kind} {id}\n{text}");
-        let sealed = self.keys.seal(&place(*version, &name), text.as_bytes())?;
+        let place = place(row.version, &name);
+        let sealed = self.keys.seal(&place, row.contents().as_bytes())?;
         self.sql.exec(
             "INSERT INTO record (version, name, sealed) VALUES (?, ?, ?)",
-            vec![(*version).into(), name.into(), sealed.into()],
+            vec![row.version.into(), name.into(), sealed.into()],
         )?;
         Ok(())
     }
@@ -223,25 +317,35 @@ impl Rows {
         if runtime::word(&self.storage, KEYS)?.as_ref() == Some(&newest) {
             return Ok(true);
         }
+        let name = || SqlStorageValue::from(from_hex(&newest));
         runtime::transaction(&self.storage, || {
-            let (mut old, mut bytes) = (Vec::new(), 0);
-            let rest = "record WHERE substr(sealed, 1, 4) != ?";
-            for row in self.select(rest, vec![from_hex(&newest).into()])? {
-                let row = row?;
-                bytes += row.text.len();
-                old.push(row);
-                if bytes > STEP_BYTES {
-                    break;
-                }
-            }
-            for row in &old {
+            let mut bytes = 0;
+            let mut has_room = |row: Option<&Row>| {
+                let had = bytes < STEP_BYTES;
+                bytes += row.map_or(0, |row| row.text.len());
+                had
+            };
+            let rows = self.select("record WHERE substr(sealed, 1, 4) != ?", vec![name()])?;
+            let rows = rows.take_while(|row| has_room(row.as_ref().ok()));
+            let rows = rows.collect::<Outcome<Vec<_>>>()?;
+            let kept = self.select_kept("AND substr(sealed, 1, 4) != ?", name())?;
+            let kept = kept.take_while(|kept| has_room(kept.as_ref().ok().map(|kept| &kept.row)));
+            let kept = kept.collect::<Outcome<Vec<_>>>()?;
+            for row in &rows {
                 self.delete(row.version)?;
                 self.insert(row)?;
             }
-            if old.is_empty() {
+            for kept in &kept {
+                self.sql.exec(
+                    "UPDATE kept SET sealed = ? WHERE version = ?",
+                    vec![self.seal_kept(kept)?.into(), kept.row.version.into()],
+                )?;
+            }
+            let is_done = rows.is_empty() && kept.is_empty();
+            if is_done {
                 runtime::set_word(&self.storage, KEYS, &newest)?;
             }
-            Ok(old.is_empty())
+            Ok(is_done)
         })
     }
 }

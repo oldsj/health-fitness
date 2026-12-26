@@ -132,6 +132,10 @@ export const rows = (
     ? object("DIRECTORY", where, "rows", { query, values })
     : object("STORES", where.store, "rows", { query, values });
 
+/** Asks a store something that no route asks for yet, see `Call` in store.rs. */
+export const askStore = (store: string, call: object): Promise<{ status: number; body: Loose }> =>
+  command("ask", { store, call });
+
 /** Everything in a store's database, as text. A byte that is no letter stays one character. */
 export const everythingIn = (store_id: string): Promise<string> =>
   object("STORES", store_id, "everything");

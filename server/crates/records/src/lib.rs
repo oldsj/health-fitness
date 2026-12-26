@@ -9,6 +9,6 @@ mod record;
 mod schema;
 
 pub use checks::Sha256;
-pub use merge::{Verdict, merged, verdict};
+pub use merge::{Verdict, merged, put_back, verdict};
 pub use record::{Record, Refused, read, read_line};
 pub use schema::{Unknown, is_id};
