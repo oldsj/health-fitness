@@ -129,8 +129,144 @@ private let three = [
     #expect(try watch.lifts.map(\.day) == [day("2026-03-25")])
     #expect(try watch.track == phone.track && watch.track?.weight == .kg(85))
 
+    // The last one doesn't count any more, so the one before it does.
+    try phone.store.write(now: at("26T07:30")) { writer in
+        let last = try writer.reader.lift(writer.reader.lifts().last!.id)!
+        for set in last.exercises[0].sets { try writer.reopenSet(set, in: last.id) }
+    }
+    _ = try send()
+    #expect(try watch.track == phone.track && watch.track?.weight == .kg(84))
+
     // What is taken back there goes here too.
     try phone.store.write(now: at("26T08:00")) { try $0.undoImport(batch) }
     _ = try send()
     #expect(try watch.lifts.isEmpty && watch.track == nil)
+}
+
+// MARK: Next to the user's own lifts
+
+extension Log {
+    /// The user's own workout with squats, 3 sets of 5.
+    fileprivate func makeWorkout(_ weight: Weight? = nil, _ time: String = "02T06:00") throws -> RecordID {
+        try store.make(time) { writer in
+            let slot = LiftSlot(
+                id: id(711).text, exerciseID: Samples.squat.text, trackID: id(712).text, target: RepTarget(5),
+                scheme: .straight(sets: 3))
+            let saved = try writer.saveRoutine([
+                .init(name: "Mine", workout: LiftWorkout(id: id(713).text, slots: [slot]))
+            ])
+            let track = RecordID(saved[0].workout.slots[0].trackID)!
+            if let weight { try writer.setWeight(weight, track: track) }
+            return track
+        }
+    }
+    /// One of the user's own lifts, by the plan that the app has for that day.
+    @discardableResult
+    fileprivate func lift(_ time: String, reps: Int, _ weight: Weight? = nil) throws -> LiftSession {
+        try store.make(time) { writer in
+            let gym = SavedGym(
+                name: "Gym", gear: .init(unit: .kg, bar: 20_000, plates: [.init(1_250, pairs: 40)]))
+            try writer.save(gym, id: Samples.gym)
+            let book = try writer.reader.liftBook(gym: Samples.gym)!
+            let day = day("2026-03-\(time.prefix(2))")
+            let plan = book.plan(id(713).text, on: day.date)!
+            var lift = try writer.startLift(plan, from: book, gym: Samples.gym, day: day, tz: "UTC")
+            for set in lift.exercises[0].sets where set.role != .warmup {
+                lift = try writer.logSet(set.id, in: lift.id, reps: reps, weight: weight)
+            }
+            return try writer.finishLift(lift.id)
+        }
+    }
+}
+
+@Test func anImportNeverMovesTheUsersOwnWeight() throws {
+    let old = [imported(1, "2026-03-04", squat: 100), imported(2, "2026-03-09", squat: 110)]
+    // A start that was found at 60 stays, and so does a count of misses with an import between them.
+    for misses in [false, true] {
+        let log = try Log()
+        let track = try log.makeWorkout(misses ? .kg(60) : nil)
+        func weight() throws -> LiftTrack? { try log.store.read { try $0.track(track) } }
+        for day in ["03", "07", "11"] {
+            try log.lift("\(day)T18:00", reps: misses ? 4 : 5, misses ? nil : .kg(60))
+        }
+        let before = try weight()
+        try log.add(old)
+        #expect(try weight() == before)
+
+        // Nor when it was taken back and comes again after another lift, or when a lift arrives after it.
+        try log.store.write(now: at("20T07:00")) { try $0.undoImport(batch) }
+        try log.lift("21T18:00", reps: 5)
+        let next = try weight()
+        try log.add(old, batch: id(702), "22T06:00")
+        #expect(try weight() == next)
+        let late = try Log()
+        _ = try late.store.importFile(log.store.export())
+        #expect(try late.store.read { try $0.track(track) } == next)
+    }
+}
+
+@Test func aLiftFromTheWatchThatArrivesAfterTheImportCountsAsItWas() throws {
+    let (phone, watch) = (try Log(), try Log(as: .watch))
+    let track = try phone.makeWorkout(.kg(60))
+    _ = try watch.store.importFile(phone.store.export())
+    try watch.lift("11T18:00", reps: 5)
+    let own = try watch.store.read { try $0.track(track) }
+    try phone.add([imported(1, "2026-03-09", squat: 100)], "12T06:00")
+    #expect(try phone.store.read { try $0.weight(of: track) } == .kg(100))
+    _ = try phone.store.importFile(watch.store.export())
+    #expect(try phone.store.read { try $0.track(track) } == own)
+}
+
+@Test func undoingAnOldImportAndThenANewOneBringsNothingBack() throws {
+    let log = try Log()
+    try log.add(Array(three.prefix(2)))
+    let old = try log.lifts[1].id
+    try log.add([imported(2, "2026-03-05", squat: 90, replaces: old)], batch: id(702), "21T06:00")
+    try log.store.write(now: at("22T06:00")) { try $0.undoImport(batch) }
+    #expect(try log.lifts.map(\.id).count == 1)
+    try log.store.write(now: at("23T06:00")) { try $0.undoImport(id(702)) }
+    #expect(try log.lifts.isEmpty)
+}
+
+@Test func phonesThatMatchedDifferentlyDontMixSets() throws {
+    // One knows both exercises, and the other left out the first.
+    var both = imported(1, "2026-03-02", squat: 80)
+    both.exercises.insert(
+        .init(name: "Row", id: Samples.row, isSeconds: false, sets: [.init(reps: 12, weight: .kg(30))]), at: 0
+    )
+    let phones = [try Log(), try Log()]
+    for phone in phones {
+        try phone.store.write(now: at("01T06:00")) {
+            try $0.save(
+                SavedExercise(name: "Row", LiftExercise(id: "", equipment: .barbell, mainMuscles: [.back])),
+                id: Samples.row)
+        }
+    }
+    try phones[0].add([both])
+    try phones[1].add([imported(1, "2026-03-02", squat: 80)], batch: id(702))
+    for (phone, other) in [(0, 1), (1, 0)] {
+        _ = try phones[phone].store.importFile(phones[other].store.export())
+        for exercise in try phones[phone].lifts.flatMap(\.exercises) {
+            let isRow = exercise.plan.exercise.id == Samples.row.text
+            #expect(exercise.sets.allSatisfy { $0.weight == .kg(isRow ? 30 : 80) })
+        }
+    }
+}
+
+@Test func theWatchNeverTakesHalfOfAnImportedLift() throws {
+    let (phone, watch) = (try Log(), try Log(as: .watch))
+    try phone.add([imported(1, "2026-03-02", squat: 80)])
+    let records = try phone.store.read { reader in
+        try reader.fetch(LiftEvent.self, where: "1", []).map { try reader.record(.liftEvent, $0.id)! }
+    }
+    for count in 1..<records.count {
+        for part in [records.prefix(count), records.suffix(count)] {
+            let half = try Log(as: .watch)
+            _ = try half.store.merge(Array(part))
+            #expect(
+                try half.store.read { try $0.liveLift() } == nil && half.lifts.isEmpty && half.track == nil)
+        }
+    }
+    _ = try watch.store.merge(records.reversed())
+    #expect(try watch.track == phone.track && watch.lifts == phone.lifts)
 }

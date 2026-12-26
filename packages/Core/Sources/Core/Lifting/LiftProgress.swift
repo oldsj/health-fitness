@@ -91,6 +91,7 @@ extension LiftTrack {
 
         var update = LiftTrackUpdate(track: afterGap(on: day, loads: loads, config: config).0, outcome: .held)
         update.track.lastTrained = day
+        update.track.isFromElsewhere = nil
         update.track.skipsInARow = 0
         if result.isHeld || result.stoppedForPain { return update }
 

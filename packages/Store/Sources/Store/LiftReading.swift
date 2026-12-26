@@ -40,7 +40,7 @@ public struct TrackChoice: Hashable, Sendable {
 }
 
 /// Where a lift or a track event comes in the history of a track.
-struct TrackPlace: Comparable {
+struct TrackPlace: Hashable, Comparable {
     let at: String
     let source: String
 
