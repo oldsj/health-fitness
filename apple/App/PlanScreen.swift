@@ -85,6 +85,7 @@ struct PlanScreen: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(cell.day.text()).font(.headline)
                 Text(words(cell)).foregroundStyle(.quietText)
+                if let then = then(cell) { Text(then).foregroundStyle(.quietText) }
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
@@ -106,6 +107,13 @@ struct PlanScreen: View {
             workout.name, workout.length(unit),
             cell.insteadOf.map { "instead of the \($0.name)" }, cell.state == .today ? "today" : nil,
         ].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// "Then easy run, 5 km, about 32 min", on a day with two that are still ahead.
+    private func then(_ cell: WeekCell) -> String? {
+        guard cell.workout != nil, let second = model.pick.week[cell.day]?.second?.workout else { return nil }
+        return ["Then \(second.name.lowercased())", second.length(unit)].filter { !$0.isEmpty }
+            .joined(separator: ", ")
     }
 }
 
