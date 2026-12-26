@@ -113,16 +113,27 @@ public struct Reader {
         )
     }
 
-    /// The first day with a workout, a run of ours or a lift with a set, however long ago.
-    public func firstTraining() throws -> Day? {
+    /// The first day with a workout from Health or a run of ours, however long ago. A lift that was only logged
+    /// here or came from a file isn't one: it says nothing about runs, rides and walks.
+    ///
+    /// - Parameter ours: The bundle IDs of this app. Health always gives an app what it wrote itself, so a lift
+    ///   of ours in there says no more than here.
+    public func firstWorkout(ours: [String]) throws -> Day? {
         try String.fetchOne(
             db,
             sql: """
                 SELECT MIN(day) FROM (
                     SELECT day FROM workout WHERE counts
-                    UNION ALL SELECT day FROM run_session
-                    UNION ALL SELECT day FROM lift_session WHERE state = 'finished' AND logged_sets > 0)
-                """
+                        AND NOT (type = 'lift' AND source_bundle IN (\(databaseQuestionMarks(count: ours.count))))
+                    UNION ALL SELECT day FROM run_session)
+                """, arguments: StatementArguments(ours)
+        ).flatMap(Day.init)
+    }
+
+    /// The first day with a lift that has sets, logged here or from a file, however long ago.
+    public func firstLift() throws -> Day? {
+        try String.fetchOne(
+            db, sql: "SELECT MIN(day) FROM lift_session WHERE state = 'finished' AND logged_sets > 0"
         ).flatMap(Day.init)
     }
 

@@ -604,6 +604,28 @@ private func easyRunToday() throws -> UserOverride {
     #expect(try new.today(at: now.addingTimeInterval(27 * 86_400))?.pick != nil)
 }
 
+/// Lifts from a file say nothing about runs, rides or walks. Unknown stays unknown.
+@Test func aFileOfLiftsIsThePastOnlyOfAWeekOfLifts() async throws {
+    let pair = try await Pair(.nothing)
+    let rows = (1...9).map { "2026/01/0\($0),\($0),A,Squat,18:00,18:40,5,60" }
+    let head = "Date,Workout,Workout Name,Exercise,Start Time,End Time,Set 1 (Reps),Set 1 (KG)"
+    let file = try StrongLiftsFile(Data(([head] + rows).joined(separator: "\n").utf8), today: today)
+    try pair.phone.store.write(now: now) { writer in
+        try writer.save(LiftImportDraft(file, writer.reader, now: now, in: zone), tz: zone.identifier)
+    }
+    for mix in [StartingMix.running, .riding, .getMoving, .strength] {
+        try pair.phone.store.write(now: now) { writer in
+            var week = try #require(try WeekSettings(writer.reader))
+            week.mix = mix.mix()
+            try week.save(writer)
+        }
+        try pair.sendDay()
+        for known in try [pair.phone.known(), #require(try pair.today()).known] {
+            #expect(known.hasPlan == (mix == .strength), "\(mix)")
+        }
+    }
+}
+
 /// It is the user's own word, for one source, and they can take it back.
 @Test func nothingOlderOpensThePlanAndNeverTheScore() async throws {
     let pair = try await Pair(.nothing)

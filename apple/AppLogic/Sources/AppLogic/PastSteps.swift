@@ -73,16 +73,20 @@ extension PastFacts {
     ///
     /// - Parameters:
     ///   - readFrom: The first day of Health that was read in full.
+    ///   - onlyLifts: Lifts are all that the week has.
     ///   - answers: Oldest first.
     init(
-        _ reader: Reader, readFrom: LocalDate?, _ recovery: RecoveryHistory?, firstNight: LocalDate?,
-        _ answers: [Saved<Answer>]
+        _ reader: Reader, readFrom: LocalDate?, onlyLifts: Bool, _ recovery: RecoveryHistory?,
+        firstNight: LocalDate?, _ answers: [Saved<Answer>]
     ) throws {
         // Health doesn't say whether the app may read it. So before the first workout there is, it could as
         // well be closed to us as empty.
-        let first = try reader.firstTraining()?.date
+        var from = try reader.firstWorkout(ours: ourBundles()).map { max($0.date, readFrom ?? $0.date) }
+        // Lifts have other sources: a file, and what was logged here. They know nothing of runs, rides and
+        // walks, so for a week with any of those they aren't the past.
+        if onlyLifts, let lift = try reader.firstLift()?.date { from = min(from ?? lift, lift) }
         self.init(
-            from: first.map { max($0, readFrom ?? $0) }, nights: recovery?.baselines.nights,
+            from: from, nights: recovery?.baselines.nights,
             firstNight: firstNight,
             nothingOlder: Set(
                 PastSource.allCases.filter { source in

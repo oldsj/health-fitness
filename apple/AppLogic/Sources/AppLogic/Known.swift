@@ -221,8 +221,9 @@ public struct Known: Sendable {
         pastFacts =
             try sent.map { $0.past ?? PastFacts($0.snapshot.derived) }
             ?? PastFacts(
-                reader, readFrom: history.from, derived.recovery, firstNight: self.nights?.first?.day, answers
-            )
+                reader, readFrom: history.from,
+                onlyLifts: try reader.goal() == nil && config.plan.mix.hasOnlyLifts, derived.recovery,
+                firstNight: self.nights?.first?.day, answers)
 
         // Sore spots.
         let visits = try reader.visits()

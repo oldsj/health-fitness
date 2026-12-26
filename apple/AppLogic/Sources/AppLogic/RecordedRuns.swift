@@ -9,8 +9,13 @@ import Store
 ///
 /// - Parameter own: The one of the app that asks.
 public func isOurs(_ source: String, own: String? = Bundle.main.bundleIdentifier) -> Bool {
-    guard let phone = own?.replacing(".watchkitapp", with: ""), !phone.isEmpty else { return false }
-    return source == phone || source == phone + ".watchkitapp"
+    ourBundles(own).contains(source)
+}
+
+/// The phone and the watch.
+func ourBundles(_ own: String? = Bundle.main.bundleIdentifier) -> [String] {
+    guard let phone = own?.replacing(".watchkitapp", with: ""), !phone.isEmpty else { return [] }
+    return [phone, phone + ".watchkitapp"]
 }
 
 extension Writer {
