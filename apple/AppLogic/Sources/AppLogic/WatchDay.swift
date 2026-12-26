@@ -4,14 +4,19 @@ import Store
 
 // What the watch adds to the day that the phone sent.
 
+extension History {
+    func training(from day: LocalDate) -> (runs: [Run], lifts: [Lift], rides: [Ride], walks: [Walk]) {
+        (
+            runs.filter { $0.day >= day }, lifts.filter { $0.day >= day },
+            rides.filter { $0.day >= day }, walks.filter { $0.day >= day }
+        )
+    }
+}
+
 extension SentDay {
     /// What the watch saw in Health that the phone may not have had yet. The rules skip what they have.
     func newer(in history: History) -> (runs: [Run], lifts: [Lift], rides: [Ride], walks: [Walk]) {
-        let day = snapshot.derived.asOf
-        return (
-            history.runs.filter { $0.day >= day }, history.lifts.filter { $0.day >= day },
-            history.rides.filter { $0.day >= day }, history.walks.filter { $0.day >= day }
-        )
+        history.training(from: snapshot.derived.asOf)
     }
 
     /// The training that both know of, day by day.

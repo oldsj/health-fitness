@@ -84,6 +84,28 @@ extension Phone {
     #expect(done.pick.isDone && done.known.cells(done.pick)[1].state == .done)
 }
 
+/// From the watch, for example. The phone opens later, and only then does it read Health again.
+@Test func aRunCountsBeforeHealthIsReadAgain() async throws {
+    let phone = try Phone()
+    try phone.setUp(.running)
+    let tuesday = morning(-1)
+    try await phone.read(InventedHealth(.runner, now: tuesday, calendar: calendar), at: tuesday)
+    let before = try phone.open(at: now)
+    #expect(!before.pick.isDone && before.pick.pick.kind.isRun)
+    try phone.store.write(now: now) { writer in
+        try writer.save(
+            Store::Workout(
+                type: "run", startedAt: Moment(now.addingTimeInterval(-2_000)), endedAt: Moment(now),
+                day: Day(today), tz: zone.identifier, sourceBundle: "com.example.app",
+                km: before.pick.pick.run?.km))
+    }
+    let after = try phone.open(at: now.addingTimeInterval(60))
+    #expect(after.pick.isDone)
+    // The days since the last look don't turn into days off.
+    #expect(after.known.history.through == today.adding(days: -1))
+    #expect(after.known.inputs(choosing: nil).today.trainingThrough == today.adding(days: -1))
+}
+
 @Test func aChoiceHoldsForTheDayAndNeverBeatsAStop() async throws {
     let phone = try Phone()
     try phone.setUp(.running)
