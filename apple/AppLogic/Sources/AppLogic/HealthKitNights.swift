@@ -105,6 +105,13 @@ public struct HealthKitNights: NightSource {
     public func sharedFrom() async throws -> Date? {
         try await store.earliestAuthorizedSampleDate(for: Self.types).values.max()
     }
+
+    public func oldest() async throws -> Date? {
+        try await HKSampleQueryDescriptor(
+            predicates: [.categorySample(type: Self.sleep)], sortDescriptors: [SortDescriptor(\.startDate)],
+            limit: 1
+        ).result(for: store).first?.startDate
+    }
 }
 
 extension SampleSource {

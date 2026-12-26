@@ -37,6 +37,12 @@ struct Phone {
         try await HealthImport(into: store, from: source, file: file, own: "com.example.app")
             .run(now: time, in: zone)
     }
+    /// Everything older, once the newest is in.
+    func readOlder(_ source: any HealthSource, _ nights: any NightSource, at time: Date = now) async throws {
+        try await OlderImport(
+            into: store, workouts: source, nights: nights, file: file, own: "com.example.app"
+        ).run(now: time, in: zone)
+    }
     func openKnee() throws -> RecordID { try openSpot(.knee) }
 
     func openSpot(_ area: BodyArea) throws -> RecordID {
@@ -105,6 +111,7 @@ actor FakeHealth: HealthSource {
         ([], deleted, Data())
     }
     func sharedFrom() -> Date? { nil }
+    func oldest() -> Date? { all.map(\.start).min() }
 }
 
 @Test func importStopsAndGoesOn() async throws {

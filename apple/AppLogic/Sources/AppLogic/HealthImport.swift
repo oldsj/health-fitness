@@ -69,11 +69,13 @@ public protocol HealthSource: Sendable {
     ) async throws -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data)
     /// Set when the user shared only what is newer than this.
     func sharedFrom() async throws -> Date?
+    /// When the oldest workout that the app may read started.
+    func oldest() async throws -> Date?
 }
 
 /// Brings workouts from Health into the database: the last 90 days, newest month first, and after
 /// that only what changed. It can stop at any point. The next run goes on from the last whole month,
-/// and reading something twice changes nothing.
+/// and reading something twice changes nothing. On the phone, `OlderImport` then brings in the rest.
 public struct HealthImport: Sendable {
     public struct Progress: Codable, Equatable, Sendable {
         /// The months count back from here.
@@ -165,8 +167,9 @@ public struct HealthImport: Sendable {
         let changes = try await source.changes(since: bookmark)
         // An effort rated later, or heart rate that arrives late, doesn't change the workout itself.
         let lately = try await source.workouts(from: now.addingTimeInterval(-7 * Self.day), to: now)
+        // The phone keeps old ones too, such as those that another app adds later. The watch needs none of them.
         let oldest = Self.start(ofMonth: Self.months - 1, before: startedAt)
-        let changed = changes.added.filter { $0.start >= oldest } + lately
+        let changed = changes.added.filter { store.role == .phone || $0.start >= oldest } + lately
         progress.hasFound =
             try save(changed, deleted: changes.deleted, now: now, today: today) || progress.hasFound
         progress.bookmark = changes.bookmark
@@ -175,7 +178,7 @@ public struct HealthImport: Sendable {
     }
 
     /// Returns whether there was a workout to save.
-    private func save(
+    func save(
         _ found: [HealthWorkout], deleted: [UUID] = [], now: Date, today: Day
     ) throws -> Bool {
         let found = found.filter { !$0.isTest && $0.end > $0.start }

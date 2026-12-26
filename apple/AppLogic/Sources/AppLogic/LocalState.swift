@@ -13,6 +13,8 @@ public struct LocalState: Codable, Equatable, Sendable {
     /// Setup went all the way to "What I found".
     public var isSetUp = false
     public var health = HealthImport.Progress()
+    /// On the phone, how far back everything older was read. `nil` before that began.
+    public internal(set) var older: OlderImport.Progress?
     public var lastCopy: Date?
     /// When this database was first opened here. The reminder to save a copy counts from it.
     public var firstOpened: Date

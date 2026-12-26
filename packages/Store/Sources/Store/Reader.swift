@@ -76,6 +76,43 @@ public struct Reader {
         try saved(type, id)
     }
 
+    /// The last workout before a day that counts, whichever of these types it was.
+    public func lastWorkout(before day: Day, types: [String]) throws -> Saved<Workout>? {
+        let marks = types.map { _ in "?" }.joined(separator: ", ")
+        return try fetch(
+            Workout.self,
+            where: """
+                id = (SELECT id FROM workout WHERE day < ? AND counts AND type IN (\(marks))
+                ORDER BY started_at DESC LIMIT 1)
+                """, StatementArguments([day.text] + types)
+        ).first
+    }
+
+    /// How much there is from before a day, and the first day with something. A copy of a workout isn't counted.
+    public func older(than day: Day) throws -> (workouts: Int, nights: Int, from: Day?) {
+        func look(_ table: String, _ condition: String) throws -> (Int, String?) {
+            let row = try Row.fetchOne(
+                db, sql: "SELECT COUNT(*), MIN(day) FROM \(table) WHERE day < ? AND \(condition)",
+                arguments: [day.text])!
+            return (row[0], row[1])
+        }
+        let (workouts, first) = try look("workout", "counts")
+        let (nights, firstNight) = try look("daily_metric", "1")
+        return (workouts, nights, [first, firstNight].compactMap(\.self).min().flatMap(Day.init))
+    }
+
+    /// How much there is of everything, by the type of workout, and the first day with something. A copy of a
+    /// workout isn't counted.
+    public func past() throws -> (workouts: [String: Int], nights: Int, from: Day?) {
+        let rows = try Row.fetchAll(
+            db, sql: "SELECT type, COUNT(*) AS n, MIN(day) AS day FROM workout WHERE counts GROUP BY type")
+        let night = try Row.fetchOne(db, sql: "SELECT COUNT(*) AS n, MIN(day) AS day FROM daily_metric")!
+        return (
+            Dictionary(uniqueKeysWithValues: rows.map { ($0["type"], $0["n"]) }), night["n"],
+            (rows + [night]).compactMap { $0["day"] as String? }.min().flatMap(Day.init)
+        )
+    }
+
     /// As it is saved, for any kind.
     func saved<Body: RecordBody>(_ type: Body.Type) throws -> [Saved<Body>] {
         try fetch(type, where: "1", [])

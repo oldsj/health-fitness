@@ -528,6 +528,8 @@ extension LocalDate {
     func text() -> String { date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
     /// Without the weekday.
     func shortText() -> String { date.formatted(.dateTime.month(.abbreviated).day()) }
+    /// For a day that can be in another year.
+    func longText() -> String { date.formatted(.dateTime.year().month(.abbreviated).day()) }
 }
 
 /// "1 run", "3 runs"

@@ -16,6 +16,8 @@ public protocol NightSource: Sendable {
     func changes(since bookmark: Data, from: Date) async throws -> NightChanges
     /// Set when the user shared only what is newer than this.
     func sharedFrom() async throws -> Date?
+    /// When the oldest sleep that the app may read started.
+    func oldest() async throws -> Date?
 }
 
 public struct NightChanges: Sendable {
@@ -34,7 +36,7 @@ public struct NightChanges: Sendable {
 
 /// Brings nights from Health into the database, as one `DailyMetric` for each: the last 80, newest
 /// first, and after that only what changed. Like `HealthImport`, it can stop at any point, and reading
-/// something twice changes nothing.
+/// something twice changes nothing. `OlderImport` brings in the nights before them.
 public struct NightImport: Sendable {
     public struct Progress: Codable, Equatable, Sendable {
         /// The parts count back from this day.
@@ -76,12 +78,10 @@ public struct NightImport: Sendable {
     public func run(
         now: Date, in timeZone: TimeZone, onPart: @Sendable (Int) async -> Void = { _ in }
     ) async throws {
-        let config = try store.read { try Core::Config($0.config()?.body, nil) }.recovery
         let today = LocalMoment(now, in: timeZone)!.day
         let sharedFrom = try await source.sharedFrom()
-        let reader = Days(
-            store: store, source: source, config: config, now: now, today: today,
-            sharedFrom: sharedFrom.flatMap { LocalMoment($0, in: timeZone)?.day })
+        let reader = try reader(
+            now: now, today: today, sharedFrom: sharedFrom.flatMap { LocalMoment($0, in: timeZone)?.day })
 
         var progress: Progress
         if let saved = file.state.health.nights, saved.isGood(sharedFrom: sharedFrom) {
@@ -126,6 +126,12 @@ public struct NightImport: Sendable {
         progress.bookmark = changes.bookmark
         try file.update { $0.health.nights = progress }
     }
+
+    func reader(now: Date, today: LocalDate, sharedFrom: LocalDate?) throws -> NightReader {
+        let config = try store.read { try Core::Config($0.config()?.body, nil) }.recovery
+        return NightReader(
+            store: store, source: source, config: config, now: now, today: today, sharedFrom: sharedFrom)
+    }
 }
 
 extension NightImport.Progress {
@@ -138,7 +144,7 @@ extension NightImport.Progress {
 }
 
 /// Reads some days and saves their nights.
-private struct Days {
+struct NightReader {
     let store: Store
     let source: any NightSource
     let config: RecoveryConfig
@@ -148,7 +154,11 @@ private struct Days {
     let sharedFrom: LocalDate?
 
     /// Returns whether there was a night.
-    func read(_ days: ClosedRange<LocalDate>, hasDeleted: Bool = false) async throws -> Bool {
+    ///
+    /// - Parameter deletes: A saved night that Health doesn't have goes.
+    func read(
+        _ days: ClosedRange<LocalDate>, hasDeleted: Bool = false, deletes: Bool = true
+    ) async throws -> Bool {
         // With two days more on each side, so that sleep at the edge is there as a whole.
         func date(_ day: LocalDate) -> Date {
             now.addingTimeInterval(Double(day.days(since: today)) * 86_400)
@@ -167,13 +177,14 @@ private struct Days {
         }
 
         // Without any sleep, the user may have taken back the permission. That deletes nothing here.
-        let isReadable = !sleep.isEmpty || hasDeleted
+        let isReadable = deletes && (!sleep.isEmpty || hasDeleted)
         try store.write(now: now) { writer in
             for night in found { try writer.save(night) }
+            guard isReadable else { return }
             let here = Set(found.map(\.day))
             for old in try writer.reader.all(
                 DailyMetric.self, days: Day(days.lowerBound)...Day(days.upperBound))
-            where isReadable && !here.contains(old.body.day)
+            where !here.contains(old.body.day)
                 && sharedFrom.map({ old.body.day.date > $0 }) ?? true
             {
                 try writer.delete(DailyMetric.self, old.id)

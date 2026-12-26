@@ -26,8 +26,9 @@
                 let person = chosen ?? .runner
             #endif
             return (
-                InventedHealth(person, now: .now, calendar: .current),
-                InventedNights(person, lastNight: lastNight ?? .usual, now: .now, calendar: .current)
+                InventedHealth(person, days: 500, now: .now, calendar: .current),
+                InventedNights(
+                    person, lastNight: lastNight ?? .usual, days: 200, now: .now, calendar: .current)
             )
         }
 
