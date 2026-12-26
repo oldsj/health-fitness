@@ -443,4 +443,22 @@ extension DailyRules {
             #expect(nothing.limits.blockedRuns.contains(.quality))
         }
     }
+
+    /// Health was last read two days ago, and the other device saw only a part of yesterday.
+    @Test(arguments: [steady, [], [run(3, 4)], (12...40).map { run($0, 5) }])
+    func whatWasSeenOfADayNeverLoosens(runs: [Run]) {
+        let seen: [(lifts: [Lift], rides: [Ride])] = [
+            ([lift(1, .none)], []), ([], [Ride(id: "ride", day: today.adding(days: -1), minutes: 30)]),
+        ]
+        func limits(_ lifts: [Lift] = [], _ rides: [Ride] = []) -> Limits {
+            var day = input()
+            day.log = log(runs, through: 2)
+            day.log.add(lifts: lifts, rides: rides)
+            return DailyRules(day).limits
+        }
+        #expect(limits().blockedRuns.isSuperset(of: .hard))
+        for (lifts, rides) in seen {
+            #expect(limits(lifts, rides).isAtLeastAsStrict(as: limits()), "\(lifts) \(rides)")
+        }
+    }
 }

@@ -150,18 +150,17 @@ struct WeekPlanner {
         return layout
     }
 
-    /// Yesterday. A day that hasn't synced may have been a hard one.
+    /// Yesterday. A day that hasn't synced may have been a hard one, whatever was seen of it. Once something
+    /// was seen, a lift that may be missing doesn't count: that would only put a run in place of today's lift.
     private var before: WeekLayout.Before {
         let yesterday = day.adding(days: -1)
         let row = log.daysInRow(before: day, config: config.training)
-        guard let entry = log[yesterday] else {
-            guard let from = log.from, from < day else { return WeekLayout.Before() }
-            let planned = saved?.latest.contains { $0.day == yesterday && $0.kind == .lift }
-            return WeekLayout.Before(
-                hasHardRun: true, hasRun: true, hasHeavyLegs: true, hasLift: planned ?? true, row: row,
-                trained: true)
-        }
-        return before(entry, row: row)
+        let seen = log[yesterday].map { before($0, row: row) }
+        guard log.isOpen(yesterday) else { return seen ?? WeekLayout.Before() }
+        let planned = saved?.latest.contains { $0.day == yesterday && $0.kind == .lift }
+        return WeekLayout.Before(
+            hasHardRun: true, hasRun: true, hasHeavyLegs: true,
+            hasLift: seen?.hasLift ?? planned ?? true, kinds: seen?.kinds ?? [], row: row, trained: true)
     }
 
     private func before(_ entry: TrainingDay, row: Int) -> WeekLayout.Before {
@@ -266,7 +265,7 @@ struct WeekPlanner {
         var days: [LaidWeek.Day] = []
         for (index, cell) in cells.enumerated() {
             let date = day.adding(days: index)
-            log.through = max(log.through, date)
+            log.plan(from: day, through: date)
             let limits = date == day ? ask.limits ?? self.limits(on: date, log) : self.limits(on: date, log)
             let fixed = date == day ? ask.fixed : nil
             var workouts = fixed ?? []

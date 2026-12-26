@@ -58,7 +58,7 @@ struct UnnamedRun: Hashable, Codable, Sendable {
 /// The user's training by day, and which days are known at all.
 ///
 /// A day inside `from...through` with no entry was a day off. A day outside it is unknown,
-/// which is never the same as a day off.
+/// which is never the same as a day off. An entry there is what was seen of it, and there can be more.
 public struct DayLog: Hashable, Codable, Sendable {
     /// Oldest first. Only days with something in them.
     public private(set) var days: [TrainingDay] = []
@@ -73,6 +73,8 @@ public struct DayLog: Hashable, Codable, Sendable {
     /// What the user said their longest run of the past month was. 0 is "I haven't run". Asked for
     /// once, and used only until there are 30 days of history.
     public var statedLongestKm: Double?
+    /// The days between the last sync and a plan that went past them. Only while a week is laid out.
+    private var gap: ClosedRange<LocalDate>?
 
     public init(
         runs: [Run] = [], lifts: [Lift] = [], rides: [Ride] = [], walks: [Walk] = [], from: LocalDate?,
@@ -173,10 +175,24 @@ public struct DayLog: Hashable, Codable, Sendable {
         hardRuns?.removeAll { $0.day < day }
     }
 
-    /// `nil` when the day is unknown. A known day without training comes back empty.
+    /// `nil` when nothing is known of the day. A known day without training comes back empty. What an open
+    /// day doesn't have in it is unknown.
     public subscript(day: LocalDate) -> TrainingDay? {
         if let entry = days.last(where: { $0.day <= day }), entry.day == day { return entry }
-        return isKnown(day) ? TrainingDay(day: day) : nil
+        return isKnown(day) && !isOpen(day) ? TrainingDay(day: day) : nil
+    }
+
+    /// A day after the last sync. One device may have seen something on it, but not all there was.
+    func isOpen(_ day: LocalDate) -> Bool {
+        guard let from, from <= day else { return false }
+        return day > through || gap?.contains(day) == true
+    }
+
+    /// Takes the days from `today` to `last` as planned. The ones that nobody knows before them stay open.
+    mutating func plan(from today: LocalDate, through last: LocalDate) {
+        let next = through.adding(days: 1)
+        if next < today { gap = next...today.adding(days: -1) }
+        through = max(through, last)
     }
 
     public func isKnown(_ day: LocalDate) -> Bool {
@@ -264,7 +280,8 @@ extension DayLog {
         statedLongestKm == nil && from.map { day.days(since: $0) < 29 } ?? true
     }
 
-    /// What a cap on 7 days leaves for today. An unknown day counts as an even share of it.
+    /// What a cap on 7 days leaves for today. An unknown day counts as an even share of it, and an open day
+    /// before today as at least that.
     /// If no history can be read at all, only the runs that are in here count: with a share for
     /// each unknown day nobody would run again.
     ///
@@ -274,7 +291,9 @@ extension DayLog {
         let back = first.map { min(6, max(0, day.days(since: $0))) } ?? 6
         let unknown = from == nil ? 0 : (0...back).count { self[day.adding(days: -$0)] == nil }
         let done = window(day, from: back, to: 0).reduce(0) { $0 + $1.runKm }
-        return max(0, weekKm - done - Double(unknown) * weekKm / 7)
+        let unseen = window(day, from: back, to: 0).filter { $0.day < day && isOpen($0.day) }
+            .reduce(0) { $0 + max(0, weekKm / 7 - $1.runKm) }
+        return max(0, weekKm - done - Double(unknown) * weekKm / 7 - unseen)
     }
 
     /// Runs in the 6 days before `day` and on it.
@@ -333,7 +352,7 @@ extension DayLog {
         guard let from else { return 0 }
         var count = 0
         var current = day
-        while current >= from, self[current]?.isTraining ?? true {
+        while current >= from, isOpen(current) || self[current]?.isTraining ?? true {
             count += 1
             current = current.adding(days: -1)
         }

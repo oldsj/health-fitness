@@ -173,11 +173,12 @@ public struct Limits: Hashable, Codable, Sendable {
     ///
     /// - Parameter unknownWasRun: Whether there may have been a run yesterday if nobody knows.
     mutating func spaceRuns(on day: LocalDate, _ log: DayLog, unknownWasRun: Bool) {
+        let yesterday = day.adding(days: -1)
         if isWeekFull(on: day, log) { blockedRuns.formUnion(.training) }
         if let qualityPerWeek, log.qualityInWeek(on: day) >= qualityPerWeek { blockedRuns.insert(.quality) }
         if restDayBetweenRuns,
             log.hasRun(from: day, through: day)
-                || log[day.adding(days: -1)].map({ $0.runs > 0 }) ?? unknownWasRun
+                || log[yesterday].map({ $0.runs > 0 || log.isOpen(yesterday) }) ?? unknownWasRun
         {
             blockedRuns.formUnion(.training)
         }

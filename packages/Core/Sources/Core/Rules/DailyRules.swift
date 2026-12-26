@@ -288,11 +288,14 @@ public struct DailyRules: Hashable, Codable, Sendable {
             }
             if !reasons.isEmpty { fire(.takeItEasy, reasons, easy) }
             // R9
-            let yesterday = log[day.adding(days: -1)]
+            let yesterday = day.adding(days: -1)
             var spacing: [RuleReason] = []
-            if yesterday == nil { spacing.append(.yesterdayUnknown) }
-            if log.hasHardRun(on: day.adding(days: -1)) { spacing.append(.hardRunYesterday) }
-            if yesterday?.hasHeavyLegs == true { spacing.append(.heavyLegsYesterday) }
+            if log.hasHardRun(on: yesterday) { spacing.append(.hardRunYesterday) }
+            if log[yesterday]?.hasHeavyLegs == true { spacing.append(.heavyLegsYesterday) }
+            // What was seen says more than what may be missing.
+            if spacing.isEmpty, log[yesterday] == nil || log.isOpen(yesterday) {
+                spacing.append(.yesterdayUnknown)
+            }
             if !spacing.isEmpty {
                 var limits = Limits()
                 limits.blockedRuns = .hard
