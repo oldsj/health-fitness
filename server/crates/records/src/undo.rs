@@ -95,9 +95,9 @@ fn could_loosen(kind: &str, field: &str, old: Option<&Value>, now: Option<&Value
             // Without an answer now, any answer could allow more.
             now.is_none() || rank(answer(old)) < rank(answer(now))
         }
-        ("pain_check", "during" | "this_morning") => {
-            now.is_none() || number(answer(old).as_ref()) < number(answer(now).as_ref())
-        }
+        // More pain can allow more too: a sore spot that is no better than in its first week stops the running,
+        // and with more pain in that week it is better. So no other number is plainly the more careful one.
+        ("pain_check", "during" | "this_morning") => now.is_none() || answer(old) != answer(now),
         ("pain_issue", "note")
         | ("exercise", "name" | "note" | "archived")
         | ("profile", "distance_unit" | "weight_unit" | "week_pattern") => false,
