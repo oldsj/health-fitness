@@ -694,6 +694,7 @@ The log button settles in 0.2 seconds, and the rest color drains steadily. A [pi
 | Before any Health access | "Hello", why Health is needed, "Choose all data, not only the last 30 days", one button. Then what comes when: a pick today, a score after 14 nights, and with runs, running load after 28 days |
 | No permission, or nothing found | "No data found. Check permissions." with a link. The app can't tell the two apart, so it doesn't guess |
 | Set up before the app read sleep | A card on Today and Body: "Last night can count too", what it reads and why, one button. Everything else stays as it was |
+| The newest workouts are being read | "Reading your last workouts…" in place of the pick. Sore spots, check-ins, "How do you feel?" and "Something feels wrong" are there meanwhile |
 | Last night not in yet | The planned workout, "Waiting for last night's sleep. This may change once." Recovery: "Not here yet" |
 | The pick changed after the wait | One line saying what changed. Never more than once, and never after the workout started |
 | No sleep recorded | "No sleep recorded last night." The pick uses how the user feels. Never yesterday's score |

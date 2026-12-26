@@ -15,16 +15,19 @@ public struct SentDay: Codable, Equatable, Sendable {
     public var lastNight: NightValues?
     /// Without it the watch could offer what the user swapped for a sore spot.
     public var liftWishes: LiftWishes?
+    /// How much of the past the phone has. `nil` from a version that didn't say.
+    public var past: PastFacts?
 
     public init(
         phone: RecordID, made: Date, snapshot: DaySnapshot, lastNight: NightValues? = nil,
-        liftWishes: LiftWishes? = nil
+        liftWishes: LiftWishes? = nil, past: PastFacts? = nil
     ) {
         self.phone = phone.text
         self.made = made
         self.snapshot = snapshot
         self.lastNight = lastNight
         self.liftWishes = liftWishes
+        self.past = past
     }
 
     /// Reads what `Exchange.day` made. Throws if a newer version of the app made it.
@@ -155,21 +158,23 @@ public struct Exchange: Sendable {
     /// - Parameter again: The watch asked for it.
     public func day(
         _ snapshot: DaySnapshot, lastNight: NightValues? = nil, wishes: LiftWishes? = nil,
-        again: Bool = false, now: Date
+        past: PastFacts? = nil, again: Bool = false, now: Date
     ) throws -> (data: Data, sent: LocalState.LastDay)? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         var said = SHA256()
         said.update(data: try encoder.encode(snapshot))
         said.update(data: try encoder.encode(lastNight))
-        // Only with wishes, so that an update alone doesn't make a day look new.
+        // Only with something in them, so that an update alone doesn't make a day look new.
         if let wishes { said.update(data: try encoder.encode(wishes)) }
+        if let past { said.update(data: try encoder.encode(past)) }
         let hash = said.finalize().map { String(format: "%02x", $0) }.joined()
         let last = file.state.lastDay
         if !again, last?.hash == hash { return nil }
         let made = max(now, last?.made.addingTimeInterval(0.001) ?? now)
         let day = SentDay(
-            phone: store.deviceID, made: made, snapshot: snapshot, lastNight: lastNight, liftWishes: wishes)
+            phone: store.deviceID, made: made, snapshot: snapshot, lastNight: lastNight, liftWishes: wishes,
+            past: past)
         return (try encoder.encode(day).packed(), LocalState.LastDay(made: made, hash: hash))
     }
 

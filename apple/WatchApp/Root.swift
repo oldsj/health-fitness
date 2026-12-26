@@ -195,8 +195,7 @@ private struct PickPage: View {
 
     private var notes: [String] {
         if pick.isDone {
-            guard kind.isRun, let run = known.history.runs.last, run.day == known.today, run.km > 0
-            else { return [] }
+            guard let run = known.history.runs.last, run.day == known.today, run.km > 0 else { return [] }
             return ["\(model.unit.text(km: run.km)) in \(Int(run.minutes.rounded())) min"]
         }
         var lines: [String] = []
@@ -242,24 +241,13 @@ private struct PickPage: View {
         return [start, isWaiting ? "Waiting for last night's sleep" : nil].compactMap(\.self)
     }
 
-    /// The first sore spot that wants to know how the workout went, or how it is this morning.
     private var check: (name: String, action: () -> Void)? {
-        for spot in known.spots where spot.status.state != .resolved {
-            let asks = spot.asks(known, now: .now)
-            if pick.isDone {
-                // The workout itself may be only on the phone yet.
-                let isAbout = kind == .lift || (kind.isRun && spot.status.area.affectsRunning)
-                let isChecked = spot.checks.contains {
-                    $0.body.moment == .afterSession && $0.body.day.date == known.today
-                }
-                guard isAbout, !isChecked, let ask = asks.first(where: { $0.moment == .afterSession })
-                else { continue }
-                return ("Check your \(spot.name)", { checking = SpotCheck(spot: spot, ask: ask) })
-            } else if spot.status.needsCheckIn, spot.status.state != .stop {
-                return ("How is your \(spot.name)?", { checking = SpotCheck(spot: spot, ask: asks[0]) })
-            }
+        known.spotToAskAbout(now: .now).map { spot, ask in
+            (
+                ask.moment == .afterSession ? "Check your \(spot.name)" : "How is your \(spot.name)?",
+                { checking = SpotCheck(spot: spot, ask: ask) }
+            )
         }
-        return nil
     }
 }
 

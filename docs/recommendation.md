@@ -904,6 +904,13 @@ What needs the past opens in steps. A good import opens all of them at once, bec
 - If the week has a run, ask once for the longest run of the past month until there are 30 days, and use it for `run_cap`. Until it's answered the cap is `run_cap_floor_km`. Without a run in the week nothing is asked, and nothing counts as missing.
 - Lifts in the mix but none logged: the user picks or builds a workout. The starter offers a leg press or squat, a push and a pull, 2 sets of 6–12.
 
+**Without a pick**, before its step is open:
+
+- A lock hides advice, never a limit. An emergency, being ill, a `stop`, a new sore spot and limits from a visit show and hold as always, and check-ins work on both devices.
+- A run without a plan follows the rules for [an easy run chosen by hand](#override), and a lift those for a lift chosen by hand. Being ill rules out both here, because there is no advice to go past. The minutes of the day aren't looked at.
+- The most to run today is shown. With nothing known it is `run_cap_floor_km`, the smallest there is.
+- When a run or a lift isn't possible, the reason is the first rule that rules it out.
+
 ### The usual week, from the past
 
 `History.usualWeek` guesses how many runs, long runs, lifts, rides and walks the user's weeks hold, on which weekdays, and how long each is. It fills in a question that the user answers with Keep or Change, and sets nothing by itself.

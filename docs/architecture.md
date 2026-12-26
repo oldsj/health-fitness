@@ -93,6 +93,7 @@ The phone sends `derived` and the config to the watch as the **day snapshot**. S
 | Baselines | Mean, standard deviation and nights for RMSSD, SDNN, sleeping heart rate and hours asleep, the last 7 nights' HRV and sleep, the last 2 scores | 1 KB |
 | Training | One row for each of the last 90 days that had any: km, longest run, race km, kinds, `hard_run`, `heavy_legs`, minutes of the longest ride, and the IDs of its sessions. Also the last feel, for the easy day after being ill | 18 KB |
 | Pain | Each open issue as it was opened, with all its check-ins and visits. 90 days are about 21 KB for one issue, or 2 KB compressed | 62 KB |
+| The past | How much of it the phone has, for [what opens when](recommendation.md#what-opens-when): the first known day, the nights so far and the first one, and where the user said that there is nothing older | 0.1 KB |
 | Plan | This week as it was saved, moves by hand, and what a race asks of the week. The days ahead aren't sent, because `decide` lays them out | 2 KB |
 | Lifting (from release 3) | Workouts and when each was last done, exercises with loaded areas and substitutes, tracks, last time's sets, usual set times, gyms with bars, plates, dumbbells and pins | 38 KB |
 
@@ -456,6 +457,7 @@ unsent         (peer_id, kind, id, number)                        -- not confirm
   These can: an open report of an emergency or of being ill, a doctor's OK for an emergency given that day, an issue whose latest state isn't `resolved`, and a new sore spot reported on the watch that day. This only decides whose pick counts. What the pick says is up to `Core`. That a pick was started changes nothing here, so a run isn't offered again after an emergency. A screen for a workout under way uses `wasStarted`.
 - **Closing an issue** means it was a mistake and was never there. It takes back the signs that are on, with the reason `issue_closed`, and is refused if the user wasn't shown one of them, or an answer with pain above 0. `closing_json` keeps when and where that was, the day, and the answers with pain that they saw. If a sign is on or there is another answer with pain, in the issue or in one of its check-ins, the issue stays open. Reopening it brings back everything that closing took, and nothing the user took back otherwise. Closing and reopening merge by their own time, so another change to the issue can't undo them. An issue that got better isn't closed: `resolved` is a state that `Core` works out.
 - **A new sore spot on the watch** can't be described there, so it isn't an issue. The watch saves an `answer` for the day with the question `new_sore_spot` (`Answer.newSoreSpot`) and the value `true`. `Core` gives no run that day, and the phone asks the user to describe it.
+- **"There is nothing older"** is an `answer` too, with the question `nothing_older_workouts` or `nothing_older_nights` and the value `true`. It holds for good, not only for its day, until a later one says `false`.
 
 ### Where each result lives
 

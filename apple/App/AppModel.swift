@@ -340,7 +340,8 @@ final class AppModel {
             if let old = TestData.oldDay(known) { return try exchange.day(old, again: again, now: .now) }
         #endif
         return try exchange.day(
-            known.snapshot, lastNight: known.lastNight, wishes: local.liftWishes, again: again, now: .now)
+            known.snapshot, lastNight: known.lastNight, wishes: local.liftWishes, past: known.pastFacts,
+            again: again, now: .now)
     }
 
     private func receive(_ message: Data) {

@@ -52,7 +52,7 @@ struct TodayPage: View {
                 if !known.wellbeing.emergencies.isEmpty {
                     NoTraining()
                 } else if model.isCatchingUp {
-                    ProgressView("Reading your last workouts…").frame(maxHeight: .infinity)
+                    catchingUp
                 } else {
                     today
                 }
@@ -78,6 +78,18 @@ struct TodayPage: View {
             }
         }
         .copyExporter($copy)
+    }
+
+    /// No pick yet. What the user says and what they were told about a sore spot don't wait for it.
+    private var catchingUp: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                ProgressView("Reading your last workouts…").frame(minHeight: 160)
+                rows
+            }
+            .padding(.horizontal, 22)
+        }
+        .safeAreaInset(edge: .bottom) { feel }
     }
 
     private var today: some View {

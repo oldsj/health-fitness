@@ -113,6 +113,19 @@ public struct Reader {
         )
     }
 
+    /// The first day with a workout, a run of ours or a lift with a set, however long ago.
+    public func firstTraining() throws -> Day? {
+        try String.fetchOne(
+            db,
+            sql: """
+                SELECT MIN(day) FROM (
+                    SELECT day FROM workout WHERE counts
+                    UNION ALL SELECT day FROM run_session
+                    UNION ALL SELECT day FROM lift_session WHERE state = 'finished' AND logged_sets > 0)
+                """
+        ).flatMap(Day.init)
+    }
+
     /// As it is saved, for any kind.
     func saved<Body: RecordBody>(_ type: Body.Type) throws -> [Saved<Body>] {
         try fetch(type, where: "1", [])
