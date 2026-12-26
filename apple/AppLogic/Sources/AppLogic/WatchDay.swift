@@ -47,6 +47,10 @@ extension Known {
         return !workouts.contains { $0.body.type == "run" && $0.body.endedAt.date > start }
     }
     private static let longestRunHours = 6.0
+
+    /// A sore spot has ruled out running by now, so the steps of a run that is going on are over. The way back
+    /// is still recorded.
+    public var endsSteps: Bool { spots.contains { $0.status.limits.forbidsRuns } }
 }
 
 /// Today on the watch.

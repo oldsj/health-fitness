@@ -50,6 +50,7 @@ final class WatchModel {
             in: DataFolder.url, hasRecord: { [weak self] in try self?.hasRecord(of: $0) == true },
             save: { [weak self] in try self?.save(run: $0) })
         recorder.mustStop = { [weak self] in self?.isEmergency == true }
+        recorder.endsSteps = { [weak self] in self?.known?.endsSteps == true }
         return recorder
     }()
     @ObservationIgnored private(set) lazy var starter: any RunStarter = {
@@ -132,8 +133,8 @@ final class WatchModel {
             (today, isTooOld) = (nil, true)
         }
         reports = try store.read { try $0.openReports() }
-        // It can also come from the phone.
-        if isEmergency { recorder.stop() }
+        // Both can also come from the phone.
+        if isEmergency { recorder.stop() } else if known?.endsSteps == true { recorder.somethingFeelsWrong() }
         try lifting.update(today, isEmergency: isEmergency)
         link.send(try exchange.unsent())
     }

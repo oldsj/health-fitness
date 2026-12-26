@@ -62,6 +62,10 @@
         /// once and is kept. Call `stop` when an emergency comes up during a run.
         @ObservationIgnored public var mustStop: () -> Bool = { false }
 
+        /// Whether a sore spot rules out running by now. Then a run that begins or is found after a crash has no
+        /// steps left. Call `somethingFeelsWrong` when that comes up during a run.
+        @ObservationIgnored public var endsSteps: () -> Bool = { false }
+
         @ObservationIgnored private let health: RunHealth
         @ObservationIgnored private let hasRecord: (UUID) throws -> Bool
         @ObservationIgnored private let saveRecord: (RunRecord) throws -> Void
@@ -159,7 +163,7 @@
                 return
             }
             follow(RunFollower(script), from: source)
-            if mustStop() { stop() }
+            holdBack()
         }
 
         /// Another kind of workout is about to start, and the watch has one session at a time. Returns whether no
@@ -625,7 +629,12 @@
             }
             if session.isPaused != follower?.state.isPaused { tell(session.isPaused ? .pause : .resume) }
             read()
-            if mustStop() { stop() }
+            holdBack()
+        }
+
+        /// What came up before the run was going, or while the app was gone.
+        private func holdBack() {
+            if mustStop() { stop() } else if endsSteps() { somethingFeelsWrong() }
         }
 
         private func runID(of session: WorkoutSession) -> UUID? { id(HKMetadataKeyExternalUUID, of: session) }
