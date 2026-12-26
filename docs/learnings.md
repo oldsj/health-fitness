@@ -164,6 +164,10 @@ It strips the byte-order mark, works out the separator from the header line, tur
 | Header names are matched in English | Say which columns are missing in plain words |
 | The same exercise twice in one workout overwrites itself | Include the row position in the key |
 | Rows with an unreadable date vanish | Count them and show them |
+| A comma in a weight or a note without quotes moves every cell after it | Refuse a row with more cells than the header, with its line |
+| A file that was cut off inside a quote reads as one long note | Refuse the file, with the line where the quote began |
+| A deleted workout gives the later ones other numbers | Look at the day and the content before the number |
+| Start times have no time zone, so after a trip they don't match Health | Match by day where no time fits, and ask if more than one could be it |
 | Reps like `5.0` crash the parser | Parse as a number, then check it is whole |
 | Exercise names vary in spelling and case | Match ignoring case, spaces and punctuation, then let the user confirm the mapping to the app's exercises |
 | A weight of 0 can mean bodyweight or an empty entry | Bodyweight exercise with reps: added weight 0. Otherwise flag it |
@@ -178,7 +182,7 @@ It strips the byte-order mark, works out the separator from the header line, tur
 - Warm-ups, effort, rest times, and whether a lighter set was a planned back-off set.
 - Skipped exercises. A row with no sets may be one; the old importer dropped it. Count it in the preview.
 
-**After the import**, each exercise in the user's workouts starts with: working weight = the heaviest weight in its latest imported session, "last time" = that session, zero misses. The user confirms or edits these on one screen. If one heavier set is followed by lighter ones in most recent sessions, *offer* the top set and back-off setup, don't assume it. If the last session was weeks ago, the normal rule for returning after a gap applies.
+**After the import**, each exercise in the user's workouts starts with: working weight = the heaviest weight in its latest imported session, "last time" = that session, zero misses. The user confirms or edits these on one screen, and from then on they are the user's own. If one heavier set is followed by lighter ones in most recent sessions, *offer* the top set and back-off setup, don't assume it. If the last session was weeks ago, the normal rule for returning after a gap applies to a weight that the user didn't confirm.
 
 Records from imported history are kept, marked as imported.
 
@@ -190,4 +194,4 @@ Write new made-up data. **Copy nothing from the old repo.** Include:
 - a beat series with dropped beats and gaps;
 - a baseline with no variation, one with 13 nights and one with 14;
 - a deleted sample that changes a past night;
-- a StrongLifts-style file with six sets, a repeated exercise, kg headers, a bad date and an empty weight.
+- a StrongLifts-style file with six sets, a repeated exercise, kg headers, a bad date, a comma too many and an empty weight.
