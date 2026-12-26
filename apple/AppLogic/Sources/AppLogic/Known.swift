@@ -210,10 +210,12 @@ public struct Known: Sendable {
             ).map { NightValues($0.body) } : []
         self.nights = nights.isEmpty ? nil : nights
         history.nights = self.nights
-        // It was about the month before that day. After as long again it is asked once more.
+        // It was about the month before that day. After as long again it is asked once more. "I haven't run"
+        // also says that every run since is new, for as long as someone starts to run.
         let stated = answers.last { $0.body.question == Question.longestRunKm }?.body
         history.statedLongestKm = stated.flatMap {
-            today.days(since: $0.day.date) < 30 ? Double(json: $0.value) : nil
+            let km = Double(json: $0.value)
+            return today.days(since: $0.day.date) < (km == 0 ? 60 : 30) ? km : nil
         }
         var facts =
             try sent.map { $0.past ?? PastFacts($0.snapshot.derived) }

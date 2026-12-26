@@ -26,8 +26,11 @@ extension DayLog {
     func newRunner(on day: LocalDate, config: Config) -> (first: LocalDate?, Void)? {
         // Nor is someone who runs more than the start would have them run.
         let training = config.training
+        // "I haven't run": then the days before the known ones had no run, and the first one is new.
+        let hadNotRun = statedLongestKm == 0
         guard !saysTheyRun(on: day),
-            baseKm(on: day) ?? 0 < training.runCapFloorKm * Double(training.startRunsPerWeek)
+            baseKm(on: day, unknownIsNone: hadNotRun) ?? 0
+                < training.runCapFloorKm * Double(training.startRunsPerWeek)
         else { return nil }
         let runDays = days.filter { $0.runs > 0 && $0.day <= day }.map(\.day)
         let isLongGap = { (from: LocalDate, to: LocalDate) in to.days(since: from) > Self.newAfterDays }
@@ -43,7 +46,7 @@ extension DayLog {
         if let before {
             // Someone with an old week comes back to that. The rule for a break has the limits.
             if config.training.isUsualWeek(baseKm(on: before)) { return nil }
-        } else if let first, let from, !isLongGap(from.adding(days: -1), first) {
+        } else if !hadNotRun, let first, let from, !isLongGap(from.adding(days: -1), first) {
             // Running from the start of what is known. Whether it is new, nobody knows.
             return nil
         }

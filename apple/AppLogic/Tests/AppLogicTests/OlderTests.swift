@@ -67,6 +67,8 @@ extension Phone {
     var log = recent.log
     log.from = read
     #expect(known.log == log && known.decide() == recent.decide())
+    let (after, first) = (known.snapshot.derived, recent.snapshot.derived)
+    #expect(after.recovery == first.recovery && after.pain == first.pain && after.race == first.race)
 }
 
 /// The newest 90 days start over then, on a later day, and what is older has to go on from there.

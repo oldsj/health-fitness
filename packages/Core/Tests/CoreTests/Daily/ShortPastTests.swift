@@ -155,3 +155,81 @@ private func log(known: Int, saysNothingOlder: Bool) -> DayLog {
         #expect(answered.isAtLeastAsStrict(as: limits { $0.statedLongestKm = 10 }), "seed \(seed)")
     }
 }
+
+/// "I haven't run" means that the first run is new, whatever was run since, and with or without "there is
+/// nothing older". The start is over after its weeks, and not on the day that 30 days are known.
+@Test(arguments: [false, true]) func whoSaysTheyHaventRunStartsWithWalkingBreaks(nothingOlder: Bool) throws {
+    let first = LocalDate("2026-03-02")!
+    func start(on number: Int, km: Double, runs: [Int]) throws -> DailyRules {
+        let today = first.adding(days: number - 1)
+        var history = History(from: nil, through: today, timeZone: "UTC")
+        history.runs = runs.map { number in
+            Run(
+                id: "run\(number)", day: first.adding(days: number - 1),
+                start: Date(timeIntervalSince1970: Double(number) * 86_400), minutes: km * 6, km: km,
+                kind: nil)
+        }
+        history.statedLongestKm = 0
+        history.know(
+            from: today.adding(days: -89),
+            PastFacts(from: first.adding(days: 1), nothingOlder: nothingOlder ? [.workouts] : []))
+        let snapshot = DaySnapshot(derive(history, config: Config()), config: Config())
+        let now = Today(at: LocalMoment(day: today, hour: 7), trainingThrough: today)
+        for run in snapshot.decide(now).week.days.compactMap(\.main.run) {
+            #expect(run.blocks.flatMap(\.steps).contains { $0.kind == .walk }, "day \(number)")
+        }
+        return DailyRules(
+            DailyInput(day: today, log: snapshot.derived.log, pain: []),
+            config: Config())
+    }
+    for number in [9, 18] {
+        let rules = try start(on: number, km: 4, runs: [2, 4, 7, 9])
+        #expect(rules.limits.isRunWalk && rules.limits.blockedRuns.isSuperset(of: .hard), "day \(number)")
+        #expect(rules.startWeek != nil)
+    }
+    // One run a week is too little for a week of the start to count.
+    for number in 29...33 {
+        #expect(try start(on: number, km: 1, runs: [2, 9, 16, 23]).startWeek == 1, "day \(number)")
+    }
+}
+
+/// Without the answer nobody knows how far someone ran before the first known day.
+@Test func hardRunsWaitForTheAnswer() throws {
+    func pick(known: Int, _ longestKm: Double? = nil) -> (hard: Bool, reasons: [RuleReason]) {
+        let derived = derived(known: known, saysNothingOlder: false, longestKm: longestKm)
+        let rules = DailyRules(
+            DailyInput(
+                day: day, log: derived.log), config: Config())
+        return (
+            rules.later.blockedRuns.isDisjoint(with: .hard), rules.fired.flatMap(\.reasons)
+        )
+    }
+    #expect(!pick(known: 9).hard && pick(known: 9).reasons.contains(.longestRunNotSaid))
+    #expect(pick(known: 9, 10).hard && !pick(known: 9, 10).reasons.contains(.longestRunNotSaid))
+    #expect(!pick(known: 29).hard && pick(known: 30).hard)
+}
+
+/// The median of the one or two weeks that are known can be far more than they ran in the days that are.
+@Test func aBoneStartsFromTheKnownDaysIfThatIsLess() throws {
+    // 6 km on each of the last 7 days, and nothing on the 6 known days before.
+    let runs = (0...6).map { ago in
+        Run(
+            id: "run\(ago)", day: day.adding(days: -ago),
+            start: Date(timeIntervalSince1970: Double(-ago) * 86_400), minutes: 36, km: 6, kind: nil)
+    }
+    let log = DayLog(runs: runs, from: day.adding(days: -12), through: day, config: TrainingConfig())
+    func most(_ change: (inout RunningBefore) -> Void) throws -> Double {
+        var before = log.runningBefore(day, config: TrainingConfig())
+        change(&before)
+        let issue = PainIssue(
+            id: "spot", area: .shin, side: .left, openedOn: day, signs: [:], tissueAnswer: .yes,
+            before: before)
+        let status = PainRecord(issue: issue, checkIns: [], visits: [])
+            .status(on: day, log: log, config: Config())
+        #expect(status.tissue == .boneEdge)
+        return try #require(status.laterLimits.maxWeekKm)
+    }
+    // Half of 42 km, the week, and half of 42 km in 13 days.
+    #expect(try most { $0.knownDaysWeekKm = nil } == 21)
+    #expect(try abs(most { _ in } - 42 / 13 * 7 / 2) < 0.01)
+}

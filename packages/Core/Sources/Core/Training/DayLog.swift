@@ -361,14 +361,24 @@ extension DayLog {
 
     /// `base_km`: the median of the last four 7-day totals, without race days. Uses the weeks
     /// that are known. `nil` if none is.
-    public func baseKm(on day: LocalDate) -> Double? {
+    ///
+    /// - Parameter unknownIsNone: Counts a day that nobody knows as one without a run.
+    public func baseKm(on day: LocalDate, unknownIsNone: Bool = false) -> Double? {
         let totals = (0..<4).compactMap { week -> Double? in
             let last = week * 7
-            guard isKnown(day, from: last + 6, to: last) else { return nil }
+            guard unknownIsNone || isKnown(day, from: last + 6, to: last) else { return nil }
             return window(day, from: last + 6, to: last).reduce(0) { $0 + ($1.raceKm > 0 ? 0 : $1.runKm) }
         }.sorted()
         guard !totals.isEmpty else { return nil }
         return (totals[(totals.count - 1) / 2] + totals[totals.count / 2]) / 2
+    }
+
+    /// The average day of the four weeks of `base_km`, times 7. `nil` if all of them are known.
+    private func knownDaysWeekKm(on day: LocalDate) -> Double? {
+        let last = Self.usualWeekDays - 1
+        guard let from, isKnown(day), !isKnown(day.adding(days: -last)) else { return nil }
+        let km = window(day, from: last, to: 0).reduce(0) { $0 + ($1.raceKm > 0 ? 0 : $1.runKm) }
+        return km / Double(day.days(since: from) + 1) * 7
     }
 
     /// Training days in a row, up to and including `day`. A day that hasn't synced yet counts,
@@ -396,8 +406,9 @@ extension DayLog {
         // Someone who stopped running because it hurt still had an old week.
         let beforeBreak = lastBreak(on: day, config)?.lastRun
         let hasRun = window(day, from: 89, to: 0).contains { $0.runs > 0 }
+        let usualDay = beforeBreak.flatMap { baseKm(on: $0) == nil ? nil : $0 } ?? day
         return RunningBefore(
-            usualWeekKm: beforeBreak.flatMap { baseKm(on: $0) } ?? baseKm(on: day),
+            usualWeekKm: baseKm(on: usualDay), knownDaysWeekKm: knownDaysWeekKm(on: usualDay),
             hasRunIn90Days: hasRun ? true : isKnown(day, from: 89, to: 0) ? false : nil,
             twoWeekAverageKm: both.count == 2 ? (km[0] + km[1]) / 2 : nil,
             longestKm: both.count == 2 ? both.joined().map(\.longestRunKm).max() ?? 0 : nil,
@@ -413,6 +424,9 @@ extension DayLog {
 public struct RunningBefore: Hashable, Codable, Sendable {
     /// `base_km` that day, or before a break that was still going on or had just ended.
     public var usualWeekKm: Double?
+    /// 7 average days, when some of those four weeks weren't known. The median of one or two weeks can be far
+    /// more than they ran, so a bone starts from a share of this if it is less.
+    public var knownDaysWeekKm: Double?
     /// `nil` when there was no run in what is known, but not all of it is known.
     public var hasRunIn90Days: Bool?
     /// Average of the last two weeks as actually run.
@@ -425,12 +439,14 @@ public struct RunningBefore: Hashable, Codable, Sendable {
     public var liftDaysWeekBefore: Int?
 
     public init(
-        usualWeekKm: Double? = nil, hasRunIn90Days: Bool? = nil, twoWeekAverageKm: Double? = nil,
+        usualWeekKm: Double? = nil, knownDaysWeekKm: Double? = nil, hasRunIn90Days: Bool? = nil,
+        twoWeekAverageKm: Double? = nil,
         longestKm: Double? = nil,
         runDaysLastWeek: Int? = nil, runDaysWeekBefore: Int? = nil, liftDaysLastWeek: Int? = nil,
         liftDaysWeekBefore: Int? = nil
     ) {
         self.usualWeekKm = usualWeekKm
+        self.knownDaysWeekKm = knownDaysWeekKm
         self.hasRunIn90Days = hasRunIn90Days
         self.twoWeekAverageKm = twoWeekAverageKm
         self.longestKm = longestKm

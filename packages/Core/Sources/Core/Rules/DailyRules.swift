@@ -45,6 +45,8 @@ public enum RuleReason: Hashable, Codable, Sendable {
     case yesterdayUnknown
     case runCap(km: Double, longestKm: Double?)
     case backFromBreak(DayLog.RunBreak)
+    /// There are less than 30 days of history, and the user hasn't said how far they ran this month.
+    case longestRunNotSaid
     /// Which of the weeks of the run-walk start this is, from 1.
     case runWalkStart(week: Int)
     case raceSoon(days: Int)
@@ -241,6 +243,10 @@ public struct DailyRules: Hashable, Codable, Sendable {
             startReasons.append(.runWalkStart(week: startWeek))
             startLimits.blockedRuns = .hard
             startLimits.isRunWalk = true
+        }
+        if log.needsLongestRun(on: day) {
+            startReasons.append(.longestRunNotSaid)
+            startLimits.blockedRuns.formUnion(.hard)
         }
         if startWeek != nil || (away != nil && away?.maxWeekKm == nil) {
             startLimits.runsPerWeek = training.startRunsPerWeek

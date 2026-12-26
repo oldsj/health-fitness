@@ -245,6 +245,8 @@ extension Decision {
                             : "There's no recent running to go by"),
                     [.running]
                 )
+            case .longestRunNotSaid:
+                return ("You haven't said what your longest run was this month", [.running])
             case .runWalkStart: return ("You're just starting to run", [.running])
             case .raceSoon(let days):
                 return (days == 1 ? "Your race is tomorrow" : "Your race is in \(days) days", [.race])
@@ -412,6 +414,8 @@ extension Decision {
                             : "One normal night brings back your plan.")
                 case .nothingSaysFine where rules.missing.contains(.feel):
                     lines.append("Saying that you feel fine.")
+                case .longestRunNotSaid where hasRuns:
+                    lines.append("Saying what your longest run was this month.")
                 case .shortOfTime(_, let needed):
                     lines.append("With \(needed) minutes you could do all of it.")
                 default: break

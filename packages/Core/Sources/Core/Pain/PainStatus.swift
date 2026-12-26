@@ -307,7 +307,7 @@ extension Limits {
             // Held at the distance they were running, not half.
             start = held
         } else if let km = training.weekKm(share, of: before.usualWeekKm) {
-            start = km
+            start = min(km, before.knownDaysWeekKm.map { max($0 * share, training.runCapFloorKm) } ?? km)
         } else {
             // Without an old week, runs stay short and few.
             start = training.runCapFloorKm * Double(training.startRunsPerWeek)

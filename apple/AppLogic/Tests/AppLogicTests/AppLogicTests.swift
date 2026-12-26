@@ -240,13 +240,20 @@ actor FakeHealth: HealthSource {
 
 @Test func theAnswerAboutThePastMonthRunsOut() throws {
     let phone = try Phone()
-    try phone.store.write(now: now) { try $0.answer(Question.longestRunKm, .number(16), on: today) }
+    func say(_ km: Double) throws {
+        try phone.store.write(now: now) { try $0.answer(Question.longestRunKm, .number(km), on: today) }
+    }
+    try say(16)
     func log(after days: Int) throws -> (longest: Double?, isAskedFor: Bool) {
         let known = try phone.known(at: now.addingTimeInterval(Double(days) * 86_400))
         return (known.log.longestKm(on: known.today), known.log.needsLongestRun(on: known.today))
     }
     #expect(try log(after: 29) == (16, false))
     #expect(try log(after: 30) == (nil, true))
+    // "I haven't run" says that the runs since are new. That takes longer than a month to be over.
+    try say(0)
+    #expect(try log(after: 59) == (nil, false))
+    #expect(try log(after: 60) == (nil, true))
 }
 
 // MARK: Setup

@@ -23,7 +23,8 @@ struct LongestRunQuestion: View {
         VStack(alignment: .leading, spacing: 10) {
             if known.log.needsLongestRun(on: known.today) {
                 Text("What was your longest run this month?").font(.headline)
-                if isAtItsShortest { Text("Runs stay short until you say.").foregroundStyle(.quietText) }
+                Text("Runs stay \(isAtItsShortest ? "short and easy" : "easy") until you say.")
+                    .foregroundStyle(.quietText)
             }
             LongestRunRows().textFieldStyle(.roundedBorder)
         }
