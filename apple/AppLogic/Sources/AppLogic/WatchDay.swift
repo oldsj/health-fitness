@@ -64,7 +64,8 @@ public struct WatchToday: Sendable {
     /// `nil` while the past isn't enough for one (`Known.hasPlan`), and while something about a sore spot is
     /// still on its way from the phone. Then nobody knows whether a run is fine.
     public let pick: Recommendation?
-    /// What may be recorded without a pick. `nil` only for a sore spot that is on its way.
+    /// What may be recorded while the past isn't enough for a pick. `nil` once it is, also when the pick can't
+    /// be offered right now: then nothing starts until the rest has come.
     public let own: OwnWorkouts?
 }
 
@@ -79,12 +80,14 @@ extension Store {
         guard !known.isBehind, try read({ try $0.painStatesDue().isEmpty }) else {
             return WatchToday(known: known, pick: nil, own: nil)
         }
-        let own = known.ownWorkouts()
-        // One that nobody saw isn't kept. It would become a plan that wasn't followed.
-        guard known.hasPlan else { return WatchToday(known: known, pick: nil, own: own) }
+        guard known.hasPlan else { return WatchToday(known: known, pick: nil, own: known.ownWorkouts()) }
+        return WatchToday(known: known, pick: try pickToOffer(known, now: now), own: nil)
+    }
+
+    /// Makes today's pick and keeps it. `nil` if what came since rules out offering it.
+    private func pickToOffer(_ known: Known, now: Date) throws -> Recommendation? {
         let pick = known.decide()
         try write(now: now) { try $0.keep(pick, known) }
-        let mayOffer = try read { try $0.pickToOffer(on: Day(known.today)) != nil }
-        return WatchToday(known: known, pick: mayOffer ? pick : nil, own: own)
+        return try read { try $0.pickToOffer(on: Day(known.today)) != nil } ? pick : nil
     }
 }
