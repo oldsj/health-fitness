@@ -40,6 +40,27 @@ extension Phone {
     fileprivate var lifts: [LiftSession] {
         get throws { try store.read { reader in try reader.lifts().compactMap { try reader.lift($0.id) } } }
     }
+    /// A lift of 20 minutes that the user logged in this app.
+    fileprivate func logHere(at start: Date) throws {
+        try store.write(now: start) { writer in
+            guard try writer.reader.workouts().isEmpty else { return }
+            try writer.startWithTwoWorkouts(Lifting(writer.reader), unit: .kg)
+        }
+        var pick = try known(at: start).decide(choosing: Core::Choice(.lift))
+        pick.limits.lift = .normal
+        let next = try #require(
+            try store.read { try $0.nextLift(Lifting($0), for: pick, wishes: nil, now: start) })
+        var id: RecordID?
+        try store.write(now: start) { writer in
+            var lift = try writer.startLift(
+                next.plan, from: next.book, gym: next.gymID, day: Day(LocalMoment(start, in: zone)!.day),
+                tz: zone.identifier)
+            lift = try writer.logSet(lift.exercises[0].sets[0].id, in: lift.id, reps: 5, weight: .kg(60))
+            id = try writer.finishLift(lift.id).id
+        }
+        let end = start.addingTimeInterval(1_200)
+        try store.write(now: end) { try $0.editLift(#require(id), endedAt: end) }
+    }
     fileprivate func undo(at time: Date = now) throws {
         let batch = try #require(try store.read { try $0.liftImports() }.first)
         try store.write(now: time) { try $0.undo(batch) }
@@ -97,6 +118,8 @@ extension Phone {
     let export = try phone.store.export()
     let again = try phone.draft(at: now.addingTimeInterval(60))
     #expect(again.count(.here) == 3 && again.lifts.isEmpty && again.names.isEmpty && again.offers.isEmpty)
+    let inPounds = Data(String(decoding: example, as: UTF8.self).replacing("KG)", with: "LB)").utf8)
+    #expect(try phone.draft(inPounds, at: now.addingTimeInterval(60)).count(.changed) == 3)
     try phone.add(again, at: now.addingTimeInterval(60))
     #expect(try phone.store.export() == export)
 
@@ -118,8 +141,6 @@ extension Phone {
     }
     let corrected = try phone.draft(Data(text.utf8), at: now.addingTimeInterval(300))
     #expect((corrected.count(.edited), corrected.count(.changed), corrected.count(.new)) == (1, 0, 1))
-    let inPounds = Data(String(decoding: example, as: UTF8.self).replacing("KG)", with: "LB)").utf8)
-    #expect(try phone.draft(inPounds, at: now.addingTimeInterval(60)).count(.changed) == 3)
 }
 
 @Test func anImportThatFailsHalfwayLeavesNothing() throws {
@@ -170,24 +191,7 @@ extension Phone {
 @Test func aLiftThatTheUserLoggedHereIsLeftOut() throws {
     let phone = try Phone()
     let start = at(2, 18, 5)
-    try phone.store.write(now: start) { writer in
-        try writer.startWithTwoWorkouts(Lifting(writer.reader), unit: .kg)
-    }
-    var pick = try phone.known(at: start).decide(choosing: Core::Choice(.lift))
-    pick.limits.lift = .normal
-    let next = try #require(
-        try phone.store.read { try $0.nextLift(Lifting($0), for: pick, wishes: nil, now: start) })
-    try phone.store.write(now: start) { writer in
-        var lift = try writer.startLift(
-            next.plan, from: next.book, gym: next.gymID, day: Day(LocalDate("2026-03-02")!),
-            tz: zone.identifier)
-        lift = try writer.logSet(lift.exercises[0].sets[0].id, in: lift.id, reps: 5, weight: .kg(60))
-        _ = try writer.finishLift(lift.id)
-    }
-    try phone.store.write(now: start.addingTimeInterval(1_200)) { writer in
-        let lift = try #require(try writer.reader.lifts().first)
-        try writer.editLift(lift.id, endedAt: start.addingTimeInterval(1_200))
-    }
+    try phone.logHere(at: start)
     let draft = try phone.draft()
     #expect(draft.count(.logged) == 1 && draft.count(.new) == 2 && draft.twins.isEmpty)
     // At another time that day nothing is chosen for the user, and it waits for them.
@@ -231,6 +235,25 @@ private func log(_ lifts: [(day: Int, number: Int, start: String, sets: String)]
     let rows = lifts.map { "2026/03/0\($0.day),\($0.number),A,Squat,\($0.start),\($0.sets)" }
     let head = "Date,Workout,Workout Name,Exercise,Start Time,End Time,Set 1 (Reps),Set 1 (KG)"
     return Data(([head] + rows).joined(separator: "\n").utf8)
+}
+
+/// Two of our own at the same distance in time look like a clock that is off. They can still be other lifts.
+@Test func aClockThatIsOffLeavesNothingOutWithoutAWord() throws {
+    let phone = try Phone()
+    for day in [2, 4] { try phone.logHere(at: at(day, 18)) }
+    let mornings = log([2, 4, 6, 8].map { (day: $0, number: $0, start: "08:00,08:40", sets: "5,60") })
+    var draft = try phone.draft(mornings)
+    #expect(draft.count(.new) == 4 && !draft.isReady)
+    #expect(draft.twins.map(\.day.day) == [2, 4] && draft.twins.allSatisfy { $0.answer == nil })
+    for twin in draft.twins { draft.answer(.another, for: twin.id) }
+    #expect(draft.lifts.count == 4)
+
+    // Also if midnight was in between.
+    let nights = log([3, 5, 7].map { (day: $0, number: $0, start: "02:00,02:40", sets: "5,60") })
+    draft = try phone.draft(nights)
+    #expect(draft.count(.new) == 3 && draft.twins.map(\.day.day) == [3, 5])
+    for twin in draft.twins { draft.answer(.same(twin.others[0].id), for: twin.id) }
+    #expect(draft.count(.logged) == 2 && draft.lifts.map(\.day.date.day) == [7])
 }
 
 @Test func aLiftWithAnotherNumberOrDayComesInOnce() throws {
