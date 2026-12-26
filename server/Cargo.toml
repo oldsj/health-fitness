@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/records", "crates/worker"]
+members = ["crates/records", "crates/tools", "crates/worker"]
 
 # Small first: Cloudflare limits a Worker's size and how long it may take to start. It advises against `strip`.
 [profile.release]

@@ -673,7 +673,7 @@ record (kind TEXT, id TEXT, version INTEGER UNIQUE, schema INTEGER,
 
 `device_id` and `edited_at` come from the record: the device where it was edited, which can be the watch. The table doesn't say which device sent it. `body` is kept as the exact text of the export file, so an export needs no conversion.
 
-One generic table is enough, because the server stores and returns records without querying inside them. Each kind is checked against a JSON Schema in `schemas/`, which the Swift tests read too. `server/crates/records/src/kinds.rs` lists the kinds with their schemas and merge rule. Add typed tables when a web view needs them. Deploy a server that understands a new schema version before the app that sends it.
+One generic table is enough, because sync and backups never look for records by what is in them. The tools for [questions](questions.md) read every record of the kinds they need instead. Each kind is checked against a JSON Schema in `schemas/`, which the Swift tests read too. `server/crates/records/src/kinds.rs` lists the kinds with their schemas and merge rule. Add typed tables when a web view needs them. Deploy a server that understands a new schema version before the app that sends it.
 
 | Route | Who | Purpose |
 |---|---|---|
@@ -943,6 +943,7 @@ packages/Measure/         from step 31: the math for jump video and bar speed. F
 packages/Store/           GRDB database and queries
 server/                   Worker and Durable Objects, in Rust, with tests in TypeScript
   crates/records/         which records it takes, and their exact text
+  crates/tools/           what Claude can look up in them. Nothing calls it yet
   crates/worker/          requests, sign-in, stores and backups
 schemas/  vectors/        shared by the Swift code and the server
 docs/

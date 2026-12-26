@@ -1,0 +1,78 @@
+# Questions
+
+"How did I sleep before my best runs?" "What's left this week?" "Why am I resting today?" Claude can only answer that if it can look things up. `server/crates/tools` is the one table of what it can look up, for Claude inside the app and for an MCP server.
+
+**Nothing calls it yet.** There is no route, no MCP server and no Claude in the app, so no answer leaves the server. Before one does, [SECURITY.md](SECURITY.md) has to say who gets it and how the person agreed.
+
+## Rules decide, tools report
+
+- The picks are made on the devices. A tool says what was picked and why, from what the app saved. It never works out a pick, a limit or the state of a sore spot, and it never suggests one.
+- A tool can't write. It gets a way to read one person's records and gives back an answer.
+- **A pick can be older than what the person said since.** Then a tool doesn't pass on its workouts. See [Whether a pick still stands](#whether-a-pick-still-stands).
+- **Unknown is not zero.** A missing night, distance or check-in is left out of an average and counted as missing. An average says how many nights or days it rests on. With fewer than five, `before` says `few_cases`.
+- An answer is JSON of at most 6 KB, about at most a year. What was cut from a list is counted in `left_out`. A unit is in the name of its field, distances are in the unit of the person's profile, and weights are as they were entered.
+
+## The tools
+
+| Tool | What it answers |
+| --- | --- |
+| `today` | What the app picked for a day, why, and what was done |
+| `week` | Each day of a week: planned, moved, done, and what is left |
+| `runs` | The runs of a time, or the fastest or longest: distance, time, pace, kind, effort |
+| `lifts` | One exercise or all: the first time, the latest, the heaviest, and how often |
+| `nights` | Hours asleep, sleeping heart rate and heart rate variability, with each night for up to 14 days |
+| `before` | What came before some runs or lifts, next to the usual: nights, distance, training the day before, how they felt |
+| `sore_spots` | Where, since when, the last check-ins and visits, and the state the app last gave it |
+| `goal` | The race, its day and target, and what the app last said about it |
+
+What they can't answer yet:
+
+- **A best time over a distance.** `fastest` is the average pace of a whole run. The bests of [records.md](records.md) aren't in a record.
+- **The kind of some runs.** It comes from Health's copy of the run, from "that was a race", or from the pick it was started from. Otherwise it is left out. The app also guesses from the plan, which a tool doesn't.
+- **Lifts from other apps** have no sets. They are counted as `other_lifts_without_sets`. In our own, what was skipped, dropped or noted isn't said, and only finished lifts count.
+- **The next weight,** which only the app works out.
+
+## What the person shares
+
+Each group has a switch, and all are off unless the caller turns them on:
+
+| Group | What is in it |
+| --- | --- |
+| `sleep_and_heart` | Nights, heart rates, the recovery score, and reasons that come from them |
+| `pain_and_illness` | Sore spots, check-ins, visits, being ill, warning signs, and reasons that come from them |
+| `weight_and_food` | Weight, food and the daily log. No such record exists yet, so today it opens nothing. The switch is ready for them |
+
+An answer names the closed groups it would have used in `not_shared`. If a closed group had a part in a pick, `today` and `goal` say only: "A limit that isn't shared here is on, or may be. The app has the reason." A new reason sounds the same until it is listed.
+
+## Whether a pick still stands
+
+A stop sign can be reported after a run was picked, or even started. "You have a run today" would then be wrong, and worse than admitting that a limit exists. So before `today`, `week`, `goal` and `sore_spots` go by the latest pick, `server/crates/tools/src/standing.rs` checks that it was made knowing all that the person said. That a pick was started doesn't help it: the one that knows most counts, as in [the pick to show](architecture.md#health-pain-and-feel).
+
+- **What was said on the device that made the pick:** the pick's `input_counter` and its own time can't be earlier.
+- **What was said on the other device:** the counter can't tell, because it also goes up for other things while a stop sign is still on its way. So the last pick of that other device has to have known it. The pick must have every limit of that one, at least as strict, and on the same day no workout that the other one doesn't have.
+- **Yesterday's pick** still says what is left this week if there is none for today and it had no sore spot or illness. `left_as_of` has its day.
+- **Whatever isn't sure doesn't stand,** such as a time that can't be read, or something from the watch without a pick of the watch after it. So an answer sometimes says "not known here" about a pick that is fine, until the app is opened.
+- **It looks back seven days.** What a device said earlier counts as known.
+
+If the pick doesn't stand, `picked` and `left` are "not known here", and no reason, plan or move from today on is given. What was done stays. With `pain_and_illness` on, `reported_since` says that something was reported or changed after the pick, and that the app decides. With it off, there is only the sentence about a limit from above.
+
+**What a closed group may change in an answer:** only this. It can turn what was picked into "not known here", with that one sentence. The check looks at all that a person can tell the app, a new goal or a moved workout too, and the sentence is the same for all of it. So it tells that there is something, and never what.
+
+## What never goes out
+
+- Notes and anything else that somebody typed. That includes names of exercises, because every exercise can be renamed. The ones that come with the app go by our own name for them, and the person's own are "own exercise 1", with equipment and muscles. Asking by the typed name does find them.
+- IDs, and the names of devices and apps.
+- Clock times and the time zone. An answer has days.
+- The app's own sentences, its other choices and its caps. A sentence can name anything, and a cap without the other limits could sound like leave to do more.
+- The rest of a pick, and what it was made from.
+
+**The list says what may go out, not what may not.** `server/crates/tools/src/listed.rs` has every field of every record, open or closed, and a tool sees nothing else. An ID or a typed name can be compared there, but not said. A test compares the list with `schemas/` and with the picks in `vectors/picks.json`, so it fails for a new field until somebody decides. Another asks every question with each set of switches, with and without what is closed, and the answers have to be the same.
+
+## For the caller
+
+`TOOLS` is the table. Each `Tool` has a `name`, an `about` for Claude, `takes()` for the JSON schema of its input, `kinds(shared)` for the records it needs, and `answer(records, today, shared, sent)`.
+
+- `records` is a `Records`: one person's records that aren't deleted, a kind at a time. Open only the kinds that are asked for. If one can't be opened, refuse the question, because an answer without it would look whole.
+- `Records::edits` is asked for what was said in the last days, to see whether a pick still stands. It has kinds that `kinds(shared)` leaves out because their group is closed, and deleted records too. Only times and devices are read from them.
+- `today` is the date where the person is. Records hold their own days, so no time zone is needed.
+- `sent` can be anything. Input that is wrong, or that a tool doesn't take, is refused with a `Wrong`, which quotes nothing of it.
