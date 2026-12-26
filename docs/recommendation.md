@@ -94,7 +94,7 @@ A run in two parts less than 15 minutes apart is one run. Runs include treadmill
 | `acute_km` | Running km, days d−6 to d |
 | `chronic_km` | Running km, days d−27 to d−7, divided by 3 |
 | `acwr` | `(acute_km + today's planned km) ÷ chronic_km`. Hidden with less than 28 days of history or `chronic_km` under 8 |
-| `longest_30` | Longest single run in the last 30 days, not counting races. Without 30 days of history, what the user says it was. "I haven't run" is an answer, and means a [run-walk start](#the-run-walk-start) |
+| `longest_30` | Longest single run in the last 30 days, not counting races. Without 30 days of history, what the user says it was, for 30 days. Then the app asks again. "I haven't run" is an answer, and means a [run-walk start](#the-run-walk-start) |
 | `run_cap` | `longest_30 × (1 + run_step)`. If a new longest run was set in the last 6 days: `longest_30 × 1.0`. Never below `run_cap_floor_km`, which is also the cap when there is no run to go by |
 | `base_km` | Median of the last four 7-day running totals, not counting race days. 0 if there was no running, unknown without history |
 | `session_load` | Effort (1–10) × minutes, for runs, rides and lifts. Effort comes from the user's rating, else Apple's estimate, else a default: easy run or ride 3, long 4, quality 7, lift 5. Estimates are marked |

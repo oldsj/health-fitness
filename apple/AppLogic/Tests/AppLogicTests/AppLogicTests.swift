@@ -176,6 +176,18 @@ actor FakeHealth: HealthSource {
     run.isTimeZoneKnown = true
     #expect(try await read()?.day == Day(today.adding(days: 1)))
 }
+
+@Test func theAnswerAboutThePastMonthRunsOut() throws {
+    let phone = try Phone()
+    try phone.store.write(now: now) { try $0.answer(Question.longestRunKm, .number(16), on: today) }
+    func log(after days: Int) throws -> (longest: Double?, isAskedFor: Bool) {
+        let known = try phone.known(at: now.addingTimeInterval(Double(days) * 86_400))
+        return (known.log.longestKm(on: known.today), known.log.needsLongestRun(on: known.today))
+    }
+    #expect(try log(after: 29) == (16, false))
+    #expect(try log(after: 30) == (nil, true))
+}
+
 // MARK: Setup
 
 @Test(arguments: StartingMix.allCases) func setupIsSaved(_ start: StartingMix) throws {

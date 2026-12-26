@@ -191,8 +191,11 @@ public struct Known: Sendable {
             ).map { NightValues($0.body) } : []
         self.nights = nights.isEmpty ? nil : nights
         history.nights = self.nights
-        let stated = answers.last { $0.body.question == Question.longestRunKm }?.body.value
-        history.statedLongestKm = stated.flatMap(Double.init(json:))
+        // It was about the month before that day. After as long again it is asked once more.
+        let stated = answers.last { $0.body.question == Question.longestRunKm }?.body
+        history.statedLongestKm = stated.flatMap {
+            today.days(since: $0.day.date) < 30 ? Double(json: $0.value) : nil
+        }
         let log = sent?.log(with: history, health, on: today) ?? derive(history, config: config).log
         self.log = log
 
