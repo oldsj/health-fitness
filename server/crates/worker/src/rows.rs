@@ -9,7 +9,7 @@ use crate::{
     seal::Keys,
 };
 use records::{Record, moment::DAY_MS};
-use std::panic::Location;
+use std::{cell::Cell, panic::Location};
 use worker::{Env, SqlStorage, SqlStorageValue, State, Storage};
 
 // `version` counts up over the whole store. It is the cursor too: each change gets the next one.
@@ -31,6 +31,9 @@ const STEP_BYTES: usize = 8 * 1024 * 1024;
 pub struct Rows {
     storage: Storage,
     sql: SqlStorage,
+    /// The name of the newest key, and whether `KEYS` has it already.
+    newest: String,
+    is_noted: Cell<bool>,
     keys: Keys,
     names: Keys,
 }
@@ -142,16 +145,27 @@ impl Rows {
             return Err(Fault::Broken(at));
         }
         let newest = keys.names().next().ok_or(Fault::Broken(at))?;
-        if used.split_whitespace().all(|name| name != newest) {
-            runtime::set_word(&storage, KEYS, format!("{newest} {used}").trim_end())?;
-        }
         let store = state.id().to_string();
         Ok(Self {
             sql: storage.sql(),
             storage,
+            is_noted: Cell::new(used.split_whitespace().any(|name| name == newest)),
+            newest,
             keys: keys.only_for(&format!("records of {store}")),
             names: keys.only_for(&format!("names in {store}")),
         })
+    }
+
+    /// Every row is sealed here. The first one with a new key also notes that key, in the same
+    /// transaction. If that is undone, so is this, and whoever began it doesn't use these `Rows` again.
+    fn seal(&self, place: &str, contents: &str) -> Outcome<Vec<u8>> {
+        if !self.is_noted.get() {
+            let used = runtime::word(&self.storage, KEYS)?.unwrap_or_default();
+            let used = format!("{} {used}", self.newest);
+            runtime::set_word(&self.storage, KEYS, used.trim_end())?;
+            self.is_noted.set(true);
+        }
+        self.keys.seal(place, contents.as_bytes())
     }
 
     fn select(
@@ -211,7 +225,22 @@ impl Rows {
     fn seal_kept(&self, kept: &Kept) -> Outcome<Vec<u8>> {
         let contents = format!("{} {}", kept.replaced_at, kept.row.contents());
         let place = kept_place(kept.row.version, kept.last_day);
-        self.keys.seal(&place, contents.as_bytes())
+        self.seal(&place, &contents)
+    }
+
+    /// How many versions are kept, and how many bytes they take.
+    pub fn kept_size(&self) -> Outcome<(i64, i64)> {
+        let query = "SELECT count(*), coalesce(sum(length(sealed)), 0) FROM kept";
+        let row = self.sql.exec(query, None)?.raw().next().transpose()?;
+        match row.as_deref() {
+            Some(
+                [
+                    SqlStorageValue::Integer(count),
+                    SqlStorageValue::Integer(bytes),
+                ],
+            ) => Ok((*count, *bytes)),
+            _ => Err(Fault::Broken(Location::caller())),
+        }
     }
 
     pub fn find(&self, kind: &str, id: &str) -> Outcome<Option<Row>> {
@@ -296,7 +325,7 @@ impl Rows {
         let wanted = kind_and_id(&row.kind, &row.id);
         let name = self.names.stand_ins(&wanted).next().unwrap_or_default();
         let place = place(row.version, &name);
-        let sealed = self.keys.seal(&place, row.contents().as_bytes())?;
+        let sealed = self.seal(&place, &row.contents())?;
         self.sql.exec(
             "INSERT INTO record (version, name, sealed) VALUES (?, ?, ?)",
             vec![row.version.into(), name.into(), sealed.into()],
@@ -313,11 +342,11 @@ impl Rows {
     /// Takes some of what an older key has sealed and seals it with the newest. `true` if nothing is
     /// left, and then this store needs only that key.
     pub fn use_newest_key(&self) -> Outcome<bool> {
-        let newest = self.keys.names().next().unwrap_or_default();
-        if runtime::word(&self.storage, KEYS)?.as_ref() == Some(&newest) {
+        let used = runtime::word(&self.storage, KEYS)?.unwrap_or_default();
+        if used.is_empty() || used == self.newest {
             return Ok(true);
         }
-        let name = || SqlStorageValue::from(from_hex(&newest));
+        let name = || SqlStorageValue::from(from_hex(&self.newest));
         runtime::transaction(&self.storage, || {
             let mut bytes = 0;
             let mut has_room = |row: Option<&Row>| {
@@ -343,7 +372,7 @@ impl Rows {
             }
             let is_done = rows.is_empty() && kept.is_empty();
             if is_done {
-                runtime::set_word(&self.storage, KEYS, &newest)?;
+                runtime::set_word(&self.storage, KEYS, &self.newest)?;
             }
             Ok(is_done)
         })

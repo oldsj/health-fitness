@@ -4,7 +4,7 @@ use crate::{
     crash,
     database::Database,
     fault::{Answer, Fault, Outcome, answer, refuse},
-    file, log, object,
+    log, object,
     runtime::{hex, new_id, new_token, number, random, sha256},
     store::{self, Filled, store},
 };
@@ -676,7 +676,8 @@ impl Directory {
             key: key.clone(),
             store_id: store_id.into(),
         };
-        let facts: Option<file::Facts> = object::ask(store(&self.env, store_id), &back_up).await?;
+        let facts: Option<store::BackedUp> =
+            object::ask(store(&self.env, store_id), &back_up).await?;
         // If it was deleted, `Wipe` made sure that the backup is gone too, or never came.
         let user = match self.user(user_id)? {
             Some(user) if user.store_id == store_id => user,
@@ -685,7 +686,7 @@ impl Directory {
         let Some(facts) = facts else {
             return Err(Fault::Broken(Location::caller())); // the store in use has lost its data
         };
-        self.note_backup(&user, facts.records)?;
+        self.note_backup(&user, facts.file.records)?;
         let ids = json!({ "user_id": user_id, "store_id": store_id });
         let mut line = with_facts(ids.clone(), &facts);
         let mut backup = ids;
@@ -936,7 +937,7 @@ fn note(event: &str, ids: Value, done: Outcome) {
     }
 }
 
-fn with_facts(mut ids: Value, facts: &file::Facts) -> Value {
+fn with_facts(mut ids: Value, facts: &impl Serialize) -> Value {
     if let (Some(ids), Value::Object(facts)) = (ids.as_object_mut(), json!(facts)) {
         ids.extend(facts);
     }

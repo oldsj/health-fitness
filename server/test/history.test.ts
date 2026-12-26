@@ -56,7 +56,7 @@ it("keeps what was replaced or deleted for 90 days, and shows it to nobody", asy
   expect(await kept()).toHaveLength(1);
   // It can still come back.
   const back = await putBack(phone, first, second);
-  expect(back).toEqual({ status: 200, body: { version: second + 1 } });
+  expect(back).toEqual({ status: 200, body: { version: second + 1, changed: true } });
   expect(await phone.export()).toContain(marker);
 
   // Out of reach on the day itself, and gone after the daily job.
@@ -117,10 +117,16 @@ it("lists what changed, and puts a version back as an edit that every phone take
   expect((await askStore(phone.store_id, early)).status).toBe(422);
 
   expect((await putBack(phone, dayBefore, dayBefore)).status).toBe(409);
-  expect((await putBack(phone, dayBefore, dayNow)).body).toEqual({ version: 7 });
-  expect((await putBack(phone, feelBefore, feelNow)).body).toEqual({ version: 8 });
+  expect((await putBack(phone, dayBefore, dayNow)).body).toEqual({ version: 7, changed: true });
+  expect((await putBack(phone, feelBefore, feelNow)).body).toEqual({ version: 8, changed: true });
+  // The deletion that this replaced can't come back: that could take a limit away.
+  const refused = { status: 422, body: { error: "fewer_limits" } };
+  expect(await putBack(phone, dayNow, 7)).toEqual(refused);
   // This says the same as before, so there is nothing to put back.
-  expect((await putBack(phone, pickBefore, pickNow)).body).toEqual({ version: pickNow });
+  expect((await putBack(phone, pickBefore, pickNow)).body).toEqual({
+    version: pickNow,
+    changed: false,
+  });
 
   // Later than the edit it replaces, also when that one came from a clock that is ahead.
   const edited_at = "2027-01-01T00:00:00.001Z";

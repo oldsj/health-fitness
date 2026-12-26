@@ -53,6 +53,16 @@ pub enum Call {
     Wipe,
 }
 
+/// The size of a backup, and of the older versions, which aren't in it. Nothing limits how many of those
+/// there are, so the log of each night has it.
+#[derive(Serialize, Deserialize)]
+pub struct BackedUp {
+    #[serde(flatten)]
+    pub file: file::Facts,
+    pub kept: i64,
+    pub kept_bytes: i64,
+}
+
 #[derive(Serialize, Deserialize)]
 pub enum Filled {
     Same(file::Facts),
@@ -318,15 +328,21 @@ impl UserStore {
         Ok(ResponseBody::Stream(readable))
     }
 
-    async fn back_up(&self, key: String, store_id: String) -> Outcome<Option<file::Facts>> {
+    async fn back_up(&self, key: String, store_id: String) -> Outcome<Option<BackedUp>> {
         let _backup = self.backup.lock().await;
         if !self.is_ready()? {
             return Ok(None);
         }
-        let file = File::of(self.rows()?)?;
-        let facts = file.facts;
+        let rows = self.rows()?;
+        let (kept, kept_bytes) = rows.kept_size()?;
+        let file = File::of(rows)?;
+        let done = BackedUp {
+            file: file.facts,
+            kept,
+            kept_bytes,
+        };
         backup::write(&self.env, key, store_id, file).await?;
-        Ok(Some(facts))
+        Ok(Some(done))
     }
 
     async fn fill(&self, key: &str) -> Outcome<Filled> {

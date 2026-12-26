@@ -7,7 +7,7 @@ use crate::{
     runtime,
 };
 use records::{
-    Verdict, json,
+    NotPutBack, Verdict, json,
     moment::{self, DAY_MS},
     put_back, verdict,
 };
@@ -71,7 +71,7 @@ pub fn changed(rows: &Rows, since: i64, below: Option<i64>) -> Answer {
 
 /// Makes a new edit from a kept version, if `instead_of` is still the record's version. To every
 /// device it is an edit like any other: the next version, from the device that the old one was from,
-/// and later than the one it replaces, which is kept in turn.
+/// and later than the one it replaces, which is kept in turn. `put_back` says what it never does.
 pub fn undo(rows: &Rows, version: i64, instead_of: i64) -> Answer {
     let Some(old) = rows.kept(Some(version))?.next().transpose()? else {
         return refuse(404, "not_kept");
@@ -82,19 +82,24 @@ pub fn undo(rows: &Rows, version: i64, instead_of: i64) -> Answer {
         return refuse(409, "changed_since");
     }
     let (old, new) = (old.row.record()?, current.record()?);
-    if old.body == new.body {
-        return answer(json!({ "version": current.version }));
-    }
     // The same rule as `stamp` in packages/Store.
     let after = js_sys::Date::parse(&new.edited_at) as i64 + 1;
-    let edit = put_back(&old, &new, &moment::text(now().max(after)));
+    let edit = match put_back(&old, &new, &moment::text(now().max(after))) {
+        Ok(edit) => edit,
+        Err(NotPutBack::NoChange) => {
+            return answer(json!({ "version": current.version, "changed": false }));
+        }
+        Err(NotPutBack::OnlyAdded) => return refuse(422, "only_added"),
+        Err(NotPutBack::FewerLimits) => return refuse(422, "fewer_limits"),
+    };
     // The same checks as for an edit from a device, so nothing comes in this way that a device
     // would refuse.
-    let edit = edit.filter(|edit| verdict(edit, &new) == Verdict::Replace);
-    let text = edit.map(|edit| edit.text()).unwrap_or_default();
-    let edit = json::parse(&text).unwrap_or(json::Value::Null);
-    match records::read(&edit, runtime::sha256)? {
-        Ok(edit) => answer(json!({ "version": rows.put(&edit, Some(current))? })),
-        Err(_) => refuse(422, "cannot_change"),
+    let text = json::parse(&edit.text()).unwrap_or(json::Value::Null);
+    match records::read(&text, runtime::sha256)? {
+        Ok(edit) if verdict(&edit, &new) == Verdict::Replace => {
+            let version = rows.put(&edit, Some(current))?;
+            answer(json!({ "version": version, "changed": true }))
+        }
+        _ => refuse(422, "cannot_change"),
     }
 }

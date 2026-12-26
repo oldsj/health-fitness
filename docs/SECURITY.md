@@ -86,9 +86,9 @@ In this order:
 |---|---|
 | Nothing gets around a stop for pain, except a recorded visit or correcting a mis-tap | Now: `packages/Core`, and `apple/AppLogic/Tests/AppLogicTests/WatchTests.swift` for a stop on either device that reaches the other. Trying it on a real phone and watch is part of step 7 |
 | Every record that comes in is checked against its schema, whether from a device, a sync or a file | Step 4 for files. Now for sync: `server/test/sync.test.ts` |
-| A sign report, and a saved visit, set or answer, can't be lost to another version of the record | Now for sync: `server/crates/records/src/merge.rs`, `server/test/sync.test.ts` |
+| A sign report, and a saved visit, set or answer, can't be lost to another version of the record, whether from the server, the other device or a file | Now: `packages/Store/Sources/Store/Record.swift` and `server/crates/records/src/merge.rs`. The tests of both read `vectors/records.json` |
 | Nightly backups, kept for 30 days, never overwritten. A store that lost its data doesn't count as backed up | Now on the server: `server/test/backup.test.ts`. Live in step 21 |
-| A version that was replaced or deleted is kept for 90 days, encrypted, and can be put back as a new edit. That never takes a sign report away | Now on the server, but no route offers it yet: `server/crates/worker/src/history.rs` and `rows.rs`, with `server/test/history.test.ts` |
+| A version that was replaced or deleted is kept for 90 days, encrypted. It can be put back as a new edit, but [never if that could take a stop or a limit away](architecture.md#server). A first plan, a notice, a started pick and an event of a merged lift are kept too when an earlier version replaces them, and can't be put back | Now on the server, but no route offers it yet: `server/crates/records/src/undo.rs` and `server/crates/worker/src/history.rs`, with `server/crates/records/tests/undo.rs` and `server/test/history.test.ts` |
 | A restore only fills a new, empty store. Switching to it is a separate step | Now: `server/test/backup.test.ts`. Tested on real backups before gate 3 |
 | Until the server is live, the app exports everything to a file and reminds the user | Now: `apple/App/SettingsScreen.swift`, and the reminder on Today after 14 days |
 

@@ -148,7 +148,20 @@ it("replaces a key step by step, and loses nothing on the way", async () => {
   await phone.fill();
   const backup = await backUp(phone);
 
-  // The new key comes first, and the old one stays beside it.
+  // The new key comes first, and the old one stays beside it. Until something is written, the store
+  // doesn't need the new one: not after reading, and not after a sync that failed.
+  await setVars({ DATA_KEYS: `${NEW_DATA_KEY} ${DATA_KEY}` });
+  expect(await phone.export()).toBe(exportFile);
+  const store = { store: phone.store_id };
+  await rows(
+    store,
+    "CREATE TRIGGER broken BEFORE INSERT ON record BEGIN SELECT RAISE(ABORT, 'broken'); END",
+  );
+  const extra = { ...inventedOne("answer"), id: crypto.randomUUID() };
+  expect((await phone.sync(newChanges([extra]))).status).toBe(500);
+  await rows(store, "DROP TRIGGER broken");
+  await setVars({ DATA_KEYS: DATA_KEY });
+  expect(await phone.export()).toBe(exportFile);
   await setVars({ DATA_KEYS: `${NEW_DATA_KEY} ${DATA_KEY}` });
   const day = inventedOne("availability");
   const edited = { ...day, edited_at: "2026-04-01T00:00:00.000Z" };
@@ -163,9 +176,11 @@ it("replaces a key step by step, and loses nothing on the way", async () => {
   const after = await phone.export();
   expect(JSON.parse(after).records).toHaveLength(invented().length);
 
-  // Some of it still needs the old one, until the store has gone through all of it.
-  await setVars({ DATA_KEYS: NEW_DATA_KEY });
-  expect(await asked(phone)).toEqual([internal, internal]);
+  // Now it needs both, until the store has gone through all of it.
+  for (const keys of [DATA_KEY, NEW_DATA_KEY]) {
+    await setVars({ DATA_KEYS: keys });
+    expect(await asked(phone)).toEqual([internal, internal]);
+  }
   await setVars({ DATA_KEYS: `${NEW_DATA_KEY} ${DATA_KEY}` });
   for (let runs = 0; runs < 2; runs++) expect(await runAlarm(phone.store_id)).toBe(true);
   await setVars({ DATA_KEYS: NEW_DATA_KEY });
