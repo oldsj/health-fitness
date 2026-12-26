@@ -355,7 +355,7 @@ For the calf signs the title is "Get this checked today" and the text says to ca
 **I saw someone:** one page.
 
 1. When, who (doctor, physio or other, never a name), and how sore it was that day.
-2. **What did they say?** OK to run, OK with limits, or No running. "With limits" opens the limits: longest run, runs a week, most pain on a run, until when, no hard runs, no hills, exercises to skip. The ones about runs show while the week has runs or a race is set. Exercises are picked from the user's own, because the rules can't tell what a typed name means. One that was typed in an older version stays on the page as "Not skipped yet. Pick it from the list, then remove this." "No running" asks for an end date, and without one it lasts until another visit is recorded. It also asks "Is riding OK?"
+2. **What did they say?** OK to run, OK with limits, or No running. "With limits" opens the limits: longest run, runs a week, most pain on a run, until when, no hard runs, no hills, exercises to skip. The ones about runs show while the week has runs or a race is set. Exercises are picked from the user's own, because the rules can't tell what a typed name means. Two with the same name also say what they are done with. One that was typed in an older version stays on the page as "Not skipped yet. Pick it from the list, then remove this." "No running" asks for an end date, and without one it lasts until another visit is recorded. It also asks "Is riding OK?"
 3. **What they looked at:** the open signs, ticked. Each says what a tick does. "A little swelling: stays quiet for 28 days, unless the pain reaches 4." Signs that are never kept quiet say "Still means stop if it comes back."
 4. What it is, optional.
 
