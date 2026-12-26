@@ -601,6 +601,30 @@ private func recorded(
     #expect(try !has(pair.phone) && !has(pair.watch))
 }
 
+/// Another app recorded it too, and the user deletes ours first.
+@Test func ourRunGoesWithOurOwnCopy() async throws {
+    let phone = try Phone()
+    let run = recorded(UUID(), km: 4)
+    try phone.store.write(now: run.endedAt) { try $0.save(run) }
+    let workouts = ["com.example.app.watchkitapp", "com.example.runs"].map { source in
+        HealthWorkout(
+            id: UUID(), kind: .run, start: run.startedAt, end: run.endedAt, timeZone: zone,
+            source: source, km: 4)
+    }
+    let health = FakeHealth(workouts)
+    func left(after deleted: Int) async throws -> (records: Int, km: Double?) {
+        for workout in workouts.prefix(deleted) { await health.delete(workout.id) }
+        try await phone.read(health, at: run.endedAt)
+        return (
+            try phone.store.read { try $0.all(RunSession.self).count },
+            try phone.known(at: run.endedAt).log[today]?.runKm
+        )
+    }
+    #expect(try await left(after: 0) == (1, 4))
+    #expect(try await left(after: 1) == (0, 4))
+    #expect(try await left(after: 2) == (0, 0))
+}
+
 /// The watch shut down in the run. Health saved what it had, and the recorder put the whole run in its place.
 @Test func aRunStaysWhenOnlyItsShortCopyLeftHealth() async throws {
     let phone = try Phone()
