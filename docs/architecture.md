@@ -317,7 +317,8 @@ The background delivery entitlement is `com.apple.developer.healthkit.background
 3. Choose one to count: a run or lift that our app recorded first, then Apple's Workout app, then others.
 4. Take heart rate from the raw samples in that time window, whichever app recorded the workout.
 5. Count the group once, for training load and for what the week still owes.
-6. Leave out any workout that has the metadata key `TestWorkout`. The test app puts it on every workout it saves.
+6. A lift from a [StrongLifts file](#importing-stronglifts-history) belongs to the workout that StrongLifts saved to Health for it, and both count as one.
+7. Leave out any workout that has the metadata key `TestWorkout`. The test app puts it on every workout it saves.
 
 **The day of a workout** comes from the time zone in it (`HKMetadataKeyTimeZone`), which our app puts on the runs and lifts it saves. One without gets the zone the device is in when it is first read, and keeps that day however far the user travels before it is read again.
 
@@ -511,11 +512,9 @@ lift_set       (session_id, exercise_position, position, id, role, state, reason
 track_state    (track_id, at, source_id, position, state_json, outcome, suggestions_json)
                -- one row for each lift and track event that changed the track
                -- outcome: success | missed | fewer | skipped | held
-
--- with the import (step 17)
-exercise_alias (source, source_name, exercise_id)
-import_batch   (source, file_sha256, parser_version, at, counts_json)
 ```
+
+An imported lift is made of the same events, so it needs no table. [Importing](#importing-stronglifts-history) says how it is marked.
 
 **Versions.** Editing a routine creates a new `routine_version`. A session starts with a copy of everything it needs: the exercises and their rules, the slots, the gym, the settings and the plan. So history never changes when any of them does.
 
@@ -618,6 +617,7 @@ A sign saved on the watch must reach the phone even if the app dies a moment lat
 
 `Exchange` in `apple/AppLogic` makes and reads the messages, and `apple/Shared/Link.swift` sends them. The rest is up to these rules:
 
+- **Of imported lifts, the watch gets only what it needs:** the last one of each exercise and of each workout. The others change nothing there, and years of them would keep it busy for days. `Writer.holdBackImports` takes them off its list, and puts one back when it starts to count.
 - **A message** holds the sender's database ID, records, receipts, and whether the watch asks for a day. It is compressed JSON of at most 40 KB. More records go in several messages.
 - **The first contact** is the day, which names the phone, or the watch's hello. Each side then connects to the other in `Store`. There is one phone and one watch at a time: another one takes the place of the old one and gets everything again.
 - **To send another kind,** add it to `Exchange.kinds`. `LocalState.peerKinds` remembers the kinds that the other device was last brought up to date with. If they aren't the same anymore, each side connects again the first time it sends or hears something, so that what was saved before the update goes out too. An app that doesn't know a kind yet leaves it unconfirmed, and gets it again until it is updated.
@@ -833,7 +833,9 @@ Set a billing alert in Cloudflare anyway.
 
 ## Importing StrongLifts history
 
-A one-time import on the phone. The user exports in StrongLifts under [Settings > Export Data](https://support.stronglifts.com/article/131-export), shares the CSV to Files, and picks it in our app. The file is read on the phone and never goes through the repo or CI. Test files are invented.
+An import on the phone, as often as the user likes. They export in StrongLifts under [Settings > Export Data](https://support.stronglifts.com/article/131-export), save the CSV to Files, and pick it in our app: on an empty Lift tab, or in Settings. The file is read where it is, no copy is kept, and it never goes through the repo or CI. Test files are invented.
+
+`StrongLiftsFile` in `AppLogic` reads the file, `LiftImportDraft` says what it would add, and `LiftImporting.swift` in `Store` saves it.
 
 **Format.** StrongLifts does not publish the columns. An older export had one row per exercise with these, and 5.0 may differ **[S9]**:
 
@@ -841,38 +843,43 @@ A one-time import on the phone. The user exports in StrongLifts under [Settings 
 
 **Parser rules**
 
-- Accept comma or tab, with or without a byte order mark. Find columns by name, and accept any number of set columns.
-- Read the unit from the header, such as `(LB)`. `(KG)` is assumed for kilogram users **[Not confirmed]**. Stop if the unit is unclear.
+- Accept comma, semicolon or tab, with or without a byte order mark. Find columns by name, and accept any number of set columns.
+- Read the unit from the header, such as `(LB)`. `(KG)` is assumed for kilogram users **[Not confirmed]**. Stop if the unit is unclear, or not the same everywhere.
 - The same exercise can appear twice in one workout. Include its position in the key.
-- Count rows it can't read and list columns it doesn't know. Drop nothing silently.
+- Count what it can't read, by reason, and list columns it doesn't know. Drop nothing silently. A date to come can't be right either.
 - Don't guess. A set with fewer reps may have been the plan, so never import a miss.
 
-[learnings.md](learnings.md#stronglifts-history-a-one-time-import) lists the pitfalls of the file itself.
+[learnings.md](learnings.md#stronglifts-history) lists the pitfalls of the file itself.
 
 **Mapping**
 
 | From the file | To our data | If unclear |
 |---|---|---|
-| Exercise name | `exercise_alias`, remembered for next time | The user picks or creates an exercise |
-| Workout name | A or B in the routine | The user picks |
-| Reps, weight or time per set | A `done` set with role `work` and no target | Listed in the preview |
-| Heavier first set, then lighter equal sets | Offered as `top` and `backoff` for that exercise. The user confirms | Stays `work` |
-| Exercise row with no sets | Offered as `skipped`. The user confirms | Left out and listed in the preview |
+| Exercise name | The user's exercise of that name, or one that the app knows. Only case, spaces, punctuation and a plural may differ. The answer is remembered for the next file | The user picks one, makes one, or leaves it out |
+| Workout name | The user's workout of that name | A past workout of its own. It changes no routine |
+| Reps, weight or time per set | A `done` set with role `work`, planned as what was done | Counted in the preview |
+| A set of 0 reps, or without a weight | Not imported | Counted in the preview |
+| Heavier first set, then lighter equal sets, in most of the last 5 | The user is asked if the workout to go on with has a top set and lighter ones | History stays `work` |
+| Exercise row with no sets | Left out | Counted in the preview |
 | Fewer sets than usual | Only the sets that were done | Not marked as `dropped`, since the file doesn't say why |
-| Bodyweight exercise | Reps plus added weight, 0 if empty | Ask once per exercise **[S9]** |
+| Bodyweight exercise | Reps plus added weight, 0 if empty | The exercise it is matched with says whether it is one **[S9]** |
 | Body weight, `e1RM`, volume | Not imported. Health has body weight, and we compute the rest | |
-| Start and end time | Workout length | Use the duration, or leave empty |
+| Start and end time | Start and length | Without a start only the day is known, saved as noon, and nothing counts hours from it. Without an end, the duration. Without both, the length is unknown |
 | Notes | Workout or exercise note, depending on what 5.0 exports **[S9]** | Workout note |
 
 **Preview before saving.** Show counts of new, already imported, changed and duplicate workouts, the date range, name mapping, and everything that couldn't be mapped. Nothing is written until the user confirms, and then it is one transaction.
 
-**Safe to run twice.** The key is source, date and workout number. The same content is skipped. Changed content is shown and replaces only rows the user has not edited in our app. An import can be undone as a batch.
+**How it is saved.** As ordinary `lift_event`s, so history, bests and next weights have them without a second way to read lifts. The plan of each exercise carries the mark: source, key, a hash of the content, the batch, and the name in the file. It is in `core`, which holds any JSON, so no table, schema or server rule changed. Each exercise is `held`, so that no version of the app counts it as made or missed.
 
-**Duplicates with Apple Health.** StrongLifts already [saves each workout to Health](https://support.stronglifts.com/article/32-apple-health) as traditional strength training. Link the imported session to that workout by overlapping time, and never write imported history to Health.
+**Safe to run twice.** The key is source, date and workout number. The same content is skipped. Changed content is shown, and replaces the lift only if the user hasn't edited it in our app. IDs are worked out from the content, so the same file on two phones makes the same lifts. Nothing saved is ever changed: a new version is a new lift, and events that discard the old one.
 
-**After the import,** offer a draft routine built from the latest A and B, and start each track from its last session. The user confirms both on one screen.
+**Undo** discards every lift of a batch and brings back what it had replaced. Workouts and confirmed weights stay.
 
-**During the changeover,** if both apps record a lift, our session is the one that counts, by the [duplicate rules](#duplicates-and-other-apps). A later import marks an overlapping StrongLifts workout as a duplicate and leaves it out by default. Use one app per workout: only one can hold the watch session.
+**Duplicates with Apple Health.** StrongLifts already [saves each workout to Health](https://support.stronglifts.com/article/32-apple-health) as traditional strength training. `Writer.linkImports` ties the lift to that workout, whichever comes in first: by time if they share at least half of the shorter one, or by day if the file has no time. Imported history is never written to Health.
+
+**After the import,** each exercise goes on with the heaviest weight of its latest imported session, or with the user's own if that is newer. Nothing before it moves a weight. For a user without workouts, the preview offers those that the last 45 days of the file have. The weights are on the same screen, to confirm or change.
+
+**During the changeover,** if both apps record a lift, our session is the one that counts, by the [duplicate rules](#duplicates-and-other-apps). An import leaves out a StrongLifts workout that overlaps one of ours, or is on the same day if the file has no time, and says how many. Use one app per workout: only one can hold the watch session.
 
 ## Signing and distribution
 

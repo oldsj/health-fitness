@@ -885,7 +885,7 @@ Volume is only compared within one exercise. Light days show as hollow points an
 
 **First weeks:**
 
-- Import the last 90 days of runs, rides, lifts, walks and sleep first, so most people skip the wait. Everything older follows, for charts and records.
+- Import the last 90 days of runs, rides, lifts, walks and sleep first, so most people skip the wait. Everything older follows, for charts and records. Lifts can also come from a [StrongLifts file](architecture.md#importing-stronglifts-history).
 - Under 14 nights: no score. Hours asleep and feel do the job.
 - Under 28 days of runs: ACWR hidden. If the week has a run, ask once for the longest run of the past month, and use it for `run_cap`. Until it's answered the cap is `run_cap_floor_km`. Without a run in the week nothing is asked, and nothing counts as missing.
 - A kind that's new to them [starts small](#starting-something-new).
