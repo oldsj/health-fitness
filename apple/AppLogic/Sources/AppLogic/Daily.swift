@@ -391,7 +391,7 @@ extension Known {
     /// Each knows the week's plan from the mornings before it, back to that Monday, so a workout that was
     /// missed is given up when the app would have.
     public func mornings(_ count: Int = 30) -> [Morning] {
-        guard let from = history.from else { return [] }
+        guard let from = log.from else { return [] }
         let first = today.adding(days: -count)
         var week: SavedWeek?
         var mornings: [Morning] = []

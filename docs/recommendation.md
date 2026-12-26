@@ -897,9 +897,11 @@ What needs the past opens in steps. A good import opens all of them at once, bec
 | Longer trends | 90 days | |
 | The weight of an exercise | One past session of that exercise, or a weight that the user entered | They choose it |
 
-- **Known days** count from the first day that was read, but not from before the first workout that anyone recorded. If Health has nothing before last week, that can mean no training, no access or no watch, and only the user knows which.
+- **Known days** count from the first day that was read, but not from before the first workout that anyone recorded. If Health has nothing before last week, that can mean no training, no access or no watch, and only the user knows which. The rules count from the same day, so days that nobody knows are never a break: "You're coming back from 85 days without a run" needs 28 known days, or the user's word.
 - **A week with runs, rides or walks** needs days that Health or our own recorder knows. Lifts from a file, or logged here, say nothing about those, so they are the past only of a week that has nothing but lifts.
-- **"There is nothing older"** is an answer of the user, never a guess of the app. It opens the pick, which then [starts small](#starting-something-new). It never opens the score or the load.
+- **"There is nothing older"** is an answer of the user, never a guess of the app. It opens the pick, which then [starts small](#starting-something-new). It never opens the score or the load. The days before the first workout then count as days without training, back to the first one that Health was read for. Someone who then says how far they ran this month did run, only nobody recorded it, so for them those days stay unknown.
+- **A sore spot** gets no more room from either than with those days unknown.
+- **Adding a run, a ride, a walk or a race** to a week of only lifts can close the pick. The app says so before the change is saved, with how long it takes.
 - **There is no upgrade step** for someone who had a pick with fewer than 28 days before these steps came: nobody had set the app up by then.
 - **The next step** is always the nearest one, with how far away it is: "9 more nights until your recovery score".
 - Import the last 90 days of runs, rides, lifts, walks and sleep first, so most people skip the wait. Everything older follows, for charts and records. Lifts can also come from a [StrongLifts file](architecture.md#importing-stronglifts-history).

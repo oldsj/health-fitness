@@ -240,7 +240,10 @@ extension Decision {
             case .backFromBreak(let away):
                 return (
                     away.daysOff.map { "You're coming back from \(Words.days($0)) without a run" }
-                        ?? "There's no recent running to go by", [.running]
+                        ?? (log.hasRun(from: day.adding(days: -6), through: day)
+                            ? "There's less than a week of running to go by"
+                            : "There's no recent running to go by"),
+                    [.running]
                 )
             case .runWalkStart: return ("You're just starting to run", [.running])
             case .raceSoon(let days):

@@ -3,6 +3,39 @@ import Core
 import Design
 import SwiftUI
 
+/// Asked while there are fewer than 30 days of runs that anyone recorded. Until it is answered, runs are at
+/// their shortest or go by the few that are here.
+struct LongestRunQuestion: View {
+    @State private var longest: Double?
+    @Environment(AppModel.self) private var model
+
+    private var unit: WeekSettings.DistanceUnit { model.week?.distanceUnit ?? .km }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("What was your longest run this month?").font(.headline)
+            Text("Runs stay short until you say.").foregroundStyle(.quietText)
+            HStack {
+                TextField("Distance", value: $longest, format: .number)
+                    .keyboardType(.decimalPad)
+                    .textFieldStyle(.roundedBorder)
+                Text(unit.symbol).foregroundStyle(.quietText)
+                Button("Save") { save(longest.map(unit.km(from:)) ?? 0) }
+                    .disabled(longest ?? 0 <= 0)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            Button("I haven't run") { save(0) }.frame(minHeight: 44)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quietFill, in: .rect(cornerRadius: 16))
+    }
+
+    private func save(_ km: Double) {
+        model.save { try $0.answer(Question.longestRunKm, .number(km), on: model.known.today) }
+    }
+}
+
 /// In place of the pick and the week, as long as there is too little of the past for them: how far away they
 /// are, why, and the one thing to do about it.
 struct WaitingForHistory: View {

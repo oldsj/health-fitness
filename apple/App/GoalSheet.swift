@@ -175,6 +175,7 @@ private struct VerdictPage: View {
     @State private var chosen: RaceOffer?
     /// Of the best-effort plan, with its own numbers.
     @State private var risk: String?
+    @State private var closing: PastSteps.Wait?
     @Environment(AppModel.self) private var model
 
     private var unit: WeekSettings.DistanceUnit { model.week?.distanceUnit ?? .km }
@@ -189,6 +190,7 @@ private struct VerdictPage: View {
                 }
             } content: {
                 Section { VerdictRows(plan: plan) }
+                if let closing { Section { Text(closing.closing) } }
                 if !plan.offers.isEmpty {
                     Section("The ways on") { ForEach(plan.offers, id: \.self, content: row) }
                 }
@@ -203,6 +205,7 @@ private struct VerdictPage: View {
             guard chosen == nil else { return }
             // Going ahead is never chosen for the user.
             chosen = plan.offers.first { $0.kind != .goAhead }
+            closing = model.closesPick { try $0.setRace(chosen?.goal ?? plan.goal) }
             risk = plan.offers.first { $0.kind == .goAhead }
                 .flatMap { model.known.plan(for: $0.goal).risk(in: unit == .km ? .km : .miles) }
         }

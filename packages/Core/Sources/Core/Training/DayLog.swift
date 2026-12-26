@@ -78,6 +78,9 @@ public struct DayLog: Hashable, Codable, Sendable {
     /// What the user said their longest run of the past month was. 0 is "I haven't run". Asked for
     /// once, and used only until there are 30 days of history.
     public var statedLongestKm: Double?
+    /// The first workout is less than 28 days back, and the days before it are empty only by the user's word.
+    /// So how far they ran this month is still a question. `nil` is no.
+    public var hasEmptyStart: Bool?
     /// The days between the last sync and a plan that went past them. Only while a week is laid out.
     private var gap: ClosedRange<LocalDate>?
 
@@ -282,9 +285,10 @@ extension DayLog {
         return max(longest * (isNewLongest ? 1 : 1 + (step ?? config.runStep)), config.runCapFloorKm)
     }
 
-    /// There aren't 30 days of history, and the user hasn't said how long their longest run was.
+    /// There aren't 30 days of history that anyone recorded, and the user hasn't said how long their longest
+    /// run was.
     public func needsLongestRun(on day: LocalDate) -> Bool {
-        statedLongestKm == nil && from.map { day.days(since: $0) < 29 } ?? true
+        statedLongestKm == nil && (hasEmptyStart == true || from.map { day.days(since: $0) < 29 } ?? true)
     }
 
     /// What a cap on 7 days leaves for today. An unknown day counts as an even share of it, and an open day
@@ -354,12 +358,11 @@ extension DayLog {
     }
 
     /// Training days in a row, up to and including `day`. A day that hasn't synced yet counts,
-    /// because it could have been one.
+    /// because it could have been one. Before the first known day only what was seen counts.
     public func daysInRow(through day: LocalDate) -> Int {
-        guard let from else { return 0 }
         var count = 0
         var current = day
-        while current >= from, isOpen(current) || self[current]?.isTraining ?? true {
+        while isOpen(current) || self[current]?.isTraining ?? false {
             count += 1
             current = current.adding(days: -1)
         }
@@ -449,7 +452,9 @@ extension DayLog {
     /// Training days in a row up to yesterday, for the rest that is due. When none of the last days
     /// is known there is no row to go by, or it would be rest every day until the next sync.
     func daysInRow(before day: LocalDate, config: TrainingConfig) -> Int {
-        let isAnyKnown = (1...max(1, config.maxDaysInRow)).contains { isKnown(day.adding(days: -$0)) }
+        let isAnyKnown = (1...max(1, config.maxDaysInRow)).contains {
+            isKnown(day.adding(days: -$0)) || self[day.adding(days: -$0)] != nil
+        }
         return isAnyKnown ? daysInRow(through: day.adding(days: -1)) : 0
     }
 

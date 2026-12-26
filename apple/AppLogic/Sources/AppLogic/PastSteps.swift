@@ -69,15 +69,14 @@ extension HealthImport.Progress {
 }
 
 extension PastFacts {
-    /// From what is saved.
+    /// The training part, from what is saved. The nights come from the recovery score's own numbers.
     ///
     /// - Parameters:
     ///   - readFrom: The first day of Health that was read in full.
     ///   - onlyLifts: Lifts are all that the week has.
     ///   - answers: Oldest first.
     init(
-        _ reader: Reader, readFrom: LocalDate?, onlyLifts: Bool, _ recovery: RecoveryHistory?,
-        firstNight: LocalDate?, _ answers: [Saved<Answer>]
+        _ reader: Reader, readFrom: LocalDate?, onlyLifts: Bool, _ answers: [Saved<Answer>]
     ) throws {
         // Health doesn't say whether the app may read it. So before the first workout there is, it could as
         // well be closed to us as empty.
@@ -86,8 +85,7 @@ extension PastFacts {
         // walks, so for a week with any of those they aren't the past.
         if onlyLifts, let lift = try reader.firstLift()?.date { from = min(from ?? lift, lift) }
         self.init(
-            from: from, nights: recovery?.baselines.nights,
-            firstNight: firstNight,
+            from: from,
             nothingOlder: Set(
                 PastSource.allCases.filter { source in
                     answers.last { $0.body.question == Question.nothingOlder(source) }?.body.value

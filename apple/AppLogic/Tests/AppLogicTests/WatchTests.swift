@@ -626,6 +626,35 @@ private func easyRunToday() throws -> UserOverride {
     }
 }
 
+/// Only the last days have a workout, so the ones before are unknown to the rules on both devices, until the
+/// user says that there was nothing. Then what they ran this month is asked again, and it counts.
+@Test func theRulesKnowNoDayBeforeTheFirstWorkout() async throws {
+    let pair = try await Pair(.nothing)
+    let runs = [6.0, 4, 2].map { ago in
+        let start = now.addingTimeInterval(-ago * 86_400)
+        return HealthWorkout(
+            id: UUID(), kind: .run, start: start, end: start.addingTimeInterval(2_160), timeZone: zone,
+            source: "com.example.other", km: 6)
+    }
+    try await HealthImport(into: pair.phone.store, from: FakeHealth(runs), file: pair.phone.file)
+        .run(now: now, in: zone)
+    func check(_ from: Int, isAsked: Bool, after seconds: Double, _ change: (Writer) throws -> Void) throws {
+        let time = now.addingTimeInterval(seconds)
+        try pair.phone.store.write(now: time, change)
+        try pair.sendDay(at: time)
+        for known in try [pair.phone.known(at: time), #require(try pair.today(at: time)).known] {
+            #expect(known.log.from == today.adding(days: -from))
+            #expect(known.log.needsLongestRun(on: today) == isAsked)
+        }
+    }
+    try check(6, isAsked: true, after: 0) { _ in }
+    try check(89, isAsked: true, after: 60) {
+        try $0.answer(Question.nothingOlder(.workouts), .bool(true), on: today)
+    }
+    try check(6, isAsked: false, after: 120) { try $0.answer(Question.longestRunKm, .number(9), on: today) }
+    try check(89, isAsked: false, after: 180) { try $0.answer(Question.longestRunKm, .number(0), on: today) }
+}
+
 /// It is the user's own word, for one source, and they can take it back.
 @Test func nothingOlderOpensThePlanAndNeverTheScore() async throws {
     let pair = try await Pair(.nothing)
@@ -835,7 +864,8 @@ private func recorded(
     }
     #expect(try await left(after: 0) == (1, 4))
     #expect(try await left(after: 1) == (0, 4))
-    #expect(try await left(after: 2) == (0, 0))
+    // Without any workout in Health nobody knows the day.
+    #expect(try await left(after: 2) == (0, nil))
 }
 
 /// The watch shut down in the run. Health saved what it had, and the recorder put the whole run in its place.
