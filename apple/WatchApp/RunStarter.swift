@@ -83,8 +83,8 @@ struct RecorderStarter: RunStarter {
         switch recorder.phase {
         case .failed(.healthRefused):
             recorder.done()
-            // A stop may have come while the watch asked for access.
-            guard !recorder.mustStop(), !recorder.endsSteps() else { throw NotStarted() }
+            // A stop or other news may have come while the watch asked for access.
+            guard !recorder.mustStop(), !recorder.endsSteps(), recorder.mayStart() else { throw NotStarted() }
             try await instead()
         case .failed(.notStarted), .idle:
             recorder.done()

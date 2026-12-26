@@ -66,6 +66,10 @@
         /// has no steps left. Call `somethingFeelsWrong` when that comes up during a run.
         @ObservationIgnored public var endsSteps: () -> Bool = { false }
 
+        /// Whether the run that is counted down is still the one for today. It isn't when the user says they are
+        /// ill, or a lower limit comes in. Nobody asks once the run is going on.
+        @ObservationIgnored public var mayStart: () -> Bool = { true }
+
         @ObservationIgnored private let health: RunHealth
         @ObservationIgnored private let hasRecord: (UUID) throws -> Bool
         @ObservationIgnored private let saveRecord: (RunRecord) throws -> Void
@@ -134,14 +138,14 @@
             phase = .countdown(3)
             source.prepare()
             let countdown = Task {
-                for left in [3, 2, 1] where !mustStop() && !endsSteps() {
+                for left in [3, 2, 1] where !mustStop() && !endsSteps() && mayStart() {
                     phase = .countdown(left)
                     do { try await source.tick() } catch { return }
                 }
             }
             self.countdown = countdown
             await countdown.value
-            guard !mustStop(), !endsSteps() else {
+            guard !mustStop(), !endsSteps(), mayStart() else {
                 source.discard()
                 phase = .failed(.notStarted)
                 return
