@@ -22,6 +22,25 @@ public struct WeekView: View {
     }
 }
 
+/// A week with only its icons, for a page that is about no week in particular.
+public struct WeekCover: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// The week that the examples use.
+    private static let week = WeekPiece(
+        days: zip(Weekday.allCases, [.lift, .easyRun, .rest, .hardRun, .lift, .rest, .longRun]).map {
+            DayPiece($0, $1, state: .done)
+        })
+
+    public init() {}
+
+    public var body: some View {
+        Board(week: Self.week, look: Look(scheme, contrast), text: .normal(1), hasWords: false)
+            .accessibilityHidden(true)
+    }
+}
+
 /// One whole piece with its two layers, larger than in the week.
 public struct PieceView: View {
     let day: DayPiece

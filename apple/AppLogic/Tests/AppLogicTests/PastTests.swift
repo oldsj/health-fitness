@@ -20,8 +20,8 @@ private func past(_ phone: Phone, _ health: any HealthSource, _ nights: any Nigh
     let past = past(phone, health, nights)
     #expect(try past.found(now: now, in: zone).stage == .waiting)
 
-    // The newest month is enough to show something.
-    await health.fail(after: 1)
+    // The newest month is enough to show something. It comes in 5 parts.
+    await health.fail(after: 5)
     await nights.fail(after: 0)
     await #expect(throws: CocoaError.self) { try await past.readRecent(now: now, in: zone) }
     let first = try past.found(now: now, in: zone)

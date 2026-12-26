@@ -345,6 +345,8 @@ extension Core::Config {
             self = try JSONDecoder().decode(Self.self, from: Data(saved.values.json.text.utf8))
             version = saved.version
         }
+        // The default mix is the one of the examples, so without a saved one nothing is planned.
+        if case .object(let plan) = saved?.values["plan"], plan["mix"] != nil {} else { plan.mix = Mix() }
         guard let profile else { return }
         plan.freeDays = profile.weekPattern.map {
             .init(weekday: $0.weekday, minutes: $0.minutes, allowsTwo: $0.twoSessionsOK)

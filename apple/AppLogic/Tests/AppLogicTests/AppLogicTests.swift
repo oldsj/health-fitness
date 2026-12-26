@@ -154,7 +154,8 @@ actor FakeHealth: HealthSource {
     try phone.file.update { $0.health.readAgain() }
     try await phone.read(health)
     let known = try phone.known()
-    #expect(try known.hasPlan && gap() == .allRead)
+    // Only the week is missing then.
+    #expect(try known.needsWeek && gap() == .allRead)
     #expect(known.log[today]?.runs == 1)
 }
 

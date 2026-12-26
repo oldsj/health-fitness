@@ -22,6 +22,8 @@ struct Board: View {
     var loose: Loose?
     /// How far the neighbors of `center` move aside.
     var give: CGFloat = 0
+    /// Without them it is a picture of a week, and nobody's own.
+    var hasWords = true
 
     /// The size before scaling: the week with a little air.
     static let size = CGSize(width: 316, height: 300)
@@ -46,7 +48,7 @@ struct Board: View {
                     let isPlace = loose != nil && day.weekday == center
                     let face = CellFace(
                         day: day, tone: Palette.tone(day, look), showsTicks: !week.isOver, text: text,
-                        detail: isPlace ? 0 : 1
+                        detail: isPlace || !hasWords ? 0 : 1
                     )
                     .opacity(isPlace ? closeUp : day.weekday == center ? 1 : 1 - closeUp)
                     position(button(day, face), at: middleOf(day.weekday), origin, scale)

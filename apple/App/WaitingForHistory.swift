@@ -15,8 +15,11 @@ struct LongestRunQuestion: View {
     }
 
     static func isNeeded(_ model: AppModel) -> Bool {
-        let (log, today) = (model.known.log, model.known.today)
-        return model.runs && (log.needsLongestRun(on: today) || log.longestRunAnswer(on: today) != nil)
+        model.runs && model.known.log.needsLongestRun(on: model.known.today) || isAnswered(model)
+    }
+
+    static func isAnswered(_ model: AppModel) -> Bool {
+        model.runs && model.known.log.longestRunAnswer(on: model.known.today) != nil
     }
 
     var body: some View {
@@ -93,8 +96,21 @@ struct LongestRunRows: View {
     }
 }
 
-/// In place of the pick and the week, as long as there is too little of the past for them: how far away they
-/// are, why, and the one thing to do about it.
+/// On top of Today for as long as it has no pick. The ways to record are below it.
+struct RecordYourOwn: View {
+    var body: some View {
+        VStack(spacing: 10) {
+            ScreenTitle("Record a workout")
+            Text("There isn't enough history to pick a workout yet. You can still record one.")
+                .foregroundStyle(.quietText)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// As long as there is too little of the past for the pick and the week: how far away they are, why, and the one
+/// thing to do about it. Below what can be recorded meanwhile, or in place of the plan.
 struct WaitingForHistory: View {
     @State private var isBringingInLifts = false
     @State private var isAskingOlder = false
@@ -108,32 +124,28 @@ struct WaitingForHistory: View {
     /// The first one is the main button.
     private var actions: [Action] {
         var actions: [Action] = gap == .allRead ? [.nothingOlder] : [.readHealth, .nothingOlder]
-        if model.week?.mix.lift ?? 0 > 0, model.lifting.past.isEmpty { actions.insert(.bringInLifts, at: 1) }
+        if model.lifts, model.lifting.past.isEmpty { actions.insert(.bringInLifts, at: 1) }
         return actions
     }
 
     var body: some View {
-        VStack(spacing: 14) {
-            VStack(spacing: 6) {
-                ScreenTitle("Waiting for your history")
-                if let wait = known.waitForPlan {
-                    Text("\(wait.words.capitalizedFirst).").font(.headline)
-                    Text("\(wait.needed - wait.left) of \(wait.needed) days so far. Imported days count.")
-                        .foregroundStyle(.quietText)
-                }
-                if let next = known.nextStep, next.step != .plan {
-                    Text("Before that: \(next.words).").foregroundStyle(.quietText)
-                }
-            }
-            Text(why).frame(maxWidth: 340)
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Waiting for your history").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+            // The nearest first: the score is usually there before the pick.
+            if let next = known.nextStep, next.step != .plan { progress(next) }
+            if let wait = known.waitForPlan { progress(wait) }
+            Text(why).foregroundStyle(.quietText)
             VStack(spacing: 4) {
-                button(actions[0]).buttonStyle(.main)
+                button(actions[0])
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(.quietFill, in: .rect(cornerRadius: 16))
                 ForEach(actions.dropFirst(), id: \.self) { button($0).frame(minHeight: 44) }
             }
+            .frame(maxWidth: .infinity)
             .disabled(model.reading != nil)
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background { Color.clear.liftFileImporter(isPresented: $isBringingInLifts) }
         .confirmationDialog(
             "Nothing older to bring in?", isPresented: $isAskingOlder, titleVisibility: .visible
@@ -142,21 +154,34 @@ struct WaitingForHistory: View {
         } message: {
             Text(
                 """
-                Then your daily pick starts today, short and easy, as for someone new. You can take this back in \
-                Settings.
+                Then the app picks workouts from today on, short and easy, as for someone new. You can take this \
+                back in Settings.
                 """)
         }
+    }
+
+    private func progress(_ wait: PastSteps.Wait) -> some View {
+        let unit = wait.countsNights ? "nights" : "days"
+        return ProgressView(value: Double(wait.needed - wait.left), total: Double(wait.needed)) {
+            Text(wait.words.capitalizedFirst).font(.headline)
+        } currentValueLabel: {
+            Text("\(wait.needed - wait.left) of \(wait.needed) \(unit) so far")
+        }
+        .tint(SurfaceStyle.mainText)
+        .accessibilityElement(children: .combine)
     }
 
     private var why: String {
         let how = "In the Health app, tap your picture, then Apps."
         return switch gap {
-        case .notRead: "Apple Health wasn't read to the end yet."
+        case .notRead:
+            model.reading == nil ? "Apple Health wasn't read to the end yet." : "Still reading Apple Health."
         case .nothingFound:
             "Apple Health gave no workouts of other apps. There may be none, or this app may not read them. \(how)"
         case .sharedFrom(let day):
             "You shared only what is newer than \(day.text()). To share all of it: \(how)"
-        case .allRead: "Everything in Apple Health is here. Every day from now on counts."
+        case .allRead:
+            "Nothing older turned up in Apple Health. Every day from now on counts, with or without a workout."
         }
     }
 

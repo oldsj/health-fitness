@@ -99,7 +99,7 @@ struct TodayPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 if isAboutSoreSpots { rows }
-                WaitingForHistory()
+                if known.needsWeek { WeekWanted() } else { RecordYourOwn() }
                 VStack(spacing: 10) {
                     if !isAboutSoreSpots { rows }
                     if model.runs {
@@ -108,23 +108,24 @@ struct TodayPage: View {
                                 ? "Race day"
                                 : model.own.run == nil
                                     ? "No run today"
-                                    : model.own.runAdvice == nil
-                                        ? "The most to run today" : "If you run all the same",
+                                    : model.own.runAdvice == nil ? "Record a run" : "If you run all the same",
                             mostToRun)
-                        longestRunQuestion
                     }
                     if let nextLift = model.nextLift {
                         LiftCard(next: nextLift, advice: model.own.liftAdvice?.text)
-                    } else if model.week?.mix.lift ?? 0 > 0 {
+                    } else if model.lifts {
                         fact(
-                            "Your workouts",
-                            model.own.liftNote?.text ?? "Add them under Lift, to log them on your watch.")
+                            "Record a lift",
+                            model.own.liftNote?.text
+                                ?? "Add your workouts under Lift, to log them on your watch.")
                     }
+                    questions
                     // What it says about starting a race isn't a plan.
                     if known.beforeRace != nil { GoalRows() }
                     nightsQuestion
                     ForEach(known.spots.filter { $0.status.state == .worse }) { GettingWorse(spot: $0) }
                 }
+                if !known.needsWeek { WaitingForHistory() }
                 group("What is here so far") { soFar }
                 testDays
             }
@@ -147,7 +148,7 @@ struct TodayPage: View {
         guard model.own.race != nil || model.own.run != nil else { return model.mostToRun }
         return [
             model.own.runAdvice?.text,
-            ([model.mostToRun] + (model.own.run?.words ?? [])
+            ([(model.own.run == nil ? "" : "Up to ") + model.mostToRun] + (model.own.run?.words ?? [])
                 + (model.own.race?.run?.noHills == true ? ["no hills"] : [])).joined(separator: ", ") + ".",
             model.own.runNote?.text,
             model.hasWatch
@@ -195,6 +196,8 @@ struct TodayPage: View {
     /// normal and changes nothing, so then there is no word about it.
     private var night: [String] {
         guard pick.pick.kind != .race, !pick.isDone else { return [] }
+        // Only the first time. The opening doesn't wait for them, and a poor one changes the pick.
+        if model.isReadingNights { return ["Your last nights are still coming in"] }
         let before = known.beforeLastNight(pick).map { was in
             "Last night is in. Before that, today was \(was.kind == .rest ? "a day of rest" : was.words(unit))."
         }
@@ -274,7 +277,7 @@ struct TodayPage: View {
             }
             rows
             GoalRows()
-            longestRunQuestion
+            questions
             nightsQuestion
             ForEach(known.spots.filter { $0.status.state == .worse }) { GettingWorse(spot: $0) }
             if !pick.isDone {
@@ -319,8 +322,10 @@ struct TodayPage: View {
         }
     }
 
-    @ViewBuilder private var longestRunQuestion: some View {
-        if LongestRunQuestion.isNeeded(model) { LongestRunQuestion() }
+    /// At most one that is open, and the answer that the most to run follows from.
+    @ViewBuilder private var questions: some View {
+        NextQuestion()
+        if LongestRunQuestion.isAnswered(model) { LongestRunQuestion() }
     }
 
     @ViewBuilder private var nightsQuestion: some View {
@@ -445,7 +450,7 @@ struct TodayPage: View {
                     sheet = .checkIn(spot)
                 }
             }
-            ForEach(known.liftsToAskAbout, id: \.id) { lift in
+            ForEach(known.liftsToAskAbout.prefix(1), id: \.id) { lift in
                 VStack(spacing: 10) {
                     Text("Did you train legs \(lift.body.day.date == known.today ? "today" : "yesterday")?")
                         .font(.headline)

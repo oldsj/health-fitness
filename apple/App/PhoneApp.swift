@@ -25,7 +25,7 @@ struct PhoneApp: App {
     }
 }
 
-/// Opens the database, and shows setup or the app.
+/// Opens the database, and shows the opening or the app.
 private struct Root: View {
     @Bindable var model: AppModel
     @State private var cover: Cover?
@@ -37,13 +37,7 @@ private struct Root: View {
             case .opening: Rectangle().fill(.paper).ignoresSafeArea()
             case .failed(let error): Failed(error: error)
             case .ready:
-                if model.week == nil {
-                    SetupFlow()
-                } else if !model.local.isSetUp {
-                    HealthSetup()
-                } else {
-                    Tabs()
-                }
+                if model.local.isSetUp { Tabs() } else { Opening() }
             }
         }
         .environment(model)
@@ -72,7 +66,7 @@ private struct Tabs: View {
             Tab("Today", systemImage: "hexagon") { TodayPage() }
             Tab("Plan", systemImage: "calendar") { PlanScreen() }
             Tab("Body", systemImage: "figure.arms.open") { BodyScreen() }
-            if model.week?.mix.lift ?? 0 > 0 || !model.lifting.workouts.isEmpty {
+            if model.lifts || !model.lifting.workouts.isEmpty {
                 Tab("Lift", systemImage: "dumbbell") { LiftScreen() }
             }
         }

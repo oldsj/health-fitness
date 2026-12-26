@@ -10,8 +10,10 @@ import Synchronization
 /// A new field has to be optional, or the file of an older version no longer opens.
 public struct LocalState: Codable, Equatable, Sendable {
     let deviceID: String
-    /// Setup went all the way to "What I found".
+    /// The opening is over: enough of the past was read to go on. In an older version, setup was done.
     public var isSetUp = false
+    /// The user tapped the button on the first page, so the next launch goes on reading without it.
+    public var isOpeningBegun: Bool?
     public var health = HealthImport.Progress()
     /// On the phone, how far back everything older was read. `nil` before that began.
     public internal(set) var older: OlderImport.Progress?
@@ -46,6 +48,9 @@ public struct LocalState: Codable, Equatable, Sendable {
 
     /// "Save a copy" is suggested this long after the last one.
     public static let daysBetweenCopies = 14
+
+    /// Reading the past has begun, also in a version that didn't remember the tap.
+    public var hasBegun: Bool { isSetUp || isOpeningBegun == true || health.monthsDone > 0 }
 
     public func needsCopy(now: Date) -> Bool {
         now.timeIntervalSince(lastCopy ?? firstOpened) >= Double(Self.daysBetweenCopies) * 86_400

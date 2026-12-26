@@ -1,5 +1,5 @@
-/// What the user's weeks usually hold, worked out from what they did. It only fills in a question that they
-/// answer with Keep or Change, and never sets anything.
+/// What the user's weeks usually hold, worked out from what they did. The app starts with it as a guess, until
+/// they keep or change it.
 ///
 /// What the past can't tell isn't in it: which days are free, how much time there is on them, and whether a
 /// fast run was meant to be one.

@@ -10,6 +10,8 @@ public struct InventedHealth: HealthSource {
         case lifter
         /// Shares only the last 30 days, with a few runs in them.
         case newRunner
+        /// The first workout was a week ago, and there are only a few nights.
+        case little
         case nothing
     }
 
@@ -49,6 +51,11 @@ public struct InventedHealth: HealthSource {
         switch (person, day % 7) {
         case (.newRunner, 3) where ago < 30, (.newRunner, 6) where ago < 30:
             return [workout(.run, hour: 7, minutes: 24, km: 3.2, effort: 4)]
+        // By how long ago it was, so there is always something.
+        case (.little, _) where ago == 7 || ago == 2:
+            return [workout(.run, hour: 7, minutes: 22, km: 2.8, effort: 4)]
+        case (.little, _) where ago == 4:
+            return [workout(.lift, hour: 18, minutes: 35, source: "com.example.lifts")]
         case (.runner, 1):
             let km = 8 + Double(day / 7 % 6) / 2
             return [workout(.run, hour: 8, minutes: km * 6.4, km: km, effort: 4)]

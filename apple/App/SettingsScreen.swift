@@ -4,7 +4,7 @@ import Design
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// What setup asked, the user's data, and nothing that the app can work out by itself.
+/// The user's week and data, and nothing that the app can work out by itself.
 struct SettingsScreen: View {
     @State private var isEditing = false
     @State private var isBringingIn = false
@@ -17,10 +17,11 @@ struct SettingsScreen: View {
             if let week = model.week {
                 Section("Your week") {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(week.mix.words).font(.headline)
+                        Text(week.isOpen ? "Nothing in it yet" : week.mix.words).font(.headline)
                         Text("\(counted(week.freeDays, "free day")), \(week.daysAWeek) training days at most")
                             .font(.subheadline).foregroundStyle(.quietText)
                     }
+                    if let guess = model.guess { Text(guess.words).foregroundStyle(.quietText) }
                     Button("Change your week") { isEditing = true }
                 }
             }
@@ -82,7 +83,7 @@ struct SettingsScreen: View {
     }
 }
 
-/// Everything that setup asked, on one page.
+/// Everything about the week, on one page. Saving it makes all of it the user's own.
 private struct WeekEditor: View {
     @State var week: WeekSettings
     /// The days left, as this week would lay them out.

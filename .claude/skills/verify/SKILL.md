@@ -202,7 +202,8 @@ xcrun simctl io $phone screenshot <file in your scratch folder>.png
 - **Settings, "Test copy"** switches the invented person and last night, loads a sore spot from `vectors/pain.json`, does today's workout after 4 seconds, so that you can watch the piece go in, or starts over.
 - **A race:** the Plan tab sets one. Settings, "Test copy", "Set an invented race" has race day, race week, best effort and the days after a race.
 - **To tap through it,** use a small UI test project in your scratch folder, not in the repo.
-- **Go through:** setup with each mix up to Today, and only Running mentions a long run. Fine, Tired and back, Change today with Undo, "Not today" and back, the week, and the last 30 mornings. Today's workout done, once from the menu and once saved to Health by another app. A sore spot opened, checked in, corrected, stopped and looked at. Each emergency sign. A copy saved, everything deleted, and the copy brought in again. Last night of each kind, on Today and Body. An update: the version from before, set up on nights in the simulator's Health, and the new one installed over it. Light, dark and the largest text.
+- **The opening:** `-invented little` has a week of history. `-slowHealth 1` makes each part of the past take a second, to see it come in, or to terminate the app halfway: the next launch goes on without the first page.
+- **Go through:** the opening up to Today, and each question there. "There is nothing older" with `-invented little`, and then each mix: only Running mentions a long run. Fine, Tired and back, Change today with Undo, "Not today" and back, the week, and the last 30 mornings. Today's workout done, once from the menu and once saved to Health by another app. A sore spot opened, checked in, corrected, stopped and looked at. Each emergency sign. A copy saved, everything deleted, and the copy brought in again. Last night of each kind, on Today and Body. An update: the version from before, set up on nights in the simulator's Health, and the new one installed over it. Light, dark and the largest text.
 - **Clean up:** `xcrun simctl delete $phone`. Delete only your own.
 
 ## The watch simulator
@@ -217,7 +218,7 @@ products=apple/DerivedData/Build/Products
 xcrun simctl install $phone $products/Debug-iphonesimulator/App.app
 xcrun simctl install $watch $products/Debug-watchsimulator/WatchApp.app
 link=<an empty folder in your scratch folder>
-xcrun simctl launch $phone com.example.app.dev -invented runner -link $link   # go through setup, or there is no day to send
+xcrun simctl launch $phone com.example.app.dev -invented runner -link $link   # tap Use Apple Health, or there is no day to send
 xcrun simctl launch $watch com.example.app.dev.watchkitapp -invented YES -link $link   # YES leaves its Health alone
 ```
 
@@ -227,7 +228,7 @@ xcrun simctl launch $watch com.example.app.dev.watchkitapp -invented YES -link $
 - **Start** plays an invented run, so nothing goes to Health: countdown, parts, cues, every button, the end and the record that goes to the phone. Add `-replay 20` to the watch's launch for 20 times the speed. Kill the app in the middle only without `-invented` and `-replay`: a replay leaves no log to go on from.
 - **A real session** needs the watch's own Health. Launch it without `-invented`, after `xcrun simctl privacy $watch grant location com.example.app.dev` (and the same with `.watchkitapp`), because the watch's simulator doesn't ask for location without the phone's app. The simulator makes up a heart rate and a distance. `xcrun simctl location $watch run "City Run"` moves it. To crash or fail at a bad moment, use [the launch options](../../../docs/running.md#trying-it-in-the-simulator), and count the workouts in Health afterwards: one for each run. If Health is refused once, only `xcrun simctl erase $watch` makes it ask again.
 - "Do today's workout in 4 seconds" on the phone finishes the day too.
-- **Go through:** the watch before the phone's setup, then each kind of day, Steps, each feel, a check-in with None, with a sign that stops and with one that doesn't, Change today with Undo, a new sore spot, and each emergency sign up to "A doctor says I can train". Do each stop once on the watch and once on the phone, and look at both.
+- **Go through:** the watch before the phone's opening, then each kind of day, Steps, each feel, a check-in with None, with a sign that stops and with one that doesn't, Change today with Undo, a new sore spot, and each emergency sign up to "A doctor says I can train". Do each stop once on the watch and once on the phone, and look at both.
 - **A lift:** make workouts on the phone under Lift, or start the watch with `-lifts invented` for two invented ones. `-rest 5` makes every rest 5 seconds. Choose Lift under Change today if it isn't a lift day. Close the app with `simctl terminate` in the middle: the next launch has to show the same set or rest. Without `-invented` it records with this simulator's Health, which should end up with one workout. `xcrun simctl spawn $watch log show --last 5m --predicate 'subsystem == "lift"'` has the time from each tap until it was on disk.
 - **Clean up:** `xcrun simctl delete $watch $phone`.
 

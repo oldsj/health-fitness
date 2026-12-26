@@ -12,7 +12,15 @@ extension Known {
 
     /// There is a pick, a week and a way to a race. Without them everything else goes on: recording, sore
     /// spots, stops and the limits of today.
-    public var hasPlan: Bool { steps.open.contains(.plan) }
+    public var hasPlan: Bool { hasWeek && isPastEnough }
+
+    /// The user or their past said what a week holds. Without that the rules have nothing to plan with.
+    public var hasWeek: Bool { config.plan.mix != Mix() }
+
+    /// The past is enough for a pick, but it shows no usual week. Only the user can say what they want in it.
+    public var needsWeek: Bool { !hasWeek && isPastEnough }
+
+    private var isPastEnough: Bool { steps.open.contains(.plan) }
 
     /// How far away the pick is. `nil` once it is there.
     public var waitForPlan: PastSteps.Wait? { steps.waits.first { $0.step == .plan } }

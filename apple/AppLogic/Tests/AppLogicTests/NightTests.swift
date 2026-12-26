@@ -207,6 +207,7 @@ extension Phone {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try Data(old.utf8).write(to: folder.appending(path: "app.local.json"))
     let file = LocalStateFile(beside: folder.appending(path: "app.sqlite"), of: phone.store, now: now)
+    // It doesn't see the opening again.
     #expect(file.state.isSetUp && file.state.lastCopy == Date(timeIntervalSinceReferenceDate: 795_000_000))
     #expect(file.state.health.isComplete && file.state.health.nights == nil)
 

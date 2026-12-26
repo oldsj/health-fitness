@@ -25,7 +25,7 @@ public struct WeekMix: Hashable, Codable, Sendable {
     public var isEmpty: Bool { training + walk == 0 }
 }
 
-/// The five weeks that setup offers. None is chosen in advance.
+/// The five weeks to choose from when the past shows none. None is chosen in advance.
 public enum StartingMix: String, Hashable, Sendable, CaseIterable {
     case getMoving, strength, bitOfBoth, riding, running
 
@@ -41,8 +41,8 @@ public enum StartingMix: String, Hashable, Sendable, CaseIterable {
     }
 }
 
-/// Everything setup asks and the settings screen changes. Free days, units and the heart rate limit are
-/// saved in the profile. The rest is saved as settings of the engine, in the sections and under the
+/// Everything the app asks about the week and the settings screen changes. Free days, units and the heart rate
+/// limit are saved in the profile. The rest is saved as settings of the engine, in the sections and under the
 /// names that Core's `Config` reads: `plan` and `lifting`.
 public struct WeekSettings: Hashable, Sendable {
     public typealias DistanceUnit = Profile.DistanceUnit
@@ -87,7 +87,7 @@ public struct WeekSettings: Hashable, Sendable {
 
     // MARK: Saving
 
-    /// `nil` before setup.
+    /// `nil` before the past was first read. After that it can still be open.
     public init?(_ reader: Reader) throws {
         guard let profile = try reader.profile()?.body else { return nil }
         distanceUnit = profile.distanceUnit
@@ -118,7 +118,10 @@ public struct WeekSettings: Hashable, Sendable {
         liftMinutes = try value("lifting", "minutes", liftMinutes)
     }
 
-    public func save(_ writer: Writer) throws {
+    /// As the user's own.
+    public func save(_ writer: Writer) throws { try save(writer, guess: nil) }
+
+    func save(_ writer: Writer, guess: WeekGuess?) throws {
         try writer.save(
             Profile(
                 distanceUnit: distanceUnit, weightUnit: weightUnit, hrCeiling: heartRateLimit,
@@ -146,6 +149,7 @@ public struct WeekSettings: Hashable, Sendable {
         lifting["minutes"] = liftMinutes.json
         values["plan"] = .object(plan)
         values["lifting"] = .object(lifting)
+        values[WeekGuess.key] = guess?.json
         try writer.saveConfig(values)
     }
 }

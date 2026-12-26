@@ -2,8 +2,8 @@ import Core
 import Foundation
 import Store
 
-/// The past, from Apple Health. For the first page of the app, which needs nothing from the user before it, and
-/// for every time after that, when only what is new is read.
+/// The past, from Apple Health. For the opening of the app, which needs nothing from the user before it, and for
+/// every time after that, when only what is new is read.
 ///
 /// First `readRecent`, then `readOlder` in the background. Both can stop anywhere, and the next time goes on.
 /// `found` says at any time what is here so far.
@@ -25,19 +25,23 @@ public struct PastImport: Sendable {
         self.file = file
     }
 
-    /// Everything that the pick looks at: 90 days of workouts, the newest month first, and then 80 nights.
+    /// Everything that the pick looks at: 90 days of workouts, the newest week first, and then 80 nights.
     ///
     /// - Parameters:
     ///   - hasNights: Whether the user was asked for sleep. Reading it is an error before that.
-    ///   - onPart: Called after each part, when `found` says more.
+    ///   - onPart: Called after each part, when `found` says more. With the time that the workouts got back to,
+    ///     and `nil` after nights.
     public func readRecent(
-        now: Date, in timeZone: TimeZone, hasNights: Bool = true, onPart: @Sendable () async -> Void = {}
+        now: Date, in timeZone: TimeZone, hasNights: Bool = true,
+        onPart: @Sendable (Date?) async -> Void = { _ in }
     ) async throws {
         var problem: (any Error)?
-        do { try await recent.run(now: now, in: timeZone) { _ in await onPart() } } catch { problem = error }
+        do { try await recent.run(now: now, in: timeZone, byWeek: true, onPart: onPart) } catch {
+            problem = error
+        }
         // One of the two can work without the other.
         if hasNights {
-            do { try await nights.run(now: now, in: timeZone) { _ in await onPart() } } catch {
+            do { try await nights.run(now: now, in: timeZone) { _ in await onPart(nil) } } catch {
                 problem = problem ?? error
             }
         }
@@ -133,5 +137,31 @@ extension WeekMix {
             long: long, easy: min(6, max(0, (week.runs?.count ?? 0) - long)),
             ride: min(6, week.rides?.count ?? 0),
             lift: min(3, week.lifts?.count ?? 0), walk: min(7, week.walks?.count ?? 0))
+    }
+}
+
+/// One week of the past, as the opening shows it while it comes in.
+public struct PastWeek: Hashable, Identifiable, Sendable {
+    /// A Monday.
+    public let start: LocalDate
+    /// Oldest first. One that two apps saved is there once.
+    public let workouts: [HealthWorkout.Kind]
+    /// Of its runs.
+    public let km: Double
+    public var id: LocalDate { start }
+
+    public func count(_ kind: HealthWorkout.Kind) -> Int { workouts.count { $0 == kind } }
+}
+
+extension Known {
+    /// This week and the ones before it, the newest first, also while they are still coming in.
+    public func pastWeeks(_ count: Int) -> [PastWeek] {
+        (0..<count).map { ago in
+            let start = today.weekStart.adding(days: -7 * ago)
+            let found = workouts.filter { $0.body.day.date.weekStart == start }
+            return PastWeek(
+                start: start, workouts: found.compactMap { HealthWorkout.Kind(rawValue: $0.body.type) },
+                km: found.filter { $0.body.type == "run" }.reduce(0) { $0 + ($1.body.km ?? 0) })
+        }
     }
 }

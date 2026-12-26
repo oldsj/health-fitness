@@ -7,7 +7,7 @@
     import SwiftUI
 
     /// Invented workouts, nights and sore spots, to show every screen without real data. The launch argument
-    /// `-invented runner` (or lifter, newRunner, nothing) does the same as the menu in Settings.
+    /// `-invented runner` (or lifter, newRunner, little, nothing) does the same as the menu in Settings.
     ///
     /// On a real device the test copy never reads Health.
     enum TestData {
@@ -25,12 +25,18 @@
             #else
                 let person = chosen ?? .runner
             #endif
+            let health = InventedHealth(person, days: 500, now: .now, calendar: .current)
+            let nights = InventedNights(
+                person, lastNight: lastNight ?? .usual, days: 200, now: .now, calendar: .current)
+            let seconds = UserDefaults.standard.double(forKey: slowKey)
+            guard seconds > 0 else { return (health, nights) }
             return (
-                InventedHealth(person, days: 500, now: .now, calendar: .current),
-                InventedNights(
-                    person, lastNight: lastNight ?? .usual, days: 200, now: .now, calendar: .current)
+                SlowHealth(source: health, seconds: seconds), SlowNights(source: nights, seconds: seconds)
             )
         }
+
+        /// `-slowHealth 1` makes each part of the past take a second, to see it come in, or to stop it halfway.
+        static let slowKey = "slowHealth"
 
         static let ageKey = "dayAge"
 
@@ -49,6 +55,49 @@
             else { return [] }
             return (try? PainStory.read(data)) ?? []
         }()
+    }
+
+    private struct SlowHealth: HealthSource {
+        let source: InventedHealth
+        let seconds: Double
+
+        func workouts(from: Date, to: Date) async throws -> [HealthWorkout] {
+            try await Task.sleep(for: .seconds(seconds))
+            return source.workouts(from: from, to: to)
+        }
+        func bookmark() async throws -> Data { source.bookmark() }
+        func changes(
+            since bookmark: Data
+        ) async throws -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) {
+            source.changes(since: bookmark)
+        }
+        func sharedFrom() async throws -> Date? { source.sharedFrom() }
+        func oldest() async throws -> Date? { source.oldest() }
+    }
+
+    private struct SlowNights: NightSource {
+        let source: InventedNights
+        let seconds: Double
+
+        func sleep(from: Date, to: Date) async throws -> [SleepSegment] {
+            try await Task.sleep(for: .seconds(seconds))
+            return source.sleep(from: from, to: to)
+        }
+        func beats(during night: DateInterval) async throws -> [BeatSeries] {
+            source.beats(during: night)
+        }
+        func sdnn(during night: DateInterval) async throws -> [Reading] {
+            source.sdnn(during: night)
+        }
+        func heartRate(during night: DateInterval) async throws -> [Reading] {
+            source.heartRate(during: night)
+        }
+        func bookmark(from: Date) async throws -> Data { source.bookmark(from: from) }
+        func changes(since bookmark: Data, from: Date) async throws -> NightChanges {
+            source.changes(since: bookmark, from: from)
+        }
+        func sharedFrom() async throws -> Date? { source.sharedFrom() }
+        func oldest() async throws -> Date? { source.oldest() }
     }
 
     /// At the end of Settings, in the test copy only.

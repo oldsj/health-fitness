@@ -35,7 +35,7 @@ public struct InventedNights: NightSource {
         self.calendar = calendar
     }
 
-    /// One whole night. Only the runner and the new runner wear a watch.
+    /// One whole night. The lifter wears no watch.
     public struct Night: Sendable {
         public var sleep: [SleepSegment] = []
         public var beats: [BeatSeries] = []
@@ -49,6 +49,7 @@ public struct InventedNights: NightSource {
             switch person {
             case .nothing: 0
             case .newRunner: 9
+            case .little: 5
             default: days
             }
         let kind = ago == 0 ? lastNight : .usual

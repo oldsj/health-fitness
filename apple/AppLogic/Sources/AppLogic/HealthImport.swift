@@ -132,9 +132,13 @@ public struct HealthImport: Sendable {
         self.own = own
     }
 
-    /// - Parameter onMonth: Called after each month, with how many are done.
+    /// - Parameters:
+    ///   - byWeek: Reads the newest month a week at a time, for someone who is looking on. It still counts as
+    ///     done only when all of it is in.
+    ///   - onPart: Called after each month, and each week of the first one, with the time that it got back to.
     public func run(
-        now: Date, in timeZone: TimeZone, onMonth: @Sendable (Int) async -> Void = { _ in }
+        now: Date, in timeZone: TimeZone, byWeek: Bool = false,
+        onPart: @Sendable (Date) async -> Void = { _ in }
     ) async throws {
         let today = Day(LocalMoment(now, in: timeZone)!.day)
         var progress = file.state.health
@@ -156,11 +160,20 @@ public struct HealthImport: Sendable {
         while progress.monthsDone < Self.months {
             try Task.checkCancellation()
             let from = Self.start(ofMonth: progress.monthsDone, before: startedAt)
-            let found = try await source.workouts(from: from, to: from.addingTimeInterval(30 * Self.day))
+            var to = from.addingTimeInterval(30 * Self.day)
+            while byWeek, progress.monthsDone == 0, to.addingTimeInterval(-7 * Self.day) > from {
+                let week = to.addingTimeInterval(-7 * Self.day)
+                let found = try await source.workouts(from: week, to: to)
+                progress.hasFound = try save(found, now: now, today: today) || progress.hasFound
+                to = week
+                await onPart(to)
+                try Task.checkCancellation()
+            }
+            let found = try await source.workouts(from: from, to: to)
             progress.hasFound = try save(found, now: now, today: today) || progress.hasFound
             progress.monthsDone += 1
             try file.update { $0.health = progress }
-            await onMonth(progress.monthsDone)
+            await onPart(from)
         }
 
         try Task.checkCancellation()

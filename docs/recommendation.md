@@ -427,7 +427,7 @@ The user chooses how many sessions of each kind a week holds. Any of them can be
 | Lift (`mix.lift`) | 0–3 | Three is the most that fits with a day between them (W3), week after week |
 | Walk (`mix.walk`) | 0–7 | Not a training day |
 
-Setup offers five starting mixes, none chosen in advance. Every number can be changed there and later.
+The app starts with [the usual week](#the-usual-week-from-the-past) of the user's own past, as a guess. If there is none, it offers five starting mixes, none chosen in advance. Every number can be changed. Until there is a mix, nothing is planned: the default in `Config` is only the one that the examples use.
 
 | Starting mix | Long | Quality | Easy | Rides | Lifts | Walks |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -925,7 +925,7 @@ What needs the past opens in steps. A good import opens all of them at once, bec
 | --- | --- | --- |
 | Recording runs and lifts, timers, sore spots and stops, charts and records of what is here | Nothing | |
 | Recovery score | 14 nights in the last 60 days. It says "early" until 28 | Hours asleep and feel do the job |
-| Today's pick, the week and the way to a race | 28 days of training that is known, or the user says that there is nothing older | |
+| Today's pick, the week and the way to a race | 28 days of training that is known, or the user says that there is nothing older. And a mix, from the past or from the user | |
 | Training load, for someone who runs | 28 days, and a usual week of 8 km. Nothing the user says stands in for them | Hidden |
 | The usual range, settled | 60 days since the first night | Comes from fewer nights |
 | Longer trends | 90 days | |
@@ -958,7 +958,7 @@ What needs the past opens in steps. A good import opens all of them at once, bec
 
 ### The usual week, from the past
 
-`History.usualWeek` guesses how many runs, long runs, lifts, rides and walks the user's weeks hold, on which weekdays, and how long each is. It fills in a question that the user answers with Keep or Change, and sets nothing by itself.
+`History.usualWeek` guesses how many runs, long runs, lifts, rides and walks the user's weeks hold, on which weekdays, and how long each is. The app starts with it, so that nobody has to fill in a form first. It stays marked as a guess until the user keeps or changes it, and it never replaces anything that they said ([how](architecture.md#the-guessed-week)).
 
 - **A week** is 7 days in a row that end yesterday. The last 8 are looked at, as far back as every day is known. One with nothing in it, such as a holiday, is left out.
 - **Not enough to say:** fewer than 4 weeks with something in them, nothing at all in the last 2, or no kind that most weeks have. This is an answer of its own, never a week of zeros.

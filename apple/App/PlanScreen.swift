@@ -21,6 +21,8 @@ struct PlanScreen: View {
                     // It also says that there is no training after a warning sign.
                     if known.hasPlan || !known.wellbeing.emergencies.isEmpty {
                         week
+                    } else if known.needsWeek {
+                        WeekWanted()
                     } else {
                         WaitingForHistory()
                     }

@@ -598,6 +598,21 @@ extension HealthWorkout.Kind {
     var name: String { rawValue }
 }
 
+extension WeekGuess {
+    /// Which part of the week nobody has confirmed.
+    var words: String {
+        if parts.contains(.mix) {
+            return
+                "This is the app's guess, from your last \(counted(weeks, "week")). Change what doesn't fit."
+        }
+        let open = [
+            parts.contains(.time) ? "The time on each day" : nil,
+            parts.contains(.longRunDay) ? "the day of your long run" : nil,
+        ].compactMap(\.self).joined(separator: " and ").capitalizedFirst
+        return "\(open) \(parts.count == 1 ? "is" : "are") still the app's guess."
+    }
+}
+
 extension StartingMix {
     var name: String {
         switch self {
