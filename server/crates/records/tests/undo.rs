@@ -154,13 +154,15 @@ fn refuses_what_could_take_a_limit_away() {
         Some(&pain("2", FIRST)),
         Some(&pain("6", SECOND)),
     );
-    let back = version("pain_check", NOW, Some(&pain("6", NOW)));
-    let worse = undo(
-        "pain_check",
-        Some(&pain("6", FIRST)),
-        Some(&pain("2", SECOND)),
-    );
-    assert_eq!(worse, Ok(back));
+    // Nor one with more pain: if it hurt more at first, a sore spot that got no better looks better.
+    let morning = |value, at| answer("this_morning", value, at);
+    for (old, now) in [
+        (pain("6", FIRST), pain("2", SECOND)),
+        (morning("4", FIRST), morning("3", SECOND)),
+        (morning("3", FIRST), morning("4", SECOND)),
+    ] {
+        refused("pain_check", Some(&old), Some(&now));
+    }
     let feel = |value, at| answer("feel", value, at);
     let (fine, tired) = (feel(r#""fine""#, FIRST), feel(r#""tired""#, SECOND));
     refused("day_feel", Some(&fine), Some(&tired));
@@ -195,6 +197,9 @@ fn says_when_there_is_nothing_to_put_back() {
         Some(r#"{"minutes":30}"#),
         Some(r#"{"minutes":30}"#),
     );
+    // The same number at another time isn't another answer. The later one stays.
+    let pain = |at| format!(r#"{{"during":{{{},"value":4}}}}"#, stamp(at));
+    unchanged("pain_check", Some(&pain(FIRST)), Some(&pain(SECOND)));
     // The current version only has a sign more, and that stays.
     let sign = format!(r#"{{"signs":{{"numb":[{{{}}}]}}}}"#, stamp(SECOND));
     unchanged("pain_check", Some(r#"{"signs":{}}"#), Some(&sign));

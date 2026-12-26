@@ -48,6 +48,9 @@ pub(crate) struct Done {
     pub minutes: Option<f64>,
     pub km: Option<f64>,
     pub pick: Option<Key>,
+    /// Health has it, or our own recorder. Only these say from when to when it is known what was done: a lift
+    /// that was logged or came from a file says nothing about the runs around it.
+    pub is_recorded: bool,
 }
 
 /// Two recordings of one workout overlap by at least half of the shorter one.
@@ -179,6 +182,7 @@ impl Workouts {
             km: run.km,
             pick: run.pick.clone(),
             run: Some(run),
+            is_recorded: true,
         });
         let others = self.0.iter().filter(|workout| workout.kind != "run");
         let others = others.filter(|workout| !workout.left_out).map(|workout| {
@@ -194,6 +198,7 @@ impl Workouts {
                 minutes: Some(minutes.unwrap_or(workout.end.minutes_since(workout.start))),
                 km: workout.body.number("km"),
                 pick: pick.or(lift.and_then(|lift| lift.pick.as_ref())).cloned(),
+                is_recorded: true,
             }
         });
         // A lift of ours that Health doesn't have.
@@ -208,6 +213,7 @@ impl Workouts {
                 minutes: Some(lift.end.minutes_since(lift.start)).filter(|minutes| *minutes > 0.0),
                 km: None,
                 pick: lift.pick.clone(),
+                is_recorded: false,
             });
         let mut all: Vec<_> = runs.chain(others).chain(missing).collect();
         all.sort_by_key(|done| (done.day, done.start));

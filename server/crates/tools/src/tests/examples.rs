@@ -83,6 +83,63 @@ fn a_missing_night_is_not_zero() {
     assert_eq!(week["days"][6]["not_known"], true);
 }
 
+/// Lifts that were logged or came from a file, and nothing from Health. What else was done is unknown, and not zero.
+#[test]
+fn a_logged_lift_says_nothing_about_the_other_days() {
+    let mut world = World::default();
+    let mut lift = |number: usize, day: &str| {
+        let set = id(number + 1);
+        let exercises = json!([{"id": id(number + 2), "exercise_id": id(number + 3),
+            "sets": [{"id": set, "role": "work"}]}]);
+        let events = [
+            ("started", json!({"day": day, "exercises": exercises})),
+            ("set_logged", json!({"set_id": set, "reps": 5})),
+            (
+                "finished",
+                json!({"ended_at": format!("{day}T07:00:00.000Z")}),
+            ),
+        ];
+        for (counter, (kind, payload)) in events.into_iter().enumerate() {
+            let body = json!({"session_id": id(number), "counter": counter, "kind": kind, "payload": payload});
+            world.add("lift_event", id(number + 10 + counter), body);
+        }
+    };
+    lift(100, "2026-03-02");
+    lift(200, "2026-03-09");
+    lift(300, "2026-03-12");
+    let before = |world: &World| world.ask("before", "2026-03-13", json!({"of": "lifts"}));
+    let answer = before(&world);
+    assert_eq!(answer["based_on"], "3 lifts");
+    for row in answer["list"].as_array().unwrap() {
+        let fields = [
+            row.get("km_in_7_days_before"),
+            row.get("trained_the_day_before"),
+        ];
+        assert_eq!(fields, [None, None], "{row}");
+    }
+    let trained = &answer["percent_that_trained_the_day_before"];
+    assert_eq!(
+        (trained.get("usual"), &trained["usual_rests_on"]),
+        (None, &json!(0))
+    );
+    let unknown = |world: &World| {
+        let week = world.ask("week", "2026-03-13", json!({}));
+        let days = week["days"].as_array().unwrap().clone().into_iter();
+        let days = days.filter(|day| day["not_known"] == true);
+        days.map(|day| day["weekday"].as_str().unwrap()[..3].to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(unknown(&world), ["Tue", "Wed", "Fri"]);
+
+    // Between two runs that Health has, a day without anything was a day off.
+    world.run(1, "2026-03-01", 5.0, 30.0);
+    world.run(2, "2026-03-11", 4.0, 26.0);
+    let answer = before(&world);
+    assert_eq!(answer["list"][0]["km_in_7_days_before"], 4);
+    assert_eq!(answer["list"][1]["trained_the_day_before"], false);
+    assert_eq!(unknown(&world), ["Fri"]);
+}
+
 /// The lift in the phone's test: 82.5 kg for 5, then 7 without a weight, and a set of 70 kg for 8 that took the place
 /// of another. The other lift there isn't finished.
 #[test]

@@ -903,7 +903,7 @@ What needs the past opens in steps. A good import opens all of them at once, bec
 - **There is no upgrade step** for someone who had a pick with fewer than 28 days before these steps came: nobody had set the app up by then.
 - **The next step** is always the nearest one, with how far away it is: "9 more nights until your recovery score".
 - Import the last 90 days of runs, rides, lifts, walks and sleep first, so most people skip the wait. Everything older follows, for charts and records. Lifts can also come from a [StrongLifts file](architecture.md#importing-stronglifts-history).
-- If the week has a run, ask once for the longest run of the past month until there are 30 days, and use it for `run_cap`. Until it's answered the cap is `run_cap_floor_km`. Without a run in the week nothing is asked, and nothing counts as missing.
+- If the week has a run, ask once for the longest run of the past month until there are 30 days, and use it for `run_cap`. Until it's answered the cap comes from the runs that are here, and without one it is `run_cap_floor_km`. Without a run in the week nothing is asked, and nothing counts as missing.
 - Lifts in the mix but none logged: the user picks or builds a workout. The starter offers a leg press or squat, a push and a pull, 2 sets of 6–12.
 
 **Without a pick**, before its step is open:
