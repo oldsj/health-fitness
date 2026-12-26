@@ -19,6 +19,9 @@ struct Root: View {
         NavigationStack {
             switch model.phase {
             case .opening: Color.black
+            // The recorder goes on without our data, so Pause and End have to stay.
+            case .failed where model.isRunning && !model.isEmergency:
+                RunScreens(recorder: model.recorder, isWrong: $isWrong)
             case .failed(let error):
                 Message(
                     title: "Can't open your data",
