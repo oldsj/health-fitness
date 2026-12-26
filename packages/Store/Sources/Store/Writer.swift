@@ -455,7 +455,7 @@ public final class Writer {
     public struct MergeResult: Equatable, Sendable {
         public internal(set) var added = 0
         public internal(set) var updated = 0
-        /// Already here in the same or a newer version.
+        /// Already here in the same or a newer version, or in one that nothing replaces.
         public internal(set) var unchanged = 0
         /// Whether something the user said is new here, so today's pick has to be made again.
         public internal(set) var hasNewInput = false
@@ -483,7 +483,9 @@ public final class Writer {
                 if incoming.kind.isUserInput { result.hasNewInput = true }
             }
             if let sender {
-                if new.isIdentical(to: incoming) {
+                // Of a record that nothing replaces, the sender keeps its version too. Ours doesn't go
+                // back, or both would send theirs forever.
+                if new.isIdentical(to: incoming) || new.isFixed {
                     try confirm([Receipt(for: new)], from: sender)
                 } else {
                     try queue(new, for: sender)

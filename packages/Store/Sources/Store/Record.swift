@@ -90,7 +90,8 @@ public enum Kind: String, CaseIterable, Sendable {
 public enum MergeRule: Sendable {
     /// The later edit replaces the earlier. The only rule that allows deleting.
     case latest
-    /// Never changed. If two devices made it, the first one stays.
+    /// Never changed. If two devices made it, the first one stays. If only one can have, the one that is
+    /// saved stays, see `Record.isFixed`.
     case addOnly
     /// The body has its own rule, in `merged`.
     case byField
@@ -220,12 +221,25 @@ public struct Record: Hashable, Sendable {
         SHA256.hash(data: Data(json.text.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Both versions as one, by the kind's rule.
+    /// Nothing replaces it, whatever the time on the other version: a visit, a set or an answer has an ID
+    /// that was drawn at random, once, on one device. Two devices can each make a first plan, a notice, a
+    /// started pick or the events of a merged lift, because those IDs are worked out from the content.
+    /// The server has the same rule: `can_be_made_twice` in `server/crates/records/src/merge.rs`.
+    var isFixed: Bool {
+        guard kind.body.rule == .addOnly else { return false }
+        switch kind {
+        case .firstPlan, .notice, .pickStart: return false
+        case .liftEvent: return !id.isMade
+        default: return true
+        }
+    }
+
+    /// Both versions as one, by the kind's rule. `self` is the one that is saved here.
     func merged(with other: Record) throws -> Record {
         let (earlier, later) = isEarlier(than: other) ? (self, other) : (other, self)
         switch kind.body.rule {
         case .latest: return later
-        case .addOnly: return earlier
+        case .addOnly: return isFixed ? self : earlier
         case .byField:
             guard let new = later.body, let old = earlier.body else { return later }
             return Record(

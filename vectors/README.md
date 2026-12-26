@@ -62,6 +62,7 @@ Records that fit their schema, for the tests of `packages/Store` and of the serv
 | --- | --- |
 | `refused` | A `record` that breaks a rule its schema can't express, and `at`, the place that the server names |
 | `merged` | Two versions of one record, `a` and `b`, and what they become in either order: `merged` |
+| `added` | A `saved` record of a kind that is only added, the `other` version that comes in, and which one `stays` |
 
 ## store/
 

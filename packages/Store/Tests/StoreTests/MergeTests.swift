@@ -495,3 +495,40 @@ private func sharedCases(_ name: String) throws -> [[String: JSON]] {
         #expect(try b.merged(with: a).isIdentical(to: both), "\(title)")
     }
 }
+
+@Test func keepsWhatWasAddedLikeTheServer() throws {
+    let cases = try sharedCases("added")
+    #expect(cases.count > 15)
+    let folder = try TestFolder()
+    let peer = RecordID.new()
+    var number = 0
+    /// A device that has `saved` on its list for `peer`, and then gets the other version.
+    func meet(_ saved: Record, _ other: Record, stays: Record, _ title: String) throws {
+        number += 1
+        let store = try folder.store("store-\(number)")
+        try store.merge([saved])
+        try store.write(now: at("31T13:00")) { try $0.connect(to: peer, sending: Set(Kind.allCases)) }
+        func record() throws -> Record? { try store.read { try $0.record(saved.kind, saved.id) } }
+
+        let result = try store.merge([other], from: peer)
+        #expect(result.updated == (stays == saved ? 0 : 1), "\(title)")
+        #expect(try record() == stays, "\(title)")
+        // Nothing goes back over a record that both keep, so the sending comes to an end.
+        let unsent = try store.read { try $0.unsent(to: peer) }
+        #expect(unsent == (stays == other || saved.isFixed ? [] : [saved]), "\(title)")
+
+        // From a file it is the same, and the rest of the file comes in.
+        let new = Record(
+            kind: .availability, id: Samples.device, editedAt: saved.editedAt, deviceID: peer, body: nil)
+        #expect(try store.importFile(ExportFile.write([other, new])).added == 1, "\(title)")
+        #expect(try record() == stays, "\(title)")
+    }
+    for fields in cases {
+        let title = String(json: fields["title"]!)!
+        let (saved, other) = (try Record(json: fields["saved"]!), try Record(json: fields["other"]!))
+        let staysSaved = String(json: fields["stays"]!) == "saved"
+        try meet(saved, other, stays: staysSaved ? saved : other, title)
+        // Whoever has the other version keeps that one, unless the first counts for both.
+        try meet(other, saved, stays: saved.isFixed || !staysSaved ? other : saved, title)
+    }
+}
