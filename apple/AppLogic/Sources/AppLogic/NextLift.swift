@@ -116,7 +116,7 @@ extension Reader {
     }
 
     /// Without minutes, `Core` would take `config.minutes` as a limit.
-    private static var anyMinutes: Int { 24 * 60 }
+    static var anyMinutes: Int { 24 * 60 }
 
     /// The main muscles of what was lifted in the last 48 hours.
     private func recentMuscles(_ now: Date) throws -> Set<Muscle> {

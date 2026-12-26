@@ -54,12 +54,18 @@ public struct LiftImportDraft: Sendable, Identifiable {
         public let id: String
         public let exerciseID: RecordID
         public let isSeconds: Bool
+        /// What the next lift is planned with, on a normal day. In the unit of the gym, which can be another one than
+        /// that of the file.
         public let weight: Weight?
+        /// The unit to show it in, and to type another one in.
+        public let unit: WeightUnit
+        /// How many days ago the exercise was last done, if the weight is lighter for it.
+        public let daysAway: Int?
         public let last: LiftTrack.LastTime?
     }
 
     /// A lift in the file that is on the same day as others and shares no time with any of them. The file has the
-    /// time on the clock and no time zone, so after a trip it can still be one of them.
+    /// time on the clock and no time zone, so after a trip it can still be one of them. Only the user knows.
     public struct Twin: Sendable, Identifiable {
         public struct Other: Sendable, Hashable, Identifiable {
             public let id: RecordID
@@ -79,7 +85,7 @@ public struct LiftImportDraft: Sendable, Identifiable {
         /// Minutes after midnight.
         public let start: Int?
         public let others: [Other]
-        /// `nil` until the user says it. It starts with the only one there is, if there is only one.
+        /// `nil` until the user says it. If the file has no time for the lift, it starts with the only one of ours.
         public internal(set) var answer: Answer?
     }
 
@@ -92,6 +98,8 @@ public struct LiftImportDraft: Sendable, Identifiable {
     private let times: [LiftTimes]
     /// The lifts that are here now and that one in the file replaces, by its place there.
     private let old: [Int: RecordID]
+    /// The workouts in Health at the same time as a lift, by its place in the file.
+    private let ties: [Int: RecordID]
     /// How many that came from an earlier file aren't in this one. They stay.
     public let missing: Int
     public private(set) var twins: [Twin]
@@ -118,7 +126,7 @@ public struct LiftImportDraft: Sendable, Identifiable {
         let known = try KnownLifts(file, here, reader, now: now)
         var place: [LocalDate: Int] = [:]
         times = file.lifts.map { LiftTimes($0, place: &place, now: now, in: timeZone) }
-        (found, twins) = try reader.compare(file.lifts, known.fates, times, known.old)
+        (found, ties, twins) = try reader.compare(file.lifts, known.fates, times, known.old)
         (old, missing) = (known.old, known.missing)
         fates = found
         unread = file.unread
@@ -188,13 +196,36 @@ public struct LiftImportDraft: Sendable, Identifiable {
     /// What the user says about one of `twins`.
     public mutating func answer(_ answer: Twin.Answer, for twin: Twin.ID) {
         guard let index = twins.firstIndex(where: { $0.id == twin }) else { return }
+        // Two lifts in the file aren't the same one.
+        if case .same = answer {
+            for other in twins.indices where twins[other].answer == answer { twins[other].answer = nil }
+        }
         twins[index].answer = answer
         update()
     }
 
-    /// The workouts in Health that the user chose for lifts, by the key of the lift.
+    /// Those of `twins` with only one workout in Health to choose. After a trip there can be many, so the screen
+    /// can ask once for all of them.
+    public var apart: [Twin] { twins.filter { $0.others.count == 1 && $0.others[0].name == nil } }
+    /// `nil` until all of `apart` have the same answer.
+    public var apartAreSame: Bool? {
+        let answers = Set(apart.map { $0.answer.map { $0 != .another } })
+        return answers.count == 1 ? answers.first! : nil
+    }
+    public mutating func answerApart(areSame: Bool) {
+        let apart = Set(apart.map(\.id))
+        var used: Set<RecordID> = []
+        for index in twins.indices where apart.contains(twins[index].id) {
+            let other = twins[index].others[0].id
+            twins[index].answer = areSame && used.insert(other).inserted ? .same(other) : .another
+        }
+        update()
+    }
+
+    /// The workouts in Health that lifts belong to, by the key of the lift.
     fileprivate var chosenWorkouts: [String: RecordID] {
-        twins.reduce(into: [:]) { result, twin in
+        let ties = Dictionary(uniqueKeysWithValues: ties.map { (file.lifts[$0].key, $1) })
+        return twins.reduce(into: ties) { result, twin in
             if case .same(let id) = twin.answer,
                 twin.others.contains(where: { $0.id == id && $0.name == nil })
             {
@@ -373,6 +404,38 @@ private func areCopies(_ a: (start: Date, end: Date), _ b: (start: Date, end: Da
     return shorter > 0 ? shared > 0 && shared >= shorter / 2 : shared >= -300
 }
 
+/// By how many seconds the clock in a file can be off, because it has no time zone. 0 comes first.
+///
+/// If most of the lifts are at the time of a workout once they are all moved by the same half hours, the file is from
+/// another time zone. An hour more or less is right for a part of the year, because summer time doesn't begin
+/// everywhere at once.
+private func clockShifts(of lifts: [(start: Date, end: Date)], to others: [(start: Date, end: Date)])
+    -> [TimeInterval]
+{
+    let day = 86_400.0
+    let byDay = Dictionary(grouping: others) { ($0.start.timeIntervalSince1970 / day).rounded(.down) }
+    var (counts, voters) = ([Double: Int](), 0)
+    for lift in lifts {
+        let place = (lift.start.timeIntervalSince1970 / day).rounded(.down)
+        let near = [place - 1, place, place + 1].flatMap { byDay[$0] ?? [] }
+        let isRight = near.contains { areCopies(lift, $0) }
+        let found = Set(
+            near.map { ($0.start.timeIntervalSince(lift.start) / 1_800).rounded() * 1_800 }.filter { shift in
+                abs(shift) <= 14 * 3_600 && near.contains { areCopies(moved(lift, by: shift), $0) }
+            })
+        for shift in isRight ? [0] : found { counts[shift, default: 0] += 1 }
+        if isRight || !found.isEmpty { voters += 1 }
+    }
+    guard let most = counts.max(by: { ($0.value, -abs($0.key)) < ($1.value, -abs($1.key)) }), most.key != 0,
+        most.value > 1, 2 * most.value > voters
+    else { return [0] }
+    return [0, most.key, most.key - 3_600, most.key + 3_600]
+}
+
+private func moved(_ span: (start: Date, end: Date), by shift: TimeInterval) -> (start: Date, end: Date) {
+    (span.start.addingTimeInterval(shift), span.end.addingTimeInterval(shift))
+}
+
 /// The lifts in a file next to those that came from an earlier one.
 private struct KnownLifts {
     let fates: [LiftImportDraft.Fate]
@@ -415,7 +478,7 @@ private struct KnownLifts {
         // example after one before it was deleted.
         try find({ keys[$0.key] }, where: isSame)
         try find({ days[$0.day] }, where: isSame)
-        let isSameLog = open.count < file.lifts.count || here.count == 1
+        let isSameLog = open.count < file.lifts.count
         try find({ keys[$0.key] }, where: { $0.isAt($1, now: now) })
         try find({ days[$0.day] }, where: { $0.isAt($1, now: now) })
         try find({ keys[$0.key] }, where: { _, _ in true })
@@ -461,18 +524,21 @@ extension StrongLiftsFile.Lift {
 }
 
 extension Reader {
-    /// Which of the lifts in a file the user logged in this app too, and which could be another one of that day.
+    /// Which of the lifts in a file the user logged in this app too, which workout in Health each one is, and which
+    /// could be another one of that day.
     fileprivate func compare(
         _ lifts: [StrongLiftsFile.Lift], _ fates: [LiftImportDraft.Fate], _ times: [LiftTimes],
         _ old: [Int: RecordID]
-    ) throws -> (fates: [LiftImportDraft.Fate], twins: [LiftImportDraft.Twin]) {
+    ) throws -> (fates: [LiftImportDraft.Fate], ties: [Int: RecordID], twins: [LiftImportDraft.Twin]) {
         typealias Other = LiftImportDraft.Twin.Other
         var fates = fates
         let coming = lifts.indices.filter { fates[$0] == .new || fates[$0] == .changed }
-        guard let first = coming.map({ lifts[$0].day }).min(), let last = coming.map({ lifts[$0].day }).max()
-        else { return (fates, []) }
+        guard !coming.isEmpty, let first = lifts.map(\.day).min(), let last = lifts.map(\.day).max() else {
+            return (fates, [:], [])
+        }
         let days = Day(first.adding(days: -1))...Day(last.adding(days: 1))
-        let imported = Set(try importedSpans(days: days).map(\.id))
+        let spans = try importedSpans(days: days)
+        let imported = Set(spans.map(\.id))
         var ours = Dictionary(
             grouping: try self.lifts(days: days).filter {
                 $0.state == .finished && $0.doneSets > 0 && !imported.contains($0.id)
@@ -489,52 +555,63 @@ extension Reader {
         let replaced = Set(old.values)
         let taken = Set(workouts.compactMap(\.lift).filter(replaced.contains))
         var health = Dictionary(grouping: workouts.filter(\.isFree), by: \.workout.body.day.date).mapValues {
-            $0.map {
-                Other(
-                    id: $0.workout.id, name: nil, start: $0.workout.body.startedAt.date,
-                    end: $0.workout.body.endedAt.date)
+            $0.map { Other(id: $0.workout.id, name: nil, start: $0.span.start, end: $0.span.end) }
+        }
+
+        // By time, which can be on the day before or after for one around midnight. All of the file says how its
+        // clock is set, also the lifts that are here already.
+        let shifts = clockShifts(
+            of: times.filter(\.isTimed).map { ($0.start, $0.end) },
+            to: workouts.map(\.span) + ours.values.joined().map { ($0.start, $0.end) })
+        func take(_ others: inout [LocalDate: [Other]], _ index: Int, _ shift: TimeInterval) -> RecordID? {
+            let (day, time) = (lifts[index].day, moved((times[index].start, times[index].end), by: shift))
+            for day in [day, day.adding(days: -1), day.adding(days: 1)] {
+                if let place = others[day]?.firstIndex(where: { areCopies(time, ($0.start, $0.end)) }) {
+                    return others[day]!.remove(at: place).id
+                }
+            }
+            return nil
+        }
+        var ties: [Int: RecordID] = [:]
+        var open = coming.filter { old[$0].map(taken.contains) != true }
+        for shift in shifts {
+            for index in open where times[index].isTimed {
+                if fates[index] == .new, take(&ours, index, shift) != nil {
+                    fates[index] = .logged
+                } else if let workout = take(&health, index, shift) {
+                    ties[index] = workout
+                } else {
+                    continue
+                }
+                open.removeAll { $0 == index }
             }
         }
 
-        // By time, which can be on the day before or after for one around midnight.
-        func take(_ others: inout [LocalDate: [Other]], _ index: Int) -> Bool {
-            guard times[index].isTimed else { return false }
-            let day = lifts[index].day
-            for day in [day, day.adding(days: -1), day.adding(days: 1)] {
-                let place = others[day]?.firstIndex {
-                    areCopies((times[index].start, times[index].end), ($0.start, $0.end))
-                }
-                if let place {
-                    others[day]!.remove(at: place)
-                    return true
-                }
-            }
-            return false
-        }
-        var open: [Int] = []
-        for index in coming {
-            if fates[index] == .new, take(&ours, index) {
-                fates[index] = .logged
-            } else if old[index].map(taken.contains) != true, !take(&health, index) {
-                open.append(index)
-            }
-        }
-        // By day. The only workout there is in Health is taken for it without a word, by `linkImports`.
-        var twins: [LiftImportDraft.Twin] = []
+        // By day. Without a time in the file, the only workout there is in Health is taken for it without a word, by
+        // `linkImports`. With one, the two were at different times, and can be two lifts.
+        let alone = Set(spans.filter(\.isAlone).map(\.id))
         var known: Set<RecordID> = []
-        for index in open {
+        let twins = open.compactMap { index -> LiftImportDraft.Twin? in
             let lift = lifts[index]
             let others =
                 ((fates[index] == .new ? ours[lift.day] : nil) ?? [])
                 + (health[lift.day] ?? [])
-            guard others.count > 1 || others.first?.name != nil else { continue }
-            let only = others.count == 1 && known.insert(others[0].id).inserted ? others.first : nil
-            twins.append(
-                .init(
-                    id: lift.key, name: lift.name, day: lift.day, start: lift.start, others: others,
-                    answer: only.map { .same($0.id) }))
+            let isTimed = times[index].isTimed
+            guard others.count > 1 || others.count == 1 && (isTimed || others[0].name != nil) else {
+                return nil
+            }
+            var answer: LiftImportDraft.Twin.Answer?
+            if old[index].map(alone.contains) == true {
+                // The user said so about the one that it replaces.
+                answer = .another
+            } else if !isTimed, others.count == 1, known.insert(others[0].id).inserted {
+                answer = .same(others[0].id)
+            }
+            return .init(
+                id: lift.key, name: lift.name, day: lift.day, start: lift.start, others: others,
+                answer: answer)
         }
-        return (fates, twins)
+        return (fates, ties, twins)
     }
 
     /// The lifts in Health that count, the first one first, and whose they are.
@@ -542,10 +619,12 @@ extension Reader {
     /// - Parameter own: The bundle ID of this app.
     fileprivate func workoutsOfLifts(
         days: ClosedRange<Day>, own: String? = Bundle.main.bundleIdentifier
-    ) throws -> [(workout: Saved<Store::Workout>, lift: RecordID?, isFree: Bool)] {
+    ) throws -> [LiftWorkoutFound] {
         try all(Store::Workout.self, days: days).filter { $0.body.type == "lift" && $0.body.counts }
             .sorted { ($0.body.startedAt, $0.id) < ($1.body.startedAt, $1.id) }.map { workout in
-                guard let lift = workout.body.liftSessionID else { return (workout, nil, true) }
+                guard let lift = workout.body.liftSessionID else {
+                    return .init(workout: workout, lift: nil, isFree: true)
+                }
                 // Our own lift can still be on its way from the watch when its workout is here.
                 let isFree =
                     switch try state(of: lift) {
@@ -553,9 +632,19 @@ extension Reader {
                     case nil: !isOurs(workout.body.sourceBundle, own: own)
                     default: false
                     }
-                return (workout, lift, isFree)
+                return .init(workout: workout, lift: lift, isFree: isFree)
             }
     }
+}
+
+/// A lift in Health.
+private struct LiftWorkoutFound {
+    let workout: Saved<Store::Workout>
+    /// The one that it belongs to, also if that is gone.
+    let lift: RecordID?
+    /// No lift that is here has it.
+    var isFree: Bool
+    var span: (start: Date, end: Date) { (workout.body.startedAt.date, workout.body.endedAt.date) }
 }
 
 // MARK: Saving
@@ -585,8 +674,12 @@ extension Writer {
             try linkImports(days: days, chosen: Dictionary(uniqueKeysWithValues: links))
         }
 
-        // What the user typed is their word, and so is what they saw next to the workouts that they go on with.
-        // Saved as such, it stays when the import is taken back, and no old date cuts it.
+        try confirmWeights(of: draft)
+    }
+
+    /// What the user typed is their word, and so is what they saw next to the workouts that they go on with. Saved as
+    /// such, it stays when the import is taken back, and no old date cuts it. Any other weight is still the file's.
+    fileprivate func confirmWeights(of draft: LiftImportDraft) throws {
         let offered = Set(draft.workouts.flatMap { $0.workout.slots.map(\.id) })
         var seen: Set<String> = []
         for slot in try reader.workouts().flatMap(\.workout.slots) where seen.insert(slot.trackID).inserted {
@@ -621,8 +714,8 @@ extension Writer {
     /// Ties imported lifts to the workouts that the other app saved to Health for them, so that each counts once.
     /// It runs whenever either of the two comes in.
     ///
-    /// By their times first. The file has no time zone, so one without a match is the only free one of its day.
-    /// With more of them nobody knows which, and `LiftImportDraft.twins` asks.
+    /// By their times first, also if the file is from another time zone. One without a time is the only free one of
+    /// its day. For the others nobody knows, and `LiftImportDraft.twins` asks.
     ///
     /// - Parameter chosen: The workouts that are known for some lifts.
     func linkImports(days: ClosedRange<Day>, chosen: [RecordID: RecordID] = [:]) throws {
@@ -643,31 +736,38 @@ extension Writer {
             }
         }
         try link { lift in all.firstIndex { $0.isFree && $0.workout.id == chosen[lift.id] } }
-        try link { lift in
-            guard let start = lift.start else { return nil }
-            return all.firstIndex {
-                $0.isFree
-                    && areCopies(
-                        (start.date, lift.end.date),
-                        ($0.workout.body.startedAt.date, $0.workout.body.endedAt.date))
+        func link(at shift: TimeInterval) throws {
+            try link { lift in
+                guard let start = lift.start, shift == 0 || !lift.isAlone else { return nil }
+                let time = moved((start.date, lift.end.date), by: shift)
+                return all.firstIndex { $0.isFree && areCopies(time, $0.span) }
             }
+        }
+        try link(at: 0)
+        if open.contains(where: { $0.start != nil && !$0.isAlone }), all.contains(where: \.isFree) {
+            // Only all of the lifts together say that the file is from another time zone.
+            let lifts = try reader.importedSpans()
+            let days = lifts.map(\.day)
+            let workouts = try reader.workoutsOfLifts(days: days.min()!...days.max()!)
+            let timed = lifts.compactMap { lift in lift.start.map { ($0.date, lift.end.date) } }
+            for shift in clockShifts(of: timed, to: workouts.map(\.span)).dropFirst() { try link(at: shift) }
         }
         try link { lift in
             let ofDay = all.indices.filter { all[$0].isFree && all[$0].workout.body.day == lift.day }
-            return lift.isAlone || ofDay.count != 1 ? nil : ofDay[0]
+            return lift.start != nil || lift.isAlone || ofDay.count != 1 ? nil : ofDay[0]
         }
         // One whose lift was taken back or replaced stands for itself again.
-        for (workout, lift, isFree) in all where isFree {
-            guard let lift, try reader.lift(lift)?.imported != nil else { continue }
-            var body = workout.body
+        for found in all where found.isFree {
+            guard let lift = found.lift, try reader.lift(lift)?.imported != nil else { continue }
+            var body = found.workout.body
             body.liftSessionID = nil
-            try save(body, id: workout.id)
+            try save(body, id: found.workout.id)
         }
     }
 }
 
 extension Store {
-    /// The weights that the user's workouts would go on with. Nothing is saved.
+    /// The weights that the user's workouts would go on with, as the next lift would have them. Nothing is saved.
     public func starts(after draft: LiftImportDraft, now: Date, tz: String) throws -> [LiftImportDraft.Start]
     {
         struct Undo: Error {}
@@ -682,14 +782,34 @@ extension Store {
             try write(now: now) { writer in
                 _ = try writer.add(draft, Set(last.values).sorted { $0.start < $1.start }, tz: tz)
                 var seen: Set<RecordID> = []
-                for slot in try writer.reader.workouts().flatMap(\.workout.slots) {
-                    guard let track = RecordID(slot.trackID), let exercise = RecordID(slot.exerciseID),
-                        seen.insert(track).inserted, let state = try writer.reader.importedTrack(track)
-                    else { continue }
+                let found = try writer.reader.workouts().flatMap(\.workout.slots).compactMap { slot in
+                    try RecordID(slot.trackID).flatMap { track in
+                        seen.insert(track).inserted ? try writer.reader.importedTrack(track) : nil
+                    }.map { (slot, $0) }
+                }
+                try writer.confirmWeights(of: draft)
+                let book = try Lifting(writer.reader).book
+                let day = LocalMoment(now, in: TimeZone(identifier: tz) ?? .gmt)!.day
+                let planned = Dictionary(
+                    (book?.workouts ?? []).flatMap { workout in
+                        book?.plan(workout.id, on: day, needs: LiftNeeds(minutes: Reader.anyMinutes))?
+                            .exercises
+                            ?? []
+                    }.map { ($0.slotID, $0) }, uniquingKeysWith: { first, _ in first })
+                for (slot, track) in found {
+                    guard let exercise = RecordID(slot.exerciseID) else { continue }
+                    let plan = planned[slot.id]
+                    let weight =
+                        plan?.sets.compactMap(\.weight).max { $0.isLighter(than: $1) } ?? track.weight
+                    let days = plan?.notes.lazy.compactMap {
+                        if case .afterGap(let days, _) = $0 { days } else { nil }
+                    }
+                    let isLighter = weight.flatMap { weight in track.weight.map(weight.isLighter) } ?? false
                     starts.append(
                         .init(
                             id: slot.id, exerciseID: exercise, isSeconds: slot.target.isSeconds,
-                            weight: state.weight, last: state.last))
+                            weight: weight, unit: weight?.unit ?? draft.file.unit,
+                            daysAway: isLighter ? days?.first : nil, last: track.last))
                 }
                 throw Undo()
             }

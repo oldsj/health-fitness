@@ -111,8 +111,36 @@ private struct LiftImportScreen: View {
         if count > 0 { LabeledContent(name, value: "\(count)") }
     }
 
-    private var twins: some View {
-        ForEach(draft.twins) { twin in
+    /// More than this are asked about at once.
+    private static let mostApart = 3
+
+    @ViewBuilder private var twins: some View {
+        let apart = draft.apart.count > Self.mostApart ? draft.apart : []
+        if !apart.isEmpty {
+            Section {
+                Picker(
+                    "At another time in Apple Health",
+                    selection: Binding {
+                        draft.apartAreSame
+                    } set: {
+                        if let areSame = $0 { draft.answerApart(areSame: areSame) }
+                    }
+                ) {
+                    if draft.apartAreSame == nil { Text("Choose").tag(Bool?.none) }
+                    Text("The same lifts").tag(Bool?.some(true))
+                    Text("Other lifts").tag(Bool?.some(false))
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } header: {
+                Text("\(counted(apart.count, "lift")) at another time in Apple Health")
+            } footer: {
+                Text(
+                    "Apple Health has a lift on the same day, but not at the time in the file: \(apart.prefix(4).map { $0.day.longText() }.joined(separator: "; "))\(apart.count > 4 ? " and more" : ""). After a trip to another time zone they are the same. Then each counts once."
+                )
+            }
+        }
+        ForEach(draft.twins.filter { twin in !apart.contains { $0.id == twin.id } }) { twin in
             Section {
                 Picker(
                     "\(twin.name), \(twin.day.longText())",
@@ -225,7 +253,7 @@ private struct LiftImportScreen: View {
             let equipment = draft.exercises[start.exerciseID]?.rules.equipment ?? .barbell
             Section {
                 WeightRows(
-                    equipment: equipment, unit: draft.file.unit,
+                    equipment: equipment, unit: start.unit,
                     weight: Binding {
                         draft.weights[start.id] ?? start.weight
                     } set: {
@@ -234,7 +262,10 @@ private struct LiftImportScreen: View {
             } header: {
                 Text("\(name(start.exerciseID)), next weight")
             } footer: {
-                if let last = start.last { Text(words(last, equipment, start.isSeconds)) }
+                let last = start.last.map { words($0, equipment, start.isSeconds) + "." }
+                let days = draft.weights[start.id] == nil ? start.daysAway : nil
+                let why = days.map { "Lighter, because it has been \($0) days." }
+                Text([last, why].compactMap(\.self).joined(separator: " "))
             }
         }
     }

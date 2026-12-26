@@ -188,10 +188,12 @@ extension Phone {
     }
     let draft = try phone.draft()
     #expect(draft.count(.logged) == 1 && draft.count(.new) == 2 && draft.twins.isEmpty)
-    // On a phone in another time zone only the day says it, and the user can say otherwise.
+    // At another time that day nothing is chosen for the user, and it waits for them.
     let away = TimeZone(secondsFromGMT: zone.secondsFromGMT(for: start) + 9 * 3_600)!
     var other = try phone.store.read { try LiftImportDraft(draft.file, $0, now: now, in: away) }
-    #expect(other.count(.logged) == 1 && other.twins.count == 1)
+    #expect(other.twins.map(\.answer) == [nil])
+    other.answer(.same(other.twins[0].others[0].id), for: other.twins[0].id)
+    #expect(other.count(.logged) == 1)
     other.answer(.another, for: other.twins[0].id)
     #expect(other.count(.new) == 3)
     try phone.add(draft)
@@ -253,6 +255,11 @@ private func log(_ lifts: [(day: Int, number: Int, start: String, sets: String)]
         [first[0], first[1], (7, 3, first[2].2, first[2].3)], [.here, .here, .changed], days: [2, 4, 7])
     try check(
         [first[0], first[1], (6, 9, "18:05,18:40", "4,65")], [.here, .here, .changed], days: [2, 4, 6])
+    // With only one here, the same number and sets on another day say nothing.
+    let one = try Phone()
+    try one.add(one.draft(log([first[0]])))
+    let again = try one.draft(log([(3, 1, first[0].2, first[0].3)]), at: now.addingTimeInterval(60))
+    #expect(again.fates == [.new] && again.missing == 1)
     // A fresh start in the other app has the same numbers again, for other lifts.
     try check(
         [(8, 1, first[0].2, first[0].3), (9, 2, first[1].2, first[1].3)], [.new, .new], missing: 3,
@@ -294,15 +301,26 @@ private func log(_ lifts: [(day: Int, number: Int, start: String, sets: String)]
             }
         }
     }
-    // The file is from another time zone. On the fourth there are two, and on the sixth there is no end.
-    let all = [health(2, 11), health(4, 9), health(4, 12), health(6, 18, 3), health(6, 7)]
+    // On the second there is one at another time, on the fourth there are two, and on the sixth the file has no end.
+    let all = [health(2, 7), health(4, 9), health(4, 12), health(6, 18, 3), health(6, 7)]
     let file = log([(2, 1, "18:00,18:40", "5,60"), (4, 2, "18:00,18:40", "5,60"), (6, 3, "18:00,", "5,60")])
     let phone = try Phone()
     try await phone.read(FakeHealth(all))
     var draft = try phone.draft(file)
-    #expect(!draft.isReady && draft.twins.map(\.others.count) == [2])
-    draft.answer(.same(RecordID(all[2].id)), for: draft.twins[0].id)
-    #expect(draft.isReady)
+    #expect(draft.twins.map(\.others.count) == [1, 2] && draft.twins.allSatisfy { $0.answer == nil })
+    draft.answer(.same(RecordID(all[2].id)), for: draft.twins[1].id)
+    #expect(!draft.isReady && draft.apart.count == 1 && draft.apartAreSame == nil)
+    // Another lift than the one in the morning counts too.
+    var both = draft
+    both.answerApart(areSame: false)
+    let apart = try Phone()
+    try await apart.read(FakeHealth(all))
+    try apart.add(both)
+    #expect(try links(apart) == [nil, all[2].id, all[3].id])
+    #expect(try apart.known().history.lifts.count == 6)
+
+    draft.answerApart(areSame: true)
+    #expect(draft.isReady && draft.apartAreSame == true)
     try phone.add(draft)
     #expect(try links(phone) == [all[0].id, all[2].id, all[3].id])
     #expect(try phone.known().history.lifts.count == 5)
@@ -319,8 +337,73 @@ private func log(_ lifts: [(day: Int, number: Int, start: String, sets: String)]
     let other = try Phone()
     try other.add(other.draft(file))
     try await other.read(FakeHealth(all))
-    #expect(try links(other) == [all[0].id, nil, all[3].id])
+    #expect(try links(other) == [nil, nil, all[3].id])
     #expect(try other.known().history.lifts.count == 5)
+
+    // A file from a time zone 9 hours away, with an hour less while only one of the two has summer time, and a
+    // class of the user's own on the last day. Nobody is asked about the zone, whichever comes first.
+    let far = [health(2, 9), health(4, 9), health(6, 9), health(9, 10), health(11, 7)]
+    let abroad = log(
+        [2, 4, 6, 9, 11].enumerated().map { (day: $1, number: $0 + 1, start: "18:00,18:40", sets: "5,60") })
+    for isFirst in [true, false] {
+        let phone = try Phone()
+        if isFirst { try await phone.read(FakeHealth(far)) }
+        var draft = try phone.draft(abroad)
+        #expect(draft.twins.map(\.day.day) == (isFirst ? [11] : []))
+        draft.answerApart(areSame: false)
+        try phone.add(draft)
+        if !isFirst { try await phone.read(FakeHealth(far)) }
+        #expect(try links(phone) == far.dropLast().map(\.id) + [nil])
+        #expect(try phone.known().history.lifts.count == (isFirst ? 6 : 5))
+    }
+}
+
+@Test func theWeightsShownAreTheOnesPlanned() throws {
+    // The last squats are 67 days ago.
+    let head = "Date,Workout,Workout Name,Exercise,Start Time,End Time,Set 1 (Reps),Set 1 (KG)"
+    let squats = "\(head)\n2026/01/10,1,A,Squat,18:00,18:40,5,100"
+    for hasWorkouts in [true, false] {
+        let phone = try Phone()
+        if hasWorkouts {
+            try phone.store.write(now: at(1, 8)) {
+                try $0.startWithTwoWorkouts(Lifting($0.reader), unit: .kg)
+            }
+        }
+        func weights() throws -> [Weight?] {
+            try phone.store.read { reader in
+                try reader.workouts().flatMap(\.workout.slots).map {
+                    try reader.weight(of: RecordID($0.trackID)!)
+                }
+            }
+        }
+        let before = try weights()
+        let draft = try phone.draft(
+            Data((hasWorkouts ? squats + "\n2026/03/06,2,A,Bench Press,18:00,18:40,5,70" : squats).utf8))
+        let starts = try phone.store.starts(after: draft, now: now, tz: zone.identifier)
+        // Without workouts, the user goes on with what is shown, so it is their weight.
+        #expect(starts.map(\.weight) == (hasWorkouts ? [.kg(75), .kg(70)] : [.kg(100)]))
+        #expect(starts.map(\.daysAway) == (hasWorkouts ? [67, nil] : [nil]))
+        try phone.add(draft)
+        let book = try #require(phone.store.read { try Lifting($0).book })
+        let plans = book.workouts.compactMap {
+            book.plan($0.id, on: today, needs: LiftNeeds(minutes: 1_440))
+        }
+        for start in starts {
+            let plan = plans.flatMap(\.exercises).first { $0.slotID == start.id }
+            #expect(plan?.sets.first?.weight == start.weight)
+        }
+        #expect(starts.allSatisfy { $0.unit == .kg })
+        // Nobody said anything about the weights in the user's own workouts, so they go with the lifts.
+        try phone.undo(at: now.addingTimeInterval(60))
+        #expect(try weights() == (hasWorkouts ? before : [.kg(100)]))
+    }
+
+    // In a gym with pounds, a file with kilograms gives pounds, and they are called that.
+    let phone = try Phone()
+    try phone.store.write(now: at(1, 8)) { try $0.startWithTwoWorkouts(Lifting($0.reader), unit: .lb) }
+    let start = try #require(
+        phone.store.starts(after: phone.draft(Data(squats.utf8)), now: now, tz: zone.identifier).first)
+    #expect(start.weight == Weight(milli: 165_000, unit: .lb) && start.unit == .lb && start.daysAway == 67)
 }
 
 @Test func weightsThatTheUserSawStayAndNoOldDateCutsThem() throws {
