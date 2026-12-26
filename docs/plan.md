@@ -132,7 +132,7 @@ Minutes are attention, not waiting. Agents write, review and merge the code.
 | **First real lift** | Wear the lift test app for an hour, wrist mostly down. Then try Double Tap, the Action button, walking away from the phone, and a crash | 30 |
 | | Export the StrongLifts file and open it in the test app | 5 |
 | | Enter the bar, plates, dumbbells and workouts | 30 |
-| | Cloudflare, in [the home account](architecture.md#the-cloudflare-account-and-releases): choose the hostname, create the limited key, save it in the password manager, and approve the scripts that make the operator and data keys. The agents write the exact clicks | 25 |
+| | Cloudflare: set it up from the private notes, and approve the scripts that make the operator and data keys. The agents write the exact clicks | 25 |
 | | Check the import preview and confirm it | 20 |
 | **Gate 3** | Do the speed test, and compare the restored copy with the original | 30 |
 | | Log at least 4 real lifts in our app, two of each workout. | |
@@ -154,7 +154,7 @@ Work stops at each one until the owner says yes. An agent's message is never a y
 | **OK 6** | Import of the real StrongLifts file, in step 22 | Can be undone as a batch |
 | **OK 7** | StrongLifts stops, at gate 3 | Our app becomes the only lift log |
 
-Every deploy of the server, to lab or live, is started by the owner on their own laptop and needs their fingerprint there. GitHub can't deploy it.
+Every deploy of the server, to lab or live, is [made by the owner, by hand](architecture.md#releasing-the-server). GitHub can't deploy it.
 
 ## Decisions
 
@@ -565,14 +565,14 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 ### 21. Server live, phone syncing, restore tested
 
-1. **Built first, with invented data:** [encryption with our own key](architecture.md#encryption-with-our-own-key), the release script for the owner's laptop, and a check in CI that the Worker binds only to its own storage.
-2. The owner sets up bucket, hostname and key in [the home account](architecture.md#the-cloudflare-account-and-releases). None of the real names go in this repo.
+1. **Built first, with invented data:** [encryption with our own key](architecture.md#encryption-with-our-own-key), the release script, and a check in CI that the Worker binds only to its own storage.
+2. The owner sets up the bucket, hostname and key. None of the real names go in this repo.
 3. **OK 4:** deploy lab. The test copy pairs, syncs an invented story, and is wiped and restored.
 4. Deploy live, empty, and open `/v1/health` once, which starts the hourly timer. Check that it shows a finished backup the next morning.
 5. Before OK 5, the owner decides how long backups stay after a delete (`BACKUP_DAYS_AFTER_DELETE` in `server/wrangler.jsonc`). The Cloudflare login must have a passkey, recovery codes kept safe, no other members, and a billing alert. The reminder to save a file stays on after the server is live, as a copy outside Cloudflare. Deleting in the app also clears the phone and watch.
 6. **OK 5:** the real app pairs and sends its data, from [the list that `Store` keeps](architecture.md#what-still-has-to-be-sent).
 
-- **Deploy only from the owner's laptop,** with [the release script](architecture.md#the-cloudflare-account-and-releases), and never with an old `server/target`. `worker-build` doesn't check the tools it downloads. CI does that for it, in `tools/ci/install-worker-build.sh`, but only for Linux, so the release script needs the same for the Mac.
+- **Deploy only by hand,** with [the release script](architecture.md#releasing-the-server), and never with an old `server/target`. `worker-build` doesn't check the tools it downloads. CI does that for it, in `tools/ci/install-worker-build.sh`, but only for Linux, so the release script needs the same for the Mac.
 - **In lab, force a panic once,** with a build made for that, and look at Cloudflare's logs. Of the panic itself they may show only a file and line.
 - **The app shows** when it last synced and when the last backup finished, and warns after 2 days without either.
 - **Done when:** a full restore works in lab, also with only the owner's saved copy of the data key. In lab, the stored records and backups can't be read without it. On live, counts on the phone and server match, two nightly backups have run, and a revoked token stops working.
@@ -706,7 +706,7 @@ GitHub-hosted runners only, which cost nothing for a public repo.
 | Every pull request, on macOS | Storage tests. From step 5, tests of the run plan code and unsigned builds of the phone and watch apps |
 
 - The macOS jobs run only while the repo is public, because macOS minutes cost extra in a private one. If it is private, `make check-mac` covers them.
-- CI never deploys the server and has no key for Cloudflare. [Releases](architecture.md#the-cloudflare-account-and-releases) come from the owner's laptop.
+- CI never deploys the server and has no key for Cloudflare. [Releases](architecture.md#releasing-the-server) are made by the owner, by hand.
 - From step 21, CI refuses a `wrangler.jsonc` that binds to another Worker, or to storage that isn't named after ours.
 - GitHub doesn't have the private word list, so CI checks everything but the words.
 - Outside contributors' workflows need approval before they run. `pull_request_target` is never used. Actions are pinned by commit.
