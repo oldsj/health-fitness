@@ -122,8 +122,9 @@ final class AppModel {
     /// The most to run today, or why no run is possible.
     var mostToRun: String {
         guard known.hasPlan else {
-            return own.run.map { (week?.distanceUnit ?? .km).limit(km: $0.mostKm) } ?? own.runNote?.text
-                ?? "No run"
+            let unit = week?.distanceUnit ?? .km
+            if let km = own.race?.run?.km { return unit.text(km: km) }
+            return own.run.map { unit.limit(km: $0.mostKm) } ?? own.runNote?.text ?? "No run"
         }
         if pick.isDone { return "Done for today" }
         guard !pick.limits.allowsNoRun, let cap = pick.facts.running?.capKm else { return "No run" }

@@ -1,102 +1,136 @@
-/// What holds for a run without a plan and for one of the user's own lifts, when there is no pick to start.
+/// What may be recorded when there is no pick to start: a run without a plan and one of the user's own lifts.
 ///
-/// It is what holds for the same workout chosen under Change today, with one more: being ill rules out both.
-/// There the user goes past advice that they have read. Here there is none to read. And as there, a day has
-/// one run and one lift.
+/// It is never more than today's rules would let a pick have. With a pick the user can go past advice that
+/// they have read. Here there is none to read, so advice holds too. What is left out is what compares the
+/// day with a plan: that it is done, and the minutes of the day. Instead, a day has one run and one lift.
 public struct OwnWorkouts: Hashable, Codable, Sendable {
     public struct Run: Hashable, Codable, Sendable {
         /// The furthest it may go. With nothing known it is the shortest limit there is.
         public var mostKm: Double
+        /// Nothing hard, because the rules would let no quality run be today's.
+        public var isEasyOnly: Bool
         /// With walking breaks.
         public var isRunWalk: Bool
         public var noHills: Bool
+        /// To stay under on an easy one. `nil` until the app knows it.
+        public var maxHeartRate: Int?
     }
 
+    /// The race that the user trains for, on its day. Then `run` and `lift` are `nil`.
+    public var race: Workout?
     /// `nil` when no run may start today.
     public var run: Run?
     /// `nil` when no lift may start today. It has what sore spots rule out in one.
     public var lift: LiftNeeds?
-    /// Why there is no run, or which sore spot to mind on one.
+    /// Why there is no run, or what to mind on one.
     public var runNote: Reason?
     /// Why there is no lift.
     public var liftNote: Reason?
 }
 
 extension Decision {
+    /// Not for a day with a `choice`: nobody can choose without a pick.
     func ownWorkouts() -> OwnWorkouts {
-        let isIll = normalRules.fired.contains { $0.reasons.contains(.ill) }
+        let limits = Limits.strictest(ownRules.map(\.limits))
         var own = OwnWorkouts()
 
-        // The minutes of the day are for a plan. They say nothing about someone who is going out anyway.
-        var limits = byHand(.easy)
-        limits.maxMinutes = nil
-        let run = planner.workout(.easy, on: day, limits, minutes: nil, log)
         // One of a kind a day, as with a pick.
-        let hasRun = log[day]?.runs ?? 0 > 0
-        if isIll || hasRun || !limits.allows(run ?? Workout(.easy, title: ""), isOptional: true) {
-            own.runNote = reasonAgainst(run ?? Workout(.easy, title: ""), isDone: hasRun)
-        } else if let run {
+        let (hasRun, hasLifted) = (log[day]?.runs ?? 0 > 0, log[day]?.lifts ?? 0 > 0)
+        let run = planner.workout(.easy, on: day, limits, minutes: nil, log)
+        if !hasRun, isRacing, let race = planner.workout(.race, on: day, rules.limits, minutes: nil, log),
+            race.run != nil
+        {
+            own.race = race
+            own.runNote = toMind
+        } else if !hasRun, let run, limits.allows(run), let km = run.run?.km {
+            let most = run.run?.mostKm ?? normalRules.runCapKm
             own.run = OwnWorkouts.Run(
-                mostKm: run.run?.mostKm ?? normalRules.runCapKm, isRunWalk: limits.isRunWalk,
-                noHills: limits.noHills)
-            own.runNote = soreSpotToMind
+                // After an emergency sign the first run is a short one, not only an easy one.
+                mostKm: normalRules.isBackFromEmergency ? min(most, km) : most,
+                isEasyOnly: !limits.allows(.quality), isRunWalk: limits.isRunWalk, noHills: limits.noHills)
+            if own.run?.isEasyOnly == true { own.run?.maxHeartRate = run.maxHeartRate }
+            own.runNote = toMind
+        } else {
+            own.runNote = reasonAgainst(run ?? Workout(.easy, title: ""), isDone: hasRun)
         }
 
-        limits = byHand(.lift)
-        limits.maxMinutes = nil
-        let lift = planner.workout(.lift, on: day, limits, minutes: nil, log)
-        let hasLifted = log[day]?.lifts ?? 0 > 0
-        if isIll || hasLifted || !limits.allows(lift ?? Workout(.lift, title: ""), isOptional: true) {
-            own.liftNote = reasonAgainst(lift ?? Workout(.lift, title: ""), isDone: hasLifted)
-        } else if var needs = limits.liftNeeds {
-            if lift?.isLight == true { needs.mode = .light }
+        let lift = planner.workout(.lift, on: day, limits, minutes: nil, log) ?? Workout(.lift, title: "")
+        if !hasLifted, !isRaceDay, limits.allows(lift), var needs = limits.liftNeeds {
+            if lift.isLight { needs.mode = .light }
             own.lift = needs
+        } else {
+            own.liftNote = reasonAgainst(lift, isDone: hasLifted)
         }
         return own
     }
 
-    /// The first rule that rules a workout out for good today. What is only advice isn't one.
+    /// Without the two that compare the day with a plan.
+    private var ownRules: [FiredRule] {
+        normalRules.fired.filter { $0.rule != .alreadyTrained && $0.rule != .time }
+    }
+
+    /// The first rule that rules a workout out today.
     ///
     /// - Parameter isDone: There was one today. Only what the body says comes before that.
     private func reasonAgainst(_ workout: Workout, isDone: Bool) -> Reason? {
-        let blocker = normalRules.fired.first { fired in
-            switch fired.rule {
-            case .emergency, .stop, .gettingWorse, .painLimits: break
-            case .distanceCap, .backFromBreak: if isDone { return false }
-            case .ill where fired.reasons.contains(.ill): return true
-            default: return false
-            }
-            return fired.limits.rulesOut(workout)
+        let ofTheBody: Set<RuleID> = [.emergency, .stop, .gettingWorse, .painLimits]
+        let blocker = ownRules.first { fired in
+            (!isDone || ofTheBody.contains(fired.rule) || fired.reasons.contains(.ill))
+                && fired.limits.rulesOut(workout)
         }
-        let word = workout.kind == .lift ? "lift" : "run"
+        let isLift = workout.kind == .lift
         guard let blocker else {
-            guard isDone else { return nil }
-            return Reason(
-                text: "You've already \(workout.kind == .lift ? "lifted" : "run") today.",
-                rule: .daily(.alreadyTrained), uses: [.week])
+            if isDone {
+                return Reason(
+                    text: "You've already \(isLift ? "lifted" : "run") today.", rule: .daily(.alreadyTrained),
+                    uses: [.week])
+            }
+            return isLift && isRaceDay
+                ? Reason(text: "Your race is today, so no lift.", rule: .daily(.raceWeek), uses: [.race])
+                : nil
         }
-        let isPain = [.stop, .gettingWorse, .painLimits].contains(blocker.rule)
         // With two sore spots, the one that rules it out.
+        let isPain = [.stop, .gettingWorse, .painLimits].contains(blocker.rule)
         let spot = normalRules.pain.first { isPain && $0.limits.rulesOut(workout) }
         let (cause, uses) = spot.map { (soreSpot($0), [DataKind.pain]) } ?? cause(blocker)
-        return Reason(
-            text: cause.hasSuffix(".") ? cause : "\(cause), so no \(word) today.", rule: .daily(blocker.rule),
-            uses: uses)
+        var text = cause.hasSuffix(".") ? cause : "\(cause), so no \(isLift ? "lift" : "run") today."
+        if spot?.state == .worse, !isLift { text += " \(PainStatus.wayBackFromWorse)" }
+        return Reason(text: text, rule: .daily(blocker.rule), uses: uses)
     }
 
-    /// What the user should know before a run that they may still do.
-    private var soreSpotToMind: Reason? {
-        let spots = normalRules.pain.filter {
-            $0.area.affectsRunning && ($0.state == .worse || $0.state == .watch)
+    /// What the user should know before a run that they may do: that it is the first day back, and the sore
+    /// spot to mind.
+    private var toMind: Reason? {
+        var reasons: [Reason] = []
+        if let back = normalRules.fired.first(where: { $0.rule == .ill }) {
+            let cause = cause(back)
+            reasons.append(Reason(text: "\(cause.text).", rule: .daily(.ill), uses: cause.uses))
         }
-        return spots.max { $0.state < $1.state }.map { spot in
-            Reason(
-                text: spot.state == .worse
-                    ? "\(soreSpot(spot)). Keep it short, and stop if it hurts."
-                    : "\(soreSpot(spot)). Stop if it goes over \(spot.maxPain) out of 10.",
-                rule: .daily(spot.state == .worse ? .gettingWorse : .painLimits), uses: [.pain])
+        // Of two in the same state, the one that allows less.
+        let spot = normalRules.pain.filter { $0.area.affectsRunning && $0.state != .resolved }
+            .max { ($0.state, $1.maxPain) < ($1.state, $0.maxPain) }
+        if let spot {
+            let name = spot.area.yours
+            let isQuiet = spot.state == .managed && !spot.limits.blockedRuns.contains(.quality)
+            let most =
+                spot.maxPain == 0
+                ? "Stop if \(isQuiet ? name : "it") hurts at all."
+                : "Stop if \(isQuiet ? name : "it") goes over \(spot.maxPain) out of 10."
+            reasons.append(
+                Reason(
+                    text: isQuiet ? most : "\(soreSpot(spot)). \(most)", rule: .daily(.painLimits),
+                    uses: [.pain]))
         }
+        guard let first = reasons.first else { return nil }
+        return Reason(
+            text: reasons.map(\.text).joined(separator: " "), rule: first.rule, uses: reasons.flatMap(\.uses))
     }
+}
+
+extension PainStatus {
+    /// For a running area in `worse`, wherever it says that there is no run.
+    public static let wayBackFromWorse =
+        "Two settled mornings in a row bring back one short, easy run."
 }
 
 extension DaySnapshot {

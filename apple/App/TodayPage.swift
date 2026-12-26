@@ -103,7 +103,11 @@ struct TodayPage: View {
                 VStack(spacing: 10) {
                     if !isAboutSoreSpots { rows }
                     if model.runs {
-                        fact(model.own.run == nil ? "No run today" : "The most to run today", mostToRun)
+                        fact(
+                            model.own.race != nil
+                                ? "Race day"
+                                : model.own.run == nil ? "No run today" : "The most to run today",
+                            mostToRun)
                     }
                     if let nextLift = model.nextLift {
                         LiftCard(next: nextLift)
@@ -134,13 +138,11 @@ struct TodayPage: View {
             || known.spots.contains { $0.status.state == .stop || $0.status.needsCheckIn }
     }
 
-    /// "3 km. Start it on your watch, in this app."
+    /// "3 km, easy only. Start it on your watch, in this app."
     private var mostToRun: String {
-        guard let run = model.own.run else { return model.mostToRun }
+        guard model.own.race != nil || model.own.run != nil else { return model.mostToRun }
         return [
-            model.mostToRun + (run.isRunWalk ? ", with walking breaks" : "")
-                + (run.noHills ? ", no hills" : "")
-                + ".",
+            ([model.mostToRun] + (model.own.run?.words ?? [])).joined(separator: ", ") + ".",
             model.own.runNote?.text,
             model.hasWatch
                 ? "Start it on your watch, in this app."

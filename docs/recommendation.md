@@ -907,9 +907,12 @@ What needs the past opens in steps. A good import opens all of them at once, bec
 **Without a pick**, before its step is open:
 
 - A lock hides advice, never a limit. An emergency, being ill, a `stop`, a new sore spot and limits from a visit show and hold as always, and check-ins work on both devices.
-- A run without a plan follows the rules for [an easy run chosen by hand](#override), and a lift those for a lift chosen by hand. Being ill rules out both here, because there is no advice to go past. The minutes of the day aren't looked at.
-- The most to run today is shown. With nothing known it is `run_cap_floor_km`, the smallest there is.
-- One run and one lift a day, as with a pick.
+- **Nothing is looser than a pick on the same day.** What would keep a run or a lift from being today's pick rules it out here too. Where a user with a pick may [go past the advice](#override), there is none to read here, so the stricter one holds: no run in `worse`, no training when ill, with 6 days in a row or when run down. The short run after two settled mornings comes with `watch`, as always.
+- Two rules compare the day with a plan, and there is none: R3 (it is done) and R14 (the minutes of the day). Instead there is one run and one lift a day.
+- The most to run today is shown, and with it what else holds: easy only when the rules allow no quality run, walking breaks, no hills. With nothing known the most is `run_cap_floor_km`, the smallest there is.
+- **The first day back** is easy only and says so. After an emergency sign the most is also no more than the easy run would be, because a long easy run is still a long one.
+- **A sore spot to mind** is named with its pain limit, also a `managed` one.
+- **On race day** the race itself is offered if it would be the pick, and no lift. In the 2 days before it there is no lift either.
 - When a run or a lift isn't possible, the reason is the first rule that rules it out. After one, that one is the reason, unless being ill or a sore spot is.
 
 ### The usual week, from the past

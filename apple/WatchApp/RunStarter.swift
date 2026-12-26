@@ -17,8 +17,10 @@ protocol RunStarter {
     /// What the user does instead if `start` throws.
     var byHand: String { get }
 
-    func start(_ workout: Core::Workout, unit: Core::DistanceUnit, isIndoor: Bool, id: UUID) async throws
-    /// A run without a plan or a pick. It only says when it reaches today's limit.
+    /// - Parameter id: `nil` for a race on a day without a pick.
+    func start(_ workout: Core::Workout, unit: Core::DistanceUnit, isIndoor: Bool, id: UUID?) async throws
+    /// A run without a plan or a pick. It only says when it reaches today's limit, and on an easy one when the
+    /// heart rate is too high.
     func start(_ run: OwnWorkouts.Run, unit: Core::DistanceUnit, isIndoor: Bool) async throws
 }
 
@@ -27,10 +29,10 @@ struct WorkoutAppStarter: RunStarter {
     let whileRunning = "The Workout app has it."
     let byHand = "Start a run in Workout"
 
-    func start(_ workout: Core::Workout, unit: Core::DistanceUnit, isIndoor: Bool, id: UUID) async throws {
+    func start(_ workout: Core::Workout, unit: Core::DistanceUnit, isIndoor: Bool, id: UUID?) async throws {
         guard var run = RunSpec(workout, unit: unit) else { throw NotStarted() }
         if isIndoor { run.place = .indoor }
-        try await WorkoutPlan(run, id: id).openInWorkoutApp()
+        try await WorkoutPlan(run, id: id ?? UUID()).openInWorkoutApp()
     }
 
     /// There is nothing to hand over, so the user starts it there.
@@ -54,7 +56,7 @@ struct RecorderStarter: RunStarter {
     var whileRunning: String { workoutApp.whileRunning }
     var byHand: String { workoutApp.byHand }
 
-    func start(_ workout: Core::Workout, unit: Core::DistanceUnit, isIndoor: Bool, id: UUID) async throws {
+    func start(_ workout: Core::Workout, unit: Core::DistanceUnit, isIndoor: Bool, id: UUID?) async throws {
         guard let script = RunScript(workout, pickID: id, unit: unit, isIndoor: isIndoor) else {
             throw NotStarted()
         }
@@ -64,7 +66,9 @@ struct RecorderStarter: RunStarter {
     }
 
     func start(_ run: OwnWorkouts.Run, unit: Core::DistanceUnit, isIndoor: Bool) async throws {
-        let script = RunScript(title: "Run", unit: unit, isIndoor: isIndoor, mostKm: run.mostKm, parts: [])
+        let script = RunScript(
+            title: "Run", unit: unit, isIndoor: isIndoor, mostKm: run.mostKm, maxHeartRate: run.maxHeartRate,
+            parts: [])
         try await record(script) {
             try await workoutApp.start(run, unit: unit, isIndoor: isIndoor)
         }

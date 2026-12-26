@@ -19,11 +19,14 @@ public struct RunScript: Hashable, Codable, Sendable {
     public var isIndoor: Bool
     /// The furthest today's limits let it go. `nil` is unknown, and then nothing can be added.
     public var mostKm: Double?
+    /// For an easy run without parts: stay under this many beats a minute. Parts have their own.
+    public var maxHeartRate: Int?
     public var parts: [Part]
 
     public init(
         id: UUID = UUID(), pickID: UUID? = nil, title: String, kind: WorkoutKind = .easy, effort: Int? = nil,
-        unit: DistanceUnit, isIndoor: Bool = false, mostKm: Double? = nil, parts: [Part]
+        unit: DistanceUnit, isIndoor: Bool = false, mostKm: Double? = nil,
+        maxHeartRate: Int? = nil, parts: [Part]
     ) {
         self.id = id
         self.pickID = pickID
@@ -33,6 +36,7 @@ public struct RunScript: Hashable, Codable, Sendable {
         self.unit = unit
         self.isIndoor = isIndoor
         self.mostKm = mostKm
+        self.maxHeartRate = maxHeartRate
         self.parts = parts
     }
 

@@ -327,11 +327,11 @@ final class WatchModel {
         }
         // Its recording would end with the start of ours.
         await lifting.saveLeftRecording()
-        let shown = (pick?.pick, own?.run)
+        let shown = (pick?.pick, own?.race, own?.run)
         (couldNotStart, hasChanged, soreOnRun) = (false, false, nil)
         // An answer, a message or midnight may have come since.
         reload()
-        guard phase == .ready, !isEmergency, let known, (pick?.pick, own?.run) == shown else {
+        guard phase == .ready, !isEmergency, let known, (pick?.pick, own?.race, own?.run) == shown else {
             hasChanged = true
             return
         }
@@ -342,10 +342,15 @@ final class WatchModel {
                 isBack = false
                 reload()
                 try await starter.start(pick.pick, unit: unit, isIndoor: isIndoor, id: id)
-            } else if let run = own?.run {
+            } else if own?.race != nil || own?.run != nil {
+                let own = own
                 try file.update { $0.runStarted = .now }
                 isBack = false
-                try await starter.start(run, unit: unit, isIndoor: isIndoor)
+                if let race = own?.race {
+                    try await starter.start(race, unit: unit, isIndoor: isIndoor, id: nil)
+                } else if let run = own?.run {
+                    try await starter.start(run, unit: unit, isIndoor: isIndoor)
+                }
             } else {
                 hasChanged = true
             }

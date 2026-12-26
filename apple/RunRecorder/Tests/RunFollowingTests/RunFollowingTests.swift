@@ -122,6 +122,18 @@ import Testing
         // The first reading over the limit is the one at 61 seconds.
         #expect(run.cues.map(\.seconds) == [91, 211, 331])
         #expect(run.follower.now.heartRate == nil)
+
+        // The same without a plan, on a day that has to stay easy. Not once something feels wrong.
+        for (most, times) in [(145, 3), (nil, 0)] {
+            let script = RunScript(title: "Run", unit: .km, mostKm: 6, maxHeartRate: most, parts: [])
+            var own = try InventedRun(script)
+            try own.run(60)
+            try own.run(300, heartRate: 154)
+            #expect(own.heard == Array(repeating: .easeOff, count: times))
+            try own.tell(.feelsWrong)
+            try own.run(300, heartRate: 154)
+            #expect(own.heard.count == times)
+        }
     }
 
     @Test func g8PartsByTimeDoNotDrift() throws {

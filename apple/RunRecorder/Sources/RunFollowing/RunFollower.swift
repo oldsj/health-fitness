@@ -161,7 +161,8 @@ public struct RunFollower: Sendable {
             kind: script.kind, effort: script.effort, stage: stage, isPaused: state.isPaused, part: part,
             next: part == nil ? nil : state.parts.dropFirst(state.results.count + 1).first,
             parts: state.parts, partIndex: state.results.count, left: left, shareLeft: share,
-            seconds: here.seconds, km: here.km, heartRate: heartRate, pace: shownPace, partPace: partPace,
+            seconds: here.seconds, km: here.km, heartRate: heartRate, maxHeartRate: maxHeartRate,
+            pace: shownPace, partPace: partPace,
             kmToLimit: script.mostKm.map { max(0, $0 - here.km) }, unit: script.unit,
             endsByTap: endsByTap, canSkip: canSkip, canAddOneMore: canAddOneMore)
     }
@@ -295,11 +296,15 @@ public struct RunFollower: Sendable {
         return .getReady
     }
 
-    /// Only in the easy running itself. After something fast the heart rate needs a while to come down.
+    /// The limit right now. Only in the easy running itself: after something fast the heart rate needs a
+    /// while to come down.
+    private var maxHeartRate: Int? {
+        if let part = state.part { return part.role == .run ? part.maxHeartRate : nil }
+        return state.parts.isEmpty && !state.feltWrong ? script.maxHeartRate : nil
+    }
+
     private mutating func easeOff() -> Cue? {
-        guard let part = state.part, part.role == .run, let most = part.maxHeartRate, let heartRate,
-            heartRate > most
-        else {
+        guard let most = maxHeartRate, let heartRate, heartRate > most else {
             overSince = nil
             return nil
         }

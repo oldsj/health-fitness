@@ -52,18 +52,21 @@ struct OwnPage: View {
     }
 
     @ViewBuilder private var run: some View {
-        if let run = own.run {
+        if own.race != nil || own.run != nil {
             if model.couldNotStart {
                 small(model.starter.byHand)
             } else {
-                Button("Start a run") { start(isIndoor: false) }
+                Button(own.race == nil ? "Start a run" : "Start your race") { start(isIndoor: false) }
                     .buttonStyle(.main)
                     .handGestureShortcut(.primaryAction)
             }
-            small(
-                ["Up to \(model.unit.limit(km: run.mostKm)) today"]
-                    + (run.isRunWalk ? ["with walking breaks"] : []) + (run.noHills ? ["no hills"] : []))
-            if !model.couldNotStart {
+            if let run = own.run {
+                small(["Up to \(model.unit.limit(km: run.mostKm)) today"] + run.words)
+                if let most = run.maxHeartRate { small("Heart rate under \(most)") }
+            } else if let km = own.race?.run?.km {
+                small(model.unit.text(km: km))
+            }
+            if !model.couldNotStart, own.race == nil {
                 Button {
                     start(isIndoor: true)
                 } label: {

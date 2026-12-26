@@ -161,10 +161,10 @@ No other buzz. The screen shows a pace that is off, but the watch doesn't nag. A
 
 ### A run without a plan
 
-Before there is a pick ([what opens when](recommendation.md#what-opens-when)) the watch records a run all the same. It is a `RunScript` with no parts, only `most_km`.
+Before there is a pick ([what opens when](recommendation.md#what-opens-when)) the watch records a run all the same. It is a `RunScript` with no parts, only `most_km` and, on a day for easy running only, the heart rate limit. A race on its day has its parts, as with a pick.
 
 - **At Start** the same things are asked again as with a pick: an emergency, being ill, a stop, a new sore spot, and that the most km is still what the screen said. One run a day, as with a pick.
-- **During it** the screen says "Run", with the distance and how far it is to today's limit. The limit is cued once. There are no steps, no Skip and no One more.
+- **During it** the screen says "Run", with the distance and how far it is to today's limit. The limit is cued once. With a heart rate limit it says "Easy" and shows the heart rate, and "Ease off" comes as with a [plan](#cues). There are no steps, no Skip and no One more.
 - **Afterwards** it is a `run_session` without a `pick_id`, joined to its workout in Health by time. Its kind stays unknown, like that of any run that no plan names.
 - If this app may not save to Health, the screen says to start a run in Workout. There is no plan to hand over.
 

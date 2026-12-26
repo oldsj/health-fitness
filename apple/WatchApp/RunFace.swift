@@ -38,6 +38,10 @@ struct RunFace {
                 // Without a plan there is nothing to be past.
                 (label, small) = (now.parts.isEmpty ? "Run" : "That's the run", [time, pace])
                 if now.parts.isEmpty { tone = .easy }
+                if let most = now.maxHeartRate {
+                    (label, small) = ("Easy", [heart, pace])
+                    if (now.heartRate ?? 0) > most { caption = "Ease off" }
+                }
                 left =
                     now.kmToLimit.map {
                         $0 > 0 ? "\(length($0, now.unit)) to limit" : "Past the limit"
