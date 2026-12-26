@@ -7,7 +7,7 @@
   },
   "scripts": {
     "build": "cd crates/worker && worker-build --release",
-    "test": "cargo test --quiet --locked --package records && npm run build && vitest run",
+    "test": "cargo test --quiet --locked --package records --package tools && npm run build && vitest run",
     "lint": "cargo fmt --all --check && cargo clippy --quiet --locked --workspace --target wasm32-unknown-unknown -- -D warnings",
     "typecheck": "tsc",
     "restore-check": "node scripts/restore-check.mjs"

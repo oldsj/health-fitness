@@ -46,6 +46,14 @@ swift run pick ../../vectors/days.json 2 13a
 | `choice` | What the user picked by hand |
 | `expect` | What must come out: `pick`, and where it matters `km`, `minutes`, `light`, `reason`, `rule`, `score`, and the `verdict` of a race. `week` is Monday to Sunday, done or planned, with two on a day joined by `+`. `week_minutes` is by weekday |
 
+## picks.json
+
+What the app saves as the `output` of a pick, for examples 2, 4, 5, 9, 10, 12a and 13c of `days.json`: `DayStory.inputs().decide()` as `JSONEncoder` writes it, with sorted keys. The server's tests read it, to see that every field was looked at before anything of it can go into an answer ([questions.md](../docs/questions.md)). If `Recommendation` changes, encode the same examples again.
+
+## questions.json
+
+For the server's tests of the [questions](../docs/questions.md): `asked` and `refused` have a tool and what it is sent. The others are single records, by the test that needs them.
+
 ## store/
 
 `store/` has a pair for each version of the phone's database: the database as SQL, and the export the app must read from it. Never change a pair whose version has shipped. `NEW_FIXTURES=1 make store` adds the pair for a new version.

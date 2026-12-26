@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "asked": [
+    ["today", {}],
+    ["today", {"day": "2026-03-03"}],
+    ["week", {}],
+    ["runs", {}],
+    ["runs", {"sort": "fastest", "kind": "easy"}],
+    ["lifts", {}],
+    ["lifts", {"exercise": "squat"}],
+    ["lifts", {"exercise": "own exercise"}],
+    ["lifts", {"exercise": "zqx"}],
+    ["nights", {}],
+    ["nights", {"from": "2026-02-28"}],
+    ["before", {"of": "runs", "sort": "fastest", "nights": 3}],
+    ["before", {"of": "lifts"}],
+    ["before", {"of": "lifts", "exercise": "squat", "sort": "heaviest"}],
+    ["sore_spots", {}],
+    ["goal", {}]
+  ],
+  "refused": [
+    ["today", {"day": "2026-03-15"}],
+    ["today", {"day": "2026-02-30"}],
+    ["today", {"date": "2026-03-01"}],
+    ["today", []],
+    ["week", {"day": "2026-03-16"}],
+    ["runs", {"count": 31}],
+    ["runs", {"count": 2.5}],
+    ["runs", {"sort": "best"}],
+    ["runs", {"at_least": 0}],
+    ["runs", {"from": "2025-03-13"}],
+    ["runs", {"from": "2026-03-12", "to": "2026-03-11"}],
+    ["lifts", {"exercise": "a name that is longer than anybody would ever call an exercise"}],
+    ["nights", {"to": "2026-03-15"}],
+    ["before", {}],
+    ["before", {"of": "runs", "exercise": "squat"}],
+    ["before", {"of": "lifts", "sort": "heaviest"}],
+    ["sore_spots", {"note": true}]
+  ],
+  "sore_and_ill": [
+    {"kind": "goal", "id": "0c0c0c0c-0000-4000-8000-000000000903", "body": {"km": 21.0975, "race_day": "2026-04-26", "set_on": "2026-03-01", "state": "active"}},
+    {"kind": "pain_issue", "id": "0c0c0c0c-0000-4000-8000-000000000003", "body": {"area": "knee", "opened_as": "new", "opened_on": "2026-03-01", "side": "left", "signs": {}}},
+    {"kind": "answer", "id": "0c0c0c0c-0000-4000-8000-000000000904", "body": {"day": "2026-03-03", "question": "new_sore_spot", "value": true}},
+    {"kind": "day_feel", "id": "0c0c0c0c-0000-4000-8000-000000000905", "body": {"day": "2026-03-04", "emergency": {}, "feel": {"value": "ill"}}}
+  ],
+  "second_pick_started": [
+    {"kind": "pick_start", "id": "0c0c0c0c-0000-4000-8000-000000000004", "body": {"day": "2026-03-04", "pick_id": "0c0c0c0c-0000-4000-8000-000000000002"}}
+  ]
+}
