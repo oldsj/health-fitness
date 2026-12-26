@@ -101,6 +101,18 @@ public struct Reader {
         return (workouts, nights, [first, firstNight].compactMap(\.self).min().flatMap(Day.init))
     }
 
+    /// How much there is of everything, by the type of workout, and the first day with something. A copy of a
+    /// workout isn't counted.
+    public func past() throws -> (workouts: [String: Int], nights: Int, from: Day?) {
+        let rows = try Row.fetchAll(
+            db, sql: "SELECT type, COUNT(*) AS n, MIN(day) AS day FROM workout WHERE counts GROUP BY type")
+        let night = try Row.fetchOne(db, sql: "SELECT COUNT(*) AS n, MIN(day) AS day FROM daily_metric")!
+        return (
+            Dictionary(uniqueKeysWithValues: rows.map { ($0["type"], $0["n"]) }), night["n"],
+            (rows + [night]).compactMap { $0["day"] as String? }.min().flatMap(Day.init)
+        )
+    }
+
     /// As it is saved, for any kind.
     func saved<Body: RecordBody>(_ type: Body.Type) throws -> [Saved<Body>] {
         try fetch(type, where: "1", [])

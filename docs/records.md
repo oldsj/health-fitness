@@ -210,7 +210,7 @@ result     (id, day, what, value_milli, unit, reps, method, race, workout_uuid,
 
 - The method is in [learnings.md](learnings.md#run-efforts). A stretch exists only if the run's own distance covers it.
 - No new permission and no routes, so the app can't see that a run was on a track.
-- Runs older than 90 days get a `run_effort` row and no `workout` row. [Duplicates](architecture.md#duplicates-and-other-apps) are found the same way.
+- Runs older than 90 days are [here too](architecture.md#everything-older), so they get their `run_effort` rows in the same way. [Duplicates](architecture.md#duplicates-and-other-apps) are found the same way.
 - One run at a time, safe to stop. Old runs coming in cause no message.
 
 ### Reading a jump file

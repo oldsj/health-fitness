@@ -885,11 +885,21 @@ Volume is only compared within one exercise. Light days show as hollow points an
 
 **First weeks:**
 
-- Import up to 90 days of runs, rides, lifts, walks and sleep, so most people skip the wait.
+- Import the last 90 days of runs, rides, lifts, walks and sleep first, so most people skip the wait. Everything older follows, for charts and records.
 - Under 14 nights: no score. Hours asleep and feel do the job.
 - Under 28 days of runs: ACWR hidden. If the week has a run, ask once for the longest run of the past month, and use it for `run_cap`. Until it's answered the cap is `run_cap_floor_km`. Without a run in the week nothing is asked, and nothing counts as missing.
 - A kind that's new to them [starts small](#starting-something-new).
 - Lifts in the mix but none logged: the user picks or builds a workout. The starter offers a leg press or squat, a push and a pull, 2 sets of 6–12.
+
+### The usual week, from the past
+
+`History.usualWeek` guesses how many runs, long runs, lifts, rides and walks the user's weeks hold, on which weekdays, and how long each is. It fills in a question that the user answers with Keep or Change, and sets nothing by itself.
+
+- **A week** is 7 days in a row that end yesterday. The last 8 are looked at, as far back as every day is known. One with nothing in it, such as a holiday, is left out.
+- **Not enough to say:** fewer than 4 weeks with something in them, nothing at all in the last 2, or no kind that most weeks have. This is an answer of its own, never a week of zeros.
+- **How many:** the middle one of the weeks, and of two the lower. A long run is one at least 1.2 times as long as the user's usual run, at most one a week.
+- **A weekday** is named if the kind is on it in at least half of the weeks.
+- **What it can't know, it doesn't say:** free days, the time on them, and whether a fast run was meant to be one.
 
 ## Override
 

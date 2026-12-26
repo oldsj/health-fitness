@@ -36,6 +36,8 @@ final class AppModel {
     private(set) var reading: Double?
     /// How far back it got with everything older, while that is being read. The app works meanwhile.
     private(set) var readingBackTo: LocalDate?
+    /// What is here of the past so far. Only until setup is done, for the pages before that.
+    private(set) var past: PastFound?
     /// The user set the app up before it read sleep, and wasn't asked about that yet.
     private(set) var hasHealthQuestion = false
     var problem: Problem?
@@ -218,36 +220,40 @@ final class AppModel {
             }
             hasHealthQuestion = (try? await health.hasNewQuestion()) ?? hasHealthQuestion
         }
-        try? await HealthImport(into: store, from: sources.workouts, file: file).run(
-            now: .now, in: .current
-        ) { _ in await self.showProgress() }
-        if !hasHealthQuestion {
-            try? await NightImport(into: store, from: sources.nights, file: file).run(
-                now: .now, in: .current
-            ) { _ in await self.showProgress() }
+        let past = PastImport(into: store, workouts: sources.workouts, nights: sources.nights, file: file)
+        try? await past.readRecent(now: .now, in: .current, hasNights: !hasHealthQuestion) {
+            await self.showProgress(past)
         }
         reading = nil
         _ = attempt("Something can't be read") { try load() }
+        look(at: past)
         // In the background the system gives the app only a moment.
-        if UIApplication.shared.applicationState != .background {
-            readOlder(sources.workouts, sources.nights)
-        }
+        if UIApplication.shared.applicationState != .background { readOlder(past) }
     }
 
     /// Goes on with everything older than what the pick needs. It stops with the app, and the next time goes on
     /// from there.
-    private func readOlder(_ workouts: any HealthSource, _ nights: any NightSource) {
+    private func readOlder(_ past: PastImport) {
         let before = older
-        let work = OlderImport(into: store, workouts: workouts, nights: nights, file: file)
         older = Task(priority: .utility) {
             await before?.value
-            try? await work.run(now: .now, in: .current) { day in await self.wentBack(to: day) }
+            try? await past.readOlder(now: .now, in: .current) { await self.wentBack(to: $0, past) }
             // Only the last one ends it.
-            if !Task.isCancelled { readingBackTo = nil }
+            guard !Task.isCancelled else { return }
+            readingBackTo = nil
+            look(at: past)
         }
     }
 
-    private func wentBack(to day: LocalDate) { if !Task.isCancelled { readingBackTo = day } }
+    private func wentBack(to day: LocalDate, _ past: PastImport) {
+        guard !Task.isCancelled else { return }
+        readingBackTo = day
+        look(at: past)
+    }
+
+    private func look(at past: PastImport) {
+        if !local.isSetUp { self.past = try? past.found(now: .now, in: .current) }
+    }
 
     /// How much is here from before the days that the pick looks at.
     var olderData: (workouts: Int, nights: Int, from: Day?)? {
@@ -255,12 +261,17 @@ final class AppModel {
         return try? store.read { try $0.older(than: Day(from)) }
     }
 
-    private func showProgress() {
+    private func showProgress(_ past: PastImport? = nil) {
         let health = file.state.health
         let done = health.monthsDone + (health.nights?.partsDone ?? 0)
         reading = Double(done) / Double(HealthImport.months + NightImport.parts)
         // Last night is in, and older ones may still take a while.
         if isCatchingUp, health.nights?.lastRead == known.today { try? load(isReading: true) }
+        // Before setup is done there is something to show from the first month on.
+        if let past, !local.isSetUp {
+            try? load(isReading: true)
+            look(at: past)
+        }
     }
 
     /// When the app comes to the front, and on a new day.

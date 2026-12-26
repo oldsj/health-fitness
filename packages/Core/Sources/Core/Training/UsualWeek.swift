@@ -1,0 +1,100 @@
+/// What the user's weeks usually hold, worked out from what they did. It only fills in a question that they
+/// answer with Keep or Change, and never sets anything.
+///
+/// What the past can't tell isn't in it: which days are free, how much time there is on them, and whether a
+/// fast run was meant to be one.
+public struct UsualWeek: Hashable, Sendable {
+    public struct Part: Hashable, Sendable {
+        /// How many a week.
+        public var count: Int
+        /// The weekdays that it is on in at least half of the weeks. 1 is Monday. Empty if it moves around.
+        public var weekdays: [Int]
+        /// How long one usually is. `nil` if none of them says.
+        public var minutes: Double?
+    }
+
+    /// All of them, the long one too. `nil` for a kind that isn't there in most weeks.
+    public var runs: Part?
+    /// One that is clearly longer than the others. At most one a week.
+    public var longRun: Part?
+    public var lifts: Part?
+    public var rides: Part?
+    public var walks: Part?
+    /// How many weeks it is from.
+    public var weeks: Int
+
+    public enum Guess: Hashable, Sendable {
+        case week(UsualWeek)
+        /// Not enough to say. In so many weeks something was done.
+        case unknown(weeks: Int)
+    }
+
+    /// The last 8 weeks are looked at, and 4 with something in them are needed.
+    static let lookedAt = 8
+    public static let needed = 4
+}
+
+extension History {
+    /// A week here is 7 days in a row that end yesterday, so that every one is whole on any day. One in which
+    /// nothing was done, such as a holiday, isn't a usual one. After two of those in a row at the end, or with
+    /// days that aren't known, nobody can say what is usual now.
+    public func usualWeek(_ config: TrainingConfig = TrainingConfig()) -> UsualWeek.Guess {
+        guard let from else { return .unknown(weeks: 0) }
+        struct Session {
+            var day: LocalDate
+            var minutes: Double?
+        }
+        let runs = Run.joined(runs, config)
+        // Clearly longer than the usual run, as in `look(of:)` in the log. How far the longest is doesn't matter,
+        // because it can have grown over these weeks.
+        let distances = runs.filter { $0.kind != .race && $0.km > 0 }.map(\.km).sorted()
+        func isLong(_ run: Run) -> Bool {
+            guard run.kind == nil, !distances.isEmpty else { return run.kind == .long }
+            return run.km >= 1.2 * distances[(distances.count - 1) / 2]
+        }
+        let all: [WorkoutKind: [Session]] = [
+            .easy: runs.map { Session(day: $0.day, minutes: $0.minutes) },
+            .long: runs.filter(isLong).map { Session(day: $0.day, minutes: $0.minutes) },
+            .lift: lifts.filter { $0.counts(config) }.map { Session(day: $0.day, minutes: $0.minutes) },
+            .ride: rides.filter { $0.countsForWeek(config) }.map {
+                Session(day: $0.day, minutes: $0.minutes)
+            },
+            .walk: walks.filter { $0.countsForWeek(config) }.map {
+                Session(day: $0.day, minutes: $0.minutes)
+            },
+        ]
+
+        /// By week, the latest one first.
+        let weeks = (0..<UsualWeek.lookedAt).map { week in
+            let last = through.adding(days: -1 - 7 * week)
+            return last.adding(days: -6)...last
+        }.filter { $0.lowerBound >= from }.map { days in
+            all.mapValues { $0.filter { days.contains($0.day) } }
+        }
+        let used = weeks.filter { !$0.values.allSatisfy(\.isEmpty) }
+        guard used.count >= UsualWeek.needed,
+            weeks.prefix(2).contains(where: { !$0.values.allSatisfy(\.isEmpty) })
+        else { return .unknown(weeks: used.count) }
+
+        func part(_ kind: WorkoutKind, atMost most: Int = .max) -> UsualWeek.Part? {
+            let found = used.map { $0[kind] ?? [] }
+            // Of an even number the lower one of the two in the middle, because less is the safer guess.
+            let count = min(most, found.map(\.count).sorted()[(used.count - 1) / 2])
+            guard count > 0 else { return nil }
+            let days = found.map { Set($0.map(\.day.weekday)) }
+            let often = (1...7).map { weekday in (weekday, times: days.count { $0.contains(weekday) }) }
+                .filter { 2 * $0.times >= used.count }.sorted { ($1.times, $0.0) < ($0.times, $1.0) }
+            let minutes = found.flatMap { $0.compactMap(\.minutes) }.sorted()
+            return UsualWeek.Part(
+                count: count, weekdays: often.prefix(count).map(\.0).sorted(),
+                minutes: minutes.isEmpty ? nil : minutes[(minutes.count - 1) / 2])
+        }
+        let week = UsualWeek(
+            runs: part(.easy), longRun: part(.long, atMost: 1), lifts: part(.lift), rides: part(.ride),
+            walks: part(.walk), weeks: used.count)
+        guard week.runs ?? week.lifts ?? week.rides ?? week.walks != nil else {
+            return .unknown(weeks: used.count)
+        }
+        return .week(week)
+    }
+}
