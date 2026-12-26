@@ -441,6 +441,7 @@ The app starts with [the usual week](#the-usual-week-from-the-past) of the user'
 - **A change counts at once.** The days left are laid out again, and what was done this week counts. A new kind [starts small](#starting-something-new).
 - **A week without a long run** has no run over `no_long_max_min` (60 minutes). Anything longer is a long run, with its spacing.
 - **A run is planned at `run_min` (15 minutes) or more.** If the week's distance is too short for that many runs, there are fewer, and the week grows by the usual steps until they all fit.
+- **Two quality runs in a week:** when they would take it further past the usual week than `week_step`, the second one gets shorter until the week fits. It can become [another kind](running.md#which-hard-session) that is no longer and no harder, then an easy run, and below `run_min` there is none. What was already run this week counts, a race doesn't. No other day gets longer or harder for it, and the limits of the day hold as they are.
 - **Rides and walks** are planned in minutes, at the length the user set (`ride_min`, `walk_min`), and a ride has the same heart rate limit as an easy run. The app doesn't make them longer or harder over time. A longer or harder ride is the user's own choice, and counts in `training_day` and `hard_run`.
 - **Rides never count as running:** not in the cap, the usual week or a race forecast.
 
@@ -1162,6 +1163,9 @@ Day examples use the [defaults](#config) and the Running mix (1 long, 1 quality 
 
 **15. A first 5K, without a long run.** Farah walks, "get moving" mix (2 lifts, 3 walks), has never run or lifted, and wants to finish a 5K in 12 weeks. Monday.
 → A 5K adds 2 easy runs, which replace 2 walks. 11 build weeks and 1 taper week. Four weeks of run-walk, then (week/longest) 6.0/3.0, 6.6/3.3, 7.2/3.6, cutback 5.4/2.5, 7.8/3.9, 8.4/4.2, 9.2/4.6. Needs 8/4: **thin**. "Good" is 12/5, which takes a third run and one more week, and the app says so. Pick: **lift**, finding starting weights (in releases 1 and 2: lift, light). Week: run-walk (7 rounds of 1 minute run, 2 walk), lift, run-walk, walk, rest, rest. No quality and no long run.
+
+**A second hard run that is too much.** Tessa, no goal, runs 20 km a week: a long run, two quality runs and an easy one. Monday, nothing done yet.
+→ The runs would come to 8 + 5.4 + 6.4 + 2.5 = 22.3 km, and the week may have 22. So the second quality run is **5.4 km instead of 6.4**, quick and relaxed, and the week has 21.3. With 15 km a week it would be an easy run of 2.5 km.
 
 ### Sleep in the score
 

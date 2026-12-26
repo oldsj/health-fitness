@@ -26,8 +26,11 @@ extension WeekPlanner {
     }
 
     /// The first with room: of what a race or a sore spot sets, or else the kind done longest ago.
+    ///
+    /// - Parameter other: One that it takes the place of, so it is no longer and no harder.
     func quality(
-        on date: LocalDate, _ limits: Limits, most: Double, minutes: Int?, _ log: DayLog
+        on date: LocalDate, _ limits: Limits, most: Double, minutes: Int?, _ log: DayLog,
+        inPlaceOf other: Workout? = nil
     ) -> Workout? {
         func run(_ session: QualitySession, isLast: Bool) -> Workout? {
             let isRacePace = session.kind == .racePace
@@ -41,8 +44,11 @@ extension WeekPlanner {
             // By feel it is likely to be as fast as the pace that isn't shown.
             var hardPace = isRacePace ? targets?.racePace : log.hardPace(for: session.kind, on: date)
             if case .pace(let fastest, _) = target { hardPace = Double(fastest) }
-            return quality(
+            let workout = quality(
                 session, target, hardPace: hardPace, limits, most: most, minutes: minutes, isLast: isLast)
+            return workout.flatMap { workout in
+                other.map { workout.isMore(than: .init(date, $0)) } == true ? nil : workout
+            }
         }
         // Before the race's own: a bone, and a choice by hand on a day that rules quality out.
         if limits.qualityPerWeek != nil { return run(.light, isLast: true) }

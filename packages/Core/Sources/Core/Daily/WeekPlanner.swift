@@ -506,7 +506,57 @@ final class WeekPlanner: Sendable {
             for workout in workouts { log.add(planned: workout, on: date, config: config.training) }
             days.append(LaidWeek.Day(date: date, cell: cell, workouts: workouts))
         }
-        return LaidWeek(days: days, lightLegsOn: lightLegsOn, log: log)
+        return fitted(LaidWeek(days: days, lightLegsOn: lightLegsOn, log: log), ask)
+    }
+
+    /// With two quality runs in a week that would grow by more than its step, the second one gets shorter
+    /// until the week fits. When too little of it is left, it is an easy run, and in the end none. No other
+    /// day gets longer or harder for it.
+    private func fitted(_ laid: LaidWeek, _ ask: Ask) -> LaidWeek {
+        let last = day.weekStart.adding(days: 6)
+        let over = laid.log.km(from: day.weekStart, through: last, races: false) - lengths.mostWeekKm
+        let quality = laid.days.filter { $0.workouts.contains { $0.kind == .quality } }.map(\.date)
+        guard over > 1e-6, quality.count + done.mix.quality > 1, let second = quality.last,
+            second > day || ask.fixed == nil
+        else { return laid }
+        var (log, days) = (log, laid.days)
+        for index in days.indices {
+            let date = days[index].date
+            log.plan(from: day, through: date)
+            if date >= second {
+                let limits =
+                    date == day ? ask.limits ?? self.limits(on: date, log) : self.limits(on: date, log)
+                let minutes = minutes(on: date, ask)
+                days[index].workouts = days[index].workouts.compactMap { workout in
+                    guard let km = workout.run?.km, workout.kind != .race else { return workout }
+                    if date == second, workout.kind == .quality {
+                        return shorter(workout, km: km - over, on: date, limits, minutes: minutes, log)
+                    }
+                    // How far a run may go can follow from the one that is shorter now.
+                    guard km > (limits.maxRunKm ?? .infinity) + 1e-6 else { return workout }
+                    return less(
+                        of: workout, than: .init(date, workout), on: date, limits, minutes: minutes, log)
+                }
+            }
+            for workout in days[index].workouts {
+                log.add(planned: workout, on: date, config: config.training)
+            }
+        }
+        return LaidWeek(days: days, lightLegsOn: laid.lightLegsOn, log: log)
+    }
+
+    private func shorter(
+        _ workout: Workout, km: Double, on date: LocalDate, _ limits: Limits, minutes: Int?, _ log: DayLog
+    ) -> Workout? {
+        // A shorter run isn't planned.
+        guard km >= plan.runMinutes / lengths.pace else { return nil }
+        var room = Limits()
+        room.maxRunKm = km
+        room.tighten(with: limits)
+        if let part = room.maxShareOfWeek { room.maxRunKm = min(room.maxRunKm!, part * lengths.shareOfKm) }
+        let time = [minutes, room.maxMinutes].compactMap(\.self).min()
+        return quality(on: date, room, most: room.maxRunKm!, minutes: time, log, inPlaceOf: workout)
+            ?? self.workout(.easy, on: date, room, minutes: minutes, log)
     }
 
     /// No longer and no harder than the planned one that it takes the place of.
