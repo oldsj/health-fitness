@@ -46,6 +46,7 @@ struct SettingsScreen: View {
                 Text("Sore spots, check-ins and answers are only on this phone. \(lastCopy)")
             }
             LiftImportRows()
+            NightlyRows()
             #if DEBUG
                 TestRows()
             #endif
@@ -145,6 +146,55 @@ private struct MissedDayRows: View {
 }
 
 // MARK: Copies
+
+/// A copy every night, in a folder that the user picks. Nothing is saved before that.
+private struct NightlyRows: View {
+    @State private var isPicking = false
+    @Environment(AppModel.self) private var model
+
+    private var nightly: NightlyCopies? { model.local.nightly }
+
+    var body: some View {
+        Section {
+            if let nightly {
+                LabeledContent("Folder", value: nightly.folder)
+                LabeledContent("Last one", value: last)
+                if let problem = nightly.problem { Text(problem.words) }
+            }
+            Button(nightly == nil ? "Choose a folder" : "Choose another folder") { isPicking = true }
+                .disabled(model.isSavingNightly)
+                .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
+                    if case .success(let folder) = result { Task { await model.saveNightly(in: folder) } }
+                }
+            if nightly != nil {
+                Button("Stop saving every night") { model.stopNightly() }.disabled(model.isSavingNightly)
+            }
+        } header: {
+            Text("A copy every night")
+        } footer: {
+            Text(
+                """
+                The app saves a copy of everything there every night, and removes its own after 14 days. A copy \
+                holds health information, also about sore spots, for anyone who can open the folder. One that \
+                is only on this iPhone is lost with it.
+                """)
+        }
+    }
+
+    private var last: String {
+        if model.isSavingNightly { return "Saving…" }
+        return nightly?.last?.formatted(date: .abbreviated, time: .shortened) ?? "Not yet"
+    }
+}
+
+extension NightlyCopies.Problem {
+    fileprivate var words: String {
+        switch self {
+        case .folderGone: "The folder is gone, or can't be reached now. Choose it again, or another one."
+        case .notSaved: "The last try didn't work. Earlier copies are still there."
+        }
+    }
+}
 
 struct CopyFile: FileDocument {
     static let readableContentTypes = [UTType.json]

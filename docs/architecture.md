@@ -839,7 +839,7 @@ Built and tested with invented data. Nothing is deployed yet.
 ### Privacy, backup and deletion
 
 - **Upload less.** Send daily numbers, workout summaries, pain and feel check-ins, goals, plans and lift logs. Raw heart rate stays in Health, and so do [GPS routes](running.md#where-the-route-is-kept), which our app never keeps. Weight, food answers and the daily log [stay on the phone](food-and-weight.md#privacy). [Video and raw motion](measuring.md#video-and-motion-data) are never uploaded or kept.
-- **No iCloud.** Apps may not store personal health information there ([guideline 5.1.3](https://developer.apple.com/app-store/review/guidelines/)). Don't use CloudKit, and exclude our database from device backups. That is a cautious reading of the rule, and it makes our server the only automatic backup.
+- **No iCloud.** Apps may not store personal health information there ([guideline 5.1.3](https://developer.apple.com/app-store/review/guidelines/)). Don't use CloudKit, and exclude our database from device backups. That is a cautious reading of the rule, and it makes our server the only automatic backup, beside a folder that [the user picks](#before-the-server-ships).
 - **Encryption.** TLS in transit. Cloudflare [encrypts Durable Object data at rest](https://developers.cloudflare.com/durable-objects/reference/data-security/) with its own keys, and the Worker does so first [with ours](#encryption-with-our-own-key). Encrypting on the phone would keep Cloudflare from reading the data but would rule out a web view, and a lost key would mean lost data. Not planned.
 - **On the device,** use file protection "until first unlock". The phone must be able to save sets while locked.
 - **Backup.** The hourly alarm in `Directory` writes a full export to R2 once a night, after 08:00 UTC, sealed, as `<user ID>/<time>.sealed`. A backup is never overwritten. If the store changes while it is written, or R2 has other bytes than were sent (compared by their MD5), it is not kept. Copies older than 30 days are deleted, but only after a new one was saved, so if backups stop, the last ones stay. Don't let the bucket expire them by age, for the same reason. Don't use an R2 bucket lock, because it would also block the user's own delete. Cloudflare can also [restore an object](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) to any point in the last 30 days. Test a restore before StrongLifts is retired.
@@ -853,6 +853,13 @@ For a public App Store release, add a privacy policy, in-app account deletion, a
 Releases 1 and 2 store things Health can't rebuild: pain issues, check-ins and visits, feel, answers, overrides, goals, accepted risks, settings and past picks. The database is not in device backups, so a lost phone would lose them.
 
 From release 1, the phone app can **export everything to one JSON file and import it again**. It is the same format as `GET /v1/export` ([schemas/README.md](../schemas/README.md)), so the restore path is tested early. The app shows how old the last export is and reminds the user every two weeks. The user chooses where the file goes, and the app says that it contains health information.
+
+**A copy every night** (`NightlyCopy` in `AppLogic`) saves that file without being asked, once the user has picked a folder for it, and never before:
+
+- The system wakes the app some time after 3 AM, if it does at all. A night without a copy is made up when the app opens next.
+- Each copy is a new file, under a name of its own until it was read back. Only then does it count. Then our own copies older than 14 days are removed. The phone remembers which files those are, so nothing else in the folder is ever touched, and if copies stop, the last good ones stay.
+- A folder in iCloud Drive is refused, for the reason above. One that is gone is said on the Settings page.
+- The file isn't encrypted. Whoever can open the folder can read it, and Settings says so.
 
 An import is checked in full before anything is written, and then written at once. It merges by the rules above, so a setting that the user saved on a new phone first is newer than the one in the file, and stays. Of [a guessed week](#the-guessed-week) only the parts that they said do. A file is refused, and changes nothing, if the settings that would count after it are looser than [the rules](recommendation.md) allow.
 

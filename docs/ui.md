@@ -194,6 +194,7 @@ From ⋯ on Today. It holds everything about the user's week, their data, and no
 | Easy runs and rides | Heart rate limit, with where it comes from. Length of a ride or walk. Units |
 | Optional logs | The day, with Protein and Drinks. The week's food question. Keep my words. All off at first, each with "Never show this" |
 | Your data | What the app found, Apple Health access, save a copy, bring in a copy, bring in StrongLifts history, and what came from it with Undo |
+| A copy every night | Choose a folder. Then its name, when the last copy was made, what went wrong if something did, another folder, and stop |
 | About | How today's workout is picked, days left on this test version |
 
 What of the week is still the app's guess is said on top. Saving "Change your week" makes all of it the user's own. Rows for a kind that isn't in the week are hidden. A change to the week shows the days left, laid out again, before it's saved. A kind that's new says how it starts: "The first runs are 20 minutes, mostly walking."

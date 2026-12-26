@@ -20,6 +20,8 @@ public struct LocalState: Codable, Equatable, Sendable {
     /// On the phone, how far back everything older was read. `nil` before that began.
     public internal(set) var older: OlderImport.Progress?
     public var lastCopy: Date?
+    /// On the phone, the copies it saves every night. `nil` until the user picks a folder for them.
+    public internal(set) var nightly: NightlyCopies?
     /// When this database was first opened here. The reminder to save a copy counts from it.
     public var firstOpened: Date
     /// The database on the phone or watch that this one exchanges with.

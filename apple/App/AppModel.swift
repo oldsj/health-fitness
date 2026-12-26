@@ -1,4 +1,5 @@
 import AppLogic
+import BackgroundTasks
 import Core
 import Design
 import Foundation
@@ -469,6 +470,7 @@ final class AppModel {
         _ = attempt("Something can't be read") { try load(isReading: local.hasBegun) }
         // The opening goes on where it stopped, also if that was before Apple's question.
         if local.hasBegun { await readHealth(asking: !local.isSetUp, again: true) }
+        await saveNightlyCopy()
     }
 
     /// `nil` in a build that doesn't say when it was made.
@@ -544,6 +546,54 @@ final class AppModel {
         }
     }
 
+    // MARK: A copy every night
+
+    /// The same as in Info.plist.
+    nonisolated static let nightlyTask = "\(Bundle.main.bundleIdentifier ?? "").nightly"
+    private(set) var isSavingNightly = false
+
+    /// The first copy is made at once, so the user sees that it works.
+    func saveNightly(in folder: URL) async {
+        let isPicked = attempt("That folder can't be used") {
+            try NightlyCopy(of: store, file: file).pick(folder)
+            local = file.state
+        }
+        if isPicked { await saveNightlyCopy() }
+    }
+
+    func stopNightly() {
+        _ = attempt("That wasn't saved") {
+            try NightlyCopy(of: store, file: file).stop()
+            local = file.state
+        }
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.nightlyTask)
+    }
+
+    /// If this night has none yet. What went wrong is on the Settings page, and the next time tries again.
+    private func saveNightlyCopy() async {
+        guard phase == .ready, !isSavingNightly, let nightly = file.state.nightly else { return }
+        await askForNextNight()
+        guard nightly.isDue(now: .now, in: .current) else { return }
+        isSavingNightly = true
+        let copy = NightlyCopy(of: store, file: file)
+        _ = await Task.detached(priority: .utility) { try? copy.save(now: .now, in: .current) }.value
+        isSavingNightly = false
+        local = file.state
+    }
+
+    /// The system decides when, and whether at all.
+    private func askForNextNight() async {
+        let request = BGAppRefreshTaskRequest(identifier: Self.nightlyTask)
+        request.earliestBeginDate = NightlyCopies.next(after: .now, in: .current)
+        try? await BGTaskScheduler.shared.submitTaskRequest(request)
+    }
+
+    /// Without a screen. The database opens with the phone locked, once it was unlocked after a restart.
+    func saveInTheNight() async {
+        open()
+        await saveNightlyCopy()
+    }
+
     func bringIn(_ url: URL) {
         _ = attempt("Nothing was brought in") {
             let isOpen = url.startAccessingSecurityScopedResource()
@@ -606,6 +656,12 @@ extension Error {
     /// What the user reads. The place of the problem is in it, and never a value.
     var words: String {
         if let refusal = self as? StrongLiftsFile.Refusal { return refusal.words }
+        if self is NightlyCopy.Refusal {
+            return """
+                It is in iCloud Drive, and this app keeps health information out of iCloud. Choose one on this \
+                iPhone, on a server or in another app.
+                """
+        }
         return switch self as? StoreError {
         case .notAnExport: "This file isn't a copy that this app made."
         case .fromNewerApp: "It was made by a newer version of the app. Update the app first."
