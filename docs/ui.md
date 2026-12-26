@@ -172,7 +172,7 @@ Rows for a kind that isn't in the week are hidden. A change to the week shows th
 
 Two views, Week and Past weeks, picked at the top. Both use [the honeycomb](#the-honeycomb).
 
-In the first version the goal is on top, there are no past weeks, and a workout moves with the Move button beside its day, which opens the list described under Rearrange. A day with two shows the second one below the first, and Move takes the first.
+In the first version the goal is on top, there are no past weeks, and a workout moves with the Move button beside its day, which opens the list described under Rearrange. A day with two shows the second one below the first, and Move takes both.
 
 **The week.** From top to bottom:
 
