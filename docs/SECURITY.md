@@ -96,7 +96,7 @@ In this order:
 | Real IDs and secrets live only in files that git ignores | Now: `.gitignore` and the same check |
 | Dependencies are pinned to exact versions, and npm install scripts don't run | Now: the lock files and `server/.npmrc`. A new version of a Rust crate has to be a week old: `server/.cargo/config.toml` |
 | GitHub actions are pinned to commits, CI can only read the repo, and `pull_request_target` is never used | Now: `.github/workflows/ci.yml`, kept by review |
-| The server is released only from the owner's own laptop, from `main`, with their fingerprint. No key for its Cloudflare account is on GitHub, on the Mac where agents work, or on a home server | Now: there is no key, and no workflow deploys. The release script is in step 21 |
+| The server is released only by the owner, by hand, from `main`. No key for it is on GitHub, and no pull request can reach a release | Now: there is no key, and no workflow deploys. The release script is in step 21 |
 | A release key can change only this app's Workers, and can't create or delete any. Lab and live have their own | Step 21 |
 | The Worker binds only to its own storage, never to another app's | Now, by review of `server/wrangler.jsonc`. A check in CI in step 21 |
 | The owner's Cloudflare login has a passkey, recovery codes kept safe, no other members and a billing alert | Step 21, before real data |

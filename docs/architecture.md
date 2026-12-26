@@ -714,7 +714,7 @@ Keep the token in the Keychain as `AfterFirstUnlockThisDeviceOnly`. A wrong, use
 
 ### Operator access and restore
 
-Making a pairing code, backing up now and restoring are done by scripts on the owner's laptop. They use an **operator key** that no device holds, separate from device tokens and from the Cloudflare release key.
+Making a pairing code, backing up now and restoring are done by scripts that the owner runs. They use an **operator key** that no device holds, separate from device tokens and from the Cloudflare release key.
 
 | Route | Does |
 |---|---|
@@ -737,29 +737,26 @@ A misspelled or unknown field is refused. A failed restore leaves nothing behind
 **The key**
 
 - **What it is.** 32 random bytes, one key for lab and another for live. The Worker holds only the SHA-256 hash, as a [Worker secret](https://developers.cloudflare.com/workers/configuration/secrets/), and compares it with [`timingSafeEqual`](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/). Reading the Worker's settings therefore doesn't reveal the key.
-- **Where it is kept.** Only in the owner's password manager. A script asks for it on each run, so the owner approves each use. It is never in the repo, GitHub, CI, a file or a command's arguments.
+- **Where it is kept.** Only with the owner, who approves each use. It is never in the repo, GitHub, CI, a file or a command's arguments.
 - **What it can do.** Operator answers contain no records. Someone with the key could still pair a device and read everything that way, so treat it as the master key.
-- **Rotation.** One script makes a new key, saves it to the password manager, sets the new hash with `wrangler secret put`, and checks that the new key works and the old one fails. Devices stay paired. Rotate once a year, and at once if it may have leaked. After a leak, also check the device list and revoke anything unknown.
+- **Rotation.** One script makes a new key, saves the owner's copy, sets the new hash with `wrangler secret put`, and checks that the new key works and the old one fails. Devices stay paired. Rotate once a year, and at once if it may have leaked. After a leak, also check the device list and revoke anything unknown.
 - **Trace.** Each use is logged with time, action and IDs. The app lists paired devices, so a new one is visible there. Wrong keys are counted like [wrong codes](#sign-in).
 
-### The Cloudflare account and releases
+### Releasing the server
 
 Planned for step 21. Nothing is deployed yet.
 
-- **The account.** The server runs in the owner's home account, which they share with their other private apps. Anything for strangers or paying customers belongs in a different account. If Training is ever sold, the customers' version runs there with its own data, and the owner's copy stays where it is.
-- **Releases come only from the owner's own laptop.** No key for this account is ever on GitHub, on the Mac where the agents work, or on a home server. So no pull request, action or agent can reach a release.
-- **The release key** belongs to the account, can change only [this app's Workers](https://developers.cloudflare.com/workers/authorization/), and can't create or delete any. Lab and live each have their own. The owner creates the two Workers once, by hand. The key is kept in the password manager, and the script reads it for each release, with the owner's fingerprint. `wrangler login` isn't used, because it can't be limited like this.
+- **Released by hand, by the owner,** from a checked commit on `main`. No workflow deploys it, and no key for it is on GitHub, so no pull request or action can reach a release. How the owner's accounts and keys are set up is kept in private notes, not here.
 - **The release script** takes a fresh copy of `main`, checks that all of GitHub's checks passed on that commit, builds without old build files, shows the commit and the environment, and then deploys. Before a live release, a backup must have just finished.
-- **The hostname** is only for this app, and is set by hand in Cloudflare. It isn't in this repo.
-- **Only its own storage.** The Worker binds to its own two classes and its own bucket for each environment, and to nothing of another app. CI checks that.
-- **Every request is checked inside the Worker,** by [device token or operator key](#sign-in). If there is ever a web page, it gets its own Cloudflare Access application with its own list of people, and the Worker checks that the sign-in was meant for this app.
+- **Only its own storage.** The Worker binds to its own two classes and its own bucket for each environment. CI checks that.
+- **Every request is checked inside the Worker,** by [device token or operator key](#sign-in). If there is ever a web page, it gets a Cloudflare Access application of its own, and the Worker checks that the sign-in was meant for this app.
 
 ### Encryption with our own key
 
 Planned for step 21, and built before the first deploy, so that nothing has to be converted later.
 
 - **What it covers.** The Worker encrypts the body of each record before it stores it, and each backup before it goes to R2. Someone who reaches the stored data without the key learns nothing from the bodies.
-- **The key.** 32 random bytes, one for lab and another for live. It is a [Worker secret](https://developers.cloudflare.com/workers/configuration/secrets/), and the owner keeps a copy in the password manager. It is never in the repo, on GitHub, in a log or on a device. A script makes it, and saves the copy before it sets the secret.
+- **The key.** 32 random bytes, one for lab and another for live. It is a [Worker secret](https://developers.cloudflare.com/workers/configuration/secrets/), and the owner keeps a copy. It is never in the repo, on GitHub, in a log or on a device. A script makes it, and saves the copy before it sets the secret.
 - **How.** AES-256-GCM with a new random nonce each time. The kind and ID of the record, or the name and part of the backup, are bound in, so that one can't be passed off as another. Each result names the key that made it, so a key can be replaced step by step.
 - **What stays readable:** the IDs of users, stores, devices and records, each record's kind, version, schema and time of edit, whether it was deleted, the names of paired devices, times of pairing and backup, counts and sizes. From this someone could tell how often something is logged, but not what. The server needs these to sync.
 - **What it doesn't do.** The Worker has the key, so Cloudflare could still read the data, and so could anyone who can release a new version of this Worker.
@@ -789,7 +786,7 @@ An import is checked in full before anything is written, and then written at onc
 
 | Item | Cost |
 |---|---|
-| Durable Objects and Workers | One user is far below the [free limits](https://developers.cloudflare.com/durable-objects/platform/pricing/). The paid plan is $5 a month for the whole account, shared with the owner's other apps |
+| Durable Objects and Workers | One user is far below the [free limits](https://developers.cloudflare.com/durable-objects/platform/pricing/). The paid plan is $5 a month for the whole account |
 | R2 | $0 under [10 GB a month](https://developers.cloudflare.com/r2/pricing/) |
 | Apple Developer Program | $99 a year |
 | GitHub Actions | $0 for a [public repo](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) on standard runners |
@@ -957,7 +954,7 @@ docs/
 - `ubuntu-24.04`: Swift core tests (the image has Swift 6.4), the server built and tested, lint, secret scan.
 - `xcode-27`: database tests and unsigned builds. The [image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) defaults to Xcode 27.1, so select 27.3.
 - Pin actions by commit. Never use `pull_request_target`.
-- CI never deploys the Worker and holds no key for Cloudflare. [Releases](#the-cloudflare-account-and-releases) come from the owner's laptop.
+- CI never deploys the Worker and holds no key for Cloudflare. [Releases](#releasing-the-server) are made by the owner, by hand.
 - TestFlight uploads run only from `main` or a release tag, in an environment that no other branch can use.
 
 ## Releases
@@ -991,8 +988,8 @@ Goals come before lifting because a race date is a deadline and planning is most
 | Watch syncs through the phone | Watch talks to the server | One uploader, no token on the watch |
 | Paired token | Sign in with Apple now | Smallest safe option for one user |
 | Operator key, stored only as a hash | Cloudflare Access on the operator routes | Works from a script, with nothing more to set up. Access can be added in front later |
-| Releases from the owner's laptop (decided by the owner) | A deploy job on GitHub | No key for the account is where a pull request or an agent could reach it |
-| Records and backups encrypted by the Worker | Only Cloudflare's own encryption | Stored data is useless without our key, also inside an account with other apps |
+| Releases by hand (decided by the owner) | A deploy job on GitHub | No pull request can reach a release |
+| Records and backups encrypted by the Worker | Only Cloudflare's own encryption | Stored data is useless without our key |
 | Restore into a new store, then switch | Restore over the old one | A bad restore can't destroy good data |
 | iOS 27 and watchOS 27 or later (decided by the owner) | None open | New Health features and no old-version branches |
 
@@ -1050,7 +1047,6 @@ Also check early: how reliable background delivery is, and whether iOS 27 statis
 4. Update the iPhone and watch to 27.3. Developer Mode is only for installs by cable, so for the test copy.
 5. Choose the bundle ID prefix before real use. The app's name can wait.
 6. Register the IDs and create both apps in App Store Connect ([list](#what-apple-must-know-before-the-first-upload)).
-7. In [the home Cloudflare account](#the-cloudflare-account-and-releases), choose a hostname, create the lab and live Workers and a key limited to each, and save the keys in the password manager, never in GitHub.
-   Then, on the laptop, approve the scripts that make the [operator keys](#operator-access-and-restore) and the [data keys](#encryption-with-our-own-key).
+7. Set up Cloudflare for [releases](#releasing-the-server), from the private notes. Then approve the scripts that make the [operator keys](#operator-access-and-restore) and the [data keys](#encryption-with-our-own-key).
 8. At first launch, allow Health access to **all** recorded data, not only the past 30 days.
 9. Export the StrongLifts CSV and keep it on the phone.
