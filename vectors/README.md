@@ -66,7 +66,7 @@ Records that fit their schema, for the tests of `packages/Store` and of the serv
 
 ## stronglifts.csv
 
-A file as StrongLifts might export it, with everything that can go wrong in one: six sets, an exercise that is there twice, a row without a time, a date that doesn't exist and one to come, reps as a word, a bench press without a weight, a set of 0 reps, a row without sets, and a column that nobody knows. [learnings.md](../docs/learnings.md#stronglifts-history) says what must come of each.
+A file as StrongLifts might export it, with everything that can go wrong in one: six sets, an exercise that is there twice, a time that is only a word, a row with a comma too many, a date that doesn't exist and one to come, reps as a word, a bench press without a weight, a set of 0 reps, a row without sets, and a column that nobody knows. [learnings.md](../docs/learnings.md#stronglifts-history) says what must come of each.
 
 ## store/
 

@@ -184,9 +184,12 @@ public struct Known: Sendable {
         // Our own lifts count from the finish, also when Health doesn't have them yet or never gets them.
         history.lifts += logged.filter { lift in
             !all.contains { $0.body.liftSessionID == lift.id }
-                // One without a time of day was tied to its workout by the day, if there is one.
-                && (lift.isTimeUnknown
-                    || !workouts.contains { $0.body.type == "lift" && lift.overlaps($0.body) })
+                && !workouts.contains { workout in
+                    guard workout.body.type == "lift" else { return false }
+                    guard let mark = lift.imported else { return lift.overlaps(workout.body) }
+                    // One from a file that could be any of several workouts of its day is one of them.
+                    return !mark.isAlone && workout.body.liftSessionID == nil && workout.body.day == lift.day
+                }
         }.map { Lift($0) }
         history.rides = workouts.filter { $0.body.type == "ride" }.map {
             Ride($0, isPlanned: past.has(.ride, on: $0.body.day.date))

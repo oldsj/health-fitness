@@ -125,8 +125,24 @@ public struct Exchange: Sendable {
         guard !records.isEmpty else { return [] }
         let data = try Message(from: store.deviceID, records: records).data()
         guard data.count > Self.mostBytes, records.count > 1 else { return [data] }
-        let half = records.count / 2
+        let half = middle(of: records)
         return try parts(Array(records[..<half])) + parts(Array(records[half...]))
+    }
+
+    /// Where to cut: as near to the middle as it can be without cutting a lift in two. The other device would show
+    /// the first half of an old one as under way.
+    private func middle(of records: [Record]) -> Int {
+        func lift(_ index: Int) -> JSON? {
+            guard records[index].kind == .liftEvent, case .object(let fields) = records[index].body else {
+                return nil
+            }
+            return fields["session_id"]
+        }
+        let half = records.count / 2
+        let places = (0...half).lazy.flatMap { [half - $0, half + $0] }.filter {
+            (1..<records.count).contains($0)
+        }
+        return places.first { lift($0 - 1) == nil || lift($0 - 1) != lift($0) } ?? half
     }
 
     /// The watch says that it is there, and asks for a new day if it needs one.

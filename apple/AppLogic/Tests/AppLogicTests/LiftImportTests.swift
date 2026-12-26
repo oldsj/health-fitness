@@ -57,9 +57,11 @@ extension Phone {
     #expect(first.exercises[1].sets.map(\.reps) == [5, 5, 3])
     #expect(file.lifts[1].exercises[2].isSeconds && file.lifts[1].exercises[2].sets.map(\.reps) == [45, 60])
 
-    // A bad date, a date to come, a row without a set, a set of no reps, and "five".
-    #expect(file.unread == [.date: 1, .future: 1, .noSets: 1, .zeroReps: 1, .set: 1])
-    #expect(file.unreadLines == [8, 10, 13] && file.unknownColumns == ["Mood"])
+    // A bad date, a date to come, a row without a set, a set of no reps, "five", a comma too many, and a time
+    // in words that three rows of one lift have.
+    #expect(
+        file.unread == [.date: 1, .future: 1, .noSets: 1, .zeroReps: 1, .set: 1, .row: 1, .time: 1])
+    #expect(file.unreadLines == [5, 8, 10, 13, 14] && file.unknownColumns == ["Mood"])
     // Only the exercise says whether no weight can be right: for a dip, and not for a bench press.
     #expect(try Phone().draft().unread[.weight] == 1)
 }
@@ -73,6 +75,10 @@ extension Phone {
         #expect(throws: StrongLiftsFile.Refusal.unclearUnit) {
             try file("Date,Exercise,Set 1 (Reps),Set 1 \(units)\n2026/03/02,Squat,5,60,5,60")
         }
+    }
+    // The rest of the file would be one long name.
+    #expect(throws: StrongLiftsFile.Refusal.openQuote(line: 3)) {
+        try file("Date,Exercise,Set 1 (Reps),Set 1 (KG)\n2026/03/02,Squat,5,60\n2026/03/04,\"Squat,5,60\n")
     }
     let tabs = try file("\u{FEFF}Date\tExercise\tSet 1 (Reps)\tSet 1 (LB)\r\n2026/03/02\tSquat\t5\t132,5\r\n")
     #expect(tabs.unit == .lb && tabs.lifts[0].exercises[0].sets[0].milli == 132_500)
@@ -181,7 +187,13 @@ extension Phone {
         try writer.editLift(lift.id, endedAt: start.addingTimeInterval(1_200))
     }
     let draft = try phone.draft()
-    #expect(draft.count(.logged) == 1 && draft.count(.new) == 2)
+    #expect(draft.count(.logged) == 1 && draft.count(.new) == 2 && draft.twins.isEmpty)
+    // On a phone in another time zone only the day says it, and the user can say otherwise.
+    let away = TimeZone(secondsFromGMT: zone.secondsFromGMT(for: start) + 9 * 3_600)!
+    var other = try phone.store.read { try LiftImportDraft(draft.file, $0, now: now, in: away) }
+    #expect(other.count(.logged) == 1 && other.twins.count == 1)
+    other.answer(.another, for: other.twins[0].id)
+    #expect(other.count(.new) == 3)
     try phone.add(draft)
     #expect(try phone.lifts.count == 3)
 }
@@ -206,4 +218,127 @@ extension Phone {
         try phone.store.read { try $0.weight(of: #require(RecordID(slot.trackID))) }
     }
     #expect(weights == [Weight.kg(70), .kg(45)])
+}
+
+// MARK: The same lift again
+
+/// A file with one squat in each lift.
+private func log(_ lifts: [(day: Int, number: Int, start: String, sets: String)]) -> Data {
+    let rows = lifts.map { "2026/03/0\($0.day),\($0.number),A,Squat,\($0.start),\($0.sets)" }
+    let head = "Date,Workout,Workout Name,Exercise,Start Time,End Time,Set 1 (Reps),Set 1 (KG)"
+    return Data(([head] + rows).joined(separator: "\n").utf8)
+}
+
+@Test func aLiftWithAnotherNumberOrDayComesInOnce() throws {
+    let first = [
+        (2, 1, "18:00,18:40", "5,60"), (4, 2, "18:00,18:40", "5,62.5"), (6, 3, "18:00,18:40", "5,65"),
+    ]
+    func check(
+        _ later: [(day: Int, number: Int, start: String, sets: String)], _ fates: [LiftImportDraft.Fate],
+        missing: Int = 0, days: [Int], _ place: SourceLocation = #_sourceLocation
+    ) throws {
+        let phone = try Phone()
+        try phone.add(phone.draft(log(first)))
+        let draft = try phone.draft(log(later), at: now.addingTimeInterval(60))
+        #expect(draft.fates == fates && draft.missing == missing, sourceLocation: place)
+        try phone.add(draft, at: now.addingTimeInterval(60))
+        #expect(try phone.lifts.map(\.day.date.day) == days, sourceLocation: place)
+    }
+    // The first one was deleted, so the others moved up.
+    try check(
+        [(4, 1, first[1].2, first[1].3), (6, 2, first[2].2, first[2].3), (9, 3, "18:00,18:40", "5,67.5")],
+        [.here, .here, .new], missing: 1, days: [2, 4, 6, 9])
+    // One is on another day now, and one has another number and other reps.
+    try check(
+        [first[0], first[1], (7, 3, first[2].2, first[2].3)], [.here, .here, .changed], days: [2, 4, 7])
+    try check(
+        [first[0], first[1], (6, 9, "18:05,18:40", "4,65")], [.here, .here, .changed], days: [2, 4, 6])
+    // A fresh start in the other app has the same numbers again, for other lifts.
+    try check(
+        [(8, 1, first[0].2, first[0].3), (9, 2, first[1].2, first[1].3)], [.new, .new], missing: 3,
+        days: [2, 4, 6, 8, 9])
+
+    // Two that are the same in one file are two.
+    let phone = try Phone()
+    let twice = log([first[0], (2, 2, first[0].2, first[0].3)])
+    try phone.add(phone.draft(twice))
+    #expect(try phone.lifts.count == 2)
+    #expect(try phone.draft(twice, at: now.addingTimeInterval(60)).fates == [.here, .here])
+    // Without the first of two on a day, the other one has its number.
+    let both = try Phone()
+    try both.add(both.draft(log([(2, 1, "08:00,08:40", "5,60"), (2, 2, "18:00,18:40", "5,65")])))
+    let rest = try both.draft(log([(2, 1, "18:00,18:40", "5,65")]), at: now.addingTimeInterval(60))
+    #expect(rest.fates == [.here] && rest.missing == 1)
+    // A new one gets the number that the other one had here. It comes in, and only once.
+    let next = log([(2, 1, "18:00,18:40", "5,65"), (2, 2, "20:00,20:40", "5,70")])
+    for fates in [[LiftImportDraft.Fate.here, .new], [.here, .here]] {
+        let draft = try both.draft(next, at: now.addingTimeInterval(60))
+        #expect(draft.fates == fates && draft.missing == 1)
+        try both.add(draft, at: now.addingTimeInterval(60))
+        #expect(try both.lifts.count == 3)
+    }
+}
+
+@Test func aLiftIsFoundInHealthWithoutTheSameTime() async throws {
+    func health(_ day: Int, _ hour: Int, _ minute: Int = 0) -> HealthWorkout {
+        HealthWorkout(
+            id: UUID(), kind: .lift, start: at(day, hour, minute), end: at(day, hour, minute + 40),
+            timeZone: zone, source: "com.example.other", km: nil)
+    }
+    func links(_ phone: Phone) throws -> [UUID?] {
+        try phone.store.read { reader in
+            let lifts = try reader.lifts().map(\.id)
+            let workouts = try reader.all(Store::Workout.self)
+            return lifts.map { id in
+                workouts.first { $0.body.liftSessionID == id }.flatMap { UUID(uuidString: $0.id.text) }
+            }
+        }
+    }
+    // The file is from another time zone. On the fourth there are two, and on the sixth there is no end.
+    let all = [health(2, 11), health(4, 9), health(4, 12), health(6, 18, 3), health(6, 7)]
+    let file = log([(2, 1, "18:00,18:40", "5,60"), (4, 2, "18:00,18:40", "5,60"), (6, 3, "18:00,", "5,60")])
+    let phone = try Phone()
+    try await phone.read(FakeHealth(all))
+    var draft = try phone.draft(file)
+    #expect(!draft.isReady && draft.twins.map(\.others.count) == [2])
+    draft.answer(.same(RecordID(all[2].id)), for: draft.twins[0].id)
+    #expect(draft.isReady)
+    try phone.add(draft)
+    #expect(try links(phone) == [all[0].id, all[2].id, all[3].id])
+    #expect(try phone.known().history.lifts.count == 5)
+
+    // A lift that takes the place of another one has its workout too.
+    let changed = String(decoding: file, as: UTF8.self).replacing("5,60", with: "5,62.5")
+    let later = try phone.draft(Data(changed.utf8), at: now.addingTimeInterval(60))
+    #expect(later.count(.changed) == 3 && later.twins.isEmpty)
+    try phone.add(later, at: now.addingTimeInterval(60))
+    #expect(try links(phone) == [all[0].id, all[2].id, all[3].id])
+    #expect(try phone.known().history.lifts.count == 5)
+
+    // When Health comes after the file, nobody is there to ask. One of the two is it, so it isn't counted too.
+    let other = try Phone()
+    try other.add(other.draft(file))
+    try await other.read(FakeHealth(all))
+    #expect(try links(other) == [all[0].id, nil, all[3].id])
+    #expect(try other.known().history.lifts.count == 5)
+}
+
+@Test func weightsThatTheUserSawStayAndNoOldDateCutsThem() throws {
+    // The last lift in the file is months ago.
+    let later = now.addingTimeInterval(120 * 86_400)
+    let phone = try Phone()
+    try phone.add(phone.draft(at: later), at: later)
+    /// Every weight that the workouts would have on a normal day after that.
+    func next() throws -> [Weight?] {
+        let time = later.addingTimeInterval(3_600)
+        let day = LocalMoment(time, in: zone)!.day
+        let book = try #require(phone.store.read { try Lifting($0).book })
+        return book.workouts.flatMap { workout in
+            book.plan(workout.id, on: day, needs: LiftNeeds())!.exercises.map { $0.sets.last?.weight }
+        }
+    }
+    let weights = try next()
+    #expect(weights == [.kg(70), .kg(42.5), .kg(50), .kg(30), .kg(0), .kg(0)])
+    try phone.undo(at: later.addingTimeInterval(60))
+    #expect(try phone.lifts.isEmpty && next() == weights)
 }

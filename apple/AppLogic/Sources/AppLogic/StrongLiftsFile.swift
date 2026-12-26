@@ -41,6 +41,8 @@ public struct StrongLiftsFile: Sendable, Equatable {
         public let name: String
         public let isSeconds: Bool
         public let sets: [Set]
+        /// The name, for matching.
+        let key: String
     }
 
     public struct Set: Sendable, Equatable {
@@ -54,6 +56,8 @@ public struct StrongLiftsFile: Sendable, Equatable {
     /// Something that isn't brought in, and why.
     public enum Unread: String, Sendable, CaseIterable {
         case row, date, future, exercise, noSets, zeroReps, set
+        /// A start, an end or a length. The lift comes in without it.
+        case time
         /// Only once the exercise is known.
         case weight
     }
@@ -69,6 +73,8 @@ public struct StrongLiftsFile: Sendable, Equatable {
     /// Why nothing of a file can be read.
     public enum Refusal: Error, Equatable {
         case notText, empty
+        /// Text that began with a quote on this line never ends, so nobody knows what the rows after it are.
+        case openQuote(line: Int)
         /// In words for the user.
         case missing([String])
         /// Neither pounds nor kilograms, or both.
@@ -78,9 +84,10 @@ public struct StrongLiftsFile: Sendable, Equatable {
     /// - Parameter today: Nobody has lifted after it.
     public init(_ data: Data, today: LocalDate) throws(Refusal) {
         guard let text = Self.text(data) else { throw .notText }
-        var rows = Table.rows(text)
+        var rows = try Table.rows(text)
         guard !rows.isEmpty else { throw .empty }
-        let columns = try Columns(rows.removeFirst().cells)
+        let header = rows.removeFirst().cells
+        let columns = try Columns(header)
         unit = columns.unit
         unknownColumns = columns.unknown
 
@@ -89,7 +96,9 @@ public struct StrongLiftsFile: Sendable, Equatable {
         var parts: [String: [Row]] = [:]
         for (line, cells) in rows where !cells.allSatisfy(\.isEmpty) {
             do throws(Row.Problem) {
-                let row = try Row(cells, columns, today: today)
+                // With a comma too many, such as one in "62,5", every cell after it is in the wrong place.
+                guard cells.count <= header.count else { throw Row.Problem(what: .row) }
+                let row = try Row(line, cells, columns, today: today)
                 for what in row.unread { unread[what, default: 0] += 1 }
                 if row.unread.contains(.set) { unreadLines.append(line) }
                 if parts[row.key] == nil { order.append(row.key) }
@@ -104,6 +113,13 @@ public struct StrongLiftsFile: Sendable, Equatable {
             (lift.day, lift.start ?? 0, lift.number.flatMap { Int($0) } ?? 0)
         }
         lifts = order.map { Lift(parts[$0]!) }.sorted { place($0) < place($1) }
+        // Each of its rows says the same about when it was.
+        for rows in parts.values {
+            guard let row = rows.first(where: \.hasBadTime) else { continue }
+            unread[.time, default: 0] += 1
+            unreadLines.append(row.line)
+        }
+        unreadLines = Swift.Set(unreadLines).sorted()
     }
 
     private static func text(_ data: Data) -> String? {
@@ -119,7 +135,7 @@ public struct StrongLiftsFile: Sendable, Equatable {
 /// Text in rows of cells, with a comma, a semicolon or a tab between them.
 private enum Table {
     /// Each with the line it starts on.
-    static func rows(_ text: String) -> [(line: Int, cells: [String])] {
+    static func rows(_ text: String) throws(StrongLiftsFile.Refusal) -> [(line: Int, cells: [String])] {
         // A line break is one or two characters, and `Character` takes both as one.
         let text = text.hasPrefix("\u{FEFF}") ? text.dropFirst() : text[...]
         let head = text.prefix { !$0.isNewline }
@@ -128,6 +144,7 @@ private enum Table {
         }!
         var rows: [(line: Int, cells: [String])] = []
         var (line, start, cells, cell, isQuoted) = (1, 1, [String](), "", false)
+        var quote = 1
         func isEmpty() -> Bool { cells.isEmpty && cell.isEmpty }
         func endRow() {
             if !isEmpty() {
@@ -153,7 +170,7 @@ private enum Table {
                     isQuoted = false
                 }
             } else if character == "\"", cell.allSatisfy(\.isWhitespace) {
-                (cell, isQuoted) = ("", true)
+                (cell, isQuoted, quote) = ("", true, line)
             } else if character == separator {
                 cells.append(cell)
                 cell = ""
@@ -164,6 +181,7 @@ private enum Table {
                 cell.append(character)
             }
         }
+        guard !isQuoted else { throw .openQuote(line: quote) }
         endRow()
         return rows
     }
@@ -266,12 +284,15 @@ private struct Columns {
 private struct Row {
     struct Problem: Error { let what: StrongLiftsFile.Unread }
 
+    let line: Int
     let day: LocalDate
     let number: String?
     let name: String
-    let start: Int?
-    let end: Int?
-    let length: Double?
+    var start: Int?
+    var end: Int?
+    var length: Double?
+    /// One of the three can't be right.
+    var hasBadTime = false
     let note: String?
     let exercise: StrongLiftsFile.Exercise
     var unread: [StrongLiftsFile.Unread] = []
@@ -280,7 +301,10 @@ private struct Row {
 }
 
 extension Row {
-    fileprivate init(_ cells: [String], _ columns: Columns, today: LocalDate) throws(Problem) {
+    /// Longer than this isn't one lift.
+    private static let longest = 600
+
+    fileprivate init(_ line: Int, _ cells: [String], _ columns: Columns, today: LocalDate) throws(Problem) {
         func cell(_ index: Int?) -> String? {
             guard let index, cells.indices.contains(index), !cells[index].isEmpty else { return nil }
             return cells[index]
@@ -292,6 +316,7 @@ extension Row {
         guard let exercise = cell(columns.exercise), !exercise.folded.isEmpty else {
             throw Problem(what: .exercise)
         }
+        self.line = line
         self.day = day
         number = cell(columns.number)
         name = cell(columns.name) ?? "Workout"
@@ -300,7 +325,18 @@ extension Row {
         length = cell(columns.length).flatMap { text -> Double? in
             if text.contains(":") { return seconds(text + ":00").map { Double($0) / 60 } }
             return decimal(text).map { columns.isLengthInHours ? $0 * 60 : $0 }
-        }.flatMap { (1...600).contains($0) ? $0 : nil }
+        }
+        hasBadTime =
+            start == nil && cell(columns.start) != nil || end == nil && cell(columns.end) != nil
+            || length == nil && cell(columns.length) != nil
+        if let minutes = length, !(1...Double(Self.longest)).contains(minutes) {
+            // 0 is only an empty one.
+            (length, hasBadTime) = (nil, hasBadTime || minutes != 0)
+        }
+        // It can go on past midnight.
+        if let start, let end, (end - start + 1_440) % 1_440 > Self.longest {
+            (self.end, hasBadTime) = (nil, true)
+        }
         note = cell(columns.note)
 
         // Reps, unless the whole row has only times.
@@ -335,7 +371,7 @@ extension Row {
         guard !sets.isEmpty else {
             throw Problem(what: unread.contains(.set) ? .row : .noSets)
         }
-        self.exercise = .init(name: exercise, isSeconds: isSeconds, sets: sets)
+        self.exercise = .init(name: exercise, isSeconds: isSeconds, sets: sets, key: exercise.folded)
     }
 }
 
