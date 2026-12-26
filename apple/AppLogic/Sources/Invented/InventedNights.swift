@@ -17,6 +17,7 @@ public struct InventedNights: NightSource {
 
     let person: InventedHealth.Person
     let lastNight: LastNight
+    let days: Int
     let now: Date
     let calendar: Calendar
 
@@ -24,9 +25,11 @@ public struct InventedNights: NightSource {
     static let phone = SampleSource(id: "com.example.phone", isWatch: false)
 
     public init(
-        _ person: InventedHealth.Person, lastNight: LastNight = .usual, now: Date, calendar: Calendar
+        _ person: InventedHealth.Person, lastNight: LastNight = .usual, days: Int = 90, now: Date,
+        calendar: Calendar
     ) {
         self.person = person
+        self.days = days
         self.lastNight = lastNight
         self.now = now
         self.calendar = calendar
@@ -46,7 +49,7 @@ public struct InventedNights: NightSource {
             switch person {
             case .nothing: 0
             case .newRunner: 9
-            default: 90
+            default: days
             }
         let kind = ago == 0 ? lastNight : .usual
         guard ago < nights, kind != .missing else { return Night() }
@@ -130,4 +133,7 @@ public struct InventedNights: NightSource {
         NightChanges(added: nil, hasDeleted: false, bookmark: bookmark)
     }
     public func sharedFrom() -> Date? { nil }
+    public func oldest() -> Date? {
+        (0..<days).reversed().lazy.compactMap { night($0).sleep.first?.start }.first
+    }
 }

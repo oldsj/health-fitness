@@ -14,18 +14,21 @@ public struct InventedHealth: HealthSource {
     }
 
     let person: Person
+    let days: Int
     let now: Date
     let calendar: Calendar
 
-    public init(_ person: Person, now: Date, calendar: Calendar) {
+    /// - Parameter days: How many days there are, with today.
+    public init(_ person: Person, days: Int = 90, now: Date, calendar: Calendar) {
         self.person = person
+        self.days = days
         self.now = now
         self.calendar = calendar
     }
 
-    /// The last 89 days. What a day holds depends on its date, so it's the same whenever it is read.
+    /// Up to yesterday. What a day holds depends on its date, so it's the same whenever it is read.
     public var all: [HealthWorkout] {
-        (1..<90).flatMap { ago in workouts(on: calendar.date(byAdding: .day, value: -ago, to: now)!, ago) }
+        (1..<days).flatMap { ago in workouts(on: calendar.date(byAdding: .day, value: -ago, to: now)!, ago) }
     }
 
     private func workouts(on date: Date, _ ago: Int) -> [HealthWorkout] {
@@ -75,4 +78,5 @@ public struct InventedHealth: HealthSource {
     public func sharedFrom() -> Date? {
         person == .newRunner ? now.addingTimeInterval(-30 * 86_400) : nil
     }
+    public func oldest() -> Date? { all.map(\.start).min() }
 }

@@ -73,6 +73,12 @@ struct HealthKitSource: HealthSource {
         try await store.earliestAuthorizedSampleDate(for: [.workoutType()]).values.max()
     }
 
+    func oldest() async throws -> Date? {
+        try await HKSampleQueryDescriptor(
+            predicates: [.workout()], sortDescriptors: [SortDescriptor(\.startDate)], limit: 1
+        ).result(for: store).first?.startDate
+    }
+
     // MARK: One workout
 
     private func read(_ workouts: [HKWorkout]) async throws -> [HealthWorkout] {

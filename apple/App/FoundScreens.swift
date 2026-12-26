@@ -48,7 +48,9 @@ struct HealthSetup: View {
                     Section {
                         if let reading = model.reading {
                             ProgressView(value: reading) {
-                                Text("Reading the last \(HealthImport.months) months, newest first")
+                                Text(
+                                    "Reading the last \(HealthImport.months) months. Everything older follows while you go on."
+                                )
                             }
                         } else {
                             Text("Choose all data, not only the last 30 days.")
@@ -68,8 +70,13 @@ struct FoundRows: View {
 
     private var known: Known { model.known }
     private var unit: WeekSettings.DistanceUnit { model.week?.distanceUnit ?? .km }
+    /// In the days that the pick looks at.
+    private func recent(_ workouts: [Saved<Store::Workout>]) -> [Saved<Store::Workout>] {
+        workouts.filter { $0.body.day.date >= known.log.from ?? $0.body.day.date }
+    }
 
     var body: some View {
+        let workouts = recent(known.workouts)
         if known.workouts.isEmpty, known.leftOut.isEmpty {
             Section {
                 Text("No data found. Check permissions.").font(.headline)
@@ -86,7 +93,7 @@ struct FoundRows: View {
         } else {
             Section {
                 ForEach(HealthWorkout.Kind.allCases, id: \.self) { kind in
-                    let count = known.workouts.count { $0.body.type == kind.rawValue }
+                    let count = workouts.count { $0.body.type == kind.rawValue }
                     if count > 0 { LabeledContent(kind.name.capitalizedFirst + "s", value: "\(count)") }
                 }
                 if known.copies > 0 {
@@ -105,6 +112,7 @@ struct FoundRows: View {
                                 : ""))
                 }
             }
+            older
         }
         if model.runs {
             if known.log.needsLongestRun(on: known.today) { longestRun }
@@ -112,6 +120,24 @@ struct FoundRows: View {
                 Section("Running") { RunningRows(running: running) }
             }
             runs
+        }
+    }
+
+    /// What charts and records are made from. It grows while it is on screen.
+    @ViewBuilder private var older: some View {
+        let to = model.readingBackTo
+        if let older = model.olderData, older.workouts + older.nights > 0 || to != nil {
+            Section {
+                LabeledContent("Older workouts", value: "\(older.workouts)")
+                if older.nights > 0 { LabeledContent("Older nights", value: "\(older.nights)") }
+            } footer: {
+                if let to {
+                    Text(
+                        "Reading everything older, back to \(to.longText()) so far. You can go on meanwhile.")
+                } else if let from = older.from {
+                    Text("Back to \(from.date.longText()). These don't change today's pick.")
+                }
+            }
         }
     }
 
@@ -131,7 +157,7 @@ struct FoundRows: View {
     }
 
     @ViewBuilder private var runs: some View {
-        let runs = (known.workouts + known.leftOut).filter { $0.body.type == "run" }
+        let runs = recent(known.workouts + known.leftOut).filter { $0.body.type == "run" }
             .sorted { $0.body.startedAt > $1.body.startedAt }
         if !runs.isEmpty {
             Section {

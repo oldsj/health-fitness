@@ -34,6 +34,8 @@ final class AppModel {
     private(set) var nextLift: NextLift?
     /// How much of Health was read, from 0 to 1, while it is being read.
     private(set) var reading: Double?
+    /// How far back it got with everything older, while that is being read. The app works meanwhile.
+    private(set) var readingBackTo: LocalDate?
     /// The user set the app up before it read sleep, and wasn't asked about that yet.
     private(set) var hasHealthQuestion = false
     var problem: Problem?
@@ -53,6 +55,7 @@ final class AppModel {
     @ObservationIgnored private var file: LocalStateFile!
     @ObservationIgnored private var exchange: Exchange!
     @ObservationIgnored private let link = Link()
+    @ObservationIgnored private var older: Task<Void, Never>?
     /// There is a watch with the app, so a run starts there.
     private(set) var hasWatch = false
 
@@ -195,6 +198,9 @@ final class AppModel {
     /// Asks for access if that hasn't happened, and reads what is new.
     func readHealth(asking: Bool = false) async {
         guard phase == .ready, reading == nil else { return }
+        // What is new comes first. The older past goes on after it.
+        older?.cancel()
+        readingBackTo = nil
         showProgress()
         let health = HealthKitSource()
         var sources: (workouts: any HealthSource, nights: any NightSource) = (health, health.nights)
@@ -222,6 +228,31 @@ final class AppModel {
         }
         reading = nil
         _ = attempt("Something can't be read") { try load() }
+        // In the background the system gives the app only a moment.
+        if UIApplication.shared.applicationState != .background {
+            readOlder(sources.workouts, sources.nights)
+        }
+    }
+
+    /// Goes on with everything older than what the pick needs. It stops with the app, and the next time goes on
+    /// from there.
+    private func readOlder(_ workouts: any HealthSource, _ nights: any NightSource) {
+        let before = older
+        let work = OlderImport(into: store, workouts: workouts, nights: nights, file: file)
+        older = Task(priority: .utility) {
+            await before?.value
+            try? await work.run(now: .now, in: .current) { day in await self.wentBack(to: day) }
+            // Only the last one ends it.
+            if !Task.isCancelled { readingBackTo = nil }
+        }
+    }
+
+    private func wentBack(to day: LocalDate) { if !Task.isCancelled { readingBackTo = day } }
+
+    /// How much is here from before the days that the pick looks at.
+    var olderData: (workouts: Int, nights: Int, from: Day?)? {
+        guard let from = known.log.from else { return nil }
+        return try? store.read { try $0.older(than: Day(from)) }
     }
 
     private func showProgress() {
@@ -361,6 +392,7 @@ final class AppModel {
         /// Deletes everything and opens an empty database. The test copy on the watch does the same when it
         /// gets a day from the new one.
         func startOver() {
+            older?.cancel()
             (exchange, store, file, phase) = (nil, nil, nil, .opening)
             try? FileManager.default.removeItem(at: DataFolder.url)
             open()

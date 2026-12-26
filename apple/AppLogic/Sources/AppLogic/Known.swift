@@ -41,13 +41,14 @@ public struct Known: Sendable {
     public var today: LocalDate { moment.day }
     /// The settings of the engine, with the part of them that is in the profile.
     public let config: Core::Config
-    /// From Health, each once, oldest first. Without what the user left out.
+    /// From Health, each once, oldest first, as far back as the app looks for a pick. Without what the user
+    /// left out.
     public let workouts: [Saved<Store::Workout>]
     public let races: Set<RecordID>
     public let leftOut: [Saved<Store::Workout>]
     /// Lifts of today and yesterday from another app that may have trained legs. Nobody has said yet.
     public let liftsToAskAbout: [Saved<Store::Workout>]
-    /// How many copies from other apps don't count.
+    /// How many copies from other apps don't count, in the last 90 days.
     public let copies: Int
     public let spots: [Spot]
     public let visits: [Saved<Store::Visit>]
@@ -75,6 +76,9 @@ public struct Known: Sendable {
     let limitsNow: [Core::Limits]
     let past: PastPicks
     var inputCounter: Int
+    /// How far back workouts are read, whatever the database has: 90 days for the rules, and as much more as
+    /// the oldest of the last 30 mornings needs, back to its Monday. Years of records change nothing here.
+    static let days = HealthImport.months * 30 + 40
     /// The race as it is saved. `nil` on the watch, which gets what it needs of it in the day.
     let goal: Saved<Goal>?
     /// The IDs of the notices about it.
@@ -97,8 +101,15 @@ public struct Known: Sendable {
         let past = try PastPicks(reader, today: today, configVersion: config.version)
         self.past = past
 
-        // Workouts, with what the user said about them.
-        let all = try reader.all(Store::Workout.self)
+        // Everything up to today. Without Health, what was done isn't known.
+        var history = History(
+            from: health.knownFrom(in: timeZone),
+            through: health.lastRead.flatMap { LocalMoment($0, in: timeZone)?.day } ?? today,
+            timeZone: timeZone.identifier)
+
+        // Workouts, with what the user said about them. Tomorrow's too, for one who has just flown west.
+        let oldest = min(today, history.through).adding(days: -Self.days)
+        let all = try reader.all(Store::Workout.self, days: Day(oldest)...Day(today.adding(days: 1)))
         var groups = Dictionary(grouping: all.filter { !$0.body.counts }) { $0.body.groupID ?? $0.id }
         for workout in all where workout.body.counts { groups[workout.id, default: []].append(workout) }
         let answers = try reader.all(Answer.self).sorted {
@@ -112,7 +123,8 @@ public struct Known: Sendable {
             }?.body.value
         }
         let counted = all.filter(\.body.counts).sorted { $0.body.startedAt < $1.body.startedAt }
-        copies = all.count - counted.count
+        let first = history.through.adding(days: 1 - HealthImport.months * 30)
+        copies = all.count { !$0.body.counts && $0.body.day.date >= first }
         leftOut = counted.filter { reply(Question.leftOut, about: $0.id) == .bool(true) }
         let isLeftOut = Set(leftOut.map(\.id))
         let workouts = counted.filter { !isLeftOut.contains($0.id) }
@@ -127,11 +139,6 @@ public struct Known: Sendable {
                 && reply(Question.trainedLegs, about: workout.id) == nil
         }
 
-        // Everything up to today. Without Health, what was done isn't known.
-        var history = History(
-            from: health.knownFrom(in: timeZone),
-            through: health.lastRead.flatMap { LocalMoment($0, in: timeZone)?.day } ?? today,
-            timeZone: timeZone.identifier)
         let runsOfDay = Dictionary(grouping: workouts.filter { $0.body.type == "run" }) { $0.body.day.date }
         let recorded = try reader.recordedRuns(among: counted, today: today)
         let sentLog = sent?.snapshot.derived.log
@@ -215,7 +222,8 @@ public struct Known: Sendable {
             // The day from the phone can have check-ins that haven't arrived by themselves yet.
             var record = try sentPain[issue.id.text] ?? PainRecord(issue: Core::PainIssue(issue))
             record.add(
-                checkIns: try checks.map { try PainCheckIn($0, workouts: loading) }, visits: coreVisits)
+                checkIns: try checks.map { try PainCheckIn($0, workouts: loading, reader) },
+                visits: coreVisits)
             return Spot(
                 issue: issue, checks: checks, record: record,
                 status: record.status(on: today, log: log, config: config))
@@ -409,16 +417,23 @@ extension Core::PainIssue {
 }
 
 extension PainCheckIn {
-    fileprivate init(_ saved: Saved<PainCheck>, workouts: [Saved<Store::Workout>]) throws {
+    /// - Parameter workouts: The latest ones that load the body. An old check-in can be about one before them.
+    fileprivate init(
+        _ saved: Saved<PainCheck>, workouts: [Saved<Store::Workout>], _ reader: Reader
+    ) throws {
         let check = saved.body
         var session: PainSession?
         switch check.moment {
         case .afterSession:
-            session = workouts.first { $0.id == check.workoutUUID }.flatMap(PainSession.init)
+            if let id = check.workoutUUID {
+                let workout = try workouts.first { $0.id == id } ?? reader.find(Store::Workout.self, id)
+                session = workout.flatMap { $0.body.loadsBody ? PainSession($0) : nil }
+            }
         case .morning:
             // The last one before it, if there was one that day or the days before.
             if check.during != nil {
-                session = workouts.last { $0.body.day < check.day && $0.body.counts }
+                let last = workouts.last { $0.body.day < check.day && $0.body.counts }
+                session = try (last ?? reader.lastWorkout(before: check.day, types: Store::Workout.loading))
                     .flatMap(PainSession.init)
             }
         }
@@ -442,6 +457,7 @@ extension PainSession {
 extension Store::Workout {
     /// A walk doesn't bring up a check-in.
     var loadsBody: Bool { type != "walk" }
+    static let loading = HealthWorkout.Kind.allCases.filter { $0 != .walk }.map(\.rawValue)
 }
 
 extension Core::Visit {

@@ -7,7 +7,7 @@ import Testing
 @testable import AppLogic
 
 /// Health with invented nights, which can fail, lose something and be shut off.
-private actor FakeNights: NightSource {
+actor FakeNights: NightSource {
     var nights: [InventedNights.Night]
     var changed: Date?
     var hasDeleted = false
@@ -15,8 +15,8 @@ private actor FakeNights: NightSource {
     /// When each night that was read started.
     private(set) var asked: [Date] = []
 
-    init(_ person: InventedHealth.Person = .runner, at now: Date) {
-        nights = (0..<90).map(InventedNights(person, now: now, calendar: calendar).night)
+    init(_ person: InventedHealth.Person = .runner, days: Int = 90, at now: Date) {
+        nights = (0..<days).map(InventedNights(person, days: days, now: now, calendar: calendar).night)
     }
     func fail(after parts: Int) { partsUntilFailure = parts }
     func forgetAsked() { asked = [] }
@@ -48,10 +48,11 @@ private actor FakeNights: NightSource {
         return NightChanges(added: changed, hasDeleted: hasDeleted, bookmark: Data())
     }
     func sharedFrom() -> Date? { nil }
+    func oldest() -> Date? { nights.flatMap(\.sleep).map(\.start).min() }
 }
 
 extension Phone {
-    fileprivate func read(_ nights: any NightSource, at time: Date = now) async throws {
+    func read(_ nights: any NightSource, at time: Date = now) async throws {
         try await NightImport(into: store, from: nights, file: file).run(now: time, in: zone)
     }
     fileprivate func night(_ ago: Int) throws -> DailyMetric? {
