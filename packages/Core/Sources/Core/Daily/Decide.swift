@@ -55,7 +55,7 @@ struct Decision {
             walks: today.walks,
             config: config.training)
         log.through = max(log.through, today.trainingThrough ?? log.through)
-        log.forget(before: day.adding(days: -89))
+        log.forget(before: day.adding(days: 1 - DayLog.daysKept))
         self.log = log
         var wellbeing = derived.wellbeing
         wellbeing.days += today.wellbeing

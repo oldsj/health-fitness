@@ -883,12 +883,25 @@ Volume is only compared within one exercise. Light days show as hollow points an
 | Unlogged lift | "Did you lift?" on the next opening. Unknown counts as heavy legs for spacing |
 | Effort rating | Default, marked as an estimate |
 
-**First weeks:**
+### What opens when
 
+What needs the past opens in steps. A good import opens all of them at once, because imported days and nights count like any others. The numbers are in [Config](#config), and `PastSteps` works them out from a few facts.
+
+| Step | Needs | Until then |
+| --- | --- | --- |
+| Recording runs and lifts, timers, sore spots and stops, charts and records of what is here | Nothing | |
+| Recovery score | 14 nights in the last 60 days. It says "early" until 28 | Hours asleep and feel do the job |
+| Today's pick, the week and the way to a race | 28 days of training that is known, or the user says that there is nothing older | |
+| Training load, for someone who runs | 28 days, and a usual week of 8 km. Nothing the user says stands in for them | Hidden |
+| The usual range, settled | 60 days since the first night | Comes from fewer nights |
+| Longer trends | 90 days | |
+| The weight of an exercise | One past session of that exercise, or a weight that the user entered | They choose it |
+
+- **Known days** count from the first day that was read, but not from before the first workout that anyone recorded. If Health has nothing before last week, that can mean no training, no access or no watch, and only the user knows which.
+- **"There is nothing older"** is an answer of the user, never a guess of the app. It opens the pick, which then [starts small](#starting-something-new). It never opens the score or the load.
+- **The next step** is always the nearest one, with how far away it is: "9 more nights until your recovery score".
 - Import the last 90 days of runs, rides, lifts, walks and sleep first, so most people skip the wait. Everything older follows, for charts and records. Lifts can also come from a [StrongLifts file](architecture.md#importing-stronglifts-history).
-- Under 14 nights: no score. Hours asleep and feel do the job.
-- Under 28 days of runs: ACWR hidden. If the week has a run, ask once for the longest run of the past month, and use it for `run_cap`. Until it's answered the cap is `run_cap_floor_km`. Without a run in the week nothing is asked, and nothing counts as missing.
-- A kind that's new to them [starts small](#starting-something-new).
+- If the week has a run, ask once for the longest run of the past month until there are 30 days, and use it for `run_cap`. Until it's answered the cap is `run_cap_floor_km`. Without a run in the week nothing is asked, and nothing counts as missing.
 - Lifts in the mix but none logged: the user picks or builds a workout. The starter offers a leg press or squat, a push and a pull, 2 sets of 6–12.
 
 ### The usual week, from the past

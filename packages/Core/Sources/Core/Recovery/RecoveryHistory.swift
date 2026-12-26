@@ -53,6 +53,9 @@ public struct RecoveryBaselines: Hashable, Codable, Sendable {
             sleep: Baseline(recent.compactMap(\.hoursWithNaps)))
     }
 
+    /// The most behind any of them. A score needs `minBaselineNights`.
+    public var nights: Int { [rmssd, sdnn, heartRate, sleep].compactMap { $0?.nights }.max() ?? 0 }
+
     public func hrv(_ measure: HRVMeasure) -> Baseline? {
         switch measure {
         case .rmssd: rmssd
