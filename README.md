@@ -1,6 +1,6 @@
 # Health and fitness app
 
-An iPhone and Apple Watch app that picks today's workout from your recent training, sleep and any sore spots, and says why. The rules run on the devices. A small Cloudflare Worker will only sync and back up.
+An iPhone and Apple Watch app that picks today's workout from your recent training, sleep and any sore spots, and says why. The rules run on the devices. The whole record will live on a small Cloudflare Worker, encrypted, and the phone and watch keep a working copy, so a workout runs without signal. The server isn't live yet: until then everything is on the phone.
 
 It is at an early stage, and there is nothing to install yet. Every example here is invented. It is not medical advice.
 
