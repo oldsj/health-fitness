@@ -156,7 +156,7 @@ public struct Known: Sendable {
         history.results = history.runs.filter { $0.kind == .race && $0.km > 0 && $0.minutes > 0 }.map {
             BestResult(day: $0.day, km: $0.km, seconds: $0.minutes * 60)
         }
-        history.runs = try reader.races(in: timeZone).reduce(history.runs) { $1.marked($0) }
+        history.runs = try reader.races().reduce(history.runs) { $1.marked($0) }
         history.hardRuns = try recorded.filter { !isLeftOut.contains($0.workout?.id ?? $0.session.id) }
             .compactMap { try $0.hardRun(reader) }
 
