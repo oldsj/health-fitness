@@ -8,6 +8,7 @@
 
 - The picks are made on the devices. A tool says what was picked and why, from what the app saved. It never works out a pick, a limit or the state of a sore spot, and it never suggests one.
 - A tool can't write. It gets a way to read one person's records and gives back an answer.
+- **A pick can be older than what the person said since.** Then a tool doesn't pass on its workouts. See [Whether a pick still stands](#whether-a-pick-still-stands).
 - **Unknown is not zero.** A missing night, distance or check-in is left out of an average and counted as missing. An average says how many nights or days it rests on. With fewer than five, `before` says `few_cases`.
 - An answer is JSON of at most 6 KB, about at most a year. What was cut from a list is counted in `left_out`. A unit is in the name of its field, distances are in the unit of the person's profile, and weights are as they were entered.
 
@@ -39,9 +40,23 @@ Each group has a switch, and all are off unless the caller turns them on:
 | --- | --- |
 | `sleep_and_heart` | Nights, heart rates, the recovery score, and reasons that come from them |
 | `pain_and_illness` | Sore spots, check-ins, visits, being ill, warning signs, and reasons that come from them |
-| `weight_and_food` | Nothing. Weight, food and the daily log [never reach the server](food-and-weight.md#privacy), and assistants never get them. The name is kept so that nobody uses it for something else |
+| `weight_and_food` | Weight, food and the daily log. No such record exists yet, so today it opens nothing. The switch is ready for them |
 
-An answer names the closed groups it would have used in `not_shared`. If a closed group had a part in a pick, `today` and `goal` say only that a limit is on and the app has the reason. A new reason sounds the same until it is listed.
+An answer names the closed groups it would have used in `not_shared`. If a closed group had a part in a pick, `today` and `goal` say only: "A limit that isn't shared here is on, or may be. The app has the reason." A new reason sounds the same until it is listed.
+
+## Whether a pick still stands
+
+A stop sign can be reported after a run was picked, or even started. "You have a run today" would then be wrong, and worse than admitting that a limit exists. So before `today`, `week`, `goal` and `sore_spots` go by the latest pick, `server/crates/tools/src/standing.rs` checks that it was made knowing all that the person said. That a pick was started doesn't help it: the one that knows most counts, as in [the pick to show](architecture.md#health-pain-and-feel).
+
+- **What was said on the device that made the pick:** the pick's `input_counter` and its own time can't be earlier.
+- **What was said on the other device:** the counter can't tell, because it also goes up for other things while a stop sign is still on its way. So the last pick of that other device has to have known it. The pick must have every limit of that one, at least as strict, and on the same day no workout that the other one doesn't have.
+- **Yesterday's pick** still says what is left this week if there is none for today and it had no sore spot or illness. `left_as_of` has its day.
+- **Whatever isn't sure doesn't stand,** such as a time that can't be read, or something from the watch without a pick of the watch after it. So an answer sometimes says "not known here" about a pick that is fine, until the app is opened.
+- **It looks back seven days.** What a device said earlier counts as known.
+
+If the pick doesn't stand, `picked` and `left` are "not known here", and no reason, plan or move from today on is given. What was done stays. With `pain_and_illness` on, `reported_since` says that something was reported or changed after the pick, and that the app decides. With it off, there is only the sentence about a limit from above.
+
+**What a closed group may change in an answer:** only this. It can turn what was picked into "not known here", with that one sentence. The check looks at all that a person can tell the app, a new goal or a moved workout too, and the sentence is the same for all of it. So it tells that there is something, and never what.
 
 ## What never goes out
 
@@ -58,5 +73,6 @@ An answer names the closed groups it would have used in `not_shared`. If a close
 `TOOLS` is the table. Each `Tool` has a `name`, an `about` for Claude, `takes()` for the JSON schema of its input, `kinds(shared)` for the records it needs, and `answer(records, today, shared, sent)`.
 
 - `records` is a `Records`: one person's records that aren't deleted, a kind at a time. Open only the kinds that are asked for. If one can't be opened, refuse the question, because an answer without it would look whole.
+- `Records::edits` is asked for what was said in the last days, to see whether a pick still stands. It has kinds that `kinds(shared)` leaves out because their group is closed, and deleted records too. Only times and devices are read from them.
 - `today` is the date where the person is. Records hold their own days, so no time zone is needed.
 - `sent` can be anything. Input that is wrong, or that a tool doesn't take, is refused with a `Wrong`, which quotes nothing of it.

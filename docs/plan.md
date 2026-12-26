@@ -6,7 +6,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 
 ## The short version
 
-- **The first version is steps 2 to 10, up to [gate 1](#gate-1-is-the-daily-pick-good-enough-to-rely-on).** Nothing about records, measuring, food logs or an assistant is built before that gate. The one exception is step 27, the record rules: it is already being finished, and then this work stops too.
+- **The first version is steps 2 to 10, up to [gate 1](#gate-1-is-the-daily-pick-good-enough-to-rely-on).** Nothing about records, measuring, food logs or an assistant is built before that gate. One exception is step 27, the record rules: it is already being finished, and then this work stops too. The server side of letting Claude read the data, with made-up data, is a second exception, and it doesn't hold up the first version.
 - **The first version on the wrist is step 7.** It shows today's workout and why, starts a run in Apple's Workout app, and asks how you feel and how a sore spot is doing.
 - **Our own run recorder comes right after it,** in [steps 44 and 45](#recording-runs-steps-44-to-48): first steady runs, then runs with steps. Then nobody builds a workout by hand anymore.
 - **Four of the six steps before it need no Xcode**, so work can start today.
