@@ -699,6 +699,40 @@ private func recorded(
     #expect(try weekKm() == before)
 }
 
+/// The past isn't in yet, so there is no pick that could name it or tell it from the one in Health.
+@Test func aRunWithoutAPickIsSavedOnce() async throws {
+    let pair = try await Pair(.nothing)
+    try pair.sendDay()
+    #expect(try pair.today()?.own?.run != nil)
+    let run = recorded(nil, km: 2.5)
+    let end = now.addingTimeInterval(1_600)
+    // Twice, as after a crash.
+    for _ in 1...2 { try pair.watch.store.write(now: end) { try $0.save(run) } }
+
+    func check(_ what: Comment) throws {
+        let watch = try #require(try pair.today(at: end))
+        for known in [watch.known, try pair.phone.known(at: end)] {
+            #expect(known.log[today]?.runs == 1 && known.log[today]?.runKm == 2.5, what)
+        }
+        #expect(watch.own?.run == nil && watch.own?.runNote != nil, "One run a day, as with a pick")
+    }
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: end)
+    try check("Before Health has it")
+
+    let health = FakeHealth([
+        HealthWorkout(
+            id: UUID(), kind: .run, start: run.startedAt, end: run.endedAt, timeZone: zone,
+            source: "com.example.app.watchkitapp", km: 2.5, activeMinutes: 24)
+    ])
+    for device in [pair.phone, pair.watch] {
+        try await HealthImport(into: device.store, from: health, file: device.file, own: "com.example.app")
+            .run(now: end, in: zone)
+        try check("Health has it")
+    }
+    try pair.sendDay(at: end)
+    try check("The phone's day has it")
+}
+
 /// The week is read from the picks of the last 14 days. What a run was counts for longer.
 @Test func aRunKeepsItsKind() async throws {
     let phone = try Phone()

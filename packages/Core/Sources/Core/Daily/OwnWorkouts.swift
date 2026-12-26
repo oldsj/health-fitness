@@ -1,7 +1,8 @@
 /// What holds for a run without a plan and for one of the user's own lifts, when there is no pick to start.
 ///
 /// It is what holds for the same workout chosen under Change today, with one more: being ill rules out both.
-/// There the user goes past advice that they have read. Here there is none to read.
+/// There the user goes past advice that they have read. Here there is none to read. And as there, a day has
+/// one run and one lift.
 public struct OwnWorkouts: Hashable, Codable, Sendable {
     public struct Run: Hashable, Codable, Sendable {
         /// The furthest it may go. With nothing known it is the shortest limit there is.
@@ -30,43 +31,54 @@ extension Decision {
         var limits = byHand(.easy)
         limits.maxMinutes = nil
         let run = planner.workout(.easy, on: day, limits, minutes: nil, log)
-        if !isIll, let run, limits.allows(run, isOptional: true) {
+        // One of a kind a day, as with a pick.
+        let hasRun = log[day]?.runs ?? 0 > 0
+        if isIll || hasRun || !limits.allows(run ?? Workout(.easy, title: ""), isOptional: true) {
+            own.runNote = reasonAgainst(run ?? Workout(.easy, title: ""), isDone: hasRun)
+        } else if let run {
             own.run = OwnWorkouts.Run(
                 mostKm: run.run?.mostKm ?? normalRules.runCapKm, isRunWalk: limits.isRunWalk,
                 noHills: limits.noHills)
             own.runNote = soreSpotToMind
-        } else {
-            own.runNote = reasonAgainst(run ?? Workout(.easy, title: ""))
         }
 
         limits = byHand(.lift)
         limits.maxMinutes = nil
         let lift = planner.workout(.lift, on: day, limits, minutes: nil, log)
-        if !isIll, let lift, limits.allows(lift, isOptional: true), var needs = limits.liftNeeds {
-            if lift.isLight { needs.mode = .light }
+        let hasLifted = log[day]?.lifts ?? 0 > 0
+        if isIll || hasLifted || !limits.allows(lift ?? Workout(.lift, title: ""), isOptional: true) {
+            own.liftNote = reasonAgainst(lift ?? Workout(.lift, title: ""), isDone: hasLifted)
+        } else if var needs = limits.liftNeeds {
+            if lift?.isLight == true { needs.mode = .light }
             own.lift = needs
-        } else {
-            own.liftNote = reasonAgainst(lift ?? Workout(.lift, title: ""))
         }
         return own
     }
 
     /// The first rule that rules a workout out for good today. What is only advice isn't one.
-    private func reasonAgainst(_ workout: Workout) -> Reason? {
+    ///
+    /// - Parameter isDone: There was one today. Only what the body says comes before that.
+    private func reasonAgainst(_ workout: Workout, isDone: Bool) -> Reason? {
         let blocker = normalRules.fired.first { fired in
             switch fired.rule {
-            case .emergency, .stop, .gettingWorse, .painLimits, .distanceCap, .backFromBreak: break
+            case .emergency, .stop, .gettingWorse, .painLimits: break
+            case .distanceCap, .backFromBreak: if isDone { return false }
             case .ill where fired.reasons.contains(.ill): return true
             default: return false
             }
             return fired.limits.rulesOut(workout)
         }
-        guard let blocker else { return nil }
+        let word = workout.kind == .lift ? "lift" : "run"
+        guard let blocker else {
+            guard isDone else { return nil }
+            return Reason(
+                text: "You've already \(workout.kind == .lift ? "lifted" : "run") today.",
+                rule: .daily(.alreadyTrained), uses: [.week])
+        }
         let isPain = [.stop, .gettingWorse, .painLimits].contains(blocker.rule)
         // With two sore spots, the one that rules it out.
         let spot = normalRules.pain.first { isPain && $0.limits.rulesOut(workout) }
         let (cause, uses) = spot.map { (soreSpot($0), [DataKind.pain]) } ?? cause(blocker)
-        let word = workout.kind == .lift ? "lift" : "run"
         return Reason(
             text: cause.hasSuffix(".") ? cause : "\(cause), so no \(word) today.", rule: .daily(blocker.rule),
             uses: uses)

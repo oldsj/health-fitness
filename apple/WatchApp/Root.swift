@@ -73,10 +73,12 @@ struct Root: View {
                     outOnRun
                 } else if let pick = model.pick {
                     PickPage(known: known, pick: pick)
+                } else if let own = model.own {
+                    OwnPage(known: known, own: own)
                 } else {
                     Message(
                         title: "Waiting for your phone",
-                        text: "It has news about a sore spot. There is no pick until that is here."
+                        text: "It has news about a sore spot. Nothing starts here until that is in."
                     ) {}
                 }
             }
@@ -115,6 +117,15 @@ struct Root: View {
     }
 }
 
+extension Known {
+    /// When the phone was last heard from, if that is long ago.
+    var lastUpdate: String? {
+        if age > config.plan.derivedMaxDays { return "Open the app on your phone." }
+        guard age >= config.plan.derivedOKDays else { return nil }
+        return "Last update \(Weekday(rawValue: today.adding(days: -age).weekday)!.name)"
+    }
+}
+
 /// Today's pick.
 private struct PickPage: View {
     let known: Known
@@ -141,7 +152,7 @@ private struct PickPage: View {
 
     var body: some View {
         TodayScreen(
-            day: landing ?? today, notes: notes, reason: pick.reason.text, last: last,
+            day: landing ?? today, notes: notes, reason: pick.reason.text, last: known.lastUpdate,
             isSaved: landing != nil, isIn: isIn, next: next,
             start: onStart.map { start in { start(false) } },
             startIndoors: isRun ? onStart.map { start in { start(true) } } : nil, check: check
@@ -220,13 +231,6 @@ private struct PickPage: View {
         if let goal = pick.goal, (1...7).contains(goal.daysLeft) { lines.append(goal.countdown) }
         if model.hasChanged { lines.append("Today has changed. Look again before you start.") }
         return lines
-    }
-
-    private var last: String? {
-        if known.age > known.config.plan.derivedMaxDays { return "Open the app on your phone." }
-        guard known.age >= known.config.plan.derivedOKDays else { return nil }
-        let day = known.today.adding(days: -known.age)
-        return "Last update \(Weekday(rawValue: day.weekday)!.name)"
     }
 
     private var next: [String] {

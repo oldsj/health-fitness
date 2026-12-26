@@ -41,7 +41,7 @@ final class LiftModel {
 
     /// The lift under way, or the one that was just finished, until its summary is closed.
     private(set) var lift: LiftSession?
-    /// What Start would begin. `nil` if today isn't a lift, or there are no workouts yet.
+    /// What Start would begin. `nil` if today isn't a lift or rules one out, or there are no workouts yet.
     private(set) var next: LiftToday?
     /// Of the lift that was just finished.
     private(set) var results: [LiftResult] = []
@@ -182,9 +182,13 @@ final class LiftModel {
         // A day that can't be read says nothing new, so a lift that is going on keeps what was known.
         if today != nil || lift?.state != .live { known = today?.known }
         next = nil
-        if lift == nil, let today, let pick = today.pick {
-            next = try store.liftToday(
-                pick, today.known, wishes: file?.state.wishes(today.known), now: now)
+        if lift == nil, let today {
+            let wishes = file?.state.wishes(today.known)
+            if let pick = today.pick {
+                next = try store.liftToday(pick, today.known, wishes: wishes, now: now)
+            } else if let own = today.own {
+                next = try store.liftToday(own, today.known, wishes: wishes, now: now)
+            }
         }
         ruledOut = lift.flatMap { known?.ruledOut(in: $0) } ?? []
         isIll =
@@ -352,7 +356,7 @@ final class LiftModel {
         }
     }
 
-    func start(_ today: LiftToday, _ pick: Recommendation, _ known: Known) throws {
+    func start(_ today: LiftToday, _ pick: Recommendation?, _ known: Known) throws {
         guard let store else { return }
         let now = Date.now
         let started = try store.startLift(today, pick, known, now: now, in: .current)

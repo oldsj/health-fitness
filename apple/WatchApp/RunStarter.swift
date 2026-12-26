@@ -18,6 +18,8 @@ protocol RunStarter {
     var byHand: String { get }
 
     func start(_ workout: Core::Workout, unit: Core::DistanceUnit, isIndoor: Bool, id: UUID) async throws
+    /// A run without a plan or a pick. It only says when it reaches today's limit.
+    func start(_ run: OwnWorkouts.Run, unit: Core::DistanceUnit, isIndoor: Bool) async throws
 }
 
 /// Hands the run to Apple's Workout app, which records it.
@@ -29,6 +31,11 @@ struct WorkoutAppStarter: RunStarter {
         guard var run = RunSpec(workout, unit: unit) else { throw NotStarted() }
         if isIndoor { run.place = .indoor }
         try await WorkoutPlan(run, id: id).openInWorkoutApp()
+    }
+
+    /// There is nothing to hand over, so the user starts it there.
+    func start(_ run: OwnWorkouts.Run, unit: Core::DistanceUnit, isIndoor: Bool) async throws {
+        throw NotStarted()
     }
 }
 
@@ -51,6 +58,20 @@ struct RecorderStarter: RunStarter {
         guard let script = RunScript(workout, pickID: id, unit: unit, isIndoor: isIndoor) else {
             throw NotStarted()
         }
+        try await record(script) {
+            try await workoutApp.start(workout, unit: unit, isIndoor: isIndoor, id: id)
+        }
+    }
+
+    func start(_ run: OwnWorkouts.Run, unit: Core::DistanceUnit, isIndoor: Bool) async throws {
+        let script = RunScript(title: "Run", unit: unit, isIndoor: isIndoor, mostKm: run.mostKm, parts: [])
+        try await record(script) {
+            try await workoutApp.start(run, unit: unit, isIndoor: isIndoor)
+        }
+    }
+
+    /// - Parameter instead: What to do if this app may not save it to Health.
+    private func record(_ script: RunScript, orElse instead: () async throws -> Void) async throws {
         #if DEBUG && targetEnvironment(simulator)
             if let replaySpeed { return await recorder.replay(script, timesFaster: replaySpeed) }
         #endif
@@ -60,7 +81,7 @@ struct RecorderStarter: RunStarter {
             recorder.done()
             // A stop may have come while the watch asked for access.
             guard !recorder.mustStop(), !recorder.endsSteps() else { throw NotStarted() }
-            try await workoutApp.start(workout, unit: unit, isIndoor: isIndoor, id: id)
+            try await instead()
         case .failed(.notStarted), .idle:
             recorder.done()
             throw NotStarted()

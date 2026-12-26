@@ -153,7 +153,7 @@ private struct RunDone: View {
         let hard = run.parts.filter(\.part.role.isFast)
         let whole = hard.count { $0.result == .done || $0.result == .added }
         if run.end == .feltWrong || hard.isEmpty {
-            return run.end == .done ? "The whole run." : "It counts as what you ran."
+            return run.end == .done && !run.parts.isEmpty ? "The whole run." : "It counts as what you ran."
         }
         return whole == hard.count && run.end == .done
             ? "All \(whole) hard parts done." : "\(whole) of \(planned(hard)) hard parts done."

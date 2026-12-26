@@ -475,6 +475,8 @@ Our own recorder, from step 44. Everything has to be read in one glance, moving,
 
 **Controls.** Pause and End. With steps also Skip and, when [it fits](running.md#following-the-steps), One more. Below them, across the whole width: Something feels wrong. End asks once if the plan isn't done: "End here? 2.1 of 3.5 mi. It counts as what you ran."
 
+**Without a pick** there is "Start a run" with how far it may go today, or why no run is possible, and below it "Start Lift A" with the next of the user's own workouts. The check-in is there too. Nothing starts while something about a sore spot is still on its way from the phone.
+
 **Before the start:** today's run, then Start. Below it "On a treadmill". Three seconds count down, and a tap skips them. The first time, one screen says what the watch is about to ask for and why, with Go on and Not now.
 
 **Afterwards:** the piece goes in, then the sore spot, which can wait with Later, then for a hard run "How hard was it?" with four answers ([order](running.md#after-the-run)).

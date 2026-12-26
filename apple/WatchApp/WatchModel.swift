@@ -75,6 +75,8 @@ final class WatchModel {
 
     var known: Known? { today?.known }
     var pick: Recommendation? { today?.pick }
+    /// What can be recorded, as long as there is no pick.
+    var own: OwnWorkouts? { pick == nil ? today?.own : nil }
     var day: LocalDate { known?.today ?? LocalDate(.now) }
     var config: Core::Config { known?.config ?? Core::Config() }
     var unit: WeekSettings.DistanceUnit { config.plan.unit == .km ? .km : .mi }
@@ -242,7 +244,7 @@ final class WatchModel {
     /// Wakes the phone's app for a new day, if the one here isn't enough or last night isn't in it. It also
     /// tells the phone that this watch is there.
     private func askForDay() {
-        guard pick == nil || known?.age != 0 || pick?.facts.recovery?.status == .waiting,
+        guard pick == nil && own == nil || known?.age != 0 || pick?.facts.recovery?.status == .waiting,
             let hello = try? exchange.hello(asksForDay: true)
         else {
             return
@@ -314,8 +316,9 @@ final class WatchModel {
 
     // MARK: Start
 
-    /// Starts today's run, if it is still today's run. The first time a screen of ours says why the watch is
-    /// about to ask for access, and `goOn` starts.
+    /// Starts today's run, if it is still today's run. Without a pick it starts one without a plan, if that is
+    /// still fine and as far as the screen said. The first time a screen of ours says why the watch is about to
+    /// ask for access, and `goOn` starts.
     func start(isIndoor: Bool) async {
         self.isIndoor = isIndoor
         if starter is RecorderStarter, source != nil, !explainsRun, await recorder.needsToAsk() {
@@ -324,22 +327,28 @@ final class WatchModel {
         }
         // Its recording would end with the start of ours.
         await lifting.saveLeftRecording()
-        let shown = pick?.pick
+        let shown = (pick?.pick, own?.run)
         (couldNotStart, hasChanged, soreOnRun) = (false, false, nil)
         // An answer, a message or midnight may have come since.
         reload()
-        guard phase == .ready, !isEmergency, let known, let pick, pick.pick == shown, !pick.isDone,
-            pick.pick.run != nil
-        else {
+        guard phase == .ready, !isEmergency, let known, (pick?.pick, own?.run) == shown else {
             hasChanged = true
             return
         }
+        let unit = known.config.plan.unit
         do {
-            let id = try store.startRun(pick, known, file: file, now: .now)
-            isBack = false
-            reload()
-            try await starter.start(
-                pick.pick, unit: known.config.plan.unit, isIndoor: isIndoor, id: id)
+            if let pick, !pick.isDone, pick.pick.run != nil {
+                let id = try store.startRun(pick, known, file: file, now: .now)
+                isBack = false
+                reload()
+                try await starter.start(pick.pick, unit: unit, isIndoor: isIndoor, id: id)
+            } else if let run = own?.run {
+                try file.update { $0.runStarted = .now }
+                isBack = false
+                try await starter.start(run, unit: unit, isIndoor: isIndoor)
+            } else {
+                hasChanged = true
+            }
         } catch {
             try? file.update { $0.runStarted = nil }
             // With a stop, nobody is told how to do it by hand.
@@ -375,7 +384,7 @@ final class WatchModel {
             after: call,
             orElse: RunScript(
                 title: "Run", kind: pick?.pick.kind.isRun == true ? pick!.pick.kind : .easy,
-                unit: config.plan.unit, mostKm: pick?.pick.run?.mostKm, parts: []))
+                unit: config.plan.unit, mostKm: pick?.pick.run?.mostKm ?? own?.run?.mostKm, parts: []))
     }
 
     /// It counts from now on, also before Health has it.
@@ -401,13 +410,12 @@ final class WatchModel {
 
     // MARK: A lift
 
-    /// Starts today's lift, if it is still the one on the screen.
+    /// Starts today's lift, if it is still the one on the screen. Without a pick it is the user's own.
     func startLift() {
         let shown = lifting.next
         hasChanged = false
         reload()
-        guard phase == .ready, !isEmergency, let known, let pick, let lift = lifting.next, lift == shown
-        else {
+        guard phase == .ready, !isEmergency, let known, let lift = lifting.next, lift == shown else {
             hasChanged = true
             return
         }
