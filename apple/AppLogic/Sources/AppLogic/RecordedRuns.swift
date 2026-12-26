@@ -80,6 +80,8 @@ struct RecordedRun {
         let parts = session.body.parts.filter {
             ($0.role == .hard || $0.role == .quick) && $0.result != .added
         }
+        // It ended in the warm-up, so that kind keeps its turn.
+        guard !parts.isEmpty else { return nil }
         return HardRun(
             id: session.id.text, day: session.body.day.date, run: run,
             parts: parts.map {

@@ -215,7 +215,7 @@ The phone gives `derive` two lists: `History.hardRuns`, made with `HardRun` from
 
 Without a race, the allowed one that was done longest ago. For a race, [its table](recommendation.md#building-up) goes first. Everything that limits a quality run today stays: when one is due, spacing, 40% of the week, and the distance limit. One that has no room is made shorter: steady to 15 minutes, threshold to 3 × 8, the others to 3 repeats. If that is still too much, the next one takes its turn. Before a race with a target time that is 6 × 2 min. Quick and relaxed comes last, and in a small week its 3 repeats may be more than the 40%. It is the only one on a bone that is healing, and by hand on a day that rules a quality run out or before one is due, in the weeks before a race too. The distance is worked out with the pace below, also while the session goes by feel and shows none.
 
-One that was never done goes first, in the order of the table. A quality run whose kind nobody knows counts for the table, but not as one of the kinds.
+One that was never done goes first, in the order of the table. A quality run whose kind nobody knows counts for the table, but not as one of the kinds. The same goes for one that ended in the warm-up, so its kind keeps its turn.
 
 | Quality runs in the last 42 days | Allowed |
 | --- | --- |
