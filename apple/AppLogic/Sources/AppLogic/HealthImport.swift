@@ -224,6 +224,7 @@ public struct HealthImport: Sendable {
                     try writer.delete(RunSession.self, run.id)
                 }
             }
+            try writer.linkImports(days: range(plus: 1))
             try writer.linkCheckIns(today: today)
         }
         return !found.isEmpty

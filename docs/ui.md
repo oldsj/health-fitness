@@ -152,7 +152,7 @@ From ⋯ on Today. It holds what setup asked, the user's data, and nothing the a
 | Lifting | Time for a lift, "Lift days always train legs" |
 | Easy runs and rides | Heart rate limit, with where it comes from. Length of a ride or walk. Units |
 | Optional logs | The day, with Protein and Drinks. The week's food question. Keep my words. All off at first, each with "Never show this" |
-| Your data | What the app found, Apple Health access, save a copy, bring in a copy |
+| Your data | What the app found, Apple Health access, save a copy, bring in a copy, bring in StrongLifts history, and what came from it with Undo |
 | About | How today's workout is picked, days left on this test version |
 
 Rows for a kind that isn't in the week are hidden. A change to the week shows the days left, laid out again, before it's saved. A kind that's new says how it starts: "The first runs are 20 minutes, mostly walking."

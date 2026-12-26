@@ -78,6 +78,8 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
 
     public let id: RecordID
     public let start: LiftStart
+    /// Where it came from, if it is from another app's file.
+    public let imported: ImportMark?
     /// The device it was started on.
     public let deviceID: RecordID
     public private(set) var startedAt: Moment
@@ -99,7 +101,9 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
     /// Sets of the plan that one from a merged lift stands in for, with that one.
     private var covered: [RecordID: RecordID] = [:]
 
-    /// `nil` until its first event has arrived.
+    /// `nil` until its first event has arrived. One from another app's file is over from the start, so it is
+    /// `nil` until all that was imported has arrived. With half of it, it would look like a lift under way, or
+    /// like one with less in it.
     init?(_ id: RecordID, _ log: [Saved<LiftEvent>]) {
         let log = log.sorted {
             ($0.body.counter, $0.deviceID, $0.id) < ($1.body.counter, $1.deviceID, $1.id)
@@ -108,8 +112,11 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
             if case .started(let start) = event.body.what { (start, event) } else { nil }
         }.first
         guard let (start, startEvent) = first else { return nil }
+        let imported = start.exercises.first.flatMap { ImportMark(core: $0.core) }
+        guard imported == nil || Self.isWhole(start, log) else { return nil }
         self.id = id
         self.start = start
+        self.imported = imported
         deviceID = startEvent.deviceID
         startedAt = startEvent.editedAt
         day = start.day
@@ -230,6 +237,21 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
         if let seen {
             if logs.isSubset(of: seen) { state = .discarded } else { asksAboutDiscard = true }
         }
+    }
+
+    /// Whether every set, the end and the times of an imported lift are here.
+    private static func isWhole(_ start: LiftStart, _ log: [Saved<LiftEvent>]) -> Bool {
+        var missing = Swift.Set(start.exercises.flatMap { $0.sets.map(\.id) })
+        var (hasEnd, hasTimes) = (false, false)
+        for event in log {
+            switch event.body.what {
+            case .setEdited(let set): missing.remove(set.setID)
+            case .finished: hasEnd = true
+            case .detailsChanged(.some, _, _, _, _): hasTimes = true
+            default: break
+            }
+        }
+        return missing.isEmpty && hasEnd && hasTimes
     }
 
     /// Where a set is.

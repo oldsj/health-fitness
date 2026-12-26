@@ -124,8 +124,9 @@ extension LiftSession {
         exercises.flatMap(\.sets).filter { $0.state == .done }.compactMap { $0.loggedAt?.date }.max()
     }
 
-    /// It is over and something was done in it.
+    /// It is over and something was done in it. The app that an imported one came from has saved it there itself.
     fileprivate var countsInHealth: Bool {
-        state == .finished && exercises.contains { $0.doneWork > 0 } && startedAt < (endedAt ?? startedAt)
+        state == .finished && imported == nil && exercises.contains { $0.doneWork > 0 }
+            && startedAt < (endedAt ?? startedAt)
     }
 }

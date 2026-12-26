@@ -64,6 +64,10 @@ Records that fit their schema, for the tests of `packages/Store` and of the serv
 | `merged` | Two versions of one record, `a` and `b`, and what they become in either order: `merged` |
 | `added` | A `saved` record of a kind that is only added, the `other` version that comes in, and which one `stays` |
 
+## stronglifts.csv
+
+A file as StrongLifts might export it, with everything that can go wrong in one: six sets, an exercise that is there twice, a time that is only a word, a row with a comma too many, a date that doesn't exist and one to come, reps as a word, a bench press without a weight, a set of 0 reps, a row without sets, and a column that nobody knows. [learnings.md](../docs/learnings.md#stronglifts-history) says what must come of each.
+
 ## store/
 
 `store/` has a pair for each version of the phone's database: the database as SQL, and the export the app must read from it. Never change a pair whose version has shipped. `NEW_FIXTURES=1 make store` adds the pair for a new version.

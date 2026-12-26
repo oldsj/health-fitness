@@ -41,6 +41,8 @@ final class AppModel {
     /// The user set the app up before it read sleep, and wasn't asked about that yet.
     private(set) var hasHealthQuestion = false
     var problem: Problem?
+    /// An import is being taken back.
+    var isUndoing = false
     /// The day on which the user was last asked whether they want a harder workout than the pick.
     var warnedOn: LocalDate?
     /// The week has runs, or a race is set, which brings its own. Without them, nothing on screen is about
@@ -154,7 +156,30 @@ final class AppModel {
         }
     }
 
+    /// The same for work that takes a while, such as years of lifts. The screen goes on meanwhile.
+    func change(_ title: String, _ change: @escaping @Sendable (Writer) throws -> Void) async -> Bool {
+        guard await away(title, { try $0.write(now: .now, change) }) != nil else { return false }
+        return attempt("Something can't be read") { try load(isReading: reading != nil) }
+    }
+
+    /// Reads or writes away from the screen. `nil` if it didn't work, and then the user reads why.
+    func away<Value: Sendable>(_ title: String, _ body: @escaping @Sendable (Store) throws -> Value) async
+        -> Value?
+    {
+        guard let store else { return nil }
+        let result = await Task.detached { Result { try body(store) } }.value
+        if case .failure(let error) = result { problem = Problem(title: title, text: error.words) }
+        return try? result.get()
+    }
+
     // MARK: Lifting
+
+    /// What came from another app's files.
+    var liftImports: [LiftImport] {
+        // Read again after every change, because `lifting` is new then.
+        _ = lifting
+        return (try? store.read { try $0.liftImports() }) ?? []
+    }
 
     /// Saves a workout with its exercises, weights and gym. Throws only `WeightQuestion`, when there is
     /// something to ask first.
@@ -414,7 +439,8 @@ final class AppModel {
 extension Error {
     /// What the user reads. The place of the problem is in it, and never a value.
     var words: String {
-        switch self as? StoreError {
+        if let refusal = self as? StrongLiftsFile.Refusal { return refusal.words }
+        return switch self as? StoreError {
         case .notAnExport: "This file isn't a copy that this app made."
         case .fromNewerApp: "It was made by a newer version of the app. Update the app first."
         case .damaged(let place): "Something in it can't be right (\(place)). Nothing was changed."

@@ -116,14 +116,15 @@ extension Reader {
     }
 
     /// Without minutes, `Core` would take `config.minutes` as a limit.
-    private static var anyMinutes: Int { 24 * 60 }
+    static var anyMinutes: Int { 24 * 60 }
 
     /// The main muscles of what was lifted in the last 48 hours.
     private func recentMuscles(_ now: Date) throws -> Set<Muscle> {
         let start = now.addingTimeInterval(-48 * 3_600)
         return try lifts().reversed().prefix { $0.startedAt.date > start }.reduce(into: []) {
             muscles, summary in
-            for exercise in try lift(summary.id)?.exercises ?? []
+            guard let lift = try lift(summary.id), !lift.isTimeUnknown else { return }
+            for exercise in lift.exercises
             where exercise.sets.contains(where: { $0.state == .done && $0.role != .warmup }) {
                 muscles.formUnion(exercise.plan.exercise.mainMuscles)
             }

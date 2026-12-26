@@ -69,14 +69,33 @@ public struct LiftTrack: Hashable, Codable, Sendable {
     var lastCut: Cut?
     var backoffMissesInARow = 0
     var cleanBackoffsInARow = 0
+    /// Its last session is from another app's log, and the user has said nothing about it here. `nil` for no.
+    var isFromElsewhere: Bool?
 
     public init(weight: Weight? = nil) {
         self.weight = weight
         reason = weight == nil ? .findStart : .start
     }
 
+    /// From a session in another app's log, whatever was known before it. That log doesn't say what was planned,
+    /// so nothing in it was made or missed. The heaviest weight of that day is the next one, until the user says
+    /// something else.
+    public init(imported sets: [LiftSetResult], on day: LocalDate) {
+        let done = sets.filter { $0.role != .warmup && $0.reps ?? 0 > 0 }
+        self.init(weight: done.compactMap(\.lifted).max { $0.isLighter(than: $1) })
+        (last, lastTrained, lastWeight) = (LastTime(date: day, sets: done), day, weight)
+        // Not a new exercise for this user, so an easy first session here doesn't make a step of two.
+        sessions = 2
+        isFromElsewhere = true
+    }
+
     /// The user picks the next weight between workouts. History stays.
-    public mutating func set(_ weight: Weight) {
+    ///
+    /// - Parameter day: When they did. After an import the gap counts from here: they know how long ago the last
+    ///   session was, and this is the weight that they want to go on with.
+    public mutating func set(_ weight: Weight, on day: LocalDate? = nil) {
+        if isFromElsewhere == true, let day { lastTrained = day }
+        isFromElsewhere = nil
         moveTo(weight, because: .start)
         misses = 0
         returnTo = nil

@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 struct SettingsScreen: View {
     @State private var isEditing = false
     @State private var isBringingIn = false
+    @State private var isBringingInLifts = false
     @State private var copy: CopyFile?
     @Environment(AppModel.self) private var model
 
@@ -31,11 +32,13 @@ struct SettingsScreen: View {
                 LabeledContent("Apple Health read", value: read)
                 Button("Save a copy") { copy = model.makeCopy() }
                 Button("Bring in a copy") { isBringingIn = true }
+                Button("Bring in StrongLifts history") { isBringingInLifts = true }
             } header: {
                 Text("Your data")
             } footer: {
                 Text("Sore spots, check-ins and answers are only on this phone. \(lastCopy)")
             }
+            LiftImportRows()
             #if DEBUG
                 TestRows()
             #endif
@@ -55,6 +58,8 @@ struct SettingsScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $isEditing) { if let week = model.week { WeekEditor(week: week) } }
         .copyImporter(isPresented: $isBringingIn)
+        // A view can ask for one kind of file only.
+        .background { Color.clear.liftFileImporter(isPresented: $isBringingInLifts) }
         .copyExporter($copy)
     }
 

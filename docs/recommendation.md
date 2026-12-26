@@ -762,7 +762,7 @@ Details:
 | 35–55 days | 15% lighter |
 | 56 days or more | 25% lighter, and the first two sessions count as "first time" |
 
-The cut starts from the weight last lifted, not from an increase that was never tried. Until the old weight is reached, a success adds two steps, but never past it. A light day in between counts as training: the cut stays, and the gap starts again. StrongLifts suggests a cut after about a week off. We wait longer because, with two workouts and one or two lifts a week, each exercise normally comes round only every 7–14 days.
+The cut starts from the weight last lifted, not from an increase that was never tried. Until the old weight is reached, a success adds two steps, but never past it. A light day in between counts as training: the cut stays, and the gap starts again. StrongLifts suggests a cut after about a week off. We wait longer because, with two workouts and one or two lifts a week, each exercise normally comes round only every 7–14 days. After an [import](architecture.md#importing-stronglifts-history) the gap counts from the day that the user confirmed or typed the weight, because they knew how long ago the last session was. Lifts are still [light at first](#starting-something-new) if there were few in the last 28 days.
 
 **First time on an exercise:** no guess from other lifts. The app says: "Start light and add weight each set until it feels like 7 out of 10. That's your starting weight." If either of the first two sessions was rated 6 or less, the next step is doubled.
 
@@ -885,7 +885,7 @@ Volume is only compared within one exercise. Light days show as hollow points an
 
 **First weeks:**
 
-- Import the last 90 days of runs, rides, lifts, walks and sleep first, so most people skip the wait. Everything older follows, for charts and records.
+- Import the last 90 days of runs, rides, lifts, walks and sleep first, so most people skip the wait. Everything older follows, for charts and records. Lifts can also come from a [StrongLifts file](architecture.md#importing-stronglifts-history).
 - Under 14 nights: no score. Hours asleep and feel do the job.
 - Under 28 days of runs: ACWR hidden. If the week has a run, ask once for the longest run of the past month, and use it for `run_cap`. Until it's answered the cap is `run_cap_floor_km`. Without a run in the week nothing is asked, and nothing counts as missing.
 - A kind that's new to them [starts small](#starting-something-new).

@@ -13,8 +13,12 @@ struct PastLiftRow: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(lift.workoutName), \(lift.day.date.text())").font(.headline)
-                Text("\(lift.doneSets) of \(counted(lift.plannedSets, "set"))")
-                    .font(.subheadline).foregroundStyle(.quietText)
+                Text(
+                    lift.doneSets == lift.plannedSets
+                        ? counted(lift.doneSets, "set")
+                        : "\(lift.doneSets) of \(counted(lift.plannedSets, "set"))"
+                )
+                .font(.subheadline).foregroundStyle(.quietText)
             }
         }
     }
@@ -45,7 +49,9 @@ private struct PastLiftScreen: View {
                     } header: {
                         Text(exercise.plan.name)
                     } footer: {
-                        if let result = results.first(where: { $0.exercise == exercise.id }) {
+                        if lift.imported == nil,
+                            let result = results.first(where: { $0.exercise == exercise.id })
+                        {
                             Text(
                                 [
                                     result.outcome.words(hasTop: exercise.sets.contains { $0.role == .top }),
@@ -58,6 +64,13 @@ private struct PastLiftScreen: View {
                     }
                 }
                 if let note = lift.note { Section("Note") { Text(note) } }
+                if lift.imported != nil {
+                    Section {
+                    } footer: {
+                        Text(
+                            "From StrongLifts. It doesn't say what was planned, so nothing counts as missed.")
+                    }
+                }
             }
             .navigationTitle("\(lift.start.workoutName), \(lift.day.date.text())")
             .navigationBarTitleDisplayMode(.inline)

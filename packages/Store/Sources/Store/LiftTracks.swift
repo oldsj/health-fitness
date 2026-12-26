@@ -38,17 +38,23 @@ extension Reader {
         var used = Set(groups.flatMap { $0.group.old + [$0.group.unused].compactMap(\.self) })
         for index in groups.indices where groups[index].group.old.isEmpty && groups[index].group.unused == nil
         {
-            let last = try String.fetchOne(
-                db,
-                sql: """
-                    SELECT e.track_id FROM session_exercise e JOIN lift_session s ON s.id = e.session_id
-                    WHERE e.exercise_id = ? AND EXISTS (SELECT 1 FROM track_state WHERE track_id = e.track_id)
-                    ORDER BY s.started_at DESC, s.id DESC
-                    """, arguments: [groups[index].group.exercise.text]
-            ).flatMap(RecordID.init)
-            if let last, used.insert(last).inserted { groups[index].group.unused = last }
+            if let last = try lastTrack(of: groups[index].group.exercise), used.insert(last).inserted {
+                groups[index].group.unused = last
+            }
         }
         return groups.map(\.group)
+    }
+
+    /// The track that an exercise was last lifted on.
+    func lastTrack(of exercise: RecordID) throws -> RecordID? {
+        try String.fetchOne(
+            db,
+            sql: """
+                SELECT e.track_id FROM session_exercise e JOIN lift_session s ON s.id = e.session_id
+                WHERE e.exercise_id = ? AND EXISTS (SELECT 1 FROM track_state WHERE track_id = e.track_id)
+                ORDER BY s.started_at DESC, s.id DESC
+                """, arguments: [exercise.text]
+        ).flatMap(RecordID.init)
     }
 
     /// When a track last changed.
@@ -68,7 +74,10 @@ extension Reader {
 extension Writer {
     /// Brings the rows of the lifts and tracks that changed up to date.
     func settleLifts() throws {
-        guard !unsettled.isEmpty else { return }
+        if !unsettled.isEmpty { try sendingImports(settle) }
+    }
+
+    private func settle() throws {
         var from: TrackPlace?
         var tracks: Set<RecordID> = []
         func start(at place: TrackPlace, _ changed: some Sequence<RecordID>) {
@@ -106,6 +115,13 @@ extension Writer {
                 }
             }
         }
+        // A change can make an imported lift from before it count, or no longer.
+        let imports = try reader.importsThatMove(tracks, events)
+        let judged = try reader.importsThatMoved(tracks)
+        let start = tracks.reduce(start) { start, track in
+            let changed = imports[track, default: []].symmetricDifference(judged[track, default: []])
+            return min(start, changed.min() ?? start)
+        }
         for track in tracks {
             try db.execute(
                 sql: "DELETE FROM track_state WHERE track_id = ? AND (at, source_id) >= (?, ?)",
@@ -140,13 +156,30 @@ extension Writer {
             case .event(let event):
                 var track = try reader.track(event.trackID, before: place) ?? LiftTrack()
                 switch event.what {
-                case .weightSet(let weight): track.set(weight)
+                case .weightSet(let weight):
+                    track.set(weight, on: Moment(place.at).flatMap { Day($0, in: "UTC") }?.date)
                 case .usualBackoffDrop: track.resetBackoffDrop()
                 case .copied(let source): track = try reader.track(source, before: place) ?? track
                 }
                 try save(track, of: event.trackID, at: place, position: 0)
             case .lift(let id):
                 guard let lift = try reader.lift(id), let results = lift.results else { continue }
+                if lift.imported != nil {
+                    // The same exercise can be in it twice.
+                    let sets = Dictionary(grouping: lift.exercises.indices) {
+                        lift.exercises[$0].plan.trackID
+                    }
+                    .mapValues { $0.flatMap { results[$0].sets } }
+                    for (index, exercise) in lift.exercises.enumerated() {
+                        let id = exercise.plan.trackID
+                        guard imports[id]?.contains(place) == true else { continue }
+                        try save(
+                            LiftTrack(imported: sets[id]!, on: lift.day.date), of: id, at: place,
+                            position: index,
+                            outcome: .held)
+                    }
+                    continue
+                }
                 var book = lift.book
                 for (index, exercise) in lift.exercises.enumerated()
                 where tracks.contains(exercise.plan.trackID) {
@@ -238,6 +271,9 @@ struct Unsettled {
             let place = TrackPlace(at: record.editedAt.text, source: record.id.text)
             let track = try TrackEvent.read(json).trackID
             tracks[track] = min(tracks[track] ?? place, place)
+            if case .copied(let source) = try TrackEvent.read(json).what {
+                tracks[source] = min(tracks[source] ?? place, place)
+            }
         default: break
         }
     }
