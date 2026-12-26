@@ -64,7 +64,6 @@ struct HealthSetup: View {
 
 /// Counts by kind and, with runs in the week, what the app makes of them.
 struct FoundRows: View {
-    @State private var longest: Double?
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
 
@@ -115,7 +114,7 @@ struct FoundRows: View {
             older
         }
         if model.runs {
-            if known.log.needsLongestRun(on: known.today) { longestRun }
+            if LongestRunQuestion.isNeeded(model) { longestRun }
             if let running = model.pick.facts.running {
                 Section("Running") { RunningRows(running: running) }
             }
@@ -142,18 +141,7 @@ struct FoundRows: View {
     }
 
     private var longestRun: some View {
-        Ask("What was your longest run this month?") {
-            HStack {
-                TextField("Distance", value: $longest, format: .number).keyboardType(.decimalPad)
-                Text(unit.symbol).foregroundStyle(.quietText)
-                Button("Save") { save(longest.map(unit.km(from:)) ?? 0) }.disabled(longest ?? 0 <= 0)
-            }
-            Button("I haven't run") { save(0) }
-        }
-    }
-
-    private func save(_ km: Double) {
-        model.save { try $0.answer(Question.longestRunKm, .number(km), on: known.today) }
+        Ask("What was your longest run this month?") { LongestRunRows() }
     }
 
     @ViewBuilder private var runs: some View {

@@ -96,6 +96,7 @@ import Testing
             ("boneStressWeekShare", { $0.pain.boneStressWeekShare = 0.5 }),
             ("emergencyUndoMinutes", { $0.pain.emergencyUndoMinutes = 60 }),
             ("runStep", { $0.training.runStep = 0.3 }), ("runCapFloorKm", { $0.training.runCapFloorKm = 50 }),
+            ("longestRunAsksAgainKm", { $0.training.longestRunAsksAgainKm = 90 }),
             ("caution.rest", { $0.caution.rest = 9 }), ("breaks", { $0.training.breaks = [] }),
             ("breaks", { $0.training.breaks[2].isRunWalk = false }),
             ("races", { $0.training.races = [] }), ("races", { $0.training.races[3].restDays = 1 }),

@@ -651,7 +651,15 @@ private func easyRunToday() throws -> UserOverride {
     try check(89, isAsked: true, after: 60) {
         try $0.answer(Question.nothingOlder(.workouts), .bool(true), on: today)
     }
-    try check(6, isAsked: false, after: 120) { try $0.answer(Question.longestRunKm, .number(9), on: today) }
+    // 90 for 9 is soon typed. Both devices go by the answer as it was put right.
+    for (seconds, km) in [(120.0, 90.0), (130, 9)] {
+        try check(6, isAsked: false, after: seconds) {
+            try $0.answer(Question.longestRunKm, .number(km), on: today)
+        }
+        let log = try #require(try pair.today(at: now.addingTimeInterval(seconds))).known.log
+        #expect(log.longestRunAnswer(on: today) == km)
+        #expect(abs(log.runCapKm(on: today, config: TrainingConfig()) - km * 1.1) < 0.01)
+    }
     try check(89, isAsked: false, after: 180) { try $0.answer(Question.longestRunKm, .number(0), on: today) }
 }
 

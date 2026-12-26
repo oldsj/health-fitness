@@ -989,6 +989,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `race_ratio_advise` | 2 for a half or longer, 3 for shorter | E/J |
 | `derived_ok_days` / `derived_max_days` | 3 / 7 | J |
 | `run_cap_floor_km` | 3 | J |
+| `longest_run_asks_again_km`: above this the app asks once more whether the longest run is right | 45 | J |
 | Smallest old week to take a share of | 1 km | J |
 | First run after `worse` | 50% of the last fine one, at least 1.5 km | J |
 | Growth back after a stop of 7 days or more | 20% a week. Bone edge and healing bone: 10% | J |

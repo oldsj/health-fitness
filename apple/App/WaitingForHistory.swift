@@ -3,36 +3,92 @@ import Core
 import Design
 import SwiftUI
 
-/// Asked while there are fewer than 30 days of runs that anyone recorded. Until it is answered, runs are at
-/// their shortest or go by the few that are here.
+/// Asked while there are fewer than 30 days of runs that anyone recorded, because the cap follows from it. The
+/// answer stays in view for as long as it counts, so that a typing mistake can be seen and put right.
 struct LongestRunQuestion: View {
-    @State private var longest: Double?
     @Environment(AppModel.self) private var model
 
-    private var unit: WeekSettings.DistanceUnit { model.week?.distanceUnit ?? .km }
+    private var known: Known { model.known }
+    private var isAtItsShortest: Bool {
+        let training = known.config.training
+        return known.log.runCapKm(on: known.today, config: training) <= training.runCapFloorKm
+    }
+
+    static func isNeeded(_ model: AppModel) -> Bool {
+        let (log, today) = (model.known.log, model.known.today)
+        return model.runs && (log.needsLongestRun(on: today) || log.longestRunAnswer(on: today) != nil)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("What was your longest run this month?").font(.headline)
-            Text("Runs stay short until you say.").foregroundStyle(.quietText)
-            HStack {
-                TextField("Distance", value: $longest, format: .number)
-                    .keyboardType(.decimalPad)
-                    .textFieldStyle(.roundedBorder)
-                Text(unit.symbol).foregroundStyle(.quietText)
-                Button("Save") { save(longest.map(unit.km(from:)) ?? 0) }
-                    .disabled(longest ?? 0 <= 0)
-                    .frame(minWidth: 44, minHeight: 44)
+            if known.log.needsLongestRun(on: known.today) {
+                Text("What was your longest run this month?").font(.headline)
+                if isAtItsShortest { Text("Runs stay short until you say.").foregroundStyle(.quietText) }
             }
-            Button("I haven't run") { save(0) }.frame(minHeight: 44)
+            LongestRunRows().textFieldStyle(.roundedBorder)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quietFill, in: .rect(cornerRadius: 16))
     }
+}
+
+/// The two answers, or the one that was given, with a way to change it.
+struct LongestRunRows: View {
+    @State private var longest: Double?
+    @State private var isChanging = false
+    @State private var isSure = false
+    @Environment(AppModel.self) private var model
+
+    private var unit: WeekSettings.DistanceUnit { model.week?.distanceUnit ?? .km }
+    private var km: Double { longest.map(unit.km(from:)) ?? 0 }
+
+    var body: some View {
+        if let said = model.known.log.longestRunAnswer(on: model.known.today), !isChanging {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Your longest run this month")
+                    Text(said > 0 ? "\(unit.text(km: said)), as you said" : "None, as you said")
+                        .foregroundStyle(.quietText)
+                }
+                .accessibilityElement(children: .combine)
+                Spacer()
+                Button("Change") { change(said) }.frame(minWidth: 44, minHeight: 44)
+            }
+        } else {
+            HStack {
+                TextField("Distance", value: $longest, format: .number)
+                    .keyboardType(.decimalPad)
+                Text(unit.symbol).foregroundStyle(.quietText)
+                Button("Save") {
+                    if km > model.known.config.training.longestRunAsksAgainKm {
+                        isSure = true
+                    } else {
+                        save(km)
+                    }
+                }
+                .disabled(km <= 0)
+                .frame(minWidth: 44, minHeight: 44)
+                .confirmationDialog(
+                    "\(unit.text(km: km)), is that right?", isPresented: $isSure, titleVisibility: .visible
+                ) {
+                    Button("Yes, \(unit.text(km: km))") { save(km) }
+                    Button("No, change it", role: .cancel) {}
+                } message: {
+                    Text("The most to run today follows from it.")
+                }
+            }
+            Button("I haven't run") { save(0) }.frame(minHeight: 44)
+        }
+    }
+
+    private func change(_ km: Double) {
+        (longest, isChanging) = (km > 0 ? (unit.value(ofKm: km) * 100).rounded() / 100 : nil, true)
+    }
 
     private func save(_ km: Double) {
         model.save { try $0.answer(Question.longestRunKm, .number(km), on: model.known.today) }
+        (longest, isChanging) = (nil, false)
     }
 }
 

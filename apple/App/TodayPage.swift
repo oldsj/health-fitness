@@ -319,7 +319,7 @@ struct TodayPage: View {
     }
 
     @ViewBuilder private var longestRunQuestion: some View {
-        if model.runs, known.log.needsLongestRun(on: known.today) { LongestRunQuestion() }
+        if LongestRunQuestion.isNeeded(model) { LongestRunQuestion() }
     }
 
     @ViewBuilder private var nightsQuestion: some View {
