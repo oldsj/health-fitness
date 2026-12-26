@@ -70,6 +70,9 @@ public struct Known: Sendable {
     /// On the watch: what was said about a sore spot isn't the same here and in the day from the phone. A
     /// pick could leave out a stop, so there is none until both have arrived.
     public let isBehind: Bool
+    /// What sore spots rule out during a run or a lift, which can't wait until both have arrived: whatever
+    /// either of the two says, until they agree. The pick doesn't look at this.
+    let limitsNow: [Core::Limits]
     let past: PastPicks
     var inputCounter: Int
     /// The race as it is saved. `nil` on the watch, which gets what it needs of it in the day.
@@ -206,7 +209,8 @@ public struct Known: Sendable {
         let sentPain = Dictionary(
             uniqueKeysWithValues: (sent?.snapshot.derived.pain ?? []).map { ($0.issue.id, $0) })
         let loading = all.sorted { $0.body.startedAt < $1.body.startedAt }.filter(\.body.loadsBody)
-        spots = try reader.issues().filter { $0.body.closedOn == nil }.map { issue in
+        let issues = try reader.issues()
+        let spots = try issues.filter { $0.body.closedOn == nil }.map { issue in
             let checks = try reader.painChecks(issue: issue.id)
             // The day from the phone can have check-ins that haven't arrived by themselves yet.
             var record = try sentPain[issue.id.text] ?? PainRecord(issue: Core::PainIssue(issue))
@@ -216,6 +220,20 @@ public struct Known: Sendable {
                 issue: issue, checks: checks, record: record,
                 status: record.status(on: today, log: log, config: config))
         }
+        self.spots = spots
+        let openedHere = try spots.compactMap { spot -> PainRecord? in
+            let issue = try Core::PainIssue(spot.issue)
+            guard issue != spot.record.issue else { return nil }
+            return PainRecord(issue: issue, checkIns: spot.record.checkIns, visits: spot.record.visits)
+        }
+        // One that was closed as a mistake is here too, so that an older day doesn't bring it back.
+        let here = Set(issues.map(\.id.text))
+        let onlySent = sentPain.values.filter { !here.contains($0.issue.id) }.map {
+            PainRecord(issue: $0.issue, checkIns: $0.checkIns, visits: $0.visits + coreVisits)
+        }
+        limitsNow =
+            spots.map(\.status.limits)
+            + (openedHere + onlySent).map { $0.status(on: today, log: log, config: config).limits }
 
         // One that is described again keeps its ID, so the ID alone isn't enough.
         isBehind =

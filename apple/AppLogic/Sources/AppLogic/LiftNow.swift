@@ -104,8 +104,7 @@ extension Known {
     }
 
     private func rulesOut(_ exercise: LiftSession.Exercise) -> Bool {
-        spots.contains { spot in
-            let limits = spot.status.limits
+        limitsNow.contains { limits in
             if limits.avoidExercises.contains(exercise.plan.exercise.id) { return true }
             return limits.areas.contains { area, limit in
                 switch exercise.plan.exercise.areas[area] {
