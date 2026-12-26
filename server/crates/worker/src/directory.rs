@@ -522,7 +522,7 @@ impl Directory {
         self.db.transaction(|| {
             self.db.run(
                 "INSERT INTO user (id, store_id) VALUES (?1->>'user', ?1->>'store')
-                 ON CONFLICT (id) DO UPDATE SET store_id = excluded.store_id",
+                 ON CONFLICT (id) DO UPDATE SET store_id = excluded.store_id, backup_at = NULL",
                 ids.clone(),
             )?;
             let keep = "UPDATE store SET delete_at = NULL WHERE id = ?1->>'store'";
@@ -635,6 +635,7 @@ impl Directory {
     async fn back_up(&self, users: Vec<User>) -> Outcome<Value> {
         let mut backups = Vec::new();
         let mut failed = 0;
+        let mut was_switched = false;
         for User {
             id: user_id,
             store_id,
@@ -648,7 +649,10 @@ impl Directory {
                         log::failed("old_backups_failed", at);
                     }
                 }
-                Ok(None) => {}
+                // Nothing is left to back up of someone who deleted everything.
+                Ok(None) if matches!(self.user(&user_id), Ok(None)) => {}
+                // The new store has no backup yet.
+                Ok(None) => was_switched = true,
                 Err(fault) => {
                     failed += 1;
                     if let Fault::Broken(at) = fault {
@@ -657,7 +661,7 @@ impl Directory {
                 }
             }
         }
-        if failed == 0 {
+        if failed == 0 && !was_switched {
             self.db.set_word(BACKED_UP_AT, &time(now()))?;
         }
         Ok(json!({ "backups": backups, "failed": failed }))

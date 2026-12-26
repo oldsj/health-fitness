@@ -728,7 +728,7 @@ Making a pairing code, backing up now and restoring are done by scripts that the
 
 A misspelled or unknown field is refused. A failed restore leaves nothing behind. `bad_backup` means that the file is damaged, so take another. `restore_failed` means that something went wrong on the way, so try again.
 
-**A restore never overwrites anything.** Restore and switch are separate commands. The old store is kept for 30 days and then deleted, and so is a restored one that was never switched to. Until then the owner can switch back. Only the store in use gets nightly backups. Backups hold no tokens, so a new phone is always paired again. Phones that are already paired follow the switch.
+**A restore never overwrites anything.** Restore and switch are separate commands. The old store is kept for 30 days and then deleted, and so is a restored one that was never switched to. Until then the owner can switch back. Only the store in use gets nightly backups. After a switch it counts as not backed up yet, so it gets one within the hour. Backups hold no tokens, so a new phone is always paired again. Phones that are already paired follow the switch.
 
 **To look at a backup on a phone,** restore it with `as_copy`, make a code for the `user_id` in the answer, and pair the test copy of the app with that. The copy is a separate user from then on. Nothing done on that phone reaches the real user, and neither user's store can be switched to the other's. A copy gets no backups. It goes when the operator deletes its store, when the phone deletes the account, when the real user deletes theirs, or after 30 days.
 
