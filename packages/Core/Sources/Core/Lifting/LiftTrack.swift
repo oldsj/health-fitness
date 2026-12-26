@@ -75,6 +75,17 @@ public struct LiftTrack: Hashable, Codable, Sendable {
         reason = weight == nil ? .findStart : .start
     }
 
+    /// From a session in another app's log, whatever was known before it. That log doesn't say what was planned,
+    /// so nothing in it was made or missed. The heaviest weight of that day is the next one, until the user says
+    /// something else.
+    public init(imported sets: [LiftSetResult], on day: LocalDate) {
+        let done = sets.filter { $0.role != .warmup && $0.reps ?? 0 > 0 }
+        self.init(weight: done.compactMap(\.lifted).max { $0.isLighter(than: $1) })
+        (last, lastTrained, lastWeight) = (LastTime(date: day, sets: done), day, weight)
+        // Not a new exercise for this user, so an easy first session here doesn't make a step of two.
+        sessions = 2
+    }
+
     /// The user picks the next weight between workouts. History stays.
     public mutating func set(_ weight: Weight) {
         moveTo(weight, because: .start)

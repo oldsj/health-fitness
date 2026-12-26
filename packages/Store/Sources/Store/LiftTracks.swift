@@ -38,17 +38,23 @@ extension Reader {
         var used = Set(groups.flatMap { $0.group.old + [$0.group.unused].compactMap(\.self) })
         for index in groups.indices where groups[index].group.old.isEmpty && groups[index].group.unused == nil
         {
-            let last = try String.fetchOne(
-                db,
-                sql: """
-                    SELECT e.track_id FROM session_exercise e JOIN lift_session s ON s.id = e.session_id
-                    WHERE e.exercise_id = ? AND EXISTS (SELECT 1 FROM track_state WHERE track_id = e.track_id)
-                    ORDER BY s.started_at DESC, s.id DESC
-                    """, arguments: [groups[index].group.exercise.text]
-            ).flatMap(RecordID.init)
-            if let last, used.insert(last).inserted { groups[index].group.unused = last }
+            if let last = try lastTrack(of: groups[index].group.exercise), used.insert(last).inserted {
+                groups[index].group.unused = last
+            }
         }
         return groups.map(\.group)
+    }
+
+    /// The track that an exercise was last lifted on.
+    func lastTrack(of exercise: RecordID) throws -> RecordID? {
+        try String.fetchOne(
+            db,
+            sql: """
+                SELECT e.track_id FROM session_exercise e JOIN lift_session s ON s.id = e.session_id
+                WHERE e.exercise_id = ? AND EXISTS (SELECT 1 FROM track_state WHERE track_id = e.track_id)
+                ORDER BY s.started_at DESC, s.id DESC
+                """, arguments: [exercise.text]
+        ).flatMap(RecordID.init)
     }
 
     /// When a track last changed.
@@ -147,6 +153,24 @@ extension Writer {
                 try save(track, of: event.trackID, at: place, position: 0)
             case .lift(let id):
                 guard let lift = try reader.lift(id), let results = lift.results else { continue }
+                if lift.imported != nil {
+                    // The same exercise can be in it twice.
+                    let sets = Dictionary(grouping: lift.exercises.indices) {
+                        lift.exercises[$0].plan.trackID
+                    }
+                    .mapValues { $0.flatMap { results[$0].sets } }
+                    for (index, exercise) in lift.exercises.enumerated() {
+                        let id = exercise.plan.trackID
+                        guard tracks.contains(id), sets[id]!.contains(where: { $0.reps != nil }) else {
+                            continue
+                        }
+                        try save(
+                            LiftTrack(imported: sets[id]!, on: lift.day.date), of: id, at: place,
+                            position: index,
+                            outcome: .held)
+                    }
+                    continue
+                }
                 var book = lift.book
                 for (index, exercise) in lift.exercises.enumerated()
                 where tracks.contains(exercise.plan.trackID) {

@@ -198,7 +198,9 @@ extension Reader {
         let rows = try Row.fetchAll(
             db,
             sql: """
-                SELECT s.id AS lift, s.day, e.position AS place, e.is_seconds, e.is_light, l.* FROM session_exercise e
+                SELECT s.id AS lift, s.day, e.position AS place, e.is_seconds, e.is_light, l.*,
+                EXISTS (SELECT 1 FROM lift_event v WHERE v.session_id = s.id AND \(ImportMark.isMarked("v"))) AS is_imported
+                FROM session_exercise e
                 JOIN lift_session s ON s.id = e.session_id
                 JOIN lift_set l ON l.session_id = e.session_id AND l.exercise_position = e.position
                 WHERE e.exercise_id = ? AND s.state = 'finished' AND l.state = 'done' AND l.role <> 'warmup'
@@ -226,7 +228,8 @@ extension Reader {
                 result.append(
                     LiftedExercise(
                         exerciseID: exercise.text, workoutID: place.0, day: day.date, sets: [set],
-                        isSeconds: row["is_seconds"], isLight: row["is_light"]))
+                        isSeconds: row["is_seconds"], isLight: row["is_light"],
+                        origin: row["is_imported"] ? .imported : .logged))
                 last = place
             }
         }

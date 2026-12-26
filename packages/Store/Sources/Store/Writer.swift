@@ -551,7 +551,7 @@ public final class Writer {
 
     /// Puts a record on the lists of every peer that takes its kind, or only of `peer`. One that is
     /// on a list keeps its place, so it still goes out before the picks that know of it.
-    private func queue(_ record: Record, for peer: RecordID? = nil) throws {
+    func queue(_ record: Record, for peer: RecordID? = nil) throws {
         try db.cachedStatement(
             sql: """
                 INSERT OR IGNORE INTO unsent (peer_id, kind, id)
