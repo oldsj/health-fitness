@@ -310,6 +310,8 @@ The background delivery entitlement is `com.apple.developer.healthkit.background
 5. Count the group once, for training load and for what the week still owes.
 6. Leave out any workout that has the metadata key `TestWorkout`. The test app puts it on every workout it saves.
 
+**The day of a workout** comes from the time zone in it (`HKMetadataKeyTimeZone`), which our app puts on the runs and lifts it saves. One without gets the zone the device is in when it is first read, and keeps that day however far the user travels before it is read again.
+
 An app can delete only the workouts it saved itself. A test run recorded by Apple's Workout app has no such key, so the user deletes it in Fitness, or marks it as left out in our app.
 
 **The engine must work with only a Health strength workout.** Sets make it better, for example by showing that yesterday was heavy on the legs, but a strength workout of at least 20 minutes from another app still counts as one lift. The app asks once whether it trained legs.

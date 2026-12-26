@@ -156,6 +156,26 @@ actor FakeHealth: HealthSource {
     #expect(known.log.needsLongestRun(on: today) == false)
 }
 
+@Test func travelDoesNotMoveAWorkout() async throws {
+    let phone = try Phone()
+    let late = calendar.date(bySettingHour: 23, minute: 30, second: 0, of: now)!
+    var run = HealthWorkout(
+        id: UUID(), kind: .run, start: late, end: late.addingTimeInterval(1_500), timeZone: zone,
+        isTimeZoneKnown: false, source: "com.example.runs", km: 4)
+    func read() async throws -> Store::Workout? {
+        try await phone.read(FakeHealth([run]), at: run.end.addingTimeInterval(3_600))
+        return try phone.store.read { try $0.find(Store::Workout.self, RecordID(run.id)) }?.body
+    }
+    #expect(try await read()?.day == Day(today))
+
+    // An hour ahead, where it is already the next day.
+    run.timeZone = TimeZone(identifier: "America/New_York")!
+    let moved = try await read()
+    #expect(moved?.day == Day(today) && moved?.tz == zone.identifier)
+    // What the workout itself says counts.
+    run.isTimeZoneKnown = true
+    #expect(try await read()?.day == Day(today.adding(days: 1)))
+}
 // MARK: Setup
 
 @Test(arguments: StartingMix.allCases) func setupIsSaved(_ start: StartingMix) throws {
