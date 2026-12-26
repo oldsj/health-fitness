@@ -111,9 +111,11 @@ struct PlanScreen: View {
 
     /// "Then easy run, 5 km, about 32 min", on a day with two that are still ahead.
     private func then(_ cell: WeekCell) -> String? {
-        guard cell.workout != nil, let second = model.pick.week[cell.day]?.second?.workout else { return nil }
-        return ["Then \(second.name.lowercased())", second.length(unit)].filter { !$0.isEmpty }
-            .joined(separator: ", ")
+        guard cell.workout != nil, let second = model.pick.week[cell.day]?.second else { return nil }
+        return [
+            "Then \(second.workout.name.lowercased())", second.workout.length(unit),
+            second.hoursAfter.map { "at least \($0) hours later" },
+        ].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 
