@@ -209,7 +209,7 @@ extension PainStatus {
     }
 
     /// What is allowed today. Without runs in the week, nothing is about running.
-    func allowed(in week: WeekSettings) -> [String] {
+    func allowed(in week: WeekSettings, _ lifting: Lifting) -> [String] {
         guard state != .resolved else { return [] }
         var lines: [String] = []
         if stopSigns.contains(.clotSigns) { lines.append("Call a doctor now. Don't wait until tomorrow.") }
@@ -246,6 +246,14 @@ extension PainStatus {
             case .worse: lines.append("Skip or swap lifts that load it a lot.")
             case .watch: lines.append("Lifts that load it a lot are 10% lighter.")
             case .managed, .resolved: break
+            }
+        }
+        let skipped = lifting.skipped(limits.avoidExercises)
+        if !skipped.isEmpty { lines.append("Skip \(skipped.formatted(.list(type: .and))).") }
+        // Said here too, because nobody opens an old visit to look.
+        if !lifting.exercises.isEmpty {
+            lines += lifting.typed(limits.avoidExercises).map {
+                "“\($0)” isn't skipped yet. Open the visit and pick it from the list."
             }
         }
         if state != .stop {

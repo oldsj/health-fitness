@@ -15,7 +15,6 @@ struct VisitScreen: View {
     @State private var result: Store::Visit.Result?
     @State private var limits = Store::Visit.Limits()
     @State private var longest: Double?
-    @State private var avoid = ""
     @State private var hasEnd = false
     @State private var end = Date.now
     @State private var ridingOK: Bool?
@@ -35,7 +34,6 @@ struct VisitScreen: View {
         _pain = State(initialValue: visit.painAtVisit)
         _result = State(initialValue: visit.result)
         _limits = State(initialValue: visit.limits ?? .init())
-        _avoid = State(initialValue: (visit.limits?.avoid ?? []).joined(separator: ", "))
         if let end = visit.noRunUntil ?? visit.limitsUntil {
             _hasEnd = State(initialValue: true)
             _end = State(initialValue: end.date.date)
@@ -84,9 +82,7 @@ struct VisitScreen: View {
                 if isReady, let status {
                     Ask("What that means", note: "The app can't check a visit. It goes by what you enter.") {
                         ResultLabel(status: status, runs: model.runs)
-                        if let week = model.week {
-                            ForEach(status.allowed(in: week), id: \.self) { Text($0) }
-                        }
+                        ForEach(model.allowed(status), id: \.self) { Text($0) }
                     }
                 }
                 if old != nil {
@@ -131,8 +127,43 @@ struct VisitScreen: View {
                 Text("They didn't say").tag(Int?.none)
                 ForEach(0...5, id: \.self) { Text("\($0)").tag(Optional($0)) }
             }
-            TextField("Exercises to skip, with commas", text: $avoid)
+            skipRows
             endRows("Until a date")
+        }
+    }
+
+    @ViewBuilder private var skipRows: some View {
+        let exercises = model.lifting.exercisesToSkip
+        let avoid = limits.avoid ?? []
+        if !exercises.isEmpty {
+            DisclosureGroup {
+                ForEach(exercises) { Toggle($0.name, isOn: skips($0.id)) }
+            } label: {
+                let names = model.lifting.skipped(avoid)
+                LabeledContent(
+                    "Exercises to skip", value: names.isEmpty ? "None" : names.formatted(.list(type: .and)))
+            }
+        }
+        ForEach(model.lifting.typed(avoid), id: \.self) { words in
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("“\(words)”")
+                    Text("Not skipped yet. Pick it from the list, then remove this.")
+                        .font(.subheadline).foregroundStyle(.quietText)
+                }
+                Spacer(minLength: 8)
+                Button("Remove") { skips(words).wrappedValue = false }.buttonStyle(.borderless)
+            }
+        }
+    }
+
+    private func skips(_ exercise: String) -> Binding<Bool> {
+        Binding {
+            limits.avoid?.contains(exercise) == true
+        } set: { on in
+            let others = (limits.avoid ?? []).filter { $0 != exercise }
+            let all = on ? others + [exercise] : others
+            limits.avoid = all.isEmpty ? nil : all
         }
     }
 
@@ -208,9 +239,6 @@ struct VisitScreen: View {
         if result == .okWithLimits {
             var limits = limits
             limits.longestKm = longest.flatMap { $0 > 0 ? unit.km(from: $0) : nil }
-            let names = avoid.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty }
-            limits.avoid = names.isEmpty ? nil : names
             (visit.limits, visit.limitsUntil) = (limits, end)
         }
         return visit

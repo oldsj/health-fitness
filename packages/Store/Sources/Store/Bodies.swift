@@ -1247,7 +1247,8 @@ public struct Visit: RecordBody {
         public var runsPerWeek: Int?
         public var noSpeed: Bool?
         public var noHills: Bool?
-        /// Exercises to avoid, in the user's words.
+        /// The IDs of the exercises to avoid. Visits from before there was a list have the user's words, which rule
+        /// out nothing.
         public var avoid: [String]?
 
         public init(

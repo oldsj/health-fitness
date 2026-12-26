@@ -41,6 +41,10 @@ final class AppModel {
     var warnedOn: LocalDate?
     /// The week has runs. Without them, nothing on screen is about running.
     var runs: Bool { week.map { $0.mix.runs > 0 } ?? false }
+    /// What a sore spot allows today.
+    func allowed(_ status: PainStatus) -> [String] {
+        week.map { status.allowed(in: $0, lifting) } ?? []
+    }
     /// The question about Health is on screen, which the cover must not hide.
     private(set) var isAskingHealth = false
 

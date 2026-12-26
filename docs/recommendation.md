@@ -353,7 +353,7 @@ When someone qualified (doctor, physio) has looked at it, the user records:
 | Result | OK to run · OK with limits · no running, with an optional end date |
 | Is riding OK? | Yes or no. Asked with "no running". Without a yes, no |
 | What it is | Optional: replaces the app's guess at the tissue |
-| Limits | Optional: pain limit, longest run, runs per week, no speed, no hills, exercises to avoid, until when |
+| Limits | Optional: pain limit, longest run, runs per week, no speed, no hills, which of the user's exercises to avoid, until when |
 | Signs they looked at | The signs open at that time, ticked by default |
 
 What it changes:

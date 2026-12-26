@@ -367,6 +367,35 @@ private actor FakeLiftHealth: LiftHealth {
     #expect(lift.rested == .init(start: now + 60, seconds: last.plan.restSeconds))
 }
 
+@Test func whatAVisitRulesOutLeavesTheLift() async throws {
+    let pair = try await Pair().withWorkouts()
+    let knee = try pair.phone.openKnee()
+    try pair.sendDay()
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: now)
+    let (plan, pick, known) = try pair.liftDay(at: now)
+    let lift = try pair.watch.store.startLift(plan, pick, known, now: now, in: zone).lift
+    #expect(known.ruledOut(in: lift).isEmpty)
+
+    // One picked from the list, and one that was typed before there was a list.
+    let lifting = try pair.phone.store.read { try Lifting($0) }
+    let bench = try #require(lifting.exercisesToSkip.first { $0.name == "Bench" })
+    var visit = Store::Visit(
+        issueID: knee, date: Day(today), seenBy: .physio, result: .okWithLimits, painAtVisit: 1)
+    visit.limits = .init(avoid: [bench.id, "Calf raise"])
+    let later = now + 60
+    try pair.phone.store.write(now: later) { try $0.saveVisit(visit) }
+    try pair.sendDay(at: later)
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: later)
+
+    let (next, _, after) = try pair.liftDay(at: later)
+    #expect(after.ruledOut(in: lift).map(\.plan.name) == ["Bench"])
+    #expect(next.lift.plan.skipped.map(\.exerciseID) == [bench.id])
+    // Nobody guesses what a typed name means, and it isn't lost either.
+    #expect(next.lift.plan.exercises.contains { $0.exerciseID == InventedLifts.calfRaise.text })
+    let avoid = after.spots[0].status.limits.avoidExercises
+    #expect(lifting.skipped(avoid) == ["Bench"] && lifting.typed(avoid) == ["Calf raise"])
+}
+
 @Test func noSetIsAddedToWhatASoreSpotRulesOut() async throws {
     let pair = try await Pair().withWorkouts()
     let (plan, pick, known) = try pair.liftDay(at: now)
