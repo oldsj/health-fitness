@@ -464,3 +464,71 @@ func aRunMadeWithoutKnowingIsNotOffered(what: String) throws {
         }
     }
 }
+
+/// The server's tests read the same cases, so it refuses and merges like the app.
+private func sharedCases(_ name: String) throws -> [[String: JSON]] {
+    let file = try JSON(parsing: Data(contentsOf: repo.appending(path: "vectors/records.json")))
+    guard case .object(let lists) = file, case .array(let cases)? = lists[name] else { return [] }
+    return cases.compactMap { if case .object(let fields) = $0 { fields } else { nil } }
+}
+
+@Test func refusesTheSameRecordsAsTheServer() throws {
+    let cases = try sharedCases("refused")
+    #expect(cases.count > 20)
+    for fields in cases {
+        let title = String(json: fields["title"]!)!
+        let record = fields["record"]!
+        // It fits its schema, so only the rules beyond that refuse it.
+        #expect(try SchemaChecker().accepts(record, "record.json"), "\(title)")
+        #expect(throws: StoreError.self, "\(title)") { try Record(json: record) }
+    }
+}
+
+@Test func mergesTheSameAsTheServer() throws {
+    let cases = try sharedCases("merged")
+    #expect(cases.count > 10)
+    for fields in cases {
+        let title = String(json: fields["title"]!)!
+        let (a, b) = (try Record(json: fields["a"]!), try Record(json: fields["b"]!))
+        let both = try Record(json: fields["merged"]!)
+        #expect(try a.merged(with: b).isIdentical(to: both), "\(title)")
+        #expect(try b.merged(with: a).isIdentical(to: both), "\(title)")
+    }
+}
+
+@Test func keepsWhatWasAddedLikeTheServer() throws {
+    let cases = try sharedCases("added")
+    #expect(cases.count > 15)
+    let folder = try TestFolder()
+    let peer = RecordID.new()
+    var number = 0
+    /// A device that has `saved` on its list for `peer`, and then gets the other version.
+    func meet(_ saved: Record, _ other: Record, stays: Record, _ title: String) throws {
+        number += 1
+        let store = try folder.store("store-\(number)")
+        try store.merge([saved])
+        try store.write(now: at("31T13:00")) { try $0.connect(to: peer, sending: Set(Kind.allCases)) }
+        func record() throws -> Record? { try store.read { try $0.record(saved.kind, saved.id) } }
+
+        let result = try store.merge([other], from: peer)
+        #expect(result.updated == (stays == saved ? 0 : 1), "\(title)")
+        #expect(try record() == stays, "\(title)")
+        // Nothing goes back over a record that both keep, so the sending comes to an end.
+        let unsent = try store.read { try $0.unsent(to: peer) }
+        #expect(unsent == (stays == other || saved.isFixed ? [] : [saved]), "\(title)")
+
+        // From a file it is the same, and the rest of the file comes in.
+        let new = Record(
+            kind: .availability, id: Samples.device, editedAt: saved.editedAt, deviceID: peer, body: nil)
+        #expect(try store.importFile(ExportFile.write([other, new])).added == 1, "\(title)")
+        #expect(try record() == stays, "\(title)")
+    }
+    for fields in cases {
+        let title = String(json: fields["title"]!)!
+        let (saved, other) = (try Record(json: fields["saved"]!), try Record(json: fields["other"]!))
+        let staysSaved = String(json: fields["stays"]!) == "saved"
+        try meet(saved, other, stays: staysSaved ? saved : other, title)
+        // Whoever has the other version keeps that one, unless the first counts for both.
+        try meet(other, saved, stays: saved.isFixed || !staysSaved ? other : saved, title)
+    }
+}

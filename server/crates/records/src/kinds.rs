@@ -9,7 +9,7 @@ pub enum Merge {
     Latest,
     /// Never changed. If two devices made it, the first one stays.
     AddOnly,
-    /// The phone merges them. Here, the later edit is the merged one.
+    /// Each part of the body has a rule of its own, see merge.rs.
     ByField,
 }
 use Merge::{AddOnly, ByField, Latest};

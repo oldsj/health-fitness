@@ -1,15 +1,19 @@
 //! The sync server. Every request comes in here, and gets past `route` only with what its route needs:
 //! nothing, a device's token or the operator's key.
+mod backup;
 mod crash;
 mod database;
 mod directory;
 mod fault;
 mod file;
+mod history;
 mod http;
 mod log;
 mod object;
 mod routes;
+mod rows;
 mod runtime;
+mod seal;
 mod store;
 
 use directory::{Call, Caller, ask, now};
@@ -224,7 +228,7 @@ async fn for_operator(route: Operator<'_>, request: &Request, env: &Env) -> Answ
     answer(ask(env, &call).await?)
 }
 
-/// `<user>/20260301T063000123Z.json`
+/// `<user>/20260301T063000123Z.sealed`
 fn is_backup(name: &str) -> bool {
     let is_time = |time: &str| {
         time.len() == 19
@@ -235,6 +239,6 @@ fn is_backup(name: &str) -> bool {
             })
     };
     name.split_once('/').is_some_and(|(user, file)| {
-        records::is_id(user) && file.strip_suffix(".json").is_some_and(is_time)
+        records::is_id(user) && file.strip_suffix(".sealed").is_some_and(is_time)
     })
 }

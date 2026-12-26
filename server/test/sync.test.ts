@@ -12,6 +12,7 @@ import {
   Phone,
   root,
   rows,
+  shared,
 } from "./support";
 
 const MAX_SYNC_BYTES = 4 * 1024 * 1024;
@@ -55,8 +56,8 @@ it("has the same merge rule for each kind as the app", async () => {
 
   // What the server does with a later edit, an earlier one and a delete says which rule it has:
   // - `latest`: the later edit replaces the earlier. Only these can be deleted.
-  // - `add_only`: never changed. If two devices made it, the first one stays.
-  // - `by_field`: the phone merges them. Here, the later edit is the merged one.
+  // - `add_only`: never changed. If two devices can make it, the first one stays.
+  // - `by_field`: the phone merges them. Here, a later edit with the same parts is the merged one.
   const phone = await Phone.pair();
   const kept = Object.keys(app).map((kind) => ({ record: inventedOne(kind), version: 0 }));
   const send = async (seconds: number, more: object = {}): Promise<string[]> => {
@@ -74,6 +75,7 @@ it("has the same merge rule for each kind as the app", async () => {
   const deleted = await send(4, { deleted: true, body: undefined });
   const rules: Record<string, string> = {
     "saved, stale, saved": "latest",
+    "stale, refused, refused": "add_only",
     "stale, saved, refused": "add_only",
     "saved, stale, refused": "by_field",
   };
@@ -171,15 +173,63 @@ it("never puts an older edit in the place of a newer one", async () => {
 
 it("keeps the first of a kind that is only added, like the app does", async () => {
   const phone = await Phone.pair();
-  const pick = inventedOne("pick");
-  const { version } = (await phone.sync([change(pick)])).body.results[0];
-  const edited = { ...pick, edited_at: later(pick) };
+  // Two devices make the same record for one pick.
+  const start = inventedOne("pick_start");
+  const { version } = (await phone.sync([change(start)])).body.results[0];
+  const edited = { ...start, edited_at: later(start) };
   const { body } = await phone.sync([change(edited, version)]);
-  expect(body.results).toEqual([{ status: "stale", version, record: pick }]);
+  expect(body.results).toEqual([{ status: "stale", version, record: start }]);
 
   // The other device made it first. Refusing that would leave the phone and the server apart.
-  const first = { ...pick, edited_at: later(pick, -1) };
+  const first = { ...start, edited_at: later(start, -1) };
   expect((await phone.sync([change(first, version)])).body.results[0].status).toBe("saved");
+});
+
+it("never changes a saved visit, set or answer, whatever the time on the other version", async () => {
+  const phone = await Phone.pair();
+  const records = ["answer", "lift_event", "pick", "visit"].map(inventedOne);
+  const saved = (await phone.sync(newChanges(records))).body.results;
+  const before = await phone.export();
+  for (const seconds of [-60, 0, 60]) {
+    const others = records.map((record, i) => {
+      const other = { ...record, edited_at: later(record, seconds), device_id: randomUUID() };
+      return change(other, saved[i].version);
+    });
+    const { results } = (await phone.sync(others)).body;
+    for (const [i, record] of records.entries()) {
+      const stale = { status: "stale", version: saved[i].version, record };
+      const refused = { status: "refused", reason: "invalid", at: "#/id" };
+      expect([stale, refused]).toContainEqual(results[i]);
+      if (seconds) expect(results[i].status).toBe(seconds > 0 ? "stale" : "refused");
+    }
+  }
+  expect(await phone.export()).toBe(before);
+});
+
+it("never loses a sign, nor that it was taken back, to an edit without it", async () => {
+  const kinds = ["day_feel", "pain_check", "pain_issue"];
+  const cases = shared("merged").filter(({ a }) => kinds.includes(a.kind));
+  expect(cases.length).toBeGreaterThan(5);
+  for (const { title, a, b, merged } of cases) {
+    const phone = await Phone.pair();
+    const { version } = (await phone.sync([change(a)])).body.results[0];
+    // It has seen the first version, and leaves out what that one says.
+    const [answer] = (await phone.sync([change(b, version)])).body.results;
+    expect(answer, title).toEqual({ status: "stale", version, record: a });
+    // The phone then sends both as one, and that is taken.
+    const [done] = (await phone.sync([change(merged, version)])).body.results;
+    expect(done.status, title).toBe("saved");
+    expect(JSON.parse(await phone.export()).records, title).toEqual([merged]);
+  }
+});
+
+it("refuses what the app would refuse to read back", async () => {
+  const phone = await Phone.pair();
+  const cases = shared("refused");
+  const { results } = (await phone.sync(cases.map(({ record }) => change(record)))).body;
+  for (const [i, { title, at }] of cases.entries()) {
+    expect(results[i], title).toEqual({ status: "refused", reason: "invalid", at });
+  }
 });
 
 it("deletes only what the app can delete, and an old copy doesn't bring it back", async () => {
@@ -291,9 +341,10 @@ it("takes all of a sync or nothing, if it fails halfway", async () => {
     Array.from({ length: 3 }, () => ({ ...inventedOne("pick"), id: randomUUID() })),
   );
   const store = { store: phone.store_id };
+  const second = phone.cursor + 2;
   await rows(
     store,
-    `CREATE TRIGGER broken BEFORE INSERT ON record WHEN NEW.id = '${changes[1]?.record.id}'
+    `CREATE TRIGGER broken BEFORE INSERT ON record WHEN NEW.version = ${second}
      BEGIN SELECT RAISE(ABORT, 'broken'); END`,
   );
   expect((await phone.sync(changes)).status).toBe(500);

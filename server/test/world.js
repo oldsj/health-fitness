@@ -106,7 +106,22 @@ function inWorld(Built, nameOf) {
       const tables = storage.sql
         .exec("SELECT * FROM sqlite_schema WHERE name != '__miniflare_do_name'")
         .toArray();
-      return Response.json(tables.length === 0 && (await storage.list()).size === 0);
+      const words = await storage.list();
+      if (pathname === "/everything") {
+        const all = [...words].flat();
+        // The runtime's own tables have the words, and SQL can't read them.
+        const ours = tables.filter(
+          ({ type, name }) => type === "table" && !name.startsWith("_cf_"),
+        );
+        for (const { name } of ours) all.push(...storage.sql.exec(`SELECT * FROM ${name}`).raw());
+        const text = (value) =>
+          value instanceof ArrayBuffer ? Buffer.from(value).toString("latin1") : String(value);
+        return Response.json(
+          [tables.map(({ sql }) => sql), all.flat().map(text)].flat().join("\n"),
+        );
+      }
+      const isSet = (await storage.getAlarm()) !== null;
+      return Response.json(tables.length === 0 && words.size === 0 && !isSet);
     }
 
     async alarm(...values) {
@@ -149,6 +164,12 @@ const commands = {
   reset: () => {
     for (const rule of world.rules) commands.release({ rule: world.rules.indexOf(rule) });
     Object.assign(world, { clock: null, vars: {} });
+  },
+  /** Asks a store something that no route asks for yet. */
+  ask: async ({ store, call }, env) => {
+    const init = { method: "POST", body: `${JSON.stringify(call)}\n` };
+    const answer = await env.STORES.getByName(store).fetch("https://object/", init);
+    return { status: answer.status, body: await answer.json() };
   },
   object: async ({ binding, name, path, ...values }, env) => {
     const init = { method: "POST", body: JSON.stringify(values) };

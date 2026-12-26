@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// `None` if it holds half of a surrogate pair, which is no text.
 pub type Text = Option<String>;
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Null,
     Bool(bool),
@@ -37,6 +37,25 @@ impl Value {
             Value::Text(text) => text.as_deref(),
             _ => None,
         }
+    }
+
+    /// The items of a list. None for anything else.
+    pub fn items(&self) -> &[Value] {
+        match self {
+            Value::List(items) => items,
+            _ => &[],
+        }
+    }
+
+    /// The fields of an object. None for anything else.
+    pub fn fields(&self) -> impl Iterator<Item = (&str, &Value)> {
+        let fields: &[_] = match self {
+            Value::Object(fields) => fields,
+            _ => &[],
+        };
+        fields
+            .iter()
+            .filter_map(|(name, value)| Some((name.as_deref()?, value)))
     }
 
     /// A whole number from 0 that JavaScript holds exactly.

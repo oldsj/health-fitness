@@ -1,10 +1,16 @@
 //! Which records the server takes, and their exact text. No clock, no storage and no network, so it
 //! runs and is tested anywhere.
+mod checks;
 pub mod json;
 mod kinds;
+mod merge;
 pub mod moment;
 mod record;
 mod schema;
+mod undo;
 
-pub use record::{Record, Refused, may_replace, read, read_line};
+pub use checks::Sha256;
+pub use merge::{Verdict, merged, verdict};
+pub use record::{Record, Refused, read, read_line};
 pub use schema::{Unknown, is_id};
+pub use undo::{NotPutBack, put_back};

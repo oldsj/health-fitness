@@ -54,6 +54,16 @@ What the app saves as the `output` of a pick, for examples 2, 4, 5, 9, 10, 12a a
 
 For the server's tests of the [questions](../docs/questions.md): `asked` and `refused` have a tool and what it is sent. The others are single records, by the test that needs them.
 
+## records.json
+
+Records that fit their schema, for the tests of `packages/Store` and of the server, so that both refuse and merge the same.
+
+| List | Each case holds |
+| --- | --- |
+| `refused` | A `record` that breaks a rule its schema can't express, and `at`, the place that the server names |
+| `merged` | Two versions of one record, `a` and `b`, and what they become in either order: `merged` |
+| `added` | A `saved` record of a kind that is only added, the `other` version that comes in, and which one `stays` |
+
 ## store/
 
 `store/` has a pair for each version of the phone's database: the database as SQL, and the export the app must read from it. Never change a pair whose version has shipped. `NEW_FIXTURES=1 make store` adds the pair for a new version.

@@ -34,10 +34,11 @@ In this order:
 
 ## What we accept
 
-- **Cloudflare could read what is on the server.** Data is encrypted on the way and at rest, and from step 21 also [with our own key](architecture.md#encryption-with-our-own-key). But the Worker that Cloudflare runs has to hold that key. Encrypting on the phone would mean that a lost key is lost data. We upload less instead.
+- **Cloudflare could read what is on the server.** Data is encrypted on the way and at rest, and also [with our own key](architecture.md#encryption-with-our-own-key). But the Worker that Cloudflare runs has to hold that key. Encrypting on the phone would mean that a lost key is lost data. We upload less instead.
 - **An unlocked phone or watch shows the data.** The app has no lock of its own. After the first unlock its files stay readable to the app, so that sets can be saved with the screen locked.
 - **The operator key is a master key.** Whoever holds it can pair a device and read everything that way.
 - **An exported file is not encrypted.** The user decides where it goes, and the app says what is in it.
+- **What is changed or deleted in the app stays on the server for 90 days,** encrypted, so that a mistake can be undone. It is in no export or backup, and deleting the account removes it at once.
 - **A deleted account may leave traces for up to 30 days.** Backups are deleted at once, and if that fails, the server tries again every hour. We haven't confirmed whether Cloudflare's own restore history goes sooner.
 - **We don't defend against** a phone, a Mac or a Cloudflare or Apple account that someone else already controls, or against a government with a court order.
 
@@ -62,7 +63,8 @@ In this order:
 | The test copy never reads or saves to Health on a real device | Now: `apple/App/TestData.swift` and `apple/WatchApp/WatchModel.swift` |
 | Never log a request body, a record or its ID, or a sender's address or place. Log only store, user and device IDs, counts and timings | Now: only `server/crates/worker/src/log.rs` can log, which `make lint-rust` checks. It gets the place of an error and never its text, also when the code panics. With `server/test/logs.test.ts`. Cloudflare's request log and traces are off in `server/wrangler.jsonc`. `npm run restore-check` in `server/` also searches everything a running Worker prints |
 | Health data is never sold, used for ads, or sent to anyone else. There is no analytics code | Now: there is none. Kept by review |
-| Records and backups on the server are encrypted with a key that only this Worker has, plus a copy the owner keeps. [What stays readable](architecture.md#encryption-with-our-own-key) is listed | Step 21, before the first deploy, with a test |
+| Records and backups on the server are encrypted with a key that only this Worker has, plus a copy the owner keeps. [What stays readable](architecture.md#encryption-with-our-own-key) is listed. Without the right key the server fails, and never writes or answers anything else | Now: `server/crates/worker/src/seal.rs`, `rows.rs` and `backup.rs`, with `server/test/sealing.test.ts` and `backup.test.ts`. `npm run restore-check` in `server/` also searches the files on the disk. Step 21 for the real key |
+| Each person's records are in a store of their own, with keys of their own, and can be exported and deleted alone | Now: `server/crates/worker/src/rows.rs`, with `server/test/sealing.test.ts` and `delete.test.ts` |
 | Delete removes the user's stores, copies, tokens and backups, and nobody else's | Now: `server/test/delete.test.ts` |
 
 ### Getting in
@@ -84,7 +86,9 @@ In this order:
 |---|---|
 | Nothing gets around a stop for pain, except a recorded visit or correcting a mis-tap | Now: `packages/Core`, and `apple/AppLogic/Tests/AppLogicTests/WatchTests.swift` for a stop on either device that reaches the other. Trying it on a real phone and watch is part of step 7 |
 | Every record that comes in is checked against its schema, whether from a device, a sync or a file | Step 4 for files. Now for sync: `server/test/sync.test.ts` |
+| A sign report, and a saved visit, set or answer, can't be lost to another version of the record, whether from the server, the other device or a file | Now: `packages/Store/Sources/Store/Record.swift` and `server/crates/records/src/merge.rs`. The tests of both read `vectors/records.json` |
 | Nightly backups, kept for 30 days, never overwritten. A store that lost its data doesn't count as backed up | Now on the server: `server/test/backup.test.ts`. Live in step 21 |
+| A version that was replaced or deleted is kept for 90 days, encrypted. It can be put back as a new edit, but [never if that could take a stop or a limit away](architecture.md#server). A first plan, a notice, a started pick and an event of a merged lift are kept too when an earlier version replaces them, and can't be put back | Now on the server, but no route offers it yet: `server/crates/records/src/undo.rs` and `server/crates/worker/src/history.rs`, with `server/crates/records/tests/undo.rs` and `server/test/history.test.ts` |
 | A restore only fills a new, empty store. Switching to it is a separate step | Now: `server/test/backup.test.ts`. Tested on real backups before gate 3 |
 | Until the server is live, the app exports everything to a file and reminds the user | Now: `apple/App/SettingsScreen.swift`, and the reminder on Today after 14 days |
 

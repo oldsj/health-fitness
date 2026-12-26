@@ -125,6 +125,9 @@ public struct RecordID: Hashable, Comparable, Sendable, FieldValue {
         return RecordID(bytes.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) })
     }
 
+    /// Whether it comes from `made`, and not from `new`.
+    var isMade: Bool { text.dropFirst(14).first == "8" }
+
     public static func < (a: RecordID, b: RecordID) -> Bool { a.text < b.text }
 
     public init?(json: JSON) {

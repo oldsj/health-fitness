@@ -4,7 +4,7 @@ use crate::{
     crash,
     database::Database,
     fault::{Answer, Fault, Outcome, answer, refuse},
-    file, log, object,
+    log, object,
     runtime::{hex, new_id, new_token, number, random, sha256},
     store::{self, Filled, store},
 };
@@ -448,6 +448,7 @@ impl Directory {
             }
             Ok(Filled::Same(facts)) => Ok(facts),
             Ok(Filled::BadBackup) => refuse(422, "bad_backup"),
+            Ok(Filled::UnknownKey) => refuse(422, "unknown_key"),
             Err(fault) => {
                 if let Fault::Broken(at) = fault {
                     log::failed("restore_failed", at);
@@ -670,12 +671,13 @@ impl Directory {
     /// `None` if the store was deleted or switched while it ran.
     async fn back_up_one(&self, user_id: &str, store_id: &str) -> Outcome<Option<Value>> {
         let started = now();
-        let key = format!("{user_id}/{}.json", stamp(started));
+        let key = format!("{user_id}/{}.sealed", stamp(started));
         let back_up = store::Call::BackUp {
             key: key.clone(),
             store_id: store_id.into(),
         };
-        let facts: Option<file::Facts> = object::ask(store(&self.env, store_id), &back_up).await?;
+        let facts: Option<store::BackedUp> =
+            object::ask(store(&self.env, store_id), &back_up).await?;
         // If it was deleted, `Wipe` made sure that the backup is gone too, or never came.
         let user = match self.user(user_id)? {
             Some(user) if user.store_id == store_id => user,
@@ -684,7 +686,7 @@ impl Directory {
         let Some(facts) = facts else {
             return Err(Fault::Broken(Location::caller())); // the store in use has lost its data
         };
-        self.note_backup(&user, facts.records)?;
+        self.note_backup(&user, facts.file.records)?;
         let ids = json!({ "user_id": user_id, "store_id": store_id });
         let mut line = with_facts(ids.clone(), &facts);
         let mut backup = ids;
@@ -935,7 +937,7 @@ fn note(event: &str, ids: Value, done: Outcome) {
     }
 }
 
-fn with_facts(mut ids: Value, facts: &file::Facts) -> Value {
+fn with_facts(mut ids: Value, facts: &impl Serialize) -> Value {
     if let (Some(ids), Value::Object(facts)) = (ids.as_object_mut(), json!(facts)) {
         ids.extend(facts);
     }

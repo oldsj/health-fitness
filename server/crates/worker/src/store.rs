@@ -1,23 +1,23 @@
 //! Everything about one user, in an object of its own.
 use crate::{
-    crash,
-    directory::{Caller, News},
+    backup, crash,
+    directory::{Caller, News, now},
     fault::{Answer, Fault, Outcome, answer, bad_request, refuse},
-    file, http,
-    log::Facts,
-    object, runtime,
+    file::{self, File},
+    history, http,
+    log::{self, Facts},
+    object,
+    rows::{Rows, create_tables, remove_expired},
+    runtime,
+    seal::Unopened,
 };
 use futures_util::lock::Mutex;
 use records::json::{self, Value};
-use records::{Record, may_replace};
+use records::moment::DAY_MS;
+use records::{Refused, Verdict, verdict};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::panic::Location;
-use wasm_bindgen_futures::{JsFuture, future_to_promise};
-use worker::{
-    Conditional, DurableObject, Env, HttpMetadata, Request, Response, ResponseBody, Result,
-    SqlStorage, SqlStorageValue, State, durable_object,
-};
+use worker::{DurableObject, Env, Request, Response, ResponseBody, Result, State, durable_object};
 
 /// The most bytes one sync can send.
 const MAX_SYNC_BYTES: usize = 4 * 1024 * 1024;
@@ -29,7 +29,8 @@ const PAGE_BYTES: usize = 4 * 1024 * 1024;
 /// What a store can be asked.
 ///
 /// One that was never opened, or was wiped, has nothing to give and stays empty. So a request that
-/// was under way during a delete can't leave data behind.
+/// was under way during a delete can't leave data behind. Without its keys a store does nothing but
+/// `Wipe`.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Call {
@@ -40,12 +41,26 @@ pub enum Call {
     Sync { store_id: String, news: News },
     /// The export file.
     Export,
-    /// Writes the export file to a new object in R2. Never replaces one. `None` if there is no store.
+    /// Writes a backup, see backup.rs. `None` if there is no store.
     BackUp { key: String, store_id: String },
     /// Fills this store from a backup, and checks that it gives the same file again.
     Fill { key: String },
+    /// What changed after a time, see history.rs. No route asks for this yet, or for `PutBack`.
+    Changed { since: i64, below: Option<i64> },
+    /// Makes a new edit from a version that was replaced or deleted.
+    PutBack { version: i64, instead_of: i64 },
     /// Removes everything. A backup under way finishes first, so that it can be deleted after this.
     Wipe,
+}
+
+/// The size of a backup, and of the older versions, which aren't in it. Nothing limits how many of those
+/// there are, so the log of each night has it.
+#[derive(Serialize, Deserialize)]
+pub struct BackedUp {
+    #[serde(flatten)]
+    pub file: file::Facts,
+    pub kept: i64,
+    pub kept_bytes: i64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -53,6 +68,8 @@ pub enum Filled {
     Same(file::Facts),
     NotEmpty,
     BadBackup,
+    /// None of the Worker's keys opens it.
+    UnknownKey,
 }
 
 /// Its name is a random store ID, so that a restore can fill a new one beside it. Tokens and users
@@ -99,11 +116,18 @@ struct Counts {
     sent: usize,
 }
 
-#[durable_object]
+const SECOND: i64 = 1000;
+const HOUR: i64 = 3600 * SECOND;
+
+/// How long until the next day starts, in UTC. A store does its daily work then.
+fn until_midnight() -> i64 {
+    DAY_MS - now().rem_euclid(DAY_MS)
+}
+
+#[durable_object(alarm)]
 pub struct UserStore {
     state: State,
     env: Env,
-    sql: SqlStorage,
     /// Held while a backup is written.
     backup: Mutex<()>,
 }
@@ -111,16 +135,21 @@ pub struct UserStore {
 impl DurableObject for UserStore {
     fn new(state: State, env: Env) -> Self {
         crash::drop_other_hooks();
-        let sql = state.storage().sql();
         let store = Self {
             state,
             env,
-            sql,
             backup: Mutex::new(()),
         };
         if matches!(store.status(), Ok(Some(_))) {
-            // If it fails, so does whatever needs the table.
-            let _ = store.create_table();
+            // If it fails, so does whatever needs the tables.
+            let _ = create_tables(&store.state.storage().sql());
+            let storage = store.state.storage();
+            let _alarm = store.state.block_concurrency_while(async move {
+                if storage.get_alarm().await?.is_none() {
+                    storage.set_alarm(until_midnight()).await?;
+                }
+                Ok(())
+            });
         }
         store
     }
@@ -131,8 +160,10 @@ impl DurableObject for UserStore {
             object::receive("UserStore", request, async |call, sent: &[u8]| match call {
                 Call::Open => {
                     if self.status()?.is_none() {
-                        self.create_table()?;
+                        self.rows()?;
+                        create_tables(&self.state.storage().sql())?;
                         self.set_status(READY)?;
+                        self.state.storage().set_alarm(until_midnight()).await?;
                     }
                     answer(json!(null))
                 }
@@ -148,6 +179,19 @@ impl DurableObject for UserStore {
                 }
                 Call::BackUp { key, store_id } => answer(json!(self.back_up(key, store_id).await?)),
                 Call::Fill { key } => answer(json!(self.fill(&key).await?)),
+                Call::Changed { since, below } => {
+                    self.need_ready()?;
+                    history::changed(&self.rows()?, since, below)
+                }
+                Call::PutBack {
+                    version,
+                    instead_of,
+                } => {
+                    self.need_ready()?;
+                    let rows = self.rows()?;
+                    let undo = || history::undo(&rows, version, instead_of);
+                    runtime::transaction(&self.state.storage(), undo)
+                }
                 Call::Wipe => {
                     let _backup = self.backup.lock().await;
                     self.state.storage().delete_all().await?;
@@ -159,6 +203,24 @@ impl DurableObject for UserStore {
             response.headers_mut().set(COUNTS, &counts)?;
         }
         Ok(response)
+    }
+
+    async fn alarm(&self) -> Result<Response> {
+        let next = match self.daily() {
+            Ok(true) => until_midnight(),
+            Ok(false) => SECOND,
+            Err(fault) => {
+                if let Fault::Broken(at) = fault {
+                    log::failed("UserStore.alarm_failed", at);
+                }
+                HOUR
+            }
+        };
+        // After a `Wipe` nothing may be left, and that includes this.
+        if matches!(self.status(), Ok(Some(_))) {
+            self.state.storage().set_alarm(next).await?;
+        }
+        Response::empty()
     }
 }
 
@@ -189,23 +251,18 @@ impl UserStore {
         }
     }
 
-    fn create_table(&self) -> Outcome {
-        // `version` counts up over the whole store. It is the cursor too: each change gets the next one.
-        self.sql.exec(
-            "CREATE TABLE IF NOT EXISTS record (
-               kind TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL UNIQUE,
-               schema INTEGER NOT NULL, edited_at TEXT NOT NULL, device_id TEXT NOT NULL, body TEXT,
-               PRIMARY KEY (kind, id))",
-            None,
-        )?;
-        Ok(())
+    /// The records, if we have the keys that they are sealed with.
+    #[track_caller]
+    fn rows(&self) -> Outcome<Rows> {
+        Rows::of(&self.state, &self.env)
     }
 
     fn sync(&self, store_id: String, news: News, sent: &[u8]) -> Outcome<(String, Counts)> {
         let request = json::parse(str::from_utf8(sent).unwrap_or_default());
         let request = request.unwrap_or(Value::Null);
         let (cursor, changes) = read_sync(&request)?;
-        let before = self.last_version()?;
+        let rows = self.rows()?;
+        let before = rows.last_version()?;
         // A cursor from another store means nothing here, and neither does one this store never gave.
         let is_ours = request.get("store_id").and_then(Value::as_text) == Some(&store_id);
         if !is_ours || cursor > before {
@@ -218,27 +275,29 @@ impl UserStore {
         runtime::transaction(&self.state.storage(), || {
             let mut copied = 0;
             for (base_version, record) in &changes {
-                results.push(self.apply(*base_version, *record, &mut counts, &mut copied)?);
+                results.push(apply(
+                    &rows,
+                    *base_version,
+                    *record,
+                    &mut counts,
+                    &mut copied,
+                )?);
             }
             Ok::<_, Fault>(())
         })?;
 
-        let query = format!(
-            "SELECT {COLUMNS} FROM record WHERE version > ? AND version <= ? ORDER BY version"
-        );
         let (mut newer, mut size) = (Vec::new(), 0);
         let (mut last, mut is_more) = (cursor, false);
-        for row in rows(&self.sql, &query, vec![cursor.into(), before.into()])? {
+        for row in rows.since(cursor)? {
+            let row = row?;
+            if row.version > before {
+                break;
+            }
             if newer.len() == MAX_CHANGES || size > PAGE_BYTES {
                 is_more = true;
                 break;
             }
-            let row = row?;
-            let text = format!(
-                r#"{{"version":{},"record":{}}}"#,
-                row.version,
-                row.record.text()
-            );
+            let text = format!(r#"{{"version":{},"record":{}}}"#, row.version, row.text);
             size += text.len();
             newer.push(text);
             last = row.version;
@@ -247,7 +306,7 @@ impl UserStore {
         let first = Synced {
             store_id,
             news,
-            cursor: if is_more { last } else { self.last_version()? },
+            cursor: if is_more { last } else { rows.last_version()? },
             more: is_more,
         };
         let first = serde_json::to_string(&first)?;
@@ -259,165 +318,117 @@ impl UserStore {
         ))
     }
 
-    /// Takes in one change, and says what became of it.
-    fn apply(
-        &self,
-        base_version: i64,
-        record: Option<&Value>,
-        counts: &mut Counts,
-        copied: &mut usize,
-    ) -> Outcome<String> {
-        let next = match records::read(record.unwrap_or(&Value::Null))? {
-            Ok(record) => record,
-            Err(why) => {
-                counts.refused += 1;
-                let why = json!({ "status": "refused", "reason": why.reason, "at": why.at });
-                return Ok(why.to_string());
-            }
-        };
-        let query = format!("SELECT {COLUMNS} FROM record WHERE kind = ? AND id = ?");
-        let values = vec![next.kind.as_str().into(), next.id.as_str().into()];
-        let old = rows(&self.sql, &query, values)?.next().transpose()?;
-        if let Some(Row {
-            version,
-            record: old,
-        }) = old
-        {
-            if old == next {
-                counts.saved += 1;
-                return Ok(format!(r#"{{"status":"saved","version":{version}}}"#));
-            }
-            if version != base_version || !may_replace(&next, &old) {
-                counts.stale += 1;
-                // No version either. With it the phone could write over a record that it never saw.
-                if *copied > PAGE_BYTES {
-                    return Ok(r#"{"status":"stale"}"#.into());
-                }
-                let copy = old.text();
-                *copied += copy.len();
-                return Ok(format!(
-                    r#"{{"status":"stale","version":{version},"record":{copy}}}"#
-                ));
-            }
-        }
-        counts.saved += 1;
-        let version = self.last_version()? + 1;
-        self.put(next, version)?;
-        Ok(format!(r#"{{"status":"saved","version":{version}}}"#))
-    }
-
-    fn last_version(&self) -> Outcome<i64> {
-        let mut rows = self
-            .sql
-            .exec("SELECT coalesce(max(version), 0) FROM record", None)?
-            .raw();
-        match rows.next().transpose()?.as_deref() {
-            Some([SqlStorageValue::Integer(version)]) => Ok(*version),
-            _ => Err(Fault::Broken(Location::caller())),
-        }
-    }
-
-    fn put(&self, record: Record, version: i64) -> Outcome {
-        self.sql.exec(
-            "INSERT OR REPLACE INTO record (kind, id, version, schema, edited_at, device_id, body)
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
-            vec![
-                record.kind.into(),
-                record.id.into(),
-                version.into(),
-                record.schema.into(),
-                record.edited_at.into(),
-                record.device_id.into(),
-                record.body.into(),
-            ],
-        )?;
-        Ok(())
-    }
-
     fn export(&self) -> Answer {
-        let facts = file::facts(&self.sql)?;
-        let (readable, writable) = file::pipe(&facts)?;
-        let sql = self.sql.clone();
+        let file = File::of(self.rows()?)?;
+        let (readable, writable) = runtime::pipe(file.facts.bytes)?;
         self.state.wait_until(async move {
             // Fails if the device stops reading, which is nothing to act on.
-            let _ = file::write(&sql, writable, &facts.sha256).await;
+            let _ = file.write(writable, Ok).await;
         });
         Ok(ResponseBody::Stream(readable))
     }
 
-    async fn back_up(&self, key: String, store_id: String) -> Outcome<Option<file::Facts>> {
+    async fn back_up(&self, key: String, store_id: String) -> Outcome<Option<BackedUp>> {
         let _backup = self.backup.lock().await;
         if !self.is_ready()? {
             return Ok(None);
         }
-        let facts = file::facts(&self.sql)?;
-        let (readable, writable) = file::pipe(&facts)?;
-        // Beside the upload, which reads what this writes. It says how it ended and never fails, so
-        // nothing is left over if the upload fails first.
-        let (sql, sha256) = (self.sql.clone(), facts.sha256.clone());
-        let written = future_to_promise(async move {
-            Ok(file::write(&sql, writable, &sha256).await.is_ok().into())
-        });
-        // R2 compares the checksum too, and keeps nothing if it is wrong.
-        let saved = self
-            .env
-            .bucket("BACKUPS")?
-            .put(key, readable)
-            .only_if(Conditional {
-                etag_does_not_match: Some("*".into()),
-                ..Default::default()
-            })
-            .sha256(runtime::from_hex(&facts.sha256))
-            .http_metadata(HttpMetadata {
-                content_type: Some("application/json".into()),
-                ..Default::default()
-            })
-            .custom_metadata([
-                ("store_id".into(), store_id),
-                ("records".into(), facts.records.to_string()),
-                ("sha256".into(), facts.sha256.clone()),
-            ])
-            .execute()
-            .await?;
-        // Without one, a backup with this name exists.
-        if saved.is_none() || !JsFuture::from(written).await?.is_truthy() {
-            return Err(Fault::Broken(Location::caller()));
-        }
-        Ok(Some(facts))
+        let rows = self.rows()?;
+        let (kept, kept_bytes) = rows.kept_size()?;
+        let file = File::of(rows)?;
+        let done = BackedUp {
+            file: file.facts,
+            kept,
+            kept_bytes,
+        };
+        backup::write(&self.env, key, store_id, file).await?;
+        Ok(Some(done))
     }
 
     async fn fill(&self, key: &str) -> Outcome<Filled> {
         if self.status()?.is_some() {
             return Ok(Filled::NotEmpty);
         }
-        self.create_table()?;
+        let rows = self.rows()?;
+        create_tables(&self.state.storage().sql())?;
         self.set_status(FILLING)?;
-        let Some(backup) = self.env.bucket("BACKUPS")?.get(key).execute().await? else {
-            return Ok(Filled::BadBackup);
-        };
-        let Some(body) = backup.body() else {
-            return Ok(Filled::BadBackup);
-        };
         let mut version = 0;
-        let is_whole = file::read(body.stream()?, |line| {
+        let read = backup::read(&self.env, key, |line| {
             let Some(record) = records::read_line(line) else {
                 return Ok(false);
             };
             version += 1;
-            self.put(record, version)?;
+            rows.restore(version, &record)?;
             Ok(true)
-        })
-        .await?;
-        let facts = file::facts(&self.sql)?;
-        let noted = backup.custom_metadata()?;
-        let is_same = noted.get("sha256") == Some(&facts.sha256)
-            && noted.get("records") == Some(&facts.records.to_string());
-        if !is_whole || !is_same {
+        });
+        let contents = match read.await? {
+            Ok(contents) => contents,
+            Err(Unopened::UnknownKey) => return Ok(Filled::UnknownKey),
+            Err(Unopened::Damaged) => return Ok(Filled::BadBackup),
+        };
+        let Some(facts) = backup::compare(&contents, File::of(rows)?)? else {
             return Ok(Filled::BadBackup);
-        }
+        };
         self.set_status(READY)?;
+        self.state.storage().set_alarm(until_midnight()).await?;
         Ok(Filled::Same(facts))
     }
+
+    /// What a store does by itself once a day. `false` if there is more to do.
+    fn daily(&self) -> Outcome<bool> {
+        if !self.is_ready()? {
+            return Ok(true);
+        }
+        remove_expired(&self.state.storage().sql())?;
+        self.rows()?.use_newest_key()
+    }
+}
+
+/// Takes in one change, and says what became of it.
+fn apply(
+    rows: &Rows,
+    base_version: i64,
+    record: Option<&Value>,
+    counts: &mut Counts,
+    copied: &mut usize,
+) -> Outcome<String> {
+    let mut refused = |why: Refused| {
+        counts.refused += 1;
+        let why = json!({ "status": "refused", "reason": why.reason, "at": why.at });
+        Ok(why.to_string())
+    };
+    let next = match records::read(record.unwrap_or(&Value::Null), runtime::sha256)? {
+        Ok(record) => record,
+        Err(why) => return refused(why),
+    };
+    let old = rows.find(&next.kind, &next.id)?;
+    if let Some(old) = &old {
+        let version = old.version;
+        if old.text == next.text() {
+            counts.saved += 1;
+            return Ok(format!(r#"{{"status":"saved","version":{version}}}"#));
+        }
+        let verdict = verdict(&next, &old.record()?);
+        if verdict == Verdict::Refuse {
+            let (reason, at) = ("invalid", "#/id".into());
+            return refused(Refused { reason, at });
+        }
+        if version != base_version || verdict == Verdict::Stale {
+            counts.stale += 1;
+            // No version either. With it the phone could write over a record that it never saw.
+            if *copied > PAGE_BYTES {
+                return Ok(r#"{"status":"stale"}"#.into());
+            }
+            *copied += old.text.len();
+            return Ok(format!(
+                r#"{{"status":"stale","version":{version},"record":{}}}"#,
+                old.text
+            ));
+        }
+    }
+    counts.saved += 1;
+    let version = rows.put(&next, old)?;
+    Ok(format!(r#"{{"status":"saved","version":{version}}}"#))
 }
 
 /// The version that the device changed, and the record as it sent it.
@@ -451,53 +462,4 @@ fn read_sync(request: &Value) -> Outcome<(i64, Vec<Change<'_>>)> {
         }
     });
     Ok((cursor, changes.collect::<Outcome<_>>()?))
-}
-
-// MARK: Rows
-
-pub struct Row {
-    pub version: i64,
-    pub record: Record,
-}
-
-pub const COLUMNS: &str = "version, kind, id, schema, edited_at, device_id, body";
-
-/// The records that a query for `COLUMNS` finds, each read when it is asked for. A body can be too
-/// long for SQLite to put into a JSON text, so the values come as they are. Both whole numbers are
-/// far below 2^53: the version counts changes, and a schema's number is one of ours.
-pub fn rows(
-    sql: &SqlStorage,
-    query: &str,
-    values: Vec<SqlStorageValue>,
-) -> Outcome<impl Iterator<Item = Outcome<Row>> + use<>> {
-    use SqlStorageValue::{Integer, Null, String};
-    Ok(sql.exec(query, values)?.raw().map(|row| {
-        let [
-            Integer(version),
-            String(kind),
-            String(id),
-            Integer(schema),
-            String(edited_at),
-            String(device_id),
-            body,
-        ] = <[SqlStorageValue; 7]>::try_from(row?)
-            .map_err(|_| Fault::Broken(Location::caller()))?
-        else {
-            return Err(Fault::Broken(Location::caller()));
-        };
-        let body = match body {
-            String(body) => Some(body),
-            Null => None,
-            _ => return Err(Fault::Broken(Location::caller())),
-        };
-        let record = Record {
-            kind,
-            id,
-            schema,
-            edited_at,
-            device_id,
-            body,
-        };
-        Ok(Row { version, record })
-    }))
 }
