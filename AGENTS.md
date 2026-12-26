@@ -2,6 +2,10 @@
 
 An iPhone and Apple Watch app that picks today's workout, with a small sync server. It is called "Training" under its icon. In code it stays `App`.
 
+Read the rules for every app first: @.template/agents.md
+
+They come from a shared template: never edit `.template/` here. Where they differ from this file, this file wins.
+
 Read your step in [docs/plan.md](docs/plan.md) before you start. What the app is for is in [docs/product.md](docs/product.md). The rules of the app are in [docs/recommendation.md](docs/recommendation.md), how it is built in [docs/architecture.md](docs/architecture.md), the pitfalls in [docs/learnings.md](docs/learnings.md) and the screens in [docs/ui.md](docs/ui.md). What we protect, and the rules for it, are in [docs/SECURITY.md](docs/SECURITY.md). If a doc turns out to be wrong, fix it in the same pull request.
 
 ## Commands
@@ -37,6 +41,7 @@ This repo is public. Once pushed, it is public for good.
 - `packages/Store` holds all SQL. Never edit a migration that has shipped. Add a new one.
 - Names and IDs of the apps come only from `apple/Config/App.xcconfig`, and the Worker's name only from `server/wrangler.jsonc`. In code, use neutral names such as `Core` and `WatchApp`.
 - iOS 27 and watchOS 27 only. No code for older versions.
+- Update the shared rules with `uvx copier update`, and packages by hand, from a clone with the hook. Renovate is off (`renovate.json`): its branches would be public before anything checks the private words.
 - Pin dependencies to exact versions and GitHub actions to commits. Never use `pull_request_target`.
 
 Each lane edits its own files, so work can run side by side:
