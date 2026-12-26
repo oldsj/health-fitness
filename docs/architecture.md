@@ -306,6 +306,8 @@ The background delivery entitlement is `com.apple.developer.healthkit.background
 
 `OlderImport` in `AppLogic` reads what Health has from before that, on the phone only and in the background. Charts and records are made from it. The pick isn't: `Known` reads only the days that the rules look at, so years of history make no morning slower.
 
+**"Read Apple Health again"** goes on where the last time stopped. It starts over if the user now shares more, or if only our own workouts came: Health always gives an app those, also when it may read nothing else, and doesn't say when that changes. Reading twice changes nothing.
+
 - **It starts once the newest 90 days are in,** and the nights once the last 80 are. It reads 30 days of workouts or 10 nights at a time, newest first, back to the oldest one that Health has.
 - **It can stop anywhere.** Each part is saved together with its place in `LocalState.older`, and the next start goes on from there. Reading a part twice changes nothing.
 - **`PastImport` runs all three,** and `PastFound` says at any time what is here: how much of each kind, the nights, the first day, the longest run of the last 30 days and the [usual week](recommendation.md#the-usual-week-from-the-past). The newest month is enough to show something. That Health has nothing is known only at the end. None of it needs a setting of the user, so it can run before they are asked for one. Until they save a week the rules plan with their default one, so no plan may be shown then.

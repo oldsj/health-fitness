@@ -18,6 +18,7 @@ Someone who runs and lifts around a normal life, wears an Apple Watch, and doesn
 - **It loses nothing.** A set or a run survives a crash, a dead battery and a phone left at home.
 - **It is careful with pain.** A stop holds everywhere, and nothing makes a day harder than the plan.
 - **It says what it doesn't know.** Missing is not zero.
+- **It starts from the past.** Advice opens in steps, as soon as there is enough to go by, and imported days count ([what opens when](recommendation.md#what-opens-when)). Recording, check-ins, stops and limits never wait for it.
 - **It stays out of the way.** No streaks, no guilt, and only the questions that change the answer.
 
 ## What it isn't

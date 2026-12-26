@@ -14,12 +14,57 @@ extension Known {
     /// spots, stops and the limits of today.
     public var hasPlan: Bool { steps.open.contains(.plan) }
 
+    /// How far away the pick is. `nil` once it is there.
+    public var waitForPlan: PastSteps.Wait? { steps.waits.first { $0.step == .plan } }
+
+    /// The nearest step that changes something on a screen. Nothing shows the longer trends yet.
+    public var nextStep: PastSteps.Wait? { steps.waits.first { $0.step != .trends } }
+
     /// What may be recorded today without a pick, and how far. The stops and limits are those of now.
     ///
     /// On the watch, never while it `isBehind`: a stop may be on its way.
     public func ownWorkouts() -> OwnWorkouts {
         let inputs = inputs(choosing: nil)
         return inputs.snapshot.ownWorkouts(inputs.today)
+    }
+}
+
+/// What is known of why more of the past isn't here, which decides what can help.
+public enum PastGap: Equatable, Sendable {
+    /// Health wasn't read to the end yet.
+    case notRead
+    /// It was read, and no other app has a workout in it. That can also mean that this app may not read them:
+    /// it always gets its own.
+    case nothingFound
+    /// The user shared only what is newer than this day.
+    case sharedFrom(LocalDate)
+    /// All there is of the last 90 days is here. More comes with time, from another app's file, or never.
+    case allRead
+}
+
+extension Known {
+    /// On the phone.
+    ///
+    /// - Parameter own: The bundle ID of this app.
+    public func pastGap(
+        _ health: HealthImport.Progress, in timeZone: TimeZone, own: String? = Bundle.main.bundleIdentifier
+    ) -> PastGap {
+        guard health.isComplete, health.lastRead != nil else { return .notRead }
+        guard !workouts.allSatisfy({ isOurs($0.body.sourceBundle, own: own) }) else { return .nothingFound }
+        guard health.isShort(in: timeZone),
+            let day = health.sharedFrom.flatMap({ LocalMoment($0, in: timeZone)?.day })
+        else { return .allRead }
+        return .sharedFrom(day)
+    }
+}
+
+extension HealthImport.Progress {
+    /// Reads the 90 days again at the next chance, for when the user asks and only our own workouts are here.
+    /// They may have let the app read more since, and Health doesn't say so.
+    public mutating func readAgain() {
+        let nights = nights
+        self = Self()
+        self.nights = nights
     }
 }
 

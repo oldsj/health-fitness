@@ -33,7 +33,7 @@ struct Pair {
     @discardableResult
     func sendDay(at time: Date = now) throws -> Bool {
         let known = try phone.known(at: time)
-        try phone.store.write(now: time) { try $0.keep(known.decide(), known) }
+        if known.hasPlan { try phone.store.write(now: time) { try $0.keep(known.decide(), known) } }
         guard
             let day = try phoneSide.day(
                 known.snapshot, lastNight: known.lastNight, wishes: phone.file.state.liftWishes,
@@ -328,7 +328,8 @@ private func aStopHoldsWhileEverythingIsLocked(_ stop: Stop, isOnWatch: Bool) as
         #expect(known.ownWorkouts().run?.mostKm == known.config.training.runCapFloorKm)
         #expect(known.ownWorkouts().runNote != nil, "the sore spot to mind")
     }
-    #expect(before.own == before.known.ownWorkouts())
+    #expect(before.pick == nil && before.own == before.known.ownWorkouts())
+    #expect(try pair.watch.store.read { try $0.all(Store::Pick.self) }.isEmpty, "Nobody saw one")
 
     let time = now.addingTimeInterval(60)
     let device = isOnWatch ? pair.watch : pair.phone
@@ -600,6 +601,7 @@ private func easyRunToday() throws -> UserOverride {
     }
     #expect(try steps(after: 26).allSatisfy { !$0.open.contains(.plan) && $0.next?.left == 1 })
     #expect(try steps(after: 27).allSatisfy { $0.open.contains(.plan) })
+    #expect(try new.today(at: now.addingTimeInterval(27 * 86_400))?.pick != nil)
 }
 
 /// It is the user's own word, for one source, and they can take it back.

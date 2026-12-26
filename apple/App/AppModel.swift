@@ -23,8 +23,11 @@ final class AppModel {
 
     private(set) var phase = Phase.opening
     private(set) var known: Known!
-    /// Today's, worked out again after every change.
+    /// Today's, worked out again after every change. As long as the past isn't enough for one (`Known.hasPlan`)
+    /// the screens show only the facts in it.
     private(set) var pick: Recommendation!
+    /// What can be recorded without it.
+    private(set) var own: OwnWorkouts!
     /// `nil` before setup.
     private(set) var week: WeekSettings?
     private(set) var local: LocalState!
@@ -87,11 +90,19 @@ final class AppModel {
         known = try store.refresh(health: local.health, now: .now, in: .current)
         week = try store.read { try WeekSettings($0) }
         pick = known.decide()
+        own = known.ownWorkouts()
         try store.read { reader in
             lifting = try Lifting(reader)
-            nextLift = try reader.nextLift(lifting, for: pick, wishes: local.liftWishes, now: .now)
+            nextLift =
+                known.hasPlan
+                ? try reader.nextLift(lifting, for: pick, wishes: local.liftWishes, now: .now)
+                : try reader.nextLift(
+                    lifting, own, on: known.today, wishes: local.liftWishes, now: .now)
         }
-        if local.isSetUp, !isReading { try store.write(now: .now) { try $0.keep(pick, known) } }
+        // One that nobody saw would become a plan that wasn't followed.
+        if local.isSetUp, !isReading, known.hasPlan {
+            try store.write(now: .now) { try $0.keep(pick, known) }
+        }
         sendToWatch(day: !isReading)
     }
 
@@ -106,6 +117,23 @@ final class AppModel {
                 }
                 return day
             })
+    }
+
+    /// The most to run today, or why no run is possible.
+    var mostToRun: String {
+        guard known.hasPlan else {
+            return own.run.map { (week?.distanceUnit ?? .km).limit(km: $0.mostKm) } ?? own.runNote?.text
+                ?? "No run"
+        }
+        if pick.isDone { return "Done for today" }
+        guard !pick.limits.allowsNoRun, let cap = pick.facts.running?.capKm else { return "No run" }
+        return (week?.distanceUnit ?? .km).limit(
+            km: min(cap, pick.limits.maxRunKm ?? .infinity), isGrowing: pick.goal != nil)
+    }
+
+    /// The usual week, once four weeks are known. Before that it would be a guess.
+    var usualWeekKm: Double? {
+        known.steps.waits.contains { $0.step == .load } ? nil : pick.facts.running?.usualWeekKm
     }
 
     /// This week with other settings.
@@ -139,6 +167,11 @@ final class AppModel {
             try store.write(now: .now, change)
             try load(isReading: reading != nil)
         }
+    }
+
+    /// The user's own word on whether there are workouts from before the ones that are here.
+    func sayNothingOlder(_ isSo: Bool) {
+        save { try $0.answer(Question.nothingOlder(.workouts), .bool(isSo), on: known.today) }
     }
 
     /// What the rules would say after a change, without saving it.
@@ -228,6 +261,10 @@ final class AppModel {
         // What is new comes first. The older past goes on after it.
         older?.cancel()
         readingBackTo = nil
+        // Access may have come since. A workout of our own would hide that.
+        if asking, known.pastGap(local.health, in: .current) == .nothingFound {
+            try? file.update { $0.health.readAgain() }
+        }
         showProgress()
         let health = HealthKitSource()
         var sources: (workouts: any HealthSource, nights: any NightSource) = (health, health.nights)

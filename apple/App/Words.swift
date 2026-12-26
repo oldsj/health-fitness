@@ -532,6 +532,22 @@ extension LocalDate {
     func longText() -> String { date.formatted(.dateTime.year().month(.abbreviated).day()) }
 }
 
+extension PastSteps.Wait {
+    /// "9 more nights until your recovery score"
+    var words: String {
+        let what =
+            switch step {
+            case .score: "your recovery score"
+            case .settledScore: "your recovery score has settled"
+            case .plan: "your daily pick"
+            case .load: "your training load"
+            case .range: "your usual range has settled"
+            case .trends: "longer trends"
+            }
+        return "\(counted(left, countsNights ? "more night" : "more day")) until \(what)"
+    }
+}
+
 /// "1 run", "3 runs"
 func counted(_ count: Int, _ one: String) -> String { "\(count) \(count == 1 ? one : one + "s")" }
 

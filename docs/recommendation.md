@@ -909,7 +909,8 @@ What needs the past opens in steps. A good import opens all of them at once, bec
 - A lock hides advice, never a limit. An emergency, being ill, a `stop`, a new sore spot and limits from a visit show and hold as always, and check-ins work on both devices.
 - A run without a plan follows the rules for [an easy run chosen by hand](#override), and a lift those for a lift chosen by hand. Being ill rules out both here, because there is no advice to go past. The minutes of the day aren't looked at.
 - The most to run today is shown. With nothing known it is `run_cap_floor_km`, the smallest there is.
-- When a run or a lift isn't possible, the reason is the first rule that rules it out.
+- One run and one lift a day, as with a pick.
+- When a run or a lift isn't possible, the reason is the first rule that rules it out. After one, that one is the reason, unless being ill or a sore spot is.
 
 ### The usual week, from the past
 

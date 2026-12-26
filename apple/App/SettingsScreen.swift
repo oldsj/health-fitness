@@ -33,6 +33,11 @@ struct SettingsScreen: View {
                 Button("Save a copy") { copy = model.makeCopy() }
                 Button("Bring in a copy") { isBringingIn = true }
                 Button("Bring in StrongLifts history") { isBringingInLifts = true }
+                if !model.known.hasPlan || hasNothingOlder {
+                    Toggle(
+                        "No older workouts to bring in",
+                        isOn: Binding(get: { hasNothingOlder }, set: { model.sayNothingOlder($0) }))
+                }
             } header: {
                 Text("Your data")
             } footer: {
@@ -44,7 +49,7 @@ struct SettingsScreen: View {
             #endif
             Section {
                 NavigationLink("How today's workout is picked") { HowItPicks() }
-                NavigationLink("The last 30 mornings") { MorningsScreen() }
+                if model.known.hasPlan { NavigationLink("The last 30 mornings") { MorningsScreen() } }
                 if let days = model.daysLeft {
                     LabeledContent("Days left on this test version", value: "\(days)")
                 }
@@ -62,6 +67,8 @@ struct SettingsScreen: View {
         .background { Color.clear.liftFileImporter(isPresented: $isBringingInLifts) }
         .copyExporter($copy)
     }
+
+    private var hasNothingOlder: Bool { model.known.pastFacts.nothingOlder.contains(.workouts) }
 
     private var read: String {
         guard model.reading == nil else { return "Reading…" }
@@ -84,7 +91,9 @@ private struct WeekEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let picture { Section("This week") { WeekView(picture).padding(.vertical, 8) } }
+                if model.known.hasPlan, let picture {
+                    Section("This week") { WeekView(picture).padding(.vertical, 8) }
+                }
                 MixRows(week: $week)
                 if week.mix.runs > 0 {
                     Section { Toggle("Ride instead of running for now", isOn: $week.ridesForRuns) }

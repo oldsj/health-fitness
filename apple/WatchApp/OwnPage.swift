@@ -4,7 +4,8 @@ import Design
 import Store
 import SwiftUI
 
-/// Today without a pick: what can be recorded all the same, how far, and what stops it.
+/// Today as long as there is too little of the past for a pick: how far away it is, what can be recorded all
+/// the same, how far, and what stops it.
 struct OwnPage: View {
     let known: Known
     let own: OwnWorkouts
@@ -17,8 +18,9 @@ struct OwnPage: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                Text("No pick yet").font(.system(.headline, weight: .heavy).width(.expanded))
+                Text("Waiting for your history").font(.system(.headline, weight: .heavy).width(.expanded))
                     .accessibilityAddTraits(.isHeader)
+                if let wait = known.waitForPlan { small(wait.words.capitalizedFirst) }
                 if model.hasChanged { small("Today has changed. Look again before you start.") }
                 if model.runs { run }
                 if model.lifting.next != nil || known.config.plan.mix.lift > 0 { lift }
@@ -30,7 +32,8 @@ struct OwnPage: View {
                     }
                     .buttonStyle(.quiet)
                 }
-                if let last = known.lastUpdate { small(last).foregroundStyle(.secondary) }
+                small(known.lastUpdate ?? "Your phone can bring in what is older.").foregroundStyle(
+                    .secondary)
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)

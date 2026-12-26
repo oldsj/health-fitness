@@ -61,10 +61,10 @@ extension Known {
 /// Today on the watch.
 public struct WatchToday: Sendable {
     public let known: Known
-    /// `nil` while something about a sore spot is still on its way from the phone. Then nobody knows
-    /// whether a run is fine.
+    /// `nil` while the past isn't enough for one (`Known.hasPlan`), and while something about a sore spot is
+    /// still on its way from the phone. Then nobody knows whether a run is fine.
     public let pick: Recommendation?
-    /// What may be recorded without a pick. `nil` for the same reason.
+    /// What may be recorded without a pick. `nil` only for a sore spot that is on its way.
     public let own: OwnWorkouts?
 }
 
@@ -79,9 +79,12 @@ extension Store {
         guard !known.isBehind, try read({ try $0.painStatesDue().isEmpty }) else {
             return WatchToday(known: known, pick: nil, own: nil)
         }
+        let own = known.ownWorkouts()
+        // One that nobody saw isn't kept. It would become a plan that wasn't followed.
+        guard known.hasPlan else { return WatchToday(known: known, pick: nil, own: own) }
         let pick = known.decide()
         try write(now: now) { try $0.keep(pick, known) }
         let mayOffer = try read { try $0.pickToOffer(on: Day(known.today)) != nil }
-        return WatchToday(known: known, pick: mayOffer ? pick : nil, own: known.ownWorkouts())
+        return WatchToday(known: known, pick: mayOffer ? pick : nil, own: own)
     }
 }
