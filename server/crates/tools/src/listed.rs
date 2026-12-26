@@ -691,6 +691,7 @@ const RULE_REASON: Open = Cases(&[
         )]),
     ),
     ("runWalkStart", Fields(&[("week", Number)])),
+    ("longestRunNotSaid", EMPTY),
     ("raceSoon", Fields(&[("days", Number)])),
     (
         "shortOfTime",
