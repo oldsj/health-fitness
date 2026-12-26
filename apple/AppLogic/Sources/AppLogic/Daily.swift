@@ -14,8 +14,12 @@ struct PastPicks: Sendable {
         var pick: Core::Workout
         var second: SecondWorkout?
         var isDone: Bool
+        var isByHand: Bool?
         var changes: [WorkoutChange]
         var week: WeekPlan
+
+        /// The user chose "Not today".
+        var isNotToday: Bool { isByHand == true && pick.kind == .rest }
 
         /// What it has for a day, the main one first.
         func workouts(on day: LocalDate) -> [Core::Workout] {
@@ -28,10 +32,13 @@ struct PastPicks: Sendable {
 
     /// The last of each day from before the day's workout was done.
     private var open: [LocalDate: Pick] = [:]
+    /// The same, but not one that says "Not today".
+    private var meant: [LocalDate: Pick] = [:]
     /// The last of each day.
     private var last: [LocalDate: Pick] = [:]
     /// The first one this week with the settings and the race of now.
     private var first: Pick?
+    private var firstOfLastWeek: Pick?
     /// What the user put on another day this week.
     private var moves: [WeekMove] = []
     /// Today's first one after the last move, if that was today. The days ahead are as they are there.
@@ -57,12 +64,19 @@ struct PastPicks: Sendable {
         for (day, picks) in Dictionary(grouping: saved, by: \.body.day.date) {
             last[day] = picks.last.flatMap(read)
             open[day] = picks.reversed().lazy.compactMap(read).first { !$0.isDone }
+            meant[day] =
+                open[day]?.isNotToday == true
+                ? picks.reversed().lazy.compactMap(read).first { !$0.isDone && !$0.isNotToday } : open[day]
         }
         let goalSet = try reader.goalChangedAt()
-        first = saved.first {
-            $0.body.day.date >= today.weekStart && $0.body.configVersion == configVersion
-                && (goalSet == nil || $0.editedAt >= goalSet!)
-        }.flatMap(read)
+        func firstPick(ofWeek start: LocalDate) -> Pick? {
+            saved.first {
+                $0.body.day.date.weekStart == start && $0.body.configVersion == configVersion
+                    && (goalSet == nil || $0.editedAt >= goalSet!)
+            }.flatMap(read)
+        }
+        first = firstPick(ofWeek: today.weekStart)
+        firstOfLastWeek = firstPick(ofWeek: today.weekStart.adding(days: -7))
         let todays = saved.filter { $0.body.day.date == today }
         let handMoves = try reader.handMoves(weekStart: Day(today.weekStart)).sorted {
             ($0.editedAt, $0.id) < ($1.editedAt, $1.id)
@@ -127,8 +141,31 @@ struct PastPicks: Sendable {
         return SavedWeek(start: start, first: firstPlan, latest: latest, moves: moves)
     }
 
-    /// The week as first made. If the first pick already moved something, it is put back.
-    fileprivate var firstPlan: [PlannedWorkout] {
+    /// The plan of the days that are over, for the rules.
+    ///
+    /// - Parameter keptRest: Usual rest days that the user keeps.
+    func plan(before today: LocalDate, keptRest: [LocalDate]) -> PastPlan {
+        func planned(_ workouts: [Core::Workout], on day: LocalDate) -> [PastPlan.Workout] {
+            workouts.filter { $0.kind != .rest }
+                .map { .init(day, $0.kind, minutes: $0.minutes, km: $0.run?.km) }
+        }
+        let days = (1...PastPlan.days).reversed().map { today.adding(days: -$0) }
+        return PastPlan(
+            workouts: days.flatMap { day in
+                planned(
+                    meant[day].map { [$0.pick, $0.second?.workout].compactMap(\.self) }
+                        ?? self.planned(for: day, before: day), on: day)
+            },
+            week: first.map { first in
+                first.week.days.filter { $0.day >= first.day }
+                    .flatMap { planned(first.workouts(on: $0.day), on: $0.day) }
+            } ?? [], lastWeek: Self.firstPlan(firstOfLastWeek), keptRest: keptRest)
+    }
+
+    fileprivate var firstPlan: [PlannedWorkout] { Self.firstPlan(first) }
+
+    /// A week as first made. If the first pick already moved something, it is put back.
+    private static func firstPlan(_ first: Pick?) -> [PlannedWorkout] {
         guard let first else { return [] }
         var plan = first.week.days.filter { $0.day > first.day }.flatMap { day in
             [day.main, day.second?.workout].compactMap(\.self).filter { $0.kind != .rest }
@@ -174,7 +211,7 @@ extension Known {
             now.wellbeing = history.wellbeing.days
             // The phone's own plan of today is the best there is. On the days after, the picks made since
             // say more.
-            if sent.snapshot.derived.asOf < today { now.week = history.week }
+            if sent.snapshot.derived.asOf < today { (now.week, now.past) = (history.week, history.past) }
         } else if history.through < today {
             // Not that of the days before. One workout would make such a day look known, as if there had
             // been no run.
@@ -394,13 +431,18 @@ extension Known {
         guard let from = log.from else { return [] }
         let first = today.adding(days: -count)
         var week: SavedWeek?
+        var past = PastPlan()
         var mornings: [Morning] = []
         for day in (0..<today.days(since: first.weekStart)).map({ first.weekStart.adding(days: $0) })
         where day > from {
-            if week?.start != day.weekStart { week = nil }
+            let isNewWeek = week?.start != day.weekStart
+            if isNewWeek {
+                past.lastWeek = week?.first ?? []
+                week = nil
+            }
             var morning = Today(at: LocalMoment(day: day, hour: 7), trainingThrough: day)
             morning.wellbeing = [WellbeingDay(day: day, feel: FeelAnswer(.fine, at: .distantPast))]
-            morning.week = week
+            (morning.week, morning.past) = (week, past)
             let pick = DaySnapshot(derive(history.morning(of: day), config: config), config: config)
                 .decide(morning)
             let plan = pick.week.days.filter { $0.day >= day }.flatMap { ahead in
@@ -415,6 +457,13 @@ extension Known {
             week = SavedWeek(
                 start: day.weekStart, first: week?.first ?? made,
                 latest: (week?.latest.filter { $0.day < day } ?? []) + plan)
+            let planned = pick.week.days.filter { $0.day >= day }.flatMap { ahead in
+                [ahead.main, ahead.second?.workout].compactMap(\.self).filter { $0.kind != .rest }.map {
+                    PastPlan.Workout(ahead.day, $0.kind, minutes: $0.minutes, km: $0.run?.km)
+                }
+            }
+            past.workouts += planned.filter { $0.day == day }
+            if isNewWeek { past.week = planned }
             if day >= first {
                 mornings.append(
                     Morning(day: day, pick: pick, done: workouts.filter { $0.body.day.date == day }))

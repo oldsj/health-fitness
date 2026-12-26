@@ -259,6 +259,7 @@ struct TodayPage: View {
 
     @ViewBuilder private var more: some View {
         VStack(spacing: 10) {
+            if let missed = pick.missedDay { missedDay(missed) }
             if let second = pick.second {
                 fact(
                     "Then \(second.workout.name.lowercased())",
@@ -398,6 +399,28 @@ struct TodayPage: View {
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
+    }
+
+    /// One line about a day that was missed, and one tap for the other way.
+    private func missedDay(_ missed: MissedDay) -> some View {
+        let day = missed.restDay.name(on: known.today)
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(missed.words(on: known.today)).font(.headline)
+            if let extra = missed.extra {
+                Button("Add the \(extra.kind.name)") {
+                    model.save { try $0.choose(extra, insteadOf: pick, known) }
+                }
+                .frame(minHeight: 44)
+            } else {
+                Button(missed.isOpen ? "Keep \(day) as a rest day" : "Open it again") {
+                    model.save { try $0.answer(Question.keepRest, .bool(missed.isOpen), on: missed.restDay) }
+                }
+                .frame(minHeight: 44)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quietFill, in: .rect(cornerRadius: 16))
     }
 
     /// What waits for the user.

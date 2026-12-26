@@ -12,6 +12,8 @@ public enum Question {
     public static let trainedLegs = "trained_legs"
     /// In kilometers. 0 is "I haven't run".
     public static let longestRunKm = "longest_run_km"
+    /// About a usual rest day that a missed day opened, on that day: it stays a rest day.
+    public static let keepRest = "keep_rest"
     /// About one source of the past, for good and not for a day: nothing older will come. It can be taken back.
     public static func nothingOlder(_ source: PastSource) -> String { "nothing_older_\(source.rawValue)" }
 }
@@ -293,6 +295,22 @@ public struct Known: Sendable {
             history.week?.moves = phone.moves
             if !phone.first.isEmpty { history.week?.first = phone.first }
         }
+        let kept = Dictionary(
+            grouping: answers.filter { $0.body.question == Question.keepRest }, by: \.body.day)
+        var plan = past.plan(
+            before: today, keptRest: kept.filter { $0.value.last?.body.value == .bool(true) }.map(\.key.date))
+        if let sent, let phone = sent.snapshot.derived.past {
+            // The phone knows the days until it sent this one.
+            let made = sent.snapshot.derived.asOf
+            plan.workouts = phone.workouts + plan.workouts.filter { $0.day >= made }
+            plan.keptRest += phone.keptRest
+            if made.weekStart == today.weekStart {
+                (plan.week, plan.lastWeek) = (phone.week, phone.lastWeek)
+            } else if let week = sent.snapshot.derived.week {
+                plan.lastWeek = week.first
+            }
+        }
+        history.past = plan
         let goal = try reader.goal()
         self.goal = goal
         toldBeforeRace = try goal == nil ? [] : Set(reader.all(Notice.self).map(\.id))

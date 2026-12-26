@@ -158,6 +158,42 @@ extension Phone {
     #expect(!(stopped.alternatives + stopped.somethingElse).contains { $0.workout.kind.isRun })
 }
 
+/// Three runs on the three days with time. Tuesday's doesn't happen, and Friday is the usual rest day.
+@Test func aMissedDayOpensTheUsualRestDayUntilTheUserKeepsIt() async throws {
+    let phone = try Phone()
+    try phone.setUp(.running) {
+        $0.mix = WeekMix(easy: 3)
+        ($0.minutes, $0.restDays) = ([0, 60, 60, 0, 0, 60, 0], [5])
+    }
+    let (tuesday, friday) = (today.adding(days: -1), today.adding(days: 2))
+    let health = InventedHealth(.runner, now: morning(-1), calendar: calendar)
+    try await phone.read(health, at: morning(-1))
+    let before = try phone.open(at: morning(-1)).pick
+    #expect(before.pick.kind.isTraining && before.week[friday]?.main.kind == .rest)
+
+    // Nobody has read Tuesday to its end yet.
+    #expect(try phone.open(at: now).pick.missedDay == nil)
+    try await phone.read(health, at: now)
+    let open = try phone.open(at: now.addingTimeInterval(1)).pick
+    #expect(open.missedDay?.rested == tuesday && open.missedDay?.restDay == friday)
+    #expect(open.missedDay?.isOpen == true)
+    #expect(open.week.days.map(\.main.kind.isRun) == [false, false, true, false, true, true, false])
+
+    try phone.store.write(now: now.addingTimeInterval(2)) {
+        try $0.answer(Question.keepRest, .bool(true), on: friday)
+    }
+    let kept = try phone.open(at: now.addingTimeInterval(3)).pick
+    #expect(kept.missedDay?.isOpen == false && kept.week[friday]?.main.kind == .rest)
+
+    // Saving the settings again keeps both of them. A day with time is no rest day.
+    var week = try #require(try phone.store.read { try WeekSettings($0) })
+    #expect(week.restDays == [5] && week.daysCanMove)
+    (week.minutes[4], week.daysCanMove) = (30, false)
+    try phone.store.write(now: now.addingTimeInterval(4)) { [week] in try week.save($0) }
+    let saved = try #require(try phone.store.read { try WeekSettings($0) })
+    #expect(saved.restDays.isEmpty && !saved.daysCanMove)
+}
+
 @Test func theLastMorningsAreBesideWhatWasDone() async throws {
     let phone = try Phone()
     try phone.setUp(.running)

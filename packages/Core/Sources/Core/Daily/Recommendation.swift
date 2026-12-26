@@ -19,6 +19,8 @@ public struct Recommendation: Hashable, Codable, Sendable {
     public var reason: Reason
     /// What the plan had for today and what became of it: "Quality moves to tomorrow."
     public var changes: [WorkoutChange]
+    /// A day that was missed, and the usual rest day after it.
+    public var missedDay: MissedDay?
     /// Up to 2 lines on what would change the pick.
     public var wouldChange: [String]
 

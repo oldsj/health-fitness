@@ -19,6 +19,7 @@ public struct Derived: Hashable, Codable, Sendable {
     public let pain: [PainRecord]
     public let wellbeing: WellbeingLog
     public let week: SavedWeek?
+    public let past: PastPlan?
     public let targets: WeekTargets?
     /// The race, with its verdict and what it asks of the next weeks.
     public let race: RaceOutlook?
@@ -42,7 +43,8 @@ public func derive(_ history: History, config: Config) -> Derived {
                 baselines: RecoveryBaselines(for: last, nights: nights, config: config.recovery),
                 recentNights: recent.recentNights, recentScores: recent.recentScores)
         },
-        pain: history.pain, wellbeing: history.wellbeing, week: history.week, targets: history.targets,
+        pain: history.pain, wellbeing: history.wellbeing, week: history.week, past: history.past,
+        targets: history.targets,
         // Nobody can ask for a race that has no plan.
         race: history.race.flatMap { goal in
             guard goal.refusal == nil else { return nil }

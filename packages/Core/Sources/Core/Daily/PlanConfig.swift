@@ -68,6 +68,12 @@ public struct PlanConfig: Hashable, Codable, Sendable {
     public var mix = Mix.running
     /// `free_days`. A weekday that isn't listed isn't free.
     public var freeDays = (1...7).map { FreeDay(weekday: $0) }
+    /// `rest_days`: weekdays that the user usually rests on, but can use when another day was missed. They
+    /// aren't in `freeDays`. A weekday in neither of the two is never used.
+    public var restDays: [Int] = []
+    /// `days_can_move`: after a missed day the next usual rest day is open. If not, everything stays on its
+    /// weekday, and what was missed is gone.
+    public var daysCanMove = true
     /// `long_run_days`, a wish. 1 is Monday.
     public var longRunDays = [6, 7]
     public var maxTrainDays = 5

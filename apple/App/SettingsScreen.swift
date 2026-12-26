@@ -103,6 +103,7 @@ private struct WeekEditor: View {
                     Section { Toggle("Ride instead of running for now", isOn: $week.ridesForRuns) }
                 }
                 DayRows(week: $week)
+                MissedDayRows(week: $week)
                 Section { Toggle("Two workouts in a day are fine", isOn: $week.allowsTwoWorkouts) }
                 DetailRows(week: $week)
             }
@@ -112,6 +113,51 @@ private struct WeekEditor: View {
                 picture = model.picture(of: week)
                 closing = week.isPossible ? model.closesPick(week.save) : nil
             }
+        }
+    }
+}
+
+/// What a missed day does to the week, and which of the days without time can be used then.
+private struct MissedDayRows: View {
+    @Binding var week: WeekSettings
+
+    private var closed: [Weekday] { Weekday.allCases.filter { week.minutes[$0.rawValue - 1] == 0 } }
+
+    var body: some View {
+        Section {
+            Picker("After a missed day", selection: $week.daysCanMove) {
+                Text("Days can move").tag(true)
+                Text("Keep my days").tag(false)
+            }
+        } footer: {
+            Text(
+                week.daysCanMove
+                    ? """
+                    A missed day counts as rest. What was planned can move to a later day, also to your next \
+                    usual rest day. The week never gets longer or harder.
+                    """
+                    : """
+                    A missed day counts as rest, and every workout keeps its day. On your next usual rest day \
+                    you can have the missed one as an extra.
+                    """)
+        }
+        if !closed.isEmpty {
+            Section("Days that aren't free") {
+                ForEach(closed, id: \.self) { day in
+                    Picker(day.name, selection: isRestDay(day)) {
+                        Text("I can't").tag(false)
+                        Text("My usual rest day").tag(true)
+                    }
+                }
+            }
+        }
+    }
+
+    private func isRestDay(_ day: Weekday) -> Binding<Bool> {
+        Binding {
+            week.restDays.contains(day.rawValue)
+        } set: {
+            if $0 { week.restDays.insert(day.rawValue) } else { week.restDays.remove(day.rawValue) }
         }
     }
 }
