@@ -208,12 +208,14 @@ extension PainStatus {
         }
     }
 
-    /// What is allowed today. Without runs in the week, nothing is about running.
-    func allowed(in week: WeekSettings, _ lifting: Lifting) -> [String] {
+    /// What is allowed today.
+    ///
+    /// - Parameter runs: Without them, nothing is about running.
+    func allowed(in week: WeekSettings, runs: Bool, _ lifting: Lifting) -> [String] {
         guard state != .resolved else { return [] }
         var lines: [String] = []
         if stopSigns.contains(.clotSigns) { lines.append("Call a doctor now. Don't wait until tomorrow.") }
-        let runs = week.mix.runs > 0 && area.affectsRunning
+        let runs = runs && area.affectsRunning
         switch state {
         case .stop where runs:
             lines.append("No runs until someone has looked at it and you've recorded it here.")

@@ -78,8 +78,9 @@ final class WatchModel {
     var day: LocalDate { known?.today ?? LocalDate(.now) }
     var config: Core::Config { known?.config ?? Core::Config() }
     var unit: WeekSettings.DistanceUnit { config.plan.unit == .km ? .km : .mi }
-    /// The week has runs. Without them, nothing on screen is about running.
-    var runs: Bool { config.plan.mix.runs > 0 }
+    /// The week has runs, or a race is set, which brings its own. Without them, nothing on screen is about
+    /// running.
+    var runs: Bool { config.plan.mix.runs > 0 || known?.sent?.snapshot.derived.race != nil }
 
     /// No training until a doctor says so. It holds without a day from the phone too.
     var isEmergency: Bool {
