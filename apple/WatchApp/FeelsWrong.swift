@@ -96,7 +96,7 @@ struct FeelsWrong: View {
     }
 
     private func ask(about spot: Known.Spot) {
-        // "Stop running and walk back" comes first, and the numbers after the run.
+        // "Stop running" comes first, and the numbers after the run.
         if model.isRunning {
             model.soreOnRun = spot.id
             return dismiss()

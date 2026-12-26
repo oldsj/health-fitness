@@ -12,7 +12,7 @@ struct RunPages: View {
     @Binding var isWrong: Bool
     @State private var page = Page.run
     @State private var isEnding = false
-    /// "Keep recording the walk"
+    /// "Keep recording"
     @State private var walks = false
     @State private var notice: String?
 
@@ -20,7 +20,10 @@ struct RunPages: View {
 
     var body: some View {
         if now.stage == .walkingBack, !walks {
-            WalkBack(end: recorder.end) {
+            StopRunning(end: recorder.end) {
+                // Someone who stopped to say so on the phone may have paused first. Then nothing of the way back
+                // would be recorded.
+                if now.isPaused { recorder.resume() }
                 walks = true
                 page = .run
             }
@@ -89,10 +92,9 @@ private struct RunControls: View {
                     }
                 }
             }
-            if now.stage != .walkingBack {
-                Button("Something feels wrong") { isWrong = true }
-                    .buttonStyle(QuietButton(minHeight: 48))
-            }
+            // Also on the way back: it is the only way to report an emergency.
+            Button("Something feels wrong") { isWrong = true }
+                .buttonStyle(QuietButton(minHeight: 48))
         }
         .scenePadding(.horizontal)
     }
@@ -132,16 +134,35 @@ private struct EndEarly: View {
     }
 }
 
-/// After a sore spot. The steps are over, and nothing asks for running anymore.
-private struct WalkBack: View {
+/// After a sore spot. The steps are over, and nothing asks for running anymore. Walking can be too much as well,
+/// so it doesn't send anyone off on foot.
+private struct StopRunning: View {
     let end: () -> Void
-    let walk: () -> Void
+    let goOn: () -> Void
 
     var body: some View {
-        Message(title: "Stop running and walk back", text: "That's enough for today.") {
-            Button("End the run", action: end).buttonStyle(.main)
-            Button("Keep recording the walk", action: walk).buttonStyle(.quiet)
+        ViewThatFits(in: .vertical) {
+            content(.body)
+            // On the smallest watch, so that both buttons are there without a scroll.
+            ScrollView { content(.footnote) }
         }
+        .scenePadding(.horizontal)
+    }
+
+    private func content(_ font: Font) -> some View {
+        VStack(spacing: 3) {
+            Text("Stop running")
+                .font(.system(.title3, weight: .heavy).width(.expanded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
+            Text("Walk back only if that doesn't make it worse. If it does, get a ride.")
+                .font(font)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("End the run", action: end).buttonStyle(.main)
+            Button("Keep recording", action: goOn).buttonStyle(.quiet)
+        }
+        .multilineTextAlignment(.center)
     }
 }
 

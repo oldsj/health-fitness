@@ -421,7 +421,7 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 - No run or lift is offered on either device, the complication included. "It has passed" closes this screen but doesn't bring training back.
 - After "It has passed": "No more today. Talk to a doctor before you train again, even if you feel fine now." Today then shows no workout, only "A doctor says I can train". After that, one easy day comes first.
 
-**A sore spot.** On Today it opens the check-in, or a new issue. On the watch a new spot can't be described, so running is off for today: "Describe it on your phone when you can." During a run: "Stop running and walk back", with End the run or Keep recording the walk. During a lift: "Stop front squat. Carry on with the rest?" It isn't a miss, and the check-in comes in the evening.
+**A sore spot.** On Today it opens the check-in, or a new issue. On the watch a new spot can't be described, so running is off for today: "Describe it on your phone when you can." During a run: "Stop running", with End the run or Keep recording. During a lift: "Stop front squat. Carry on with the rest?" It isn't a miss, and the check-in comes in the evening.
 
 **Just ill** sets the feel to Ill.
 
@@ -479,7 +479,7 @@ Our own recorder, from step 44. Everything has to be read in one glance, moving,
 
 **Afterwards:** the piece goes in, then the sore spot, which can wait with Later, then for a hard run "How hard was it?" with four answers ([order](running.md#after-the-run)).
 
-**Something feels wrong, during a run.** An emergency sign ends the run and shows the stop screen. Just ill ends it too: "Rest until it passes". A sore spot ends the steps at the first tap, and then asks where it is. Next comes "Stop running and walk back", with End the run and Keep recording the walk. The number and the signs are asked for after the run.
+**Something feels wrong, during a run.** An emergency sign ends the run and shows the stop screen. Just ill ends it too: "Rest until it passes". A sore spot ends the steps at the first tap, and then asks where it is. Next comes "Stop running. Walk back only if that doesn't make it worse. If it does, get a ride.", with End the run and Keep recording. The number and the signs are asked for after the run.
 
 The mock-up is [mockups/run/index.html](mockups/run/index.html), with the screen we passed on: the whole display as one color that drains. It is easier to catch from the corner of the eye. But its edge runs through the digits, and a bright screen costs battery.
 
