@@ -17,8 +17,13 @@ struct PlanScreen: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    goal
-                    week
+                    if known.hasPlan { goal }
+                    // It also says that there is no training after a warning sign.
+                    if known.hasPlan || !known.wellbeing.emergencies.isEmpty {
+                        week
+                    } else {
+                        WaitingForHistory()
+                    }
                 }
                 .padding(.horizontal, 22)
                 .padding(.vertical, 12)

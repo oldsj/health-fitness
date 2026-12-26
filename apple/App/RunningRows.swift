@@ -14,17 +14,9 @@ struct RunningRows: View {
 
     var body: some View {
         LabeledContent("Last 7 days", value: running.weekKm.map(unit.text) ?? "Not known")
-        LabeledContent("Usual week", value: running.usualWeekKm.map(unit.text) ?? "Not known yet")
+        LabeledContent("Usual week", value: model.usualWeekKm.map(unit.text) ?? "Not known yet")
         LabeledContent("Longest in 30 days", value: running.longestKm.map(unit.text) ?? "Not known")
-        LabeledContent(
-            "The most to run today",
-            value: model.pick.isDone
-                ? "Done for today"
-                : model.pick.limits.allowsNoRun
-                    ? "No run"
-                    : unit.limit(
-                        km: min(running.capKm, model.pick.limits.maxRunKm ?? .infinity),
-                        isGrowing: model.pick.goal != nil))
+        LabeledContent("The most to run today", value: model.mostToRun)
     }
 }
 
@@ -44,7 +36,8 @@ struct RunningChart: View {
     private var weeks: [Week] {
         let (known, pick) = (model.known!, model.pick!)
         let runs = known.workouts.filter { $0.body.type == "run" }
-        let planned = pick.week.days.filter { $0.day >= known.today }.flatMap { day in
+        let ahead = known.hasPlan ? pick.week.days.filter { $0.day >= known.today } : []
+        let planned = ahead.flatMap { day in
             [day.main, day.second?.workout].compactMap { $0?.run?.km }
         }
         return (0..<6).reversed().map { known.today.weekStart.adding(days: -7 * $0) }
@@ -65,9 +58,8 @@ struct RunningChart: View {
         if weeks.count >= 3 {
             VStack(alignment: .leading, spacing: 8) {
                 Text(
-                    unit == .km
-                        ? "Kilometers a week. Hatched is still planned."
-                        : "Miles a week. Hatched is still planned."
+                    (unit == .km ? "Kilometers a week." : "Miles a week.")
+                        + (model.known.hasPlan ? " Hatched is still planned." : "")
                 )
                 .font(.subheadline)
                 .foregroundStyle(.quietText)

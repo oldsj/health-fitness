@@ -49,6 +49,8 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 9 | Check against real history, on the phone | Yes | 8 | 10, 11 | |
 | 10 | Complication and fixes from daily use | Yes | 7 | 9, 11 | |
 | | **Gate 1** | | | | |
+| | **Start from the past: before anyone trains by the app** | | | | |
+| 49 | Bring in the past, open advice in steps, record without a pick | Yes | 7, 17, 44 | 8 to 23 | |
 | | **Recording runs: right after step 7. Gate 1 waits for 44 only** | | | | |
 | 44 | **Steady runs, recorded by our own app** | Yes | 7. The package can start now | 8 to 12 | S10 |
 | 45 | **Steps from the plan:** warm-up, repeats, recoveries, cool-down, run-walk, fast finish | Partly | 44. The part in `Core` can start now | 8 to 12 | |
@@ -437,6 +439,12 @@ Two pull requests. The first needs no Xcode and can start now:
 
 - **Builds:** [pacers](running.md#pacers) for races and time trials, an optional voice, the Action button on Ultra for the next step, and typing a treadmill's distance. Each can ship alone.
 - **Done when:** on an invented 5K with GPS 1% long, a tap at each marker brings the finish within 3 seconds of the target.
+
+### 49. Start from the past
+
+- **Builds:** reading [everything older](architecture.md#everything-older) from Health, a StrongLifts file from the phone, [what opens when](recommendation.md#what-opens-when), a [run without a plan](running.md#a-run-without-a-plan) and a lift without a pick, and [what the screens say](ui.md#waiting-for-the-past) until the past is enough.
+- **Done when:** importing twice makes no doubles, and an import that was cut goes on. A step stays closed one day short of what it needs. While everything is closed, a stop shows and rules out a run on both devices, and a run and a lift are recorded once. "There is nothing older" never opens the score.
+- **Left over:** the first page of the app, and setup's last two pages, which show a week before the past is enough for one.
 
 ## Release 2
 

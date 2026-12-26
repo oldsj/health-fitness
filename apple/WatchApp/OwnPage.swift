@@ -1,0 +1,127 @@
+import AppLogic
+import Core
+import Design
+import Store
+import SwiftUI
+
+/// Today as long as there is too little of the past for a pick: how far away it is, what can be recorded all
+/// the same, how far, and what stops it.
+struct OwnPage: View {
+    let known: Known
+    let own: OwnWorkouts
+    @State private var isStarting = false
+    /// Before the first lift.
+    @State private var isAsking = false
+    @State private var checking: SpotCheck?
+    @Environment(WatchModel.self) private var model
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                Text("Waiting for your history").font(.system(.headline, weight: .heavy).width(.expanded))
+                    .accessibilityAddTraits(.isHeader)
+                if let wait = known.waitForPlan { small(wait.words.capitalizedFirst) }
+                if model.hasChanged { small("Today has changed. Look again before you start.") }
+                if model.runs { run }
+                if model.lifting.next != nil || known.config.plan.mix.lift > 0 { lift }
+                if let (spot, ask) = known.spotToAskAbout(now: .now) {
+                    Button(
+                        ask.moment == .afterSession ? "Check your \(spot.name)" : "How is your \(spot.name)?"
+                    ) {
+                        checking = SpotCheck(spot: spot, ask: ask)
+                    }
+                    .buttonStyle(.quiet)
+                }
+                small(known.lastUpdate ?? "Your phone can bring in what is older.").foregroundStyle(
+                    .secondary)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .scenePadding(.horizontal)
+        }
+        .disabled(isStarting)
+        .navigationTitle(Weekday(rawValue: known.today.weekday)!.short)
+        .toolbarTitleDisplayMode(.inline)
+        .sheet(item: $checking) { CheckIn(spot: $0.spot, ask: $0.ask).environment(model) }
+        .sheet(isPresented: $isAsking) {
+            LiftAccess(lifting: model.lifting) {
+                isAsking = false
+                model.startLift()
+            }
+        }
+    }
+
+    @ViewBuilder private var run: some View {
+        if own.race != nil || own.run != nil {
+            if let advice = own.runAdvice { small(advice.text) }
+            if model.couldNotStart {
+                small(model.starter.byHand)
+            } else {
+                let start = own.race == nil ? "Start a run" : "Start your race"
+                if own.runAdvice == nil {
+                    Button(start) { self.start(isIndoor: false) }
+                        .buttonStyle(.main)
+                        .handGestureShortcut(.primaryAction)
+                } else {
+                    Button("\(start) anyway") { self.start(isIndoor: false) }.buttonStyle(.quiet)
+                }
+            }
+            if let run = own.run {
+                small(["Up to \(model.unit.limit(km: run.mostKm)) today"] + run.words)
+                if let most = run.maxHeartRate { small("Heart rate under \(most)") }
+            } else if let km = own.race?.run?.km {
+                small(model.unit.text(km: km))
+            }
+            if !model.couldNotStart, own.race == nil {
+                Button {
+                    start(isIndoor: true)
+                } label: {
+                    Text("On a treadmill").font(.footnote.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 30)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        if let note = own.runNote { small(note.text) }
+    }
+
+    @ViewBuilder private var lift: some View {
+        if let next = model.lifting.next {
+            if next.canStart {
+                let advice = own.liftAdvice
+                // The same words once.
+                if let advice, !model.runs || advice.text != own.runAdvice?.text { small(advice.text) }
+                Button("Start \(next.name)\(advice == nil ? "" : " anyway")", action: startLift)
+                    .buttonStyle(.quiet)
+            }
+            ForEach([next.summary] + next.notes, id: \.self) { small($0) }
+        } else if let note = own.liftNote {
+            // The same words once.
+            if !model.runs || note.text != own.runNote?.text { small(note.text) }
+        } else {
+            small("Add your workouts on your phone")
+        }
+    }
+
+    private func small(_ text: String) -> some View {
+        Text(text).font(.footnote).fixedSize(horizontal: false, vertical: true)
+    }
+    private func small(_ parts: [String]) -> some View { small(parts.joined(separator: ", ")) }
+
+    private func start(isIndoor: Bool) {
+        isStarting = true
+        Task {
+            await model.start(isIndoor: isIndoor)
+            isStarting = false
+        }
+    }
+
+    private func startLift() {
+        isStarting = true
+        Task {
+            if await model.lifting.hasToAsk() { isAsking = true } else { model.startLift() }
+            isStarting = false
+        }
+    }
+}

@@ -55,7 +55,7 @@ extension DayLog {
     /// The last 90 days.
     init(_ history: History, _ config: TrainingConfig) {
         let last = history.through
-        let first = last.adding(days: -89)
+        let first = last.adding(days: 1 - Self.daysKept)
         func isRecent(_ day: LocalDate) -> Bool { first <= day && day <= last }
         self.init(
             runs: history.markedRuns.filter { isRecent($0.day) },

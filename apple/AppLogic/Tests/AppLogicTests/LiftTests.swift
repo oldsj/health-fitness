@@ -121,6 +121,52 @@ extension Pair {
     #expect(next.lift.plan.exercises[0].exerciseID == InventedLifts.frontSquat.text)
 }
 
+// MARK: Without a pick
+
+/// The past isn't in yet, so there is no pick. The user's own workouts are there all the same.
+@Test func aLiftWithoutAPickIsSavedOnce() async throws {
+    let pair = try await Pair(.nothing).withWorkouts()
+    func plan(at time: Date) throws -> (own: OwnWorkouts, lift: LiftToday?, known: Known) {
+        let today = try #require(try pair.today(at: time))
+        let own = try #require(today.own)
+        return (own, try pair.watch.store.liftToday(own, today.known, wishes: nil, now: time), today.known)
+    }
+    let (own, planned, known) = try plan(at: now)
+    let lift = try #require(planned)
+    #expect(!known.hasPlan && lift.canStart)
+    #expect(
+        try pair.phone.store.read {
+            try $0.nextLift(Lifting($0), own, on: today, now: now)?.plan == lift.lift.plan
+        }, "The phone shows the same one")
+
+    var session = try pair.watch.store.startLift(lift, nil, known, now: now, in: zone).lift
+    // A second tap on Start.
+    #expect(throws: StoreError.self) {
+        try pair.watch.store.startLift(lift, nil, known, now: now + 1, in: zone)
+    }
+    var clock = now
+    while let set = session.current {
+        clock += 60
+        try pair.watch.store.write(now: clock) { session = try $0.log(set, reps: set.goal, in: session) }
+        try pair.send(pair.watchSide, to: pair.phoneSide, at: clock)
+    }
+    let end = clock + 8
+    try pair.watch.store.write(now: end) { session = try $0.finishLift(session.id) }
+
+    func check(_ what: Comment) throws {
+        for log in try [pair.phone.known(at: end).log, plan(at: end).known.log] {
+            #expect(log[today]?.lifts == 1, what)
+        }
+        #expect(try pair.phone.store.read { try $0.lift(session.id)?.doneSets } == session.doneSets, what)
+        // Done, so Start isn't there again.
+        #expect(try plan(at: end).lift == nil && plan(at: end).own.liftNote != nil, what)
+    }
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: end)
+    try check("From the watch")
+    try pair.sendDay(at: end)
+    try check("The phone's day has it")
+}
+
 // MARK: Not losing a set
 
 @Test func aCrashAfterAnyTapGoesOnWithEverySet() async throws {

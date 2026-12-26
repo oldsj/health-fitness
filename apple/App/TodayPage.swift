@@ -52,7 +52,9 @@ struct TodayPage: View {
                 if !known.wellbeing.emergencies.isEmpty {
                     NoTraining()
                 } else if model.isCatchingUp {
-                    ProgressView("Reading your last workouts…").frame(maxHeight: .infinity)
+                    catchingUp
+                } else if !known.hasPlan {
+                    waiting
                 } else {
                     today
                 }
@@ -78,6 +80,78 @@ struct TodayPage: View {
             }
         }
         .copyExporter($copy)
+    }
+
+    /// No pick yet. What the user says and what they were told about a sore spot don't wait for it.
+    private var catchingUp: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                ProgressView("Reading your last workouts…").frame(minHeight: 160)
+                rows
+            }
+            .padding(.horizontal, 22)
+        }
+        .safeAreaInset(edge: .bottom) { feel }
+    }
+
+    /// No pick, because there is too little to go by. Everything else is here.
+    private var waiting: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                if isAboutSoreSpots { rows }
+                WaitingForHistory()
+                VStack(spacing: 10) {
+                    if !isAboutSoreSpots { rows }
+                    if model.runs {
+                        fact(
+                            model.own.race != nil
+                                ? "Race day"
+                                : model.own.run == nil
+                                    ? "No run today"
+                                    : model.own.runAdvice == nil
+                                        ? "The most to run today" : "If you run all the same",
+                            mostToRun)
+                    }
+                    if let nextLift = model.nextLift {
+                        LiftCard(next: nextLift, advice: model.own.liftAdvice?.text)
+                    } else if model.week?.mix.lift ?? 0 > 0 {
+                        fact(
+                            "Your workouts",
+                            model.own.liftNote?.text ?? "Add them under Lift, to log them on your watch.")
+                    }
+                    // What it says about starting a race isn't a plan.
+                    if known.beforeRace != nil { GoalRows() }
+                    nightsQuestion
+                    ForEach(known.spots.filter { $0.status.state == .worse }) { GettingWorse(spot: $0) }
+                }
+                group("What is here so far") { soFar }
+                testDays
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 4)
+            .padding(.bottom, 24)
+        }
+        .background(.paper)
+        .safeAreaInset(edge: .bottom) { feel }
+    }
+
+    /// A stop, a check-in or a new sore spot is among the rows. That comes before anything else.
+    private var isAboutSoreSpots: Bool {
+        known.hasNewSoreSpot
+            || known.spots.contains { $0.status.state == .stop || $0.status.needsCheckIn }
+    }
+
+    /// "3 km, easy only. Start it on your watch, in this app."
+    private var mostToRun: String {
+        guard model.own.race != nil || model.own.run != nil else { return model.mostToRun }
+        return [
+            model.own.runAdvice?.text,
+            ([model.mostToRun] + (model.own.run?.words ?? [])).joined(separator: ", ") + ".",
+            model.own.runNote?.text,
+            model.hasWatch
+                ? "Start it on your watch, in this app."
+                : "Start it in the Workout app. It shows up here by itself.",
+        ].compactMap(\.self).joined(separator: " ")
     }
 
     private var today: some View {
@@ -197,12 +271,7 @@ struct TodayPage: View {
             }
             rows
             GoalRows()
-            if model.hasHealthQuestion || model.isReadingNights {
-                AskForNights()
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.quietFill, in: .rect(cornerRadius: 16))
-            }
+            nightsQuestion
             ForEach(known.spots.filter { $0.status.state == .worse }) { GettingWorse(spot: $0) }
             if !pick.isDone {
                 Button("Change today") { sheet = .change }
@@ -219,21 +288,8 @@ struct TodayPage: View {
         .padding(.bottom, 24)
         VStack(alignment: .leading, spacing: 24) {
             group("What went into this") {
-                if let recovery = pick.facts.recovery, pick.pick.kind != .race {
-                    detail("Recovery", recovery.title)
-                    detail("Sleep", recovery.sleepWords)
-                }
-                fact("This week", done)
-                if let running = pick.facts.running { facts(running) }
-                ForEach(known.spots.filter { $0.status.state != .resolved }) { spot in
-                    NavigationLink {
-                        SpotScreen(id: spot.id)
-                    } label: {
-                        fact(spot.name.capitalizedFirst, spot.status.state.words, isLink: true)
-                    }
-                    .buttonStyle(.plain)
-                }
-                if let feel = known.wellbeing.feel { fact("How you feel", feel.rawValue.capitalizedFirst) }
+                soFar
+                if let next = known.nextStep { Text("\(next.words.capitalizedFirst).") }
             }
             if !pick.wouldChange.isEmpty {
                 group("What would change it") { ForEach(pick.wouldChange, id: \.self) { Text($0) } }
@@ -246,13 +302,45 @@ struct TodayPage: View {
                 }
                 .buttonStyle(.plain)
             }
-            if let days = model.daysLeft, days <= 30 {
-                Text("This test version opens for \(counted(days, "more day")).")
-                    .font(.subheadline)
-                    .foregroundStyle(.quietText)
-            }
+            testDays
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var testDays: some View {
+        if let days = model.daysLeft, days <= 30 {
+            Text("This test version opens for \(counted(days, "more day")).")
+                .font(.subheadline)
+                .foregroundStyle(.quietText)
+        }
+    }
+
+    @ViewBuilder private var nightsQuestion: some View {
+        if model.hasHealthQuestion || model.isReadingNights {
+            AskForNights()
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.quietFill, in: .rect(cornerRadius: 16))
+        }
+    }
+
+    /// The facts, with or without a pick made from them.
+    @ViewBuilder private var soFar: some View {
+        if let recovery = pick.facts.recovery, !known.hasPlan || pick.pick.kind != .race {
+            detail("Recovery", recovery.title)
+            detail("Sleep", recovery.sleepWords)
+        }
+        fact("This week", done)
+        if let running = pick.facts.running { facts(running) }
+        ForEach(known.spots.filter { $0.status.state != .resolved }) { spot in
+            NavigationLink {
+                SpotScreen(id: spot.id)
+            } label: {
+                fact(spot.name.capitalizedFirst, spot.status.state.words, isLink: true)
+            }
+            .buttonStyle(.plain)
+        }
+        if let feel = known.wellbeing.feel { fact("How you feel", feel.rawValue.capitalizedFirst) }
     }
 
     /// A row that opens the page about last night.
@@ -273,14 +361,10 @@ struct TodayPage: View {
     }
 
     @ViewBuilder private func facts(_ running: Facts.Running) -> some View {
-        let usual = running.usualWeekKm.map { ", usually \(unit.text(km: $0))" } ?? ""
+        let usual = model.usualWeekKm.map { ", usually \(unit.text(km: $0))" } ?? ""
         fact("Running, last 7 days", running.weekKm.map { unit.text(km: $0) + usual } ?? "Not known")
-        if !pick.isDone, !pick.limits.allowsNoRun {
-            fact(
-                "The most to run today",
-                unit.limit(
-                    km: min(running.capKm, pick.limits.maxRunKm ?? .infinity), isGrowing: pick.goal != nil)
-            )
+        if known.hasPlan, !pick.isDone, !pick.limits.allowsNoRun {
+            fact("The most to run today", model.mostToRun)
         }
     }
 

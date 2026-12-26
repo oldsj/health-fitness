@@ -16,7 +16,7 @@ struct Pair {
     let phoneSide: Exchange
     let watchSide: Exchange
 
-    init() async throws {
+    init(_ person: InventedHealth.Person = .runner) async throws {
         days = SentDayFile(
             beside: FileManager.default.temporaryDirectory.appending(path: "day-\(UUID().uuidString).sqlite"))
         phoneSide = Exchange(phone.store, file: phone.file)
@@ -25,7 +25,7 @@ struct Pair {
         week.mix = StartingMix.running.mix()
         week.heartRateLimit = 145
         try phone.store.write(now: now.addingTimeInterval(-9 * 86_400)) { try week.save($0) }
-        try await phone.read(InventedHealth(.runner, now: now, calendar: calendar))
+        try await phone.read(InventedHealth(person, now: now, calendar: calendar))
         _ = try phoneSide.receive(watchSide.hello(asksForDay: true), now: now)
     }
 
@@ -33,10 +33,11 @@ struct Pair {
     @discardableResult
     func sendDay(at time: Date = now) throws -> Bool {
         let known = try phone.known(at: time)
-        try phone.store.write(now: time) { try $0.keep(known.decide(), known) }
+        if known.hasPlan { try phone.store.write(now: time) { try $0.keep(known.decide(), known) } }
         guard
             let day = try phoneSide.day(
-                known.snapshot, lastNight: known.lastNight, wishes: phone.file.state.liftWishes, now: time)
+                known.snapshot, lastNight: known.lastNight, wishes: phone.file.state.liftWishes,
+                past: known.pastFacts, now: time)
         else { return false }
         #expect(day.data.count < Exchange.mostBytes)
         try phoneSide.sent(day.sent)
@@ -312,6 +313,45 @@ private func aStopTakesTheRunAwayOnBoth(_ stop: Stop, isOnWatch: Bool) async thr
     #expect(try !hasRun(#require(try pair.today(at: later)?.pick)))
 }
 
+/// A lock hides advice, never a limit. Here nothing is known of the past, so everything is locked.
+@Test(arguments: Stop.allCases, [true, false])
+private func aStopHoldsWhileEverythingIsLocked(_ stop: Stop, isOnWatch: Bool) async throws {
+    let pair = try await Pair(.nothing)
+    let knee = try pair.phone.openKnee()
+    try pair.sendDay()
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: now)
+    func onWatch(_ time: Date) throws -> WatchToday { try #require(try pair.today(at: time)) }
+    let before = try onWatch(now)
+    for known in [before.known, try pair.phone.known()] {
+        #expect(!known.hasPlan && known.steps.open.isEmpty)
+        // Unknown isn't zero: the smallest limit, and not none.
+        #expect(known.ownWorkouts().run?.mostKm == known.config.training.runCapFloorKm)
+        #expect(known.ownWorkouts().runNote != nil, "the sore spot to mind")
+    }
+    #expect(before.pick == nil && before.own == before.known.ownWorkouts())
+    #expect(try pair.watch.store.read { try $0.all(Store::Pick.self) }.isEmpty, "Nobody saw one")
+
+    let time = now.addingTimeInterval(60)
+    let device = isOnWatch ? pair.watch : pair.phone
+    try stop.report(on: device, isOnWatch ? before.known : pair.phone.known(at: time), at: time)
+    // Here at once, and there with the message alone, before a new day comes.
+    func own() throws -> OwnWorkouts {
+        try isOnWatch ? #require(onWatch(time).own) : pair.phone.known(at: time).ownWorkouts()
+    }
+    #expect(try own().run == nil && own().runNote != nil)
+    if isOnWatch {
+        try pair.send(pair.watchSide, to: pair.phoneSide, at: time)
+    } else {
+        try pair.send(pair.phoneSide, to: pair.watchSide, at: time)
+    }
+    let there = try [pair.phone.known(at: time).ownWorkouts(), #require(onWatch(time).own)]
+    #expect(there.allSatisfy { $0.run == nil && $0.runNote != nil })
+    #expect(there.allSatisfy { ($0.lift == nil) == (stop == .emergency) })
+    // What was said about it stays within reach on both.
+    #expect(try onWatch(time).known.spots.map(\.id) == [knee])
+    if stop == .sign { #expect(try onWatch(time).known.spots[0].status.state == .stop) }
+}
+
 /// The day knows of every sore spot. One that arrives before it leaves the watch without a pick.
 @Test func aSoreSpotBeforeItsDayLeavesNoPick() async throws {
     let pair = try await Pair()
@@ -321,7 +361,7 @@ private func aStopTakesTheRunAwayOnBoth(_ stop: Stop, isOnWatch: Bool) async thr
     try pair.send(pair.phoneSide, to: pair.watchSide, at: now)
     let before = try #require(try pair.today())
     // It isn't a reason to end a run, because it doesn't stop anything.
-    #expect(before.pick == nil && !before.known.endsSteps)
+    #expect(before.pick == nil && before.own == nil && !before.known.endsSteps)
     try pair.sendDay()
     #expect(try pair.today()?.pick != nil)
 }
@@ -542,11 +582,71 @@ private func easyRunToday() throws -> UserOverride {
     #expect(try RunSpec(workout("lift", calm), unit: .km) == nil)
 }
 
+// MARK: What the past is enough for
+
+@Test func anImportOpensThePlanAtOnceAndARunOfOursOnlyWithTime() async throws {
+    let runner = try await Pair()
+    try runner.sendDay()
+    let imported = try #require(try runner.today()).known
+    #expect(imported.steps == (try runner.phone.known().steps) && imported.hasPlan)
+    #expect(imported.steps.open.contains(.load) && !imported.steps.open.contains(.score))
+
+    // Health gives nothing, which can also mean that the app may not read it.
+    let new = try await Pair(.nothing)
+    try new.phone.store.write(now: now) { try $0.save(recorded(nil, km: 3)) }
+    func steps(after days: Double) throws -> [PastSteps] {
+        let time = now.addingTimeInterval(days * 86_400)
+        try new.sendDay(at: time)
+        return try [new.phone.known(at: time).steps, #require(try new.today(at: time)).known.steps]
+    }
+    #expect(try steps(after: 26).allSatisfy { !$0.open.contains(.plan) && $0.next?.left == 1 })
+    #expect(try steps(after: 27).allSatisfy { $0.open.contains(.plan) })
+    #expect(try new.today(at: now.addingTimeInterval(27 * 86_400))?.pick != nil)
+}
+
+/// Lifts from a file say nothing about runs, rides or walks. Unknown stays unknown.
+@Test func aFileOfLiftsIsThePastOnlyOfAWeekOfLifts() async throws {
+    let pair = try await Pair(.nothing)
+    let rows = (1...9).map { "2026/01/0\($0),\($0),A,Squat,18:00,18:40,5,60" }
+    let head = "Date,Workout,Workout Name,Exercise,Start Time,End Time,Set 1 (Reps),Set 1 (KG)"
+    let file = try StrongLiftsFile(Data(([head] + rows).joined(separator: "\n").utf8), today: today)
+    try pair.phone.store.write(now: now) { writer in
+        try writer.save(LiftImportDraft(file, writer.reader, now: now, in: zone), tz: zone.identifier)
+    }
+    for mix in [StartingMix.running, .riding, .getMoving, .strength] {
+        try pair.phone.store.write(now: now) { writer in
+            var week = try #require(try WeekSettings(writer.reader))
+            week.mix = mix.mix()
+            try week.save(writer)
+        }
+        try pair.sendDay()
+        for known in try [pair.phone.known(), #require(try pair.today()).known] {
+            #expect(known.hasPlan == (mix == .strength), "\(mix)")
+        }
+    }
+}
+
+/// It is the user's own word, for one source, and they can take it back.
+@Test func nothingOlderOpensThePlanAndNeverTheScore() async throws {
+    let pair = try await Pair(.nothing)
+    func say(_ isSo: Bool, at time: Date) throws -> [PastSteps] {
+        try pair.phone.store.write(now: time) { writer in
+            for source in PastSource.allCases {
+                try writer.answer(Question.nothingOlder(source), .bool(isSo), on: today)
+            }
+        }
+        try pair.sendDay(at: time)
+        return try [pair.phone.known(at: time).steps, #require(try pair.today(at: time)).known.steps]
+    }
+    #expect(try say(true, at: now).allSatisfy { $0.open == [.plan] })
+    #expect(try say(false, at: now.addingTimeInterval(60)).allSatisfy(\.open.isEmpty))
+}
+
 // MARK: Our own recorder
 
 /// A run that the recorder saved for a pick.
 private func recorded(
-    _ pick: UUID, km: Double, parts: [PartResult] = [], daysAgo: Double = 0
+    _ pick: UUID?, km: Double, parts: [PartResult] = [], daysAgo: Double = 0
 ) -> RunRecord {
     let start = now.addingTimeInterval(-daysAgo * 86_400)
     return RunRecord(
@@ -621,6 +721,40 @@ private func recorded(
     try await phone.read(FakeHealth([workout]), at: run.endedAt)
     #expect(try phone.known(at: run.endedAt).workouts.contains { $0.id == RecordID(workout.id) })
     #expect(try weekKm() == before)
+}
+
+/// The past isn't in yet, so there is no pick that could name it or tell it from the one in Health.
+@Test func aRunWithoutAPickIsSavedOnce() async throws {
+    let pair = try await Pair(.nothing)
+    try pair.sendDay()
+    #expect(try pair.today()?.own?.run != nil)
+    let run = recorded(nil, km: 2.5)
+    let end = now.addingTimeInterval(1_600)
+    // Twice, as after a crash.
+    for _ in 1...2 { try pair.watch.store.write(now: end) { try $0.save(run) } }
+
+    func check(_ what: Comment) throws {
+        let watch = try #require(try pair.today(at: end))
+        for known in [watch.known, try pair.phone.known(at: end)] {
+            #expect(known.log[today]?.runs == 1 && known.log[today]?.runKm == 2.5, what)
+        }
+        #expect(watch.own?.run == nil && watch.own?.runNote != nil, "One run a day, as with a pick")
+    }
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: end)
+    try check("Before Health has it")
+
+    let health = FakeHealth([
+        HealthWorkout(
+            id: UUID(), kind: .run, start: run.startedAt, end: run.endedAt, timeZone: zone,
+            source: "com.example.app.watchkitapp", km: 2.5, activeMinutes: 24)
+    ])
+    for device in [pair.phone, pair.watch] {
+        try await HealthImport(into: device.store, from: health, file: device.file, own: "com.example.app")
+            .run(now: end, in: zone)
+        try check("Health has it")
+    }
+    try pair.sendDay(at: end)
+    try check("The phone's day has it")
 }
 
 /// The week is read from the picks of the last 14 days. What a run was counts for longer.

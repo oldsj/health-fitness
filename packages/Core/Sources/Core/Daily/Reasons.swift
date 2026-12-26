@@ -188,7 +188,7 @@ extension Decision {
     // MARK: What a rule saw
 
     /// The first half of the sentence, without an end.
-    private func cause(_ fired: FiredRule) -> (text: String, uses: [DataKind]) {
+    func cause(_ fired: FiredRule) -> (text: String, uses: [DataKind]) {
         // A sore spot says more than the check-in it is missing.
         for reason in fired.reasons {
             switch reason {
@@ -263,7 +263,7 @@ extension Decision {
             || entry.unnamed.contains { log.look(of: $0, on: yesterday) != .easy }
     }
 
-    private func soreSpot(_ spot: PainStatus) -> String {
+    func soreSpot(_ spot: PainStatus) -> String {
         let yours = spot.area.yours.sentence
         switch spot.state {
         case .stop:

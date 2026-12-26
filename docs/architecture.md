@@ -94,6 +94,7 @@ The phone sends `derived` and the config to the watch as the **day snapshot**. S
 | Baselines | Mean, standard deviation and nights for RMSSD, SDNN, sleeping heart rate and hours asleep, the last 7 nights' HRV and sleep, the last 2 scores | 1 KB |
 | Training | One row for each of the last 90 days that had any: km, longest run, race km, kinds, `hard_run`, `heavy_legs`, minutes of the longest ride, and the IDs of its sessions. Also the last feel, for the easy day after being ill | 18 KB |
 | Pain | Each open issue as it was opened, with all its check-ins and visits. 90 days are about 21 KB for one issue, or 2 KB compressed | 62 KB |
+| The past | How much of it the phone has, for [what opens when](recommendation.md#what-opens-when): the first known day, the nights so far and the first one, and where the user said that there is nothing older | 0.1 KB |
 | Plan | This week as it was saved, moves by hand, and what a race asks of the week. The days ahead aren't sent, because `decide` lays them out | 2 KB |
 | Lifting (from release 3) | Workouts and when each was last done, exercises with loaded areas and substitutes, tracks, last time's sets, usual set times, gyms with bars, plates, dumbbells and pins | 38 KB |
 
@@ -310,6 +311,8 @@ The background delivery entitlement is `com.apple.developer.healthkit.background
 
 `OlderImport` in `AppLogic` reads what Health has from before that, on the phone only and in the background. Charts and records are made from it. The pick isn't: `Known` reads only the days that the rules look at, so years of history make no morning slower.
 
+**"Read Apple Health again"** goes on where the last time stopped. It starts over if the user now shares more, or if only our own workouts came: Health always gives an app those, also when it may read nothing else, and doesn't say when that changes. Reading twice changes nothing.
+
 - **It starts once the newest 90 days are in,** and the nights once the last 80 are. It reads 30 days of workouts or 10 nights at a time, newest first, back to the oldest one that Health has.
 - **It can stop anywhere.** Each part is saved together with its place in `LocalState.older`, and the next start goes on from there. Reading a part twice changes nothing.
 - **`PastImport` runs all three,** and `PastFound` says at any time what is here: how much of each kind, the nights, the first day, the longest run of the last 30 days and the [usual week](recommendation.md#the-usual-week-from-the-past). The newest month is enough to show something. That Health has nothing is known only at the end. None of it needs a setting of the user, so it can run before they are asked for one. Until they save a week the rules plan with their default one, so no plan may be shown then.
@@ -461,6 +464,7 @@ unsent         (peer_id, kind, id, number)                        -- not confirm
   These can: an open report of an emergency or of being ill, a doctor's OK for an emergency given that day, an issue whose latest state isn't `resolved`, and a new sore spot reported on the watch that day. This only decides whose pick counts. What the pick says is up to `Core`. That a pick was started changes nothing here, so a run isn't offered again after an emergency. A screen for a workout under way uses `wasStarted`.
 - **Closing an issue** means it was a mistake and was never there. It takes back the signs that are on, with the reason `issue_closed`, and is refused if the user wasn't shown one of them, or an answer with pain above 0. `closing_json` keeps when and where that was, the day, and the answers with pain that they saw. If a sign is on or there is another answer with pain, in the issue or in one of its check-ins, the issue stays open. Reopening it brings back everything that closing took, and nothing the user took back otherwise. Closing and reopening merge by their own time, so another change to the issue can't undo them. An issue that got better isn't closed: `resolved` is a state that `Core` works out.
 - **A new sore spot on the watch** can't be described there, so it isn't an issue. The watch saves an `answer` for the day with the question `new_sore_spot` (`Answer.newSoreSpot`) and the value `true`. `Core` gives no run that day, and the phone asks the user to describe it.
+- **"There is nothing older"** is an `answer` too, with the question `nothing_older_workouts` or `nothing_older_nights` and the value `true`. It holds for good, not only for its day, until a later one says `false`.
 
 ### Where each result lives
 

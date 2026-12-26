@@ -40,6 +40,8 @@ public struct RunNow: Hashable, Sendable {
     public var km: Double
     /// `nil` shows as "–", and so does a pace.
     public var heartRate: Int?
+    /// To stay under in easy running, with or without a plan.
+    public var maxHeartRate: Int?
     /// Over the last 20 seconds, in seconds a kilometer or mile.
     public var pace: Int?
     /// The average of a fast part so far.

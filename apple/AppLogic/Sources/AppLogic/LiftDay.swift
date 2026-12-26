@@ -26,10 +26,23 @@ extension Store {
         _ pick: Recommendation, _ known: Known, wishes: LiftWishes?, now: Date
     ) throws -> LiftToday? {
         guard !pick.isDone, pick.pick.kind == .lift else { return nil }
-        return try read { reader in
+        return try liftToday(known) { try $0.nextLift($1, for: pick, wishes: wishes, now: now) }
+    }
+
+    /// The next of the user's own workouts, without a pick. `nil` when today rules out a lift.
+    public func liftToday(
+        _ own: OwnWorkouts, _ known: Known, wishes: LiftWishes?, now: Date
+    ) throws -> LiftToday? {
+        try liftToday(known) { try $0.nextLift($1, own, on: known.today, wishes: wishes, now: now) }
+    }
+
+    private func liftToday(
+        _ known: Known, _ next: (Reader, Lifting) throws -> NextLift?
+    ) throws -> LiftToday? {
+        try read { reader in
             // The settings come with the day.
             let lifting = try Lifting(reader, config: known.config.lifting)
-            return try reader.nextLift(lifting, for: pick, wishes: wishes, now: now).map { next in
+            return try next(reader, lifting).map { next in
                 let ids = Set(next.plan.exercises.map(\.exerciseID))
                 return LiftToday(
                     name: lifting.workoutName(next.plan.workoutID), lift: next,
@@ -40,16 +53,18 @@ extension Store {
     }
 
     /// Starts today's lift. Returns it, with what has to go to the other device.
+    ///
+    /// - Parameter pick: `nil` for one of the user's own, which then says nothing about a plan.
     public func startLift(
-        _ today: LiftToday, _ pick: Recommendation, _ known: Known, now: Date, in timeZone: TimeZone
+        _ today: LiftToday, _ pick: Recommendation?, _ known: Known, now: Date, in timeZone: TimeZone
     ) throws -> (lift: LiftSession, records: [Record]) {
         let next = today.lift
         var session: LiftSession?
         let records = try write(now: now) { writer in
-            let plan = try writer.start(pick, known)
+            let plan = try pick.map { try writer.start($0, known) }
             session = try writer.startLift(
                 next.plan, from: next.book, gym: next.gymID, mode: next.needs.mode, departure: next.departure,
-                minutes: next.minutes, plannedSession: RecordID(plan), day: Day(known.today),
+                minutes: next.minutes, plannedSession: plan.map { RecordID($0) }, day: Day(known.today),
                 tz: timeZone.identifier)
         }
         return (session!, records)

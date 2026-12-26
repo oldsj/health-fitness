@@ -294,6 +294,25 @@ extension Known.Spot {
 }
 
 extension Known {
+    /// The first sore spot that wants to know how today's workout went or, with none since, how it is.
+    ///
+    /// The workout itself may be only on the phone yet, so the day in the log says that there was one.
+    public func spotToAskAbout(now: Date) -> (spot: Spot, ask: CheckInAsk)? {
+        let done = log[today]
+        for spot in spots where spot.status.state != .resolved {
+            let asks = spot.asks(self, now: now)
+            let isAbout = done.map { $0.lifts > 0 || $0.runs > 0 && spot.status.area.affectsRunning } ?? false
+            let isChecked = spot.checks.contains {
+                $0.body.moment == .afterSession && $0.body.day.date == today
+            }
+            if isAbout, !isChecked, let ask = asks.first(where: { $0.moment == .afterSession }) {
+                return (spot, ask)
+            }
+            if spot.status.needsCheckIn, spot.status.state != .stop { return (spot, asks[0]) }
+        }
+        return nil
+    }
+
     /// Whether something said about this day can still be called a mistake.
     public func canCorrect(_ day: LocalDate) -> Bool { today.days(since: day) <= 1 }
 }

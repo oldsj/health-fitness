@@ -114,6 +114,27 @@ actor FakeHealth: HealthSource {
     func oldest() -> Date? { all.map(\.start).min() }
 }
 
+/// Health always gives an app its own workouts, also when it may read nothing else.
+@Test func readingAgainBringsInWhatWasClosedBefore() async throws {
+    let phone = try Phone()
+    let ours = HealthWorkout(
+        id: UUID(), kind: .run, start: now.addingTimeInterval(-7_200), end: now.addingTimeInterval(-5_400),
+        timeZone: zone, source: "com.example.app.watchkitapp", km: 3, activeMinutes: 30)
+    let health = FakeHealth([ours])
+    func gap() throws -> PastGap {
+        try phone.known().pastGap(phone.file.state.health, in: zone, own: "com.example.app")
+    }
+    try await phone.read(health)
+    #expect(try !phone.known().hasPlan && gap() == .nothingFound)
+
+    for workout in InventedHealth(.runner, now: now, calendar: calendar).all { await health.add(workout) }
+    try phone.file.update { $0.health.readAgain() }
+    try await phone.read(health)
+    let known = try phone.known()
+    #expect(try known.hasPlan && gap() == .allRead)
+    #expect(known.log[today]?.runs == 1)
+}
+
 @Test func importStopsAndGoesOn() async throws {
     let phone = try Phone()
     let everything = InventedHealth(.runner, now: now, calendar: calendar).all

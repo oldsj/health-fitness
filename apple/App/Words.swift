@@ -220,7 +220,7 @@ extension PainStatus {
         case .stop where runs:
             lines.append("No runs until someone has looked at it and you've recorded it here.")
         case .worse where runs:
-            lines.append("No run today. Two settled mornings in a row bring back one short, easy run.")
+            lines.append("No run today. \(PainStatus.wayBackFromWorse)")
         case _ where runs:
             if limits.allowsNoRun {
                 lines.append("No run today.")
@@ -530,6 +530,30 @@ extension LocalDate {
     func shortText() -> String { date.formatted(.dateTime.month(.abbreviated).day()) }
     /// For a day that can be in another year.
     func longText() -> String { date.formatted(.dateTime.year().month(.abbreviated).day()) }
+}
+
+extension OwnWorkouts.Run {
+    /// What holds for it besides its length: "easy only", "no hills".
+    var words: [String] {
+        (isEasyOnly ? ["easy only"] : []) + (isRunWalk ? ["with walking breaks"] : [])
+            + (noHills ? ["no hills"] : [])
+    }
+}
+
+extension PastSteps.Wait {
+    /// "9 more nights until your recovery score"
+    var words: String {
+        let what =
+            switch step {
+            case .score: "your recovery score"
+            case .settledScore: "your recovery score has settled"
+            case .plan: "your daily pick"
+            case .load: "your training load"
+            case .range: "your usual range has settled"
+            case .trends: "longer trends"
+            }
+        return "\(counted(left, countsNights ? "more night" : "more day")) until \(what)"
+    }
 }
 
 /// "1 run", "3 runs"

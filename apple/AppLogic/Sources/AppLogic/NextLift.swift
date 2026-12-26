@@ -80,21 +80,36 @@ extension Reader {
     public func nextLift(
         _ lifting: Lifting, for pick: Recommendation, wishes: LiftWishes? = nil, now: Date
     ) throws -> NextLift? {
-        guard var needs = pick.limits.liftNeeds, let gym = lifting.gym, let book = lifting.book else {
-            return nil
-        }
-        let wishes = wishes?.day == pick.day ? wishes : nil
+        guard var needs = pick.limits.liftNeeds else { return nil }
         let today = [pick.pick, pick.second?.workout].compactMap { $0?.lift }.first
         if today?.mode == .light { needs.mode = .light }
         if today?.hasLightLegs == true { needs.lightLegs = true }
-        needs.avoidExercises.formUnion(wishes?.swapped ?? [])
-
-        let past = try pastLifts()
         let isKeyRunTomorrow = [pick.tomorrow.main, pick.tomorrow.second?.workout].compactMap(\.self)
             .contains(where: \.kind.isHardRun)
+        return try nextLift(
+            lifting, on: pick.day, needs, isKeyRunTomorrow: isKeyRunTomorrow, wishes: wishes, now: now)
+    }
+
+    /// The same without a pick, from the order of the user's own workouts and what today rules out.
+    public func nextLift(
+        _ lifting: Lifting, _ own: OwnWorkouts, on day: LocalDate, wishes: LiftWishes? = nil, now: Date
+    ) throws -> NextLift? {
+        guard let needs = own.lift else { return nil }
+        return try nextLift(lifting, on: day, needs, isKeyRunTomorrow: false, wishes: wishes, now: now)
+    }
+
+    private func nextLift(
+        _ lifting: Lifting, on day: LocalDate, _ needs: LiftNeeds, isKeyRunTomorrow: Bool,
+        wishes: LiftWishes?, now: Date
+    ) throws -> NextLift? {
+        guard let gym = lifting.gym, let book = lifting.book else { return nil }
+        var needs = needs
+        let wishes = wishes?.day == day ? wishes : nil
+        needs.avoidExercises.formUnion(wishes?.swapped ?? [])
+        let past = try pastLifts()
         guard
             let next = book.nextWorkout(
-                after: past, on: pick.day, needs: needs, keyRunTomorrow: isKeyRunTomorrow,
+                after: past, on: day, needs: needs, keyRunTomorrow: isKeyRunTomorrow,
                 recentMuscles: try recentMuscles(now))
         else { return nil }
         let chosen = wishes?.workoutID.flatMap(book.workout)
@@ -105,10 +120,10 @@ extension Reader {
         // leave for today. "A lift" in Settings is only what the week is planned with.
         let minutes = wishes?.minutes ?? [workout.minutes, needs.minutes].compactMap(\.self).min()
         needs.minutes = Self.anyMinutes
-        guard let whole = book.plan(workout.id, on: pick.day, needs: needs) else { return nil }
+        guard let whole = book.plan(workout.id, on: day, needs: needs) else { return nil }
         needs.minutes = minutes ?? Self.anyMinutes
         needs.keptCuts = wishes?.keptCuts ?? []
-        guard let plan = book.plan(workout.id, on: pick.day, needs: needs) else { return nil }
+        guard let plan = book.plan(workout.id, on: day, needs: needs) else { return nil }
         return NextLift(
             plan: plan, departure: chosen == nil ? next.departure : nil, needs: needs, book: book,
             gymID: gym.id, minutes: minutes, allSets: whole.workSets, isChosen: chosen != nil,

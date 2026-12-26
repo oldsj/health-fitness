@@ -7,6 +7,8 @@ import SwiftUI
 /// cut to fit the time.
 struct LiftCard: View {
     let next: NextLift
+    /// What speaks against lifting today.
+    var advice: String?
     @Environment(AppModel.self) private var model
 
     private var lifting: Lifting { model.lifting }
@@ -17,6 +19,7 @@ struct LiftCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(lifting.workoutName(plan.workoutID)).font(.title2.weight(.bold))
                     .accessibilityAddTraits(.isHeader)
+                if let advice { Text(advice).font(.headline) }
                 Text(next.why(lifting, on: model.known.today)).foregroundStyle(.quietText)
                 if lifting.workouts.count > 1 { others }
             }

@@ -51,6 +51,7 @@ public struct Mix: Hashable, Codable, Sendable {
     }
 
     public var runs: Int { long + quality + easy }
+    public var hasOnlyLifts: Bool { lift > 0 && runs + ride + walk == 0 }
 
     /// Inside the ranges of the table in `docs/recommendation.md`, whatever was saved.
     var inRange: Mix {

@@ -18,7 +18,10 @@ struct LaidWeek {
 }
 
 /// Lays out the week around one day: what is still owed, on which days, and how long each one is.
-struct WeekPlanner {
+///
+/// A class, though nothing in it changes: it holds all the settings and the log, and copies of those would
+/// take up most of a background thread's stack.
+final class WeekPlanner: Sendable {
     /// What the week has to hold to, on top of the week's own rules.
     struct Bounds {
         /// For the days after today.

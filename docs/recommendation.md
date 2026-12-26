@@ -883,13 +883,41 @@ Volume is only compared within one exercise. Light days show as hollow points an
 | Unlogged lift | "Did you lift?" on the next opening. Unknown counts as heavy legs for spacing |
 | Effort rating | Default, marked as an estimate |
 
-**First weeks:**
+### What opens when
 
+What needs the past opens in steps. A good import opens all of them at once, because imported days and nights count like any others. The numbers are in [Config](#config), and `PastSteps` works them out from a few facts.
+
+| Step | Needs | Until then |
+| --- | --- | --- |
+| Recording runs and lifts, timers, sore spots and stops, charts and records of what is here | Nothing | |
+| Recovery score | 14 nights in the last 60 days. It says "early" until 28 | Hours asleep and feel do the job |
+| Today's pick, the week and the way to a race | 28 days of training that is known, or the user says that there is nothing older | |
+| Training load, for someone who runs | 28 days, and a usual week of 8 km. Nothing the user says stands in for them | Hidden |
+| The usual range, settled | 60 days since the first night | Comes from fewer nights |
+| Longer trends | 90 days | |
+| The weight of an exercise | One past session of that exercise, or a weight that the user entered | They choose it |
+
+- **Known days** count from the first day that was read, but not from before the first workout that anyone recorded. If Health has nothing before last week, that can mean no training, no access or no watch, and only the user knows which.
+- **A week with runs, rides or walks** needs days that Health or our own recorder knows. Lifts from a file, or logged here, say nothing about those, so they are the past only of a week that has nothing but lifts.
+- **"There is nothing older"** is an answer of the user, never a guess of the app. It opens the pick, which then [starts small](#starting-something-new). It never opens the score or the load.
+- **There is no upgrade step** for someone who had a pick with fewer than 28 days before these steps came: nobody had set the app up by then.
+- **The next step** is always the nearest one, with how far away it is: "9 more nights until your recovery score".
 - Import the last 90 days of runs, rides, lifts, walks and sleep first, so most people skip the wait. Everything older follows, for charts and records. Lifts can also come from a [StrongLifts file](architecture.md#importing-stronglifts-history).
-- Under 14 nights: no score. Hours asleep and feel do the job.
-- Under 28 days of runs: ACWR hidden. If the week has a run, ask once for the longest run of the past month, and use it for `run_cap`. Until it's answered the cap is `run_cap_floor_km`. Without a run in the week nothing is asked, and nothing counts as missing.
-- A kind that's new to them [starts small](#starting-something-new).
+- If the week has a run, ask once for the longest run of the past month until there are 30 days, and use it for `run_cap`. Until it's answered the cap is `run_cap_floor_km`. Without a run in the week nothing is asked, and nothing counts as missing.
 - Lifts in the mix but none logged: the user picks or builds a workout. The starter offers a leg press or squat, a push and a pull, 2 sets of 6–12.
+
+**Without a pick**, before its step is open:
+
+- A lock hides advice, never a limit. An emergency, being ill, a `stop`, a new sore spot and limits from a visit show and hold as always, and check-ins work on both devices.
+- **Firm: nothing starts.** An emergency, being ill, a `stop`, a running area in `worse`, a new sore spot that isn't described, the days without a run that a sore spot, a visit, a bone, a break or a run-walk start asks for, and a lift on race day or in the 2 days before it. Being ill, `worse` and a lift on race day are firm only here. With a pick the user can [go past them](#override), after a longer look at why. The short run after two settled mornings comes with `watch`, as always.
+- **Advice is said first, and then the user may.** That goes for a day of rest after 6 in a row (R6), when run down (R7) and after a race (R5). The sentence comes before the start: "You've trained 6 days in a row, so rest is the better choice today." Then "Start a run anyway" is there, but not as the main button. Recording works from the first day, so advice never takes it away.
+- **What is offered is never looser than the same workout chosen by hand:** the distance, easy only, hills, walking breaks, and what a lift leaves out. On a day of rest that is an easy run and a light lift, and a lift after something else that day is light too.
+- Two rules compare the day with a plan, and there is none: R3 (it is done) and R14 (the minutes of the day). Instead there is one run and one lift a day.
+- The most to run today is shown, and with it what else holds: easy only when the rules allow no quality run, walking breaks, no hills. With nothing known the most is `run_cap_floor_km`, the smallest there is.
+- **The first day back** is easy only and says so. After an emergency sign the most is also no more than the easy run would be, because a long easy run is still a long one.
+- **A sore spot to mind** is named with its pain limit, also a `managed` one.
+- **On race day** the race is offered by the rules for a race chosen by hand. If it wouldn't be the pick, because the user is ill, on the first day back or has a spot in `worse`, that is said first, as advice.
+- When a run or a lift isn't possible, the reason is the first firm rule that rules it out. After one, that one is the reason, unless being ill or a sore spot is.
 
 ### The usual week, from the past
 

@@ -18,6 +18,7 @@ Someone who runs and lifts around a normal life, wears an Apple Watch, and doesn
 - **It loses nothing.** A set or a run survives a crash, a dead battery and a phone left at home.
 - **It is careful with pain.** A stop holds everywhere, and nothing makes a day harder than the plan.
 - **It says what it doesn't know.** Missing is not zero.
+- **It starts from the past.** Advice opens in steps, as soon as there is enough to go by, and imported days count ([what opens when](recommendation.md#what-opens-when)). Recording, check-ins, stops and limits never wait for it.
 - **People own their data.** Everything it saved for someone, also what they typed, comes out as one file in an [open format](../schemas/README.md), offline and without an account. Tables for a spreadsheet, an API and MCP follow, with keys that each person makes and cuts off. A key never ends a pain stop or loosens a limit.
 - **It stays out of the way.** No streaks, no guilt, and only the questions that change the answer.
 

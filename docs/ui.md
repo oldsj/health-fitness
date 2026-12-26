@@ -117,8 +117,23 @@ From top to bottom:
 | Emergency | Only the [stop screen](#something-feels-wrong) |
 | Done | "Done for today", what was done, and tomorrow's pick |
 | Race day | The race, its shape and the race plan. Last night is not mentioned, because it changes nothing |
+| [Waiting for the past](#waiting-for-the-past) | No pick, no week and no Change today |
 
 **The log card** comes [after release 1](plan.md#steps), and only for someone who turned on an [optional log](food-and-weight.md#optional-logs). From 6 PM it sits under "What went into this": "How was today?", with Good, Okay and Rough. After a tap it becomes one line, "Today: Good", with Protein and Drinks below it if they are on, and "Say more". Tapping an answer again changes it. An answered card, an unanswered one and no card look equally calm: no color for an answer, no count, no reminder.
+
+#### Waiting for the past
+
+Until the past is enough for a pick ([what opens when](recommendation.md#what-opens-when)), Today has everything else, in plain rows:
+
+1. **Sore spots first,** if one waits for the user, as on any day: a stop with "I saw someone", a check-in, a new one to describe.
+2. **"Waiting for your history":** how far away the pick is, "16 more days until your daily pick", and how many of the 28 days there are so far. If something comes sooner, it is named too: "Before that: 9 more nights until your recovery score".
+3. **Why, and one main button.** Health gave no workouts of other apps, or the user shared only a part of it: "Read Apple Health again". All of it is here: "There is nothing older". The other one, and "Bring in StrongLifts history" for someone who lifts, are quiet buttons below it.
+4. **The most to run today,** with "easy only", "with walking breaks" or "no hills" where that holds, or "No run today" and why. On race day the race. When rest is the better choice, that sentence comes first, under "If you run all the same", and on the lift too. Then the next of the user's own workouts, as on a lift day.
+5. **What is here so far:** recovery, sleep, this week, running, sore spots.
+
+"How do you feel?" and "Something feels wrong" stay at the bottom. "There is nothing older" asks once more and says what follows: the pick starts today, short and easy. Settings has a switch that takes it back.
+
+On Plan, parts 2 and 3 stand in for the race and the week. The last 30 mornings, what is still planned in the running chart, and the week in "Change your week" are left out too. Once there is a pick, "What went into this" ends with the next step, as long as there is one.
 
 **Change today** opens a sheet: Easier, up to two swaps, Something else, Not today. One tap each, no reason asked. With a `stop` there is no run in the list, and none under Something else.
 
@@ -433,6 +448,7 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 | Today, ride or walk | Name, minutes, heart rate limit for a ride, the reason, "Start it in Workout" | None |
 | Today, in the last 7 days before a race | Also the countdown: "5 days to your 10K" | As that day |
 | Today, race | "Race", the distance on Steps | Start |
+| Today, [waiting for the past](#waiting-for-the-past) | "Waiting for your history", how far away the pick is, how far a run may go today or why there is none, and the user's next workout | Start a run. With a lift also "Start Lift A" |
 | Today, rest | "Rest", the reason, tomorrow. From release 2 the week's cells | None |
 | Today, lift, before there are workouts in the app | "Lift", minutes, the reason, what to avoid, where to log | None |
 | Today, lift | "Lift", minutes, the reason, the workout with its exercises, and what is left out because of a sore spot | Start |
@@ -474,6 +490,8 @@ Our own recorder, from step 44. Everything has to be read in one glance, moving,
 **The other pages.** Swipe right for the controls, left for Apple's Now Playing. Turn the Crown for the steps: [the run's shape](#shapes) with where you are, then this part, the next and what follows.
 
 **Controls.** Pause and End. With steps also Skip and, when [it fits](running.md#following-the-steps), One more. Below them, across the whole width: Something feels wrong. End asks once if the plan isn't done: "End here? 2.1 of 3.5 mi. It counts as what you ran."
+
+**Without a pick** there is "Start a run" with how far it may go today, "easy only" and "no hills" where that holds, and the heart rate to stay under, or why no run is possible. On race day it is "Start your race". When something speaks against it, that sentence comes first and the button is a quiet "Start a run anyway", never the main one. Below it is "Start Lift A" with the next of the user's own workouts, in the same way. The check-in is there too. Nothing starts while something about a sore spot is still on its way from the phone.
 
 **Before the start:** today's run, then Start. Below it "On a treadmill". Three seconds count down, and a tap skips them. The first time, one screen says what the watch is about to ask for and why, with Go on and Not now.
 
@@ -694,6 +712,7 @@ The log button settles in 0.2 seconds, and the rest color drains steadily. A [pi
 | Before any Health access | "Hello", why Health is needed, "Choose all data, not only the last 30 days", one button. Then what comes when: a pick today, a score after 14 nights, and with runs, running load after 28 days |
 | No permission, or nothing found | "No data found. Check permissions." with a link. The app can't tell the two apart, so it doesn't guess |
 | Set up before the app read sleep | A card on Today and Body: "Last night can count too", what it reads and why, one button. Everything else stays as it was |
+| The newest workouts are being read | "Reading your last workouts…" in place of the pick. Sore spots, check-ins, "How do you feel?" and "Something feels wrong" are there meanwhile |
 | Last night not in yet | The planned workout, "Waiting for last night's sleep. This may change once." Recovery: "Not here yet" |
 | The pick changed after the wait | One line saying what changed. Never more than once, and never after the workout started |
 | No sleep recorded | "No sleep recorded last night." The pick uses how the user feels. Never yesterday's score |
@@ -701,6 +720,7 @@ The log button settles in 0.2 seconds, and the rest color drains steadily. A [pi
 | Watch missed part of the night | "Your watch didn't record the whole night." No hours asleep. The score shows if there is one |
 | Fewer than 14 nights | "9 of 14 nights" in place of the score |
 | Sleep, but no HRV or heart rate | The score with "Partial", from sleep. "How do you feel?" comes first, because a quality run needs "Fine" |
+| Fewer than 28 known days | [Waiting for the past](#waiting-for-the-past), on the phone and on the watch. Runs and lifts are recorded all the same |
 | Fewer than 28 days of runs | No weekly comparison. One question, only if the week has a run: "What was your longest run this month?" |
 | A kind that isn't in the week | Nothing. No empty chart, no zero, no question, and no hint to add it |
 | Watch hasn't heard from the phone for 3 days | "Last update Monday" under the reason |

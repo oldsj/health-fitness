@@ -12,6 +12,8 @@ public enum Question {
     public static let trainedLegs = "trained_legs"
     /// In kilometers. 0 is "I haven't run".
     public static let longestRunKm = "longest_run_km"
+    /// About one source of the past, for good and not for a day: nothing older will come. It can be taken back.
+    public static func nothingOlder(_ source: PastSource) -> String { "nothing_older_\(source.rawValue)" }
 }
 
 extension Writer {
@@ -66,6 +68,8 @@ public struct Known: Sendable {
     /// The last 80 nights that Health has, oldest first. `nil` until all of them were read, and as long
     /// as there is none.
     public let nights: [NightValues]?
+    /// How much of the past is here. On the watch it is what the phone has.
+    public let pastFacts: PastFacts
     /// On the watch: the day that the phone sent, which everything here is on top of.
     public let sent: SentDay?
     /// On the watch: what was said about a sore spot isn't the same here and in the day from the phone. A
@@ -211,8 +215,15 @@ public struct Known: Sendable {
         history.statedLongestKm = stated.flatMap {
             today.days(since: $0.day.date) < 30 ? Double(json: $0.value) : nil
         }
-        let log = sent?.log(with: history, health, on: today) ?? derive(history, config: config).log
+        let derived = derive(history, config: config)
+        let log = sent?.log(with: history, health, on: today) ?? derived.log
         self.log = log
+        pastFacts =
+            try sent.map { $0.past ?? PastFacts($0.snapshot.derived) }
+            ?? PastFacts(
+                reader, readFrom: history.from,
+                onlyLifts: try reader.goal() == nil && config.plan.mix.hasOnlyLifts, derived.recovery,
+                firstNight: self.nights?.first?.day, answers)
 
         // Sore spots.
         let visits = try reader.visits()

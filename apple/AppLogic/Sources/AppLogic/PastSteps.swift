@@ -1,0 +1,102 @@
+import Core
+import Foundation
+import Store
+
+// What the past that is here is enough for, on both devices. "What opens when" in docs/recommendation.md.
+
+extension Known {
+    /// What the app may say by now, and what comes next.
+    public var steps: PastSteps {
+        PastSteps(pastFacts, usualWeekKm: log.usualWeekKm(on: today), on: today, config: config)
+    }
+
+    /// There is a pick, a week and a way to a race. Without them everything else goes on: recording, sore
+    /// spots, stops and the limits of today.
+    public var hasPlan: Bool { steps.open.contains(.plan) }
+
+    /// How far away the pick is. `nil` once it is there.
+    public var waitForPlan: PastSteps.Wait? { steps.waits.first { $0.step == .plan } }
+
+    /// The nearest step that changes something on a screen. Nothing shows the longer trends yet.
+    public var nextStep: PastSteps.Wait? { steps.waits.first { $0.step != .trends } }
+
+    /// What may be recorded today without a pick, and how far. The stops and limits are those of now.
+    ///
+    /// On the watch, never while it `isBehind`: a stop may be on its way.
+    public func ownWorkouts() -> OwnWorkouts {
+        let inputs = inputs(choosing: nil)
+        return inputs.snapshot.ownWorkouts(inputs.today)
+    }
+}
+
+/// What is known of why more of the past isn't here, which decides what can help.
+public enum PastGap: Equatable, Sendable {
+    /// Health wasn't read to the end yet.
+    case notRead
+    /// It was read, and no other app has a workout in it. That can also mean that this app may not read them:
+    /// it always gets its own.
+    case nothingFound
+    /// The user shared only what is newer than this day.
+    case sharedFrom(LocalDate)
+    /// All there is of the last 90 days is here. More comes with time, from another app's file, or never.
+    case allRead
+}
+
+extension Known {
+    /// On the phone.
+    ///
+    /// - Parameter own: The bundle ID of this app.
+    public func pastGap(
+        _ health: HealthImport.Progress, in timeZone: TimeZone, own: String? = Bundle.main.bundleIdentifier
+    ) -> PastGap {
+        guard health.isComplete, health.lastRead != nil else { return .notRead }
+        guard !workouts.allSatisfy({ isOurs($0.body.sourceBundle, own: own) }) else { return .nothingFound }
+        guard health.isShort(in: timeZone),
+            let day = health.sharedFrom.flatMap({ LocalMoment($0, in: timeZone)?.day })
+        else { return .allRead }
+        return .sharedFrom(day)
+    }
+}
+
+extension HealthImport.Progress {
+    /// Reads the 90 days again at the next chance, for when the user asks and only our own workouts are here.
+    /// They may have let the app read more since, and Health doesn't say so.
+    public mutating func readAgain() {
+        let nights = nights
+        self = Self()
+        self.nights = nights
+    }
+}
+
+extension PastFacts {
+    /// From what is saved.
+    ///
+    /// - Parameters:
+    ///   - readFrom: The first day of Health that was read in full.
+    ///   - onlyLifts: Lifts are all that the week has.
+    ///   - answers: Oldest first.
+    init(
+        _ reader: Reader, readFrom: LocalDate?, onlyLifts: Bool, _ recovery: RecoveryHistory?,
+        firstNight: LocalDate?, _ answers: [Saved<Answer>]
+    ) throws {
+        // Health doesn't say whether the app may read it. So before the first workout there is, it could as
+        // well be closed to us as empty.
+        var from = try reader.firstWorkout(ours: ourBundles()).map { max($0.date, readFrom ?? $0.date) }
+        // Lifts have other sources: a file, and what was logged here. They know nothing of runs, rides and
+        // walks, so for a week with any of those they aren't the past.
+        if onlyLifts, let lift = try reader.firstLift()?.date { from = min(from ?? lift, lift) }
+        self.init(
+            from: from, nights: recovery?.baselines.nights,
+            firstNight: firstNight,
+            nothingOlder: Set(
+                PastSource.allCases.filter { source in
+                    answers.last { $0.body.question == Question.nothingOlder(source) }?.body.value
+                        == .bool(true)
+                }))
+    }
+
+    /// From a day that a version of the app sent which didn't say more.
+    init(_ derived: Derived) {
+        self.init(from: derived.log.from, nights: derived.recovery?.baselines.nights)
+    }
+}

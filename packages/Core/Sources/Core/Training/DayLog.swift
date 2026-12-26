@@ -60,6 +60,11 @@ struct UnnamedRun: Hashable, Codable, Sendable {
 /// A day inside `from...through` with no entry was a day off. A day outside it is unknown,
 /// which is never the same as a day off. An entry there is what was seen of it, and there can be more.
 public struct DayLog: Hashable, Codable, Sendable {
+    /// How far back it goes.
+    public static let daysKept = 90
+    /// This week and the 3 before it, which the usual week is from.
+    public static let usualWeekDays = 28
+
     /// Oldest first. Only days with something in them.
     public private(set) var days: [TrainingDay] = []
     /// The hard sessions in it whose kind is known, oldest first. `nil` in a log from before there were
@@ -229,7 +234,9 @@ extension DayLog {
 
     /// `chronic_km`: the usual week, from the 3 weeks before this one. `nil` with less history.
     public func usualWeekKm(on day: LocalDate) -> Double? {
-        isKnown(day, from: 27, to: 7) ? window(day, from: 27, to: 7).reduce(0) { $0 + $1.runKm } / 3 : nil
+        let first = Self.usualWeekDays - 1
+        return isKnown(day, from: first, to: 7)
+            ? window(day, from: first, to: 7).reduce(0) { $0 + $1.runKm } / 3 : nil
     }
 
     /// This week with today's plan against the usual week. `nil` with too little history.

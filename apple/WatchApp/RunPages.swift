@@ -37,7 +37,7 @@ struct RunPages: View {
                 .tag(Page.controls)
                 TabView {
                     RunPage(now: now, notice: notice, next: recorder.next)
-                    RunSteps(now: now)
+                    if !now.parts.isEmpty { RunSteps(now: now) }
                 }
                 .tabViewStyle(.verticalPage)
                 .tag(Page.run)

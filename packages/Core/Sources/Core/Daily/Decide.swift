@@ -40,6 +40,8 @@ struct Decision {
     let normalRules: DailyRules
     /// The race is what today is about: it is on, or the user chose it all the same.
     private(set) var isRacing = false
+    /// The ones for the race itself. `nil` on any other day.
+    private(set) var raceRules: DailyRules?
     /// The ones that today's pick is made with.
     private(set) var rules: DailyRules
     let planner: WeekPlanner
@@ -55,7 +57,7 @@ struct Decision {
             walks: today.walks,
             config: config.training)
         log.through = max(log.through, today.trainingThrough ?? log.through)
-        log.forget(before: day.adding(days: -89))
+        log.forget(before: day.adding(days: 1 - DayLog.daysKept))
         self.log = log
         var wellbeing = derived.wellbeing
         wellbeing.days += today.wellbeing
@@ -125,9 +127,11 @@ struct Decision {
             day: day, log: log, bounds: Self.bounds(rules, pain, log, config), startWeek: rules.startWeek,
             saved: saved, targets: targets, daysOff: today.daysOff, config: config)
 
-        guard isRaceDay, !isDone else { return }
+        guard isRaceDay else { return }
         input.isRaceDay = true
         let raceRules = DailyRules(input, config: config)
+        self.raceRules = raceRules
+        guard !isDone else { return }
         if let choice = openChoice, workout(for: choice) != nil {
             isRacing = choice.kind == .race
         } else {
