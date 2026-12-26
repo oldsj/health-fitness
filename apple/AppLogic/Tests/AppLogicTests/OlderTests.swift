@@ -64,6 +64,65 @@ extension Phone {
     #expect(known.snapshot == recent.snapshot && known.decide() == recent.decide())
 }
 
+/// The newest 90 days start over then, on a later day, and what is older has to go on from there.
+@Test(arguments: [("closed", 10), ("only ours", 0), ("only ours", 10), ("a month", 30)])
+func noDayIsLeftOutWhenHealthOpensLater(_ first: String, after days: Int) async throws {
+    let phone = try Phone()
+    // Health always gives an app its own workouts, also those from before it was installed again.
+    let ours = [5, 200].map { ago in
+        let start = now.addingTimeInterval(-Double(ago) * 86_400)
+        return HealthWorkout(
+            id: UUID(), kind: .run, start: start, end: start.addingTimeInterval(1_800), timeZone: zone,
+            source: "com.example.app.watchkitapp", km: 3)
+    }
+    let everything = InventedHealth(.runner, days: 300, now: now, calendar: calendar).all + ours
+    let before =
+        switch first {
+        case "closed": FakeHealth([])
+        case "only ours": FakeHealth(ours)
+        default: FakeHealth(everything, from: now.addingTimeInterval(-30 * 86_400))
+        }
+    let noNights = FakeNights(days: 1, at: now)
+    await noNights.shutOff()
+    try await phone.read(before)
+    try await phone.read(noNights)
+    try await phone.readOlder(before, noNights)
+    #expect(phone.file.state.older?.finishedAt == now)
+
+    let later = now.addingTimeInterval(Double(days) * 86_400 + 60)
+    if first == "only ours" { try phone.file.update { $0.health.readAgain() } }
+    let (health, nights) = (FakeHealth(everything), FakeNights(days: 120, at: now))
+    try await phone.read(health, at: later)
+    try await phone.read(nights, at: later)
+    try await phone.readOlder(health, nights, at: later)
+    #expect(try phone.saved() == (everything.count, 120) && phone.file.state.older?.finishedAt == later)
+
+    // And after that there is nothing left to read.
+    let asked = await health.asked.count
+    try await phone.readOlder(health, nights, at: later)
+    #expect(await health.asked.count == asked)
+}
+
+/// A file from before the app remembered where the older reading began can have such a hole in it.
+@Test func aHoleFromAnEarlierVersionClosesByItself() async throws {
+    let phone = try Phone()
+    let everything = InventedHealth(.runner, days: 300, now: now, calendar: calendar).all
+    let (health, nights) = (FakeHealth(everything), FakeNights(days: 120, at: now))
+    try await phone.read(health)
+    try await phone.read(nights)
+    try phone.file.update {
+        $0.older = .init(
+            workoutsFrom: today.adding(days: -300), nightsFrom: today.adding(days: -120),
+            nightsMethod: NightImport.method, finishedAt: now)
+    }
+    let file = LocalStateFile(beside: phone.url, of: phone.store, now: now)
+    #expect(file.state.older?.finishedAt == now)
+    try await OlderImport(
+        into: phone.store, workouts: health, nights: nights, file: file, own: "com.example.app"
+    ).run(now: now, in: zone)
+    #expect(try phone.saved() == (everything.count, 120))
+}
+
 @Test func yearsOfHistoryDontGrowTheDay() async throws {
     func known(days: Int) async throws -> Known {
         let phone = try Phone()

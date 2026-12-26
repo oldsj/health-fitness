@@ -65,7 +65,8 @@ public struct LiftImportDraft: Sendable, Identifiable {
     }
 
     /// A lift in the file that is on the same day as others and shares no time with any of them. The file has the
-    /// time on the clock and no time zone, so after a trip it can still be one of them. Only the user knows.
+    /// time on the clock and no time zone, so after a trip it can still be one of them. One of ours from the day
+    /// before or after is there too if the clock of the file seems to be off by that much. Only the user knows.
     public struct Twin: Sendable, Identifiable {
         public struct Other: Sendable, Hashable, Identifiable {
             public let id: RecordID
@@ -186,7 +187,8 @@ public struct LiftImportDraft: Sendable, Identifiable {
             guard !parts.isEmpty else { return nil }
             let time = times[index]
             return ImportedLift(
-                key: lift.key, content: lift.content, workoutName: lift.name, day: Day(lift.day),
+                key: lift.key, content: lift.content(in: file.unit), workoutName: lift.name,
+                day: Day(lift.day),
                 start: Moment(time.start), end: Moment(time.end), isTimed: lift.start != nil, note: lift.note,
                 exercises: parts, replaces: old[index], isAlone: answers[lift.key]?.answer == .another)
         }
@@ -452,7 +454,7 @@ private struct KnownLifts {
             Dictionary(grouping: here, by: \.day.date), Dictionary(grouping: here) { $0.imported?.key }
         )
         func isSame(_ lift: StrongLiftsFile.Lift, _ old: LiftSession) -> Bool {
-            !reader.hasChanged(old, content: lift.content)
+            !reader.hasChanged(old, content: lift.content(in: file.unit))
         }
         /// Finds the one that each of the open ones is. One of the earlier ones is only ever one of them.
         func find(
@@ -576,7 +578,9 @@ extension Reader {
         var open = coming.filter { old[$0].map(taken.contains) != true }
         for shift in shifts {
             for index in open where times[index].isTimed {
-                if fates[index] == .new, take(&ours, index, shift) != nil {
+                // That a clock is off is only likely, and a lift that is left out is lost. So it decides nothing
+                // about our own.
+                if shift == 0, fates[index] == .new, take(&ours, index, shift) != nil {
                     fates[index] = .logged
                 } else if let workout = take(&health, index, shift) {
                     ties[index] = workout
@@ -591,11 +595,22 @@ extension Reader {
         // `linkImports`. With one, the two were at different times, and can be two lifts.
         let alone = Set(spans.filter(\.isAlone).map(\.id))
         var known: Set<RecordID> = []
+        /// Those of ours that it can be: all of its day, and what is at its time on another clock.
+        func ownOnes(_ index: Int) -> [Other] {
+            let day = lifts[index].day
+            let around = [-1, 1].flatMap { ours[day.adding(days: $0)] ?? [] }
+            let near = around.filter { other in
+                times[index].isTimed
+                    && shifts.contains {
+                        areCopies(
+                            moved((times[index].start, times[index].end), by: $0), (other.start, other.end))
+                    }
+            }
+            return (ours[day] ?? []) + near
+        }
         let twins = open.compactMap { index -> LiftImportDraft.Twin? in
             let lift = lifts[index]
-            let others =
-                ((fates[index] == .new ? ours[lift.day] : nil) ?? [])
-                + (health[lift.day] ?? [])
+            let others = (fates[index] == .new ? ownOnes(index) : []) + (health[lift.day] ?? [])
             let isTimed = times[index].isTimed
             guard others.count > 1 || others.count == 1 && (isTimed || others[0].name != nil) else {
                 return nil

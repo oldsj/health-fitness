@@ -90,9 +90,13 @@ actor FakeHealth: HealthSource {
     var all: [HealthWorkout]
     var deleted: [UUID] = []
     var monthsUntilFailure = Int.max
+    /// The user shared only what is newer than this.
+    let shared: Date?
     private(set) var asked: [Date] = []
 
-    init(_ all: [HealthWorkout]) { self.all = all }
+    init(_ all: [HealthWorkout], from shared: Date? = nil) {
+        (self.all, self.shared) = (all.filter { $0.start >= shared ?? .distantPast }, shared)
+    }
     func fail(after months: Int) { monthsUntilFailure = months }
     func add(_ workout: HealthWorkout) { all.append(workout) }
     func delete(_ id: UUID) {
@@ -110,7 +114,7 @@ actor FakeHealth: HealthSource {
     func changes(since bookmark: Data) -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) {
         ([], deleted, Data())
     }
-    func sharedFrom() -> Date? { nil }
+    func sharedFrom() -> Date? { shared }
     func oldest() -> Date? { all.map(\.start).min() }
 }
 
