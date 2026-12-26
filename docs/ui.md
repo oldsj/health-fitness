@@ -355,7 +355,7 @@ For the calf signs the title is "Get this checked today" and the text says to ca
 **I saw someone:** one page.
 
 1. When, who (doctor, physio or other, never a name), and how sore it was that day.
-2. **What did they say?** OK to run, OK with limits, or No running. "With limits" opens the limits: longest run, runs a week, most pain on a run, until when, no hard runs, no hills, exercises to skip. "No running" asks for an end date, and without one it lasts until another visit is recorded. It also asks "Is riding OK?"
+2. **What did they say?** OK to run, OK with limits, or No running. "With limits" opens the limits: longest run, runs a week, most pain on a run, until when, no hard runs, no hills, exercises to skip. The ones about runs show while the week has runs or a race is set. Exercises are picked from the user's own, because the rules can't tell what a typed name means. Two with the same name also say what they are done with. One that was typed in an older version stays on the page as "Not skipped yet. Pick it from the list, then remove this." "No running" asks for an end date, and without one it lasts until another visit is recorded. It also asks "Is riding OK?"
 3. **What they looked at:** the open signs, ticked. Each says what a tick does. "A little swelling: stays quiet for 28 days, unless the pain reaches 4." Signs that are never kept quiet say "Still means stop if it comes back."
 4. What it is, optional.
 
@@ -421,7 +421,7 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 - No run or lift is offered on either device, the complication included. "It has passed" closes this screen but doesn't bring training back.
 - After "It has passed": "No more today. Talk to a doctor before you train again, even if you feel fine now." Today then shows no workout, only "A doctor says I can train". After that, one easy day comes first.
 
-**A sore spot.** On Today it opens the check-in, or a new issue. On the watch a new spot can't be described, so running is off for today: "Describe it on your phone when you can." During a run: "Stop running and walk back", with End the run or Keep recording the walk. During a lift: "Stop front squat. Carry on with the rest?" It isn't a miss, and the check-in comes in the evening.
+**A sore spot.** On Today it opens the check-in, or a new issue. On the watch a new spot can't be described, so running is off for today: "Describe it on your phone when you can." During a run: "Stop running", with End the run or Keep recording. During a lift: "Stop front squat. Carry on with the rest?" It isn't a miss, and the check-in comes in the evening.
 
 **Just ill** sets the feel to Ill.
 
@@ -479,7 +479,7 @@ Our own recorder, from step 44. Everything has to be read in one glance, moving,
 
 **Afterwards:** the piece goes in, then the sore spot, which can wait with Later, then for a hard run "How hard was it?" with four answers ([order](running.md#after-the-run)).
 
-**Something feels wrong, during a run.** An emergency sign ends the run and shows the stop screen. Just ill ends it too: "Rest until it passes". A sore spot ends the steps at the first tap, and then asks where it is. Next comes "Stop running and walk back", with End the run and Keep recording the walk. The number and the signs are asked for after the run.
+**Something feels wrong, during a run.** An emergency sign ends the run and shows the stop screen. Just ill ends it too: "Rest until it passes". A sore spot ends the steps at the first tap, and then asks where it is. Next comes "Stop running. Walk back only if that doesn't make it worse. If it does, get a ride.", with End the run and Keep recording. The number and the signs are asked for after the run.
 
 The mock-up is [mockups/run/index.html](mockups/run/index.html), with the screen we passed on: the whole display as one color that drains. It is easier to catch from the corner of the eye. But its edge runs through the digits, and a bright screen costs battery.
 
@@ -534,7 +534,7 @@ The next set comes back by itself when rest ends.
 
 **Change weight.** Tap the weight, also the next one during the rest, turn the Crown or tap − and +, Done. If the wrist goes down before Done, the number is still there afterwards. A drawing shows the plates. If the top set changes, "Back-offs follow: 170".
 
-**One more set.** In ⋯, on the changeover as "+1 set", and after the last set. It has the weight and the rest of the last one. It is no part of the plan, so it can't be a miss, and it changes no weight once there is one.
+**One more set.** In ⋯, on the changeover as "+1 set", and after the last set. It has the weight and the rest of the last one. It is no part of the plan, so it can't be a miss, and it changes no weight once there is one. It isn't there for an exercise that a sore spot rules out.
 
 **Skip or finish.** ⋯, also on the changeover, opens: Skip (or Stop) this exercise, Something feels wrong, One more set, Do another first, Finish the lift. Before a warm-up it also offers "Skip the warm-up". Skipping takes two taps. A reason can be given afterwards, on a screen that goes away after about 6 seconds: in use, no time, tired or sore. "Sore" opens "Something feels wrong". Undo on that screen takes back the skip. Later, "Do another first" also has what was skipped or stopped, but nothing that a sore spot rules out. Finish says what it counts as: "8 of 12 sets done. That counts as a full lift. Nothing counts as missed."
 
@@ -542,7 +542,7 @@ The next set comes back by itself when rest ends.
 
 **Summary.** Sets, minutes, [the piece going in](#a-piece-goes-in), "How hard was it?" with the four answers of a hard run, next time's weight for each exercise, and one line if there was a [new best](records.md#where-it-shows).
 
-**Always On.** Same places, thinner and dimmer, no filled areas and no buttons drawn: exercise, weight, reps and plates, or the clock and the next set. The clock is system timer text. Raising the wrist or a tap brings the full screen back, and that tap doesn't log anything.
+**Always On.** Same places, thinner and dimmer, no filled areas and no buttons drawn: exercise, weight, reps and plates, or the clock and the next set. The clock is system timer text. Raising the wrist or a tap brings the full screen back, and that tap doesn't log anything. A stop, or being ill, shows here too, in place of the exercise and its weight.
 
 **Not saved.** If the store refuses a set, the button doesn't turn into rest. It says "Not saved. Tap again", with a long haptic. The confirming haptic comes only after the set is on disk.
 

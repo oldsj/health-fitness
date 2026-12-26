@@ -39,8 +39,13 @@ final class AppModel {
     var problem: Problem?
     /// The day on which the user was last asked whether they want a harder workout than the pick.
     var warnedOn: LocalDate?
-    /// The week has runs. Without them, nothing on screen is about running.
-    var runs: Bool { week.map { $0.mix.runs > 0 } ?? false }
+    /// The week has runs, or a race is set, which brings its own. Without them, nothing on screen is about
+    /// running.
+    var runs: Bool { week.map { $0.mix.runs > 0 || known.race != nil } ?? false }
+    /// What a sore spot allows today.
+    func allowed(_ status: PainStatus) -> [String] {
+        week.map { status.allowed(in: $0, runs: runs, lifting) } ?? []
+    }
     /// The question about Health is on screen, which the cover must not hide.
     private(set) var isAskingHealth = false
 

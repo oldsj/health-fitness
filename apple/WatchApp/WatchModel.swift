@@ -50,6 +50,7 @@ final class WatchModel {
             in: DataFolder.url, hasRecord: { [weak self] in try self?.hasRecord(of: $0) == true },
             save: { [weak self] in try self?.save(run: $0) })
         recorder.mustStop = { [weak self] in self?.isEmergency == true }
+        recorder.endsSteps = { [weak self] in self?.known?.endsSteps == true }
         return recorder
     }()
     @ObservationIgnored private(set) lazy var starter: any RunStarter = {
@@ -77,8 +78,9 @@ final class WatchModel {
     var day: LocalDate { known?.today ?? LocalDate(.now) }
     var config: Core::Config { known?.config ?? Core::Config() }
     var unit: WeekSettings.DistanceUnit { config.plan.unit == .km ? .km : .mi }
-    /// The week has runs. Without them, nothing on screen is about running.
-    var runs: Bool { config.plan.mix.runs > 0 }
+    /// The week has runs, or a race is set, which brings its own. Without them, nothing on screen is about
+    /// running.
+    var runs: Bool { config.plan.mix.runs > 0 || known?.sent?.snapshot.derived.race != nil }
 
     /// No training until a doctor says so. It holds without a day from the phone too.
     var isEmergency: Bool {
@@ -123,6 +125,8 @@ final class WatchModel {
 
     /// Runs the rules again on all that is known now, and sends what the phone doesn't have yet.
     private func load() throws {
+        // First, so that an emergency counts whatever fails after it.
+        reports = try store.read { try $0.openReports() }
         do {
             today = try days.day().map {
                 try store.watchToday(sent: $0, health: file.state.health, now: .now, in: .current)
@@ -131,9 +135,8 @@ final class WatchModel {
         } catch StoreError.fromNewerApp {
             (today, isTooOld) = (nil, true)
         }
-        reports = try store.read { try $0.openReports() }
-        // It can also come from the phone.
-        if isEmergency { recorder.stop() }
+        // Both can also come from the phone.
+        if isEmergency { recorder.stop() } else if known?.endsSteps == true { recorder.somethingFeelsWrong() }
         try lifting.update(today, isEmergency: isEmergency)
         link.send(try exchange.unsent())
     }
@@ -142,6 +145,7 @@ final class WatchModel {
         do { try load() } catch {
             // What can't be read could be a stop, so there is no pick.
             today = nil
+            if isEmergency { recorder.stop() }
             phase = .failed(error as? StoreError)
         }
     }
@@ -338,7 +342,8 @@ final class WatchModel {
                 pick.pick, unit: known.config.plan.unit, isIndoor: isIndoor, id: id)
         } catch {
             try? file.update { $0.runStarted = nil }
-            couldNotStart = !isEmergency
+            // With a stop, nobody is told how to do it by hand.
+            if self.known?.endsSteps == true { hasChanged = true } else { couldNotStart = !isEmergency }
         }
     }
 

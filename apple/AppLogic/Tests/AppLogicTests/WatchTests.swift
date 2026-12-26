@@ -258,6 +258,7 @@ private func aStopTakesTheRunAwayOnBoth(_ stop: Stop, isOnWatch: Bool) async thr
     }
     let before = try #require(try pair.today())
     #expect(try hasRun(#require(before.pick)) && hasRun(onPhone(now).pick))
+    #expect(!before.known.endsSteps)
 
     let time = now.addingTimeInterval(60)
     if isOnWatch {
@@ -273,6 +274,8 @@ private func aStopTakesTheRunAwayOnBoth(_ stop: Stop, isOnWatch: Bool) async thr
     }
     #expect(try !hasRun(onPhone(time).pick))
     #expect(try !hasRun(#require(try pair.today(at: time)?.pick)))
+    // A run that is going on by then has no steps left. An emergency ends the run itself.
+    if stop == .sign { #expect(try #require(try pair.today(at: time)).known.endsSteps) }
 
     // No choice by hand brings it back, on either.
     let later = now.addingTimeInterval(120)

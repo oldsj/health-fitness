@@ -19,6 +19,9 @@ struct Root: View {
         NavigationStack {
             switch model.phase {
             case .opening: Color.black
+            // The recorder goes on without our data, so Pause and End have to stay, and "Keep it?" after them.
+            case .failed where showsRun && !model.isEmergency:
+                RunScreens(recorder: model.recorder, isWrong: $isWrong)
             case .failed(let error):
                 Message(
                     title: "Can't open your data",
@@ -31,8 +34,7 @@ struct Root: View {
             case .ready:
                 if model.isEmergency {
                     NoTraining()
-                    // A lift can come from the phone during a run. A question about an older run can wait.
-                } else if model.isRunning || (model.recorder.isOn && !model.lifting.isOn) {
+                } else if showsRun {
                     RunScreens(recorder: model.recorder, isWrong: $isWrong)
                 } else if model.lifting.isOn {
                     LiftScreens(lifting: model.lifting, isWrong: $isWrong, isSore: $isSore)
@@ -60,6 +62,9 @@ struct Root: View {
             Task { await model.refresh() }
         }
     }
+
+    /// A lift can come from the phone during a run. A question about an older run can wait.
+    private var showsRun: Bool { model.isRunning || (model.recorder.isOn && !model.lifting.isOn) }
 
     private func pages(_ known: Known) -> some View {
         TabView(selection: $page) {

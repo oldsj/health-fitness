@@ -62,6 +62,10 @@
         /// once and is kept. Call `stop` when an emergency comes up during a run.
         @ObservationIgnored public var mustStop: () -> Bool = { false }
 
+        /// Whether a sore spot rules out running by now. Then no run begins, and one that is found after a crash
+        /// has no steps left. Call `somethingFeelsWrong` when that comes up during a run.
+        @ObservationIgnored public var endsSteps: () -> Bool = { false }
+
         @ObservationIgnored private let health: RunHealth
         @ObservationIgnored private let hasRecord: (UUID) throws -> Bool
         @ObservationIgnored private let saveRecord: (RunRecord) throws -> Void
@@ -130,14 +134,14 @@
             phase = .countdown(3)
             source.prepare()
             let countdown = Task {
-                for left in [3, 2, 1] where !mustStop() {
+                for left in [3, 2, 1] where !mustStop() && !endsSteps() {
                     phase = .countdown(left)
                     do { try await source.tick() } catch { return }
                 }
             }
             self.countdown = countdown
             await countdown.value
-            guard !mustStop() else {
+            guard !mustStop(), !endsSteps() else {
                 source.discard()
                 phase = .failed(.notStarted)
                 return
@@ -159,7 +163,7 @@
                 return
             }
             follow(RunFollower(script), from: source)
-            if mustStop() { stop() }
+            holdBack()
         }
 
         /// Another kind of workout is about to start, and the watch has one session at a time. Returns whether no
@@ -218,7 +222,8 @@
         private func tap(_ event: RunFollower.Event) {
             guard phase == .running else { return }
             let shown = now?.partIndex
-            read()
+            // Nobody is told to go faster in the moment that they stop.
+            read(isSilent: event == .feelsWrong || event == .end)
             // The part that the user saw has just ended by itself, and the tap wasn't for the one after it.
             if event == .next || event == .skip, now?.partIndex != shown { return }
             tell(event)
@@ -258,8 +263,9 @@
             }
         }
 
-        private func read(at date: Date? = nil) {
-            if let reading = reading(at: date) { tell(.reading(reading)) }
+        /// - Parameter isSilent: What it ends goes in the log, but without a haptic.
+        private func read(at date: Date? = nil, isSilent: Bool = false) {
+            if let reading = reading(at: date) { tell(.reading(reading), isSilent: isSilent) }
         }
 
         /// How long the run has gone on is only in our log. Health's own number goes on during Auto-Pause.
@@ -275,11 +281,12 @@
                 heartRateSeconds: measured.heartRate.map { history.activeSeconds(at: $0.at) })
         }
 
-        private func tell(_ event: RunFollower.Event, at date: Date? = nil) {
+        private func tell(_ event: RunFollower.Event, at date: Date? = nil, isSilent: Bool = false) {
             guard let source, let cues = follower?.take(event) else { return }
             // On disk before it is felt, so that a crash never repeats or forgets a part.
             try? log?.add(follower?.takeSteps() ?? [], at: date ?? source.now)
             now = follower?.now
+            guard !isSilent else { return }
             for cue in cues { WKInterfaceDevice.current().play(cue.haptic) }
         }
 
@@ -618,14 +625,19 @@
             }
             if let stopped = session.stopDate {
                 // The end didn't get into the log anymore.
-                read(at: stopped)
+                read(at: stopped, isSilent: true)
                 tell(.end, at: stopped)
                 phase = .saving
                 return await finish()
             }
             if session.isPaused != follower?.state.isPaused { tell(session.isPaused ? .pause : .resume) }
-            read()
-            if mustStop() { stop() }
+            read(isSilent: mustStop() || endsSteps())
+            holdBack()
+        }
+
+        /// What came up while the run was being started, or while the app was gone.
+        private func holdBack() {
+            if mustStop() { stop() } else if endsSteps() { somethingFeelsWrong() }
         }
 
         private func runID(of session: WorkoutSession) -> UUID? { id(HKMetadataKeyExternalUUID, of: session) }

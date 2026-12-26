@@ -23,7 +23,8 @@ struct LiftScreens: View {
 
     var body: some View {
         Group {
-            if isDimmed, let lift = lifting.lift, lift.state == .live {
+            // Never a weight while a stop or being ill is on the screen.
+            if isDimmed, lifting.mayGoOn, let lift = lifting.lift, lift.state == .live {
                 DimmedLift(lifting: lifting)
             } else if let page {
                 switch page {
@@ -45,6 +46,8 @@ struct LiftScreens: View {
         }
         .onChange(of: page) { lifting.notePage() }
         .onChange(of: lifting.screen) { lifting.notePage() }
+        // Nor does a page stay open over it.
+        .onChange(of: lifting.mayGoOn) { if !lifting.mayGoOn { page = nil } }
         // The set of a menu may be gone, for example after a message from the phone.
         .onChange(of: lifting.lift?.state) { page = nil }
     }

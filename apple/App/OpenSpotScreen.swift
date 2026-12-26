@@ -111,7 +111,7 @@ struct OpenSpotScreen: View {
     private func result(_ status: PainStatus) -> some View {
         Ask("What that means", note: status.cause.words) {
             ResultLabel(status: status, runs: model.runs)
-            if let week = model.week { ForEach(status.allowed(in: week), id: \.self) { Text($0) } }
+            ForEach(model.allowed(status), id: \.self) { Text($0) }
         }
         if status.tissue == .boneEdge, model.runs {
             Section {

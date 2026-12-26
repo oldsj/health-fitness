@@ -90,7 +90,7 @@ struct SpotScreen: View {
                     Text(reasons(status)).font(.headline)
                 }
                 .padding(.vertical, 4)
-                if let week = model.week { ForEach(status.allowed(in: week), id: \.self) { Text($0) } }
+                ForEach(model.allowed(status), id: \.self) { Text($0) }
                 ForEach(status.suggestions, id: \.self) { Text($0.words).foregroundStyle(.quietText) }
             }
             if isOpen {

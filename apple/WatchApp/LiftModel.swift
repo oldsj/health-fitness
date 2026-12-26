@@ -338,6 +338,8 @@ final class LiftModel {
             #endif
             if let haptic { WKInterfaceDevice.current().play(haptic) }
             (self.lift, isNotSaved) = (new, false)
+            // Undo can open an exercise again that a sore spot has ruled out since.
+            ruledOut = known?.ruledOut(in: new) ?? []
             send(records)
             return true
         } catch {
@@ -470,7 +472,7 @@ final class LiftModel {
     var exerciseToAddTo: LiftSession.Exercise? {
         let exercise =
             changeover != nil || current == nil ? exercise(of: lift?.lastLogged) : exercise(of: current)
-        return exercise.flatMap { $0.canAddSet ? $0 : nil }
+        return exercise.flatMap { known?.mayAddSet(to: $0) ?? $0.canAddSet ? $0 : nil }
     }
 
     /// One set more than planned. It can't be a miss, and it changes no weight.
@@ -526,7 +528,6 @@ final class LiftModel {
             return lift
         }
         guard isSaved else { return }
-        ruledOut = []
         clear()
         schedule()
     }
@@ -639,7 +640,7 @@ final class LiftModel {
     }
 
     /// Nobody is told to go on with something that may be over.
-    private var mayGoOn: Bool { stopQuestion == nil && ruledOut.isEmpty && !isIll }
+    var mayGoOn: Bool { stopQuestion == nil && ruledOut.isEmpty && !isIll }
 
     private func words(for set: LiftSession.Set) -> String {
         exercise(of: set).map { "\($0.plan.name), \($0.load(of: set))" } ?? ""

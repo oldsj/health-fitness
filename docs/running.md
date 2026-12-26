@@ -155,9 +155,9 @@ No other buzz. The screen shows a pace that is off, but the watch doesn't nag. A
 
 - **The limit never stops the recording.** What was run has to count, or tomorrow's rules would be too generous.
 - **It does end the steps.** Someone who runs faster than planned can reach it before the last repeat. Nothing asks for more after it.
-- **Something feels wrong** is on the controls page, one swipe away. An emergency sign saves the report, ends the run and shows the stop screen. One that is reported on the phone ends it too, also right after a crash, and in the countdown no run begins. A sore spot ends the steps: "Stop running and walk back", with End the run or Keep recording the walk.
-- **No cue after that.** Nothing asks for a faster part once something feels wrong.
-- **A stop that arrives from the phone** during a run shows at once.
+- **Something feels wrong** is on the controls page, one swipe away. An emergency sign saves the report, ends the run and shows the stop screen. One that is reported on the phone ends it too, also right after a crash, and in the countdown no run begins. A sore spot ends the steps: "Stop running. Walk back only if that doesn't make it worse. If it does, get a ride." Then End the run or Keep recording, which also ends a pause. Something feels wrong stays there on the way back.
+- **No cue after that.** Nothing asks for a faster part once something feels wrong, also not if a part ended in that very moment.
+- **A stop that arrives from the phone** during a run shows at once and ends the steps, also when it came while the app was gone after a crash. If it comes in the countdown, or while the watch asks for access, no run begins, and today says that it has changed.
 
 ### Pace and splits
 
