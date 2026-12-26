@@ -106,6 +106,27 @@ extension Phone {
     #expect(after.known.inputs(choosing: nil).today.trainingThrough == today.adding(days: -1))
 }
 
+/// Only a ride of yesterday is here. Whether there was a run too, nobody knows.
+@Test func aDayThatIsPartlyKnownStillCountsAsUnknown() async throws {
+    let phone = try Phone()
+    try phone.setUp(.running)
+    let monday = morning(-2)
+    try await phone.read(InventedHealth(.runner, now: monday, calendar: calendar), at: monday)
+    // Nothing but the days since then holds a hard session back.
+    try phone.store.write(now: now) { try $0.saveFeel(.fine, on: Day(today)) }
+    let before = try phone.open(at: now).pick
+    #expect(before.limits.blockedRuns.contains(.quality))
+    let yesterday = now.addingTimeInterval(-86_400)
+    try phone.store.write(now: now) { writer in
+        try writer.save(
+            Store::Workout(
+                type: "ride", startedAt: Moment(yesterday), endedAt: Moment(yesterday + 1_800),
+                day: Day(today.adding(days: -1)), tz: zone.identifier, sourceBundle: "com.example.app"))
+    }
+    let after = try phone.open(at: now.addingTimeInterval(60)).pick
+    #expect(after.limits.blockedRuns.contains(.quality) && !after.pick.kind.isHardRun)
+}
+
 @Test func aChoiceHoldsForTheDayAndNeverBeatsAStop() async throws {
     let phone = try Phone()
     try phone.setUp(.running)

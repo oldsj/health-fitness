@@ -156,8 +156,8 @@ extension Known {
     }
 
     /// Everything `decide` is given. All that the phone knows is in the history, also what is from today.
-    /// The watch adds what is new since the phone sent the day, and the phone what is newer than its last
-    /// look at Health.
+    /// The watch adds what is new since the phone sent the day. The phone adds today's work if it hasn't
+    /// looked at Health today.
     ///
     /// - Parameter choice: What the user chose under Change today.
     public func inputs(choosing choice: Core::Choice?) -> PickInputs {
@@ -176,8 +176,9 @@ extension Known {
             // say more.
             if sent.snapshot.derived.asOf < today { now.week = history.week }
         } else if history.through < today {
-            // The rest of these days still isn't known.
-            let new = history.training(from: history.through.adding(days: 1))
+            // Not that of the days before. One workout would make such a day look known, as if there had
+            // been no run.
+            let new = history.training(from: today)
             (now.runs, now.lifts, now.rides, now.walks) = (new.runs, new.lifts, new.rides, new.walks)
         }
         return PickInputs(snapshot, now)
