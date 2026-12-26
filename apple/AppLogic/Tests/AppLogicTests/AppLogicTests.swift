@@ -211,9 +211,10 @@ actor FakeHealth: HealthSource {
     try await phone.read(InventedHealth(.newRunner, now: now, calendar: calendar))
     let known = try phone.known()
     #expect(!known.workouts.isEmpty)
-    // Only 30 days were shared, so the days before are unknown.
-    #expect(known.log.from == today.adding(days: -29))
-    #expect(known.log.needsLongestRun(on: today) == false)
+    // Only 30 days were shared, and nobody said that there is nothing before the first run in them.
+    let first = try #require(known.workouts.map(\.body.day.date).min())
+    #expect(first > today.adding(days: -29) && known.log.from == first)
+    #expect(known.log.needsLongestRun(on: today))
 }
 
 @Test func travelDoesNotMoveAWorkout() async throws {
@@ -239,13 +240,20 @@ actor FakeHealth: HealthSource {
 
 @Test func theAnswerAboutThePastMonthRunsOut() throws {
     let phone = try Phone()
-    try phone.store.write(now: now) { try $0.answer(Question.longestRunKm, .number(16), on: today) }
+    func say(_ km: Double) throws {
+        try phone.store.write(now: now) { try $0.answer(Question.longestRunKm, .number(km), on: today) }
+    }
+    try say(16)
     func log(after days: Int) throws -> (longest: Double?, isAskedFor: Bool) {
         let known = try phone.known(at: now.addingTimeInterval(Double(days) * 86_400))
         return (known.log.longestKm(on: known.today), known.log.needsLongestRun(on: known.today))
     }
     #expect(try log(after: 29) == (16, false))
     #expect(try log(after: 30) == (nil, true))
+    // "I haven't run" says that the runs since are new. That takes longer than a month to be over.
+    try say(0)
+    #expect(try log(after: 59) == (nil, false))
+    #expect(try log(after: 60) == (nil, true))
 }
 
 // MARK: Setup

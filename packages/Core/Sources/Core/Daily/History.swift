@@ -3,6 +3,9 @@ public struct History: Hashable, Codable, Sendable {
     /// The first day that is known. Days before it are unknown, not days off. `nil` when no
     /// training history could be read.
     public var from: LocalDate?
+    /// The first day that Health was read for, when the user said that there is nothing older than `from`.
+    /// Then the days in between had no training.
+    public var emptyFrom: LocalDate?
     /// The last day covered (`as_of`). On the phone this is today.
     public var through: LocalDate
     /// Time zone identifier the days are in, for the stamp. Nothing is worked out from it.
@@ -69,6 +72,7 @@ public struct History: Hashable, Codable, Sendable {
         past.hardRuns = hardRuns.filter { $0.day < day }
         past.results = results.filter { $0.day < day }
         past.statedLongestKm = statedLongestKm
+        past.emptyFrom = emptyFrom
         return past
     }
 

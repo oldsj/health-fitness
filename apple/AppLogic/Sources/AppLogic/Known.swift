@@ -210,20 +210,28 @@ public struct Known: Sendable {
             ).map { NightValues($0.body) } : []
         self.nights = nights.isEmpty ? nil : nights
         history.nights = self.nights
-        // It was about the month before that day. After as long again it is asked once more.
+        // It was about the month before that day. After as long again it is asked once more. "I haven't run"
+        // also says that every run since is new, for as long as someone starts to run.
         let stated = answers.last { $0.body.question == Question.longestRunKm }?.body
         history.statedLongestKm = stated.flatMap {
-            today.days(since: $0.day.date) < 30 ? Double(json: $0.value) : nil
+            let km = Double(json: $0.value)
+            return today.days(since: $0.day.date) < (km == 0 ? 60 : 30) ? km : nil
         }
-        let derived = derive(history, config: config)
-        let log = sent?.log(with: history, health, on: today) ?? derived.log
-        self.log = log
-        pastFacts =
+        var facts =
             try sent.map { $0.past ?? PastFacts($0.snapshot.derived) }
             ?? PastFacts(
                 reader, readFrom: history.from,
-                onlyLifts: try reader.goal() == nil && config.plan.mix.hasOnlyLifts, derived.recovery,
-                firstNight: self.nights?.first?.day, answers)
+                onlyLifts: try reader.goal() == nil && config.plan.mix.hasOnlyLifts, answers)
+        // On the watch the day from the phone says it.
+        if sent == nil { history.know(from: history.from, facts) }
+        let derived = derive(history, config: config)
+        let log = sent?.log(with: history, health, on: today) ?? derived.log
+        self.log = log
+        if sent == nil {
+            facts.nights = derived.recovery?.baselines.nights
+            facts.firstNight = self.nights?.first?.day
+        }
+        pastFacts = facts
 
         // Sore spots.
         let visits = try reader.visits()

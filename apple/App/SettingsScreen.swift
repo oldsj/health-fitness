@@ -1,4 +1,5 @@
 import AppLogic
+import Core
 import Design
 import SwiftUI
 import UniformTypeIdentifiers
@@ -86,12 +87,15 @@ private struct WeekEditor: View {
     @State var week: WeekSettings
     /// The days left, as this week would lay them out.
     @State private var picture: WeekPiece?
+    @State private var closing: PastSteps.Wait?
     @Environment(AppModel.self) private var model
 
     var body: some View {
         NavigationStack {
             Form {
-                if model.known.hasPlan, let picture {
+                if let closing {
+                    Section { Text(closing.closing) }
+                } else if model.known.hasPlan, let picture {
                     Section("This week") { WeekView(picture).padding(.vertical, 8) }
                 }
                 MixRows(week: $week)
@@ -104,7 +108,10 @@ private struct WeekEditor: View {
             }
             .navigationTitle("Your week")
             .sheetButtons(isReady: week.isPossible) { model.save(week.save) }
-            .onChange(of: week, initial: true) { picture = model.picture(of: week) }
+            .onChange(of: week, initial: true) {
+                picture = model.picture(of: week)
+                closing = week.isPossible ? model.closesPick(week.save) : nil
+            }
         }
     }
 }

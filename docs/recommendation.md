@@ -80,7 +80,7 @@ If `derived` is more than `derived_ok_days` (3) old, confidence drops and the an
 - **Limits on runs are worked out every day, also for someone who never runs.** They change nothing until a run is added or picked by hand, and then they hold at once. They are never the reason given for another kind of workout.
 - **Rides are easy, so R8 and R9 leave them.** R0, R1, R2 and R7 rule out every ride. R3, R4, R6 and the rest days of R5 rule out a planned one, and leave the [optional ride](#placing-the-sessions) of a day off. [Sore spots](#without-running) have more.
 - **A walk** stays, except with R0, R1 and R2, or when walking hurts.
-- **No usual week to go by** (R12 with a `base_km` of 0 or unknown): at most `start_runs_per_week` runs in any 7 days, a day between them, each within `run_cap`, no more than 9 km in those 7 days (three short runs) or the longest run ÷ 60% if that is more, and run-walk unless the user said how long their longest run was. That answer counts only while there are under 30 days of history, as for `longest_30`, and "I haven't run" means run-walk. A share of nothing would be a ban, and no history must not mean no limit.
+- **No usual week to go by** (R12 with a `base_km` of 0 or unknown): at most `start_runs_per_week` runs in any 7 days, a day between them, each within `run_cap`, no more than 9 km in those 7 days (three short runs) or the longest run ÷ 60% if that is more, and run-walk unless the user said how long their longest run was. That answer counts only while there are under 30 days of history, as for `longest_30`. "I haven't run" means a [run-walk start](#the-run-walk-start). A share of nothing would be a ban, and no history must not mean no limit.
 - **A share of a small old week** (R12, bone edge and healing bone) is never less than one short run, `run_cap_floor_km`, and never more than the old week itself. An old week under 1 km counts as none. (Judgment.)
 - **What nobody knows yet** counts as the careful answer: a day that hasn't synced may have had a run, or a hard one, also when one device saw something else on it. What was seen counts too, and today is never held back for not being over. If no history can be read at all, that would rule out running for good, so then only the cap on each run holds. (Judgment.)
 - **A new sore spot reported on the watch** (`new_sore_spot`) rules out a run that day, until it is described on the phone.
@@ -94,7 +94,7 @@ A run in two parts less than 15 minutes apart is one run. Runs include treadmill
 | `acute_km` | Running km, days d−6 to d |
 | `chronic_km` | Running km, days d−27 to d−7, divided by 3 |
 | `acwr` | `(acute_km + today's planned km) ÷ chronic_km`. Hidden with less than 28 days of history or `chronic_km` under 8 |
-| `longest_30` | Longest single run in the last 30 days, not counting races. Without 30 days of history, what the user says it was, for 30 days. Then the app asks again. "I haven't run" is an answer, and means a [run-walk start](#the-run-walk-start) |
+| `longest_30` | Longest single run in the last 30 days, not counting races. Without 30 days of history, what the user says it was, for 30 days. Then the app asks again. Until there is an answer or 30 days, runs are easy only, because nobody knows what a hard one would add to. "I haven't run" is an answer, and means a [run-walk start](#the-run-walk-start) |
 | `run_cap` | `longest_30 × (1 + run_step)`. If a new longest run was set in the last 6 days: `longest_30 × 1.0`. Never below `run_cap_floor_km`, which is also the cap when there is no run to go by |
 | `base_km` | Median of the last four 7-day running totals, not counting race days. 0 if there was no running, unknown without history |
 | `session_load` | Effort (1–10) × minutes, for runs, rides and lifts. Effort comes from the user's rating, else Apple's estimate, else a default: easy run or ride 3, long 4, quality 7, lift 5. Estimates are marked |
@@ -308,7 +308,7 @@ The state is worked out day by day from the check-ins, checking `stop` first.
 
 **The calendar never stops a `managed` issue.** After 6 weeks, and every 6 weeks after that, the app suggests once: "Still there after 6 weeks. Worth having someone look at it." Nothing is blocked. The time limits for `worse` and `watch` count only while there are at least 3 morning check-ins in the last 7 days; without them the app asks, and doesn't stop anyone for silence.
 
-**The old week** is `base_km` on the day the issue was opened. If they had stopped running by then for 7 days or more, or had just started again, it is `base_km` on the last run before that break, as in R12.
+**The old week** is `base_km` on the day the issue was opened. If they had stopped running by then for 7 days or more, or had just started again, it is `base_km` on the last run before that break, as in R12. If some of its four weeks aren't known, the share for a bone edge or a healing bone is taken of 7 average known days instead, if that is less: one full week, the only one that is known, isn't what they usually run. (Judgment.)
 
 ### Limits by tissue
 
@@ -513,7 +513,7 @@ Adding a kind later gets the same careful start as beginning with it. Unknown hi
 | Run / walk, in minutes | 1 / 2 | 1 / 1 | 2 / 1 | 4 / 1 | Easy runs of 20 minutes |
 
 - Each run is about 20 minutes, in whole rounds. At most `start_runs_per_week` (3) a week, with a day between them, each within `run_cap`.
-- **Who starts here:** someone with no run before the first one in the history. Not someone who says how long their longest run is, or whose usual week is 9 km or more already. After 28 days or more off, someone with an old week comes back under R12 with the pattern of week 4. A healing bone goes through all four weeks.
+- **Who starts here:** someone with no run before the first one in the history. Someone who says "I haven't run" too: then the days before the known ones count as days without a run, for 60 days, so that the start doesn't end just because 30 days are known. Not someone who says how long their longest run is, or whose usual week is 9 km or more already. After 28 days or more off, someone with an old week comes back under R12 with the pattern of week 4. A healing bone goes through all four weeks.
 - **A week counts** when 2 runs were done (or the only one in the mix) and none went over a sore spot's limit. Otherwise it's repeated. After 28 days without a run it starts again.
 - **While growth is held to 5%** (an open sore spot, or a [cut](food-and-weight.md#what-a-cut-changes-in-training)), each week is done twice.
 - After it, runs get longer only if asked, or for a race.
@@ -897,9 +897,12 @@ What needs the past opens in steps. A good import opens all of them at once, bec
 | Longer trends | 90 days | |
 | The weight of an exercise | One past session of that exercise, or a weight that the user entered | They choose it |
 
-- **Known days** count from the first day that was read, but not from before the first workout that anyone recorded. If Health has nothing before last week, that can mean no training, no access or no watch, and only the user knows which.
+- **Known days** count from the first day that was read, but not from before the first workout that anyone recorded. If Health has nothing before last week, that can mean no training, no access or no watch, and only the user knows which. The rules count from the same day, so days that nobody knows are never a break and never a week of 0 km. "You're coming back from 85 days without a run", about days before the first workout, needs the user's word, however many days are known by then.
 - **A week with runs, rides or walks** needs days that Health or our own recorder knows. Lifts from a file, or logged here, say nothing about those, so they are the past only of a week that has nothing but lifts.
-- **"There is nothing older"** is an answer of the user, never a guess of the app. It opens the pick, which then [starts small](#starting-something-new). It never opens the score or the load.
+- **"There is nothing older"** is an answer of the user, never a guess of the app. It opens the pick, which then [starts small](#starting-something-new). It never opens the score or the load. The days before the first workout then count as days without training, back to the first one that Health was read for. Someone who then says how far they ran this month did run, only nobody recorded it, so for them those days stay unknown.
+- **A sore spot** gets no more room from either than with those days unknown, with one exception: the most for a week with a bone edge or a healing bone. After "there is nothing older" there may be no usual week, and then it is three short runs, where a share of the few known weeks can be less.
+- **A spot that they had before,** steady for two weeks, is held at what they ran, also when the week before last began before the first known day. Then what is known of that week counts. It is at least what they ran, so the hold is at most too low.
+- **Adding a run, a ride, a walk or a race** to a week of only lifts can close the pick. The app says so before the change is saved, with how long it takes.
 - **There is no upgrade step** for someone who had a pick with fewer than 28 days before these steps came: nobody had set the app up by then.
 - **The next step** is always the nearest one, with how far away it is: "9 more nights until your recovery score".
 - Import the last 90 days of runs, rides, lifts, walks and sleep first, so most people skip the wait. Everything older follows, for charts and records. Lifts can also come from a [StrongLifts file](architecture.md#importing-stronglifts-history).
@@ -986,6 +989,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `race_ratio_advise` | 2 for a half or longer, 3 for shorter | E/J |
 | `derived_ok_days` / `derived_max_days` | 3 / 7 | J |
 | `run_cap_floor_km` | 3 | J |
+| `longest_run_asks_again_km`: above this the app asks once more whether the longest run is right | 45 | J |
 | Smallest old week to take a share of | 1 km | J |
 | First run after `worse` | 50% of the last fine one, at least 1.5 km | J |
 | Growth back after a stop of 7 days or more | 20% a week. Bone edge and healing bone: 10% | J |

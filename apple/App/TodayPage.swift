@@ -111,6 +111,7 @@ struct TodayPage: View {
                                     : model.own.runAdvice == nil
                                         ? "The most to run today" : "If you run all the same",
                             mostToRun)
+                        longestRunQuestion
                     }
                     if let nextLift = model.nextLift {
                         LiftCard(next: nextLift, advice: model.own.liftAdvice?.text)
@@ -146,7 +147,8 @@ struct TodayPage: View {
         guard model.own.race != nil || model.own.run != nil else { return model.mostToRun }
         return [
             model.own.runAdvice?.text,
-            ([model.mostToRun] + (model.own.run?.words ?? [])).joined(separator: ", ") + ".",
+            ([model.mostToRun] + (model.own.run?.words ?? [])
+                + (model.own.race?.run?.noHills == true ? ["no hills"] : [])).joined(separator: ", ") + ".",
             model.own.runNote?.text,
             model.hasWatch
                 ? "Start it on your watch, in this app."
@@ -271,6 +273,7 @@ struct TodayPage: View {
             }
             rows
             GoalRows()
+            longestRunQuestion
             nightsQuestion
             ForEach(known.spots.filter { $0.status.state == .worse }) { GettingWorse(spot: $0) }
             if !pick.isDone {
@@ -313,6 +316,10 @@ struct TodayPage: View {
                 .font(.subheadline)
                 .foregroundStyle(.quietText)
         }
+    }
+
+    @ViewBuilder private var longestRunQuestion: some View {
+        if LongestRunQuestion.isNeeded(model) { LongestRunQuestion() }
     }
 
     @ViewBuilder private var nightsQuestion: some View {

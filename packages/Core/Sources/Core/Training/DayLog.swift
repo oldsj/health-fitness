@@ -64,6 +64,8 @@ public struct DayLog: Hashable, Codable, Sendable {
     public static let daysKept = 90
     /// This week and the 3 before it, which the usual week is from.
     public static let usualWeekDays = 28
+    /// What the user said about their longest run counts until the first known day is this far back.
+    static let statedCountsUntil = 29
 
     /// Oldest first. Only days with something in them.
     public private(set) var days: [TrainingDay] = []
@@ -78,6 +80,9 @@ public struct DayLog: Hashable, Codable, Sendable {
     /// What the user said their longest run of the past month was. 0 is "I haven't run". Asked for
     /// once, and used only until there are 30 days of history.
     public var statedLongestKm: Double?
+    /// The first workout is less than 30 days back, and the days before it are empty only by the user's word.
+    /// So how far they ran this month is still a question. `nil` is no.
+    public var hasEmptyStart: Bool?
     /// The days between the last sync and a plan that went past them. Only while a week is laid out.
     private var gap: ClosedRange<LocalDate>?
 
@@ -268,7 +273,7 @@ extension DayLog {
     /// What the user said, while it still counts. An old answer must not come back when the last
     /// days haven't synced.
     func statedKm(on day: LocalDate) -> Double? {
-        from.map { day.days(since: $0) >= 29 } ?? false ? nil : statedLongestKm
+        hasMonth(before: day) ? nil : statedLongestKm
     }
 
     /// `run_cap`: the furthest any run but a race may go today.
@@ -282,9 +287,22 @@ extension DayLog {
         return max(longest * (isNewLongest ? 1 : 1 + (step ?? config.runStep)), config.runCapFloorKm)
     }
 
-    /// There aren't 30 days of history, and the user hasn't said how long their longest run was.
+    /// There aren't 30 days of history that anyone recorded, and the user hasn't said how long their longest
+    /// run was.
     public func needsLongestRun(on day: LocalDate) -> Bool {
-        statedLongestKm == nil && from.map { day.days(since: $0) < 29 } ?? true
+        statedLongestKm == nil && asksLongestRun(on: day)
+    }
+
+    /// The user's answer to that, for as long as it is a question. They have to see it to put a typing
+    /// mistake right.
+    public func longestRunAnswer(on day: LocalDate) -> Double? {
+        asksLongestRun(on: day) ? statedLongestKm : nil
+    }
+
+    private func asksLongestRun(on day: LocalDate) -> Bool { hasEmptyStart == true || !hasMonth(before: day) }
+
+    private func hasMonth(before day: LocalDate) -> Bool {
+        from.map { day.days(since: $0) >= Self.statedCountsUntil } ?? false
     }
 
     /// What a cap on 7 days leaves for today. An unknown day counts as an even share of it, and an open day
@@ -343,23 +361,32 @@ extension DayLog {
 
     /// `base_km`: the median of the last four 7-day totals, without race days. Uses the weeks
     /// that are known. `nil` if none is.
-    public func baseKm(on day: LocalDate) -> Double? {
+    ///
+    /// - Parameter unknownIsNone: Counts a day that nobody knows as one without a run.
+    public func baseKm(on day: LocalDate, unknownIsNone: Bool = false) -> Double? {
         let totals = (0..<4).compactMap { week -> Double? in
             let last = week * 7
-            guard isKnown(day, from: last + 6, to: last) else { return nil }
+            guard unknownIsNone || isKnown(day, from: last + 6, to: last) else { return nil }
             return window(day, from: last + 6, to: last).reduce(0) { $0 + ($1.raceKm > 0 ? 0 : $1.runKm) }
         }.sorted()
         guard !totals.isEmpty else { return nil }
         return (totals[(totals.count - 1) / 2] + totals[totals.count / 2]) / 2
     }
 
+    /// The average day of the four weeks of `base_km`, times 7. `nil` if all of them are known.
+    private func knownDaysWeekKm(on day: LocalDate) -> Double? {
+        let last = Self.usualWeekDays - 1
+        guard let from, isKnown(day), !isKnown(day.adding(days: -last)) else { return nil }
+        let km = window(day, from: last, to: 0).reduce(0) { $0 + ($1.raceKm > 0 ? 0 : $1.runKm) }
+        return km / Double(day.days(since: from) + 1) * 7
+    }
+
     /// Training days in a row, up to and including `day`. A day that hasn't synced yet counts,
-    /// because it could have been one.
+    /// because it could have been one. Before the first known day only what was seen counts.
     public func daysInRow(through day: LocalDate) -> Int {
-        guard let from else { return 0 }
         var count = 0
         var current = day
-        while current >= from, isOpen(current) || self[current]?.isTraining ?? true {
+        while isOpen(current) || self[current]?.isTraining ?? false {
             count += 1
             current = current.adding(days: -1)
         }
@@ -367,18 +394,21 @@ extension DayLog {
     }
 
     /// What an issue needs to know about the running before it was opened.
+    ///
+    /// Of a week that began before the first known day, what is known counts. That is at least what was run,
+    /// so a hold at it is at most too low. Without it a sore spot would get no hold at all.
     public func runningBefore(_ day: LocalDate, config: TrainingConfig) -> RunningBefore {
         let weeks = [0, 7].map { first in
-            isKnown(day, from: first + 6, to: first)
-                ? Array(window(day, from: first + 6, to: first)) : nil
+            isKnown(day.adding(days: -first)) ? Array(window(day, from: first + 6, to: first)) : nil
         }
         let both = weeks.compactMap(\.self)
         let km = both.map { $0.reduce(0) { $0 + $1.runKm } }
         // Someone who stopped running because it hurt still had an old week.
         let beforeBreak = lastBreak(on: day, config)?.lastRun
         let hasRun = window(day, from: 89, to: 0).contains { $0.runs > 0 }
+        let usualDay = beforeBreak.flatMap { baseKm(on: $0) == nil ? nil : $0 } ?? day
         return RunningBefore(
-            usualWeekKm: beforeBreak.flatMap { baseKm(on: $0) } ?? baseKm(on: day),
+            usualWeekKm: baseKm(on: usualDay), knownDaysWeekKm: knownDaysWeekKm(on: usualDay),
             hasRunIn90Days: hasRun ? true : isKnown(day, from: 89, to: 0) ? false : nil,
             twoWeekAverageKm: both.count == 2 ? (km[0] + km[1]) / 2 : nil,
             longestKm: both.count == 2 ? both.joined().map(\.longestRunKm).max() ?? 0 : nil,
@@ -394,6 +424,9 @@ extension DayLog {
 public struct RunningBefore: Hashable, Codable, Sendable {
     /// `base_km` that day, or before a break that was still going on or had just ended.
     public var usualWeekKm: Double?
+    /// 7 average days, when some of those four weeks weren't known. The median of one or two weeks can be far
+    /// more than they ran, so a bone starts from a share of this if it is less.
+    public var knownDaysWeekKm: Double?
     /// `nil` when there was no run in what is known, but not all of it is known.
     public var hasRunIn90Days: Bool?
     /// Average of the last two weeks as actually run.
@@ -406,12 +439,14 @@ public struct RunningBefore: Hashable, Codable, Sendable {
     public var liftDaysWeekBefore: Int?
 
     public init(
-        usualWeekKm: Double? = nil, hasRunIn90Days: Bool? = nil, twoWeekAverageKm: Double? = nil,
+        usualWeekKm: Double? = nil, knownDaysWeekKm: Double? = nil, hasRunIn90Days: Bool? = nil,
+        twoWeekAverageKm: Double? = nil,
         longestKm: Double? = nil,
         runDaysLastWeek: Int? = nil, runDaysWeekBefore: Int? = nil, liftDaysLastWeek: Int? = nil,
         liftDaysWeekBefore: Int? = nil
     ) {
         self.usualWeekKm = usualWeekKm
+        self.knownDaysWeekKm = knownDaysWeekKm
         self.hasRunIn90Days = hasRunIn90Days
         self.twoWeekAverageKm = twoWeekAverageKm
         self.longestKm = longestKm
@@ -449,7 +484,9 @@ extension DayLog {
     /// Training days in a row up to yesterday, for the rest that is due. When none of the last days
     /// is known there is no row to go by, or it would be rest every day until the next sync.
     func daysInRow(before day: LocalDate, config: TrainingConfig) -> Int {
-        let isAnyKnown = (1...max(1, config.maxDaysInRow)).contains { isKnown(day.adding(days: -$0)) }
+        let isAnyKnown = (1...max(1, config.maxDaysInRow)).contains {
+            isKnown(day.adding(days: -$0)) || self[day.adding(days: -$0)] != nil
+        }
         return isAnyKnown ? daysInRow(through: day.adding(days: -1)) : 0
     }
 

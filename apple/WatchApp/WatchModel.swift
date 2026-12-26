@@ -51,6 +51,10 @@ final class WatchModel {
             save: { [weak self] in try self?.save(run: $0) })
         recorder.mustStop = { [weak self] in self?.isEmergency == true }
         recorder.endsSteps = { [weak self] in self?.known?.endsSteps == true }
+        recorder.mayStart = { [weak self] in
+            guard let self, let starting else { return true }
+            return runOnScreen == starting
+        }
         return recorder
     }()
     @ObservationIgnored private(set) lazy var starter: any RunStarter = {
@@ -63,6 +67,10 @@ final class WatchModel {
         #endif
     }()
     @ObservationIgnored private var isIndoor = false
+    /// What the screen said at the tap on Start, for as long as the reasons for access are shown.
+    @ObservationIgnored private var tapped: RunOnScreen?
+    /// The run that is about to begin, as it was once its own start was saved.
+    @ObservationIgnored private var starting: RunOnScreen?
 
     @ObservationIgnored private var store: Store!
     @ObservationIgnored private var file: LocalStateFile!
@@ -316,38 +324,59 @@ final class WatchModel {
 
     // MARK: Start
 
-    /// Starts today's run, if it is still today's run. Without a pick it starts one without a plan, if that is
-    /// still fine and as far as the screen said. The first time a screen of ours says why the watch is about to
-    /// ask for access, and `goOn` starts.
-    func start(isIndoor: Bool) async {
-        self.isIndoor = isIndoor
+    /// What a screen says about today's run. Take it at the tap on Start: news can come while the watch asks
+    /// for access or counts down, and then the run that begins isn't the one that the user saw.
+    struct RunOnScreen: Equatable {
+        fileprivate var pick: Core::Workout?
+        fileprivate var race: Core::Workout?
+        fileprivate var run: OwnWorkouts.Run?
+        fileprivate var advice: Reason?
+    }
+
+    var runOnScreen: RunOnScreen {
+        RunOnScreen(pick: pick?.pick, race: own?.race, run: own?.run, advice: own?.runAdvice)
+    }
+
+    /// The same for a lift.
+    struct LiftOnScreen: Equatable {
+        fileprivate var next: LiftToday?
+        fileprivate var advice: Reason?
+    }
+
+    var liftOnScreen: LiftOnScreen { LiftOnScreen(next: lifting.next, advice: own?.liftAdvice) }
+
+    /// Starts today's run, if it is still the one that was `shown`. Without a pick it starts one without a
+    /// plan, if that is still fine and as far as the screen said. The first time a screen of ours says why the
+    /// watch is about to ask for access, and `goOn` starts.
+    func start(_ shown: RunOnScreen, isIndoor: Bool) async {
+        (self.isIndoor, tapped) = (isIndoor, shown)
         if starter is RecorderStarter, source != nil, !explainsRun, await recorder.needsToAsk() {
             explainsRun = true
             return
         }
         // Its recording would end with the start of ours.
         await lifting.saveLeftRecording()
-        let shown = (pick?.pick, own?.race, own?.run, own?.runAdvice)
         (couldNotStart, hasChanged, soreOnRun) = (false, false, nil)
         // An answer, a message or midnight may have come since.
         reload()
-        guard phase == .ready, !isEmergency, let known,
-            (pick?.pick, own?.race, own?.run, own?.runAdvice) == shown
-        else {
+        guard phase == .ready, !isEmergency, let known, runOnScreen == shown else {
             hasChanged = true
             return
         }
+        defer { starting = nil }
         let unit = known.config.plan.unit
         do {
             if let pick, !pick.isDone, pick.pick.run != nil {
                 let id = try store.startRun(pick, known, file: file, now: .now)
                 isBack = false
                 reload()
+                starting = runOnScreen
                 try await starter.start(pick.pick, unit: unit, isIndoor: isIndoor, id: id)
             } else if own?.race != nil || own?.run != nil {
                 let own = own
                 try file.update { $0.runStarted = .now }
                 isBack = false
+                starting = runOnScreen
                 if let race = own?.race {
                     try await starter.start(race, unit: unit, isIndoor: isIndoor, id: nil)
                 } else if let run = own?.run {
@@ -358,8 +387,12 @@ final class WatchModel {
             }
         } catch {
             try? file.update { $0.runStarted = nil }
-            // With a stop, nobody is told how to do it by hand.
-            if self.known?.endsSteps == true { hasChanged = true } else { couldNotStart = !isEmergency }
+            // With a stop, or a day that isn't what it was, nobody is told how to do it by hand.
+            if self.known?.endsSteps == true || starting.map({ $0 != runOnScreen }) == true {
+                hasChanged = true
+            } else {
+                couldNotStart = !isEmergency
+            }
         }
     }
 
@@ -368,7 +401,7 @@ final class WatchModel {
         Task {
             // What the rules read, too. Otherwise that question would come up right after the run.
             try? await source?.askForAccess()
-            await start(isIndoor: isIndoor)
+            await start(tapped ?? runOnScreen, isIndoor: isIndoor)
             explainsRun = false
         }
     }
@@ -387,11 +420,15 @@ final class WatchModel {
 
     private func recoverRun(after call: Recorder.Call) async {
         guard source != nil else { return }
+        let planned = [pick?.pick.kind, own?.race?.kind].compactMap(\.self).first(where: \.isRun) ?? .easy
+        // The same as without the crash: a run of their own that may be hard has none.
+        let isEasy = planned != .quality && planned != .race && own?.run?.isEasyOnly != false
         await recorder.recover(
             after: call,
             orElse: RunScript(
-                title: "Run", kind: pick?.pick.kind.isRun == true ? pick!.pick.kind : .easy,
-                unit: config.plan.unit, mostKm: pick?.pick.run?.mostKm ?? own?.run?.mostKm, parts: []))
+                title: "Run", kind: planned, unit: config.plan.unit,
+                mostKm: pick?.pick.run?.mostKm ?? own?.run?.mostKm,
+                maxHeartRate: isEasy ? config.plan.easyMaxHeartRate : nil, parts: []))
     }
 
     /// It counts from now on, also before Health has it.
@@ -417,14 +454,11 @@ final class WatchModel {
 
     // MARK: A lift
 
-    /// Starts today's lift, if it is still the one on the screen. Without a pick it is the user's own.
-    func startLift() {
-        let shown = (lifting.next, own?.liftAdvice)
+    /// Starts today's lift, if it is still the one that was `shown`. Without a pick it is the user's own.
+    func startLift(_ shown: LiftOnScreen) {
         hasChanged = false
         reload()
-        guard phase == .ready, !isEmergency, let known, let lift = lifting.next,
-            (lift, own?.liftAdvice) == shown
-        else {
+        guard phase == .ready, !isEmergency, let known, let lift = lifting.next, liftOnScreen == shown else {
             hasChanged = true
             return
         }

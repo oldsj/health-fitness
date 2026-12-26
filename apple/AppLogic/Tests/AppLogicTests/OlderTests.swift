@@ -59,9 +59,16 @@ extension Phone {
     try await older.run(now: now.addingTimeInterval(60), in: zone)
     #expect(try phone.store.export() == export)
 
-    // And the rules see what they saw before.
+    // And the rules see what they saw before. Only the days before the first workout of the newest 90 are
+    // known now, because there is one from before them.
     let known = try phone.known()
-    #expect(known.snapshot == recent.snapshot && known.decide() == recent.decide())
+    let read = today.adding(days: -89)
+    #expect(known.log.from == read && recent.log.from == recent.workouts.map(\.body.day.date).min())
+    var log = recent.log
+    log.from = read
+    #expect(known.log == log && known.decide() == recent.decide())
+    let (after, first) = (known.snapshot.derived, recent.snapshot.derived)
+    #expect(after.recovery == first.recovery && after.pain == first.pain && after.race == first.race)
 }
 
 /// The newest 90 days start over then, on a later day, and what is older has to go on from there.

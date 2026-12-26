@@ -131,8 +131,8 @@ private struct PickPage: View {
     let known: Known
     let pick: Recommendation
     @State private var isStarting = false
-    /// Before the first lift.
-    @State private var isAsking = false
+    /// Before the first lift: what the screen said when it was tapped.
+    @State private var asking: WatchModel.LiftOnScreen?
     @State private var checking: SpotCheck?
     /// What was on screen before the workout was saved, until its piece is in.
     @State private var landing: DayPiece?
@@ -159,10 +159,11 @@ private struct PickPage: View {
         )
         .disabled(isStarting)
         .sheet(item: $checking) { CheckIn(spot: $0.spot, ask: $0.ask).environment(model) }
-        .sheet(isPresented: $isAsking) {
+        .sheet(isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })) {
             LiftAccess(lifting: model.lifting) {
-                isAsking = false
-                model.startLift()
+                guard let shown = asking else { return }
+                asking = nil
+                model.startLift(shown)
             }
         }
         .onChange(of: today) { before, now in
@@ -190,16 +191,18 @@ private struct PickPage: View {
 
     private func start(isIndoor: Bool) {
         isStarting = true
+        let shown = model.runOnScreen
         Task {
-            await model.start(isIndoor: isIndoor)
+            await model.start(shown, isIndoor: isIndoor)
             isStarting = false
         }
     }
 
     private func startLift() {
         isStarting = true
+        let shown = model.liftOnScreen
         Task {
-            if await model.lifting.hasToAsk() { isAsking = true } else { model.startLift() }
+            if await model.lifting.hasToAsk() { asking = shown } else { model.startLift(shown) }
             isStarting = false
         }
     }

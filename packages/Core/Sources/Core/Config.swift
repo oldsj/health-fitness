@@ -58,6 +58,9 @@ public struct TrainingConfig: Hashable, Codable, Sendable {
     /// `run_step` when the user accepted the risk of a short build-up.
     public var runStepRiskAccepted = 0.20
     public var runCapFloorKm = 3.0
+    /// `longest_run_asks_again_km`: whoever says that they ran further than this is asked once more, because
+    /// 85 is soon typed for 8.5 and the cap follows from it.
+    public var longestRunAsksAgainKm = 45.0
     /// Under this there is no usual week to take a share of.
     public var minUsualWeekKm = 1.0
     /// Two parts closer together than this are one run.

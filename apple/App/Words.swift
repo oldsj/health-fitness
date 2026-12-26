@@ -399,8 +399,8 @@ extension Core::Workout {
             if !steps.isEmpty, !hasFinish, let calm = run.blocks.first, calm.words == nil {
                 lines.append("\(calm.steps[0].words) before and after")
             }
-            if run.noHills { lines.append("No hills") }
         }
+        if run?.noHills == true { lines.append("No hills") }
         if let maxHeartRate { lines.append("Heart rate under \(maxHeartRate)") }
         if let lift {
             lines.append(lift.mode == .light ? "About 10% lighter, a third fewer sets" : "As usual")
@@ -553,6 +553,14 @@ extension PastSteps.Wait {
             case .trends: "longer trends"
             }
         return "\(counted(left, countsNights ? "more night" : "more day")) until \(what)"
+    }
+
+    /// Before a change that closes the pick, because the past has only lifts.
+    var closing: String {
+        """
+        Your daily pick will wait for \(counted(left, "more day")): your lifts say nothing about runs, rides \
+        and walks.
+        """
     }
 }
 

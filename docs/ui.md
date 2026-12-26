@@ -82,7 +82,7 @@ Past weeks come in release 2. Release 1 shows this week, on Today.
 2. **"Your week":** one line for each kind, with − and +. Zero is a normal answer.
 3. **When:** the days and the time on them, days a week, and what to do on days off.
 4. **Only what this week needs.** With runs: the heart rate limit. With a long run: its day. With rides or walks: how long. With lifts: "Do your lift days always train legs?" Without lifts, one line: "Two short lifts a week are worth it for anyone. You can add them any time."
-5. **Apple Health,** then **"What I found":** how many of each kind and, with runs, the usual week, the longest run in 30 days and the most to run today. A run can be marked as a race or left out. "What was your longest run this month?", with "I haven't run", comes only here, and only if Health goes back less than 28 days.
+5. **Apple Health,** then **"What I found":** how many of each kind and, with runs, the usual week, the longest run in 30 days and the most to run today. A run can be marked as a race or left out. "What was your longest run this month?", with "I haven't run", comes here and [on Today](#today), and only if the known days go back less than 30 days. For as long as the question would be there, the answer is, with "Change", because the most to run follows from it. Above 45 km the app asks once more: "85 km, is that right?"
 6. **The first week,** laid out on its days. It comes last, because how long each workout is depends on what Health had. How many workouts won't fit is already said under "When".
 
 From release 2, the first page also has "Training for a race?".
@@ -128,10 +128,10 @@ Until the past is enough for a pick ([what opens when](recommendation.md#what-op
 1. **Sore spots first,** if one waits for the user, as on any day: a stop with "I saw someone", a check-in, a new one to describe.
 2. **"Waiting for your history":** how far away the pick is, "16 more days until your daily pick", and how many of the 28 days there are so far. If something comes sooner, it is named too: "Before that: 9 more nights until your recovery score".
 3. **Why, and one main button.** Health gave no workouts of other apps, or the user shared only a part of it: "Read Apple Health again". All of it is here: "There is nothing older". The other one, and "Bring in StrongLifts history" for someone who lifts, are quiet buttons below it.
-4. **The most to run today,** with "easy only", "with walking breaks" or "no hills" where that holds, or "No run today" and why. On race day the race. When rest is the better choice, that sentence comes first, under "If you run all the same", and on the lift too. Then the next of the user's own workouts, as on a lift day.
+4. **The most to run today,** with "easy only", "with walking breaks" or "no hills" where that holds, or "No run today" and why. On race day the race, with "no hills" too. Below it "What was your longest run this month?", and then the answer with "Change". Until there is one it says "Runs stay easy until you say.", or "short and easy" while the most to run is the shortest there is. When rest is the better choice, that sentence comes first, under "If you run all the same", and on the lift too. Then the next of the user's own workouts, as on a lift day.
 5. **What is here so far:** recovery, sleep, this week, running, sore spots.
 
-"How do you feel?" and "Something feels wrong" stay at the bottom. "There is nothing older" asks once more and says what follows: the pick starts today, short and easy. Settings has a switch that takes it back.
+"How do you feel?" and "Something feels wrong" stay at the bottom. "There is nothing older" asks once more and says what follows: the pick starts today, short and easy. The question about the longest run, or its answer, stays below the pick for as long as it counts. Settings has a switch that takes it back.
 
 On Plan, parts 2 and 3 stand in for the race and the week. The last 30 mornings, what is still planned in the running chart, and the week in "Change your week" are left out too. Once there is a pick, "What went into this" ends with the next step, as long as there is one.
 
@@ -493,7 +493,7 @@ Our own recorder, from step 44. Everything has to be read in one glance, moving,
 
 **Without a pick** there is "Start a run" with how far it may go today, "easy only" and "no hills" where that holds, and the heart rate to stay under, or why no run is possible. On race day it is "Start your race". When something speaks against it, that sentence comes first and the button is a quiet "Start a run anyway", never the main one. Below it is "Start Lift A" with the next of the user's own workouts, in the same way. The check-in is there too. Nothing starts while something about a sore spot is still on its way from the phone.
 
-**Before the start:** today's run, then Start. Below it "On a treadmill". Three seconds count down, and a tap skips them. The first time, one screen says what the watch is about to ask for and why, with Go on and Not now.
+**Before the start:** today's run, then Start. Below it "On a treadmill". Three seconds count down, and a tap skips them. If the day isn't what the screen said anymore when they are over, because the user is ill or a lower limit came in, no run begins and Today says "Today has changed. Look again before you start." The first time, one screen says what the watch is about to ask for and why, with Go on and Not now.
 
 **Afterwards:** the piece goes in, then the sore spot, which can wait with Later, then for a hard run "How hard was it?" with four answers ([order](running.md#after-the-run)).
 
@@ -721,7 +721,8 @@ The log button settles in 0.2 seconds, and the rest color drains steadily. A [pi
 | Fewer than 14 nights | "9 of 14 nights" in place of the score |
 | Sleep, but no HRV or heart rate | The score with "Partial", from sleep. "How do you feel?" comes first, because a quality run needs "Fine" |
 | Fewer than 28 known days | [Waiting for the past](#waiting-for-the-past), on the phone and on the watch. Runs and lifts are recorded all the same |
-| Fewer than 28 days of runs | No weekly comparison. One question, only if the week has a run: "What was your longest run this month?" |
+| Fewer than 28 days of runs | No weekly comparison. One question, only if the week has a run: "What was your longest run this month?" "There is nothing older" doesn't answer it |
+| A change of the week, or a race, that closes the pick | Before it is saved: "Your daily pick will wait for 28 more days: your lifts say nothing about runs, rides and walks." |
 | A kind that isn't in the week | Nothing. No empty chart, no zero, no question, and no hint to add it |
 | Watch hasn't heard from the phone for 3 days | "Last update Monday" under the reason |
 | More than 7 days | "Open the app on your phone." Only easy, light or rest |

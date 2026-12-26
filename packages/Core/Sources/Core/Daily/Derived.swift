@@ -1,7 +1,7 @@
 import Foundation
 
 /// The version of the rules. Goes up when the same input can give another answer.
-public let engineVersion = 5
+public let engineVersion = 6
 
 /// What `derive` hands on. Together with what is new today it is all that `decide` needs, so a
 /// watch can pick without the phone.
@@ -57,13 +57,22 @@ extension DayLog {
         let last = history.through
         let first = last.adding(days: 1 - Self.daysKept)
         func isRecent(_ day: LocalDate) -> Bool { first <= day && day <= last }
+        // Someone who did run in the last month has runs that nobody recorded, so the days without one aren't
+        // empty.
+        let ranUnseen = history.statedLongestKm ?? 0 > 0
+        let from = ranUnseen ? history.from : history.emptyFrom ?? history.from
         self.init(
             runs: history.markedRuns.filter { isRecent($0.day) },
             lifts: history.lifts.filter { isRecent($0.day) },
             rides: history.rides.filter { isRecent($0.day) },
             walks: history.walks.filter { isRecent($0.day) },
-            from: history.from.map { max($0, first) }, through: last,
+            from: from.map { max($0, first) }, through: last,
             statedLongestKm: history.statedLongestKm, config: config)
+        if history.emptyFrom != nil,
+            history.from.map({ last.days(since: $0) < Self.statedCountsUntil }) ?? true
+        {
+            hasEmptyStart = true
+        }
         add(hardRuns: history.hardRuns.filter { isRecent($0.day) })
         best = BestResult.best(of: history.results, on: last)
     }

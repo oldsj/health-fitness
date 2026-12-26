@@ -10,8 +10,8 @@ struct OwnPage: View {
     let known: Known
     let own: OwnWorkouts
     @State private var isStarting = false
-    /// Before the first lift.
-    @State private var isAsking = false
+    /// Before the first lift: what the screen said when it was tapped.
+    @State private var asking: WatchModel.LiftOnScreen?
     @State private var checking: SpotCheck?
     @Environment(WatchModel.self) private var model
 
@@ -43,10 +43,11 @@ struct OwnPage: View {
         .navigationTitle(Weekday(rawValue: known.today.weekday)!.short)
         .toolbarTitleDisplayMode(.inline)
         .sheet(item: $checking) { CheckIn(spot: $0.spot, ask: $0.ask).environment(model) }
-        .sheet(isPresented: $isAsking) {
+        .sheet(isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })) {
             LiftAccess(lifting: model.lifting) {
-                isAsking = false
-                model.startLift()
+                guard let shown = asking else { return }
+                asking = nil
+                model.startLift(shown)
             }
         }
     }
@@ -69,8 +70,8 @@ struct OwnPage: View {
             if let run = own.run {
                 small(["Up to \(model.unit.limit(km: run.mostKm)) today"] + run.words)
                 if let most = run.maxHeartRate { small("Heart rate under \(most)") }
-            } else if let km = own.race?.run?.km {
-                small(model.unit.text(km: km))
+            } else if let race = own.race?.run {
+                small([model.unit.text(km: race.km)] + (race.noHills ? ["no hills"] : []))
             }
             if !model.couldNotStart, own.race == nil {
                 Button {
@@ -111,16 +112,18 @@ struct OwnPage: View {
 
     private func start(isIndoor: Bool) {
         isStarting = true
+        let shown = model.runOnScreen
         Task {
-            await model.start(isIndoor: isIndoor)
+            await model.start(shown, isIndoor: isIndoor)
             isStarting = false
         }
     }
 
     private func startLift() {
         isStarting = true
+        let shown = model.liftOnScreen
         Task {
-            if await model.lifting.hasToAsk() { isAsking = true } else { model.startLift() }
+            if await model.lifting.hasToAsk() { asking = shown } else { model.startLift(shown) }
             isStarting = false
         }
     }

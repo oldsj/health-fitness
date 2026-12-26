@@ -143,6 +143,12 @@ final class AppModel {
         return WeekPiece(days: known.cells(known.decide()).map(DayPiece.init))
     }
 
+    /// For a change that would close the daily pick: how long until it is back. A week of only lifts can have
+    /// a pick from lifts alone, and any other can't.
+    func closesPick(_ change: (Writer) throws -> Void) -> PastSteps.Wait? {
+        known.hasPlan ? preview(change)?.waitForPlan : nil
+    }
+
     /// Health is being read and has something to say about today, so there is no pick yet.
     var isCatchingUp: Bool {
         reading != nil && (known.history.through < known.today || known.nights != nil && !hasReadLastNight)
@@ -320,7 +326,8 @@ final class AppModel {
 
     /// How much is here from before the days that the pick looks at.
     var olderData: (workouts: Int, nights: Int, from: Day?)? {
-        guard let from = known.log.from else { return nil }
+        guard let read = local.health.knownFrom(in: .current) else { return nil }
+        let from = max(read, known.today.adding(days: 1 - DayLog.daysKept))
         return try? store.read { try $0.older(than: Day(from)) }
     }
 
