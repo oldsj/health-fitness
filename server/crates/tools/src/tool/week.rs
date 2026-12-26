@@ -66,10 +66,15 @@ fn tell(asked: &Asked<'_>) -> Result<Answer, Wrong> {
     let stands = now.as_ref().filter(|now| now.stands).map(|now| now.pick);
     let lifts = lifting::lifts(reader);
     let all = Workouts::read(reader).all(reader, &lifts);
-    // A day counts as known if there is something of that day or a later one, up to today.
+    // A day counts as known if something was recorded on that day or a later one, up to today.
+    let recorded = || {
+        all.iter()
+            .filter(|done| done.is_recorded)
+            .map(|done| done.day)
+    };
     let last = picks.latest(today).map(|pick| pick.day);
-    let last = last.max(all.iter().map(|done| done.day).max());
-    let first = all.iter().map(|done| done.day).chain(last).min();
+    let last = last.max(recorded().max());
+    let first = recorded().chain(last).min();
     let of_day = |day| all.iter().filter(move |done: &&Done| done.day == day);
 
     let mut rows = Vec::new();

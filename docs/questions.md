@@ -9,7 +9,7 @@
 - The picks are made on the devices. A tool says what was picked and why, from what the app saved. It never works out a pick, a limit or the state of a sore spot, and it never suggests one.
 - A tool can't write. It gets a way to read one person's records and gives back an answer.
 - **A pick can be older than what the person said since.** Then a tool doesn't pass on its workouts. See [Whether a pick still stands](#whether-a-pick-still-stands).
-- **Unknown is not zero.** A missing night, distance or check-in is left out of an average and counted as missing. An average says how many nights or days it rests on. With fewer than five, `before` says `few_cases`.
+- **Unknown is not zero.** A missing night, distance or check-in is left out of an average and counted as missing. An average says how many nights or days it rests on. With fewer than five, `before` says `few_cases`. Only a workout that Health or our own recorder has says from when to when days are known. A lift that was logged or came from a file says nothing about the days around it.
 - An answer is JSON of at most 6 KB, about at most a year. What was cut from a list is counted in `left_out`. A unit is in the name of its field, distances are in the unit of the person's profile, and weights are as they were entered.
 
 ## The tools

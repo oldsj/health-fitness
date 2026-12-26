@@ -265,17 +265,19 @@ fn compared(before: Average, usual: Average, of: &'static str) -> Part {
 /// Training before a day.
 struct Load<'a> {
     all: &'a [Done],
-    /// The days of the first and the last workout. Between them, a day without one was a day off. Outside them
-    /// nobody knows.
+    /// The days of the first and the last workout that was recorded. Between them, a day without one was a day
+    /// off. Outside them nobody knows.
     known: Option<(Day, Day)>,
 }
 
 impl<'a> Load<'a> {
     fn new(all: &'a [Done]) -> Load<'a> {
-        let known = all
-            .first()
-            .zip(all.last())
-            .map(|(first, last)| (first.day, last.day));
+        let mut days = all
+            .iter()
+            .filter(|done| done.is_recorded)
+            .map(|done| done.day);
+        let first = days.next();
+        let known = first.map(|first| (first, days.next_back().unwrap_or(first)));
         Load { all, known }
     }
 
