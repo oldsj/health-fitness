@@ -528,7 +528,7 @@ A goal is **none**, or a **distance** (5K to marathon), a **date** and an intent
 
 #### Easy runs stay near the usual one
 
-An easy run is at most `easy_over_usual` (1.15) times the median easy run of the 30 days before this week, or 20 minutes if that's more. Someone who ran five times a week and now asks for three doesn't get all of the old distance in one easy run: what is left over stays unused. (Judgment.)
+An easy run is at most `easy_over_usual` (1.15) times the median easy run of the 30 days before this week, or 20 minutes if that's more. A run without a distance isn't one of them, and says nothing about the user's pace. Someone who ran five times a week and now asks for three doesn't get all of the old distance in one easy run: what is left over stays unused. (Judgment.)
 
 This only ever shortens an easy run. It doesn't hold where the week has a distance to reach: for a race, on the way back after a break or with a sore joint, and in the run-walk start.
 

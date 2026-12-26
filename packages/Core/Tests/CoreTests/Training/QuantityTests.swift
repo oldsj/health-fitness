@@ -65,6 +65,18 @@ func log(
         #expect(cap(log([run(2, 12)], known: 10, stated: 10)) == 12)
     }
 
+    /// A slower pace would make a hard session look shorter than it is, and so let it past the cap.
+    @Test(arguments: [RunKind.easy, .long, nil])
+    func aRunWithoutADistanceSaysNothingAboutThePace(kind: RunKind?) {
+        let runs = [run(2, 5, minutes: 30), run(9, 5, minutes: 30)]
+        let more = log(runs + (3...5).map { run($0, 0, kind, minutes: 60) })
+        #expect(more.paceMinutes(on: today, config: PlanConfig()) == 6)
+        let nextWeek = today.adding(days: 7)
+        #expect(more.usualEasyKm(on: nextWeek) == log(runs).usualEasyKm(on: nextWeek))
+        // It still was a run.
+        #expect(more[today.adding(days: -3)]?.runs == 1)
+    }
+
     @Test func roundingNeverBreaksACap() {
         #expect(DistanceUnit.km.roundedDown(km: 12.6) == 12.5)
         #expect(DistanceUnit.km.roundedDown(km: 8.8) == 8.5)
