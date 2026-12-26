@@ -82,7 +82,7 @@ If `derived` is more than `derived_ok_days` (3) old, confidence drops and the an
 - **A walk** stays, except with R0, R1 and R2, or when walking hurts.
 - **No usual week to go by** (R12 with a `base_km` of 0 or unknown): at most `start_runs_per_week` runs in any 7 days, a day between them, each within `run_cap`, no more than 9 km in those 7 days (three short runs) or the longest run ÷ 60% if that is more, and run-walk unless the user said how long their longest run was. That answer counts only while there are under 30 days of history, as for `longest_30`, and "I haven't run" means run-walk. A share of nothing would be a ban, and no history must not mean no limit.
 - **A share of a small old week** (R12, bone edge and healing bone) is never less than one short run, `run_cap_floor_km`, and never more than the old week itself. An old week under 1 km counts as none. (Judgment.)
-- **What nobody knows yet** counts as the careful answer: a day that hasn't synced may have had a run. If no history can be read at all, that would rule out running for good, so then only the cap on each run holds. (Judgment.)
+- **What nobody knows yet** counts as the careful answer: a day that hasn't synced may have had a run, or a hard one, also when one device saw something else on it. What was seen counts too, and today is never held back for not being over. If no history can be read at all, that would rule out running for good, so then only the cap on each run holds. (Judgment.)
 - **A new sore spot reported on the watch** (`new_sore_spot`) rules out a run that day, until it is described on the phone.
 
 ## Quantities

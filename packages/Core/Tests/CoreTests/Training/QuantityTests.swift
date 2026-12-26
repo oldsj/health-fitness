@@ -49,6 +49,29 @@ func log(
         #expect(log(runs)[today]?.isTraining == false)
     }
 
+    /// One device saw a walk or a short run on a day since the last sync. There may have been more.
+    @Test func anOpenDayIsNeverADayOff() {
+        let yesterday = today.adding(days: -1)
+        let before = log([run(2, 6), run(3, 6), run(4, 6)], through: 2)
+        for km in [0, 1, 8.0] {
+            var days = before
+            days.add(runs: km > 0 ? [run(1, km)] : [], lifts: [lift(1, .none)])
+            // At least an even share of the week, and today isn't one of these days.
+            days.add(lifts: [lift(0, .none)])
+            #expect(days.kmLeft(on: today, of: 35) == 35 - 18 - max(km, 5))
+        }
+        // An easy ride is no training day.
+        var days = before
+        days.add(rides: [Ride(id: "ride", day: yesterday, minutes: 30)])
+        #expect(days[yesterday]?.isTraining == false && days.daysInRow(through: yesterday) == 4)
+        // Neither does a plan for the days after it close the gap.
+        days.plan(from: today, through: today.adding(days: 1))
+        #expect(days.isOpen(yesterday) && !days.isOpen(today))
+        #expect(days.kmLeft(on: today.adding(days: 1), of: 35) == 35 - 18 - 5)
+        // In a week that is known, it was a day off.
+        #expect(log([run(2, 6), run(3, 6), run(4, 6)]).kmLeft(on: today, of: 35) == 35 - 18)
+    }
+
     @Test func runCap() {
         func cap(_ log: DayLog, _ step: Double? = nil) -> Double { log.runCapKm(on: today, step: step) }
         #expect(abs(cap(log([run(14, 8), run(3, 6)])) - 8.8) < 1e-9)

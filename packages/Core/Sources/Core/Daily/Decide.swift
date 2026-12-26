@@ -431,7 +431,7 @@ struct Decision {
         if let tomorrow = week[date] { return tomorrow }
         // It is Sunday: lay out the next week from what this one will have come to.
         var log = laid.log
-        log.through = max(log.through, day)
+        log.plan(from: day, through: day)
         let targets = targetsOf(date, log)
         let config = own.with(targets)
         let start = log.runWalkStart(on: date, pain: pain, statuses: rules.pain, config: config)
