@@ -396,16 +396,22 @@ extension Writer {
     }
 
     /// A check-in after a workout that wasn't in Health yet gets it now, if there is only one it can be.
+    ///
+    /// It can't be one that began after the answer. And with a check-in already, it can only be one that was
+    /// still going on: otherwise the answer is about another workout, which Health doesn't have yet.
     func linkCheckIns(today: Day) throws {
         for issue in try reader.issues() where issue.body.closedOn == nil {
             let checks = try reader.painChecks(issue: issue.id)
-            let known = Set(checks.compactMap(\.body.workoutUUID))
+            var known = Set(checks.compactMap(\.body.workoutUUID))
             for check in checks where check.body.moment == .afterSession && check.body.workoutUUID == nil {
                 let day = check.body.day
+                let answered = check.body.lastAnswer ?? check.editedAt
                 let sessions = try reader.all(Store::Workout.self, days: day...day).filter {
-                    $0.body.counts && $0.body.loadsBody && !known.contains($0.id)
+                    $0.body.counts && $0.body.loadsBody && $0.body.startedAt <= answered
+                        && (!known.contains($0.id) || answered <= $0.body.endedAt)
                 }
                 guard sessions.count == 1 else { continue }
+                known.insert(sessions[0].id)
                 try savePainCheck(
                     issue: issue.id, day: day, moment: .afterSession, workout: sessions[0].id, signs: nil,
                     shown: check, today: today)
