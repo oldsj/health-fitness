@@ -34,8 +34,9 @@
     ]
   },
   "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "app-server-local" }],
-  // SHA-256 of the operator key, in hex. The key itself is never here.
-  "secrets": { "required": ["OPERATOR_KEY_HASH"] },
+  // OPERATOR_KEY_HASH: SHA-256 of the operator key, in hex. DATA_KEYS: what everything stored is
+  // sealed with, see crates/worker/src/seal.rs. Neither key is ever here.
+  "secrets": { "required": ["OPERATOR_KEY_HASH", "DATA_KEYS"] },
   // How many days backups stay after a user deletes everything. 0 deletes them at once.
   "vars": { "BACKUP_DAYS_AFTER_DELETE": 0 },
 
@@ -51,7 +52,7 @@
         ]
       },
       "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "app-server-lab" }],
-      "secrets": { "required": ["OPERATOR_KEY_HASH"] },
+      "secrets": { "required": ["OPERATOR_KEY_HASH", "DATA_KEYS"] },
       "vars": { "BACKUP_DAYS_AFTER_DELETE": 0 }
     },
     "live": {
@@ -65,7 +66,7 @@
         ]
       },
       "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "app-server-live" }],
-      "secrets": { "required": ["OPERATOR_KEY_HASH"] },
+      "secrets": { "required": ["OPERATOR_KEY_HASH", "DATA_KEYS"] },
       "vars": { "BACKUP_DAYS_AFTER_DELETE": 0 }
     }
   }

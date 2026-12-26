@@ -106,7 +106,22 @@ function inWorld(Built, nameOf) {
       const tables = storage.sql
         .exec("SELECT * FROM sqlite_schema WHERE name != '__miniflare_do_name'")
         .toArray();
-      return Response.json(tables.length === 0 && (await storage.list()).size === 0);
+      const words = await storage.list();
+      if (pathname === "/everything") {
+        const all = [...words].flat();
+        // The runtime's own tables have the words, and SQL can't read them.
+        const ours = tables.filter(
+          ({ type, name }) => type === "table" && !name.startsWith("_cf_"),
+        );
+        for (const { name } of ours) all.push(...storage.sql.exec(`SELECT * FROM ${name}`).raw());
+        const text = (value) =>
+          value instanceof ArrayBuffer ? Buffer.from(value).toString("latin1") : String(value);
+        return Response.json(
+          [tables.map(({ sql }) => sql), all.flat().map(text)].flat().join("\n"),
+        );
+      }
+      const isSet = (await storage.getAlarm()) !== null;
+      return Response.json(tables.length === 0 && words.size === 0 && !isSet);
     }
 
     async alarm(...values) {

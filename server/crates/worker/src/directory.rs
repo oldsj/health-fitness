@@ -448,6 +448,7 @@ impl Directory {
             }
             Ok(Filled::Same(facts)) => Ok(facts),
             Ok(Filled::BadBackup) => refuse(422, "bad_backup"),
+            Ok(Filled::UnknownKey) => refuse(422, "unknown_key"),
             Err(fault) => {
                 if let Fault::Broken(at) = fault {
                     log::failed("restore_failed", at);
@@ -670,7 +671,7 @@ impl Directory {
     /// `None` if the store was deleted or switched while it ran.
     async fn back_up_one(&self, user_id: &str, store_id: &str) -> Outcome<Option<Value>> {
         let started = now();
-        let key = format!("{user_id}/{}.json", stamp(started));
+        let key = format!("{user_id}/{}.sealed", stamp(started));
         let back_up = store::Call::BackUp {
             key: key.clone(),
             store_id: store_id.into(),

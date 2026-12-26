@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { DATA_KEY } from "./sealed";
 import {
   call,
   errorsThatLeft,
@@ -16,7 +17,7 @@ import {
 it("logs IDs, counts and times, and nothing that a device or operator sent", async () => {
   const marker = "INVENTED-MARKER";
   const from = "203.0.113.99";
-  const secrets = [marker, from, OPERATOR_KEY];
+  const secrets = [marker, from, OPERATOR_KEY, DATA_KEY];
 
   // Everything that works.
   const { code } = await operate("POST /v1/ops/pairing-codes", {});

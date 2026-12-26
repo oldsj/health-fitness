@@ -24,6 +24,7 @@ extern "C" {
     /// The runtime has Node's module, but worker-build can't bundle an import of it.
     #[wasm_bindgen(js_namespace = process, js_name = getBuiltinModule)]
     fn builtin_module(name: &str) -> Crypto;
+    #[derive(Clone)]
     type Crypto;
     #[wasm_bindgen(method, js_name = createHash)]
     fn create_hash(this: &Crypto, algorithm: &str) -> Hash;
@@ -34,11 +35,39 @@ extern "C" {
     #[wasm_bindgen(method, catch, js_name = timingSafeEqual)]
     fn timing_safe_equal(this: &Crypto, a: &[u8], b: &[u8]) -> Result<bool, JsValue>;
 
+    #[wasm_bindgen(method, js_name = createHmac)]
+    fn create_hmac(this: &Crypto, algorithm: &str, key: &[u8]) -> Hash;
+    #[wasm_bindgen(method, js_name = hkdfSync)]
+    fn hkdf_sync(
+        this: &Crypto,
+        algorithm: &str,
+        key: &[u8],
+        salt: &[u8],
+        info: &[u8],
+        length: u32,
+    ) -> js_sys::ArrayBuffer;
+    #[wasm_bindgen(method, js_name = createCipheriv)]
+    fn create_cipher(this: &Crypto, algorithm: &str, key: &[u8], nonce: &[u8]) -> Cipher;
+    #[wasm_bindgen(method, js_name = createDecipheriv)]
+    fn create_decipher(this: &Crypto, algorithm: &str, key: &[u8], nonce: &[u8]) -> Cipher;
+
     type Hash;
     #[wasm_bindgen(method)]
     fn update(this: &Hash, bytes: &[u8]);
     #[wasm_bindgen(method)]
     fn digest(this: &Hash) -> js_sys::Uint8Array;
+
+    type Cipher;
+    #[wasm_bindgen(method, catch, js_name = setAAD)]
+    fn set_context(this: &Cipher, context: &[u8]) -> Result<(), JsValue>;
+    #[wasm_bindgen(method, catch, js_name = setAuthTag)]
+    fn set_tag(this: &Cipher, tag: &[u8]) -> Result<(), JsValue>;
+    #[wasm_bindgen(method, catch)]
+    fn update(this: &Cipher, bytes: &[u8]) -> Result<js_sys::Uint8Array, JsValue>;
+    #[wasm_bindgen(method, catch, js_name = final)]
+    fn finish(this: &Cipher) -> Result<js_sys::Uint8Array, JsValue>;
+    #[wasm_bindgen(method, catch, js_name = getAuthTag)]
+    fn tag(this: &Cipher) -> Result<js_sys::Uint8Array, JsValue>;
 
     type FixedLengthStream;
     #[wasm_bindgen(constructor, catch)]
@@ -100,15 +129,25 @@ pub fn pipe(bytes: u64) -> Result<(ReadableStream, WritableStream), JsValue> {
 // The runtime's own is many times faster than the same thing in WebAssembly. Node's version hashes
 // in one go. `crypto.subtle` would let other requests in between.
 
-fn crypto() -> Crypto {
-    builtin_module("node:crypto")
+thread_local! {
+    static CRYPTO: Crypto = builtin_module("node:crypto");
 }
 
-pub struct Sha256(Hash);
+fn crypto() -> Crypto {
+    CRYPTO.with(Clone::clone)
+}
 
-impl Sha256 {
-    pub fn new() -> Self {
+/// The hash of something that comes in pieces.
+pub struct Running(Hash);
+
+impl Running {
+    pub fn sha256() -> Self {
         Self(crypto().create_hash("sha256"))
+    }
+
+    /// Only to see whether R2 has what was sent. It doesn't keep out anyone who means harm.
+    pub fn md5() -> Self {
+        Self(crypto().create_hash("md5"))
     }
 
     pub fn update(&self, bytes: &[u8]) {
@@ -121,9 +160,51 @@ impl Sha256 {
 }
 
 pub fn sha256(bytes: &[u8]) -> Vec<u8> {
-    let hash = Sha256::new();
+    let hash = Running::sha256();
     hash.update(bytes);
     hash.finish()
+}
+
+/// HMAC-SHA256.
+pub fn keyed_hash(key: &[u8], text: &str) -> Vec<u8> {
+    let hash = crypto().create_hmac("sha256", key);
+    hash.update(text.as_bytes());
+    hash.digest().to_vec()
+}
+
+/// HKDF-SHA256: a key of 32 bytes for one purpose. It says nothing about the first key, or about a
+/// key for any other purpose.
+pub fn key_for(key: &[u8], purpose: &str) -> Vec<u8> {
+    let bytes = crypto().hkdf_sync("sha256", key, &[], purpose.as_bytes(), 32);
+    js_sys::Uint8Array::new(&bytes).to_vec()
+}
+
+const CIPHER: &str = "aes-256-gcm";
+
+/// AES-256-GCM. The tag, 16 bytes, comes last.
+pub fn encrypt(key: &[u8], nonce: &[u8], context: &str, text: &[u8]) -> Result<Vec<u8>, JsValue> {
+    let cipher = crypto().create_cipher(CIPHER, key, nonce);
+    cipher.set_context(context.as_bytes())?;
+    let mut result = cipher.update(text)?.to_vec();
+    result.extend(cipher.finish()?.to_vec());
+    result.extend(cipher.tag()?.to_vec());
+    Ok(result)
+}
+
+/// Fails unless key, nonce, context and every byte are the ones from `encrypt`.
+pub fn decrypt(
+    key: &[u8],
+    nonce: &[u8],
+    context: &str,
+    text: &[u8],
+    tag: &[u8],
+) -> Result<Vec<u8>, JsValue> {
+    let cipher = crypto().create_decipher(CIPHER, key, nonce);
+    cipher.set_context(context.as_bytes())?;
+    cipher.set_tag(tag)?;
+    let mut result = cipher.update(text)?.to_vec();
+    result.extend(cipher.finish()?.to_vec());
+    Ok(result)
 }
 
 /// Takes as long for a value that is almost right as for any other.

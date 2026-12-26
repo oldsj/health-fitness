@@ -565,7 +565,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 ### 21. Server live, phone syncing, restore tested
 
-1. **Built first, with invented data:** [encryption with our own key](architecture.md#encryption-with-our-own-key), the release script, and a check in CI that the Worker binds only to its own storage.
+1. **Built first, with invented data:** [encryption with our own key](architecture.md#encryption-with-our-own-key) (done, except for the script that makes the key), the release script, and a check in CI that the Worker binds only to its own storage.
 2. The owner sets up the bucket, the key and [an address that nothing else can move](architecture.md#releasing-the-server). None of the real names go in this repo.
 3. **OK 4:** deploy lab. The test copy pairs, syncs an invented story, and is wiped and restored.
 4. Deploy live, empty, and open `/v1/health` once, which starts the hourly timer. Check that it shows a finished backup the next morning.

@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { SEALED_PART, sealBackup } from "./sealed";
 import {
   backups,
   call,
@@ -35,7 +36,7 @@ const change = (record: unknown, base_version = 0) => ({ base_version, record })
 /** Waits until a restore that nobody waits for has written this many records. */
 const arrived = (store: string, records: number) =>
   vi.waitFor(
-    async () => expect(await rows({ store }, "SELECT id FROM record")).toHaveLength(records),
+    async () => expect(await rows({ store }, "SELECT version FROM record")).toHaveLength(records),
     {
       timeout: 30_000,
     },
@@ -47,8 +48,8 @@ afterEach(resetWorld);
 it("gives the same file from export, backup and restore", async () => {
   const phone = await Phone.pair();
   await phone.fill();
-  const { backup, user_id, records, bytes, sha256 } = await backUp(phone);
-  expect(records).toBe(invented().length);
+  const { backup, user_id, records, bytes } = await backUp(phone);
+  expect([records, bytes]).toEqual([invented().length, Buffer.byteLength(exportFile)]);
   expect(await backups.text(backup)).toBe(exportFile);
 
   // The store is lost, with everything in it.
@@ -57,7 +58,7 @@ it("gives the same file from export, backup and restore", async () => {
 
   const store_id = crypto.randomUUID();
   const restored = await restore(backup, store_id);
-  expect(restored.body).toEqual({ user_id, store_id, records, bytes, sha256 });
+  expect(restored.body).toEqual({ user_id, store_id, records, bytes });
   // Nothing changes for the user before the switch.
   expect((await userOf(phone)).store_id).toBe(phone.store_id);
   await operate(`PUT /v1/ops/users/${user_id}/store`, { store_id, replaces: phone.store_id });
@@ -176,29 +177,64 @@ it("leaves nothing of a restore that took more than an hour", async () => {
   expect((await userOf(phone)).stores).toHaveLength(1);
 });
 
-it("refuses a damaged backup, and leaves nothing of it", async () => {
+it("refuses a backup that was changed, cut off or moved, and leaves nothing of it", async () => {
   const phone = await Phone.pair();
-  await phone.fill();
+  const answer = inventedOne("answer");
+  const long = { ...answer.body, value: "x".repeat(300_000) };
+  await phone.fill([
+    ...invented(),
+    ...[1, 2].map(() => ({ ...answer, id: crypto.randomUUID(), body: long })),
+  ]);
   const { backup, user_id } = await backUp(phone);
   const facts = (await backups.facts(backup)) ?? {};
-  const damaged = {
-    "a changed number": exportFile.replace('"value":12.5', '"value":13.5'),
-    "a record less": exportFile.replace(/\n.*,\n/, "\n"),
-    "cut off": exportFile.slice(0, 5000),
-    "not an export": "{}",
+  const whole = await backups.read(backup);
+  const [a, b, c, ...none] = [0, 1, 2, 3].flatMap((i) => {
+    const part = whole.subarray(i * SEALED_PART, (i + 1) * SEALED_PART);
+    return part.length ? [part] : [];
+  });
+  if (!a || !b || !c) throw new Error("it should have three parts");
+  expect(none).toEqual([]);
+  const changed = (at: number) => {
+    const copy = Buffer.from(whole);
+    copy.writeUInt8(copy.readUInt8(at) ^ 1, at);
+    return copy;
   };
-  for (const [what, text] of Object.entries(damaged)) {
-    expect(text, what).not.toBe(exportFile);
-    const key = `${user_id}/20260101T000000000Z.json`;
-    await backups.put(key, text, facts);
+  const text = await backups.text(backup);
+  const key = `${user_id}/20260101T000000000Z.sealed`;
+  const damaged: [string, string, Buffer][] = [
+    ["a byte of the text", backup, changed(SEALED_PART + 1000)],
+    ["a byte of the nonce", backup, changed(5)],
+    ["the last byte", backup, changed(whole.length - 1)],
+    ["cut off", backup, whole.subarray(0, -1)],
+    ["cut off after a part", backup, Buffer.concat([a, b])],
+    ["without its start", backup, Buffer.concat([b, c])],
+    ["another order", backup, Buffer.concat([b, a, c])],
+    ["a part twice", backup, Buffer.concat([a, a, b, c])],
+    ["empty", backup, Buffer.alloc(0)],
+    ["under another name", key, whole],
+    // Sealed with the right key, but not what a store writes.
+    ["a record less", key, sealBackup(key, text.replace(/\n.*,\n/, "\n"))],
+    ["half a file", key, sealBackup(key, text.slice(0, 5000))],
+    ["not an export", key, sealBackup(key, "{}")],
+  ];
+  const refused = async (name: string, bytes: Buffer, what: string) => {
+    await backups.put(name, bytes, facts);
     const store_id = crypto.randomUUID();
-    const { status, body } = await restore(key, store_id);
-    expect([status, body], what).toEqual([422, { error: "bad_backup" }]);
+    const { status, body } = await restore(name, store_id);
     expect(await isEmpty(store_id), what).toBe(true);
-  }
+    return [status, body.error];
+  };
+  for (const [what, name, bytes] of damaged)
+    expect(await refused(name, bytes, what), what).toEqual([422, "bad_backup"]);
+  // Nothing says which key this would need.
+  expect(await refused(key, Buffer.from(text), "not sealed")).toEqual([422, "unknown_key"]);
   expect((await userOf(phone)).stores).toHaveLength(1);
-  const missing = await restore(`${user_id}/20260102T000000000Z.json`, crypto.randomUUID());
+  const missing = await restore(`${user_id}/20260102T000000000Z.sealed`, crypto.randomUUID());
   expect(missing.status).toBe(404);
+
+  // The one that nobody touched is still good.
+  await backups.put(backup, whole, facts);
+  expect((await restore(backup, crypto.randomUUID())).status).toBe(200);
 });
 
 it("switches only from the store that the operator named, and can switch back", async () => {

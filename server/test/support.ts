@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, expect, vi } from "vitest";
 import { createTestHarness, experimental_readRawConfig } from "wrangler";
+import { DATA_KEY, openBackup } from "./sealed";
 
 /** An operator key for tests. The real ones are only in the owner's password manager. */
 export const OPERATOR_KEY = "invented".repeat(5);
@@ -35,12 +36,12 @@ type Answer = { status: number; headers: Headers; text: string; body: Loose };
 
 // MARK: The Worker
 
-/** The settings that ship, with an invented key, and without the build that already ran. */
+/** The settings that ship, with invented keys, and without the build that already ran. */
 export function shipped(): Loose {
   const { rawConfig } = experimental_readRawConfig({ config: `${root}wrangler.jsonc` });
   const { env: _, build: __, secrets: ___, ...config } = rawConfig as Loose;
   const OPERATOR_KEY_HASH = createHash("sha256").update(OPERATOR_KEY).digest("hex");
-  return { ...config, vars: { ...config.vars, OPERATOR_KEY_HASH } };
+  return { ...config, vars: { ...config.vars, OPERATOR_KEY_HASH, DATA_KEYS: DATA_KEY } };
 }
 
 // Each file of tests has a Worker of its own: the built one, with test/world.js around it.
@@ -54,11 +55,14 @@ const { BACKUPS } = await worker.getEnv();
 
 /** The backups themselves, past anything the tests put in the way of the Worker. */
 export const backups = {
-  text: async (key: string): Promise<string | undefined> => (await BACKUPS.get(key))?.text(),
+  read: async (key: string): Promise<Buffer> =>
+    Buffer.from((await (await BACKUPS.get(key))?.arrayBuffer()) ?? []),
+  /** The file inside. */
+  text: async (key: string): Promise<string> => openBackup(key, await backups.read(key)),
   facts: async (key: string): Promise<Record<string, string> | undefined> =>
     (await BACKUPS.head(key))?.customMetadata,
-  put: (key: string, text: string, customMetadata: Record<string, string>) =>
-    BACKUPS.put(key, text, { customMetadata }),
+  put: (key: string, bytes: Buffer, customMetadata: Record<string, string>) =>
+    BACKUPS.put(key, new Uint8Array(bytes).buffer, { customMetadata }),
   list: async (prefix: string): Promise<string[]> =>
     (await BACKUPS.list({ prefix })).objects.map(({ key }: { key: string }) => key),
 };
@@ -128,10 +132,18 @@ export const rows = (
     ? object("DIRECTORY", where, "rows", { query, values })
     : object("STORES", where.store, "rows", { query, values });
 
-/** Runs the hourly job now, as the runtime does. `false` if no time was set for it. */
-export async function runAlarm(): Promise<boolean> {
+/** Everything in a store's database, as text. A byte that is no letter stays one character. */
+export const everythingIn = (store_id: string): Promise<string> =>
+  object("STORES", store_id, "everything");
+
+/**
+ * Runs the hourly job now, as the runtime does, or the daily one of a store. `false` if no time was
+ * set for it.
+ */
+export async function runAlarm(store_id?: string): Promise<boolean> {
   const before = await command("alarms");
-  if (!(await object("DIRECTORY", "directory", "alarm"))) return false;
+  const [binding, name] = store_id ? ["STORES", store_id] : ["DIRECTORY", "directory"];
+  if (!(await object(binding, name, "alarm"))) return false;
   await vi.waitFor(async () => expect(await command("alarms")).toBeGreaterThan(before), {
     timeout: 30_000,
     interval: 10,

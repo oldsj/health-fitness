@@ -31,7 +31,9 @@ else
   mkdir -p $run && rm -f $run/url
   if [ ! -f $run/operator-key ]; then
     openssl rand -hex 32 | tr -d '\n' >$run/operator-key
-    echo "OPERATOR_KEY_HASH=$(shasum -a 256 <$run/operator-key | cut -d' ' -f1)" >$run/vars
+    openssl rand -hex 32 >$run/data-key
+    { echo "OPERATOR_KEY_HASH=$(shasum -a 256 <$run/operator-key | cut -d' ' -f1)"
+      echo "DATA_KEYS=$(cat $run/data-key)"; } >$run/vars
   fi
   touch $run/out.log && from=$(wc -l <$run/out.log)   # a restart adds to the log
   WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true \
@@ -49,7 +51,7 @@ else
 fi
 ```
 
-`--local` turns off remote bindings; never use `--remote` or `--tunnel`. The operator key is made up here, and the Worker gets only its hash, in `.wrangler/verify/vars`. If the code needs another secret, put an invented `NAME=value` there before starting. That file is used instead of `.dev.vars`, which may hold real values: don't open it.
+`--local` turns off remote bindings; never use `--remote` or `--tunnel`. The operator key and the data key are made up here. The Worker gets a hash of the first and the second itself, in `.wrangler/verify/vars`. If the code needs another secret, put an invented `NAME=value` there before starting. That file is used instead of `.dev.vars`, which may hold real values: don't open it.
 
 **3. Send real requests.** First write these helpers. Each block below starts by reading them, and every request prints its status. What the phone knows is in a file, so it is still there after a restart.
 
@@ -82,7 +84,7 @@ Sync and export. The same twice, a stale change, one that breaks its schema, and
 ```sh
 . .wrangler/verify/ask.sh
 all='.records[]|{base_version:0,record:.}'
-one='first(.records[]|select(.body))'
+one='first(.records[]|select(.kind=="availability"))'
 count='{cursor, results: (.results|group_by(.status)|map({(.[0].status):length})|add)}'
 send_changes "$all" | jq -c "$count"                # 200, all saved
 send_changes "$all" | jq -c "$count"                # 200, the same cursor
@@ -96,8 +98,8 @@ Backup and restore. First a copy to look at: a second phone deletes it, and the 
 
 ```sh
 . .wrangler/verify/ask.sh
-ops POST backups >$run/backup && jq -c '.backups[0]|{records,bytes,sha256}' $run/backup
-shasum -a 256 $records                              # the same as the backup's
+ops POST backups >$run/backup && jq -c '.backups[0]|{records,bytes}' $run/backup
+wc -c <$records                                     # the same as the backup's bytes
 user=$(jq -r '.backups[0].user_id' $run/backup); file=$(jq -r '.backups[0].backup' $run/backup)
 copy=$(node -p 'crypto.randomUUID()')
 ops POST restores "{\"backup\":\"$file\",\"store_id\":\"$copy\",\"as_copy\":true}" >$run/copy   # 200
@@ -107,7 +109,7 @@ ask GET export "$(jq -r .token $run/copy-phone)"              # 401
 phone GET export | cmp - $records && echo "still the same file"
 old=$(jq -r .store_id $run/phone); new=$(node -p 'crypto.randomUUID()')
 restore="{\"backup\":\"$file\",\"store_id\":\"$new\"}"
-ops POST restores "$restore"                        # 200, the same count and sha256
+ops POST restores "$restore"                        # 200, the same records and bytes
 ops POST restores "$restore"                        # 409 store_not_empty
 ops PUT "users/$user/store" "{\"store_id\":\"$new\",\"replaces\":\"$new\"}"   # 409, it names the wrong old store
 ops PUT "users/$user/store" "{\"store_id\":\"$new\",\"replaces\":\"$old\"}"   # 200
@@ -137,7 +139,7 @@ nice -n 15 npm run restore-check
 ```sh
 . .wrangler/verify/ask.sh
 sed -n '/Ready on/,$p' $run/out.log
-{ jq -r '.records[]|.id,.edited_at' $records; jq -r .token $run/phone $run/copy-phone; cat $run/code $run/operator-key; echo; } >$run/secrets
+{ jq -r '.records[]|.id,.edited_at' $records; jq -r .token $run/phone $run/copy-phone; cat $run/code $run/data-key $run/operator-key; echo; } >$run/secrets
 wc -l <$run/secrets                                 # what it looks for: must not be 0
 grep -cFf $run/secrets $run/out.log                 # must print 0
 ```

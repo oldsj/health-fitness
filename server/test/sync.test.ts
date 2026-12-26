@@ -341,9 +341,10 @@ it("takes all of a sync or nothing, if it fails halfway", async () => {
     Array.from({ length: 3 }, () => ({ ...inventedOne("pick"), id: randomUUID() })),
   );
   const store = { store: phone.store_id };
+  const second = phone.cursor + 2;
   await rows(
     store,
-    `CREATE TRIGGER broken BEFORE INSERT ON record WHEN NEW.id = '${changes[1]?.record.id}'
+    `CREATE TRIGGER broken BEFORE INSERT ON record WHEN NEW.version = ${second}
      BEGIN SELECT RAISE(ABORT, 'broken'); END`,
   );
   expect((await phone.sync(changes)).status).toBe(500);

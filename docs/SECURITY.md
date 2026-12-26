@@ -34,7 +34,7 @@ In this order:
 
 ## What we accept
 
-- **Cloudflare could read what is on the server.** Data is encrypted on the way and at rest, and from step 21 also [with our own key](architecture.md#encryption-with-our-own-key). But the Worker that Cloudflare runs has to hold that key. Encrypting on the phone would mean that a lost key is lost data. We upload less instead.
+- **Cloudflare could read what is on the server.** Data is encrypted on the way and at rest, and also [with our own key](architecture.md#encryption-with-our-own-key). But the Worker that Cloudflare runs has to hold that key. Encrypting on the phone would mean that a lost key is lost data. We upload less instead.
 - **An unlocked phone or watch shows the data.** The app has no lock of its own. After the first unlock its files stay readable to the app, so that sets can be saved with the screen locked.
 - **The operator key is a master key.** Whoever holds it can pair a device and read everything that way.
 - **An exported file is not encrypted.** The user decides where it goes, and the app says what is in it.
@@ -62,7 +62,8 @@ In this order:
 | The test copy never reads or saves to Health on a real device | Now: `apple/App/TestData.swift` and `apple/WatchApp/WatchModel.swift` |
 | Never log a request body, a record or its ID, or a sender's address or place. Log only store, user and device IDs, counts and timings | Now: only `server/crates/worker/src/log.rs` can log, which `make lint-rust` checks. It gets the place of an error and never its text, also when the code panics. With `server/test/logs.test.ts`. Cloudflare's request log and traces are off in `server/wrangler.jsonc`. `npm run restore-check` in `server/` also searches everything a running Worker prints |
 | Health data is never sold, used for ads, or sent to anyone else. There is no analytics code | Now: there is none. Kept by review |
-| Records and backups on the server are encrypted with a key that only this Worker has, plus a copy the owner keeps. [What stays readable](architecture.md#encryption-with-our-own-key) is listed | Step 21, before the first deploy, with a test |
+| Records and backups on the server are encrypted with a key that only this Worker has, plus a copy the owner keeps. [What stays readable](architecture.md#encryption-with-our-own-key) is listed. Without the right key the server fails, and never writes or answers anything else | Now: `server/crates/worker/src/seal.rs`, `rows.rs` and `backup.rs`, with `server/test/sealing.test.ts` and `backup.test.ts`. `npm run restore-check` in `server/` also searches the files on the disk. Step 21 for the real key |
+| Each person's records are in a store of their own, with keys of their own, and can be exported and deleted alone | Now: `server/crates/worker/src/rows.rs`, with `server/test/sealing.test.ts` and `delete.test.ts` |
 | Delete removes the user's stores, copies, tokens and backups, and nobody else's | Now: `server/test/delete.test.ts` |
 
 ### Getting in

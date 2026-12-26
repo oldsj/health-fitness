@@ -28,6 +28,7 @@ const server = new URL("..", import.meta.url).pathname;
 const invented = readFileSync(join(server, "../vectors/store/export-5.json"), "utf8");
 const folder = mkdtempSync(join(tmpdir(), "restore-check-"));
 const operatorKey = randomBytes(32).toString("base64url");
+const dataKey = randomBytes(32).toString("hex");
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 let worker;
@@ -49,12 +50,15 @@ async function main() {
 
   // Back up
   const saved = await timed(() => operate("POST", "backups"));
-  const [{ backup, user_id, sha256: checksum }] = saved.result.backups;
-  assert.equal(checksum, sha256(before.result));
-  step("back up", `sha256 ${checksum.slice(0, 12)}…`, saved.ms);
+  const [{ backup, user_id, ...facts }] = saved.result.backups;
+  assert.equal(facts.records, records.length);
+  assert.equal(facts.bytes, Buffer.byteLength(before.result));
+  step("back up", `${facts.records} records, ${size(before.result)}`, saved.ms);
+
+  await stop();
+  checkDisk(phone, records);
 
   // Wipe: the files of every store are gone, and only the backups are left.
-  await stop();
   const stores = findFolder(folder, /UserStore$/);
   assert.ok(stores, "the stores' files are not where they were expected");
   rmSync(stores, { recursive: true });
@@ -65,7 +69,8 @@ async function main() {
   // Restore, look, and only then switch
   const store_id = randomUUID();
   const restored = await timed(() => operate("POST", "restores", { backup, store_id }));
-  assert.equal(restored.result.sha256, checksum);
+  assert.equal(restored.result.records, facts.records);
+  assert.equal(restored.result.bytes, facts.bytes);
   const twice = await send("POST", "ops/restores", operatorKey, { backup, store_id });
   assert.equal(twice.status, 409);
   await operate("PUT", `users/${user_id}/store`, { store_id, replaces: phone.store_id });
@@ -82,10 +87,26 @@ async function main() {
   checkLog(phone, code, records);
 }
 
+/** The files of the database and of R2, as they lie on the disk. */
+function checkDisk({ token, store_id }, records) {
+  const secrets = [token, operatorKey, dataKey, "xxxxxxxxxxxxxxxx"];
+  for (const { id, edited_at, body } of records.slice(0, 100))
+    secrets.push(id, edited_at, ...texts(body));
+  const files = readdirSync(join(folder, "state"), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => readFileSync(join(entry.parentPath, entry.name)));
+  const has = (text) => files.some((file) => file.includes(text));
+  assert.ok(has(store_id), "these are not the files");
+  const found = [...new Set(secrets)].filter(has).length;
+  assert.equal(found, 0, `${found} things on the disk that must not be readable`);
+  const bytes = files.reduce((sum, file) => sum + file.length, 0);
+  step("disk", `${files.length} files, ${(bytes / 1e6).toFixed(1)} MB, nothing readable in them`);
+}
+
 /** The Worker's whole output, which has lines from the runtime too. */
 function checkLog(phone, code, records) {
   assert.ok(output.includes('"route":"POST /v1/sync"'), "there is no log to check");
-  const secrets = [phone.token, code, operatorKey, "Invented phone"];
+  const secrets = [phone.token, code, operatorKey, dataKey, "Invented phone"];
   for (const { id, edited_at, body } of records) secrets.push(id, edited_at, ...texts(body));
   const found = [...new Set(secrets)].filter((secret) => output.includes(secret)).length;
   assert.equal(found, 0, `${found} things in the log that must not be there`);
@@ -173,7 +194,7 @@ function texts(value) {
 
 async function start() {
   const vars = join(folder, "vars");
-  writeFileSync(vars, `OPERATOR_KEY_HASH=${sha256(operatorKey)}\n`);
+  writeFileSync(vars, `OPERATOR_KEY_HASH=${sha256(operatorKey)}\nDATA_KEYS=${dataKey}\n`);
   const from = output.length;
   worker = spawn(
     join(server, "node_modules/.bin/wrangler"),
