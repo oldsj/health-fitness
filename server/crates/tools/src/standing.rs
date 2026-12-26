@@ -202,21 +202,18 @@ pub(crate) fn stands(pick: &Pick, all: &[Pick], said: &Said, today: Day) -> bool
     })
 }
 
-/// Whether each workout of a pick is in the other one too, as long or longer. What the person chose by hand is
-/// theirs, and the limits were compared already.
+/// Whether each workout of a pick is in the other one too, as long or longer. Also one that the person chose by
+/// hand: they chose it under the limits that their device knew, and how far they may run isn't in what was compared.
 fn allows_no_more(pick: &Pick, other: &Pick) -> bool {
     let others = other.today();
-    pick.has("isByHand")
-        || pick.today().iter().all(|workout| {
-            let kind = workout.word("kind");
-            let km = |workout: &Seen| workout.at("run").and_then(|run| run.number("km"));
-            let is_light = |workout: &Seen| workout.flag("isLight") == Some(true);
-            matches!(kind, Some("rest" | "walk"))
-                || others.iter().any(|other| {
-                    let is_longer = km(workout) > km(other).map(|km| km + 0.05);
-                    other.word("kind") == kind
-                        && !is_longer
-                        && (is_light(workout) || !is_light(other))
-                })
-        })
+    pick.today().iter().all(|workout| {
+        let kind = workout.word("kind");
+        let km = |workout: &Seen| workout.at("run").and_then(|run| run.number("km"));
+        let is_light = |workout: &Seen| workout.flag("isLight") == Some(true);
+        matches!(kind, Some("rest" | "walk"))
+            || others.iter().any(|other| {
+                let is_longer = km(workout) > km(other).map(|km| km + 0.05);
+                other.word("kind") == kind && !is_longer && (is_light(workout) || !is_light(other))
+            })
+    })
 }

@@ -142,6 +142,30 @@ fn a_stop_on_the_other_device() {
     assert_eq!(stands(&before), [false, false]);
 }
 
+/// The phone knows of a visit that allows 2 km. The watch doesn't yet, so there the person could choose 5.
+#[test]
+fn a_run_chosen_by_hand_is_no_longer_than_the_other_device_allows() {
+    let run = |km: f64, is_by_hand: bool| {
+        let mut output = output("2");
+        output["pick"]["run"]["km"] = json!(km);
+        output["isByHand"] = is_by_hand.into();
+        output
+    };
+    let picked = |watch: f64| {
+        let mut world = World::default();
+        world.say("visit", TODAY, 420, DEVICE);
+        world.pick(2, run(2.0, false), 421, DEVICE);
+        world.say("day_feel", TODAY, 424, WATCH);
+        world.pick(9, run(watch, true), 425, WATCH);
+        [OPEN, CLOSED].map(|shared| ask(&world, shared).0["picked"].clone())
+    };
+    assert_eq!(picked(5.0), [NOT_KNOWN, NOT_KNOWN]);
+    assert_eq!(
+        picked(2.0).map(|picked| picked["distance_km"].clone()),
+        [2, 2]
+    );
+}
+
 /// Each of them raises the counter of a device. A new one in the app has to be looked at here too.
 #[test]
 fn what_the_person_says_is_the_same_as_in_the_app() {
