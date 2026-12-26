@@ -49,7 +49,8 @@ In this order:
 
 | Rule | Enforced by |
 |---|---|
-| The rules that pick a workout run on the devices. The server never needs to understand the data | Now, by design: `packages/Core` has no network code |
+| The rules that pick a workout run on the devices. The server may read records to answer [questions](questions.md), and never makes or changes a pick | Now, by design: `packages/Core` has no network code, and `server/crates/tools` can only read |
+| An [answer to a question](questions.md) holds only what is on a list of what may go out. Sleep and heart, pain and illness, and weight and food each have a switch, off by default. Never typed text, IDs or clock times | The tools and their tests are in `server/crates/tools`. Nothing calls them yet, so no answer leaves the server |
 | Upload daily numbers, summaries, check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Apple Health | Now: `server/crates/records` takes only kinds that have a schema, and `server/test/sync.test.ts` checks it |
 | [Routes](running.md#where-the-route-is-kept) are only in Apple Health. The app asks for location only while in use and only on the watch, hands each point to Health, and never writes one to its database, the run log, the snapshot, sync, a backup, the export or a log. It draws no map | Now in `apple/RunRecorder`: a line of the log has no field for a position, and `LiveRun.swift` hands on each point without keeping it. Step 44 for the watch app |
 | [Video and raw motion](measuring.md#video-and-motion-data) stay on the device that recorded them, or go from the watch to the user's own phone. They are deleted once the result is worked out, unless the user keeps the video in their own Photos, and leftovers go at the next start. Never in sync, a backup, the export or a log. Video has no sound | Steps 33 to 36, with a test |
