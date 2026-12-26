@@ -1,6 +1,7 @@
 import AppLogic
 import Core
 import Design
+import Store
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -34,6 +35,9 @@ struct SettingsScreen: View {
                 LabeledContent("Apple Health read", value: read)
                 Button("Save a copy") { copy = model.makeCopy() }
                 Button("Bring in a copy") { isBringingIn = true }
+                ShareLink(items: model.spreadsheets, preview: { SharePreview($0.name) }) {
+                    Text("Share files for a spreadsheet")
+                }
                 Button("Bring in StrongLifts history") { isBringingInLifts = true }
                 if !model.known.hasPlan || hasNothingOlder {
                     Toggle(
@@ -43,7 +47,13 @@ struct SettingsScreen: View {
             } header: {
                 Text("Your data")
             } footer: {
-                Text("Sore spots, check-ins and answers are only on this phone. \(lastCopy)")
+                Text(
+                    """
+                    Sore spots, check-ins and answers are only on this phone. \(lastCopy)
+
+                    The files for a spreadsheet are your workouts, lift sets, nights and bests, with your \
+                    notes. Sore spots are only in a copy.
+                    """)
             }
             LiftImportRows()
             NightlyRows()
@@ -204,6 +214,22 @@ struct CopyFile: FileDocument {
     init(configuration: ReadConfiguration) { data = configuration.file.regularFileContents ?? Data() }
     func fileWrapper(configuration: WriteConfiguration) -> FileWrapper {
         FileWrapper(regularFileWithContents: data)
+    }
+}
+
+/// One file for a spreadsheet, made as soon as an app takes it.
+struct SpreadsheetFile: Transferable {
+    let sheet: Spreadsheet
+    let store: Store
+    let today: LocalDate
+
+    var name: String { sheet.fileName(on: today) }
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .commaSeparatedText) { file in
+            try file.store.read { try file.sheet.file($0, today: file.today) }
+        }
+        .suggestedFileName { $0.name }
     }
 }
 

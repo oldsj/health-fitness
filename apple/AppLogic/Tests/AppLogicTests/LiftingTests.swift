@@ -8,13 +8,13 @@ import Testing
 extension Phone {
     fileprivate func lifting() throws -> Lifting { try store.read { try Lifting($0) } }
 
-    fileprivate func start(_ unit: WeightUnit = .kg) throws -> Lifting {
+    func start(_ unit: WeightUnit = .kg) throws -> Lifting {
         try store.write(now: now) { try $0.startWithTwoWorkouts(Lifting($0.reader), unit: unit) }
         return try lifting()
     }
 
     /// A day on which the user picked a lift.
-    fileprivate func liftDay(_ change: (inout Recommendation) -> Void = { _ in }) throws -> Recommendation {
+    func liftDay(_ change: (inout Recommendation) -> Void = { _ in }) throws -> Recommendation {
         var pick = try known().decide(choosing: Core::Choice(.lift))
         pick.limits.lift = .normal
         pick.limits.maxMinutes = nil
@@ -25,7 +25,7 @@ extension Phone {
         return pick
     }
 
-    fileprivate func next(_ pick: Recommendation, _ wishes: LiftWishes? = nil, at time: Date = now) throws
+    func next(_ pick: Recommendation, _ wishes: LiftWishes? = nil, at time: Date = now) throws
         -> NextLift?
     { try store.read { try $0.nextLift(Lifting($0), for: pick, wishes: wishes, now: time) } }
 }

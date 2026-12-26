@@ -226,10 +226,7 @@ public struct Known: Sendable {
         history.lifts += logged.filter { lift in
             !all.contains { $0.body.liftSessionID == lift.id }
                 && !workouts.contains { workout in
-                    guard workout.body.type == "lift" else { return false }
-                    guard let mark = lift.imported else { return lift.overlaps(workout.body) }
-                    // One from a file that could be any of several workouts of its day is one of them.
-                    return !mark.isAlone && workout.body.liftSessionID == nil && workout.body.day == lift.day
+                    workout.body.type == "lift" && lift.isSame(as: workout.body)
                 }
         }.map { Lift($0) }
         history.rides = workouts.filter { $0.body.type == "ride" }.map {
@@ -468,8 +465,12 @@ extension Lift {
 
 extension LiftSession {
     /// The user logged it in another app too, or recorded it there.
-    fileprivate func overlaps(_ workout: Store::Workout) -> Bool {
-        workout.startedAt < endedAt ?? lastActivity && startedAt < workout.endedAt
+    func isSame(as workout: Store::Workout) -> Bool {
+        guard let mark = imported else {
+            return workout.startedAt < endedAt ?? lastActivity && startedAt < workout.endedAt
+        }
+        // One from a file that could be any of several workouts of its day is one of them.
+        return !mark.isAlone && workout.liftSessionID == nil && workout.day == day
     }
 }
 

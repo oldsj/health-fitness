@@ -863,6 +863,18 @@ From release 1, the phone app can **export everything to one JSON file and impor
 
 An import is checked in full before anything is written, and then written at once. It merges by the rules above, so a setting that the user saved on a new phone first is newer than the one in the file, and stays. Of [a guessed week](#the-guessed-week) only the parts that they said do. A file is refused, and changes nothing, if the settings that would count after it are looser than [the rules](recommendation.md) allow.
 
+#### Files for a spreadsheet
+
+`Spreadsheet` in `AppLogic` makes four CSV files on the phone, also without signal: `workouts`, `lift-sets`, `nights` and `bests`. They are for the user to look at and add up. The app never reads them back.
+
+- The first row has the names, with the unit in them, such as `distance_km`. Days are `2026-03-01`, and times are local with how far they are from UTC. Lines end with CR LF, and the file begins with the mark that makes Excel read it as UTF-8.
+- Numbers have a point, and are as they are stored. What isn't known is empty, and never 0.
+- `weight_kg` has every weight, exact also for pounds. `weight_lb` has only those that were entered in pounds.
+- Text is in quotes. If it begins with `=`, `+`, `-` or `@`, an apostrophe comes first, so that it can't run as a formula.
+- Each workout is there once: what Health and our own log both have is one row, and copies from other apps have none. A run that the user left out is there, marked `left_out`. `workout_id` in the other files is the `id` in this one.
+- Notes and how the user felt that day are in them. Sore spots are not, because these files are made to be passed on. They are in the copy.
+- `bests` are the rep bests of each lift, the longest hold at each weight and the longest run. The fastest times of a distance join them once the app keeps [those](records.md).
+
 ### Cost
 
 | Item | Cost |

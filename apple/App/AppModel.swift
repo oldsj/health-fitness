@@ -537,6 +537,11 @@ final class AppModel {
         return copy
     }
 
+    /// Each is made when it is shared.
+    var spreadsheets: [SpreadsheetFile] {
+        Spreadsheet.allCases.map { SpreadsheetFile(sheet: $0, store: store, today: known.today) }
+    }
+
     var copyName: String { Store.exportFileName(on: Day(known.today)) }
 
     func copyWasSaved() {
