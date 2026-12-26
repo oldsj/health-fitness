@@ -99,6 +99,7 @@ const ANSWER: Open = Tagged(
         ("new_sore_spot", With(PainAndIllness, &ABOUT_A_DAY)),
         ("longest_run_km", Never),
         ("trained_legs", Never),
+        ("keep_rest", Never),
     ],
 );
 const ABOUT_A_WORKOUT: Open = Fields(&[
@@ -466,6 +467,7 @@ const OUTPUT: Open = Fields(&[
         "changes",
         List(&Fields(&[("kind", KIND), ("from", Day), ("to", Day)])),
     ),
+    ("missedDay", Never),
     ("wouldChange", Never),
     ("alternatives", Never),
     ("somethingElse", Never),

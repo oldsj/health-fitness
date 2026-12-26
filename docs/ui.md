@@ -225,7 +225,8 @@ In release 2 the app can't see what is in a lift, so every lift counts as leg li
 | --- | --- | --- |
 | Days can move | "You rested Saturday, so Tuesday is open." | "Keep Tuesday as a rest day" |
 | The user kept it | "Tuesday stays a rest day." | "Open it again" |
-| Keep my days, on the usual rest day, if there's room | "You rested Saturday. If you like, today has room for an easy run." | "Add the easy run" |
+| Keep my days, on the usual rest day, if there's room | "You rested Monday. If you like, today has room for an easy run." | "Add the easy run" |
+| The same, when the missed day was last week | "You rested Saturday. If you like, have an easy run today and leave out this Friday's." | "Have the easy run today" |
 
 Never "missed", "skipped" or "owed", and nothing in red. The watch says the first line on the rest day itself, when it has a workout.
 

@@ -186,6 +186,10 @@ It strips the byte-order mark, works out the separator from the header line, tur
 
 Records from imported history are kept, marked as imported.
 
+## A race that didn't happen
+
+Not from the old dashboard, but from going through invented weeks of this app: a race day without a race counts as a day of rest, and nobody makes up for a race. But the race had taken the place of that week's long run, so the day after it can have a long run that wasn't in the plan. Every limit holds for it, so it stays this way for now. Who missed the race because of being ill or sore has the rules for that first.
+
 ## Test data
 
 Write new made-up data. **Copy nothing from the old repo.** Include:

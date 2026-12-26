@@ -177,4 +177,7 @@ public struct WeekDay: Hashable, Codable, Sendable {
     public var second: SecondWorkout?
     /// On a day of rest: the walk or easy ride that the user likes on days off. Never owed.
     public var optional: Workout?
+
+    /// The main one first. Empty for rest.
+    public var workouts: [Workout] { [main, second?.workout].compactMap(\.self).filter { $0.kind != .rest } }
 }

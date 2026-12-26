@@ -190,6 +190,13 @@ struct WeekLayout {
         return state
     }
 
+    /// What these days leave for the day after them.
+    func before(after cells: [Cell]) -> Before {
+        cells.enumerated().reduce(State(remaining: owed, before: before, trained: trainedDays)) {
+            next($1.element, on: $1.offset, after: $0)
+        }.before
+    }
+
     // MARK: Cost
 
     /// How many sessions are dropped, most protected first.

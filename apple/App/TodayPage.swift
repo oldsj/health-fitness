@@ -407,7 +407,10 @@ struct TodayPage: View {
         return VStack(alignment: .leading, spacing: 4) {
             Text(missed.words(on: known.today)).font(.headline)
             if let extra = missed.extra {
-                Button("Add the \(extra.kind.name)") {
+                Button(
+                    missed.insteadOf == nil
+                        ? "Add the \(extra.kind.name)" : "Have the \(extra.kind.name) today"
+                ) {
                     model.save { try $0.choose(extra, insteadOf: pick, known) }
                 }
                 .frame(minHeight: 44)

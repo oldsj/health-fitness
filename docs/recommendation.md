@@ -32,7 +32,7 @@ recommendation = decide(derived, today, config)
 | Baselines | Mean, standard deviation and number of nights for RMSSD, SDNN, sleeping heart rate and hours asleep with naps; the last 7 nights' HRV and sleep; the last 2 scores |
 | Training | One row for each of the last 90 days that had any: km, longest run and race km, what was done by kind, trained or not, `hard_run`, `heavy_legs`, minutes of the longest ride. `base_km`, the caps, the week of a [run-walk start](#the-run-walk-start) and whether quality runs are due are worked out from these rows. How the user felt, and being ill |
 | Pain | Each open issue: area, tissue, how it was opened, state and since when, limits, last 14 days of check-ins, average of the first 7 days (for the 21-day `watch` rule), last visit |
-| Plan | This week as the app saved it: as first made, as it last stood, and the moves by hand. What the last 13 days were for, last week as first made, and the rest days that the user keeps, for [a missed day](#a-missed-day). What a race asks of this week (km, long run, quality session), its date and intent, `risk_accepted`. The days ahead aren't in here, because `decide` lays them out again |
+| Plan | This week as the app saved it: as first made, as it last stood, and the moves by hand. What the last 13 days were for, the plan that holds this week in place, last week as first made, and the rest days that the user keeps, for [a missed day](#a-missed-day). What a race asks of this week (km, long run, quality session), its date and intent, `risk_accepted`. The days ahead aren't in here, because `decide` lays them out again |
 | Lifting | Workouts and when each was last done, tracks (weight, misses, last time), each exercise's loaded areas and substitutes, usual set times, plates and dumbbells |
 
 | `today` holds | Contents |
@@ -495,7 +495,7 @@ A kind that isn't in the mix is skipped. **Last cardio** is the week's only run 
 
 A day that is over, that the app has read to its end and that had no training was a day of rest, planned or not. Today isn't over yet. A day that nobody has read is neither rest nor missed: its workout may still come in, and then the week is laid out again.
 
-A day of rest was **missed** if the plan had a workout for it, also after "Not today". Two aren't: a day that the [daily rules](#daily-rules-in-order) made a day of rest, and a usual rest day that was open and wasn't used.
+A day of rest was **missed** if the plan had a workout for it, also after "Not today". What a day was for is what the app last showed for it. If the app wasn't opened that day, an earlier day of the same week says it, and for a Monday what Sunday had for tomorrow. After a longer gap nobody knows, and the day isn't missed. Two aren't either: a day that the [daily rules](#daily-rules-in-order) made a day of rest, and a usual rest day that was open and wasn't used.
 
 A weekday without time for training is one of two things:
 
@@ -505,20 +505,22 @@ A weekday without time for training is one of two things:
 What a missed day does to the week is the user's choice (`days_can_move`):
 
 - **Days can move.** The next usual rest day is open, also over the turn of the week, because the rest came earlier: "You rested Saturday, so Tuesday is open." One tap keeps it a rest day. It has the time that the missed day had. Each usual rest day settles all that was missed before it, used or not, so a missed day never opens two. A workout on a day that the week had left free settles one as well.
-- **Keep my days.** Every workout and every rest day stays on its weekday, also in the next week, as far as W1 to W6 and the limits allow. What was missed is gone. On the next usual rest day it is offered as an extra if it fits there, and nobody owes it. A hard run that today's limits rule out has no other day, so it's an easy one.
+- **Keep my days.** Every workout and every rest day stays on its weekday, as far as W1 to W6 and the limits allow. Each week starts from the days that the settings alone give, not from the week before, so a week of being ill or sore doesn't move the ones after it. What was missed is gone, and so is what today's limits rule out, but a hard run is an easy one then.
+  - On the next usual rest day the missed workout is offered as an extra, whatever its kind. It is no longer and no harder than it was, also once it is chosen, and it's only there if every limit and W1 to W6 allow it. Nobody owes it.
+  - One that was missed before this week's plan was made isn't in this week. So it takes the place of the next one of its kind, and is no more than that either.
 
-**A missed day never makes another one longer or harder, and the week never holds more than was planned.** From then on the week as first made holds the rest of it in place:
+**A missed day never makes another one longer or harder, and the week never holds more than was planned.** From then on a plan holds the rest of the week in place. With Days can move it's the plan as it last stood before today, with Keep my days the one that the week's first day ended with. On the day that makes the week, it's made anew each time the app opens, until something is done, chosen or moved, so "Fine" brings back what "Tired" took away, and opening the app again changes nothing.
 
 - A day keeps what it was for. It can have an easy run in place of a hard one, never the other way round. Only when Days can move and today's limits rule out all that today was for, it can have something else that is still to come.
 - What moves goes to a day that the week had left free, or to a rest day that is open, one workout on each. If there is none, it's dropped.
 - Nothing is longer or harder than the planned workout that it takes the place of. That is the one of its own day, or else the first one of its kind that wasn't done.
 - W1 to W7 and every limit hold as always.
 
-A missed easy run, ride or walk is gone, unless a rest day that it opens is still to come this week. A missed lift can move until Sunday. A missed quality or long run can move up to `key_move_days`, or to the rest day that it opens.
+A missed easy run, ride or walk is gone, unless a rest day that it opens is still to come this week. A missed lift can move until Sunday. If no free day is left for it, it takes the place of a later easy run, ride or walk, so there is never a workout more. A missed quality or long run can move up to `key_move_days`, or to the rest day that it opens.
 
 When last week's missed day opens a rest day, this week has what it would have had without that. Only the days change.
 
-An invented week: Priya has the Running mix and time on Monday, Wednesday, Friday, Saturday and Sunday. Tuesday is the usual rest day, and on Thursday Priya can't. On Saturday the easy run doesn't happen. Sunday stays as it was, and in the week after it Tuesday can have one of the five workouts. Thursday stays closed. With "Keep my days" nothing moves, and on Tuesday the easy run is there as an extra if Priya's most training days leave room for it.
+An invented week: Priya has the Running mix and time on Monday, Wednesday, Friday, Saturday and Sunday. Tuesday is the usual rest day, and on Thursday Priya can't. On Saturday the easy run doesn't happen. Sunday stays as it was, and in the week after it Tuesday can have one of the five workouts. Thursday stays closed. With "Keep my days" nothing moves. On Tuesday Priya can have an easy run if they like, and the next one of that week is left out.
 
 ### Starting something new
 

@@ -464,7 +464,12 @@ extension MissedDay {
     func words(on today: LocalDate) -> String {
         let restedThen = "You rested \(rested.name(on: today))"
         if let extra {
-            return "\(restedThen). If you like, today has room for \(extra.kind.name.withArticle)."
+            guard let insteadOf else {
+                return "\(restedThen). If you like, today has room for \(extra.kind.name.withArticle)."
+            }
+            let day = insteadOf.name(on: today)
+            return "\(restedThen). If you like, have \(extra.kind.name.withArticle) today and leave out "
+                + (day == "tomorrow" ? "tomorrow's." : "this \(day)'s.")
         }
         let day = restDay.name(on: today)
         return isOpen ? "\(restedThen), so \(day) is open." : "\(day.capitalizedFirst) stays a rest day."

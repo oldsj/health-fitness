@@ -111,10 +111,10 @@ func expectWeekRules(
             trained += 1
         }
         if !isRace {
-            // A usual rest day only after a missed day, and never when the days stay where they are.
+            // A usual rest day only after a missed day, and by hand when the days stay where they are.
             let free = config.plan.freeDay(day.day)
-            #expect(
-                free != nil || config.plan.isRestDay(day.day) && config.plan.daysCanMove, "W7 \(place)")
+            let canOpen = config.plan.daysCanMove || pick.isByHand && day.day == today
+            #expect(free != nil || config.plan.isRestDay(day.day) && canOpen, "W7 \(place)")
             #expect(day.main.minutes ?? 0 <= free?.minutes ?? .max, "\(place)")
             #expect(kinds.count == 1 || free?.allowsTwo == true, "\(place)")
         }

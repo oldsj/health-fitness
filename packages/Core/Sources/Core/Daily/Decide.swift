@@ -73,7 +73,12 @@ struct Decision {
         past =
             today.past ?? derived.past
             ?? saved.map { saved in
-                PastPlan(workouts: saved.latest.map { .init($0.day, $0.kind) })
+                PastPlan(
+                    workouts: saved.latest.map { .init($0.day, $0.kind) },
+                    week: (config.plan.daysCanMove ? saved.latest : saved.first).map {
+                        .init($0.day, $0.kind)
+                    },
+                    madeOn: saved.first.isEmpty ? nil : saved.start)
             }
         // While a race is on, its week takes the place of the user's own.
         let isStopped =
@@ -101,8 +106,6 @@ struct Decision {
             RecoveryReport(at: today.moment, lastNight: today.lastNight, history: $0, config: config.recovery)
         }
         age = max(0, day.days(since: derived.asOf))
-        usualMinutes = config.plan.freeDay(day)?.minutes
-        minutes = today.minutes ?? usualMinutes
         isRaceDay = today.isRaceDay || targets?.raceDay == day
 
         // The rules need to know what the plan has for today, and the plan needs a few of the rules.
@@ -116,7 +119,10 @@ struct Decision {
         let first = DailyRules(input, config: config)
         plain = WeekPlanner(
             day: day, log: log, bounds: .init(), startWeek: first.startWeek, saved: saved, past: past,
-            targets: targets, daysOff: today.daysOff, isResting: today.choice == .notToday, config: config)
+            targets: targets, daysOff: today.daysOff, choice: today.choice, config: config)
+        // A rest day that is open has the time of the day that was missed.
+        usualMinutes = plain.config.plan.freeDay(day)?.minutes
+        minutes = today.minutes ?? usualMinutes
         (isDone, left) = Self.whatIsLeft(
             plain.done.kinds(on: day), log[day], saved, today.choice?.kind, day)
         let kinds = Self.plannedKinds(plain, saved, left, isRaceDay: isRaceDay, isDone: isDone)
@@ -133,7 +139,8 @@ struct Decision {
         planner = WeekPlanner(
             day: day, log: log, bounds: Self.bounds(rules, pain, log, config), startWeek: rules.startWeek,
             saved: saved, past: past, targets: targets, daysOff: today.daysOff,
-            isResting: today.choice == .notToday, ask: Self.ask(rules, minutes, config), config: config)
+            choice: today.choice,
+            ask: Self.ask(rules, today.minutes ?? config.plan.freeDay(day)?.minutes, config), config: config)
 
         guard isRaceDay else { return }
         input.isRaceDay = true
@@ -188,8 +195,9 @@ struct Decision {
             return plain.lay(ask).kinds(on: plain.day)
         }
         let kinds = left ?? saved?.latest.filter { $0.day == plain.day }.map(\.kind) ?? []
-        // The plan as it was saved, unless the week has had that since.
-        if !kinds.isEmpty, kinds.allSatisfy({ plain.owed[$0] > 0 }) { return kinds }
+        // The plan as it was saved, unless the week has had that since. On the day that made it, it is made
+        // again, or today's own rules would be asked about what they chose themselves.
+        if !plain.isNew, !kinds.isEmpty, kinds.allSatisfy({ plain.owed[$0] > 0 }) { return kinds }
         return plain.lay().kinds(on: plain.day)
     }
 
@@ -249,9 +257,8 @@ struct Decision {
         // Only a move by hand holds the rest in place. Otherwise the same week always comes out.
         if let saved, !saved.moves.isEmpty {
             ask.kept = saved.latest
-        } else if !config.plan.daysCanMove, saved?.first.isEmpty != false {
-            // A new week has everything where the last one had it, if that fits.
-            ask.kept = past?.lastWeek.map { PlannedWorkout($0.day.adding(days: 7), $0.kind) } ?? []
+        } else if !config.plan.daysCanMove, planner.hold == nil {
+            ask.kept = planner.usualWeek
         }
         return ask
     }
@@ -366,6 +373,8 @@ struct Decision {
                 choice.kind, on: day, limits, minutes: minutes, isLight: choice.isLight, log),
             limits.allows(workout, isOptional: true), choice.isLight || !planner.isCutShort(workout)
         else { return nil }
+        // The extra stays what it was offered as.
+        if let extra = extraWorkout?.workout, extra.kind == choice.kind, !choice.isLight { return extra }
         return workout
     }
 
@@ -421,27 +430,61 @@ struct Decision {
         guard let rest = planner.restToMove.first else { return nil }
         var missed = MissedDay(
             rested: rest.missed.last!, restDay: rest.day, isOpen: planner.openRest.contains(rest.day))
-        missed.extra = extra?.choice
+        (missed.extra, missed.insteadOf) = (extra?.choice, extra == nil ? nil : extraWorkout?.insteadOf)
         if !config.plan.daysCanMove { return extra == nil ? nil : missed }
         // What next week has there isn't known yet.
         let isUsed = rest.day.weekStart != day.weekStart || !laid.kinds(on: rest.day).isEmpty
         return missed.isOpen && !isUsed ? nil : missed
     }
 
-    /// With Keep my days: what was missed, on a usual rest day whose week has room for it.
-    private func extra(_ laid: LaidWeek) -> Option? {
-        guard !config.plan.daysCanMove, !isDone, today.choice == nil, laid.kinds(on: day).isEmpty,
-            let rest = planner.restToMove.first, rest.day == day, let missed = rest.missed.last,
-            let kind = past?.training(on: missed).first, normalRules.limits.allows(kind),
-            let workout = workout(for: Choice(kind))
+    /// With Keep my days, on a usual rest day: the workout that was missed, no longer and no harder than it was,
+    /// if every limit of today allows it.
+    ///
+    /// The week never has more than was planned. So one from before this week's plan takes the place of the next
+    /// one of its kind, and is no more than that either.
+    private var extraWorkout: (workout: Workout, insteadOf: LocalDate?)? {
+        let limits = normalRules.limits
+        guard !config.plan.daysCanMove, !isDone, let rest = planner.restToMove.first, rest.day == day,
+            let last = rest.missed.last, let missed = past?.training(on: last).first
         else { return nil }
+        let isOfThisPlan = last >= past?.madeOn ?? day
+        let slots = planner.hold?.slots ?? planner.lay(ask).plan
+        guard
+            let place = slots.first(where: {
+                $0.kind == missed.kind && (isOfThisPlan ? $0.day == last : $0.day >= day)
+            }),
+            var extra = planner.workout(
+                missed.kind, on: day, limits, minutes: minutes, isLight: missed.isLight == true, log)
+        else { return nil }
+        for most in [missed, place] {
+            guard let less = planner.less(of: extra, than: most, on: day, limits, minutes: minutes, log)
+            else { return nil }
+            extra = less
+        }
+        let load = log.acwrAtLeast(on: day, plannedKm: extra.run?.km ?? 0, config: config.training)
+        guard extra.kind == missed.kind, limits.allows(extra), !planner.isCutShort(extra),
+            !extra.kind.isRun || load ?? 0 <= config.training.acwrHigh
+        else { return nil }
+        return (extra, place.day > day ? place.day : nil)
+    }
+
+    /// The same as something to choose, if the week has room for it.
+    private func extra(_ laid: LaidWeek) -> Option? {
+        guard today.choice == nil, laid.kinds(on: day).isEmpty, let (workout, insteadOf) = extraWorkout else {
+            return nil
+        }
         var ask = ask
         (ask.isByHand, ask.ignoresDeadlines) = (true, true)
-        let layout = planner.layout(ask)
-        let cells = [Cell(kind)] + laid.days.dropFirst().map(\.cell)
+        let later = laid.days.dropFirst().map { ahead in
+            let kinds = ahead.cell.kinds.filter { ahead.date != insteadOf || $0 != workout.kind }
+            return Cell(kinds.first ?? .rest, kinds.dropFirst().first)
+        }
         // It isn't owed, so that no day has it is fine.
-        let broken = layout.brokenRules(cells).filter { ![.dailyRules, .freeDays].contains($0.rule) }
-        return broken.isEmpty ? Option(choice: Choice(kind), workout: workout, note: note(kind)) : nil
+        let broken = planner.layout(ask).brokenRules([Cell(workout.kind)] + later).filter {
+            ![.dailyRules, .freeDays].contains($0.rule)
+        }
+        guard broken.isEmpty else { return nil }
+        return Option(choice: Choice(workout.kind), workout: workout, note: note(workout.kind))
     }
 
     // MARK: What became of the plan
@@ -501,9 +544,7 @@ struct Decision {
                 PastPlan(workouts: past.workouts, lastWeek: saved?.first ?? [], keptRest: past.keptRest)
             }, targets: targets, daysOff: today.daysOff, config: config)
         var ask = WeekPlanner.Ask()
-        if !config.plan.daysCanMove {
-            ask.kept = (saved?.first ?? []).map { PlannedWorkout($0.day.adding(days: 7), $0.kind) }
-        }
+        if !config.plan.daysCanMove { ask.kept = next.usualWeek }
         return weekDay(date, next.lay(ask).days.first?.workouts ?? [], done: [])
     }
 

@@ -108,7 +108,7 @@ public struct WeekSettings: Hashable, Sendable {
             long: counts["long"] ?? 0, quality: counts["quality"] ?? 0, easy: counts["easy"] ?? 0,
             ride: counts["ride"] ?? 0, lift: counts["lift"] ?? 0, walk: counts["walk"] ?? 0)
         daysAWeek = try value("plan", "maxTrainDays", daysAWeek)
-        restDays = Set(try value("plan", "restDays", [Int]()))
+        restDays = Set(try value("plan", "restDays", [Int]()).filter((1...7).contains))
         daysCanMove = try value("plan", "daysCanMove", daysCanMove)
         longRunDays = try value("plan", "longRunDays", longRunDays)
         dayOff = DayOff(rawValue: try value("plan", "restActivity", dayOff.rawValue)) ?? .nothing
