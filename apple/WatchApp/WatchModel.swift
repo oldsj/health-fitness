@@ -125,6 +125,8 @@ final class WatchModel {
 
     /// Runs the rules again on all that is known now, and sends what the phone doesn't have yet.
     private func load() throws {
+        // First, so that an emergency counts whatever fails after it.
+        reports = try store.read { try $0.openReports() }
         do {
             today = try days.day().map {
                 try store.watchToday(sent: $0, health: file.state.health, now: .now, in: .current)
@@ -133,7 +135,6 @@ final class WatchModel {
         } catch StoreError.fromNewerApp {
             (today, isTooOld) = (nil, true)
         }
-        reports = try store.read { try $0.openReports() }
         // Both can also come from the phone.
         if isEmergency { recorder.stop() } else if known?.endsSteps == true { recorder.somethingFeelsWrong() }
         try lifting.update(today, isEmergency: isEmergency)
@@ -144,6 +145,7 @@ final class WatchModel {
         do { try load() } catch {
             // What can't be read could be a stop, so there is no pick.
             today = nil
+            if isEmergency { recorder.stop() }
             phase = .failed(error as? StoreError)
         }
     }
