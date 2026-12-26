@@ -110,6 +110,7 @@ public struct Exchange: Sendable {
     public func unsent() throws -> [Data] {
         guard let peer else { return [] }
         try connect(to: peer, now: .now)
+        try store.write(now: .now) { try $0.holdBackImports(from: peer) }
         return try parts(store.read { try $0.unsent(to: peer, limit: .max) })
     }
 

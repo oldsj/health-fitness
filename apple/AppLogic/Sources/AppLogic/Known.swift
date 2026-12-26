@@ -184,7 +184,9 @@ public struct Known: Sendable {
         // Our own lifts count from the finish, also when Health doesn't have them yet or never gets them.
         history.lifts += logged.filter { lift in
             !all.contains { $0.body.liftSessionID == lift.id }
-                && !workouts.contains { $0.body.type == "lift" && lift.overlaps($0.body) }
+                // One without a time of day was tied to its workout by the day, if there is one.
+                && (lift.isTimeUnknown
+                    || !workouts.contains { $0.body.type == "lift" && lift.overlaps($0.body) })
         }.map { Lift($0) }
         history.rides = workouts.filter { $0.body.type == "ride" }.map {
             Ride($0, isPlanned: past.has(.ride, on: $0.body.day.date))
@@ -329,9 +331,11 @@ extension Lift {
     /// them has the workout from Health already, so it counts once.
     fileprivate init(_ lift: LiftSession, minutes: Double? = nil, effort: Effort? = nil) {
         let end = lift.endedAt ?? lift.lastActivity
+        // One from another app's file can be without a length.
+        let isKnown = lift.imported == nil || end > lift.startedAt
         self.init(
             id: lift.id.text, day: lift.day.date,
-            minutes: minutes ?? end.date.timeIntervalSince(lift.startedAt.date) / 60,
+            minutes: minutes ?? (isKnown ? end.date.timeIntervalSince(lift.startedAt.date) / 60 : nil),
             effort: lift.effort.map { Effort($0, by: .user) } ?? effort, legs: .hardSets(lift.hardLegSets))
     }
 

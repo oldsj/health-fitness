@@ -123,7 +123,8 @@ extension Reader {
         let start = now.addingTimeInterval(-48 * 3_600)
         return try lifts().reversed().prefix { $0.startedAt.date > start }.reduce(into: []) {
             muscles, summary in
-            for exercise in try lift(summary.id)?.exercises ?? []
+            guard let lift = try lift(summary.id), !lift.isTimeUnknown else { return }
+            for exercise in lift.exercises
             where exercise.sets.contains(where: { $0.state == .done && $0.role != .warmup }) {
                 muscles.formUnion(exercise.plan.exercise.mainMuscles)
             }

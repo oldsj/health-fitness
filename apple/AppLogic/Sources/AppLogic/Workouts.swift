@@ -233,21 +233,25 @@ public struct ListedExercise: Hashable, Sendable, Identifiable {
         let text = "\(saved.name) \(words)"
         return search.split(separator: " ").allSatisfy { text.localizedStandardContains($0) }
     }
+
+    static func all(_ exercises: [RecordID: SavedExercise]) -> [ListedExercise] {
+        let own = exercises.compactMap { id, saved in
+            KnownExercise.byID[id] == nil && !saved.isArchived
+                ? ListedExercise(id: id, saved: saved, words: "") : nil
+        }.sorted { $0.saved.name < $1.saved.name }
+        return own
+            + KnownExercise.all.map {
+                ListedExercise(id: $0.id, saved: exercises[$0.id] ?? $0.saved, words: $0.words)
+            }
+    }
 }
 
 extension WorkoutDraft {
     /// The user's own first, then the ones the app knows.
     public var allExercises: [ListedExercise] {
-        let own = exercises.compactMap { id, saved in
-            RecordID(id).flatMap { id in
-                KnownExercise.byID[id] == nil && !saved.isArchived
-                    ? ListedExercise(id: id, saved: saved, words: "") : nil
-            }
-        }.sorted { $0.saved.name < $1.saved.name }
-        return own
-            + KnownExercise.all.map {
-                ListedExercise(id: $0.id, saved: exercises[$0.id.text] ?? $0.saved, words: $0.words)
-            }
+        ListedExercise.all(
+            Dictionary(
+                uniqueKeysWithValues: exercises.compactMap { id, saved in RecordID(id).map { ($0, saved) } }))
     }
 
     /// Whether another workout has it too.
