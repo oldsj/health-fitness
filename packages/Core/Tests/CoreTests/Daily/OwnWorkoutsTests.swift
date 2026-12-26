@@ -109,7 +109,7 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
     let own = snapshot.ownWorkouts(today)
     let day = Decision(snapshot.derived, today, config)
     let rules = day.normalRules.fired
-    let advice: Set<RuleID> = [.afterRace, .restDue, .runDown, .takeItEasy, .spacing, .raceWeek, .oldData]
+    let advice: Set<RuleID> = [.afterRace, .restDue, .runDown, .takeItEasy, .spacing, .oldData]
     // That something is done already is about the plan. Here there is one run and one lift a day.
     let all = Limits.strictest(rules.filter { $0.rule != .alreadyTrained }.map(\.limits))
     let firm = Limits.strictest(
@@ -147,20 +147,18 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
 
     if let lift = own.lift {
         #expect(!firm.forbidsLifts && firm.lift != .none)
-        #expect((own.liftAdvice != nil) == (soft.lift == .none || daysToRace == 0 && !hasRun))
+        #expect((own.liftAdvice != nil) == (soft.lift == .none) && daysToRace != 0)
         #expect(lift.mode == .light || all.lift == .normal)
         #expect(all.areas.allSatisfy { lift.areas[$0] ?? .noIncrease >= $1 })
         #expect(all.avoidExercises.isSubset(of: lift.avoidExercises))
         let chosen = byHand(.lift)
-        // In the last 2 days before a race there is none by hand.
-        if chosen.isByHand, let needs = chosen.limits.liftNeeds {
-            #expect(lift.mode == .light || needs.mode == .normal)
-            #expect(needs.areas.allSatisfy { lift.areas[$0] ?? .noIncrease >= $1 })
-        }
+        let needs = try #require(chosen.isByHand ? chosen.limits.liftNeeds : nil)
+        #expect(lift.mode == .light || needs.mode == .normal)
+        #expect(needs.areas.allSatisfy { lift.areas[$0] ?? .noIncrease >= $1 })
     } else {
         #expect(own.liftNote != nil && own.liftAdvice == nil)
         #expect(
-            firm.forbidsLifts || firm.lift == .none
+            firm.forbidsLifts || firm.lift == .none || daysToRace == 0
                 || knowsTraining && spot.lifts.contains { $0.day == spot.day })
     }
 }

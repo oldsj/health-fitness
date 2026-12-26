@@ -60,15 +60,10 @@ extension Decision {
         }
 
         let lift = planner.workout(.lift, on: day, limits, minutes: nil, log) ?? Workout(.lift, title: "")
-        if !hasLifted, limits.allows(lift), var needs = limits.liftNeeds {
+        if !hasLifted, !isRaceDay, limits.allows(lift), var needs = limits.liftNeeds {
             if lift.isLight { needs.mode = .light }
             own.lift = needs
             own.liftAdvice = advice(against: lift, from: softRules)
-            if own.liftAdvice == nil, isRaceDay, !hasRun {
-                own.liftAdvice = Reason(
-                    text: "Your race is today, so it's better not to lift before it.",
-                    rule: .daily(.raceWeek), uses: [.race])
-            }
         } else {
             own.liftNote = reasonAgainst(lift, isDone: hasLifted)
         }
@@ -80,8 +75,8 @@ extension Decision {
         rules.fired.filter { $0.rule != .alreadyTrained && $0.rule != .time }
     }
 
-    /// What nobody can go past: emergencies, being ill, what is getting worse or isn't described, and what
-    /// sore spots, visits and a start or a break allow.
+    /// What nobody can go past: emergencies, being ill, what is getting worse or isn't described, what sore
+    /// spots, visits and a start or a break allow, and no lift right before a race.
     private var firmRules: [FiredRule] { ownRules(normalRules).filter { $0.rule.isFirm } }
     /// The rest is advice.
     private var softRules: [FiredRule] { ownRules(normalRules).filter { !$0.rule.isFirm } }
@@ -103,11 +98,8 @@ extension Decision {
         let (cause, uses) = cause(fired)
         let because = fired.reasons.contains(.ill) ? "You're ill" : cause
         let better =
-            switch fired.rule {
-            case .raceWeek: "it's better not to lift"
-            case _ where fired.limits.blockedRuns.contains(.easy): "rest is the better choice"
-            default: "an easy day is the better choice"
-            }
+            fired.limits.blockedRuns.contains(.easy)
+            ? "rest is the better choice" : "an easy day is the better choice"
         return Reason(
             text: "\(because), so \(better)\(because.hasSuffix("today") ? "" : " today").",
             rule: .daily(fired.rule), uses: uses)
@@ -124,10 +116,14 @@ extension Decision {
         }
         let isLift = workout.kind == .lift
         guard let blocker else {
-            return isDone
-                ? Reason(
+            if isDone {
+                return Reason(
                     text: "You've already \(isLift ? "lifted" : "run") today.", rule: .daily(.alreadyTrained),
-                    uses: [.week]) : nil
+                    uses: [.week])
+            }
+            return isLift && isRaceDay
+                ? Reason(text: "Your race is today, so no lift.", rule: .daily(.raceWeek), uses: [.race])
+                : nil
         }
         // With two sore spots, the one that rules it out.
         let isPain = [.stop, .gettingWorse, .painLimits].contains(blocker.rule)
@@ -172,10 +168,9 @@ extension Decision {
 extension RuleID {
     fileprivate var isFirm: Bool {
         switch self {
-        case .emergency, .ill, .stop, .gettingWorse, .painLimits, .distanceCap, .backFromBreak: true
-        case .alreadyTrained, .afterRace, .restDue, .runDown, .takeItEasy, .spacing, .raceWeek, .time,
-            .oldData:
-            false
+        case .emergency, .ill, .stop, .gettingWorse, .painLimits, .distanceCap, .backFromBreak, .raceWeek:
+            true
+        case .alreadyTrained, .afterRace, .restDue, .runDown, .takeItEasy, .spacing, .time, .oldData: false
         }
     }
 }
