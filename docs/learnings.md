@@ -167,7 +167,7 @@ It strips the byte-order mark, works out the separator from the header line, tur
 | A comma in a weight or a note without quotes moves every cell after it | Refuse a row with more cells than the header, with its line |
 | A file that was cut off inside a quote reads as one long note | Refuse the file, with the line where the quote began |
 | A deleted workout gives the later ones other numbers | Look at the day and the content before the number |
-| Start times have no time zone, so after a trip they don't match Health | Match by day where no time fits, and ask if more than one could be it |
+| Start times have no time zone, so after a trip they don't match Health | See if the same shift fits most of the lifts. Ask about those that still fit nothing |
 | Reps like `5.0` crash the parser | Parse as a number, then check it is whole |
 | Exercise names vary in spelling and case | Match ignoring case, spaces and punctuation, then let the user confirm the mapping to the app's exercises |
 | A weight of 0 can mean bodyweight or an empty entry | Bodyweight exercise with reps: added weight 0. Otherwise flag it |
