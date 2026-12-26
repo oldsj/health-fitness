@@ -367,6 +367,24 @@ private actor FakeLiftHealth: LiftHealth {
     #expect(lift.rested == .init(start: now + 60, seconds: last.plan.restSeconds))
 }
 
+@Test func noSetIsAddedToWhatASoreSpotRulesOut() async throws {
+    let pair = try await Pair().withWorkouts()
+    let (plan, pick, known) = try pair.liftDay(at: now)
+    var lift = try pair.watch.store.startLift(plan, pick, known, now: now, in: zone).lift
+    while let set = lift.current, lift.exercise(of: set.id)?.plan.name == "Front squat" {
+        try pair.watch.store.write(now: now + 30) { lift = try $0.log(set, reps: set.goal, in: lift) }
+    }
+    // All of its sets are done, so there is nothing to stop anymore.
+    #expect(!lift.exercises[0].isOpen && known.mayAddSet(to: lift.exercises[0]))
+    let after = try pair.kneeHurts(at: now + 60)
+    #expect(after.ruledOut(in: lift).isEmpty)
+    #expect(!after.mayAddSet(to: lift.exercises[0]) && after.mayAddSet(to: lift.exercises[1]))
+    // Undo opens it again, and then it is ruled out like the others.
+    let last = try #require(lift.lastLogged)
+    try pair.watch.store.write(now: now + 90) { lift = try $0.reopenSet(last, in: lift.id) }
+    #expect(after.ruledOut(in: lift).map(\.plan.name) == ["Front squat"])
+}
+
 @Test func theWatchCanChooseTheOtherWorkoutUntilThePhoneAsksForSomethingElse() async throws {
     let pair = try await Pair().withWorkouts()
     let (first, _, known) = try pair.liftDay(at: now)

@@ -534,7 +534,7 @@ The next set comes back by itself when rest ends.
 
 **Change weight.** Tap the weight, also the next one during the rest, turn the Crown or tap − and +, Done. If the wrist goes down before Done, the number is still there afterwards. A drawing shows the plates. If the top set changes, "Back-offs follow: 170".
 
-**One more set.** In ⋯, on the changeover as "+1 set", and after the last set. It has the weight and the rest of the last one. It is no part of the plan, so it can't be a miss, and it changes no weight once there is one.
+**One more set.** In ⋯, on the changeover as "+1 set", and after the last set. It has the weight and the rest of the last one. It is no part of the plan, so it can't be a miss, and it changes no weight once there is one. It isn't there for an exercise that a sore spot rules out.
 
 **Skip or finish.** ⋯, also on the changeover, opens: Skip (or Stop) this exercise, Something feels wrong, One more set, Do another first, Finish the lift. Before a warm-up it also offers "Skip the warm-up". Skipping takes two taps. A reason can be given afterwards, on a screen that goes away after about 6 seconds: in use, no time, tired or sore. "Sore" opens "Something feels wrong". Undo on that screen takes back the skip. Later, "Do another first" also has what was skipped or stopped, but nothing that a sore spot rules out. Finish says what it counts as: "8 of 12 sets done. That counts as a full lift. Nothing counts as missed."
 
@@ -542,7 +542,7 @@ The next set comes back by itself when rest ends.
 
 **Summary.** Sets, minutes, [the piece going in](#a-piece-goes-in), "How hard was it?" with the four answers of a hard run, next time's weight for each exercise, and one line if there was a [new best](records.md#where-it-shows).
 
-**Always On.** Same places, thinner and dimmer, no filled areas and no buttons drawn: exercise, weight, reps and plates, or the clock and the next set. The clock is system timer text. Raising the wrist or a tap brings the full screen back, and that tap doesn't log anything.
+**Always On.** Same places, thinner and dimmer, no filled areas and no buttons drawn: exercise, weight, reps and plates, or the clock and the next set. The clock is system timer text. Raising the wrist or a tap brings the full screen back, and that tap doesn't log anything. A stop, or being ill, shows here too, in place of the exercise and its weight.
 
 **Not saved.** If the store refuses a set, the button doesn't turn into rest. It says "Not saved. Tap again", with a long haptic. The confirming haptic comes only after the set is on disk.
 

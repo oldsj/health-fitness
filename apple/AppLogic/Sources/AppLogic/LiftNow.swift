@@ -14,7 +14,8 @@ extension LiftSession.Exercise {
     public var canResume: Bool {
         !isOpen && sets.contains { $0.role != .warmup && $0.state != .done }
     }
-    /// The user may do one more set than planned. Not of one that was skipped or stopped.
+    /// The user may do one more set than planned. Not of one that was skipped or stopped. `Known.mayAddSet` also
+    /// knows the sore spots.
     public var canAddSet: Bool { !isSkipped && reason == nil }
     /// The set to go on with.
     public var next: LiftSession.Set? {
@@ -95,6 +96,11 @@ extension Known {
     /// What the user skipped or stopped and may take up again. Not what a sore spot rules out.
     public func resumable(in lift: LiftSession) -> [LiftSession.Exercise] {
         lift.exercises.filter { $0.canResume && !rulesOut($0) }
+    }
+
+    /// One more set than planned, also once all of them are done. Not of what a sore spot rules out.
+    public func mayAddSet(to exercise: LiftSession.Exercise) -> Bool {
+        exercise.canAddSet && !rulesOut(exercise)
     }
 
     private func rulesOut(_ exercise: LiftSession.Exercise) -> Bool {
