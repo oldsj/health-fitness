@@ -18,7 +18,7 @@ In this order:
    **Where the user runs** is part of it. A route shows where someone lives and when they are out.
 2. **Safe advice.** If a stop for pain is lost or changed, the app could offer a run on an injury.
 3. **The only copy.** Pain check-ins and lifts can't be rebuilt from Apple Health. Losing them is a security problem too.
-4. **The keys to all of that.** Device tokens, the operator key, the deploy token and the signing keys.
+4. **The keys to all of that.** Device tokens, the operator key, the data key, the release key and the signing keys.
 5. **The owner's identity.** This repo is public, or will be, and one person's real data must never show in it.
 
 ## Who we protect it from
@@ -29,12 +29,12 @@ In this order:
 | Another user, once there is one | Read or change data that isn't theirs |
 | Someone with a lost or stolen phone or watch | Read the data on it, or use its token |
 | Someone who gets a copy of a token, key or backup | Read everything, or delete it |
-| A bad dependency, action or pull request | Run code on the build machine, or steal the deploy token |
+| A bad dependency, action or pull request | Run code on the build machine, or steal a key |
 | Ourselves | Commit real data, log it, restore over good data, or ship a rule that ignores pain |
 
 ## What we accept
 
-- **Cloudflare could read what is on the server.** Data is encrypted on the way and at rest, but with Cloudflare's keys. Encrypting it on the phone would mean that a lost key is lost data. We upload less instead.
+- **Cloudflare could read what is on the server.** Data is encrypted on the way and at rest, and from step 21 also [with our own key](architecture.md#encryption-with-our-own-key). But the Worker that Cloudflare runs has to hold that key. Encrypting on the phone would mean that a lost key is lost data. We upload less instead.
 - **An unlocked phone or watch shows the data.** The app has no lock of its own. After the first unlock its files stay readable to the app, so that sets can be saved with the screen locked.
 - **The operator key is a master key.** Whoever holds it can pair a device and read everything that way.
 - **An exported file is not encrypted.** The user decides where it goes, and the app says what is in it.
@@ -61,6 +61,7 @@ In this order:
 | The test copy never reads or saves to Health on a real device | Now: `apple/App/TestData.swift` and `apple/WatchApp/WatchModel.swift` |
 | Never log a request body, a record or its ID, or a sender's address or place. Log only store, user and device IDs, counts and timings | Now: only `server/crates/worker/src/log.rs` can log, which `make lint-rust` checks. It gets the place of an error and never its text, also when the code panics. With `server/test/logs.test.ts`. Cloudflare's request log and traces are off in `server/wrangler.jsonc`. `npm run restore-check` in `server/` also searches everything a running Worker prints |
 | Health data is never sold, used for ads, or sent to anyone else. There is no analytics code | Now: there is none. Kept by review |
+| Records and backups on the server are encrypted with a key that only this Worker has, plus a copy the owner keeps. [What stays readable](architecture.md#encryption-with-our-own-key) is listed | Step 21, before the first deploy, with a test |
 | Delete removes the user's stores, copies, tokens and backups, and nobody else's | Now: `server/test/delete.test.ts` |
 
 ### Getting in
@@ -95,7 +96,10 @@ In this order:
 | Real IDs and secrets live only in files that git ignores | Now: `.gitignore` and the same check |
 | Dependencies are pinned to exact versions, and npm install scripts don't run | Now: the lock files and `server/.npmrc`. A new version of a Rust crate has to be a week old: `server/.cargo/config.toml` |
 | GitHub actions are pinned to commits, CI can only read the repo, and `pull_request_target` is never used | Now: `.github/workflows/ci.yml`, kept by review |
-| Only the last step of a deploy sees the token, from `main`, after the owner approves | Step 21 |
+| The server is released only from the owner's own laptop, from `main`, with their fingerprint. No key for its Cloudflare account is on GitHub, on the Mac where agents work, or on a home server | Now: there is no key, and no workflow deploys. The release script is in step 21 |
+| A release key can change only this app's Workers, and can't create or delete any. Lab and live have their own | Step 21 |
+| The Worker binds only to its own storage, never to another app's | Now, by review of `server/wrangler.jsonc`. A check in CI in step 21 |
+| The owner's Cloudflare login has a passkey, recovery codes kept safe, no other members and a billing alert | Step 21, before real data |
 | Only a build from `main` or a release tag can read the Apple upload key. No pull request can. Uploads need no approval, because each build can only reach the owner's own testers. There is no certificate or profile to steal: Apple keeps them | Now: `.github/workflows/ios-release.yml`, and the GitHub environment `testflight` |
 
 ## When something leaks
