@@ -34,7 +34,8 @@ struct Phone {
         try store.refresh(health: file.state.health, now: time, in: zone)
     }
     func read(_ source: any HealthSource, at time: Date = now) async throws {
-        try await HealthImport(into: store, from: source, file: file).run(now: time, in: zone)
+        try await HealthImport(into: store, from: source, file: file, own: "com.example.app")
+            .run(now: time, in: zone)
     }
     func openKnee() throws -> RecordID {
         var draft = SpotDraft(area: .knee)

@@ -202,13 +202,14 @@ public struct HealthImport: Sendable {
                 try writer.save(workout, id: id)
             }
             // A run that the user deleted in Health is gone here too, or our own record would bring it back.
+            // That goes for our own copy of it. One from another app says nothing about ours.
             // Only the phone does this, and tells the watch. The watch's Health keeps about a week, so there a
             // workout can go without the user, and the phone would delete its record of the run too.
             // After a watch shut down in a run, the recorder deletes the short copy that Health saved by itself,
             // and the phone can hear of that before it has the whole one. So a short one takes nothing with it.
             if store.role == .phone {
                 for run in try writer.reader.all(RunSession.self, days: range(plus: 1))
-                where gone.contains(where: run.body.isWhole)
+                where gone.contains(where: { isOurs($0.sourceBundle, own: own) && run.body.isWhole($0) })
                     && !workouts.values.contains(where: run.body.isRun)
                 {
                     try writer.delete(RunSession.self, run.id)

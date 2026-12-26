@@ -137,11 +137,13 @@ public struct Known: Sendable {
             // Its plan says it, or else the pick of its day. With two on a day, nobody knows which one
             // was meant.
             let ours = recorded.first { $0.workout?.id == run.id }
+            // Health may have it without a distance. Ours isn't 0 then.
+            let km = run.body.km ?? ours?.session.body.km
             let kind =
                 (run.body.plannedSessionID ?? ours?.session.body.pickID).flatMap(past.kind(ofPlan:))
-                ?? (runsOfDay[day]?.count == 1 ? past.kind(ofRunOn: day, km: run.body.km) : nil)
+                ?? (runsOfDay[day]?.count == 1 ? past.kind(ofRunOn: day, km: km) : nil)
             return Run(
-                run, id: ours?.id(in: sentLog), isRace: races.contains(run.id), orElse: kind)
+                run, id: ours?.id(in: sentLog), km: km, isRace: races.contains(run.id), orElse: kind)
         }
         // Our own runs count from the end on, also when Health doesn't have them yet or never gets them.
         history.runs += recorded.filter { $0.workout == nil }.map { run in
@@ -274,16 +276,16 @@ extension Store::Workout {
 extension Run {
     /// - Parameters:
     ///   - id: That of our own record of it.
+    ///   - km: Without one it still counts as a run.
     ///   - other: The kind if the workout itself doesn't say.
     fileprivate init(
-        _ saved: Saved<Store::Workout>, id: String?, isRace: Bool, orElse other: RunKind?
+        _ saved: Saved<Store::Workout>, id: String?, km: Double?, isRace: Bool, orElse other: RunKind?
     ) {
         let run = saved.body
         let kind = isRace ? .race : run.runClass.flatMap { RunKind(rawValue: $0.rawValue) } ?? other
-        // A run without a distance still counts as a run.
         self.init(
             id: id ?? saved.id.text, day: run.day.date, start: run.startedAt.date, minutes: run.minutes,
-            km: run.km ?? 0, kind: kind, effort: Effort(run))
+            km: km ?? 0, kind: kind, effort: Effort(run))
     }
 }
 

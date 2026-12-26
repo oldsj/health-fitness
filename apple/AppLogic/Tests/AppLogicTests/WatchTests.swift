@@ -526,6 +526,21 @@ private func recorded(_ pick: UUID, km: Double, parts: [PartResult] = []) -> Run
     #expect(try pair.phone.known(at: end).log.weekKm(on: today) == before)
 }
 
+@Test func ourDistanceCountsWhenHealthHasNone() async throws {
+    let phone = try Phone()
+    try await phone.read(InventedHealth(.runner, now: now, calendar: calendar))
+    let run = recorded(UUID(), km: 4)
+    try phone.store.write(now: run.endedAt) { try $0.save(run) }
+    func weekKm() throws -> Double? { try phone.known(at: run.endedAt).log.weekKm(on: today) }
+    let before = try #require(try weekKm())
+    let workout = HealthWorkout(
+        id: UUID(), kind: .run, start: run.startedAt, end: run.endedAt, timeZone: zone,
+        source: "com.example.app.watchkitapp")
+    try await phone.read(FakeHealth([workout]), at: run.endedAt)
+    #expect(try phone.known(at: run.endedAt).workouts.contains { $0.id == RecordID(workout.id) })
+    #expect(try weekKm() == before)
+}
+
 @Test func onlyThePhoneDeletesARunThatLeftHealth() async throws {
     let pair = try await Pair()
     let run = recorded(UUID(), km: 4)
@@ -539,6 +554,15 @@ private func recorded(_ pick: UUID, km: Double, parts: [PartResult] = []) -> Run
     let workout = HealthWorkout(
         id: UUID(), kind: .run, start: run.startedAt, end: end, timeZone: zone,
         source: "com.example.app.watchkitapp", km: 4)
+    // Another app recorded it too, and the user deletes that one before Health has ours.
+    var copy = workout
+    (copy.id, copy.source) = (UUID(), "com.example.runs")
+    let early = FakeHealth([copy])
+    try await pair.phone.read(early, at: end)
+    await early.delete(copy.id)
+    try await pair.phone.read(early, at: end)
+    #expect(try has(pair.phone))
+
     let health = FakeHealth([workout])
     for device in [pair.watch, pair.phone] { try await device.read(health, at: end) }
 
