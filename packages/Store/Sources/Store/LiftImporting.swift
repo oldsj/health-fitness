@@ -211,17 +211,20 @@ extension Reader {
         ).reduce(into: [:]) { $0[$1["key"], default: []].insert($1["content"]) }
     }
 
-    /// When every imported lift of some days that is here now was, the first one first.
-    public func importedSpans(days: ClosedRange<Day>) throws -> [ImportedSpan] {
+    /// When every imported lift that is here now was, the first one first.
+    ///
+    /// - Parameter days: `nil` for all of them.
+    public func importedSpans(days: ClosedRange<Day>? = nil) throws -> [ImportedSpan] {
         try Row.fetchAll(
             db,
             sql: """
                 SELECT s.id, s.day, s.started_at, s.ended_at, MAX(\(ImportMark.field("timed", "e"))) AS timed,
                 MAX(\(ImportMark.field("alone", "e"))) AS alone
                 FROM lift_event e JOIN lift_session s ON s.id = e.session_id
-                WHERE \(ImportMark.isMarked("e")) AND s.state = 'finished' AND s.day BETWEEN ? AND ?
+                WHERE \(ImportMark.isMarked("e")) AND s.state = 'finished'
+                AND s.day BETWEEN COALESCE(?, s.day) AND COALESCE(?, s.day)
                 GROUP BY s.id ORDER BY s.started_at, s.id
-                """, arguments: [days.lowerBound.text, days.upperBound.text]
+                """, arguments: [days?.lowerBound.text, days?.upperBound.text]
         ).map { row in
             guard let id = RecordID(row["id"]), let day = Day(row["day"]),
                 let start = Moment(row["started_at"] as String)
@@ -276,12 +279,14 @@ extension Reader {
     /// The next weight of a track, now.
     public func weight(of track: RecordID) throws -> Weight? { try self.track(track)?.weight }
 
-    /// A track whose last change was an imported lift. `nil` if it is the user's own by now.
+    /// A track whose weight is from an imported lift. `nil` if it is the user's own by now. Lifts in which the
+    /// exercise was skipped don't make it that.
     public func importedTrack(_ id: RecordID) throws -> LiftTrack? {
         let source = try String.fetchOne(
             db,
             sql: """
-                SELECT source_id FROM track_state WHERE track_id = ? ORDER BY at DESC, source_id DESC LIMIT 1
+                SELECT source_id FROM track_state WHERE track_id = ? AND outcome IS NOT 'skipped'
+                ORDER BY at DESC, source_id DESC LIMIT 1
                 """, arguments: [id.text])
         guard let lift = try source.flatMap(RecordID.init).flatMap(lift), lift.imported != nil else {
             return nil
@@ -347,22 +352,22 @@ extension Reader {
             own[event.body.trackID, default: []].append(place)
             if case .copied(let source) = event.body.what { own[source, default: []].append(place) }
         }
-        let isDone =
-            "EXISTS (SELECT 1 FROM lift_set l WHERE l.session_id = s.id AND l.state = 'done' AND l.role <> 'warmup'"
+        // A lift in which the exercise was skipped says nothing about its weight.
         for row in try Row.fetchAll(
             db,
             sql: """
-                SELECT DISTINCT e.track_id, s.started_at, s.id, \(isDone)) AS is_done,
-                \(isDone) AND l.exercise_position = e.position) AS is_in_it
+                SELECT DISTINCT e.track_id, s.started_at, s.id
                 FROM json_each(?) t JOIN session_exercise e ON e.track_id = t.value
-                JOIN lift_session s ON s.id = e.session_id WHERE s.state = 'finished'
+                JOIN lift_session s ON s.id = e.session_id WHERE s.state = 'finished' AND EXISTS
+                (SELECT 1 FROM lift_set l WHERE l.session_id = s.id AND l.exercise_position = e.position
+                AND l.state = 'done' AND l.role <> 'warmup')
                 """, arguments: [tracks.map(\.text).json.text])
         {
             guard let track = RecordID(row["track_id"]) else { continue }
             let place = TrackPlace(at: row["started_at"], source: row["id"])
             if imported.contains(place.source) {
-                if row["is_in_it"] { lifts[track, default: []].append(place) }
-            } else if row["is_done"] {
+                lifts[track, default: []].append(place)
+            } else {
                 own[track, default: []].append(place)
             }
         }
@@ -469,25 +474,16 @@ extension Writer {
                 replaces = nil
             }
             let mark = ImportMark(lift, source: source, batch: batch, replaces: replaces, since: since)
-            // Its ID says what is in it, so that the same file on another phone makes the same lift. One that was
-            // taken back and is the same comes back. Another one with the same content gets the next number.
-            var number = 1
-            while true {
-                let id = RecordID.made(
-                    from: "imported_lift", source, lift.day.text, lift.content, String(number))
-                let start = try start(of: lift, id, mark, routine, exercises, tz: tz)
-                guard let old = try reader.lift(id) else {
-                    try add(lift, start, id: id)
-                    result.added[lift.key] = id
-                    break
-                }
-                if old.state == .discarded, old.start.isSame(as: start), try !reader.isEdited(old) {
-                    try add(.kept, to: id)
-                    result.added[lift.key] = id
-                    break
-                }
+            // Its ID says what is in it, so that the same file on another phone makes the same lift. Another one
+            // with the same content gets the next number. So does one that was taken back and comes again: it
+            // belongs to this import now, and is taken back with it.
+            var (number, id) = (0, RecordID.new())
+            repeat {
                 number += 1
-            }
+                id = .made(from: "imported_lift", source, lift.day.text, lift.content, String(number))
+            } while try reader.lift(id) != nil
+            try add(lift, start(of: lift, id, mark, routine, exercises, tz: tz), id: id)
+            result.added[lift.key] = id
             result.touch(lift.day)
             onProgress(index + 1)
         }
@@ -530,17 +526,19 @@ extension Writer {
                 db, sql: "SELECT EXISTS (SELECT 1 FROM unsent WHERE peer_id = ? AND kind = 'lift_event')",
                 arguments: [peer.text])!
         else { return }
+        // One that was changed here goes out even if it doesn't count. It can be on the other device already, also
+        // when no receipt came back, and it counts there until the change arrives.
+        let isUnchanged = """
+            NOT EXISTS (SELECT 1 FROM lift_event c WHERE c.session_id = s.id AND c.kind NOT IN ('discarded', 'kept')
+            AND c.counter > 1 + (SELECT MIN(counter) FROM lift_event WHERE session_id = s.id AND kind = 'finished'))
+            """
         let counts = try reader.importsThatCount()
-        let others = try reader.importedIDs("1", []).filter { !counts.contains($0.text) }
-        // One that was needed before still has to be taken back there, and what was changed in it matters: only
-        // those whose start is still on the list are held back.
+        let others = try reader.importedIDs(isUnchanged, []).filter { !counts.contains($0.text) }
         try db.execute(
             sql: """
                 DELETE FROM unsent WHERE peer_id = :peer AND kind = 'lift_event' AND id IN
                 (SELECT e.id FROM json_each(:lifts) t JOIN lift_event e ON e.session_id = t.value
-                WHERE e.kind NOT IN ('discarded', 'kept') AND EXISTS (SELECT 1 FROM lift_event s JOIN unsent u
-                ON u.id = s.id AND u.kind = 'lift_event' AND u.peer_id = :peer
-                WHERE s.session_id = e.session_id AND s.kind = 'started'))
+                WHERE e.kind NOT IN ('discarded', 'kept'))
                 """, arguments: ["peer": peer.text, "lifts": others.map(\.text).json.text])
     }
 
@@ -652,30 +650,6 @@ extension Writer {
             day: lift.day, tz: tz, workoutID: workoutID, workoutName: workout?.name ?? lift.workoutName,
             plannedSessionID: nil, gymID: nil, gym: Gym(unit: unit, bar: 0, plates: []), mode: .normal,
             departure: nil, minutes: nil, cuts: nil, skipped: nil, settings: nil, exercises: plans)
-    }
-}
-
-extension LiftStart {
-    /// Whatever batch the two came with, and whenever.
-    fileprivate func isSame(as other: LiftStart) -> Bool {
-        func plain(_ start: LiftStart) -> String {
-            guard case .object(var fields) = start.json, case .array(let exercises) = fields["exercises"]
-            else {
-                return ""
-            }
-            fields["exercises"] = .array(
-                exercises.map { exercise in
-                    guard case .object(var plan) = exercise, case .object(var core) = plan["core"],
-                        case .object(var mark) = core["imported"]
-                    else { return exercise }
-                    (mark["batch"], mark["since"]) = (nil, nil)
-                    core["imported"] = .object(mark)
-                    plan["core"] = .object(core)
-                    return .object(plan)
-                })
-            return JSON.object(fields).text
-        }
-        return plain(self) == plain(other)
     }
 }
 

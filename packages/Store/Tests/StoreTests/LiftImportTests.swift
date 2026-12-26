@@ -102,9 +102,12 @@ private let three = [
     #expect(try log.lifts.isEmpty && log.track == nil && log.store.read { try $0.liftImports() }.isEmpty)
     #expect(try log.store.read { try $0.all(SavedExercise.self) }.count == 1)
 
-    // And once more from the start.
+    // And once more from the start. All of it is the new import now, so one undo takes it all.
     try log.add(three, batch: id(704), "25T06:00")
     #expect(try log.lifts.count == 3 && log.track?.weight == .kg(82.5))
+    #expect(try log.store.read { try $0.liftImports() }.map(\.lifts) == [3])
+    try log.store.write(now: at("26T06:00")) { try $0.undoImport(id(704)) }
+    #expect(try log.lifts.isEmpty)
 }
 
 @Test func aWatchGetsOnlyTheImportedLiftsThatItNeeds() throws {
@@ -112,30 +115,41 @@ private let three = [
     let watch = try Log(as: .watch)
     let peer = watch.store.deviceID
     try phone.store.write(now: at("01T07:00")) { try $0.connect(to: peer, sending: [.liftEvent, .exercise]) }
-    func send() throws -> [Record] {
+    func send(losesReceipts: Bool = false) throws -> [Record] {
         try phone.store.write(now: at("26T07:00")) { try $0.holdBackImports(from: peer) }
         let records = try phone.store.read { try $0.unsent(to: peer, limit: .max) }
         _ = try watch.store.merge(records)
+        if losesReceipts { return records }
         let receipts = records.map { Receipt(for: $0) }
         try phone.store.write(now: at("26T07:00")) { try $0.confirm(receipts, from: peer) }
         return records
     }
     _ = try send()
-    let many = (1...25).map { imported($0, "2026-03-\($0 < 10 ? "0" : "")\($0)", squat: 60 + Double($0)) }
+    try phone.store.write(now: at("01T08:00")) {
+        try $0.save(
+            SavedExercise(name: "Row", LiftExercise(id: "", equipment: .barbell, mainMuscles: [.back])),
+            id: Samples.row)
+    }
+    var many = (1...25).map { imported($0, "2026-03-\($0 < 10 ? "0" : "")\($0)", squat: 60 + Double($0)) }
+    // The last lift has no squats, so the one before it has the last ones.
+    many[24].exercises = [
+        .init(name: "Row", id: Samples.row, isSeconds: false, sets: [.init(reps: 5, weight: .kg(50))])
+    ]
     try phone.add(many, "26T06:00")
-    let sent = try send()
-    // One start, three sets, the end and its times.
-    #expect(sent.count { $0.kind == .liftEvent } == 6)
-    #expect(try watch.lifts.map(\.day) == [day("2026-03-25")])
-    #expect(try watch.track == phone.track && watch.track?.weight == .kg(85))
+    let sent = try send(losesReceipts: true)
+    // One start, the sets, the end and its times.
+    #expect(sent.count { $0.kind == .liftEvent } == 6 + 4)
+    #expect(try watch.lifts.map(\.day) == [day("2026-03-24"), day("2026-03-25")])
+    #expect(try watch.track == phone.track && watch.track?.weight == .kg(84))
 
-    // The last one doesn't count any more, so the one before it does.
+    // Its squats don't count any more, so the ones before them do. The watch hears of it, although the phone
+    // never learned that the lift had arrived.
     try phone.store.write(now: at("26T07:30")) { writer in
-        let last = try writer.reader.lift(writer.reader.lifts().last!.id)!
+        let last = try writer.reader.lift(writer.reader.lifts()[23].id)!
         for set in last.exercises[0].sets { try writer.reopenSet(set, in: last.id) }
     }
     _ = try send()
-    #expect(try watch.track == phone.track && watch.track?.weight == .kg(84))
+    #expect(try watch.track == phone.track && watch.track?.weight == .kg(83))
 
     // What is taken back there goes here too.
     try phone.store.write(now: at("26T08:00")) { try $0.undoImport(batch) }
@@ -203,6 +217,36 @@ extension Log {
         _ = try late.store.importFile(log.store.export())
         #expect(try late.store.read { try $0.track(track) } == next)
     }
+}
+
+@Test func anExerciseThatWasSkippedTakesTheWeightOfAnOlderLift() throws {
+    let log = try Log()
+    try log.store.write(now: at("01T06:00")) {
+        try $0.save(
+            SavedExercise(name: "Row", LiftExercise(id: "", equipment: .barbell, mainMuscles: [.back])),
+            id: Samples.row)
+    }
+    let tracks = try log.store.make("02T06:00") { writer in
+        let slots = [(711, Samples.squat, 712), (714, Samples.row, 715)].map { slot, exercise, track in
+            LiftSlot(
+                id: id(slot).text, exerciseID: exercise.text, trackID: id(track).text, target: RepTarget(5),
+                scheme: .straight(sets: 3))
+        }
+        let saved = try writer.saveRoutine([
+            .init(name: "Mine", workout: LiftWorkout(id: id(713).text, slots: slots))
+        ])
+        return saved[0].workout.slots.map { RecordID($0.trackID)! }
+    }
+    // Only the squats.
+    try log.lift("11T18:00", reps: 5, .kg(60))
+    var old = imported(1, "2026-03-04", squat: 100)
+    old.exercises.append(
+        .init(name: "Row", id: Samples.row, isSeconds: false, sets: [.init(reps: 5, weight: .kg(70))]))
+    try log.add([old])
+    let after = try log.store.read { reader in
+        try tracks.map { (try reader.weight(of: $0), try reader.importedTrack($0)?.weight) }
+    }
+    #expect(after.map(\.0) == [.kg(60), .kg(70)] && after.map(\.1) == [nil, .kg(70)])
 }
 
 @Test func aLiftFromTheWatchThatArrivesAfterTheImportCountsAsItWas() throws {
