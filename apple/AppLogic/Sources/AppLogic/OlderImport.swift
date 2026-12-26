@@ -13,6 +13,10 @@ public struct OlderImport: Sendable {
         /// Every workout and every night from this day on was read. `nil` before the first part.
         public internal(set) var workoutsFrom: LocalDate?
         public internal(set) var nightsFrom: LocalDate?
+        /// When the 90 days and the 80 nights that it goes on from were started. `nil` from a version that
+        /// didn't remember it.
+        var workoutsSince: Date?
+        var nightsSince: LocalDate?
         /// How the nights were worked out. See `NightImport.method`.
         var nightsMethod: Int?
         /// The last time that everything was in.
@@ -52,6 +56,14 @@ public struct OlderImport: Sendable {
         }
         var progress = file.state.older ?? Progress()
 
+        // The newest 90 days start over when Health was opened later or shares more, and then they begin on a
+        // later day. What was older before that may have been read while Health showed only our own. So this starts
+        // over with them. As long as they are empty they start over each time, and then once a day is enough.
+        if progress.workoutsSince != startedAt,
+            health.hasFound || day(progress.workoutsSince) != day(startedAt)
+        {
+            (progress.workoutsSince, progress.workoutsFrom, progress.finishedAt) = (startedAt, nil, nil)
+        }
         let start = HealthImport.start(ofMonth: HealthImport.months - 1, before: startedAt)
         var from = progress.workoutsFrom ?? day(start)!
         if let oldest = day(try await workouts.source.oldest()) {
@@ -74,9 +86,11 @@ public struct OlderImport: Sendable {
         if let recent = health.nights, recent.lastRead != nil {
             let reader = try nights.reader(now: now, today: today, sharedFrom: nil)
             let start = recent.startedOn.adding(days: 1 - NightImport.nights)
-            let goesOn = progress.nightsMethod == NightImport.method
-            var from = goesOn ? progress.nightsFrom ?? start : start
-            progress.nightsMethod = NightImport.method
+            if progress.nightsSince != recent.startedOn || progress.nightsMethod != NightImport.method {
+                (progress.nightsSince, progress.nightsMethod) = (recent.startedOn, NightImport.method)
+                (progress.nightsFrom, progress.finishedAt) = (nil, nil)
+            }
+            var from = progress.nightsFrom ?? start
             if let oldest = day(try await nights.source.oldest()) {
                 while oldest < from {
                     try Task.checkCancellation()

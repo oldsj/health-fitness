@@ -311,7 +311,7 @@ The background delivery entitlement is `com.apple.developer.healthkit.background
 
 `OlderImport` in `AppLogic` reads what Health has from before that, on the phone only and in the background. Charts and records are made from it. The pick isn't: `Known` reads only the days that the rules look at, so years of history make no morning slower.
 
-**"Read Apple Health again"** goes on where the last time stopped. It starts over if the user now shares more, or if only our own workouts came: Health always gives an app those, also when it may read nothing else, and doesn't say when that changes. Reading twice changes nothing.
+**"Read Apple Health again"** goes on where the last time stopped. It starts over if the user now shares more, or if only our own workouts came: Health always gives an app those, also when it may read nothing else, and doesn't say when that changes. Then the newest 90 days begin on a later day, and `OlderImport` starts over from there too, or the days in between would be missing. `LocalState.older` remembers which start it goes on from, for workouts and for nights. Reading twice changes nothing.
 
 - **It starts once the newest 90 days are in,** and the nights once the last 80 are. It reads 30 days of workouts or 10 nights at a time, newest first, back to the oldest one that Health has.
 - **It can stop anywhere.** Each part is saved together with its place in `LocalState.older`, and the next start goes on from there. Reading a part twice changes nothing.
