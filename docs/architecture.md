@@ -13,7 +13,7 @@ Related docs: [recommendation.md](recommendation.md) defines the rules that pick
 3. **Lifts use our own watch session** (`HKWorkoutSession` with `HKLiveWorkoutBuilder`) and our own set logger. Lifting is part of the app and replaces StrongLifts.
 4. **Our store is the source of truth for sets, reps and weight.** HealthKit has no type for them. Apple Health gets the workout, heart rate, energy and effort.
 5. **Every set is saved on the device before the screen confirms it.** Sync comes later and can only add to the log, never lose a set.
-6. **The server only syncs and backs up, and ships in release 3**: one Durable Object per user, plus nightly copies in R2. It has to be running before the app becomes the only record of lifts. Until it ships, a file export on the phone covers what Health can't rebuild.
+6. **The server is the home of the whole record** (decided by the owner): one Durable Object per user, [encrypted with our own key](#encryption-with-our-own-key), plus nightly copies in R2. The phone and the watch keep a working copy, so a workout, the pick and a pain stop never wait for signal. Apple Health is where numbers come from, not where they live. The server isn't live yet. Until it is, the phone has the only full record, and a file export covers what Health can't rebuild.
 7. **The first wrist version is today's pick, a run that starts in Workout, and pain check-ins.** Our own run recorder comes right after it, then goals and the week plan, then lifting. Until the lift logger is ready, a lift day says so and the user keeps logging in StrongLifts.
 
 ## What runs where
@@ -36,20 +36,21 @@ flowchart LR
   WH <-->|Apple syncs| PH
   PD -->|day snapshot| WE
   WD <-->|lift log, check-ins, picks| PD
-  PD <-->|sync| S[Worker + Durable Object]
+  PD <-->|sync| S[(Worker + Durable Object<br/>the whole record)]
   S -->|nightly| R[(R2 backup)]
 ```
 
 | Part | Phone | Watch | Server |
 |---|---|---|---|
 | Read Apple Health | Yes, full history | Yes, about the last week | Never |
+| The whole record | Working copy, and the only full one until the server is live | Working copy of what it needs | Its home |
 | Baselines, training load | Computes them | Uses the phone's snapshot | Stores results |
 | Today's pick | Yes | Yes, and usually first | Stores it |
 | Goal plan, week by week | Computes it | Shows it | Stores it |
 | Next lift weights | Yes | Yes | Stores the log they come from |
 | Run a workout | Start and mirror | Primary | No |
 | History, calendar, charts | Computed on the phone, works offline | Last time's numbers only | Later: web view |
-| Backup, restore, export | Local file export | No | Yes |
+| Backup, restore, export | Local file export, also without signal | No | Yes |
 
 ### Why the engine is on the devices
 
@@ -104,7 +105,11 @@ Apple says a payload that is [too large](https://developer.apple.com/documentati
 
 ### What the server is for
 
-Releases 1 and 2 need no server. It earns its place in release 3, because logged sets then exist nowhere else. Check-ins, goals and overrides can't be rebuilt from Health either, so they get a [file export](#before-the-server-ships) from release 1.
+It is the home of the whole record: runs, lifts, nights, check-ins, sore spots, plans, and picks with their reasons. So everything is in one place, survives a lost phone, and can be asked about.
+
+- **The rules still run on the devices.** What is logged is saved there first and sent when there is signal. The server never decides a workout and never ends a pain stop.
+- **Today it isn't live,** and the phone sends it nothing. Until then the phone has the only full record, with a [file export](#before-the-server-ships).
+- **Weight and food belong there too, but don't go there yet.** They stay on the phone, as [food-and-weight.md](food-and-weight.md) says, until new guards for them are written and tested. The old guard is replaced then, not dropped.
 
 | Release 3 | Later |
 |---|---|

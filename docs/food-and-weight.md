@@ -249,6 +249,8 @@ After an answer on the left, or a second pause in one cut:
 
 ## Privacy
 
+*This will change: the [server is to be the home](architecture.md#what-the-server-is-for) of the whole record, weight too. The rule below holds until its replacement is built and tested.*
+
 **Weight never leaves the phone by itself.** Not to the watch, not to our server, and not into a pick or its reasons, which are synced. The one exception is a file the user saves by hand. Readings stay in Apple Health and are never copied into our database. Our server only learns that a cut is on, and its dates.
 
 **The optional logs don't leave it either:** no answer, no words, not even which questions are on. That a question about drinks is hidden can say as much as an answer.
