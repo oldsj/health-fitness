@@ -227,6 +227,7 @@ private actor FakeLiftHealth: LiftHealth {
         return workouts.last!.id
     }
     func delete(_ ids: [UUID]) { workouts.removeAll { ids.contains($0.id) } }
+    func isRated(_ workout: UUID) -> Bool { efforts[workout] != nil }
     func rate(_ workout: UUID, effort: Double) { efforts[workout] = effort }
 }
 

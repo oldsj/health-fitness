@@ -229,6 +229,36 @@ it("switches only from the store that the operator named, and can switch back", 
   expect(await listed(user_id)).toEqual([backup]);
 });
 
+it("doesn't count a store as backed up because the one before it was", async () => {
+  const phone = await Phone.pair();
+  await phone.fill();
+  const { backup, user_id } = await backUp(phone);
+  const { last_backup_at } = (await call("GET /v1/health")).body;
+  const store_id = crypto.randomUUID();
+  await restore(backup, store_id);
+
+  // The switch comes while the old store is being backed up.
+  await setClock(Date.now() + 1000);
+  const slow = await hold(`put ${user_id}`);
+  const saving = operate("POST /v1/ops/backups");
+  await slow.reached();
+  await operate(`PUT /v1/ops/users/${user_id}/store`, { store_id, replaces: phone.store_id });
+  await slow.release();
+  const saved = await saving;
+  expect(saved.failed).toBe(0);
+  expect(saved.backups.map((b: Loose) => b.user_id)).not.toContain(user_id);
+  expect((await call("GET /v1/health")).body.last_backup_at).toBe(last_backup_at);
+  Object.assign(phone, { cursor: 0, store_id });
+  expect((await phone.sync()).body.last_backup_at).toBe(null);
+
+  // The next hour does it, though this night's backup of the old store is there.
+  await setClock(Date.now() + 2000);
+  await runAlarm();
+  expect((await phone.sync()).body.last_backup_at).not.toBe(null);
+  const { backups } = await userOf(phone);
+  expect(backups.map((b: Loose) => b.store_id)).toContain(store_id);
+});
+
 it("lets a phone look at a copy, from where nothing leads to the real user", async () => {
   const phone = await Phone.pair();
   await phone.fill();

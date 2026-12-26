@@ -221,8 +221,8 @@ public struct RunLog: Sendable {
             + files.filter { isAside($0) && !names.contains($0.deletingPathExtension().lastPathComponent) }
     }
 
-    /// Renames a file that nobody can read now, so that another log can have its name. It is never deleted,
-    /// because a later version may understand it.
+    /// Renames a file that nobody can read now, so that another log can have its name. A later version may
+    /// understand it, so it stays until its run is saved without it.
     public static func setAside(_ url: URL) throws {
         try FileManager.default.moveItem(at: url, to: aside(url))
     }

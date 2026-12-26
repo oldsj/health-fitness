@@ -56,15 +56,24 @@ extension Store {
     ///
     /// Records are merged by the same rules as between devices, so a newer one here is never
     /// replaced by an older one, and bringing in the same file twice does nothing.
+    ///
+    /// - Parameter check: Reads the result before it is saved. If it throws, nothing changes.
     @discardableResult
-    public func importFile(_ data: Data) throws -> Writer.MergeResult {
-        try importFile(data) { _ in }
+    public func importFile(
+        _ data: Data, check: (Reader) throws -> Void = { _ in }
+    ) throws -> Writer.MergeResult {
+        try importFile(data, afterEach: { _ in }, check: check)
     }
 
-    func importFile(_ data: Data, afterEach: (Int) throws -> Void) throws -> Writer.MergeResult {
+    func importFile(
+        _ data: Data, afterEach: (Int) throws -> Void, check: (Reader) throws -> Void = { _ in }
+    ) throws -> Writer.MergeResult {
         let records = try ExportFile.read(data)
         var result = Writer.MergeResult()
-        try write(now: Date()) { result = try $0.merge(records, from: nil, afterEach: afterEach) }
+        try write(now: Date()) {
+            result = try $0.merge(records, from: nil, afterEach: afterEach)
+            try check($0.reader)
+        }
         return result
     }
 

@@ -259,7 +259,7 @@ One `HKWorkout` per lift, saved by the device that ran the session:
 - `HKMetadataKeySyncIdentifier` and `HKMetadataKeyExternalUUID` set to our lift session ID, so a retry can't create a second workout;
 - an effort score if the user gives one, with the same four answers as [after a hard run](running.md#after-the-run), linked with [`relateWorkoutEffortSample`](https://developer.apple.com/documentation/healthkit/hkhealthstore/relateworkouteffortsample(_:with:activity:completion:)).
 
-`LiftsToHealth` in `AppLogic` makes sure of the one workout. It looks for one with the lift's ID before it saves a plain one, and runs again at every start for the lifts of the last week that this device started. On a locked watch nobody can tell whether it is there, so it waits.
+`LiftsToHealth` in `AppLogic` makes sure of the one workout. It looks for one with the lift's ID before it saves a plain one, and runs again at every start for the lifts of the last week that this device started. On a locked watch nobody can tell whether it is there, so it waits. It also adds an effort that Health didn't take the first time, unless the workout has one from the user by now.
 
 HealthKit has no type for sets, reps or weight lifted (searched the current docs index and the 27.3 SDK headers). Don't pack them into metadata: any app allowed to read workouts could see them, and our own store would still be needed to query them. Editing a set later doesn't touch Health unless the start or end time changes.
 
@@ -728,7 +728,7 @@ Making a pairing code, backing up now and restoring are done by scripts that the
 
 A misspelled or unknown field is refused. A failed restore leaves nothing behind. `bad_backup` means that the file is damaged, so take another. `restore_failed` means that something went wrong on the way, so try again.
 
-**A restore never overwrites anything.** Restore and switch are separate commands. The old store is kept for 30 days and then deleted, and so is a restored one that was never switched to. Until then the owner can switch back. Only the store in use gets nightly backups. Backups hold no tokens, so a new phone is always paired again. Phones that are already paired follow the switch.
+**A restore never overwrites anything.** Restore and switch are separate commands. The old store is kept for 30 days and then deleted, and so is a restored one that was never switched to. Until then the owner can switch back. Only the store in use gets nightly backups. After a switch it counts as not backed up yet, so it gets one within the hour. Backups hold no tokens, so a new phone is always paired again. Phones that are already paired follow the switch.
 
 **To look at a backup on a phone,** restore it with `as_copy`, make a code for the `user_id` in the answer, and pair the test copy of the app with that. The copy is a separate user from then on. Nothing done on that phone reaches the real user, and neither user's store can be switched to the other's. A copy gets no backups. It goes when the operator deletes its store, when the phone deletes the account, when the real user deletes theirs, or after 30 days.
 
@@ -780,7 +780,7 @@ Releases 1 and 2 store things Health can't rebuild: pain issues, check-ins and v
 
 From release 1, the phone app can **export everything to one JSON file and import it again**. It is the same format as `GET /v1/export` ([schemas/README.md](../schemas/README.md)), so the restore path is tested early. The app shows how old the last export is and reminds the user every two weeks. The user chooses where the file goes, and the app says that it contains health information.
 
-An import is checked in full before anything is written, and then written at once. It merges by the rules above, so on a new phone it should come before setup: a setting saved there first is newer than the one in the file, and stays.
+An import is checked in full before anything is written, and then written at once. It merges by the rules above, so on a new phone it should come before setup: a setting saved there first is newer than the one in the file, and stays. A file is refused, and changes nothing, if the settings that would count after it are looser than [the rules](recommendation.md) allow.
 
 ### Cost
 

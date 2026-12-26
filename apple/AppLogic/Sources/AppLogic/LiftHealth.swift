@@ -12,6 +12,8 @@ public protocol LiftHealth: Sendable {
     func save(lift: UUID, from start: Date, to end: Date, version: Int) async throws -> UUID
     /// Only workouts of this app.
     func delete(_ workouts: [UUID]) async throws
+    /// Whether a workout of this app has an effort from the user. Throws when that can't be told.
+    func isRated(_ workout: UUID) async throws -> Bool
     /// How hard it was, from 1 to 10, on a workout of this app.
     func rate(_ workout: UUID, effort: Double) async throws
 }
@@ -57,13 +59,21 @@ public struct LiftsToHealth: Sendable {
         self.health = health
     }
 
-    /// Saves the finished lifts of the last week that Health doesn't have. Only those that were started on
-    /// this device: the other one does the same with its own.
+    /// Saves the finished lifts of the last week that Health doesn't have, and the efforts that are missing
+    /// there. Only for lifts that were started on this device: the other one does the same with its own.
     public func run(now: Date) async throws {
         var failure: (any Error)?
         // One that never works doesn't keep the others back.
-        for lift in try missing(now: now) {
+        for lift in try recent(now: now) where lift.healthID == nil {
             do { try await save(lift, now: now) } catch { failure = error }
+        }
+        for lift in try recent(now: now) {
+            // Not with `rate`, which would save a workout again that the user deleted in Health.
+            guard let effort = lift.effort, let workout = lift.healthID.flatMap({ UUID(uuidString: $0.text) })
+            else { continue }
+            do {
+                if try await !health.isRated(workout) { try await health.rate(workout, effort: effort) }
+            } catch { failure = error }
         }
         if let failure { throw failure }
     }
@@ -98,12 +108,12 @@ public struct LiftsToHealth: Sendable {
         try await health.rate(workout, effort: effort)
     }
 
-    private func missing(now: Date) throws -> [LiftSession] {
+    private func recent(now: Date) throws -> [LiftSession] {
         try store.read { reader in
             let from = now.addingTimeInterval(-Double(Self.days) * 86_400)
             return try reader.lifts().filter { $0.state == .finished && $0.startedAt.date > from }
                 .compactMap { try reader.lift($0.id) }
-                .filter { $0.healthID == nil && $0.deviceID == store.deviceID && $0.countsInHealth }
+                .filter { $0.deviceID == store.deviceID && $0.countsInHealth }
         }
     }
 }
