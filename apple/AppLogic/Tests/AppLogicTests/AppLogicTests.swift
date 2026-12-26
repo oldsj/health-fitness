@@ -37,8 +37,10 @@ struct Phone {
         try await HealthImport(into: store, from: source, file: file, own: "com.example.app")
             .run(now: time, in: zone)
     }
-    func openKnee() throws -> RecordID {
-        var draft = SpotDraft(area: .knee)
+    func openKnee() throws -> RecordID { try openSpot(.knee) }
+
+    func openSpot(_ area: BodyArea) throws -> RecordID {
+        var draft = SpotDraft(area: area)
         (draft.side, draft.isNew, draft.signs, draft.bone) = (.left, true, [], [.oneSpotOnBone: false])
         draft.tissueAnswer = .yes
         #expect(draft.isComplete)
@@ -47,6 +49,32 @@ struct Phone {
         try store.write(now: now) { id = try $0.openSpot(draft, known) }
         return try #require(id)
     }
+
+    /// A check-in from before Health had the workout.
+    func checkIn(_ spot: RecordID, during pain: Int, at time: Date) throws {
+        var answers = CheckInAnswers()
+        (answers.during, answers.signs) = (pain, [])
+        let ask = CheckInAsk(
+            moment: .afterSession, day: today, session: nil, asksDuring: true, asksThisMorning: false,
+            shown: nil)
+        try store.write(now: time) {
+            try $0.saveCheckIn(answers, to: ask, issue: spot, config: .init(), today: today)
+        }
+    }
+
+    /// The workout of each check-in, by its pain.
+    func checkedWorkouts(_ spot: RecordID, at time: Date) throws -> [Int: RecordID?] {
+        let checks = try known(at: time).spots.first { $0.id == spot }?.checks.map(\.body) ?? []
+        return Dictionary(uniqueKeysWithValues: checks.map { ($0.during!.value, $0.workoutUUID) })
+    }
+}
+
+/// Today, some hours after `now`, and 40 minutes long.
+private func workout(_ kind: HealthWorkout.Kind, afterHours hours: Double) -> HealthWorkout {
+    let start = now.addingTimeInterval(hours * 3_600)
+    return HealthWorkout(
+        id: UUID(), kind: kind, start: start, end: start.addingTimeInterval(2_400), timeZone: zone,
+        source: "com.example.app.watchkitapp", km: kind == .run ? 5 : nil)
 }
 
 // MARK: Reading Health
@@ -310,32 +338,43 @@ actor FakeHealth: HealthSource {
 @Test func twoWorkoutsOnADayKeepACheckInEach() async throws {
     let phone = try Phone()
     let knee = try phone.openKnee()
-    func workout(_ kind: HealthWorkout.Kind, afterHours hours: Double) -> HealthWorkout {
-        let start = now.addingTimeInterval(hours * 3_600)
-        return HealthWorkout(
-            id: UUID(), kind: kind, start: start, end: start.addingTimeInterval(2_400), timeZone: zone,
-            source: "com.example.app.watchkitapp", km: kind == .run ? 5 : nil)
-    }
     let (run, lift) = (workout(.run, afterHours: 1), workout(.lift, afterHours: 7))
     // Twice during the run, and once during the lift.
     for (pain, time) in [(2, run.start + 600), (3, run.start + 1_200), (4, lift.start + 600)] {
-        var answers = CheckInAnswers()
-        (answers.during, answers.signs) = (pain, [])
-        let ask = CheckInAsk(
-            moment: .afterSession, day: today, session: nil, asksDuring: true, asksThisMorning: false,
-            shown: nil)
-        try phone.store.write(now: time) {
-            try $0.saveCheckIn(answers, to: ask, issue: knee, config: .init(), today: today)
-        }
+        try phone.checkIn(knee, during: pain, at: time)
     }
     func workouts(with found: [HealthWorkout]) async throws -> [Int: RecordID?] {
         try await phone.read(FakeHealth(found), at: lift.end)
-        let checks = try phone.known(at: lift.end).spots[0].checks.map(\.body)
-        return Dictionary(uniqueKeysWithValues: checks.map { ($0.during!.value, $0.workoutUUID) })
+        return try phone.checkedWorkouts(knee, at: lift.end)
     }
     let (runID, liftID) = (RecordID(run.id), RecordID(lift.id))
     #expect(try await workouts(with: [run]) == [2: runID, 3: runID, 4: nil])
     #expect(try await workouts(with: [run, lift]) == [2: runID, 3: runID, 4: liftID])
+}
+
+/// The later answer of two about one workout counts, so one about another workout must not get there.
+@Test func anAnswerFromLaterHidesNoneFromDuringTheLift() async throws {
+    let phone = try Phone()
+    let knee = try phone.openKnee()
+    let lift = workout(.lift, afterHours: 1)
+    let evening = lift.end.addingTimeInterval(5 * 3_600)
+    try phone.checkIn(knee, during: 1, at: evening)
+    try await phone.read(FakeHealth([lift]), at: evening)
+    // From the watch, hours late.
+    try phone.checkIn(knee, during: 5, at: lift.start + 600)
+    try await phone.read(FakeHealth([lift]), at: evening)
+    #expect(try phone.checkedWorkouts(knee, at: evening) == [1: RecordID(lift.id), 5: nil])
+}
+
+@Test func aRunTakesNoCheckInOfAShoulder() async throws {
+    let phone = try Phone()
+    let shoulder = try phone.openSpot(.shoulder)
+    let (run, lift) = (workout(.run, afterHours: 1), workout(.lift, afterHours: 3))
+    try phone.checkIn(shoulder, during: 4, at: lift.start + 600)
+    try await phone.read(FakeHealth([run]), at: lift.end)
+    #expect(try phone.checkedWorkouts(shoulder, at: lift.end) == [4: nil])
+    try await phone.read(FakeHealth([run, lift]), at: lift.end)
+    #expect(try phone.checkedWorkouts(shoulder, at: lift.end) == [4: RecordID(lift.id)])
 }
 
 @Test func aCorrectedVisitDoesNotCoverALaterSign() throws {
