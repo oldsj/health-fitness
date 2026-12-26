@@ -84,6 +84,7 @@ In this order:
 |---|---|
 | Nothing gets around a stop for pain, except a recorded visit or correcting a mis-tap | Now: `packages/Core`, and `apple/AppLogic/Tests/AppLogicTests/WatchTests.swift` for a stop on either device that reaches the other. Trying it on a real phone and watch is part of step 7 |
 | Every record that comes in is checked against its schema, whether from a device, a sync or a file | Step 4 for files. Now for sync: `server/test/sync.test.ts` |
+| A sign report, and a saved visit, set or answer, can't be lost to another version of the record | Now for sync: `server/crates/records/src/merge.rs`, `server/test/sync.test.ts` |
 | Nightly backups, kept for 30 days, never overwritten. A store that lost its data doesn't count as backed up | Now on the server: `server/test/backup.test.ts`. Live in step 21 |
 | A restore only fills a new, empty store. Switching to it is a separate step | Now: `server/test/backup.test.ts`. Tested on real backups before gate 3 |
 | Until the server is live, the app exports everything to a file and reminds the user | Now: `apple/App/SettingsScreen.swift`, and the reminder on Today after 14 days |

@@ -37,11 +37,11 @@ A reader accepts any order and spacing.
 - **Only the kinds that `record.json` lists can be deleted.** A record has a `body` or `deleted`, never both.
 - **A sign is a list of reports,** sorted by `at` and then `device_id`, each once. It is on while any report has no `cleared`. Two versions merge by keeping every report.
 - **Days and times have a `format`,** so a validator that checks formats refuses February 30. Many don't unless asked to.
-- **IDs that a schema can't check,** such as a morning check-in's ID that must match its issue and day, are checked by the app. So is the order in a list of reports, session IDs or muscles, that a rep range goes up, and that a lift doesn't have the same set twice.
+- **IDs that a schema can't check,** such as a morning check-in's ID that must match its issue and day, are checked by the app and the server. So is the order in a list of reports, session IDs or muscles, that a rep range goes up, that a lift doesn't have the same set twice, and that nothing inside a record is later than its `edited_at`. `vectors/records.json` has a case for each.
 - **The server refuses a record that would make a whole file unreadable:** a date that doesn't exist, a leap second, a time before 1970, a whole number past that limit, more than 100 levels, half of a surrogate pair in a text, or a key that is there twice in two spellings. It also refuses a body over 1 MB. It takes the other records of the same sync.
 
 ## Changing a format
 
 Add `kinds/<kind>.<next number>.json` and leave the old file. Raise `Kind.schema` in `packages/Store`, and teach `Kind.upToDate` about the older one. Add a migration, and make its pair in `vectors/store/` with `NEW_FIXTURES=1 make store`. Add the file to `server/crates/records/src/kinds.rs` too, and deploy that server before the app that sends it. A new kind needs a schema, a table, and a merge rule in both places, but no new `version` of the file.
 
-`make store` checks that the schemas and the Swift code accept and refuse the same bodies. `make server` checks that the server has every schema and the same merge rules, and gives back the export in `vectors/store/` byte for byte.
+`make store` checks that the schemas and the Swift code accept and refuse the same bodies. Both read the cases in `vectors/records.json`, so they refuse and merge the same. `make server` checks that the server has every schema and the same merge rules, and gives back the export in `vectors/store/` byte for byte.

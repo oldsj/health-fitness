@@ -107,10 +107,10 @@ impl Library {
                     rules.reference = Some(self.place(name));
                 }
                 "type" => rules.kind = Some(kind(value).ok_or_else(unknown)?),
-                "const" if is_simple(value) => rules.choices = Some(vec![copy(value)]),
+                "const" if is_simple(value) => rules.choices = Some(vec![value.clone()]),
                 "enum" => match value {
                     Value::List(choices) if choices.iter().all(is_simple) => {
-                        rules.choices = Some(choices.iter().map(copy).collect());
+                        rules.choices = Some(choices.clone());
                     }
                     _ => return Err(unknown()),
                 },
@@ -171,13 +171,6 @@ fn texts(value: &Value) -> Option<Vec<String>> {
 
 fn is_simple(value: &Value) -> bool {
     matches!(value, Value::Text(_) | Value::Bool(_))
-}
-
-fn copy(value: &Value) -> Value {
-    match value {
-        Value::Bool(value) => Value::Bool(*value),
-        value => Value::Text(value.as_text().map(Into::into)),
-    }
 }
 
 fn kind(value: &Value) -> Option<Kind> {

@@ -649,7 +649,10 @@ A `record` is the same as in the [export file](../schemas/README.md). A deleted 
 - IDs are made on the device, so a retry is safe. A change that the server already has is `saved`, whatever its `base_version`.
 - The server gives each accepted change the next number in the store. That number is the record's version, and the cursor is the last one seen. `base_version` is the version the phone last saw, or 0.
 - If `base_version` is out of date, the change is `stale` and the server returns its copy. The phone merges by the rules above and sends again.
-- The server checks two of those rules itself, in case of a mistake on the phone. An edit never replaces a later one. A kind marked "only added" keeps the first version, so only one made earlier can replace it, as when both devices made the same row. Everything else is `stale`.
+- The server has the same merge rules (`server/crates/records/src/merge.rs`), in case of a mistake on the phone. It takes a change only if merging it with the stored version would give exactly that change, and everything else is `stale`:
+  - An edit never replaces a later one.
+  - A check-in, a sore spot or a day's feel must hold every sign report, every report taken back and every newer answer that the stored version has. After the phone has merged, it does, so sending again comes to an end.
+  - A kind marked "only added" never changes. One that two devices can both make has an ID worked out from its content (a first plan, a notice, a started pick, the events of a merged lift), and of those the first version stays. Any other ID was drawn at random on one device, so another version of that visit, set or answer is `stale` if it is later, and `refused` at `#/id` if it claims to be earlier.
 - Deletes are tombstones, and only work for kinds where the latest edit wins. A pain issue, a check-in or a pick can't be deleted.
 - `refused` is about one record, and the others are still taken. `reason` is `invalid`, `too_large` or `newer_app`, which means that the server must be updated first. The phone keeps the record, tells the user, and doesn't send it again until the app or the server has changed.
 - While `more` is true, the phone asks again with the new cursor.

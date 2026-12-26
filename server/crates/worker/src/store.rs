@@ -9,7 +9,7 @@ use crate::{
 };
 use futures_util::lock::Mutex;
 use records::json::{self, Value};
-use records::{Record, may_replace};
+use records::{Record, Refused, Verdict, verdict};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::panic::Location;
@@ -267,13 +267,14 @@ impl UserStore {
         counts: &mut Counts,
         copied: &mut usize,
     ) -> Outcome<String> {
-        let next = match records::read(record.unwrap_or(&Value::Null))? {
+        let mut refused = |why: Refused| {
+            counts.refused += 1;
+            let why = json!({ "status": "refused", "reason": why.reason, "at": why.at });
+            Ok(why.to_string())
+        };
+        let next = match records::read(record.unwrap_or(&Value::Null), runtime::sha256)? {
             Ok(record) => record,
-            Err(why) => {
-                counts.refused += 1;
-                let why = json!({ "status": "refused", "reason": why.reason, "at": why.at });
-                return Ok(why.to_string());
-            }
+            Err(why) => return refused(why),
         };
         let query = format!("SELECT {COLUMNS} FROM record WHERE kind = ? AND id = ?");
         let values = vec![next.kind.as_str().into(), next.id.as_str().into()];
@@ -287,7 +288,12 @@ impl UserStore {
                 counts.saved += 1;
                 return Ok(format!(r#"{{"status":"saved","version":{version}}}"#));
             }
-            if version != base_version || !may_replace(&next, &old) {
+            let verdict = verdict(&next, &old);
+            if verdict == Verdict::Refuse {
+                let (reason, at) = ("invalid", "#/id".into());
+                return refused(Refused { reason, at });
+            }
+            if version != base_version || verdict == Verdict::Stale {
                 counts.stale += 1;
                 // No version either. With it the phone could write over a record that it never saw.
                 if *copied > PAGE_BYTES {

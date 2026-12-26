@@ -1,7 +1,8 @@
 //! A record: what the server takes from a device, and its text in a sync and in the export file.
 use crate::{
+    checks::{self, Sha256},
     json::{self, Value},
-    kinds::{self, LOADED, Merge},
+    kinds::{self, LOADED},
     schema::Unknown,
 };
 
@@ -9,7 +10,7 @@ use crate::{
 const MAX_BODY_BYTES: usize = 1024 * 1024;
 
 /// A record as it is kept.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Record {
     pub kind: String,
     pub id: String,
@@ -22,6 +23,7 @@ pub struct Record {
 
 /// Why a record wasn't taken: `invalid`, `newer_app` or `too_large`. `at` says where, for the device
 /// that sent it. Never log it.
+#[derive(Debug, PartialEq)]
 pub struct Refused {
     pub reason: &'static str,
     pub at: String,
@@ -34,12 +36,12 @@ fn refused(reason: &'static str, at: impl Into<String>) -> Refused {
 
 /// Reads a record from a device, and refuses one that the app could not read back. The outer error
 /// means that our own schemas can't be read.
-pub fn read(value: &Value) -> Result<Result<Record, Refused>, &'static Unknown> {
+pub fn read(value: &Value, sha256: Sha256) -> Result<Result<Record, Refused>, &'static Unknown> {
     let kinds = LOADED.as_ref()?;
-    Ok(check(kinds, value))
+    Ok(check(kinds, value, sha256))
 }
 
-fn check(kinds: &kinds::Kinds, value: &Value) -> Result<Record, Refused> {
+fn check(kinds: &kinds::Kinds, value: &Value, sha256: Sha256) -> Result<Record, Refused> {
     if let Some(wrong) = kinds.library.wrong(&kinds.record, value) {
         return Err(refused("invalid", format!("#{wrong}")));
     }
@@ -65,6 +67,9 @@ fn check(kinds: &kinds::Kinds, value: &Value) -> Result<Record, Refused> {
             }
             if let Some(wrong) = kinds.library.wrong(schema, body) {
                 return Err(refused("invalid", format!("#/body{wrong}")));
+            }
+            if let Some(wrong) = checks::wrong(value, body, sha256) {
+                return Err(refused("invalid", wrong));
             }
             Some(text)
         }
@@ -95,14 +100,6 @@ pub fn read_line(line: &str) -> Option<Record> {
             None => None,
         },
     })
-}
-
-/// Whether the phone's merge rule could have put `next` in the place of `old`.
-pub fn may_replace(next: &Record, old: &Record) -> bool {
-    match kinds::merge_rule(&next.kind) {
-        Some(Merge::AddOnly) => next.edited_at <= old.edited_at,
-        _ => next.edited_at >= old.edited_at,
-    }
 }
 
 impl Record {

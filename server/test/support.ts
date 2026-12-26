@@ -13,6 +13,10 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 /** An invented export that the phone app wrote, with every kind of record. */
 export const exportFile = read("../../vectors/store/export-5.json");
 
+/** Cases that the app's tests read too, see vectors/README.md. */
+export const shared = (name: "refused" | "merged"): Loose[] =>
+  JSON.parse(read("../../vectors/records.json"))[name];
+
 /** Parsed JSON. The tests check its content, so its type would only repeat them. */
 // biome-ignore lint/suspicious/noExplicitAny: see above
 export type Loose = any;

@@ -25,7 +25,7 @@ const { values: options } = parseArgs({
   },
 });
 const server = new URL("..", import.meta.url).pathname;
-const invented = readFileSync(join(server, "../vectors/store/export-1.json"), "utf8");
+const invented = readFileSync(join(server, "../vectors/store/export-5.json"), "utf8");
 const folder = mkdtempSync(join(tmpdir(), "restore-check-"));
 const operatorKey = randomBytes(32).toString("base64url");
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -144,7 +144,8 @@ function sorted(records) {
 /** Days of records like the invented ones, with new IDs. The numbers mean nothing. */
 function history(examples, days) {
   const filler = "x".repeat(Number(options.kb) * 1000);
-  const daily = ["daily_metric", "day_feel", "pick", "pick_start", "answer"].map((kind) =>
+  // Kinds whose IDs are random. The server checks any other against the body.
+  const daily = ["workout", "run_session", "pick", "user_override", "answer"].map((kind) =>
     examples.find((record) => record.kind === kind && record.body),
   );
   return Array.from({ length: days }, (_, index) => {

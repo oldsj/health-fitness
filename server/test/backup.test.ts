@@ -6,7 +6,6 @@ import {
   exportFile,
   fail,
   hold,
-  type Item,
   invented,
   inventedOne,
   isEmpty,
@@ -435,29 +434,27 @@ it("never replaces a backup, and keeps none that changed while it was written", 
   expect(await backups.text(backup)).toBe(exportFile);
 
   // Enough records for several parts, and one that changes before the last part is read.
-  const [answer] = invented();
-  const big = (n: number) => ({
-    ...answer,
+  const workout = inventedOne("workout");
+  const big = (n: number, source_bundle = "x".repeat(200_000)) => ({
+    ...workout,
     id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
-    body: { ...answer?.body, value: "x".repeat(200_000) },
+    body: { ...workout.body, source_bundle },
   });
   const { results } = (await phone.sync(Array.from({ length: 12 }, (_, n) => change(big(n))))).body;
   await setClock(now + 1000);
   const slowBackup = await hold(`put ${user_id}`);
   const saving = operate("POST /v1/ops/backups");
   await slowBackup.reached();
-  await phone.fill([{ ...big(999), body: answer?.body } as Item]);
+  await phone.fill([big(999, "small")]);
   await slowBackup.release();
   expect((await saving).failed).toBe(1);
   expect(await listed(user_id)).toEqual([backup]);
 
-  // The same for a download, which has no R2 to check it. Here the size stays the same. An answer is
-  // only added, so it takes an earlier one to replace it.
+  // The same for a download, which has no R2 to check it. Here the size stays the same.
   const slowDownload = await hold("answer");
   const download = await send("GET /v1/export", { key: phone.token });
   await slowDownload.reached();
-  const last = { ...big(11), edited_at: "2020-01-01T00:00:00.000Z" };
-  const record = { ...last, body: { ...last.body, value: "y".repeat(200_000) } };
+  const record = { ...big(11, "y".repeat(200_000)), edited_at: "2026-04-01T00:00:00.000Z" };
   const changed = await phone.sync([change(record, results[11].version)]);
   expect(changed.body.results[0].status).toBe("saved");
   await slowDownload.release();
