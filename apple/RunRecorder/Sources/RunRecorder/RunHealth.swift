@@ -65,12 +65,15 @@
         // MARK: Workouts
 
         /// The same for the workout of a session and for one rebuilt from the log.
-        func metadata(for script: RunScript) -> [String: any Sendable] {
+        ///
+        /// - Parameter timeZone: The one of the log, from the start. The run can be saved somewhere else.
+        func metadata(for script: RunScript, in timeZone: String) -> [String: any Sendable] {
             var all = metadata
             all[HKMetadataKeyExternalUUID] = script.id.uuidString
             all[HKMetadataKeySyncIdentifier] = script.id.uuidString
             all[HKMetadataKeySyncVersion] = 1
             all[HKMetadataKeyIndoorWorkout] = script.isIndoor
+            all[HKMetadataKeyTimeZone] = timeZone
             if let pick = script.pickID { all[Self.pickKey] = pick.uuidString }
             return all
         }
@@ -152,7 +155,7 @@
             let run = history.script.id
             var there = isFirstTry ? [] : try await workouts(of: run)
             if !there.contains(where: { isWhole($0, history) }) {
-                var metadata = metadata(for: history.script)
+                var metadata = metadata(for: history.script, in: history.record.timeZone)
                 // Health lets a higher version take the place of a lower one.
                 metadata[HKMetadataKeySyncVersion] = max(first, (there.map(version).max() ?? 0) + 1)
                 try await save(metadata)

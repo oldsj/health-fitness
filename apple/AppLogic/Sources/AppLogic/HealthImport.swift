@@ -11,6 +11,8 @@ public struct HealthWorkout: Hashable, Sendable {
     public var start: Date
     public var end: Date
     public var timeZone: TimeZone
+    /// Whether the workout says so itself. Otherwise `timeZone` is where the device is now.
+    public var isTimeZoneKnown: Bool
     /// The bundle ID of the app that saved it. Never its name.
     public var source: String
     /// `nil` if Health doesn't say.
@@ -30,8 +32,8 @@ public struct HealthWorkout: Hashable, Sendable {
     public var liftID: UUID?
 
     public init(
-        id: UUID, kind: Kind, start: Date, end: Date, timeZone: TimeZone, source: String,
-        isIndoor: Bool? = nil, km: Double? = nil, activeMinutes: Double? = nil,
+        id: UUID, kind: Kind, start: Date, end: Date, timeZone: TimeZone, isTimeZoneKnown: Bool = true,
+        source: String, isIndoor: Bool? = nil, km: Double? = nil, activeMinutes: Double? = nil,
         averageHeartRate: Double? = nil,
         effort: Double? = nil, isUsersEffort: Bool = false, isTest: Bool = false, planID: UUID? = nil,
         liftID: UUID? = nil
@@ -41,6 +43,7 @@ public struct HealthWorkout: Hashable, Sendable {
         self.start = start
         self.end = end
         self.timeZone = timeZone
+        self.isTimeZoneKnown = isTimeZoneKnown
         self.source = source
         self.isIndoor = isIndoor
         self.km = km
@@ -202,14 +205,18 @@ public struct HealthImport: Sendable {
                 try writer.save(workout, id: id)
             }
             // A run that the user deleted in Health is gone here too, or our own record would bring it back.
+            // That goes for our own copy of it. One from another app says nothing about ours, and doesn't keep
+            // it either: it counts by itself, and nobody could leave out a record without a workout.
             // Only the phone does this, and tells the watch. The watch's Health keeps about a week, so there a
             // workout can go without the user, and the phone would delete its record of the run too.
             // After a watch shut down in a run, the recorder deletes the short copy that Health saved by itself,
             // and the phone can hear of that before it has the whole one. So a short one takes nothing with it.
             if store.role == .phone {
                 for run in try writer.reader.all(RunSession.self, days: range(plus: 1))
-                where gone.contains(where: run.body.isWhole)
-                    && !workouts.values.contains(where: run.body.isRun)
+                where gone.contains(where: { isOurs($0.sourceBundle, own: own) && run.body.isWhole($0) })
+                    && !workouts.values.contains(where: {
+                        isOurs($0.sourceBundle, own: own) && run.body.isRun($0)
+                    })
                 {
                     try writer.delete(RunSession.self, run.id)
                 }
@@ -226,18 +233,22 @@ extension Store::Workout {
         // Apple adds the ID of the watch or phone to its own bundle ID.
         let apple = "com.apple.health"
         let source = found.source.hasPrefix(apple + ".") ? apple : found.source
-        let day = Day(LocalMoment(found.start, in: found.timeZone)!.day)
+        var day = Day(LocalMoment(found.start, in: found.timeZone)!.day)
+        var zone = found.timeZone.identifier
+        // One that doesn't say where it was done stays on its day when the user travels.
+        if !found.isTimeZoneKnown, let old, old.startedAt == Moment(found.start) {
+            (day, zone) = (old.day, old.tz)
+        }
         self =
             old
             ?? Store::Workout(
                 type: found.kind.rawValue, startedAt: Moment(found.start), endedAt: Moment(found.end),
-                day: day,
-                tz: found.timeZone.identifier, sourceBundle: source)
+                day: day, tz: zone, sourceBundle: source)
         type = found.kind.rawValue
         startedAt = Moment(found.start)
         endedAt = Moment(found.end)
         self.day = day
-        tz = found.timeZone.identifier
+        tz = zone
         sourceBundle = source
         indoor = found.isIndoor
         km = found.km

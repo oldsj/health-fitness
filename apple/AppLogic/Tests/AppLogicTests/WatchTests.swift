@@ -466,10 +466,13 @@ private func easyRunToday() throws -> UserOverride {
 // MARK: Our own recorder
 
 /// A run that the recorder saved for a pick.
-private func recorded(_ pick: UUID, km: Double, parts: [PartResult] = []) -> RunRecord {
-    RunRecord(
-        id: UUID(), pickID: pick, title: "Run", kind: .easy, startedAt: now,
-        endedAt: now.addingTimeInterval(1_500),
+private func recorded(
+    _ pick: UUID, km: Double, parts: [PartResult] = [], daysAgo: Double = 0
+) -> RunRecord {
+    let start = now.addingTimeInterval(-daysAgo * 86_400)
+    return RunRecord(
+        id: UUID(), pickID: pick, title: "Run", kind: .easy, startedAt: start,
+        endedAt: start.addingTimeInterval(1_500),
         timeZone: zone.identifier, isIndoor: false, activeSeconds: 1_440, km: km, mostKm: 6, end: .done,
         parts: parts, splits: [Split(km: 1, seconds: 360)])
 }
@@ -526,6 +529,41 @@ private func recorded(_ pick: UUID, km: Double, parts: [PartResult] = []) -> Run
     #expect(try pair.phone.known(at: end).log.weekKm(on: today) == before)
 }
 
+@Test func ourDistanceCountsWhenHealthHasNone() async throws {
+    let phone = try Phone()
+    try await phone.read(InventedHealth(.runner, now: now, calendar: calendar))
+    let run = recorded(UUID(), km: 4)
+    try phone.store.write(now: run.endedAt) { try $0.save(run) }
+    func weekKm() throws -> Double? { try phone.known(at: run.endedAt).log.weekKm(on: today) }
+    let before = try #require(try weekKm())
+    let workout = HealthWorkout(
+        id: UUID(), kind: .run, start: run.startedAt, end: run.endedAt, timeZone: zone,
+        source: "com.example.app.watchkitapp")
+    try await phone.read(FakeHealth([workout]), at: run.endedAt)
+    #expect(try phone.known(at: run.endedAt).workouts.contains { $0.id == RecordID(workout.id) })
+    #expect(try weekKm() == before)
+}
+
+/// The week is read from the picks of the last 14 days. What a run was counts for longer.
+@Test func aRunKeepsItsKind() async throws {
+    let phone = try Phone()
+    try phone.store.write(now: now) { writer in
+        for week in 0..<4 {
+            let id = try writer.savePick(
+                Pick(
+                    day: Day(today.adding(days: -7 * week)), kind: .runQuality, output: .object([:]),
+                    engineVersion: "1", configVersion: 1, madeOn: .watch, hasLastNight: true,
+                    inputCounter: 1), inputs: .object([:]))
+            try writer.save(recorded(UUID(uuidString: id.text)!, km: 6, daysAgo: Double(7 * week)))
+        }
+    }
+    func qualityRuns(after days: Int) throws -> Int {
+        try phone.known(at: now.addingTimeInterval(Double(days) * 86_400)).log.days
+            .reduce(0) { $0 + ($1.kinds[.quality] ?? 0) }
+    }
+    for days in [0, 14, 15, 40] { #expect(try qualityRuns(after: days) == 4, "\(days) days later") }
+}
+
 @Test func onlyThePhoneDeletesARunThatLeftHealth() async throws {
     let pair = try await Pair()
     let run = recorded(UUID(), km: 4)
@@ -539,6 +577,15 @@ private func recorded(_ pick: UUID, km: Double, parts: [PartResult] = []) -> Run
     let workout = HealthWorkout(
         id: UUID(), kind: .run, start: run.startedAt, end: end, timeZone: zone,
         source: "com.example.app.watchkitapp", km: 4)
+    // Another app recorded it too, and the user deletes that one before Health has ours.
+    var copy = workout
+    (copy.id, copy.source) = (UUID(), "com.example.runs")
+    let early = FakeHealth([copy])
+    try await pair.phone.read(early, at: end)
+    await early.delete(copy.id)
+    try await pair.phone.read(early, at: end)
+    #expect(try has(pair.phone))
+
     let health = FakeHealth([workout])
     for device in [pair.watch, pair.phone] { try await device.read(health, at: end) }
 
@@ -552,6 +599,30 @@ private func recorded(_ pick: UUID, km: Double, parts: [PartResult] = []) -> Run
     try await pair.phone.read(health, at: end)
     try pair.send(pair.phoneSide, to: pair.watchSide, at: end)
     #expect(try !has(pair.phone) && !has(pair.watch))
+}
+
+/// Another app recorded it too, and the user deletes ours first.
+@Test func ourRunGoesWithOurOwnCopy() async throws {
+    let phone = try Phone()
+    let run = recorded(UUID(), km: 4)
+    try phone.store.write(now: run.endedAt) { try $0.save(run) }
+    let workouts = ["com.example.app.watchkitapp", "com.example.runs"].map { source in
+        HealthWorkout(
+            id: UUID(), kind: .run, start: run.startedAt, end: run.endedAt, timeZone: zone,
+            source: source, km: 4)
+    }
+    let health = FakeHealth(workouts)
+    func left(after deleted: Int) async throws -> (records: Int, km: Double?) {
+        for workout in workouts.prefix(deleted) { await health.delete(workout.id) }
+        try await phone.read(health, at: run.endedAt)
+        return (
+            try phone.store.read { try $0.all(RunSession.self).count },
+            try phone.known(at: run.endedAt).log[today]?.runKm
+        )
+    }
+    #expect(try await left(after: 0) == (1, 4))
+    #expect(try await left(after: 1) == (0, 4))
+    #expect(try await left(after: 2) == (0, 0))
 }
 
 /// The watch shut down in the run. Health saved what it had, and the recorder put the whole run in its place.

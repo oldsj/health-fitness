@@ -109,11 +109,12 @@ public struct DayLog: Hashable, Codable, Sendable {
                 let isHard = run.effort.map { $0.value >= config.hardEffort }
                 if let kind = run.kind {
                     $0.kinds = [WorkoutKind(kind): 1]
-                    if kind == .easy, isHard != true { $0.easyRuns = [run.km] }
+                    if kind == .easy, isHard != true, run.km > 0 { $0.easyRuns = [run.km] }
                 } else {
                     $0.unnamed = [UnnamedRun(km: run.km, isHard: isHard)]
                 }
-                if run.kind != .race, run.kind != .quality, run.kind != nil || isHard != true {
+                // Minutes without a distance say nothing about the pace.
+                if run.km > 0, run.kind != .race, run.kind != .quality, run.kind != nil || isHard != true {
                     $0.steadyKm = run.km
                     $0.steadyMinutes = run.minutes
                 }
@@ -302,7 +303,8 @@ extension DayLog {
     /// The median easy run of the 30 days before the week of `day`. `nil` without one.
     func usualEasyKm(on day: LocalDate) -> Double? {
         let easy = window(day.weekStart.adding(days: -1), from: 29, to: 0).flatMap { entry in
-            entry.easyRuns + entry.unnamed.filter { look(of: $0, on: entry.day) == .easy }.map(\.km)
+            entry.easyRuns
+                + entry.unnamed.filter { $0.km > 0 && look(of: $0, on: entry.day) == .easy }.map(\.km)
         }.sorted()
         return easy.isEmpty ? nil : easy[(easy.count - 1) / 2]
     }

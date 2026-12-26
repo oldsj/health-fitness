@@ -86,7 +86,7 @@ struct HealthKitSource: HealthSource {
             result.append(
                 HealthWorkout(
                     id: workout.uuid, kind: kind, start: workout.startDate, end: workout.endDate,
-                    timeZone: zone ?? .current,
+                    timeZone: zone ?? .current, isTimeZoneKnown: zone != nil,
                     source: workout.sourceRevision.source.bundleIdentifier,
                     isIndoor: workout.metadata?[HKMetadataKeyIndoorWorkout] as? Bool,
                     km: workout.statistics(for: Self.distance)?.sumQuantity()?

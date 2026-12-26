@@ -396,16 +396,31 @@ extension Writer {
     }
 
     /// A check-in after a workout that wasn't in Health yet gets it now, if there is only one it can be.
+    ///
+    /// It can't be one that began after the answer, or a run for a sore spot in the arm. And of several
+    /// answers about one workout the last one counts, so they share it only if all of them came before its
+    /// end. Otherwise one may be about another workout, which Health doesn't have yet.
     func linkCheckIns(today: Day) throws {
         for issue in try reader.issues() where issue.body.closedOn == nil {
             let checks = try reader.painChecks(issue: issue.id)
-            let known = Set(checks.compactMap(\.body.workoutUUID))
+            func answered(_ check: Saved<PainCheck>) -> Moment { check.body.lastAnswer ?? check.editedAt }
+            var answers: [RecordID: [Moment]] = [:]
+            for check in checks {
+                guard let workout = check.body.workoutUUID else { continue }
+                answers[workout, default: []].append(answered(check))
+            }
+            let affectsRunning = BodyArea(rawValue: issue.body.area)?.affectsRunning ?? true
             for check in checks where check.body.moment == .afterSession && check.body.workoutUUID == nil {
                 let day = check.body.day
-                let sessions = try reader.all(Store::Workout.self, days: day...day).filter {
-                    $0.body.counts && $0.body.loadsBody && !known.contains($0.id)
+                let time = answered(check)
+                let sessions = try reader.all(Store::Workout.self, days: day...day).filter { session in
+                    let others = answers[session.id] ?? []
+                    return session.body.counts && session.body.loadsBody
+                        && (affectsRunning || session.body.type == "lift") && session.body.startedAt <= time
+                        && (others.isEmpty || (others + [time]).allSatisfy { $0 <= session.body.endedAt })
                 }
                 guard sessions.count == 1 else { continue }
+                answers[sessions[0].id, default: []].append(time)
                 try savePainCheck(
                     issue: issue.id, day: day, moment: .afterSession, workout: sessions[0].id, signs: nil,
                     shown: check, today: today)

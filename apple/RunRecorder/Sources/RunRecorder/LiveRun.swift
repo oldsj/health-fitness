@@ -68,7 +68,8 @@
         func prepare() { session.prepare() }
 
         func start(_ script: RunScript, at date: Date) async throws {
-            try await session.start(at: date, metadata: health.metadata(for: script))
+            try await session.start(
+                at: date, metadata: health.metadata(for: script, in: TimeZone.current.identifier))
             followRoute(since: date)
         }
 

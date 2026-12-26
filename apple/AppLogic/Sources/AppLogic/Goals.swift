@@ -34,6 +34,19 @@ extension RaceGoal {
     }
 }
 
+extension Reader {
+    /// Every race that was still set on its day, also when another one has taken its place since.
+    ///
+    /// Nobody knows where the user was then, so it is enough if the day had begun somewhere.
+    func races() throws -> [RaceGoal] {
+        let earliest = TimeZone(secondsFromGMT: 14 * 3_600)!
+        return try all(Goal.self).filter { goal in
+            goal.body.state == .active
+                || LocalMoment(goal.editedAt.date, in: earliest)!.day >= goal.body.raceDay.date
+        }.map { RaceGoal($0.body) }
+    }
+}
+
 extension Known {
     /// The race that is set, also in the days after it.
     public var race: RaceGoal? { history.race }

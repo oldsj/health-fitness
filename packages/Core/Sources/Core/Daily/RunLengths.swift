@@ -91,8 +91,16 @@ struct RunLengths {
             : max(min(max(targets?.longKm ?? longest, week / runs), week * plan.longShareMax), startKm)
         let mostEasy = mix.long > 0 ? longKm : plan.noLongMaxMinutes / pace
         if mix.easy > 0 {
-            let hard = session ?? log.session(log.hardSessions(on: day)[0], on: day)
             let (pace, most) = (pace, qualityKm)
+            // The next kind that has room this week, as when the run is made. One that never has any would
+            // keep its share of every week, and the easy runs would get shorter from week to week. It is the
+            // next one from before this week, or the room would change once it is done, and the week grow.
+            let start = day.weekStart.adding(days: -1)
+            let next = log.hardSessions(on: start).map { log.session($0, on: start) }.first { session in
+                let hardPace = log.hardPace(for: session.kind, on: start)
+                return session.sizes.contains { $0.runKm(pace: pace, hardPace: hardPace) <= most }
+            }
+            let hard = session ?? next ?? .light
             func km(_ session: QualitySession) -> Double {
                 min((Double(Self.easyBeforeQuality * 2) + session.minutes(pace: pace)) / pace, most)
             }

@@ -137,11 +137,13 @@ public struct Known: Sendable {
             // Its plan says it, or else the pick of its day. With two on a day, nobody knows which one
             // was meant.
             let ours = recorded.first { $0.workout?.id == run.id }
+            // Health may have it without a distance. Ours isn't 0 then.
+            let km = run.body.km ?? ours?.session.body.km
             let kind =
                 (run.body.plannedSessionID ?? ours?.session.body.pickID).flatMap(past.kind(ofPlan:))
-                ?? (runsOfDay[day]?.count == 1 ? past.kind(ofRunOn: day, km: run.body.km) : nil)
+                ?? (runsOfDay[day]?.count == 1 ? past.kind(ofRunOn: day, km: km) : nil)
             return Run(
-                run, id: ours?.id(in: sentLog), isRace: races.contains(run.id), orElse: kind)
+                run, id: ours?.id(in: sentLog), km: km, isRace: races.contains(run.id), orElse: kind)
         }
         // Our own runs count from the end on, also when Health doesn't have them yet or never gets them.
         history.runs += recorded.filter { $0.workout == nil }.map { run in
@@ -150,6 +152,11 @@ public struct Known: Sendable {
                 start: run.session.body.startedAt.date, minutes: run.session.body.activeSeconds / 60,
                 km: run.session.body.km ?? 0, kind: run.session.body.pickID.flatMap(past.kind(ofPlan:)))
         }
+        // The races that nobody named count as races for the distance, and not as results.
+        history.results = history.runs.filter { $0.kind == .race && $0.km > 0 && $0.minutes > 0 }.map {
+            BestResult(day: $0.day, km: $0.km, seconds: $0.minutes * 60)
+        }
+        history.runs = try reader.races().reduce(history.runs) { $1.marked($0) }
         history.hardRuns = try recorded.filter { !isLeftOut.contains($0.workout?.id ?? $0.session.id) }
             .compactMap { try $0.hardRun(reader) }
 
@@ -184,8 +191,11 @@ public struct Known: Sendable {
             ).map { NightValues($0.body) } : []
         self.nights = nights.isEmpty ? nil : nights
         history.nights = self.nights
-        let stated = answers.last { $0.body.question == Question.longestRunKm }?.body.value
-        history.statedLongestKm = stated.flatMap(Double.init(json:))
+        // It was about the month before that day. After as long again it is asked once more.
+        let stated = answers.last { $0.body.question == Question.longestRunKm }?.body
+        history.statedLongestKm = stated.flatMap {
+            today.days(since: $0.day.date) < 30 ? Double(json: $0.value) : nil
+        }
         let log = sent?.log(with: history, health, on: today) ?? derive(history, config: config).log
         self.log = log
 
@@ -233,9 +243,6 @@ public struct Known: Sendable {
         self.goal = goal
         toldBeforeRace = try goal == nil ? [] : Set(reader.all(Notice.self).map(\.id))
         history.race = goal.map { RaceGoal($0.body) }
-        history.results = history.runs.filter { $0.kind == .race && $0.km > 0 && $0.minutes > 0 }.map {
-            BestResult(day: $0.day, km: $0.km, seconds: $0.minutes * 60)
-        }
         self.history = history
     }
 }
@@ -274,16 +281,16 @@ extension Store::Workout {
 extension Run {
     /// - Parameters:
     ///   - id: That of our own record of it.
+    ///   - km: Without one it still counts as a run.
     ///   - other: The kind if the workout itself doesn't say.
     fileprivate init(
-        _ saved: Saved<Store::Workout>, id: String?, isRace: Bool, orElse other: RunKind?
+        _ saved: Saved<Store::Workout>, id: String?, km: Double?, isRace: Bool, orElse other: RunKind?
     ) {
         let run = saved.body
         let kind = isRace ? .race : run.runClass.flatMap { RunKind(rawValue: $0.rawValue) } ?? other
-        // A run without a distance still counts as a run.
         self.init(
             id: id ?? saved.id.text, day: run.day.date, start: run.startedAt.date, minutes: run.minutes,
-            km: run.km ?? 0, kind: kind, effort: Effort(run))
+            km: km ?? 0, kind: kind, effort: Effort(run))
     }
 }
 

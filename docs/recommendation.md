@@ -94,7 +94,7 @@ A run in two parts less than 15 minutes apart is one run. Runs include treadmill
 | `acute_km` | Running km, days d−6 to d |
 | `chronic_km` | Running km, days d−27 to d−7, divided by 3 |
 | `acwr` | `(acute_km + today's planned km) ÷ chronic_km`. Hidden with less than 28 days of history or `chronic_km` under 8 |
-| `longest_30` | Longest single run in the last 30 days, not counting races. Without 30 days of history, what the user says it was. "I haven't run" is an answer, and means a [run-walk start](#the-run-walk-start) |
+| `longest_30` | Longest single run in the last 30 days, not counting races. Without 30 days of history, what the user says it was, for 30 days. Then the app asks again. "I haven't run" is an answer, and means a [run-walk start](#the-run-walk-start) |
 | `run_cap` | `longest_30 × (1 + run_step)`. If a new longest run was set in the last 6 days: `longest_30 × 1.0`. Never below `run_cap_floor_km`, which is also the cap when there is no run to go by |
 | `base_km` | Median of the last four 7-day running totals, not counting race days. 0 if there was no running, unknown without history |
 | `session_load` | Effort (1–10) × minutes, for runs, rides and lifts. Effort comes from the user's rating, else Apple's estimate, else a default: easy run or ride 3, long 4, quality 7, lift 5. Estimates are marked |
@@ -528,9 +528,11 @@ A goal is **none**, or a **distance** (5K to marathon), a **date** and an intent
 
 #### Easy runs stay near the usual one
 
-An easy run is at most `easy_over_usual` (1.15) times the median easy run of the 30 days before this week, or 20 minutes if that's more. Someone who ran five times a week and now asks for three doesn't get all of the old distance in one easy run: what is left over stays unused. (Judgment.)
+An easy run is at most `easy_over_usual` (1.15) times the median easy run of the 30 days before this week, or 20 minutes if that's more. A run without a distance isn't one of them, and says nothing about the user's pace. Someone who ran five times a week and now asks for three doesn't get all of the old distance in one easy run: what is left over stays unused. (Judgment.)
 
 This only ever shortens an easy run. It doesn't hold where the week has a distance to reach: for a race, on the way back after a break or with a sore joint, and in the run-walk start.
+
+The room that the week keeps for a quality run is the length of the next hard session that [has room](running.md#which-hard-session). One that is too long for this week takes nothing from the easy runs. Which one is next is taken from the day before the week, so the easy runs don't get longer once the hard one is done.
 
 ### What a race adds
 
@@ -694,7 +696,7 @@ This covers any run the user marks as a race, not only the goal. A race counts a
 
 **Soon after another race.** Weeks inside its [easy days](#building-up) are for recovery: easy runs only, at 75% of the usual week, and nothing in the week with only rest days. They aren't build weeks. Growth goes on from there, by up to 20% a week until the week from before that race, and not from the little that was run in between. The long run starts from the longest of the last 30 days, because the cap on a run knows no more than that. Three easy weeks after a marathon leave little of it, so a half soon after one can be "too tight".
 
-**The race itself** is any run on race day of at least 80% of its distance, also if nobody named it, so it never counts as a long training run.
+**The race itself** is any run on race day of at least 80% of its distance, also if nobody named it, so it never counts as a long training run. That holds when the goal is changed or removed afterwards too. If it was changed before that day had begun anywhere on Earth, a run on it is like any other. The app doesn't know where the user was, and taking a run for a race is the careful mistake.
 
 ## Lifting
 
