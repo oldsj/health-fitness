@@ -12,17 +12,19 @@ private func rows(_ file: Spreadsheet, _ store: Store) throws -> [[String: Strin
     #expect(data.starts(with: [0xEF, 0xBB, 0xBF]))
     var rows: [[String]] = [[""]]
     var isQuoted = false
-    for character in String(decoding: data.dropFirst(3), as: UTF8.self) {
-        switch character {
+    func append(_ scalar: Unicode.Scalar) {
+        rows[rows.count - 1][rows[rows.count - 1].count - 1].unicodeScalars.append(scalar)
+    }
+    for scalar in String(decoding: data.dropFirst(3), as: UTF8.self).unicodeScalars {
+        switch scalar {
         // Two of them inside quotes are one: the second opens them again.
         case "\"":
             isQuoted.toggle()
-            if isQuoted, !rows[rows.count - 1].last!.isEmpty {
-                rows[rows.count - 1][rows[rows.count - 1].count - 1].append("\"")
-            }
+            if isQuoted, !rows[rows.count - 1].last!.isEmpty { append("\"") }
         case "," where !isQuoted: rows[rows.count - 1].append("")
-        case "\r\n" where !isQuoted: rows.append([""])
-        default: rows[rows.count - 1][rows[rows.count - 1].count - 1].append(character)
+        case "\r" where !isQuoted: break
+        case "\n" where !isQuoted: rows.append([""])
+        default: append(scalar)
         }
     }
     #expect(rows.last == [""])
@@ -45,7 +47,8 @@ private func rows(_ file: Spreadsheet, _ store: Store) throws -> [[String: Strin
 
     // One lift that Health has from another app, and one that it doesn't have.
     let known = try #require(counted.last { $0.body.type == "lift" })
-    let note = "=1+1 \"slow\",\nthen better"
+    // Something invisible comes first, and an accent after the closing quote.
+    let note = "\u{200B}=1+1 \"slow\"\u{301},=2+2\nthen better"
     func doLift(at time: Date) throws -> LiftSession {
         var lift: LiftSession?
         try phone.store.write(now: time) { writer in
@@ -62,14 +65,18 @@ private func rows(_ file: Spreadsheet, _ store: Store) throws -> [[String: Strin
     let twice = try doLift(at: known.body.startedAt.date + 300)
     let once = try doLift(at: now)
 
-    // The same for runs.
+    // The same for runs. The one in Health is two parts of ours.
     let run = try #require(counted.last { $0.body.type == "run" })
     let ownRun = RecordID.new()
+    let half = run.body.endedAt.date.timeIntervalSince(run.body.startedAt.date) / 2
     try phone.store.write(now: now) { writer in
-        for (id, start) in [(RecordID.new(), run.body.startedAt.date), (ownRun, now - 3_600)] {
+        for (id, start, length) in [
+            (RecordID.new(), run.body.startedAt.date, half), (.new(), run.body.startedAt.date + half, half),
+            (ownRun, now - 3_600, 1_500),
+        ] {
             try writer.save(
                 RunSession(
-                    startedAt: Moment(start), endedAt: Moment(start + 1_500), day: Day(today),
+                    startedAt: Moment(start), endedAt: Moment(start + length), day: Day(today),
                     tz: zone.identifier, indoor: false, activeSeconds: 1_470, km: 4.123, endedAs: .done),
                 id: id)
         }

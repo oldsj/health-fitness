@@ -52,7 +52,8 @@ struct SettingsScreen: View {
                     Sore spots, check-ins and answers are only on this phone. \(lastCopy)
 
                     The files for a spreadsheet are your workouts, lift sets, nights and bests, with your \
-                    notes. Sore spots are only in a copy.
+                    notes. They also say how you felt, your heart rate and HRV, and which app a workout came \
+                    from. Sore spots are only in a copy.
                     """)
             }
             LiftImportRows()

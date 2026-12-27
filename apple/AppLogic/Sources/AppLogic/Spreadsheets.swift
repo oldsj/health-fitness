@@ -57,9 +57,9 @@ extension Spreadsheet {
             ("type", { .text($0.type) }),
             ("name", { .text($0.lift?.start.workoutName) }),
             ("source", { .text($0.workout?.sourceBundle ?? $0.lift?.imported?.source) }),
-            ("indoor", { .flag($0.workout?.indoor ?? $0.run?.indoor) }),
-            ("distance_km", { .number($0.workout?.km ?? $0.run?.km) }),
-            ("active_min", { .number($0.workout?.activeMin ?? $0.run.map { $0.activeSeconds / 60 }) }),
+            ("indoor", { .flag($0.workout?.indoor ?? $0.runs.first?.indoor) }),
+            ("distance_km", { .number($0.km) }),
+            ("active_min", { .number($0.activeMinutes) }),
             ("avg_heart_rate_bpm", { .number($0.workout?.avgHR) }),
             ("effort_out_of_10", { .number($0.lift?.effort ?? $0.workout?.effort) }),
             (
@@ -164,11 +164,21 @@ struct Cell {
 
     /// In quotes. A spreadsheet takes text that begins with one of these for a formula, and it can come from
     /// another app's file. The apostrophe makes it text again.
+    ///
+    /// All of it goes by single code points, as a spreadsheet reads them. As a `Character`, a quote with an accent
+    /// after it isn't a quote.
     static func text(_ value: String?) -> Cell {
         guard let value else { return empty }
-        let first = value.first { !$0.isWhitespace }
-        let safe = first.map("=+-@＝＋－＠".contains) == true ? "'" + value : value
-        return Cell(text: "\"" + safe.replacing("\"", with: "\"\"") + "\"")
+        let first = value.unicodeScalars.first {
+            !$0.properties.isWhitespace && ![.control, .format].contains($0.properties.generalCategory)
+        }
+        var text = first.map("=+-@＝＋－＠".unicodeScalars.contains) == true ? "\"'" : "\""
+        for scalar in value.unicodeScalars {
+            if scalar == "\"" { text.unicodeScalars.append(scalar) }
+            text.unicodeScalars.append(scalar)
+        }
+        text.unicodeScalars.append("\"")
+        return Cell(text: text)
     }
 
     static func number(_ value: Double?) -> Cell { Cell(text: value.map { JSON.number($0).text } ?? "") }
@@ -209,11 +219,21 @@ private struct Listed {
     let end: Moment?
     let type: String
     var workout: Store::Workout?
-    var run: RunSession?
+    /// Ours, oldest first. One in Health can be two of them, after a stop and a new start.
+    var runs: [RunSession] = []
     var lift: LiftSession?
     var isRace: Bool?
     var isLeftOut = false
     var trainedLegs: Bool?
+
+    var km: Double? { workout?.km ?? sum(\.km) }
+    var activeMinutes: Double? { workout?.activeMin ?? sum { $0.activeSeconds / 60 } }
+
+    /// Of all our parts, or `nil` if one of them doesn't know.
+    private func sum(_ part: (RunSession) -> Double?) -> Double? {
+        let parts = runs.compactMap(part)
+        return parts.isEmpty || parts.count < runs.count ? nil : parts.reduce(0, +)
+    }
 }
 
 extension Reader {
@@ -244,15 +264,15 @@ extension Reader {
         }
         for session in try self.all(RunSession.self).sorted(by: { $0.body.startedAt < $1.body.startedAt }) {
             let run = session.body
-            let same = rows.values.filter { row in
-                row.run == nil && row.workout.map { run.isRun($0) } == true
-            }.min { ($0.start, $0.id) < ($1.start, $1.id) }
+            let same = rows.values.filter { $0.workout.map(run.isRun) == true }.min {
+                ($0.start, $0.id) < ($1.start, $1.id)
+            }
             if let same {
-                rows[same.id]?.run = run
+                rows[same.id]?.runs.append(run)
             } else {
                 rows[session.id] = Listed(
                     id: session.id, day: run.day, tz: run.tz, start: run.startedAt, end: run.endedAt,
-                    type: "run", run: run)
+                    type: "run", runs: [run])
             }
         }
         let linked = Dictionary(
@@ -322,7 +342,7 @@ extension Reader {
             }
         }
         let runs = rows.filter { $0.type == "run" && !$0.isLeftOut }
-        func km(_ row: Listed) -> Double { row.workout?.km ?? row.run?.km ?? 0 }
+        func km(_ row: Listed) -> Double { row.km ?? 0 }
         if let longest = runs.max(by: { km($0) < km($1) }), km(longest) > 0 {
             bests.append(
                 .init(name: "Longest run", km: km(longest), day: longest.day, workout: longest.id))

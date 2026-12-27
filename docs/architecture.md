@@ -875,8 +875,8 @@ An import is checked in full before anything is written, and then written at onc
 - The first row has the names, with the unit in them, such as `distance_km`. Days are `2026-03-01`, and times are local with how far they are from UTC. Lines end with CR LF, and the file begins with the mark that makes Excel read it as UTF-8.
 - Numbers have a point, and are as they are stored. What isn't known is empty, and never 0.
 - `weight_kg` has every weight, exact also for pounds. `weight_lb` has only those that were entered in pounds.
-- Text is in quotes. If it begins with `=`, `+`, `-` or `@`, an apostrophe comes first, so that it can't run as a formula.
-- Each workout is there once: what Health and our own log both have is one row, and copies from other apps have none. A run that the user left out is there, marked `left_out`. `workout_id` in the other files is the `id` in this one.
+- Text is in quotes. If it begins with `=`, `+`, `-` or `@`, also after spaces or invisible characters, an apostrophe comes first, so that it can't run as a formula.
+- Each workout is there once: what Health and our own log both have is one row, also if ours is in two parts, and copies from other apps have none. A run that the user left out is there, marked `left_out`. `workout_id` in the other files is the `id` in this one.
 - Notes and how the user felt that day are in them. Sore spots are not, because these files are made to be passed on. They are in the copy.
 - `bests` are the rep bests of each lift, the longest hold at each weight and the longest run. The fastest times of a distance join them once the app keeps [those](records.md).
 
