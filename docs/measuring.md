@@ -1,12 +1,66 @@
 # Measuring jumps and bar speed
 
-How the app measures a jump from slow-motion video, and how fast a bar moves, with the watch, the phone's camera, or both. The order of the steps and what each needs are in [plan.md](plan.md#steps).
+How the app measures how a bar moves and how fast, with the phone's camera, the watch, or both, and a jump from slow-motion video. **The power clean, with the camera, comes first.** The order of the steps and what each needs are in [plan.md](plan.md#steps).
 
 **These are extras.** A jump can always be [typed in](records.md#jumps), and lifts are logged and planned the same way without any of this. Bar speed is off until someone turns it on.
 
 **A number is only called what a test has shown it to be.** Each method has a [test](#the-real-tests) with a pass mark set in advance. Until it passes, its numbers are labeled "rough": they set no [record](records.md) and aren't compared over time.
 
 **Speed never raises a weight and never lifts a limit.**
+
+## The power clean, first
+
+**The phone's camera and the power clean come before everything else on this page:** before the watch, the squat and jumps. The first try needs no app. A program on a Mac reads a video filmed from the side, follows the plate and measures each rep ([step 50](plan.md#50-power-cleans-on-video-on-a-mac)). The phone gets the same math later.
+
+### What it gives, for each rep
+
+| Number | What it is |
+| --- | --- |
+| **Bar path** | A picture of the line over the lifter, and how far the bar went toward and away from them. Zero is straight up from where it left the floor |
+| **Peak speed** | The fastest upward moment of the pull |
+| **Average speed** | From the floor to the peak speed |
+| **Pull height** | The highest point of the bar, from the floor |
+| **Catch height** | The lowest point right after that, where the lifter has it |
+| **Drop** | Pull height minus catch height |
+
+Peak speed is the main one here. In a squat the average says most, but a clean is one fast pull. **No number is called good or bad** by comparing it with other people: each is compared with the same person's other reps.
+
+### What has to be true
+
+A video that misses one of these gets its reason and no number, where the program can see it. The rest is asked, and said beside the result.
+
+| What | Needed | Otherwise |
+| --- | --- | --- |
+| **Frame rate** | 240 a second for the first videos | At 2 m/s the bar moves 0.8 cm between frames at 240, 1.7 cm at 120 and 3.3 cm at 60. Every first video is also measured with every 2nd and every 4th frame, which shows what is enough |
+| **Real times** | The unedited original, with the time each frame was captured | Slow motion can be saved with its time stretched, and then every speed is wrong. A video that says 30 a second, or whose times jump, is refused until its real rate is known |
+| **Plate size** | 45 cm across for a full-size plate, or measured | 1 cm wrong makes every distance and speed 2% wrong |
+| **Angle** | Square to the plate, within about 10 degrees | At 10 degrees, a bar that slides 10 cm sideways looks like 1.7 cm toward or away |
+| **Level** | The phone doesn't lean, within about half a degree, or something upright in the picture to correct it by | A lean of 2 degrees turns a straight pull of 1 m into 3.5 cm toward or away |
+| **Distance and lens** | 3 to 4 m, the normal lens, at hip height, and never moved | The wide lens bends lines at the edges |
+| **Light** | Bright enough for a short exposure | The edge of the plate smears |
+| **The plate** | Seen all the time, floor to catch | Hidden for a moment: the rep is marked rough. Longer: no number |
+
+### Tests
+
+Same rule as below: "rough" until passed. The pass marks were set before anything was measured.
+
+| Test | What | Pass |
+| --- | --- | --- |
+| **C1. Drawn video** | A drawn plate on a known path, saved as a real video file: 240, 120 and 60 a second, with noise, blur and a lean | Distances within 1 cm, peak speed within 0.05 m/s at 240, no rep missed or invented |
+| **C2. Nothing there** | No plate, no lift, a deadlift, a rep cut off, stretched time | No number, and why |
+| **C3. Tape** | The owner's video, with a mark at a measured height beside the bar | Pull height within 2 cm |
+| **C4. By hand** | 10 reps of the owner's, the plate marked by hand in each frame at 240 | Peak speed within 0.1 m/s in 9 of 10, path within 1.5 cm |
+| **C5. Frames** | The same clips with every 2nd and 4th frame | The lowest rate that still passes C4 becomes the least the app takes |
+
+### Coaching
+
+Claude gets **numbers only, never a video or a picture:** for each rep the six above and how the bar moved toward and away at four moments, how sure the program is, the weight, and the same numbers from earlier sets at a similar weight. No name, date of birth or place.
+
+- **One thing to work on** for each set, with the numbers behind it. If the reps are alike or the numbers are rough, it says that instead.
+- **It says what the bar did, not what the body did.** The bar's path can't show a bent arm or a rounded back, so Claude may ask about them and never claims them.
+- **It never raises a weight, and never says to go on with pain.** The [lift rules](recommendation.md#next-weight) decide the weight, as for every lift.
+- **Without Claude** the numbers and the picture are the same.
+- **Real numbers go to Claude only after the owner's own yes.** Until then every rep is invented.
 
 ## Jumps from video
 
@@ -26,7 +80,7 @@ Each rung is built only if the one below isn't good enough.
 | --- | --- | --- |
 | **0. By hand** | Slider, frame by frame. Every other way is measured against it | Always there |
 | **1. Rules on Apple's body points** | Vision finds the person in each frame, on the phone. The hips rise and fall on a free-fall curve, which puts the slider near the right frames | If [M2](#the-real-tests) passes, the app picks and the user confirms. If not, it only places the slider, and rung 2 is worth it if picking annoys people |
-| **2. A small trained model** | Looks at the feet in about 60 frames around each moment. Runs on the phone with Core ML | [Step 37](plan.md#measuring-steps-31-to-37). The same test, on people and places it has never seen |
+| **2. A small trained model** | Looks at the feet in about 60 frames around each moment. Runs on the phone with Core ML | [Step 37](plan.md#measuring-steps-50-and-31-to-37). The same test, on people and places it has never seen |
 
 - **Expect rung 1 to find the moment, not the exact frame.** Vision's lowest point is the ankle, and the toes leave last and land first.
 - **The height comes from the two frames.** The curve is only a check, because it scatters more (0.8 to 1.6 cm, against 0.5). If the landing comes more than 30 ms later than the curve says: "You may have landed low. Again?"
@@ -37,7 +91,9 @@ Each rung is built only if the one below isn't good enough.
 
 **What it's for.** The same weight moving faster is a sign of getting stronger, without a heavy test. And a set in which the last rep is much slower than the first was a hard one.
 
-### With the watch, the default
+### With the watch
+
+The default for the lifts below, but not for the power clean, and built after the camera.
 
 The watch measures during sets logged on it, and the user does nothing else. The set is saved first, always. The speed appears on the rest screen a moment later: "0.46 m/s. Last rep 18% slower."
 
@@ -47,6 +103,7 @@ The watch measures during sets logged on it, and the user does nothing else. The
 | **Bench press** | Mixed | Rough, may fail |
 | **Deadlift** | Reps counted well. No study of speed found | Rough, may fail |
 | **Overhead press, rows** | Nothing found | Rough |
+| **Power clean** | Sensors on the bar or body varied by 0.11 to 0.32 m/s at the peak from lift to lift. The wrist turns over in the catch | Not measured. [The camera](#the-power-clean-first) does it |
 | **Pull-ups, dips, machines, dumbbells** | The wrist doesn't move with the weight, or each hand moves alone | Not measured |
 
 - **It needs a short stop at the top** (on the floor for a deadlift). Small errors add up, and each stop resets them. Sets without one are marked rough.
@@ -54,7 +111,7 @@ The watch measures during sets logged on it, and the user does nothing else. The
 
 ### With the phone's camera
 
-Phone on a tripod, about 3 m to the side, at the height of the middle of the lift. The user taps the plate once and gives its size (450 mm unless changed). It films at 60 frames a second, follows the plate and shows each rep. It works without a watch. A wrong plate size, a camera that isn't square to the bar, or someone walking past spoils it.
+Phone on a tripod, about 3 m to the side, at the height of the middle of the lift. The user taps the plate once and gives its size (450 mm unless changed). It films at 60 frames a second, or faster for a [power clean](#the-power-clean-first), follows the plate and shows each rep. It works without a watch. A wrong plate size, a camera that isn't square to the bar, or someone walking past spoils it.
 
 ### Both together
 
@@ -189,6 +246,7 @@ Read as full text or abstract. Solid for jump height from hand-picked frames. Fa
 - **Jump height from video** agrees almost perfectly with lab equipment, and late landings are a source of error ([Gençoğlu 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC10656545/), 21 studies). Operators don't need experience ([Yang 2026](https://pubmed.ncbi.nlm.nih.gov/41586013/)). Following the hip fixed bent-leg landings in the lab ([Nishioka 2025](https://pubmed.ncbi.nlm.nih.gov/39500308/)). An app that finds the frames itself varied by 4.1%, against 2.9% for a force plate ([Tan 2024](https://pubmed.ncbi.nlm.nih.gov/38953840/)). A pose model that sees toes read 5 to 6% high ([Aleksic 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11511341/)). Using gravity for scale is noisy ([2023 study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10249733/)).
 - **Models and clips.** A compact model was within one frame in 96% of cases for tennis (3,345 clips) and 68% for diving (3,000) ([Hong 2022](https://arxiv.org/abs/2207.10213), [code](https://github.com/jhong93/spot)). Jump clips with force plates: [BioCV](https://pmc.ncbi.nlm.nih.gov/articles/PMC11604968/), [on request](https://researchdata.bath.ac.uk/1258/). [ForcePose](https://arxiv.org/abs/2207.05845) has only 50 frames a second. [642 pictures of plates](https://universe.roboflow.com/barbell-weight/barbell-weight-detect), of unchecked origin. We saw only a search summary of the last two. Language models: [frame rates](https://ai.google.dev/gemini-api/docs/video-understanding), and a [test of 21](https://arxiv.org/abs/2503.14935) on fine motion.
 - **At the wrist.** Apple Watch in the squat: typical error 0.064 m/s ([Achermann 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC10383699/), 22 trained people, with short stops). Other sensors: 0.04 to 0.07 in bench, squat and hip thrust ([Balsalobre-Fernández 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5581394/)), fine in [Pelka 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9864822/), not valid in [Orange 2019](https://pubmed.ncbi.nlm.nih.gov/29742745/). An Apple Watch app counted reps well in squat and deadlift, not in bench ([Oberhofer 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8471343/)). Reviews: most sensors valid ([Clemente 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8038306/)), but most studies had no proper reference ([Weakley 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC7900050/)).
+- **The power clean.** Ten weightlifters, 40 to 100% of their best, against 3D cameras at 250 a second: a cable device was within 0.07 m/s from lift to lift at the peak, and the sensors 0.11 to 0.32 ([Thompson 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7404723/)). It tried no phone camera on the clean, and we have read no study that did. For the snatch, 61 elite lifters were measured from the side with a normal camera, the plate as the scale: the bar peaked at 1.9 m/s and dropped 17 cm into the catch, and lifts lost to the front had moved back less ([Nagao 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6628121/)). That is another lift, so it sets no mark here.
 - **By camera.** The best of three apps was off by 0.01 to 0.04 m/s, and the others were worse ([Renner 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11575817/), 589 reps, the reason for our setup). An older app wasn't good enough ([Kasovic 2021](https://pubmed.ncbi.nlm.nih.gov/33666594/)).
 - **Using speed.** No gain in strength over ordinary percentages ([Liao 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8601436/), [Wang 2026](https://pmc.ncbi.nlm.nih.gov/articles/PMC12870409/)). Stopping sets early means less muscle ([Jukic 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC9807551/)). Reps left: squat ([Jukic 2024](https://pubmed.ncbi.nlm.nih.gov/38418370/)), bench ([Martínez-Rubio 2025](https://pubmed.ncbi.nlm.nih.gov/40125884/)), trap bar deadlift ([Chen 2026](https://pubmed.ncbi.nlm.nih.gov/42328880/)), beginners and trained lifters alike ([Morán-Navarro 2019](https://pubmed.ncbi.nlm.nih.gov/29944141/)), without a device ([Halperin 2022](https://pubmed.ncbi.nlm.nih.gov/34542869/)). Max from speed ([Fitas 2024](https://pubmed.ncbi.nlm.nih.gov/39356873/)). Seeing the speed ([Weakley 2023](https://pubmed.ncbi.nlm.nih.gov/37410360/)).
 - **Sensor rates** and the need for a workout session: [Apple, 2023](https://developer.apple.com/videos/play/wwdc2023/10179/).
