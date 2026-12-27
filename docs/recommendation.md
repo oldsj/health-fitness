@@ -53,7 +53,7 @@ If `derived` is more than `derived_ok_days` (3) old, confidence drops and the an
 2. Run all daily rules. Each one that fires returns *limits* (for example "easy running only", "max 8.5 km", "no lower-body lifting"). Combine them by taking the strictest of each.
 3. Lay out the remaining days with today's limits applied. Today's cell is the pick.
 4. If it's a run, fit distance and time to the caps. If it's a ride or a walk, set the minutes. If it's a lift, choose the workout and build the sets.
-5. The headline reason is the first fired rule, in table order, that ruled out what the plan had for today. If none did, it's the plan's reason, from the user's own week: "Quality day: 9 weeks to your 10K", "Second of three lifts this week", "An easy ride between two lift days".
+5. The headline reason is the first fired rule, in table order, that ruled out what the plan had for today. If none did, it's the plan's reason, from the user's own week: "Quality day: 9 weeks to your 10K", "Second of three lifts this week", "An easy ride between two lift days". On a day of rest, a workout that the week still owes and has no other day for counts as today's: the reason is what held it back, a daily rule, a lift yesterday (W3) or a day off. "Nothing is left for this week" is said only when that is so.
 
 ## Daily rules, in order
 

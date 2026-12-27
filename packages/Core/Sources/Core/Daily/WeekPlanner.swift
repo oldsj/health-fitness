@@ -58,6 +58,8 @@ final class WeekPlanner: Sendable {
         var ignoresDeadlines = false
         /// Leaves yesterday's hard run or lift to the daily rules, which say so.
         var ignoresYesterday = false
+        /// As if yesterday had been a day of rest, and the days before it too.
+        var isAfterRest = false
         /// The week that the user arranged.
         var kept: [PlannedWorkout] = []
         /// What the user puts on a day goes past what holds the week in place, and may use a usual rest day.
@@ -304,6 +306,7 @@ final class WeekPlanner: Sendable {
             layout.before.hasHardRun = false
             layout.before.hasHeavyLegs = false
         }
+        if ask.isAfterRest { layout.before = WeekLayout.Before() }
         layout.trainedDays = weekDays.filter { $0 < day }.count { log[$0]?.isTraining == true }
         layout.intent = targets?.intent.map { $0 == .target ? .target : .finish } ?? .none
         layout.raceDay = targets?.raceDay
@@ -318,7 +321,7 @@ final class WeekPlanner: Sendable {
 
     /// What the days from today on owe. With Keep my days nothing goes to another weekday: what an earlier day
     /// was for is gone, and so is what today rules out, but a hard run is an easy one then.
-    private func owed(_ ask: Ask) -> Mix {
+    func owed(_ ask: Ask) -> Mix {
         guard !config.plan.daysCanMove else { return owed }
         let usual = ask.kept.filter { $0.day >= day }.map { PastPlan.Workout($0.day, $0.kind) }
         guard let hold = hold(ask) ?? (usual.isEmpty ? nil : WeekHold(usual, from: day, keepsDays: true))
