@@ -312,6 +312,9 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
     public var doneSets: Int { work.count { $0.state == .done } }
     private var work: [Set] { exercises.flatMap(\.sets).filter { $0.role != .warmup && !$0.isAdded } }
 
+    /// All that count for the load, also those that the user added.
+    public var allDoneSets: Int { exercises.flatMap(\.sets).count { $0.isWork && $0.state == .done } }
+
     /// Whether any set was done, warm-ups included.
     var hasSets: Bool { exercises.contains { $0.sets.contains { $0.state == .done } } }
 

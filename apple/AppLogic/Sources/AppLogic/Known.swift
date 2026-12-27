@@ -465,6 +465,7 @@ extension Lift {
         self.init(
             id: lift.id.text, day: lift.day.date,
             minutes: minutes ?? (isKnown ? end.date.timeIntervalSince(lift.startedAt.date) / 60 : nil),
+            sets: lift.allDoneSets,
             effort: lift.effort.map { Effort($0, by: .user) } ?? effort, legs: .hardSets(lift.hardLegSets))
     }
 

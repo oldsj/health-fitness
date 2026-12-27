@@ -9,7 +9,7 @@ public struct UsualWeek: Hashable, Sendable {
         public var count: Int
         /// The weekdays that it is on in at least half of the weeks. 1 is Monday. Empty if it moves around.
         public var weekdays: [Int]
-        /// How long one usually is. `nil` if none of them says.
+        /// How long one usually is. `nil` if none of them says. A lift by its sets, not by the clock.
         public var minutes: Double?
     }
 
@@ -62,7 +62,9 @@ extension History {
         let all: [WorkoutKind: [Session]] = [
             .easy: runs.map { Session(day: $0.day, minutes: $0.minutes) },
             .long: runs.filter(isLong).map { Session(day: $0.day, minutes: $0.minutes) },
-            .lift: lifts.filter { $0.counts(config) }.map { Session(day: $0.day, minutes: $0.minutes) },
+            .lift: lifts.filter { $0.counts(config) }.map {
+                Session(day: $0.day, minutes: $0.workMinutes(config))
+            },
             .ride: rides.filter { $0.countsForWeek(config) }.map {
                 Session(day: $0.day, minutes: $0.minutes)
             },

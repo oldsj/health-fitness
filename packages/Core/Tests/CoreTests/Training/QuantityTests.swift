@@ -280,3 +280,13 @@ func log(
         #expect(after(42.2, 7) == true && after(42.2, 21) == false && after(42.2, 22) == nil)
     }
 }
+
+/// The load of a lift comes from its sets: hours at home with little in them don't count, warm-ups aren't in `sets`,
+/// and one that nobody counted is an hour at most. Unknown isn't zero.
+@Test func liftLoadIsFromSets() {
+    func load(_ minutes: Double?, _ sets: Int?) -> Double? {
+        Lift(id: "a", day: LocalDate("2026-03-03")!, minutes: minutes, sets: sets, legs: .none).load()?.value
+    }
+    #expect(load(45, 13) == 195 && load(180, 13) == 195 && load(nil, 13) == 195)
+    #expect(load(45, nil) == 225 && load(180, nil) == 300 && load(nil, nil) == nil)
+}
