@@ -7,7 +7,7 @@
 ## Rules decide, tools report
 
 - The picks are made on the devices. A tool says what was picked and why, from what the app saved. It never works out a pick, a limit or the state of a sore spot, and it never suggests one.
-- A tool can't write. It gets a way to read one person's records and gives back an answer.
+- A tool can't write, with one exception that is planned: [`propose_week`](planning.md#what-a-proposal-can-say) writes a proposal, which does nothing until the person accepts it. A tool gets a way to read one person's records and gives back an answer.
 - **A pick can be older than what the person said since.** Then a tool doesn't pass on its workouts. See [Whether a pick still stands](#whether-a-pick-still-stands).
 - **Unknown is not zero.** A missing night, distance or check-in is left out of an average and counted as missing. An average says how many nights or days it rests on. With fewer than five, `before` says `few_cases`. Only a workout that Health or our own recorder has says from when to when days are known. A lift that was logged or came from a file says nothing about the days around it.
 - An answer is JSON of at most 6 KB, about at most a year. What was cut from a list is counted in `left_out`. A unit is in the name of its field, distances are in the unit of the person's profile, and weights are as they were entered.
@@ -49,7 +49,7 @@ An answer names the closed groups it would have used in `not_shared`. If a close
 Planned, and built together with Claude in the app, not before. The owner asked for "an AI opt-in page for onboarding, nothing obtrusive".
 
 - **One calm page at the end of the opening,** after "This week" and before Today. It never holds up the pick, the past coming in, or a screen about pain.
-- **It says three things in plain words:** what it does (answers questions about your training, and says what your reps on video show), what it reads (the groups you turn on below, never your name, routes, videos or typed words), and who gets it (Anthropic, the company that makes Claude).
+- **It says three things in plain words:** what it does (answers questions about your training, proposes a week when you ask, and says what your reps on video show), what it reads (the groups you turn on below, never your name, routes, videos or typed words), and who gets it (Anthropic, the company that makes Claude).
 - **Off until the person says yes there.** Two buttons of the same size: "Turn on" and "Not now". Nothing is filled in, and no second "are you sure".
 - **"Not now" is final.** The page doesn't come back by itself, and no badge, card or notification brings it up. Someone who set the app up before the page existed finds it in Settings only.
 - **The three groups above stay off after "Turn on",** each with its own switch on the page. Without them Claude sees workouts, plans and lifts.

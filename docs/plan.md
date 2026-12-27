@@ -2,11 +2,11 @@
 
 The part down to [Gates](#gates) takes five or six minutes. After it come short details, then notes for builders. It is called "Training" under its icon, and every example here is invented.
 
-Related docs: [recommendation.md](recommendation.md) has the rules, [architecture.md](architecture.md) says how they are built, [learnings.md](learnings.md) has the pitfalls, and [ui.md](ui.md) has the screens. [food-and-weight.md](food-and-weight.md) covers food, the optional logs, and losing or gaining weight. [records.md](records.md) covers personal bests and progress without a goal, [measuring.md](measuring.md) jumps from video and bar speed, and [running.md](running.md) recording runs ourselves.
+Related docs: [recommendation.md](recommendation.md) has the rules, [architecture.md](architecture.md) says how they are built, [learnings.md](learnings.md) has the pitfalls, and [ui.md](ui.md) has the screens. [food-and-weight.md](food-and-weight.md) covers food, the optional logs, and losing or gaining weight. [records.md](records.md) covers personal bests and progress without a goal, [measuring.md](measuring.md) jumps from video and bar speed, [planning.md](planning.md) planning a week with Claude, [metrics.md](metrics.md) what the body page shows and passing health data on, and [running.md](running.md) recording runs ourselves.
 
 ## The short version
 
-- **The first version is steps 2 to 10, up to [gate 1](#gate-1-is-the-daily-pick-good-enough-to-rely-on).** Nothing about records, measuring, food logs or an assistant is built before that gate. One exception is step 27, the record rules: it is already being finished, and then this work stops too. The server side of letting Claude read the data, with made-up data, is a second exception, and it doesn't hold up the first version.
+- **The first version is steps 2 to 10, up to [gate 1](#gate-1-is-the-daily-pick-good-enough-to-rely-on).** Nothing about records, measuring, food logs or an assistant is built before that gate. One exception is step 27, the record rules: it is already being finished, and then this work stops too. The server side of letting Claude read the data, with made-up data, is a second exception, and it doesn't hold up the first version. The third is [planning a week with Claude](planning.md) by copy and paste, because that is a main way to plan.
 - **The first version on the wrist is step 7.** It shows today's workout and why, starts a run in Apple's Workout app, and asks how you feel and how a sore spot is doing.
 - **Our own run recorder comes right after it,** in [steps 44 and 45](#recording-runs-steps-44-to-48): first steady runs, then runs with steps. Then nobody builds a workout by hand anymore.
 - **Four of the six steps before it need no Xcode**, so work can start today.
@@ -14,6 +14,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 - **The first wrist version works even if those tests go badly.** At worst, the owner starts the run in the Workout app by hand.
 - **The wait is on two things only the owner can do:** set up Xcode with the phone and watch, and do one short test run.
 - **StrongLifts stays in use** until ours is as quick, a restore has been tested with real data, and the owner says stop.
+- **Bevel and Health Auto Export stay too,** until ours [does what each of them does](metrics.md#when-the-other-apps-go) and the owner says stop. The six night metrics, VO2 max and the widget come first (step 54), then health data to the owner's own dashboard (step 55).
 
 ## The first wrist version
 
@@ -66,6 +67,12 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 29 | Records on the phone: bests from old runs, typed results, the cards | Yes | 6, 27, 28 | 11 to 26 | |
 | 52 | **Three levels of intensity,** with the recovery score leading more on Aggressive | Yes | 7 | 8 to 23 | |
 | 53 | **Lifting at your own pace:** load from sets, a lift that stays open, rest between sets | Partly | 20 | 24 to 29 | |
+| 54 | **Metrics up front:** six for the night, VO2 max, a widget | Yes | 8 | 11 to 29 | |
+| 55 | **Health data to a place of your own,** by itself and without gaps | Yes | 54 | 11 to 29 | |
+| 56 | Cardio load, long trends, the day as a line, two ages. **Then Bevel can go** | Yes | 54 | 11 to 29 | |
+| 57 | **Load per muscle group,** and which are still tired | Partly | 17, 53 | 24 to 29 | |
+| 58 | **Plan with Claude by copy and paste,** and paste a plan you already have | Partly | 7, 45 | 14 to 29 | |
+| 59 | **Plan with Claude inside the app,** with the person's own key | Yes | 58, the rules in Rust | 14 to 29 | |
 | 41 | Optional logs: rules, and storage that stays on the phone | No | Gate 1, 4, 24 | 11 to 23 | |
 | 42 | Optional logs on the phone | Yes | 8, 12, 41 | 13 to 23 | |
 | 43 | "Say more": typed words become suggested taps | Yes | 42 | 13 to 26 | 40 sentences |
@@ -79,6 +86,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 19 | Workouts and gym setup on the phone | Yes | 14, 15 | 16 to 18 | |
 | 20 | Watch lift logger | Yes | 18, 19 | 16, 21 | |
 | 21 | Server live, phone syncing, restore tested | Yes, for the phone part | 6, 15, 16 | 19, 20 | |
+| 60 | **Plan from the Claude app** through a connector (MCP) | No | 21, 58 | 19, 20 | |
 | 22 | Import, then the first real lifts | Yes | 17, 20, 21 | 23 | |
 | 23 | History, charts, phone view of a lift | Yes | 20 | 22 | |
 | | **Gate 3, then StrongLifts stops** | | | | |
@@ -160,6 +168,8 @@ Work stops at each one until the owner says yes. An agent's message is never a y
 | **OK 5** | Real data goes to the server, in step 21 | From here on Cloudflare holds a copy |
 | **OK 6** | Import of the real StrongLifts file, in step 22 | Can be undone as a batch |
 | **OK 7** | StrongLifts stops, at gate 3 | Our app becomes the only lift log |
+| **OK 8** | The first real health data goes to the owner's own dashboard, in step 55 | Raw heart rate and weight leave the phone, only to that address |
+| **OK 9** | Health Auto Export stops, and Bevel stops, [each by itself](metrics.md#when-the-other-apps-go) | Ours is the only one that feeds the dashboard, or shows recovery |
 
 Every deploy of the server, to lab or live, is [made by the owner, by hand](architecture.md#releasing-the-server). GitHub can't deploy it.
 
@@ -279,7 +289,7 @@ None of them stops the first wrist version.
 | Data | `packages/Store`, `server/`, `schemas/` | 4, 15, 16, 17, 21 (server), 28, 30 (file), 41 (storage), 44 (storage) |
 | Apps | `apple/` | 5, 6, 7, 8 (reading), 9, 10, 12, 18 to 23, 26, 29, 30 (screens), 32 to 37, 42 to 48 |
 
-- **Reviewed by a second agent that wrote none of it:** steps 2, 4, 7, 11, 15, 16, 21, 25, 30, 44 and 45. These cover pain stops, data loss, location, sign-in, deletion and the limits on losing weight.
+- **Reviewed by a second agent that wrote none of it:** steps 2, 4, 7, 11, 15, 16, 21, 25, 30, 44, 45, 55, 58 and 60. These cover pain stops, data loss, location, sign-in, deletion and the limits on losing weight.
 - **Build in parallel what can be.** The owner chose this over finishing one release at a time. A step starts when what it needs is done, whatever release it is in. Gates still decide what the owner relies on, and every OK point still waits for the owner.
 - **Share the main Mac.** Other projects run there. At most about 5 agents at once, builds at low priority with few jobs, one heavy job at a time, and none while the 1-minute load is 60 or more. [Which checks to run when](../AGENTS.md#commands).
 - **Three copies of the app**, each with its own bundle ID and its own icon color, so a test can never touch real data:
@@ -644,6 +654,48 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
 
 - **Builds:** [the load of a lift from its sets](recommendation.md#lifting-load), which comes before the rules move to Rust. Then, with the other lifting work, [a lift that stays open for hours or is split over the day](ui.md#a-lift-with-long-breaks), and the rest between sets, kept with each set.
 - **Done when:** the same 13 sets give the same load in 45 minutes and in 3 hours. A lift in two parts on one day is one lift, with no set lost or doubled. An imported lift never gets a rest time. No long break causes a notification.
+
+### 54. Metrics up front
+
+- **Order:** right after the workout override, beside the move of the rules to Rust. It reads and shows, and changes no pick.
+- **Builds:** breathing rate, blood oxygen, wrist temperature and VO2 max from Health, for the past too. [The six, VO2 max and the widget](metrics.md#what-comes-first).
+- **Done when:** a night without one of them shows a dash, never yesterday's. The widget shows no number on a locked phone. All six and VO2 max are on the first screen of Body.
+
+### 55. Health data to a place of your own
+
+- **Order:** after 54, which reads the same kinds. It doesn't need our server.
+- **Builds:** [the sender](metrics.md#health-data-to-a-place-of-your-own), and a small receiver in the tests. The dashboard's side is built in its own repo.
+- **Done when:** with invented data, a week without a connection arrives complete and once. Another host, plain HTTP and a redirect are refused. The key is in no log, copy or export. A kind that is switched off is never sent. After 2 days without a delivery the app says so.
+- **Reviewed by an agent that wrote none of it.** Real data goes out only after OK 8.
+
+### 56. Load, trends, the day and two ages
+
+- **Builds:** the rest of [the table](metrics.md#what-comes-first), and the question of the two weeks on the page of step 9.
+- **Done when:** the paper's example gives its blood age, and eight of nine values give none. Then the [two weeks beside Bevel](metrics.md#bevel).
+
+### 57. Load per muscle group
+
+- **Order:** the rule goes straight into the Rust core, after the load rules have moved and with step 53. The page comes with step 56.
+- **Builds:** [the load, the usual and "still tired"](recommendation.md#load-per-muscle-group), from logged and imported sets.
+- **Done when:** an imported history gives a level on the first day. The same sets give the same load, however long the lift took. With tired legs no quality or long run is picked at any level. No pick gets harder than without this step. A set without a rating never counts as easy only because the rating is missing.
+
+### 58. Plan with Claude by copy and paste
+
+- **Order:** once the daily plan and the load rules are in Rust, because the check of a week uses them. Before the other rules move.
+- **Builds:** the reader of a pasted plan and [the check of each day](planning.md#what-the-check-says), both in the Rust core. The text to share, the page with the week, "Use this week", and the way to the watch.
+- **Done when:** the example week is read whole. A proposal over the cap, on a sore spot, on tired legs and after a day that isn't known gets the right word, as vectors. A line that isn't clear is never guessed. Nothing changes before the tap. A week that was accepted still gets easier on a bad morning. The shared text has nothing from a group that is off.
+- **Reviewed by an agent that wrote none of it.**
+
+### 59. Plan with Claude inside the app
+
+- **Builds:** [the page that asks](questions.md#the-page-that-asks), the key in the Keychain, the tools of `server/crates/tools` on the phone, and `propose_week`.
+- **Done when:** with invented data, ten conversations end in a proposal that the check can read. No tool but `propose_week` writes. A pasted sentence that gives Claude orders changes no limit. Without a key or a connection the page says so, and the week goes on.
+
+### 60. Plan from the Claude app
+
+- **Builds:** the MCP route with the same tools, behind Cloudflare Access, and proposals in sync.
+- **Done when:** in lab with invented data, a proposal from the Claude app on a phone reaches our app and, after the tap, the watch. Another person's records can't be opened. After the switch is off, the next call is refused.
+- **Reviewed by an agent that wrote none of it.** Real data only after OK 5 and the person's yes on the page.
 
 ### 51. Jumps with a run-up
 

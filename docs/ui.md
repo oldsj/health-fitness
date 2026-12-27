@@ -209,6 +209,8 @@ What of the week is still the app's guess is said on top. Saving "Change your we
 
 **Purpose:** what the app knows about recovery and load, never mixed into one number.
 
+**Planned: metrics first** ([metrics.md](metrics.md#what-comes-first)). The six night metrics, each with its number, a word and a dot on the user's own range, are on top. VO2 max with its trend is right below. Everything else is one tap away at most.
+
 - **Recovery:** the score with its word, a sentence, 14 nights as dots with the Low band shaded, then the three parts, HRV, sleeping heart rate and sleep, each on a track with the user's usual range. Sleep shows last night and the three nights before it. "Night by night" lists the 14.
 - **Running:** miles a week as bars, this week's plan hatched. Rows for the last 7 days, the usual week, the longest run in 30 days and the most to run today, with why when it isn't obvious. Hidden for someone with no run in 28 days and none planned.
 - **Lifting:** hard sets for legs, push and pull in the last 7 days, with a dashed line at the aim of 4. From release 3.
