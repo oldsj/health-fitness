@@ -127,6 +127,7 @@ private struct TwoLevels {
         // What nobody knows of these days could be the most of them, and `sevenLoad` has only the rest of it.
         if extra == "opened" {
             let yesterday = today.day.adding(days: -1)
+            #expect(isUsualKnown, place)
             #expect(through >= yesterday && !seven.contains { $0.day <= yesterday && $0.load == nil }, place)
         }
         guard let offer, offer.kind != .walk else { return }

@@ -170,7 +170,7 @@ final class Decision {
         let kept = today.daysOff.union(past?.keptRest ?? [])
         let isRaceWeek = goal.map { [.taper, .race, .recover].contains($0.phase) } ?? false
         var level = LevelToday(
-            config.plan, first, recovery, log, keptRest: kept,
+            config.plan, config.training, first, recovery, log, keptRest: kept,
             hasRuns: WeekPlanner.mix(config.plan).runs > 0, isRaceWeek: isRaceWeek)
         let usual = UsualWeeks(of: day, level.week, config)
         let plainWeek = { [saved, past, targets] (level: LevelToday) -> WeekPlanner in
