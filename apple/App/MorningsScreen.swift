@@ -95,7 +95,7 @@ struct HowItPicks: View {
                 Text("Then it checks today. Each of these can make the day easier or a day of rest:")
             }
             Section {
-                Text("A warning sign, being ill, or a sore spot")
+                Text("A warning sign, being sick, or a sore spot")
                 Text("A hard workout of any kind, a lift or a race in the days before")
                 Text("Several training days in a row")
                 Text("Feeling tired")

@@ -326,7 +326,7 @@ private struct StepsPage: View {
     }
 }
 
-/// Fine, Tired or Ill, and below them the way to report what is wrong, all without scrolling. Ill stays on
+/// Fine, Tired or Sick, and below them the way to report what is wrong, all without scrolling. Sick stays on
 /// until the user says that it has passed.
 private struct FeelPage: View {
     let onWrong: () -> Void
@@ -336,7 +336,7 @@ private struct FeelPage: View {
         ScrollView {
             VStack(spacing: 6) {
                 if model.known?.wellbeing.isIll == true {
-                    Text("You said you're ill. No training until it has passed.").font(.footnote)
+                    Text("You said you're sick. No training until it has passed.").font(.footnote)
                     if ill.isEmpty {
                         // The report is still on its way, and only the day says so.
                         Text("You said this on your phone. Say there when it has passed.").font(.footnote)
@@ -349,7 +349,7 @@ private struct FeelPage: View {
                         feel("Fine", .fine)
                         feel("Tired", .tired)
                     }
-                    feel("Ill", .ill)
+                    feel("Sick", .ill)
                 }
                 Button("Something feels wrong", action: onWrong).buttonStyle(QuietButton(minHeight: 44))
             }

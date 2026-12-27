@@ -38,7 +38,7 @@ struct FeelsWrongScreen: View {
                 }
                 Section {
                     Button("A sore spot") { isOpeningSpot = true }.frame(minHeight: 44)
-                    Button("Just ill") {
+                    Button("Just sick") {
                         if model.save({ try $0.saveFeel(.ill, on: Day(model.known.today)) }) { dismiss() }
                     }
                     .frame(minHeight: 44)

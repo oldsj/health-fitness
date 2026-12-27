@@ -285,8 +285,8 @@ extension Decision {
                         ? "No training on the day of a warning sign, even with a doctor's OK."
                         : "Stop. Call 911 or your local emergency number.", [.illness]
                 )
-            case .ill: return ("You're ill, so rest until it has passed.", [.illness])
-            case .easyDayAfterIll: return ("This is your first day back after being ill", [.illness])
+            case .ill: return ("You're sick, so rest until it has passed.", [.illness])
+            case .easyDayAfterIll: return ("This is your first day back after being sick", [.illness])
             case .easyDayAfterEmergency:
                 return ("This is your first day back after a warning sign", [.illness])
             case .soreSpot(let id, _, let state, _):
@@ -690,7 +690,8 @@ extension Decision {
             switch fired.rule {
             case .spacing: "Legs may still be tired from yesterday."
             case .ill:
-                fired.reasons.contains(.ill) ? "You're ill, and rest is the better choice." : "\(cause.text)."
+                fired.reasons.contains(.ill)
+                    ? "You're sick, and rest is the better choice." : "\(cause.text)."
             case .gettingWorse where kind.isRun:
                 normalRules.isShortRunLeft
                     ? "\(cause.text). Keep it short, and stop if it hurts."

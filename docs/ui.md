@@ -121,7 +121,7 @@ From top to bottom:
 2. **The reason,** one sentence from the engine. Below it, what to do in a line: "6 times 2 minutes hard". Last night is one small line there too.
 3. **[Today's open place with the piece that fits](#today-one-place-one-piece).** All of this is in view without scrolling, also on the smallest phone, where the picture gets smaller.
 4. **What to do now.** Run: "Ready on your watch. Open the app there and tap Start." The phone can't start a run, so it shows no Start button. Without a watch that has the app, a run is started like a ride. Ride or walk: "Start it in the Workout app. It shows up here by itself." Lift from release 3: a Start button.
-5. **How do you feel?** Fine, Tired, Ill. Below it, always: [Something feels wrong](#something-feels-wrong). Both stay at the bottom of the screen while the rest scrolls.
+5. **How do you feel?** Fine, Tired, Sick. Below it, always: [Something feels wrong](#something-feels-wrong). Both stay at the bottom of the screen while the rest scrolls.
 6. **What went into this:** recovery, sleep, the week so far, sore spots. With runs in it, the last 7 days of running. Each row opens its detail.
 7. **What would change it:** up to two lines.
 8. **This week:** once today is done, and on a rest day from the morning, the week takes the place of the open place. Before that, a line opens it.
@@ -478,7 +478,7 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 | Very short of breath | (same button) |
 | Back pain with numb, weak or tingling legs. *Or numb between the legs, or new bladder or bowel trouble* | Back pain with numb or weak legs, with the same small text |
 | A sore spot | A sore spot |
-| Just ill | Just ill |
+| Just sick | Just sick |
 
 **The stop screen.** "Stop now. Call 911 or your local emergency number. Tell someone near you." One red button calls 911. Where 911 isn't the number, the button is left out and the words stay, so the app never dials a wrong one. There is no "are you sure" before it, because the screen itself does nothing but show the words. The system asks before a call, as usual.
 
@@ -488,7 +488,7 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 
 **A sore spot.** On Today it opens the check-in, or a new issue. On the watch a new spot can't be described, so running is off for today: "Describe it on your phone when you can." During a run: "Stop running", with End the run or Keep recording. During a lift: "Stop front squat. Carry on with the rest?" It isn't a miss, and the check-in comes in the evening.
 
-**Just ill** sets the feel to Ill.
+**Just sick** sets the feel to Sick.
 
 ## Watch screens
 
@@ -505,7 +505,7 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 | Exercises, one page down from Today, lift | Each exercise with its sets, weight and plates | "Do B instead", for each other workout |
 | During a lift | [The lift logger](#watch-lift-logger), in place of all pages | The set |
 | Steps | Each part with its effort or heart rate limit. Repeats are one block: "6 times" | None |
-| How do you feel? | Fine, Tired, Ill, Something feels wrong | None |
+| How do you feel? | Fine, Tired, Sick, Something feels wrong | None |
 | The run | [One big number](#during-a-run), two smaller ones, and what is left | None. Controls are a swipe away |
 | Out on your run | Only when Apple's app records it: "The Workout app has it." | Something feels wrong |
 | Run done | Distance and time, how the hard parts went. [The piece goes in](#a-piece-goes-in), and one line if it was a [new best](records.md#where-it-shows) | Check the knee, or Done |
@@ -543,11 +543,11 @@ Our own recorder, from step 44. Everything has to be read in one glance, moving,
 
 **Without a pick** there is "Start a run" with how far it may go today, "easy only" and "no hills" where that holds, and the heart rate to stay under, or why no run is possible. On race day it is "Start your race". When something speaks against it, that sentence comes first and the button is a quiet "Start a run anyway", never the main one. Below it is "Start Lift A" with the next of the user's own workouts, in the same way. The check-in is there too. Nothing starts while something about a sore spot is still on its way from the phone.
 
-**Before the start:** today's run, then Start. Below it "On a treadmill". Three seconds count down, and a tap skips them. If the day isn't what the screen said anymore when they are over, because the user is ill or a lower limit came in, no run begins and Today says "Today has changed. Look again before you start." The first time, one screen says what the watch is about to ask for and why, with Go on and Not now.
+**Before the start:** today's run, then Start. Below it "On a treadmill". Three seconds count down, and a tap skips them. If the day isn't what the screen said anymore when they are over, because the user is sick or a lower limit came in, no run begins and Today says "Today has changed. Look again before you start." The first time, one screen says what the watch is about to ask for and why, with Go on and Not now.
 
 **Afterwards:** the piece goes in, then the sore spot, which can wait with Later, then for a hard run "How hard was it?" with four answers ([order](running.md#after-the-run)).
 
-**Something feels wrong, during a run.** An emergency sign ends the run and shows the stop screen. Just ill ends it too: "Rest until it passes". A sore spot ends the steps at the first tap, and then asks where it is. Next comes "Stop running. Walk back only if that doesn't make it worse. If it does, get a ride.", with End the run and Keep recording. The number and the signs are asked for after the run.
+**Something feels wrong, during a run.** An emergency sign ends the run and shows the stop screen. Just sick ends it too: "Rest until it passes". A sore spot ends the steps at the first tap, and then asks where it is. Next comes "Stop running. Walk back only if that doesn't make it worse. If it does, get a ride.", with End the run and Keep recording. The number and the signs are asked for after the run.
 
 The mock-up is [mockups/run/index.html](mockups/run/index.html), with the screen we passed on: the whole display as one color that drains. It is easier to catch from the corner of the eye. But its edge runs through the digits, and a bright screen costs battery.
 
@@ -610,7 +610,7 @@ The next set comes back by itself when rest ends.
 
 **Summary.** Sets, minutes, [the piece going in](#a-piece-goes-in), "How hard was it?" with the four answers of a hard run, next time's weight for each exercise, and one line if there was a [new best](records.md#where-it-shows).
 
-**Always On.** Same places, thinner and dimmer, no filled areas and no buttons drawn: exercise, weight, reps and plates, or the clock and the next set. The clock is system timer text. Raising the wrist or a tap brings the full screen back, and that tap doesn't log anything. A stop, or being ill, shows here too, in place of the exercise and its weight.
+**Always On.** Same places, thinner and dimmer, no filled areas and no buttons drawn: exercise, weight, reps and plates, or the clock and the next set. The clock is system timer text. Raising the wrist or a tap brings the full screen back, and that tap doesn't log anything. A stop, or being sick, shows here too, in place of the exercise and its weight.
 
 **Not saved.** If the store refuses a set, the button doesn't turn into rest. It says "Not saved. Tap again", with a long haptic. The confirming haptic comes only after the set is on disk.
 

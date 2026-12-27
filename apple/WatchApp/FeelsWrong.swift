@@ -56,7 +56,7 @@ struct FeelsWrong: View {
                         model.recorder.somethingFeelsWrong()
                         if open.isEmpty { reportNewSpot() } else { step = .spots }
                     }
-                    Button("Just ill") {
+                    Button("Just sick") {
                         let isSaved = model.save { try $0.saveFeel(.ill, on: Day(model.day)) }
                         model.stopRun()
                         if isSaved { dismiss() }

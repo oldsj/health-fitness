@@ -568,7 +568,7 @@ private struct GettingWorse: View {
     }
 }
 
-/// Fine, Tired or Ill. Ill stays on until the user says that it has passed.
+/// Fine, Tired or Sick. Sick stays on until the user says that it has passed.
 struct FeelButtons: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var size
@@ -578,7 +578,7 @@ struct FeelButtons: View {
     var body: some View {
         if model.known.wellbeing.isIll {
             VStack(spacing: 8) {
-                Text("You said you're ill. No training until it has passed.").font(.headline)
+                Text("You said you're sick. No training until it has passed.").font(.headline)
                     .multilineTextAlignment(.center)
                 Button("It has passed") {
                     model.save { writer in
@@ -598,7 +598,7 @@ struct FeelButtons: View {
                 layout {
                     button("Fine", .fine)
                     button("Tired", .tired)
-                    button("Ill", .ill)
+                    button("Sick", .ill)
                 }
             }
         }
