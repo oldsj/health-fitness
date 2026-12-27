@@ -465,6 +465,7 @@ unsent         (peer_id, kind, id, number)                        -- not confirm
 - **Closing an issue** means it was a mistake and was never there. It takes back the signs that are on, with the reason `issue_closed`, and is refused if the user wasn't shown one of them, or an answer with pain above 0. `closing_json` keeps when and where that was, the day, and the answers with pain that they saw. If a sign is on or there is another answer with pain, in the issue or in one of its check-ins, the issue stays open. Reopening it brings back everything that closing took, and nothing the user took back otherwise. Closing and reopening merge by their own time, so another change to the issue can't undo them. An issue that got better isn't closed: `resolved` is a state that `Core` works out.
 - **A new sore spot on the watch** can't be described there, so it isn't an issue. The watch saves an `answer` for the day with the question `new_sore_spot` (`Answer.newSoreSpot`) and the value `true`. `Core` gives no run that day, and the phone asks the user to describe it.
 - **"There is nothing older"** is an `answer` too, with the question `nothing_older_workouts` or `nothing_older_nights` and the value `true`. It holds for good, not only for its day, until a later one says `false`.
+- **"Keep Tuesday as a rest day"** is an `answer` on that day, with the question `keep_rest` and the value `true`, or `false` once the day is opened again.
 
 ### Where each result lives
 

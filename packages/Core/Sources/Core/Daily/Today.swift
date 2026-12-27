@@ -35,6 +35,8 @@ public struct Today: Hashable, Codable, Sendable {
     public var choice: Choice?
     /// A newer plan than the one in `derived`.
     public var week: SavedWeek?
+    /// The same for the plan of the days that are over.
+    public var past: PastPlan?
 
     public init(at moment: LocalMoment, trainingThrough: LocalDate?) {
         self.moment = moment

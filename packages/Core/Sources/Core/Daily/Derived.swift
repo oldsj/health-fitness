@@ -1,7 +1,7 @@
 import Foundation
 
 /// The version of the rules. Goes up when the same input can give another answer.
-public let engineVersion = 6
+public let engineVersion = 7
 
 /// What `derive` hands on. Together with what is new today it is all that `decide` needs, so a
 /// watch can pick without the phone.
@@ -12,13 +12,14 @@ public struct Derived: Hashable, Codable, Sendable {
     public let engineVersion: Int
     public let configVersion: Int
     /// The training of the last 90 days, one row for each day that had any.
-    public let log: DayLog
+    public internal(set) var log: DayLog
     /// Baselines for the nights to come. `nil` while the app doesn't read sleep.
     public var recovery: RecoveryHistory?
     /// Whole, with every check-in: a shortened copy could lose a `stop`.
     public let pain: [PainRecord]
     public let wellbeing: WellbeingLog
     public let week: SavedWeek?
+    public let past: PastPlan?
     public let targets: WeekTargets?
     /// The race, with its verdict and what it asks of the next weeks.
     public let race: RaceOutlook?
@@ -42,7 +43,8 @@ public func derive(_ history: History, config: Config) -> Derived {
                 baselines: RecoveryBaselines(for: last, nights: nights, config: config.recovery),
                 recentNights: recent.recentNights, recentScores: recent.recentScores)
         },
-        pain: history.pain, wellbeing: history.wellbeing, week: history.week, targets: history.targets,
+        pain: history.pain, wellbeing: history.wellbeing, week: history.week, past: history.past,
+        targets: history.targets,
         // Nobody can ask for a race that has no plan.
         race: history.race.flatMap { goal in
             guard goal.refusal == nil else { return nil }

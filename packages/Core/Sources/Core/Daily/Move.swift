@@ -44,6 +44,7 @@ extension Decision {
         var ask = ask
         ask.ignoresDeadlines = true
         let now = planner.lay(ask)
+        ask.isByHand = true
         let layout = planner.layout(ask)
         var cells = now.days.map(\.cell)
         guard let from = now.days.firstIndex(where: { $0.date == move.from }),

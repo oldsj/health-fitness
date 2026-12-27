@@ -459,6 +459,23 @@ extension WeekShift {
     }
 }
 
+extension MissedDay {
+    /// "You rested Saturday, so Tuesday is open."
+    func words(on today: LocalDate) -> String {
+        let restedThen = "You rested \(rested.name(on: today))"
+        if let extra {
+            guard let insteadOf else {
+                return "\(restedThen). If you like, today has room for \(extra.kind.name.withArticle)."
+            }
+            let day = insteadOf.name(on: today)
+            return "\(restedThen). If you like, have \(extra.kind.name.withArticle) today and leave out "
+                + (day == "tomorrow" ? "tomorrow's." : "this \(day)'s.")
+        }
+        let day = restDay.name(on: today)
+        return isOpen ? "\(restedThen), so \(day) is open." : "\(day.capitalizedFirst) stays a rest day."
+    }
+}
+
 extension String {
     /// "on Thursday", but "tomorrow"
     var onDay: String { ["today", "tomorrow", "yesterday"].contains(self) ? self : "on \(self)" }

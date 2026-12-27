@@ -12,6 +12,9 @@ struct LaidWeek {
     /// Everything done and planned so far, as if the plan had been followed.
     var log: DayLog
 
+    /// What can hold the week in place.
+    var plan: [PastPlan.Workout] { days.flatMap { day in day.workouts.map { .init(day.date, $0) } } }
+
     func kinds(on date: LocalDate) -> [WorkoutKind] {
         days.first { $0.date == date }?.workouts.map(\.kind) ?? []
     }
@@ -55,8 +58,11 @@ final class WeekPlanner: Sendable {
         var ignoresYesterday = false
         /// The week that the user arranged.
         var kept: [PlannedWorkout] = []
+        /// What the user puts on a day goes past what holds the week in place, and may use a usual rest day.
+        var isByHand = false
     }
 
+    /// With the rest days of this week that are open.
     let config: Config
     /// The first day to lay out.
     let day: LocalDate
@@ -67,17 +73,99 @@ final class WeekPlanner: Sendable {
     let saved: SavedWeek?
     let targets: WeekTargets?
     let daysOff: Set<LocalDate>
+    /// The usual rest days of the next 7 that come after a missed day, and the ones that are open.
+    let restToMove: [RestToMove]
+    let openRest: Set<LocalDate>
+    /// The last day that this week's plan has each kind on. `nil` as long as the week is made anew.
+    let lastOn: [WorkoutKind: LocalDate]?
+    var isNew: Bool { lastOn == nil }
+    let hold: WeekHold?
+    /// What was missed this week before it had a plan.
+    let missedBefore: Mix
     /// The mix as it holds this week.
     let mix: Mix
     let lengths: RunLengths
     let done: DoneWeek
     let owed: Mix
 
-    init(
+    /// - Parameters:
+    ///   - choice: What the user chose for today. After "Not today" its workout moves by the rules of a missed
+    ///     day.
+    ///   - planBefore: What today and the days ahead had before today's workout was done, if anything held them,
+    ///     or before "Not today".
+    ///   - ask: What today allows. A week whose rest day opens has no more than it would have without.
+    convenience init(
         day: LocalDate, log: DayLog, bounds: Bounds, startWeek: Int?, saved: SavedWeek?,
-        targets: WeekTargets?, daysOff: Set<LocalDate>, config: Config
+        past: PastPlan? = nil, targets: WeekTargets?, daysOff: Set<LocalDate>, choice: Choice? = nil,
+        planBefore: [PastPlan.Workout]? = nil, ask: Ask = Ask(), config: Config
+    ) {
+        let own = config.plan
+        let rest = log.restToMove(past, saved, on: day, own)
+        let kept = daysOff.union(past?.keptRest ?? [])
+        let open = own.daysCanMove ? rest.filter { !kept.contains($0.day) } : []
+        let moved = (saved?.moves ?? []).filter { own.isRestDay($0.to) }
+        var opened = config
+        opened.plan = own.opening(
+            open.filter { $0.day.weekStart == day.weekStart }.map { ($0.day, $0.missed.last) }
+                + moved.map { ($0.to, $0.from) })
+
+        let hasMissed =
+            choice == .notToday
+            || past.map { !log.missed($0, from: day.weekStart, asOf: day, own).isEmpty } ?? false
+        let hasUsedRest = (0...day.days(since: day.weekStart)).contains {
+            let date = day.weekStart.adding(days: $0)
+            return own.isRestDay(date) && log[date]?.isTraining == true
+        }
+        // On the day that the week is made it is made anew each time, until something is done or chosen: "Fine"
+        // has to bring back what "Tired" took away.
+        let isNew =
+            past?.madeOn == day && log[day]?.isTraining != true && choice == nil
+            && saved?.moves.isEmpty != false
+        let lastOn = isNew ? nil : (past?.week ?? []).reduce(into: [:]) { $0[$1.kind] = $1.day }
+        // Before the week's first plan only last week's says what a day was for.
+        var missedBefore = Mix()
+        if let past, past.madeOn == nil || past.madeOn == day {
+            for date in log.missed(past, from: day.weekStart, asOf: day, own) {
+                for workout in past.training(on: date) { missedBefore[workout.kind] += 1 }
+            }
+        }
+        func planner(_ config: Config, _ hold: WeekHold? = nil) -> WeekPlanner {
+            WeekPlanner(
+                day: day, log: log, bounds: bounds, startWeek: startWeek, saved: saved, targets: targets,
+                daysOff: daysOff, restToMove: rest, openRest: Set(open.map(\.day)), lastOn: lastOn,
+                hold: hold, missedBefore: missedBefore, config: config)
+        }
+        var hold: WeekHold?
+        if let planBefore {
+            hold = WeekHold(planBefore, from: day, keepsDays: !own.daysCanMove)
+            hold?.remove(doneToday: DoneWeek(log, on: day, mix: Mix()).kinds(on: day))
+        } else if let past, past.madeOn != nil, !isNew,
+            hasMissed || hasUsedRest || !moved.isEmpty || !own.daysCanMove
+        {
+            hold = planner(opened).hold(past.week)
+        } else if opened != config {
+            // A day of last week was missed. This week has nothing more or longer than with the rest day.
+            let closed = planner(config).lay(ask)
+            hold = WeekHold(closed.plan, from: day, keepsDays: false)
+        }
+        self.init(
+            day: day, log: log, bounds: bounds, startWeek: startWeek, saved: saved, targets: targets,
+            daysOff: daysOff, restToMove: rest, openRest: Set(open.map(\.day)), lastOn: lastOn, hold: hold,
+            missedBefore: missedBefore, config: opened)
+    }
+
+    private init(
+        day: LocalDate, log: DayLog, bounds: Bounds, startWeek: Int?, saved: SavedWeek?,
+        targets: WeekTargets?, daysOff: Set<LocalDate>, restToMove: [RestToMove], openRest: Set<LocalDate>,
+        lastOn: [WorkoutKind: LocalDate]?, hold: WeekHold?, missedBefore: Mix, owesMissed: Bool = true,
+        config: Config
     ) {
         self.config = config
+        self.restToMove = restToMove
+        self.openRest = openRest
+        self.lastOn = lastOn
+        self.hold = hold
+        self.missedBefore = missedBefore
         self.day = day
         self.log = log
         self.bounds = bounds
@@ -107,9 +195,57 @@ final class WeekPlanner: Sendable {
         done = DoneWeek(log, on: day, mix: mix)
         var owed = mix
         for kind in WorkoutKind.allCases { owed[kind] = max(0, mix[kind] - done.mix[kind]) }
-        let missed = done.missed(saved, before: day)
-        for kind in WorkoutKind.allCases { owed[kind] = max(0, owed[kind] - missed[kind]) }
-        self.owed = owed
+        // A rest day that stayed one costs nothing, and one that is still to come can have what was missed.
+        let moves = restToMove.filter { openRest.contains($0.day) && $0.day.weekStart == day.weekStart }
+        let missed = done.missed(saved, before: day) { [plan = config.plan] in
+            !plan.restDays.contains($0.weekday) && !moves.flatMap(\.missed).contains($0)
+        }
+        for kind in WorkoutKind.allCases {
+            owed[kind] = max(0, owed[kind] - missed[kind] - (owesMissed ? 0 : missedBefore[kind]))
+        }
+        self.owed = hold?.cut(owed) ?? owed
+    }
+
+    /// The plan that holds this week in place, without what was done since.
+    private func hold(_ plan: [PastPlan.Workout]) -> WeekHold {
+        var hold = WeekHold(
+            plan.filter { $0.day >= day.weekStart && $0.kind != .race }.with(saved?.moves ?? []), from: day,
+            keepsDays: !config.plan.daysCanMove)
+        for (date, kinds) in done.byDay.sorted(by: { $0.key < $1.key }) {
+            for kind in kinds { hold.remove(kind, doneOn: date) }
+        }
+        return hold
+    }
+
+    /// The same week, held to a plan.
+    func holding(_ plan: [PastPlan.Workout]) -> WeekPlanner {
+        WeekPlanner(
+            day: day, log: log, bounds: bounds, startWeek: startWeek, saved: saved, targets: targets,
+            daysOff: daysOff, restToMove: restToMove, openRest: openRest,
+            lastOn: plan.reduce(into: [:]) { $0[$1.kind] = $1.day }, hold: hold(plan),
+            missedBefore: missedBefore, config: config)
+    }
+
+    /// This week if nothing that was missed in it, or that today can't have, is made up for. `nil` if there is
+    /// nothing like that.
+    private func withoutMissed(_ today: WeekLayout.Day) -> WeekPlanner? {
+        let hold = hold?.withoutMissed { today.fixed?.kinds.contains($0) ?? today.allowed.contains($0) }
+        guard config.plan.daysCanMove, hold != nil || self.hold == nil && missedBefore != Mix() else {
+            return nil
+        }
+        return WeekPlanner(
+            day: day, log: log, bounds: bounds, startWeek: startWeek, saved: saved, targets: targets,
+            daysOff: daysOff, restToMove: restToMove, openRest: openRest, lastOn: lastOn, hold: hold,
+            missedBefore: missedBefore, owesMissed: false, config: config)
+    }
+
+    /// The same with what the user has today by hand.
+    private func hold(_ ask: Ask) -> WeekHold? {
+        guard var hold, hold.keepsDays, done.kinds(on: day).isEmpty, let fixed = ask.fixed else {
+            return hold
+        }
+        for one in fixed { hold.remove(one.kind, doneOn: day) }
+        return hold
     }
 
     /// The user's own, with rides in place of runs if they asked for that.
@@ -124,6 +260,27 @@ final class WeekPlanner: Sendable {
 
     // MARK: The week
 
+    /// The week as the settings alone have it, with nothing sore, missed or done before it. With Keep my days
+    /// every week starts from it. If each one started from the last, what an illness moved would stay moved.
+    var usualWeek: [PlannedWorkout] {
+        let mix = Self.mix(config.plan)
+        let longRunDays = config.plan.longRunDays(among: weekDays)
+        var layout = WeekLayout(
+            days: weekDays.map { date in
+                let free = config.plan.freeDay(date)
+                return WeekLayout.Day(
+                    date: date, allowed: free == nil ? [] : Set(WorkoutKind.allCases.filter { mix[$0] > 0 }),
+                    isFree: free != nil, allowsTwo: free?.allowsTwo == true,
+                    isLongRunDay: longRunDays.contains(date))
+            }, maxTrainDays: config.plan.maxTrainDays, maxDaysInRow: config.training.maxDaysInRow)
+        layout.owed = mix
+        // Its Monday comes after a Sunday like its own.
+        layout.before = layout.before(after: layout.solve().cells)
+        return zip(weekDays, layout.solve().cells).flatMap { day, cell in
+            cell.kinds.filter { $0 != .rest }.map { PlannedWorkout(day, $0) }
+        }
+    }
+
     var weekDays: [LocalDate] { (0..<7).map { day.weekStart.adding(days: $0) } }
 
     func lay(_ ask: Ask = Ask()) -> LaidWeek {
@@ -131,13 +288,14 @@ final class WeekPlanner: Sendable {
         return fill(best.cells, lightLegsOn: best.lightLegsOn, ask)
     }
 
-    func layout(_ ask: Ask) -> WeekLayout {
+    /// - Parameter protectsHardRuns: Something that was missed never costs a hard run.
+    func layout(_ ask: Ask, protectsHardRuns: Bool = true) -> WeekLayout {
         let left = weekDays.filter { $0 >= day }
         let longRunDays = config.plan.longRunDays(among: left.filter { !daysOff.contains($0) })
         var layout = WeekLayout(
             days: left.map { layoutDay($0, ask, longRunDays: longRunDays) },
             maxTrainDays: config.plan.maxTrainDays, maxDaysInRow: config.training.maxDaysInRow)
-        layout.owed = owed
+        layout.owed = owed(ask)
         layout.done = done.mix
         layout.before = before
         if ask.ignoresYesterday {
@@ -150,7 +308,34 @@ final class WeekPlanner: Sendable {
         layout.restDayBetweenRuns = bounds.later.restDayBetweenRuns
         layout.runsPerWeek = bounds.later.runsPerWeek
         layout.qualityPerWeek = bounds.later.qualityPerWeek
+        if protectsHardRuns, !ask.isByHand, let without = withoutMissed(layout.days[0]) {
+            layout.protect(without.layout(ask, protectsHardRuns: false).solve().cells, hold?.planned ?? [:])
+        }
         return layout
+    }
+
+    /// What the days from today on owe. With Keep my days nothing goes to another weekday: what an earlier day
+    /// was for is gone, and so is what today rules out, but a hard run is an easy one then.
+    private func owed(_ ask: Ask) -> Mix {
+        guard !config.plan.daysCanMove else { return owed }
+        let usual = ask.kept.filter { $0.day >= day }.map { PastPlan.Workout($0.day, $0.kind) }
+        guard let hold = hold(ask) ?? (usual.isEmpty ? nil : WeekHold(usual, from: day, keepsDays: true))
+        else { return owed }
+        var owed = hold.cut(owed)
+        if let fixed = ask.fixed {
+            // What the user has today by hand takes nothing from the days after it.
+            for one in fixed {
+                let later = hold.planned.filter { $0.key > day }.values.joined().count { $0 == one.kind }
+                if later > 0 { owed[one.kind] = max(owed[one.kind], later + 1) }
+            }
+        } else if let limits = ask.limits {
+            for kind in hold.planned[day] ?? [] where owed[kind] > 0 {
+                guard !limits.allows(kind) || kind == .lift && before.hasLift else { continue }
+                owed[kind] -= 1
+                if kind.isHardRun { owed.easy += 1 }
+            }
+        }
+        return owed
     }
 
     /// Yesterday. A day that hasn't synced may have been a hard one, whatever was seen of it. Once something
@@ -179,10 +364,14 @@ final class WeekPlanner: Sendable {
     private func layoutDay(_ date: LocalDate, _ ask: Ask, longRunDays: Set<LocalDate>) -> WeekLayout.Day {
         let isToday = date == day
         let free = config.plan.freeDay(date)
+        let held = ask.isByHand ? nil : hold(ask)
         var result = WeekLayout.Day(date: date)
-        result.isFree = !daysOff.contains(date) && (free != nil || (isToday && ask.minutes ?? 0 > 0))
+        result.isFree =
+            !daysOff.contains(date)
+            && (free != nil || (isToday && ask.minutes ?? 0 > 0)
+                || (ask.isByHand && config.plan.isRestDay(date)))
         result.isLongRunDay = longRunDays.contains(date)
-        result.allowsTwo = free?.allowsTwo == true
+        result.allowsTwo = free?.allowsTwo == true && held?.hasTwo(on: date) != false
         result.hasCaution = isToday && ask.hasCaution
         for moved in log.days where (0...6).contains(date.days(since: moved.day)) {
             result.runsBefore += moved.runs
@@ -202,13 +391,24 @@ final class WeekPlanner: Sendable {
         if date == targets?.raceDay, result.fixed == nil, limits.allows(.race) { result.fixed = Cell(.race) }
         guard result.isFree else { return result }
 
+        let owed = owed(ask)
+        var planned = held.flatMap { $0.kinds(on: date) }
+        // Today rules out what it was for, so it can have something else, as in a week without a missed day.
+        if isToday, held?.keepsDays == false, planned?.contains(where: limits.allows) == false {
+            planned = nil
+        }
         result.allowed = Set(
             [WorkoutKind.quality, .long, .easy, .lift, .ride, .walk].filter { kind in
-                guard owed[kind] > 0, limits.allows(kind) else { return false }
+                guard owed[kind] > 0, limits.allows(kind), planned?.contains(kind) != false else {
+                    return false
+                }
                 if !ask.ignoresDeadlines, let last = deadline(kind), date > last { return false }
-                // Today it has to be a real one. Later days are close enough.
-                return !isToday
-                    || workout(kind, on: date, limits, minutes: minutes(on: date, ask), log) != nil
+                // Today it has to be a real one, and so has one that moves to a day without a workout. Later
+                // days are close enough.
+                let moves = held != nil && planned == nil
+                guard isToday || moves else { return true }
+                let workout = workout(kind, on: date, limits, minutes: minutes(on: date, ask), log)
+                return workout.map { !moves || !isCutShort($0) } ?? false
             })
         if isToday, let only = ask.only { result.allowed.formIntersection(only) }
         if isToday, result.done != nil {
@@ -226,11 +426,15 @@ final class WeekPlanner: Sendable {
 
     /// The last day that a quality or long run may still move to.
     private func deadline(_ kind: WorkoutKind) -> LocalDate? {
-        guard kind == .quality || kind == .long, let saved else { return nil }
+        guard kind == .quality || kind == .long, let saved, let lastOn else { return nil }
         let planned = saved.first.filter { $0.kind == kind }.map(\.day)
         guard let last = planned.max() else { return nil }
         let moved = saved.moves.filter { $0.kind == kind }.map(\.to).max() ?? last
-        return max(last, moved).adding(days: config.plan.keyMoveDays)
+        let latest = max(last, moved).adding(days: config.plan.keyMoveDays)
+        // The rest day that is open after it was missed is its day too.
+        let open = restToMove.first { openRest.contains($0.day) && $0.missed.contains(last) }?.day
+        // The first pick may have put it on a later day already, with last night's sleep for example.
+        return [latest, open, lastOn[kind]].compactMap(\.self).max()
     }
 
     func minutes(on date: LocalDate, _ ask: Ask) -> Int? {
@@ -266,16 +470,30 @@ final class WeekPlanner: Sendable {
     func fill(_ cells: [Cell], lightLegsOn: LocalDate?, _ ask: Ask) -> LaidWeek {
         var log = log
         var days: [LaidWeek.Day] = []
+        let planned = cells.enumerated().flatMap { index, cell in
+            cell.kinds.map { PlannedWorkout(day.adding(days: index), $0) }
+        }
+        let hold = ask.isByHand ? nil : hold(ask)
+        var slots = (hold?.slots(for: planned) ?? planned.map { _ in nil })[...]
         for (index, cell) in cells.enumerated() {
             let date = day.adding(days: index)
+            let cellSlots = slots.prefix(cell.kinds.count)
+            slots = slots.dropFirst(cell.kinds.count)
             log.plan(from: day, through: date)
             let limits = date == day ? ask.limits ?? self.limits(on: date, log) : self.limits(on: date, log)
             let fixed = date == day ? ask.fixed : nil
             var workouts = fixed ?? []
-            for kind in cell.kinds where kind != .rest && fixed == nil {
+            for (kind, slot) in zip(cell.kinds, cellSlots) where kind != .rest && fixed == nil {
                 guard var workout = workout(kind, on: date, limits, minutes: minutes(on: date, ask), log)
                 else {
                     continue
+                }
+                if hold != nil, slot == nil, kind != .race { continue }
+                if let slot {
+                    let minutes = minutes(on: date, ask)
+                    guard let less = less(of: workout, than: slot, on: date, limits, minutes: minutes, log)
+                    else { continue }
+                    workout = less
                 }
                 if isCutShort(workout),
                     let easy = self.workout(.easy, on: date, limits, minutes: minutes(on: date, ask), log)
@@ -289,6 +507,23 @@ final class WeekPlanner: Sendable {
             days.append(LaidWeek.Day(date: date, cell: cell, workouts: workouts))
         }
         return LaidWeek(days: days, lightLegsOn: lightLegsOn, log: log)
+    }
+
+    /// No longer and no harder than the planned one that it takes the place of.
+    func less(
+        of workout: Workout, than slot: PastPlan.Workout, on date: LocalDate, _ limits: Limits, minutes: Int?,
+        _ log: DayLog
+    ) -> Workout? {
+        guard workout.isMore(than: slot) else { return workout }
+        var most = min(minutes ?? .max, slot.minutes ?? .max)
+        if let km = slot.km, workout.kind != .quality {
+            most = min(most, Int((km * lengths.pace - 1e-6).rounded(.up)))
+        }
+        let isLight = workout.kind == .lift && slot.isLight == true
+        // Another hard session than the planned one may be longer at its shortest. Then it is an easy run.
+        return (workout.kind.isRun ? [workout.kind, .easy] : [workout.kind]).lazy
+            .compactMap { self.workout($0, on: date, limits, minutes: most, isLight: isLight, log) }
+            .first { !$0.isMore(than: slot) }
     }
 
     /// A long run that a limit leaves shorter than an easy one. It is an easy run then.
@@ -512,10 +747,12 @@ struct DoneWeek {
     func kinds(on day: LocalDate) -> [WorkoutKind] { byDay[day] ?? [] }
 
     /// Easy runs, rides and walks that a past day was for and that weren't done. They are gone.
-    func missed(_ saved: SavedWeek?, before day: LocalDate) -> Mix {
+    ///
+    /// - Parameter counts: Whether a day counts at all.
+    func missed(_ saved: SavedWeek?, before day: LocalDate, counts: (LocalDate) -> Bool) -> Mix {
         var missed = Mix()
         guard let saved else { return missed }
-        let planned = saved.latest.filter { $0.day < day }.map(\.kind)
+        let planned = saved.latest.filter { $0.day < day && counts($0.day) }.map(\.kind)
         let all = byDay.filter { $0.key < day }.values.flatMap(\.self)
         func gap(_ isIt: (WorkoutKind) -> Bool) -> Int {
             max(0, planned.count(where: isIt) - all.count(where: isIt))

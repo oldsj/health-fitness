@@ -35,6 +35,8 @@ public struct History: Hashable, Codable, Sendable {
     /// The plan the app saved for this week. Without it the pick still works, but a missed workout
     /// isn't known as one.
     public var week: SavedWeek?
+    /// The plan of the days that are over, back into last week. Without it a missed day opens no rest day.
+    public var past: PastPlan?
     /// The race the user trains for. The weeks until then follow from it. Leave it here for 30 days after
     /// the race too, unless its run is marked as one: until then a run of that day counts for the
     /// distance cap.

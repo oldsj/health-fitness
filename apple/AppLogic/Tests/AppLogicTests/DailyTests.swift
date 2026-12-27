@@ -158,6 +158,119 @@ extension Phone {
     #expect(!(stopped.alternatives + stopped.somethingElse).contains { $0.workout.kind.isRun })
 }
 
+/// Three runs on the three days with time. Tuesday's doesn't happen, and Friday is the usual rest day.
+@Test func aMissedDayOpensTheUsualRestDayUntilTheUserKeepsIt() async throws {
+    let phone = try Phone()
+    try phone.setUp(.running) {
+        $0.mix = WeekMix(easy: 3)
+        ($0.minutes, $0.restDays) = ([0, 60, 60, 0, 0, 60, 0], [5])
+    }
+    let (tuesday, friday) = (today.adding(days: -1), today.adding(days: 2))
+    let health = InventedHealth(.runner, now: morning(-1), calendar: calendar)
+    try await phone.read(health, at: morning(-1))
+    let before = try phone.open(at: morning(-1)).pick
+    #expect(before.pick.kind.isTraining && before.week[friday]?.main.kind == .rest)
+
+    // Nobody has read Tuesday to its end yet.
+    #expect(try phone.open(at: now).pick.missedDay == nil)
+    try await phone.read(health, at: now)
+    let open = try phone.open(at: now.addingTimeInterval(1)).pick
+    #expect(open.missedDay?.rested == tuesday && open.missedDay?.restDay == friday)
+    #expect(open.missedDay?.isOpen == true)
+    #expect(open.week.days.map(\.main.kind.isRun) == [false, false, true, false, true, true, false])
+
+    try phone.store.write(now: now.addingTimeInterval(2)) {
+        try $0.answer(Question.keepRest, .bool(true), on: friday)
+    }
+    let kept = try phone.open(at: now.addingTimeInterval(3)).pick
+    #expect(kept.missedDay?.isOpen == false && kept.week[friday]?.main.kind == .rest)
+
+    // Saving the settings again keeps both of them. A day with time is no rest day.
+    var week = try #require(try phone.store.read { try WeekSettings($0) })
+    #expect(week.restDays == [5] && week.daysCanMove)
+    (week.minutes[4], week.daysCanMove) = (30, false)
+    try phone.store.write(now: now.addingTimeInterval(4)) { [week] in try week.save($0) }
+    let saved = try #require(try phone.store.read { try WeekSettings($0) })
+    #expect(saved.restDays.isEmpty && !saved.daysCanMove)
+}
+
+/// The first pick of a week makes its plan, and the ones after it on that day are held to it.
+@Test(arguments: StartingMix.allCases, [true, false])
+func openingAgainOnTheSameDayChangesNothing(_ start: StartingMix, daysCanMove: Bool) async throws {
+    let phone = try Phone()
+    try phone.setUp(start) {
+        ($0.minutes, $0.restDays) = ([60, 0, 60, 60, 0, 90, 90], [2])
+        $0.daysCanMove = daysCanMove
+    }
+    let health = FakeHealth(InventedHealth(.runner, now: now, calendar: calendar).all)
+    // Wednesday to the Thursday of the next week, without Saturday's workout.
+    for days in 0...8 {
+        let time = morning(days)
+        try await phone.read(health, at: time)
+        if days == 5 {
+            try phone.store.write(now: time) { try $0.saveFeel(.tired, on: Day(today.adding(days: days))) }
+        }
+        let first = try phone.open(at: time).pick
+        for again in 1...2 {
+            #expect(
+                try phone.open(at: time.addingTimeInterval(Double(again) * 60)).pick.week == first.week,
+                "\(first.day)")
+        }
+        guard days != 3 else { continue }
+        await health.record(first.pick, at: time.addingTimeInterval(3_600))
+    }
+}
+
+/// Time on Monday, Wednesday and Saturday, and Tuesday is the usual rest day.
+@Test(arguments: [true, false])
+func aMissedMondayCountsAlsoIfTheAppWasNotOpened(sundayWasOpened: Bool) async throws {
+    let phone = try Phone()
+    try phone.setUp(.running) {
+        $0.mix = WeekMix(easy: 3)
+        ($0.minutes, $0.restDays) = ([60, 0, 60, 0, 0, 60, 0], [2])
+    }
+    let health = FakeHealth(InventedHealth(.runner, now: now, calendar: calendar).all)
+    for days in [0, 3] + (sundayWasOpened ? [4] : []) {
+        try await phone.read(health, at: morning(days))
+        await health.record(try phone.open(at: morning(days)).pick.pick, at: morning(days))
+    }
+    let (monday, tuesday) = (today.adding(days: 5), today.adding(days: 6))
+    try await phone.read(health, at: morning(6))
+    let missed = try phone.open(at: morning(6)).pick.missedDay
+    // Without Sunday's pick nobody knows what Monday was for.
+    #expect((missed?.rested == monday && missed?.restDay == tuesday) == sundayWasOpened)
+    #expect(sundayWasOpened || missed == nil)
+}
+
+/// With Keep my days a missed Saturday is an extra on Tuesday, the usual rest day, in place of a later run. That
+/// day makes the plan of its week.
+@Test func anExtraThatWasOnlyChosenLeavesTheLaterRun() async throws {
+    let phone = try Phone()
+    try phone.setUp(.running) {
+        $0.mix = WeekMix(easy: 3)
+        ($0.minutes, $0.restDays) = ([60, 0, 60, 0, 0, 60, 0], [2])
+        $0.daysCanMove = false
+    }
+    let health = InventedHealth(.runner, now: now, calendar: calendar)
+    for days in [0, 3] {
+        try await phone.read(health, at: morning(days))
+        _ = try phone.open(at: morning(days))
+    }
+    try await phone.read(health, at: morning(6))
+    let (known, own) = try phone.open(at: morning(6))
+    let missed = try #require(own.missedDay)
+    let (extra, later) = (try #require(missed.extra), try #require(missed.insteadOf))
+    #expect(own.week[later]?.main.kind.isRun == true)
+    let time = morning(6).addingTimeInterval(60)
+    try phone.store.write(now: time) { try $0.choose(extra, insteadOf: own, known) }
+    let chosen = try phone.open(at: time).pick
+    #expect(chosen.pick.kind.isRun && chosen.week[later]?.main.kind == .rest)
+
+    // The day is over, and nothing was done.
+    try await phone.read(health, at: morning(7))
+    #expect(try phone.open(at: morning(7)).pick.week[later]?.main.kind.isRun == true)
+}
+
 @Test func theLastMorningsAreBesideWhatWasDone() async throws {
     let phone = try Phone()
     try phone.setUp(.running)

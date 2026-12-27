@@ -163,7 +163,7 @@ From ⋯ on Today. It holds what setup asked, the user's data, and nothing the a
 
 | Group | Rows |
 | --- | --- |
-| Your week | How many runs, rides, lifts and walks, days you can train, time on those days, long run day, two workouts in a day, "Ride instead of running for now" |
+| Your week | How many runs, rides, lifts and walks, days you can train, time on those days, "I can't" or "My usual rest day" for each of the others, "After a missed day": "Days can move" or "Keep my days", long run day, two workouts in a day, "Ride instead of running for now" |
 | Lifting | Time for a lift, "Lift days always train legs" |
 | Easy runs and rides | Heart rate limit, with where it comes from. Length of a ride or walk. Units |
 | Optional logs | The day, with Protein and Drinks. The week's food question. Keep my words. All off at first, each with "Never show this" |
@@ -218,6 +218,17 @@ In the first version the goal is on top, there are no past weeks, and a workout 
 | W7 | "You keep Fridays free." |
 
 In release 2 the app can't see what is in a lift, so every lift counts as leg lifting. Fewer moves fit, and both lifts are called "Lift".
+
+**After a missed day.** One line in a box under today's piece, with [the rule](recommendation.md#a-missed-day) in plain words and one tap for the other way:
+
+| When | What it says | The tap |
+| --- | --- | --- |
+| Days can move | "You rested Saturday, so Tuesday is open." | "Keep Tuesday as a rest day" |
+| The user kept it | "Tuesday stays a rest day." | "Open it again" |
+| Keep my days, on the usual rest day, if there's room | "You rested Monday. If you like, today has room for an easy run." | "Add the easy run" |
+| The same, when the missed day was last week | "You rested Saturday. If you like, have an easy run today and leave out this Friday's." | "Have the easy run today" |
+
+Never "missed", "skipped" or "owed", and nothing in red. The watch says the first line on the rest day itself, when it has a workout.
 
 **When a sore day changes the week.** The same week twice, Before and Now, with the reason first: "Your knee was at 3 on Sunday's run. Hard runs wait until it stays at 2 or less." Then "What's different" and "What stays". The changed cell has the [two arrows](#states). This opens from the line that says the week changed.
 

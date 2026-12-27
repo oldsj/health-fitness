@@ -108,6 +108,71 @@ private func hasRun(_ pick: Recommendation) -> Bool {
     #expect(try pair.watchSide.unsent().isEmpty && pair.phoneSide.unsent().isEmpty)
 }
 
+private func morning(_ days: Int) -> Date {
+    calendar.date(byAdding: .day, value: days, to: now)!.addingTimeInterval(-5 * 3_600)
+}
+
+/// The phone sends its day on Wednesday. From then on each one picks for itself, and both see the same week.
+@Test(arguments: [true, false])
+func theWatchKeepsToThePhonesWeek(daysCanMove: Bool) async throws {
+    let pair = try await Pair(.nothing)
+    try pair.phone.store.write(now: morning(-9)) {
+        var week = try #require(try WeekSettings($0.reader))
+        (week.minutes, week.restDays, week.daysCanMove) = ([60, 60, 60, 60, 0, 90, 90], [5], daysCanMove)
+        week.mix = StartingMix.bitOfBoth.mix()
+        try week.save($0)
+    }
+    let health = FakeHealth(InventedHealth(.runner, now: morning(-2), calendar: calendar).all)
+    for days in -2...6 {
+        let time = morning(days)
+        try await pair.phone.read(health, at: time)
+        let known = try pair.phone.known(at: time)
+        let phone = known.decide()
+        try pair.phone.store.write(now: time) { try $0.keep(phone, known) }
+        if days == 0 { try pair.sendDay(at: time) }
+        if days >= 0 {
+            try await pair.watch.read(health, at: time)
+            let watch = try #require(try pair.today(at: time)?.pick)
+            func ahead(_ pick: Recommendation) -> [[WorkoutKind]] {
+                pick.week.days.filter { $0.day >= pick.day }.map { $0.workouts.map(\.kind) }
+            }
+            #expect(ahead(watch) == ahead(phone), "\(phone.day)")
+            #expect(watch.missedDay == phone.missedDay, "\(phone.day)")
+        }
+        // Monday's, Wednesday's and Thursday's don't happen.
+        if ![-2, 0, 1].contains(days) {
+            await health.record(phone.pick, at: time.addingTimeInterval(3_600))
+        }
+    }
+}
+
+/// The phone sent a day with the rest day kept. Then only the answer that opens it again arrives.
+@Test func openingARestDayAgainReachesTheWatch() async throws {
+    let pair = try await Pair(.nothing)
+    try pair.phone.store.write(now: morning(-9)) {
+        var week = try #require(try WeekSettings($0.reader))
+        week.mix = WeekMix(easy: 3)
+        (week.minutes, week.restDays) = ([0, 60, 60, 0, 0, 60, 0], [5])
+        try week.save($0)
+    }
+    // Tuesday's run doesn't happen.
+    let health = FakeHealth(InventedHealth(.runner, now: morning(-1), calendar: calendar).all)
+    for days in [-1, 0] {
+        try await pair.phone.read(health, at: morning(days))
+        try await pair.watch.read(health, at: morning(days))
+        try pair.sendDay(at: morning(days))
+    }
+    let friday = today.adding(days: 2)
+    for (minutes, isKept) in [(10.0, true), (20, false)] {
+        let time = morning(0).addingTimeInterval(minutes * 60)
+        try pair.phone.store.write(now: time) { try $0.answer(Question.keepRest, .bool(isKept), on: friday) }
+        if isKept { try pair.sendDay(at: time.addingTimeInterval(1)) }
+        try pair.send(pair.phoneSide, to: pair.watchSide, at: time.addingTimeInterval(2))
+        let missed = try pair.today(at: time.addingTimeInterval(3))?.pick?.missedDay
+        #expect(missed?.restDay == friday && missed?.isOpen == !isKept)
+    }
+}
+
 @Test func theWatchHasLastNightFromThePhone() async throws {
     let pair = try await Pair()
     let nights = InventedNights(.runner, lastNight: .poor, now: now, calendar: calendar)

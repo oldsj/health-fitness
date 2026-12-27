@@ -185,6 +185,12 @@ public struct DayLog: Hashable, Codable, Sendable {
         hardRuns?.removeAll { $0.day < day }
     }
 
+    /// Leaves out what was done on one day.
+    mutating func forget(_ day: LocalDate) {
+        days.removeAll { $0.day == day }
+        hardRuns?.removeAll { $0.day == day }
+    }
+
     /// `nil` when nothing is known of the day. A known day without training comes back empty. What an open
     /// day doesn't have in it is unknown.
     public subscript(day: LocalDate) -> TrainingDay? {

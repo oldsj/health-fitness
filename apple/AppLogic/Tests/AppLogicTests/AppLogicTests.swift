@@ -89,6 +89,7 @@ private func workout(_ kind: HealthWorkout.Kind, afterHours hours: Double) -> He
 actor FakeHealth: HealthSource {
     var all: [HealthWorkout]
     var deleted: [UUID] = []
+    private var recorded: [HealthWorkout] = []
     var monthsUntilFailure = Int.max
     /// The user shared only what is newer than this.
     let shared: Date?
@@ -99,6 +100,24 @@ actor FakeHealth: HealthSource {
     }
     func fail(after months: Int) { monthsUntilFailure = months }
     func add(_ workout: HealthWorkout) { all.append(workout) }
+    /// Done as planned, on that day. Health tells of it the next time it is asked.
+    func record(_ workout: Core::Workout, at start: Date) {
+        let kind: HealthWorkout.Kind
+        switch workout.kind {
+        case .rest: return
+        case .lift: kind = .lift
+        case .ride: kind = .ride
+        case .walk: kind = .walk
+        case .easy, .quality, .long, .race: kind = .run
+        }
+        let minutes = Double(workout.minutes ?? 40)
+        let done = HealthWorkout(
+            id: UUID(), kind: kind, start: start, end: start.addingTimeInterval(minutes * 60),
+            timeZone: zone, source: "com.example.app.watchkitapp", km: workout.run?.km,
+            activeMinutes: minutes)
+        all.append(done)
+        recorded.append(done)
+    }
     func delete(_ id: UUID) {
         all.removeAll { $0.id == id }
         deleted.append(id)
@@ -110,9 +129,9 @@ actor FakeHealth: HealthSource {
         asked.append(from)
         return all.filter { from <= $0.start && $0.start < to }
     }
-    func bookmark() -> Data { Data() }
+    func bookmark() -> Data { Data(count: recorded.count) }
     func changes(since bookmark: Data) -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) {
-        ([], deleted, Data())
+        (Array(recorded.dropFirst(bookmark.count)), deleted, self.bookmark())
     }
     func sharedFrom() -> Date? { shared }
     func oldest() -> Date? { all.map(\.start).min() }

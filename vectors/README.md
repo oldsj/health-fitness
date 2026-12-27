@@ -48,7 +48,7 @@ swift run pick ../../vectors/days.json 2 13a
 
 ## picks.json
 
-What the app saves as the `output` of a pick, for examples 2, 4, 5, 9, 10, 12a and 13c of `days.json`: `DayStory.inputs().decide()` as `JSONEncoder` writes it, with sorted keys. The server's tests read it, to see that every field was looked at before anything of it can go into an answer ([questions.md](../docs/questions.md)). If `Recommendation` changes, encode the same examples again.
+What the app saves as the `output` of a pick, for examples 2, 4, 5, 9, 10, 12a and 13c of `days.json`: `DayStory.inputs().decide()` as `JSONEncoder` writes it, with sorted keys. The last one, `missed`, is `Diary.pick()` in `MissedDaysTests.swift`: a usual rest day after a Saturday that was missed, with "Keep my days". The server's tests read it, to see that every field was looked at before anything of it can go into an answer ([questions.md](../docs/questions.md)). If `Recommendation` changes, encode the same examples again.
 
 ## questions.json
 

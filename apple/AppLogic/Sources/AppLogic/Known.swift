@@ -12,6 +12,8 @@ public enum Question {
     public static let trainedLegs = "trained_legs"
     /// In kilometers. 0 is "I haven't run".
     public static let longestRunKm = "longest_run_km"
+    /// About a usual rest day that a missed day opened, on that day: it stays a rest day.
+    public static let keepRest = "keep_rest"
     /// About one source of the past, for good and not for a day: nothing older will come. It can be taken back.
     public static func nothingOlder(_ source: PastSource) -> String { "nothing_older_\(source.rawValue)" }
 }
@@ -288,11 +290,43 @@ public struct Known: Sendable {
         history.wellbeing = feel
         history.pain = spots.map(\.record)
         history.week = past.week(on: today)
-        // The phone knows what was moved by hand and when a race was set. The watch only has its word.
-        if let phone = sent?.snapshot.derived.week, phone.start == history.week?.start {
-            history.week?.moves = phone.moves
-            if !phone.first.isEmpty { history.week?.first = phone.first }
+        // The phone knows what was moved by hand, when a race was set and what the days had until it sent this
+        // one. The watch only has its word.
+        if let sent, var week = sent.snapshot.derived.week, week.start == today.weekStart {
+            let made = sent.snapshot.derived.asOf
+            if let own = history.week {
+                if week.first.isEmpty { week.first = own.first }
+                if past.lastDay(before: today.adding(days: 1)).map({ $0 >= made }) == true {
+                    week.latest = week.latest.filter { $0.day < made } + own.latest.filter { $0.day >= made }
+                }
+            }
+            history.week = week
         }
+        var kept: [LocalDate: Bool] = [:]
+        for day in sent?.snapshot.derived.past?.keptRest ?? [] { kept[day] = true }
+        // The day from the phone has the answers from before it was sent.
+        for answer in answers
+        where answer.body.question == Question.keepRest && answer.editedAt.date > sent?.made ?? .distantPast {
+            kept[answer.body.day.date] = answer.body.value == .bool(true)
+        }
+        var plan = past.plan(before: today, config.plan, keptRest: kept.filter(\.value).map(\.key).sorted())
+        if let sent, let phone = sent.snapshot.derived.past {
+            // The phone knows the days until it sent this one.
+            let made = sent.snapshot.derived.asOf
+            plan.workouts = phone.workouts + plan.workouts.filter { $0.day >= made }
+            if made.weekStart != today.weekStart {
+                if let week = sent.snapshot.derived.week { plan.lastWeek = week.first }
+            } else {
+                plan.lastWeek = phone.lastWeek
+                // What the watch showed on a day since then is newer. With Keep my days only the first counts.
+                let isNewer =
+                    config.plan.daysCanMove && past.lastDay(before: today).map { $0 >= made } == true
+                if phone.madeOn != nil {
+                    (plan.week, plan.madeOn) = (isNewer ? plan.week : phone.week, phone.madeOn)
+                }
+            }
+        }
+        history.past = plan
         let goal = try reader.goal()
         self.goal = goal
         toldBeforeRace = try goal == nil ? [] : Set(reader.all(Notice.self).map(\.id))

@@ -42,6 +42,26 @@ private struct RandomPerson {
                 random.pick([.finish, .target]), raceDay: day.adding(days: random.int(1...9)), raceKm: 10)
         }
         feel = random.pick([.fine, .fine, .fine, .tired, .ill])
+
+        // Some have usual rest days, and a plan of the last two weeks that they didn't always follow.
+        guard random.chance(0.6) else { return }
+        plan.restDays = (1...7).filter { day in
+            !plan.freeDays.contains { $0.weekday == day } && random.chance(0.7)
+        }
+        plan.daysCanMove = random.chance(0.6)
+        config.plan = plan
+        let kinds = WorkoutKind.allCases.filter { plan.mix[$0] > 0 }
+        func planned(from first: LocalDate, _ count: Int) -> [PlannedWorkout] {
+            (0..<count).map { first.adding(days: $0) }
+                .filter { plan.freeDay($0) != nil && random.chance(0.7) }
+                .map { PlannedWorkout($0, random.pick(kinds)) }
+        }
+        let week = planned(from: day.weekStart, 7)
+        let before = planned(from: day.weekStart.adding(days: -7), 7)
+        history.week = SavedWeek(start: day.weekStart, first: week, latest: week)
+        history.past = PastPlan(
+            workouts: (before + week).filter { $0.day < day }.map { .init($0.day, $0.kind) },
+            lastWeek: before)
     }
 
     var today: Today {
@@ -51,20 +71,16 @@ private struct RandomPerson {
     }
 }
 
-/// "Never broken", for random people: the seven rules of the week, only kinds from the mix, and
-/// nothing outside today's limits, also when chosen by hand.
-@Test(arguments: 1...40)
-func neverBroken(seed: Int) throws {
-    let person = RandomPerson(seed: seed)
-    let config = person.config
-    let derived = derive(person.history, config: config)
-    let pick = decide(derived, person.today, config: config)
+/// The seven rules of the week, and only kinds from the mix.
+func expectWeekRules(
+    _ pick: Recommendation, on today: LocalDate, _ log: DayLog, _ config: Config, raceDay: LocalDate? = nil
+) {
     let days = pick.week.days
-    #expect(days.map(\.day) == (0..<7).map { person.day.weekStart.adding(days: $0) })
+    #expect(days.map(\.day) == (0..<7).map { today.weekStart.adding(days: $0) })
 
-    var log = derived.log
-    var trained = days.count { $0.day < person.day && log[$0.day]?.isTraining == true }
-    for day in days where day.day >= person.day {
+    var log = log
+    var trained = days.count { $0.day < today && log[$0.day]?.isTraining == true }
+    for day in days where day.day >= today {
         log.through = max(log.through, day.day)
         let kinds = [day.main.kind, day.second?.workout.kind].compactMap(\.self).filter { $0 != .rest }
         guard !kinds.isEmpty else { continue }
@@ -78,14 +94,14 @@ func neverBroken(seed: Int) throws {
         if isHard, !isRace {
             #expect(!before.hasHardRun, "W1 \(place)")
             let isException =
-                day.day > person.day
+                day.day > today
                 && days.first { $0.day == before.day }?.main.lift?.hasLightLegs == true
             #expect(!before.hasHeavyLegs || isException, "W2 \(place)")
         }
         if kinds.contains(.lift) {
             #expect(before.lifts == 0, "W3 \(place)")
             #expect(!kinds.contains(.long), "W4 \(place)")
-            if let race = person.history.targets?.raceDay {
+            if let race = raceDay {
                 #expect(!(0...2).contains(race.days(since: day.day)), "W6 \(place)")
             }
         }
@@ -95,9 +111,12 @@ func neverBroken(seed: Int) throws {
             trained += 1
         }
         if !isRace {
-            let free = try #require(config.plan.freeDay(day.day), "W7 \(place)")
-            #expect(day.main.minutes ?? 0 <= free.minutes ?? .max, "\(place)")
-            #expect(kinds.count == 1 || free.allowsTwo, "\(place)")
+            // A usual rest day only after a missed day, and by hand when the days stay where they are.
+            let free = config.plan.freeDay(day.day)
+            let canOpen = config.plan.daysCanMove || pick.isByHand && day.day == today
+            #expect(free != nil || config.plan.isRestDay(day.day) && canOpen, "W7 \(place)")
+            #expect(day.main.minutes ?? 0 <= free?.minutes ?? .max, "\(place)")
+            #expect(kinds.count == 1 || free?.allowsTwo == true, "\(place)")
         }
         for kind in kinds {
             var entry = TrainingDay(day: day.day)
@@ -107,6 +126,28 @@ func neverBroken(seed: Int) throws {
             entry.lifts = kind == .lift ? 1 : 0
             log.add(entry)
         }
+    }
+}
+
+/// "Never broken", for random people: the seven rules of the week, only kinds from the mix, and
+/// nothing outside today's limits, also when chosen by hand.
+@Test(arguments: 1...40)
+func neverBroken(seed: Int) throws {
+    let person = RandomPerson(seed: seed)
+    let config = person.config
+    let derived = derive(person.history, config: config)
+    let pick = decide(derived, person.today, config: config)
+    expectWeekRules(pick, on: person.day, derived.log, config, raceDay: person.history.targets?.raceDay)
+    let days = pick.week.days
+    var log = derived.log
+    log.through = max(log.through, person.day)
+    if let race = person.history.targets?.raceDay, race > person.day, person.history.past != nil {
+        var history = person.history
+        (history.week, history.past) = (nil, nil)
+        let other = decide(derive(history, config: config), person.today, config: config)
+        #expect(
+            (pick.week[race]?.main.kind == .race) == (other.week[race]?.main.kind == .race),
+            "A missed day keeps the race")
     }
 
     // The last check, on what comes out.

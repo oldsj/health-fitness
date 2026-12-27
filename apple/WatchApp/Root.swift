@@ -227,6 +227,9 @@ private struct PickPage: View {
         // The steps are on the next page, unless the user has to start the run by hand.
         default: lines = model.couldNotStart ? pick.pick.how(model.unit) : []
         }
+        if let missed = pick.missedDay, missed.isOpen, missed.restDay == known.today, kind != .rest {
+            lines.insert(missed.words(on: known.today), at: 0)
+        }
         if let second = pick.second {
             lines.append("Then: \(second.workout.name.lowercased()), \(second.workout.length(model.unit))")
         }

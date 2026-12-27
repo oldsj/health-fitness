@@ -49,8 +49,15 @@ public struct WeekSettings: Hashable, Sendable {
     public typealias WeightUnit = Profile.WeightUnit
     public enum DayOff: String, Hashable, Sendable, CaseIterable { case nothing, walk, ride }
 
-    /// Minutes free on each day, Monday first. 0 is not free.
+    /// Minutes free on each day, Monday first. 0 is not free: nothing is ever planned there, but for a day
+    /// in `restDays`.
     public var minutes = [60, 60, 60, 60, 60, 120, 120]
+    /// Days that the user usually rests on, but can use after a missed one. 1 is Monday. One with minutes
+    /// isn't a rest day, whatever is in here.
+    public var restDays: Set<Int> = []
+    /// After a missed day the week is laid out anew, and the next usual rest day is open. If not, everything
+    /// keeps its day.
+    public var daysCanMove = true
     public var allowsTwoWorkouts = false
     public var mix = WeekMix()
     public var daysAWeek = 5
@@ -101,6 +108,8 @@ public struct WeekSettings: Hashable, Sendable {
             long: counts["long"] ?? 0, quality: counts["quality"] ?? 0, easy: counts["easy"] ?? 0,
             ride: counts["ride"] ?? 0, lift: counts["lift"] ?? 0, walk: counts["walk"] ?? 0)
         daysAWeek = try value("plan", "maxTrainDays", daysAWeek)
+        restDays = Set(try value("plan", "restDays", [Int]()).filter((1...7).contains))
+        daysCanMove = try value("plan", "daysCanMove", daysCanMove)
         longRunDays = try value("plan", "longRunDays", longRunDays)
         dayOff = DayOff(rawValue: try value("plan", "restActivity", dayOff.rawValue)) ?? .nothing
         rideMinutes = try value("plan", "rideMinutes", rideMinutes)
@@ -126,6 +135,8 @@ public struct WeekSettings: Hashable, Sendable {
         var plan = values.section("plan")
         plan["mix"] = counts.json
         plan["maxTrainDays"] = daysAWeek.json
+        plan["restDays"] = restDays.filter { minutes[$0 - 1] == 0 }.sorted().json
+        plan["daysCanMove"] = daysCanMove.json
         plan["longRunDays"] = longRunDays.json
         plan["restActivity"] = dayOff.rawValue.json
         plan["rideMinutes"] = rideMinutes.json

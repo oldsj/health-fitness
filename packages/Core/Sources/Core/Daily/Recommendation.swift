@@ -19,6 +19,8 @@ public struct Recommendation: Hashable, Codable, Sendable {
     public var reason: Reason
     /// What the plan had for today and what became of it: "Quality moves to tomorrow."
     public var changes: [WorkoutChange]
+    /// A day that was missed, and the usual rest day after it.
+    public var missedDay: MissedDay?
     /// Up to 2 lines on what would change the pick.
     public var wouldChange: [String]
 
@@ -175,4 +177,7 @@ public struct WeekDay: Hashable, Codable, Sendable {
     public var second: SecondWorkout?
     /// On a day of rest: the walk or easy ride that the user likes on days off. Never owed.
     public var optional: Workout?
+
+    /// The main one first. Empty for rest.
+    public var workouts: [Workout] { [main, second?.workout].compactMap(\.self).filter { $0.kind != .rest } }
 }
