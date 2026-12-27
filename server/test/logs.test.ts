@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { DATA_KEY } from "./sealed";
 import {
+  access,
+  asOperator,
   call,
   errorsThatLeft,
   fail,
@@ -9,15 +11,19 @@ import {
   OPERATOR_KEY,
   operate,
   Phone,
+  resetWorld,
   runAlarm,
   server,
+  setClock,
   userOf,
 } from "./support";
 
 it("logs IDs, counts and times, and nothing that a device or operator sent", async () => {
   const marker = "INVENTED-MARKER";
   const from = "203.0.113.99";
-  const secrets = [marker, from, OPERATOR_KEY, DATA_KEY];
+  const token = access.token();
+  const secrets = [marker, from, OPERATOR_KEY, DATA_KEY, access.email, access.team, access.aud];
+  secrets.push(...token.split("."));
 
   // Everything that works.
   const { code } = await operate("POST /v1/ops/pairing-codes", {});
@@ -42,19 +48,26 @@ it("logs IDs, counts and times, and nothing that a device or operator sent", asy
   await phone.call("POST /v1/sync", `{"${marker}`);
   await phone.call("POST /v1/sync", marker.repeat(400_000));
   await call(`POST /v1/${marker}?${marker}`, { key: marker, body: marker, from });
-  await call(`DELETE /v1/ops/devices/${marker}`, { key: OPERATOR_KEY });
-  await call("GET /v1/ops/status", { key: marker, from });
+  await asOperator(`DELETE /v1/ops/devices/${marker}`);
+  await call("GET /v1/ops/status", { key: marker, token, from });
+  await call("GET /v1/ops/status", { key: OPERATOR_KEY, token: `${token}${marker}`, from });
   await call("POST /v1/pair", { body: { code: marker, name: marker }, from });
   await call("POST /v1/pair", { body: marker, from });
   await fail("put", marker);
   expect((await operate("POST /v1/ops/backups")).failed).toBe(1);
   await fail("head", `${marker}\n${marker}`);
   const body = { backup: backups[0].backup, store_id: crypto.randomUUID() };
-  const failed = await call("POST /v1/ops/restores", { key: OPERATOR_KEY, body });
+  const failed = await asOperator("POST /v1/ops/restores", body);
   expect([failed.status, failed.body]).toEqual([500, { error: "internal" }]);
 
   await phone.call("DELETE /v1/account");
   await runAlarm();
+
+  // Access's keys are too old by then, and it answers nonsense.
+  await setClock(Date.now() + 2 * 60 * 60_000);
+  access.answer = (response) => response.end(marker);
+  expect((await call("GET /v1/ops/status", { key: OPERATOR_KEY, token, from })).status).toBe(401);
+  await resetWorld();
 
   const lines = server.getLogs().map(({ message }) => message);
   const events = lines.map((line) => JSON.parse(line));
@@ -87,6 +100,7 @@ it("logs IDs, counts and times, and nothing that a device or operator sent", asy
     "UserStore.backUp_failed",
     "Directory.restore_failed",
     "request_failed",
+    "access_keys_failed",
     "store_deleted",
     "user_deleted",
   ]) {

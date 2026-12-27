@@ -187,10 +187,11 @@ export default {
       return Response.json((await commands[command](values, env)) ?? null);
     }
     const { default: built } = server;
+    const seen = around(env);
     const answer =
       typeof built === "function"
-        ? await new built(ctx, env).fetch(request)
-        : await built.fetch(request, env, ctx);
+        ? await new built(ctx, seen).fetch(request)
+        : await built.fetch(request, seen, ctx);
     const held = gate(`answer ${pathname}`);
     if (!held) return answer;
     // The phone has the headers, and nothing has read the rest yet.

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, expect, vi } from "vitest";
 import { createTestHarness, experimental_readRawConfig } from "wrangler";
+import { Access } from "./access";
 import { DATA_KEY, openBackup } from "./sealed";
 
 /** An operator key for tests. The real ones are only in the owner's password manager. */
@@ -44,12 +45,23 @@ export function shipped(): Loose {
   return { ...config, vars: { ...config.vars, OPERATOR_KEY_HASH, DATA_KEYS: DATA_KEY } };
 }
 
+/** Signs the operator in. */
+export const access = await Access.start();
+
 // Each file of tests has a Worker of its own: the built one, with test/world.js around it.
 const { main, ...settings } = shipped();
-const config = { ...settings, main: "test/world.js", alias: { "built-worker": `./${main}` } };
+const config = {
+  ...settings,
+  vars: { ...settings.vars, ACCESS_TEAM: access.team, ACCESS_AUD: access.aud },
+  main: "test/world.js",
+  alias: { "built-worker": `./${main}` },
+};
 export const server = createTestHarness({ root, workers: [{ config }] });
 await server.listen();
-afterAll(() => server.close());
+afterAll(async () => {
+  access.close();
+  await server.close();
+});
 const worker = server.getWorker();
 const { BACKUPS } = await worker.getEnv();
 
@@ -178,15 +190,26 @@ export const inventedOne = (kind: string): Item => {
 export const newChanges = (records: Item[]): Change[] =>
   records.map((record) => ({ base_version: 0, record }));
 
+type Sent = {
+  key?: string;
+  /** From Access. */
+  token?: string;
+  body?: unknown;
+  from?: string;
+  headers?: Record<string, string>;
+};
+
 /** Sends a request, and leaves reading the answer to the test. */
-export function send(
-  route: string,
-  { key, body, from = "192.0.2.1" }: { key?: string; body?: unknown; from?: string } = {},
-) {
+export function send(route: string, { key, token, body, from = "192.0.2.1", headers }: Sent = {}) {
   const [method = "", path = ""] = route.split(" ");
   return server.fetch(path, {
     method,
-    headers: { "cf-connecting-ip": from, ...(key && { authorization: `Bearer ${key}` }) },
+    headers: {
+      "cf-connecting-ip": from,
+      ...(key && { authorization: `Bearer ${key}` }),
+      ...(token !== undefined && { "cf-access-jwt-assertion": token }),
+      ...headers,
+    },
     ...(body !== undefined && { body: typeof body === "string" ? body : JSON.stringify(body) }),
   });
 }
@@ -203,9 +226,13 @@ export async function call(...request: Parameters<typeof send>): Promise<Answer>
   };
 }
 
-/** An operator's request that has to work. */
+/** An operator's request: signed in with Access, and with the key. */
+export const asOperator = (route: string, body?: unknown): Promise<Answer> =>
+  call(route, { key: OPERATOR_KEY, token: access.token(), body });
+
+/** One that has to work. */
 export async function operate(route: string, body?: unknown): Promise<Loose> {
-  const answer = await call(route, { key: OPERATOR_KEY, body });
+  const answer = await asOperator(route, body);
   expect(answer.text).toBeTruthy();
   expect(answer.status, answer.text).toBe(200);
   return answer.body;

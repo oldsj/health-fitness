@@ -17,6 +17,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { Access } from "../test/access.ts";
 
 const { values: options } = parseArgs({
   options: {
@@ -30,6 +31,10 @@ const folder = mkdtempSync(join(tmpdir(), "restore-check-"));
 const operatorKey = randomBytes(32).toString("base64url");
 const dataKey = randomBytes(32).toString("hex");
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+
+/** Stands in for Cloudflare Access, which signs the operator in. */
+const access = await Access.start();
+const signedIn = access.token();
 
 let worker;
 let url;
@@ -107,6 +112,7 @@ function checkDisk({ token, store_id }, records) {
 function checkLog(phone, code, records) {
   assert.ok(output.includes('"route":"POST /v1/sync"'), "there is no log to check");
   const secrets = [phone.token, code, operatorKey, dataKey, "Invented phone"];
+  secrets.push(access.email, ...signedIn.split("."));
   for (const { id, edited_at, body } of records) secrets.push(id, edited_at, ...texts(body));
   const found = [...new Set(secrets)].filter((secret) => output.includes(secret)).length;
   assert.equal(found, 0, `${found} things in the log that must not be there`);
@@ -194,7 +200,14 @@ function texts(value) {
 
 async function start() {
   const vars = join(folder, "vars");
-  writeFileSync(vars, `OPERATOR_KEY_HASH=${sha256(operatorKey)}\nDATA_KEYS=${dataKey}\n`);
+  const settings = {
+    OPERATOR_KEY_HASH: sha256(operatorKey),
+    DATA_KEYS: dataKey,
+    ACCESS_TEAM: access.team,
+    ACCESS_AUD: access.aud,
+  };
+  const lines = Object.entries(settings).map(([name, value]) => `${name}=${value}\n`);
+  writeFileSync(vars, lines.join(""));
   const from = output.length;
   worker = spawn(
     join(server, "node_modules/.bin/wrangler"),
@@ -238,7 +251,10 @@ async function stop() {
 async function send(method, path, key, body) {
   const response = await fetch(`${url}/v1/${path}`, {
     method,
-    headers: key ? { authorization: `Bearer ${key}` } : {},
+    headers: {
+      ...(key && { authorization: `Bearer ${key}` }),
+      ...(path.startsWith("ops/") && { "cf-access-jwt-assertion": signedIn }),
+    },
     ...(body && { body: JSON.stringify(body) }),
   });
   return { status: response.status, text: await response.text() };
@@ -288,5 +304,6 @@ try {
   process.exitCode = 1;
 } finally {
   await stop();
+  access.close();
   if (existsSync(folder)) rmSync(folder, { recursive: true });
 }

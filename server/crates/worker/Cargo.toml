@@ -15,11 +15,13 @@ worker = "=0.9.0"
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "=0.4.80"
 js-sys = "=0.3.107"
-web-sys = { version = "=0.3.107", features = ["ReadableStream", "WritableStream", "WritableStreamDefaultWriter"] }
+web-sys = { version = "=0.3.107", features = ["AbortSignal", "ReadableStream", "WritableStream", "WritableStreamDefaultWriter"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
 base64ct = { version = "=1.8.3", features = ["alloc"] }
+jsonwebtoken = { version = "=12.0.0", default-features = false, features = ["rust_crypto"] }
+getrandom = { version = "=0.4.4", features = ["wasm_js"] } # for jsonwebtoken: how to run in a Worker
 
 [lints]
 workspace = true
