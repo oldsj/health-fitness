@@ -95,21 +95,18 @@ Past weeks come in release 2. Release 1 shows this week, on Today.
 
 Closing the app before the past is in loses nothing. The next launch goes on where it stopped, without the first page. Someone who set the app up in an older version doesn't see any of it.
 
-**The week starts as a guess** from [the usual week](recommendation.md#the-usual-week-from-the-past). Settings says so: "This is the app's guess, from your last 8 weeks. Change what doesn't fit." If the past shows no usual week, there is no guess, and no pick from the app's own idea of one. As soon as it is the only thing missing, Today asks "What do you want in your week?", with the five [starting mixes](recommendation.md#the-mix). None is chosen in advance. A bit of both asks "Runs or rides?"
+**The week starts as a guess** from [the usual week](recommendation.md#the-usual-week-from-the-past), and follows what the user does. Nobody is asked to keep to it. Settings says so: "From your last 8 weeks. It follows what you do, until you change something here." If the past shows no usual week, there is no guess, and no pick from the app's own idea of one. As soon as it is the only thing missing, Today asks "What do you want in your week?", with the five [starting mixes](recommendation.md#the-mix). None is chosen in advance. A bit of both asks "Runs or rides?"
 
 #### Later questions
 
-What setup used to ask comes later, below today's workout, one question at a time. Each has the app's guess in it, and nothing waits for an answer. They come in the order of how much they change the pick:
+The app asks only what a limit follows from, below today's workout, one question at a time. Nothing waits for an answer: until there is one, the careful side holds.
 
 1. **"Was your 13 mi run on Sun, Apr 5 a race?"** Yes or No, for a run that is [much longer than any other](recommendation.md#race-day), with "The most to run follows from it." It is asked in any week, and without one too.
-2. **How many of each:** "You usually run 3 times and lift twice. Keep that?" Yes or Change. What the app wouldn't plan by itself is in it: ", on 6 days a week", ", sometimes twice on one day".
-3. **"What was your longest run this month?"**, with "I haven't run", only if the known days go back less than 30 days. Its answer stays on Today, with "Change", for as long as it counts, because the most to run follows from it. Above 45 km the app asks once more: "85 km, is that right?"
-4. **Days without training:** "You usually don't train on Monday and Friday. Are those your rest days?", with "After a missed day, a rest day can have a workout." "Yes, my usual rest days", "No, I can't then", or "Something else", which opens all days with their times. Until there is an answer, these days are free like the others. Someone whose settings already leave days out is asked once too: "Nothing is planned on Tuesday. Is that your rest day?"
-5. **The time on the days:** "The app plans up to 60 min on weekdays and 120 min on weekends. Does that fit?" The past can't say how much time there is, so the words don't claim it.
-6. **The day of the long run,** if the past names one: "Your long run is usually on Sunday. Keep that?"
-7. **"Do your lift days always train legs?"**, for someone who lifts with another app.
+2. **"What was your longest run this month?"**, with "I haven't run", only if the known days go back less than 30 days. Its answer stays on Today, with "Change", for as long as it counts, because the most to run follows from it. Above 45 km the app asks once more: "85 km, is that right?"
 
-Numbers 4 to 7 wait until there is a pick. None is asked while the last 90 days are still coming in, or while a sore spot, a stop, "Did you train legs today?" or a rest day that a missed one opened waits for the user. The heart rate limit, the length of rides, walks and lifts, what to do on days off, and units are only in Settings.
+None is asked while the last 90 days are still coming in, or while a sore spot, a stop, "Did you train legs today?" or a rest day that a missed one opened waits for the user.
+
+**What the app plans with is never a question.** On the day that the week from the past is new or changes, one quiet line without a button says it: "From your last weeks: about 3 runs, a lift and 4 walks. This follows what you do." It is gone the next day. Changing it is under Settings, Your week. So are the days, the time on them, the day of the long run, whether lift days always train legs, the heart rate limit, the length of rides, walks and lifts, what to do on days off, and units.
 
 ### Today
 
@@ -117,7 +114,7 @@ Numbers 4 to 7 wait until there is a pick. None is asked while the last 90 days 
 
 From top to bottom:
 
-1. **The day:** name of the workout, weekday and minutes.
+1. **The day:** name of the workout, weekday and minutes. A lift has its sets there, planned and done: "Wednesday · 15 sets". One that only Apple Health has is just "Lift". Nothing but the lift's own page and the card before it says how long a lift takes, because people do other things in between.
 2. **The reason,** one sentence from the engine. Below it, what to do in a line: "6 times 2 minutes hard". Last night is one small line there too.
 3. **[Today's open place with the piece that fits](#today-one-place-one-piece).** All of this is in view without scrolling, also on the smallest phone, where the picture gets smaller.
 4. **What to do now.** Run: "Ready on your watch. Open the app there and tap Start." The phone can't start a run, so it shows no Start button. Without a watch that has the app, a run is started like a ride. Ride or walk: "Start it in the Workout app. It shows up here by itself." Lift from release 3: a Start button.
@@ -135,7 +132,7 @@ From top to bottom:
 | First runs | "Run 1 minute, walk 2, seven times." The reason says which week of the start it is |
 | Ride or walk | The minutes, and for a ride the heart rate limit |
 | Rest | "Nothing to do. A walk is fine.", the week, then tomorrow. Today is already in place. "A walk is fine" is left out when the rules don't allow one |
-| Lift, releases 1 and 2 | "Lift", the user's own minutes, "as usual" or "light". If the rules send `avoid` or `go_easy`, that line comes before the reason. "Ready on your watch. Open the app there and tap Start.", and below it today's workout. Without workouts in this app: "Add your workouts under Lift to log it on your watch. From another app it shows up here by itself.", and afterwards one question: "Did you train legs?" |
+| Lift, releases 1 and 2 | "Lift", its sets, "as usual" or "light". If the rules send `avoid` or `go_easy`, that line comes before the reason. "Ready on your watch. Open the app there and tap Start.", and below it today's workout. Without workouts in this app: "Add your workouts under Lift to log it on your watch. From another app it shows up here by itself.", and afterwards one question: "Did you train legs?" |
 | Lift, release 3 | Each exercise with its weight and why, and "Time you have" with the cuts shown before the start |
 | Getting worse | No run. The reason says which spot, with the user's own numbers. See [below](#a-day-thats-getting-worse) |
 | Stop | No run anywhere, and no ride unless a visit allows it. A red sign, the reason and "I saw someone" |
@@ -195,7 +192,7 @@ From ⋯ on Today. It holds everything about the user's week, their data, and no
 
 | Group | Rows |
 | --- | --- |
-| Your week | How many runs, rides, lifts and walks, days you can train, time on those days, "I can't" or "My usual rest day" for each of the others, "After a missed day": "Days can move" or "Keep my days", long run day, two workouts in a day, "Ride instead of running for now", "How much": Relaxed, Normal or Aggressive, and for each kind "I like this" or "Only what's needed" |
+| Your week | How many runs, rides, lifts and walks, days you can train, time on those days, "Keep it free" or "My usual rest day" for each of the others, "After a missed day": "Days can move" or "Keep my days", long run day, two workouts in a day, "Ride instead of running for now", "How much": Relaxed, Normal or Aggressive, and for each kind "I like this" or "Only what's needed" |
 | Lifting | Time for a lift, "Lift days always train legs" |
 | Easy runs and rides | Heart rate limit, with where it comes from. Length of a ride or walk. Units |
 | Optional logs | The day, with Protein and Drinks. The week's food question. Keep my words. All off at first, each with "Never show this" |
@@ -203,7 +200,7 @@ From ⋯ on Today. It holds everything about the user's week, their data, and no
 | A copy every night | Choose a folder. Then its name, when the last copy was made, what went wrong if something did, another folder, and stop |
 | About | How today's workout is picked, days left on this test version |
 
-What of the week is still the app's guess is said on top. Saving "Change your week" makes all of it the user's own. Rows for a kind that isn't in the week are hidden. A change to the week shows the days left, laid out again, before it's saved. A kind that's new says how it starts: "The first runs are 20 minutes, mostly walking."
+Where the week comes from is said on top. In "Change your week" only what the user changes becomes their own: how many of each, the days and their times, the day of the long run, how long things take. The rest goes on following what they do. If their last weeks show more than the app plans by itself, it says so with one button: "Your last weeks show more: training on 6 days a week, and sometimes two workouts on one day. The app doesn't plan that by itself." and "Plan that much". Rows for a kind that isn't in the week are hidden. A change to the week shows the days left, laid out again, before it's saved. A kind that's new says how it starts: "The first runs are 20 minutes, mostly walking."
 
 **"How much"** is the first group, with [three choices](recommendation.md#how-much-to-train), each with one line: "Fewer days, and an easy day when recovery is low." "Your week as you set it below." "Fewer fixed days off. Your recovery score picks them, and easy extras are offered." Below: "This is about all your activity together, not how heavy you lift. Sore spots and distance limits stay the same." Choosing one shows the days left before it's saved, like any change to the week. Without recovery scores, Aggressive says: "There is no recovery score yet, so your days stay as on Normal until there is." With 14 to 27 nights: "Your recovery score needs 28 nights to go by, so your days stay as on Normal until then."
 
@@ -232,7 +229,7 @@ In the first version the goal is on top, there are no past weeks, and a workout 
 
 1. "17 miles and two lifts. Easy run today." Or "Three lifts and a walk. Rest today."
 2. **[The week's cells](#the-week),** with today open.
-3. **A line for each cell:** date, name, distance or minutes, and Done, Today, Changed or Skipped. A line opens Move, Skip and Change. If something was dropped or changed, a sentence says what and why.
+3. **A line for each cell:** date, name, distance, minutes or sets, and Done, Today, Changed or No workout. A line opens Move, Skip and Change. If something was dropped or changed, a sentence says what and why.
 4. **Rearrange.**
 5. **Goal:** the race, "Week 7 of 16" and the verdict. Without one: "Training for a race? Add it".
 
@@ -267,7 +264,7 @@ In release 2 the app can't see what is in a lift, so every lift counts as leg li
 | Keep my days, on the usual rest day, if there's room | "You rested Monday. If you like, today has room for an easy run." | "Add the easy run" |
 | The same, when the missed day was last week | "You rested Saturday. If you like, have an easy run today and leave out this Friday's." | "Have the easy run today" |
 
-Never "missed", "skipped" or "owed", and nothing in red. The watch says the first line on the rest day itself, when it has a workout.
+Never "missed", "skipped" or "owed", here or anywhere else on Today, and nothing in red. The watch says the first line on the rest day itself, when it has a workout.
 
 **When a sore day changes the week.** The same week twice, Before and Now, with the reason first: "Your knee was at 3 on Sunday's run. Hard runs wait until it stays at 2 or less." Then "What's different" and "What stays". The changed cell has the [two arrows](#states). This opens from the line that says the week changed.
 
@@ -311,7 +308,7 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 Below it, two views, List and Calendar, picked at the top. [Past weeks](#past-weeks) on Plan are the third way in: tap a week, then a cell.
 
 - **Any of them opens the workout,** with what was done: time, heart rate and the sore spot for a run, sets and weights for a lift. If it was changed, one line says from what and why.
-- **A workout that wasn't done** opens too: "Easy run, not done. Nothing moved, and nothing is owed." It has "I did it, but it isn't here", for a workout that didn't arrive.
+- **A workout that wasn't done** opens too: "Easy run, no workout that day. Nothing moved." It has "I did it, but it isn't here", for a workout that didn't arrive.
 
 **List** groups runs and lifts by week with totals. **Calendar** has one icon a day, and two small ones for two sessions. Filters in both: All, and one for each kind they have done. Planned days are pale.
 
@@ -754,7 +751,7 @@ The log button settles in 0.2 seconds, and the rest color drains steadily. A [pi
 | A cell | "Wednesday, hard run, 40 minutes, done" |
 | Planned, and today | "Friday, long run, 70 minutes, planned". "Wednesday, hard run, 40 minutes, today" |
 | Changed | "Wednesday, easy run, 20 minutes, instead of hard run, done" |
-| Skipped | "Monday, walk, skipped" |
+| Skipped | "Monday, walk, no workout" |
 | Rest, from that morning | "Sunday, rest" |
 | Today's place | The same as its cell |
 | A past week | "Week of June 8. 2 lifts, 1 easy run, 1 skipped." A double-tap opens it, and then it reads each day |

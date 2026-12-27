@@ -132,7 +132,7 @@ Why so little weight: the evidence is weak and points both ways. In the largest 
 - **Plain rolling averages, not EWMA.** In the runner study that compared them, EWMA (which weights recent days more) showed no clear link, and it's harder to explain.
 - **Uncoupled:** this week is left out of the average it's compared with. Otherwise the week partly gets compared with itself.
 - **All training, too.** Running says nothing about a week of lifts, rides or swims, so `load_ratio` compares the load of everything in the same way. It has the same threshold and shares the one point: a run is in both, so a big week of running would count twice. The reason says which one it was: "you've run more than usual this week", or "you've trained more than usual this week".
-- **The load's ratio is no better founded.** The studies above are about ratios like this one, effort × minutes, or sets for a lift, is a rough guess, and for a workout that nobody rated it is a default. The 1.5 and the floor are judgment. So it can make a day easier together with another sign, and never anything else.
+- **The load's ratio is no better founded.** The studies above are about ratios like this one, effort × minutes (or sets, for a lift) is a rough guess, and for a workout that nobody rated it is a default. The 1.5 and the floor are judgment. So it can make a day easier together with another sign, and never anything else.
 - **What nobody knows is not zero.** With a gap in the usual week there is no ratio. Days of this week that haven't synced could only make it higher, so what is known of them counts.
 - **Shown beside it, always:** last 7 days in km, usual week in km, longest run in 30 days, and today's cap. Label: "This week vs. your usual". No red or green zones. Left out for someone with no run in 28 days and none planned.
 
@@ -516,7 +516,7 @@ A day of rest was **missed** if the plan had a workout for it, also after "Not t
 
 A weekday without time for training is one of two things:
 
-- **"I can't".** It is never used. Every such day is this, until the user says otherwise. The app [asks once](ui.md#later-questions).
+- **Kept free.** It is never used. Every such day is this, until the user says otherwise in Settings. The one or two days on which they never train are this from the start ([the usual week](#the-usual-week-from-the-past)).
 - **"My usual rest day"** (`rest_days`). It is closed too, but a missed day can open it.
 
 What a missed day does to the week is the user's choice (`days_can_move`):
@@ -1091,14 +1091,15 @@ What needs the past opens in steps, and only once all 90 days that the rules loo
 
 ### The usual week, from the past
 
-`History.usualWeek` guesses how many runs, long runs, lifts, rides and walks the user's weeks hold, on which weekdays, and how long each is. The app starts with it, so that nobody has to fill in a form first. It stays marked as a guess until the user keeps or changes it, and it never replaces anything that they said ([how](architecture.md#the-guessed-week)).
+`History.usualWeek` guesses how many runs, long runs, lifts, rides and walks the user's weeks hold, on which weekdays, and how long each is. The app plans with it, so that nobody has to fill in a form or promise anything. It is made anew for each week, so it follows what they really do, and it never replaces a part that they set themselves ([how](architecture.md#the-guessed-week)).
 
-- **A week** is 7 days in a row that end yesterday. The last 8 are looked at, as far back as every day is known. One with nothing in it, such as a holiday, is left out.
+- **A week** is Monday to Sunday, up to the last Sunday. So what is done in a week changes nothing before the next one, unless older workouts come in late. Before there is any week to plan with, it is 7 days in a row that end yesterday, so that nobody waits for a Monday. The last 8 are looked at, as far back as every day is known. One with nothing in it, such as a holiday, is left out.
 - **Not enough to say:** fewer than 4 weeks with something in them, nothing at all in the last 2, or no kind that most weeks have. This is an answer of its own, never a week of zeros.
 - **How many:** the middle one of the weeks, and of two the lower. A long run is one at least 1.2 times as long as the user's usual run, at most one a week.
-- **More than the app plans by itself:** it starts with 5 days a week and one workout a day. If the middle one of the weeks has more days, or days with two workouts, the question says so: "You usually run 4 times and lift twice, on 6 days a week. Keep that?" Only a yes brings it in, with one day off at least.
+- **More than the app plans by itself:** it starts with 5 days a week and one workout a day. If the middle one of the weeks has more days, or days with two workouts, Settings says so, and only the user turns it on, with one day off at least. How many workouts there are can grow with what they do, but they share those 5 days until then.
 - **A weekday** is named if the kind is on it in at least half of the weeks.
-- **Days off:** the weekdays with a run, a lift or a ride in at most one of these weeks, if there are one or two of them. The past can't say whether the user could train then, so the app [asks](ui.md#later-questions), and until then all days are free.
+- **Days off:** the weekdays with a run, a lift or a ride in at most one of these weeks, if there are one or two of them. Nothing is planned there, and the user can open them in Settings. They close only while as many days stay open as the week may have, and the long run keeps one. On Aggressive they are usual rest days, because there the recovery score opens those.
+- **After a sore spot** in these weeks it takes nothing away: what someone couldn't do says nothing about what they usually do.
 - **What it can't know, it doesn't say:** the time on the days, and whether a fast run was meant to be one.
 
 ## Override
