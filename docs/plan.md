@@ -84,9 +84,10 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 25 | Cut and gain rules | No | 8 (the math), 11, 24 | 12 to 23 | |
 | 26 | Cut and gain on the phone | Yes | 12, 22, 25, 41 | 23 | |
 | 30 | Test days, and jump results from a file | Partly | 3, 12, 23, 29 | 25, 26 | |
-| | **Measuring: beside releases 2 to 4, when there is room** | | | | |
+| | **Measuring: the power clean on camera first, the rest when there is room** | | | | |
+| 50 | **Power cleans on video: a program on a Mac,** then what Claude says about the numbers | No | | Everything | C1 to C5 |
 | 31 | The math: time in the air, bar path, reps, drift, joining watch and camera | No | Gate 1 | 11 to 30 | |
-| 32 | Test pages for jumps and bar speed in the test app | Yes | 5, 31 | 11 to 30 | |
+| 32 | Test pages for bar speed and jumps in the test app | Yes | 5, 31 | 11 to 30 | |
 | 33 | Jump from slow-motion video | Yes | 29, 31, 32 | 12 to 30 | M1 M2 |
 | 34 | Bar speed on the watch | Yes | 20, 31, 32 | 21 to 30 | M3 M7 |
 | 35 | Bar speed with the phone's camera | Yes | 23, 31, 32 | 24 to 30 | M4 |
@@ -139,6 +140,7 @@ Minutes are attention, not waiting. Agents write, review and merge the code.
 | **Gate 3** | Do the speed test, and compare the restored copy with the original | 30 |
 | | Log at least 4 real lifts in our app, two of each workout. | |
 | **Step 30**, only to import jumps from another app | Save that app's CSV file and [look at its first row](records.md#reading-a-jump-file): names of the columns, unit, date format, other people in it | 1 |
+| **Step 50**, to trust the power clean | Film a few sets from the side at 240 frames a second, with a mark at a measured height ([what has to be true](measuring.md#what-has-to-be-true)) | 10 |
 | **Steps 33 to 36**, to trust the numbers | Film 30 jumps on two days, pick the frames twice, and drop something from 1 m ([M1, M2](measuring.md#the-real-tests)) | 30 |
 | | Bar travel with a tape, 30 reps on video (M4). Then a few normal lifts with the phone on a tripod | 15 |
 
@@ -617,9 +619,18 @@ Losing or gaining weight comes first, in steps 25 and 26 below, then step 30. Th
 - **Builds:** [test days](records.md#safety): what each needs first, what it takes the place of, and when it drops out. Then the reader for a [file of jump results](records.md#reading-a-jump-file), but only once the owner has looked at a real one. The two can ship apart.
 - **Done when:** a sprint with a sore calf is refused with the reason, a result past the distance cap sets no next mark, and a test on a day made easier is dropped and not moved. Over thousands of random weeks, a test never adds a session, never breaks the distance cap or the spacing, and is never offered in any state on the "not offered" list. An invented jump file read twice adds nothing the second time, and no name from it is stored.
 
-## Measuring: steps 31 to 37
+## Measuring: steps 50 and 31 to 37
 
 What each does, the invented signals and the pass marks are in [measuring.md](measuring.md). None of these holds up a gate or another step.
+
+**The order:** 50, then the camera (31, 32 and 35), then the watch (34), jumps (33), and both together (36).
+
+### 50. Power cleans on video, on a Mac
+
+- **Builds:** a small Rust program. It takes a video filmed from the side, and gives [the numbers for each rep](measuring.md#the-power-clean-first) and a picture of the bar's path over the lifter. The math is a crate without video in it, so that the phone can use it later. Step 35 brings it to the phone.
+- **The first video is drawn,** so its true numbers are known. Then the owner's own, at 240 frames a second, also measured as 120 and 60.
+- **Private:** the owner's videos and their numbers stay in a folder outside the repo. The program sends nothing anywhere, and refuses to write into a repo.
+- **Done when:** C1 and C2 pass, a real video gives numbers or a plain reason why not, and three example answers from Claude, for invented reps, keep to [the rules for coaching](measuring.md#coaching).
 
 | Step | Done when |
 |---|---|
