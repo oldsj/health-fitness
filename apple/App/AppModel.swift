@@ -142,9 +142,9 @@ final class AppModel {
         WeekPiece(
             days: known.cells(pick ?? self.pick).map { cell in
                 var day = DayPiece(cell)
-                // What today's lift takes, not what the week is planned with.
+                // What today's lift has.
                 if pick == nil, cell.kind == .lift, day.state == .today, let nextLift {
-                    day.minutes = nextLift.plan.minutes
+                    day.sets = nextLift.plan.workSets
                 }
                 return day
             })
@@ -174,8 +174,10 @@ final class AppModel {
     }
 
     /// This week with other settings.
-    func picture(of week: WeekSettings) -> WeekPiece? {
-        guard week.isPossible, let known = preview(week.save) else { return nil }
+    func picture(of week: WeekSettings, changedFrom before: WeekSettings) -> WeekPiece? {
+        guard week.isPossible, let known = preview({ try $0.save(week, changedFrom: before) }) else {
+            return nil
+        }
         return WeekPiece(days: known.cells(known.decide()).map(DayPiece.init))
     }
 
@@ -225,7 +227,7 @@ final class AppModel {
         }
     }
 
-    /// Starts the week from the past, as long as nobody has said what is in it.
+    /// Has the week follow the past, but for what the user has said about it.
     private func guessWeek() throws {
         guard try store.guessWeek(known, locale: .current) else { return }
         try load(isReading: true)
@@ -256,8 +258,8 @@ final class AppModel {
         guard await away(title, { try $0.write(now: .now, change) }) != nil else { return false }
         return attempt("Something can't be read") {
             try loadChange()
-            // Lifts from a file can be a past with a usual week.
-            if local.isSetUp, week?.isOpen == true { try guessWeek() }
+            // Lifts from a file can be a past with a usual week, or another one.
+            if local.isSetUp, week?.isOpen == true || guess != nil { try guessWeek() }
         }
     }
 
@@ -460,7 +462,7 @@ final class AppModel {
         if isNews, isRead == nil, !hasOpenChange { return }
         _ = attempt("Something can't be read") {
             // First the week, so that no pick is kept from an older guess.
-            if week?.isOpen != false {
+            if week?.isOpen != false || guess != nil {
                 try load(isReading: true)
                 try guessWeek()
             }

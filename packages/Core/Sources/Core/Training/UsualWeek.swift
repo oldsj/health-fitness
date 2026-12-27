@@ -1,5 +1,5 @@
-/// What the user's weeks usually hold, worked out from what they did. The app starts with it as a guess, until
-/// they keep or change it.
+/// What the user's weeks usually hold, worked out from what they did. The app starts with it as a guess, which
+/// follows them until they say something else.
 ///
 /// What the past can't tell isn't in it: whether a day off could be used, how much time there is on the others, and
 /// whether a fast run was meant to be one.
@@ -37,7 +37,7 @@ public struct UsualWeek: Hashable, Sendable {
     }
 
     /// The last 8 weeks are looked at, and 4 with something in them are needed.
-    static let lookedAt = 8
+    public static let lookedAt = 8
     public static let needed = 4
 }
 
@@ -45,7 +45,12 @@ extension History {
     /// A week here is 7 days in a row that end yesterday, so that every one is whole on any day. One in which
     /// nothing was done, such as a holiday, isn't a usual one. After two of those in a row at the end, or with
     /// days that aren't known, nobody can say what is usual now.
-    public func usualWeek(_ config: TrainingConfig = TrainingConfig()) -> UsualWeek.Guess {
+    ///
+    /// - Parameter day: Look back from here instead of from today. From a Monday it is the same for all of that week.
+    public func usualWeek(_ config: TrainingConfig = TrainingConfig(), asOf day: LocalDate? = nil)
+        -> UsualWeek.Guess
+    {
+        let through = min(day ?? through, through)
         guard let from else { return .unknown(weeks: 0) }
         struct Session {
             var day: LocalDate

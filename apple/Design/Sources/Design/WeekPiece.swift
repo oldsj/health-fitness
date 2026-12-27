@@ -44,6 +44,8 @@ public struct DayPiece: Hashable, Sendable, Identifiable {
     /// Only when it says more than the kind does: "Light lift".
     public var title: String?
     public var minutes: Int?
+    /// Of a lift, which never says how long it takes.
+    public var sets: Int?
     /// Rest counts as done from the morning, because there is nothing to do.
     public var state: State
     /// What the plan had, if the kind changed. Another day or length is not a change.
@@ -54,21 +56,31 @@ public struct DayPiece: Hashable, Sendable, Identifiable {
 
     public init(
         _ weekday: Weekday, _ kind: PieceKind, title: String? = nil, minutes: Int? = nil,
-        state: State = .planned, insteadOf: PieceKind? = nil
+        sets: Int? = nil, state: State = .planned, insteadOf: PieceKind? = nil
     ) {
         self.weekday = weekday
         self.kind = kind
         self.title = title
         self.minutes = minutes
+        self.sets = sets
         self.state = state
         self.insteadOf = insteadOf
+    }
+
+    /// "15 sets" or "40 min"
+    public var amount: String? {
+        sets.map { $0 == 1 ? "1 set" : "\($0) sets" } ?? minutes.map { "\($0) min" }
     }
 
     /// For VoiceOver: "Wednesday, quality run, 40 minutes, done".
     public var spoken: String {
         var parts = [weekday.name, name.lowercased()]
-        if state == .skipped { return (parts + ["skipped"]).joined(separator: ", ") }
-        if let minutes { parts.append(minutes == 1 ? "1 minute" : "\(minutes) minutes") }
+        if state == .skipped { return (parts + ["no workout"]).joined(separator: ", ") }
+        if sets == nil, let minutes {
+            parts.append(minutes == 1 ? "1 minute" : "\(minutes) minutes")
+        } else if let amount {
+            parts.append(amount)
+        }
         if let insteadOf { parts.append("instead of \(insteadOf.name.lowercased())") }
         switch state {
         case .planned: parts.append("planned")

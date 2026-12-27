@@ -213,9 +213,9 @@ extension Decision {
         } else if !open.isEmpty, !hasTimeToday {
             text = "Today is one of your days off, so rest."
         } else if let kind = open.first {
-            text = "Your \(kind.name) has no room left this week, so rest today."
+            text = "No day this week has room for another \(kind.name), so rest today."
         } else {
-            text = "Nothing is left for this week, so rest today."
+            text = "This week has all it needs, so rest today."
         }
         return Reason(text: text, rule: .plan, uses: [.week])
     }

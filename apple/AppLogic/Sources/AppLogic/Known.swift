@@ -53,6 +53,8 @@ public struct Known: Sendable {
     /// Lifts of today and yesterday from another app that may have trained legs. Nobody has said yet, and nobody
     /// logged its sets.
     public let liftsToAskAbout: [Saved<Store::Workout>]
+    /// The work sets of each lift in `workouts` that was logged, here or in a file.
+    public let liftSets: [RecordID: Int]
     /// How many copies from other apps don't count, in the last 90 days.
     public let copies: Int
     public let spots: [Spot]
@@ -81,8 +83,6 @@ public struct Known: Sendable {
     public let isPastRead: Bool
     /// Lifts are all that the week has, and there is no race.
     let hasOnlyLifts: Bool
-    /// They have said of the days without time what they are: "I can't" or "My usual rest day".
-    let hasSaidRestDays: Bool
     /// On the watch: the day that the phone sent, which everything here is on top of.
     public let sent: SentDay?
     /// On the watch: what was said about a sore spot isn't the same here and in the day from the phone. A
@@ -228,6 +228,7 @@ public struct Known: Sendable {
             }
             if let same { logs[same.id] = ours }
         }
+        liftSets = logs.mapValues(\.allDoneSets)
         liftsToAskAbout = lifts.filter { lift in
             logs[lift.id] == nil && lift.body.liftSessionID == nil && profile?.liftsTrainLegs != true
                 && today.days(since: lift.body.day.date) <= 1
@@ -278,7 +279,6 @@ public struct Known: Sendable {
             return today.days(since: $0.day.date) < (km == 0 ? 60 : 30) ? km : nil
         }
         hasOnlyLifts = try reader.goal() == nil && config.plan.mix.hasOnlyLifts
-        hasSaidRestDays = try reader.hasSaidRestDays()
         var facts =
             try sent.map { $0.past ?? PastFacts($0.snapshot.derived) }
             ?? PastFacts(

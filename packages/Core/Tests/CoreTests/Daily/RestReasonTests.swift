@@ -69,7 +69,7 @@ private struct LastDay {
 
     let done = LastDay(
         Mix(quality: 1, easy: 2, lift: 1), [(2, .lift), (3, .easy), (4, .quality), (5, .easy)])
-    #expect(done.reason() == "plan: Nothing is left for this week, so rest today.")
+    #expect(done.reason() == "plan: This week has all it needs, so rest today.")
 }
 
 /// A match on the day of the long run: today has had its training, and the week still owes the run.

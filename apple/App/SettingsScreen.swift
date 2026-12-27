@@ -101,13 +101,21 @@ struct SettingsScreen: View {
     }
 }
 
-/// Everything about the week, on one page. Saving it makes all of it the user's own.
+/// Everything about the week, on one page. What the user changes is their own, and the rest goes on following what they
+/// do.
 private struct WeekEditor: View {
-    @State var week: WeekSettings
+    @State private var week: WeekSettings
+    /// What the page showed first.
+    private let before: WeekSettings
     /// The days left, as this week would lay them out.
     @State private var picture: WeekPiece?
     @State private var closing: PastSteps.Wait?
     @Environment(AppModel.self) private var model
+
+    init(week: WeekSettings) {
+        _week = State(initialValue: week)
+        before = week
+    }
 
     var body: some View {
         NavigationStack {
@@ -124,18 +132,53 @@ private struct WeekEditor: View {
                     Section { Toggle("Ride instead of running for now", isOn: $week.ridesForRuns) }
                 }
                 DayRows(week: $week)
+                if let guess = model.guess { MoreRows(week: $week, guess: guess) }
                 MissedDayRows(week: $week)
                 ClosedDayRows(week: $week)
                 Section { Toggle("Two workouts in a day are fine", isOn: $week.allowsTwoWorkouts) }
                 DetailRows(week: $week)
             }
             .navigationTitle("Your week")
-            .sheetButtons(isReady: week.isPossible) { model.save(week.save) }
+            .sheetButtons(isReady: week.isPossible) { model.save(save) }
             .onChange(of: week, initial: true) {
-                picture = model.picture(of: week)
-                closing = week.isPossible ? model.closesPick(week.save) : nil
+                picture = model.picture(of: week, changedFrom: before)
+                closing = week.isPossible ? model.closesPick(save) : nil
             }
         }
+    }
+
+    private func save(_ writer: Writer) throws { try writer.save(week, changedFrom: before) }
+}
+
+/// What the user does beyond what the app plans by itself. It is theirs to turn on.
+private struct MoreRows: View {
+    @Binding var week: WeekSettings
+    let guess: WeekGuess
+
+    private var days: Int? {
+        guess.usualDays.flatMap { min(WeekSettings.mostDaysAWeek, $0) > week.daysAWeek ? $0 : nil }
+    }
+    private var doublesUp: Bool { guess.doublesUp && !week.allowsTwoWorkouts }
+
+    var body: some View {
+        if days != nil || doublesUp {
+            Section {
+                Button("Plan that much") {
+                    if let days { week.daysAWeek = min(WeekSettings.mostDaysAWeek, days) }
+                    if doublesUp { week.allowsTwoWorkouts = true }
+                }
+            } footer: {
+                Text("Your last weeks show more: \(more). The app doesn't plan that by itself.")
+            }
+        }
+    }
+
+    /// "training on 6 days a week, and sometimes two workouts on one day"
+    private var more: String {
+        [
+            days.map { $0 > 6 ? "training every day" : "training on \($0) days a week" },
+            doublesUp ? "sometimes two workouts on one day" : nil,
+        ].compactMap(\.self).joined(separator: ", and ")
     }
 }
 
