@@ -115,7 +115,7 @@ It is the home of the whole record: runs, lifts, nights, check-ins, sore spots, 
 | Release 3 | Later |
 |---|---|
 | Backup and restore to a new phone | Web view of history |
-| Sync log for all app data | More users, with Sign in with Apple |
+| Sync log for all app data | More users, once phones [sign in with a proven service](#sign-in) |
 | Export and delete | Notifications, coach sharing |
 | Device pairing and revoking | Server-side engine, only if something needs it |
 
@@ -734,7 +734,7 @@ One generic table is enough, because sync and backups never look for records by 
 | `DELETE /v1/devices/{id}` | Device | Revoke one |
 | `DELETE /v1/account` | Device | Delete the user's data |
 | `GET /v1/health` | Anyone | Up, and when all stores were last backed up. Nothing about users |
-| `/v1/ops/…` | Operator | See [Operator access](#operator-access-and-restore) |
+| `/v1/ops/…` | Operator, signed in with Cloudflare Access and with the key | See [Operator access](#operator-access-and-restore) |
 
 The `/v1` in a path is the API version, not a release.
 
@@ -756,9 +756,11 @@ Conventions:
 
 | Option | Release 3 | Notes |
 |---|---|---|
-| Paired device token | **Use** | The owner makes a one-time code with an [operator script](#operator-access-and-restore) and types it into the phone. A code works once, for 10 minutes. The code is 10 letters and digits (50 random bits), of which the server stores only a hash. The phone gets 32 random bytes, and the server stores only a hash of those too. Each device can be revoked |
-| Sign in with Apple | Add with the second user | Needs a paid developer account. Also works on watchOS |
-| Cloudflare Access | Only for a future admin web page | Meant for browser sign-in. In a native app its service token would be one secret shared by every copy |
+| Paired device token | **Use, while the owner is the only user** | The owner makes a one-time code with an [operator script](#operator-access-and-restore) and types it into the phone. A code works once, for 10 minutes. The code is 10 letters and digits (50 random bits), of which the server stores only a hash. The phone gets 32 random bytes, and the server stores only a hash of those too. Each device can be revoked |
+| Sign in with Apple | One choice for phones, before a second person | Needs a paid developer account. Also works on watchOS |
+| Cloudflare Access | **Use** for the [operator](#operator-access-and-restore), and for a web page if there ever is one | Signs people in with a browser. Not for phones: in a native app its service token would be one secret shared by every copy |
+
+**No sign-in code of our own** (decided by the owner). A proven service says who somebody is, and a maintained library checks its token. The operator's sign-in works like that. Pairing is still our own code. **Before a second person uses the app, a proven service takes its place.** Which one isn't decided.
 
 Keep the token in the Keychain as `AfterFirstUnlockThisDeviceOnly`. A wrong, used or expired code all get the same answer.
 
@@ -766,7 +768,10 @@ Keep the token in the Keychain as `AfterFirstUnlockThisDeviceOnly`. A wrong, use
 
 ### Operator access and restore
 
-Making a pairing code, backing up now and restoring are done by scripts that the owner runs. They use an **operator key** that no device holds, separate from device tokens and from the Cloudflare release key.
+Making a pairing code, backing up now and restoring are done by scripts that the owner runs. Every request to these routes needs two things, and neither is enough by itself:
+
+1. **A person who signed in with [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/),** for this app. Access stands in front of `/v1/ops`, and only there.
+2. **The operator key,** which no device holds. It is separate from device tokens and from the Cloudflare release key.
 
 | Route | Does |
 |---|---|
@@ -786,11 +791,21 @@ A misspelled or unknown field is refused. A failed restore leaves nothing behind
 
 **To undo a delete** while the backups are still there: find the user and the newest backup in the status, restore it, switch to the new store with `"replaces": null`, and pair the phone again.
 
+**The sign-in**
+
+- **Checked twice.** Access stops whoever isn't on its list. The Worker checks the [token that Access adds](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) again (`sign_in.rs`), so the routes stay shut if Access is ever missing or set up wrong. It reads only the header that Access sets, never one with just an address in it.
+- **How.** The `jsonwebtoken` crate checks it, not code of ours: signed with RS256 by our team's key, for this application, not expired and not too early. Our clocks may differ by 5 seconds. Nothing in the token chooses how it is checked, apart from which of the team's keys.
+- **The team's keys** come only from the team's own address, and a redirect isn't followed. The Worker keeps them for an hour at most. It asks again for a key it doesn't know, but once a minute at most, or once a second while no answer came. If it can't get them, nobody gets in, and the log says `access_keys_failed`.
+- **People only.** A token that names no person, as Access makes them for [service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/#service-token-authentication), is refused. Who may sign in is set in Access, not here. Who did is in no log, and goes no further than the check.
+- **Access first, then the key.** Without a sign-in nobody learns anything about a key, and no guess is counted. Whatever is missing or wrong, the answer is the same: 401 `unauthorized`.
+- **Settings.** `ACCESS_TEAM` is the team's address and `ACCESS_AUD` the application's tag. They are empty in `wrangler.jsonc`, in every environment, and then no operator gets in. The release script passes the real ones. Lab and live each have an application of their own, so a sign-in for one doesn't open the other.
+- **No way around it,** also not on this machine. Tests, `npm run restore-check` and the verify skill use a stand-in for Access (`server/test/access.ts`), with a key that is made up at each start.
+
 **The key**
 
 - **What it is.** 32 random bytes, one key for lab and another for live. The Worker holds only the SHA-256 hash, as a [Worker secret](https://developers.cloudflare.com/workers/configuration/secrets/), and compares it with [`timingSafeEqual`](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/). Reading the Worker's settings therefore doesn't reveal the key.
 - **Where it is kept.** Only with the owner, who approves each use. It is never in the repo, GitHub, CI, a file or a command's arguments.
-- **What it can do.** Operator answers contain no records. Someone with the key could still pair a device and read everything that way, so treat it as the master key.
+- **What it can do.** Operator answers contain no records. Someone with the key and the sign-in could still pair a device and read everything that way, so treat it as the master key.
 - **Rotation.** One script makes a new key, saves the owner's copy, sets the new hash with `wrangler secret put`, and checks that the new key works and the old one fails. Devices stay paired. Rotate once a year, and at once if it may have leaked. After a leak, also check the device list and revoke anything unknown.
 - **Trace.** Each use is logged with time, action and IDs. The app lists paired devices, so a new one is visible there. Wrong keys are counted like [wrong codes](#sign-in).
 
@@ -800,9 +815,10 @@ Planned for step 21. Nothing is deployed yet.
 
 - **Released by hand, by the owner,** from a checked commit on `main`. No workflow deploys it, and no key for it is on GitHub, so no pull request or action can reach a release. How the owner's accounts and keys are set up is kept in private notes, not here.
 - **The release script** takes a fresh copy of `main`, checks that all of GitHub's checks passed on that commit, builds without old build files, shows the commit and the environment, and then deploys. Before a live release, a backup must have just finished.
+- **Access covers `/v1/ops` of that address and nothing else.** With more, phones couldn't sync, because they don't sign in there. Cloudflare describes this for [a single path](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-a-specific-hostname-custom-domain-or-path) and for a `workers.dev` name, but not for both together **[Not confirmed]**. So lab tries it first: a phone syncs, and an operator route asks for a sign-in.
 - **Its address** is one that only the owner can change, because whoever can move a name can pose as the server. That is `workers.dev`, turned on for that environment on purpose, or a domain that no automation can edit. It isn't in this repo.
 - **Only its own storage.** The Worker binds to its own two classes and its own bucket for each environment. CI checks that.
-- **Every request is checked inside the Worker,** by [device token or operator key](#sign-in). If there is ever a web page, it gets a Cloudflare Access application of its own, and the Worker checks that the sign-in was meant for this app.
+- **Every request is checked inside the Worker,** by [device token](#sign-in), or by [sign-in and operator key](#operator-access-and-restore). If there is ever a web page, it gets a Cloudflare Access application of its own, and the Worker checks that the sign-in was meant for it.
 
 ### Encryption with our own key
 
@@ -1066,8 +1082,8 @@ Goals come before lifting because a race date is a deadline and planning is most
 | Server in Rust (decided by the owner) | TypeScript, as it was at first | The compiler catches more mistakes. It costs us our own JSON reader, and care with panics |
 | Generic server records | Typed tables | Only the devices query the data |
 | Watch syncs through the phone | Watch talks to the server | One uploader, no token on the watch |
-| Paired token | Sign in with Apple now | Smallest safe option for one user |
-| Operator key, stored only as a hash | Cloudflare Access on the operator routes | Works from a script, with nothing more to set up. Access can be added in front later |
+| Paired token, for the owner alone | Sign in with Apple now | Smallest safe option for one user. A proven service replaces it before a second person |
+| Operator routes need a sign-in with Cloudflare Access and a key (decided by the owner) | The key alone, as at first. Access alone | A stolen key opens nothing, and neither does a mistake in Access |
 | Releases by hand (decided by the owner) | A deploy job on GitHub | No pull request can reach a release |
 | Records and backups encrypted by the Worker | Only Cloudflare's own encryption | Stored data is useless without our key |
 | Restore into a new store, then switch | Restore over the old one | A bad restore can't destroy good data |
@@ -1127,6 +1143,6 @@ Also check early: how reliable background delivery is, and whether iOS 27 statis
 4. Update the iPhone and watch to 27.3. Developer Mode is only for installs by cable, so for the test copy.
 5. Choose the bundle ID prefix before real use. The app's name can wait.
 6. Register the IDs and create both apps in App Store Connect ([list](#what-apple-must-know-before-the-first-upload)).
-7. Set up Cloudflare for [releases](#releasing-the-server), from the private notes. Then approve the scripts that make the [operator keys](#operator-access-and-restore) and the [data keys](#encryption-with-our-own-key).
+7. Set up Cloudflare for [releases](#releasing-the-server), from the private notes. That includes [Access in front of the operator's routes](#operator-access-and-restore). Then approve the scripts that make the [operator keys](#operator-access-and-restore) and the [data keys](#encryption-with-our-own-key).
 8. At first launch, allow Health access to **all** recorded data, not only the past 30 days.
 9. Export the StrongLifts CSV and keep it on the phone.
