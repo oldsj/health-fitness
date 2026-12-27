@@ -22,7 +22,7 @@ public struct WeekView: View {
     }
 }
 
-/// A week with only its icons, for a page that is about no week in particular.
+/// A week with only its icons and one piece about to go in, for a page that is about no week in particular.
 public struct WeekCover: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -30,14 +30,22 @@ public struct WeekCover: View {
     /// The week that the examples use.
     private static let week = WeekPiece(
         days: zip(Weekday.allCases, [.lift, .easyRun, .rest, .hardRun, .lift, .rest, .longRun]).map {
-            DayPiece($0, $1, state: .done)
+            DayPiece($0, $1, state: $0 == .tuesday ? .today : .done)
         })
+    /// Where the piece hangs in the middle of `Snap`.
+    private static let piece = Board.Loose(
+        day: DayPiece(.tuesday, .easyRun, state: .done), offset: CGPoint(x: 24, y: -43))
 
     public init() {}
 
     public var body: some View {
-        Board(week: Self.week, look: Look(scheme, contrast), text: .normal(1), hasWords: false)
-            .accessibilityHidden(true)
+        Board(
+            week: Self.week, look: Look(scheme, contrast), text: .normal(1), center: .tuesday,
+            loose: Self.piece, hasWords: false
+        )
+        // It hangs over the edge.
+        .padding(.top, 38)
+        .accessibilityHidden(true)
     }
 }
 

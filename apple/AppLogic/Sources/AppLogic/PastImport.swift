@@ -140,28 +140,42 @@ extension WeekMix {
     }
 }
 
-/// One week of the past, as the opening shows it while it comes in.
+/// One whole week of the past, which the opening puts together from its days.
 public struct PastWeek: Hashable, Identifiable, Sendable {
     /// A Monday.
     public let start: LocalDate
-    /// Oldest first. One that two apps saved is there once.
-    public let workouts: [HealthWorkout.Kind]
+    /// Monday to Sunday, each with what was done that day, oldest first. An empty one is a day without a workout.
+    /// One that two apps saved is there once.
+    public let days: [[HealthWorkout.Kind]]
     /// Of its runs.
     public let km: Double
     public var id: LocalDate { start }
 
-    public func count(_ kind: HealthWorkout.Kind) -> Int { workouts.count { $0 == kind } }
+    public func count(_ kind: HealthWorkout.Kind) -> Int { days.joined().count { $0 == kind } }
 }
 
 extension Known {
-    /// This week and the ones before it, the newest first, also while they are still coming in.
-    public func pastWeeks(_ count: Int) -> [PastWeek] {
-        (0..<count).map { ago in
-            let start = today.weekStart.adding(days: -7 * ago)
-            let found = workouts.filter { $0.body.day.date.weekStart == start }
-            return PastWeek(
-                start: start, workouts: found.compactMap { HealthWorkout.Kind(rawValue: $0.body.type) },
-                km: found.filter { $0.body.type == "run" }.reduce(0) { $0 + ($1.body.km ?? 0) })
+    /// The weeks before this one, the newest first, up to the first one with a day in it that nobody knows. Such a
+    /// day isn't one without a workout.
+    ///
+    /// - Parameter readBackTo: While the newest month is still coming in, the day that its workouts got back to.
+    public func pastWeeks(_ count: Int, readBackTo: LocalDate? = nil) -> [PastWeek] {
+        // As in `History.know`: Health says nothing about the days before the first workout.
+        let coming = readBackTo.flatMap { read in
+            workouts.map(\.body.day.date).min().map { max($0, read.adding(days: 1)) }
         }
+        guard let first = history.from ?? coming else { return [] }
+        return (0..<count).map { today.weekStart.adding(days: -7 * ($0 + 1)) }
+            .prefix { $0 >= first && $0.adding(days: 6) <= history.through }
+            .map { start in
+                let found = workouts.filter { $0.body.day.date.weekStart == start }
+                return PastWeek(
+                    start: start,
+                    days: (0..<7).map { index in
+                        found.filter { $0.body.day.date == start.adding(days: index) }
+                            .compactMap { HealthWorkout.Kind(rawValue: $0.body.type) }
+                    },
+                    km: found.filter { $0.body.type == "run" }.reduce(0) { $0 + ($1.body.km ?? 0) })
+            }
     }
 }

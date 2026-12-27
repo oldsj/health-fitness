@@ -118,9 +118,19 @@ private func own(_ start: StartingMix) -> WeekSettings {
     // Closed again: only what is on disk is left.
     let again = LocalStateFile(beside: phone.url, of: phone.store, now: now)
     #expect(again.state.hasBegun && !again.state.isSetUp && again.state.health.monthsDone == 0)
-    #expect(try !phone.known().pastWeeks(2).flatMap(\.workouts).isEmpty && phone.known().log.from == nil)
+    #expect(try !phone.known().workouts.isEmpty && phone.known().log.from == nil)
     try phone.guess()
     #expect(try !phone.known().hasPlan)
+
+    // With the newest month in, two days later: nobody knows those two yet.
+    await health.fail(after: 5)
+    try? await PastImport(
+        into: phone.store, workouts: health, nights: nights, file: again, own: "com.example.app"
+    ).readRecent(now: now, in: zone)
+    #expect(again.state.health.monthsDone == 1 && again.state.health.lastRead == nil)
+    let later = try phone.store.refresh(
+        health: again.state.health, now: now.addingTimeInterval(2 * 86_400), in: zone)
+    #expect(later.history.through == today)
 
     await health.fail(after: .max)
     await nights.fail(after: .max)
@@ -130,6 +140,35 @@ private func own(_ start: StartingMix) -> WeekSettings {
     #expect(again.state.health.lastRead != nil)
     let recent = everything.count { $0.start > now.addingTimeInterval(-90 * 86_400) }
     #expect(try phone.store.read { try $0.all(Store::Workout.self) }.count == recent)
+}
+
+/// The opening draws a day without a workout as a day of rest, so it leaves out what nobody knows.
+@Test func onlyWholeKnownWeeksAreDrawn() async throws {
+    let phone = try Phone()
+    let everything = InventedHealth(.runner, days: 200, now: now, calendar: calendar).all
+    let first = today.weekStart.adding(days: -14)
+    // Nothing before the Wednesday of two weeks ago: Health can't say whether there was nothing.
+    let since = first.adding(days: 2)
+    try await phone.read(
+        FakeHealth(everything.filter { LocalMoment($0.start, in: zone)!.day >= since }))
+    let known = try phone.known()
+    #expect(known.workouts.contains { $0.body.day.date < first.adding(days: 7) })
+    let weeks = known.pastWeeks(4)
+    #expect(weeks.map(\.start) == [first.adding(days: 7)])
+    let done = Set(known.workouts.map(\.body.day.date))
+    for (index, kinds) in weeks[0].days.enumerated() {
+        #expect(kinds.isEmpty == !done.contains(weeks[0].start.adding(days: index)))
+    }
+
+    // The same while they come in: read back to a Thursday, that week isn't whole.
+    let other = try Phone()
+    let health = FakeHealth(everything)
+    await health.fail(after: 3)
+    try? await HealthImport(into: other.store, from: health, file: other.file, own: "com.example.app")
+        .run(now: now, in: zone, byWeek: true)
+    #expect(try other.known().pastWeeks(4).isEmpty)
+    let coming = try other.known().pastWeeks(4, readBackTo: first.adding(days: 3))
+    #expect(coming.map(\.start) == [first.adding(days: 7)])
 }
 
 @Test func oneQuestionAtATimeInOrder() async throws {

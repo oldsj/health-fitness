@@ -78,13 +78,20 @@ Past weeks come in release 2. Release 1 shows this week, on Today.
 
 **Purpose:** from the first launch to Today with one tap of ours, and something of the user's own on the way. No forms. Nothing assumes that they run.
 
-1. **The first page:** a week with only its icons, "Start with your history", "Your recent workouts and sleep help pick your daily workout." and one button, "Use Apple Health". It doesn't promise a pick for today, because nobody knows yet whether there is enough for one. "Bring in a saved copy" is small, below the button.
+1. **The first page:** a week with only its icons and one piece about to go in, "Start with your history", "Your recent workouts and sleep help pick your daily workout." and one button, "Use Apple Health". It doesn't promise a pick for today, because nobody knows yet whether there is enough for one. "Bring in a saved copy" is small, below the button.
 2. **Apple's own question** about Health. Our sentence in it asks for all recorded data, not only the last 30 days, because that is where the user chooses.
-3. **"Looking in Apple Health":** the newest four weeks, one line each, as they come in: "Last week", "3 runs, 2 lifts, 14 mi" and a piece for each workout. "Bringing in your newest weeks first. Older years follow in the background." It goes on by itself as soon as there is a pick, or once the last 90 days are read. If Health can't be read: "Try again", and "Go on without it".
-4. **The moment after,** `AfterImport`: a view of its own, which goes straight to Today for now. The opening that the owner chooses replaces only this one.
-5. **Today,** with a pick, or [waiting for the past](#waiting-for-the-past). Sleep is read last, and a poor night can still change the pick, so until then a small line says "Your last nights are still coming in".
+3. **"Your weeks":** each of the last four weeks snaps together from its seven pieces as it comes in, the newest first, beside "Last week" and "3 runs · 2 lifts · 14 mi". Below them: "Bringing in your newest weeks first". It goes on as soon as there is a pick, or once the last 90 days are read.
+4. **"This week"** snaps together the same way, large, with today's workout and its reason below it. After about 3 seconds Today opens.
+5. **Today,** with a pick, or [waiting for the past](#waiting-for-the-past). Sleep is read last, and a poor night can still change the pick, so until then a small line says "Your last nights are still coming in", also on "This week".
 
-Closing the app on the way loses nothing. The next launch goes on where it stopped, without the first page. Someone who set the app up in an older version doesn't see any of it.
+**The weeks are only a picture:**
+
+- **Nothing in it is guessed.** Only whole weeks are drawn. A day that nobody knows isn't a day of rest, so a week with one stays out, and so does every week before it.
+- **Little or nothing in Health:** there is nothing to snap together. "Looking in Apple Health" says what is here so far, "5 nights of sleep", "8 days of history", and Today opens without "This week". The same words come up if reading takes longer than a moment.
+- **It holds nothing up.** Once the past is in, a tap anywhere goes to Today, and closing the app does too: from then on every launch opens on Today. While a sore spot or an emergency sign waits for the user, "This week" is left out. If Health can't be read: "Try again", and "Go on without it".
+- **Reduce Motion** shows each picture finished. VoiceOver hears one sentence for each, and it waits for a tap.
+
+Closing the app before the past is in loses nothing. The next launch goes on where it stopped, without the first page. Someone who set the app up in an older version doesn't see any of it.
 
 **The week starts as a guess** from [the usual week](recommendation.md#the-usual-week-from-the-past). Settings says so: "This is the app's guess, from your last 8 weeks. Change what doesn't fit." If the past shows no usual week, there is no guess, and no pick from the app's own idea of one. As soon as it is the only thing missing, Today asks "What do you want in your week?", with the five [starting mixes](recommendation.md#the-mix). None is chosen in advance. A bit of both asks "Runs or rides?"
 
@@ -107,14 +114,15 @@ Numbers 4 to 6 wait until there is a pick. None is asked while the last 90 days 
 
 From top to bottom:
 
-1. **The day:** name of the workout, weekday and minutes, then [today's open place with the piece that fits](#today-one-place-one-piece). Last night is one small line on it. For a run, one more line of what: "6 times 2 minutes hard".
-2. **The reason,** one sentence from the engine.
-3. **What to do now.** Run: "Ready on your watch. Open the app there and tap Start." The phone can't start a run, so it shows no Start button. Without a watch that has the app, a run is started like a ride. Ride or walk: "Start it in the Workout app. It shows up here by itself." Lift from release 3: a Start button.
-4. **How do you feel?** Fine, Tired, Ill. Below it, always: [Something feels wrong](#something-feels-wrong). Both stay at the bottom of the screen while the rest scrolls.
-5. **What went into this:** recovery, sleep, the week so far, sore spots. With runs in it, the last 7 days of running. Each row opens its detail.
-6. **What would change it:** up to two lines.
-7. **This week:** once today is done, and on a rest day from the morning, the week takes the place of the open place. Before that, a line opens it.
-8. **Change today.**
+1. **The day:** name of the workout, weekday and minutes.
+2. **The reason,** one sentence from the engine. Below it, what to do in a line: "6 times 2 minutes hard". Last night is one small line there too.
+3. **[Today's open place with the piece that fits](#today-one-place-one-piece).** All of this is in view without scrolling, also on the smallest phone, where the picture gets smaller.
+4. **What to do now.** Run: "Ready on your watch. Open the app there and tap Start." The phone can't start a run, so it shows no Start button. Without a watch that has the app, a run is started like a ride. Ride or walk: "Start it in the Workout app. It shows up here by itself." Lift from release 3: a Start button.
+5. **How do you feel?** Fine, Tired, Ill. Below it, always: [Something feels wrong](#something-feels-wrong). Both stay at the bottom of the screen while the rest scrolls.
+6. **What went into this:** recovery, sleep, the week so far, sore spots. With runs in it, the last 7 days of running. Each row opens its detail.
+7. **What would change it:** up to two lines.
+8. **This week:** once today is done, and on a rest day from the morning, the week takes the place of the open place. Before that, a line opens it.
+9. **Change today.**
 
 | State | What differs |
 | --- | --- |

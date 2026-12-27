@@ -11,8 +11,8 @@ struct TodayPage: View {
     /// What was on screen before the workout was saved, until its piece is in.
     @State private var landing: Shown?
     @State private var isIn = false
-    /// The lines above the picture, which keep their place until then.
-    @State private var how: [String]?
+    /// The lines above the picture are still the ones from before, so that it keeps its place until then.
+    @State private var above: Shown?
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var size
 
@@ -37,7 +37,7 @@ struct TodayPage: View {
         var day: LocalDate
         var week: WeekPiece
         var how: [String]
-        var reason: String
+        var reason: String?
         var next: String?
     }
 
@@ -158,14 +158,14 @@ struct TodayPage: View {
     }
 
     private var today: some View {
+        let (week, weekday) = (model.picture(), Weekday(rawValue: known.today.weekday)!)
         let now = Shown(
-            day: known.today, week: model.picture(), how: how(pick.pick) + night,
-            reason: pick.reason.text,
-            next: next)
+            day: known.today, week: week, how: how(pick.pick) + night,
+            reason: week.hasReason(on: weekday) ? pick.reason.text : nil, next: next)
         let shown = landing ?? now
         return TodayScreen(
-            week: shown.week, today: Weekday(rawValue: known.today.weekday)!, how: how ?? shown.how,
-            rest: rest, reason: shown.reason, next: shown.next, isIn: isIn
+            week: shown.week, today: weekday, how: (above ?? shown).how, rest: rest,
+            reason: (above ?? shown).reason, next: shown.next, isIn: isIn
         ) {
             more
         }
@@ -181,13 +181,13 @@ struct TodayPage: View {
                 let done = now.week.days.first(where: { $0.id == open.id }), done.state == .done,
                 done.kind != .rest
             else { return }
-            (landing, how) = (before, before.how)
+            (landing, above) = (before, before)
             withAnimation(.pieceDrop) {
                 isIn = true
             } completion: {
                 landing = nil
                 isIn = false
-                withAnimation { how = nil }
+                withAnimation { above = nil }
             }
         }
     }

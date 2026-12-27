@@ -288,7 +288,18 @@ final class AppModel {
 
     /// Enough of the past is here to go on: there is something for today, or it is clear that there isn't.
     var isPastIn: Bool {
-        past != nil && (local.health.lastRead != nil || local.health.monthsDone > 0 && known.hasPlan)
+        guard past != nil else { return false }
+        let hasAll = local.health.lastRead != nil
+        if hasTriedHealth, reading == nil { return hasAll }
+        // One that began on another day has to get to today first.
+        return known.history.through >= known.today
+            && (hasAll || local.health.monthsDone > 0 && known.hasPlan)
+    }
+
+    /// There is a week to show for today, and nothing about it that comes before a workout.
+    var hasWeekToShow: Bool {
+        known.hasPlan && known.wellbeing.emergencies.isEmpty && !known.hasNewSoreSpot
+            && !known.spots.contains { $0.status.state == .stop || $0.status.needsCheckIn }
     }
 
     /// Health gave an error, for example because the phone was locked meanwhile. Without access it gives nothing.
@@ -303,8 +314,10 @@ final class AppModel {
         Task { await readHealth(asking: true) }
     }
 
-    /// Goes on to Today. What isn't read by now follows in the background.
+    /// From here on every launch opens on Today, also if the app is closed before that is on screen. What isn't
+    /// read by now follows in the background.
     func finishOpening() {
+        guard !local.isSetUp else { return }
         _ = attempt("That wasn't saved") {
             try file.update { $0.isSetUp = true }
             try load(isReading: true)

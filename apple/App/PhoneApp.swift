@@ -29,6 +29,8 @@ struct PhoneApp: App {
 private struct Root: View {
     @Bindable var model: AppModel
     @State private var cover: Cover?
+    /// The opening is on screen, until it goes on to Today. After a launch the app is set up or it isn't.
+    @State private var isOpening = false
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -37,7 +39,13 @@ private struct Root: View {
             case .opening: Rectangle().fill(.paper).ignoresSafeArea()
             case .failed(let error): Failed(error: error)
             case .ready:
-                if model.local.isSetUp { Tabs() } else { Opening() }
+                if model.local.isSetUp, !isOpening {
+                    Tabs().transition(.opacity)
+                } else {
+                    Opening { withAnimation(.easeOut(duration: 0.35)) { isOpening = false } }
+                        .onAppear { isOpening = true }
+                        .transition(.opacity)
+                }
             }
         }
         .environment(model)
@@ -47,7 +55,11 @@ private struct Root: View {
             cover = cover ?? Cover { model.isAskingHealth }
             model.open()
         }
-        .onChange(of: phase, initial: true) { if phase == .active { Task { await model.refresh() } } }
+        .onChange(of: phase, initial: true) {
+            if phase == .active { Task { await model.refresh() } }
+            // The weeks come together once. Someone who comes back wants Today.
+            if phase == .background, model.phase == .ready, model.local.isSetUp { isOpening = false }
+        }
         .task {
             // Midnight, or another time zone.
             for await _ in NotificationCenter.default.notifications(

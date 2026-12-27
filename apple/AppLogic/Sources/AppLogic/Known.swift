@@ -107,10 +107,12 @@ public struct Known: Sendable {
         let past = try PastPicks(reader, today: today, configVersion: config.version)
         self.past = past
 
-        // Everything up to today. Without Health, what was done isn't known.
+        // Everything up to today. Without Health, what was done isn't known. A first import that stopped halfway
+        // has nothing from after the day it began.
         var history = History(
             from: health.knownFrom(in: timeZone),
-            through: health.lastRead.flatMap { LocalMoment($0, in: timeZone)?.day } ?? today,
+            through: (health.lastRead ?? health.startedAt).flatMap { LocalMoment($0, in: timeZone)?.day }
+                ?? today,
             timeZone: timeZone.identifier)
 
         // Workouts, with what the user said about them. Tomorrow's too, for one who has just flown west.
