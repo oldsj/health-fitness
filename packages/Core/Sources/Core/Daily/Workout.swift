@@ -67,10 +67,16 @@ public struct Workout: Hashable, Codable, Sendable {
     static let rest = Workout(.rest, title: "Rest")
 
     /// What it adds to the load of the week if it is done as planned.
-    func load(_ config: TrainingConfig) -> Double {
+    ///
+    /// - Parameter usualSets: `DayLog.usualLiftSets`. A lift that the plan has no sets for counts like a done one
+    ///   without them, or for the time that the day has if that is less.
+    func load(_ config: TrainingConfig, usualSets: Int?) -> Double {
         if kind == .lift {
-            let sets = lift?.mostSets.map { config.minutesPerSet * Double($0) }
-            return config.liftEffort * (sets ?? min(Double(minutes ?? 0), config.liftMaxMinutes))
+            return config.liftEffort
+                * (lift?.mostSets.map(config.liftMinutes)
+                    ?? min(
+                        config.unknownLiftMinutes(usualSets: usualSets), minutes.map(Double.init) ?? .infinity
+                    ))
         }
         let effort =
             switch kind {

@@ -92,7 +92,9 @@ public struct TrainingConfig: Hashable, Codable, Sendable {
     public var heavyLegSets = 4
     /// `minutes_per_set`: what one work set of a lift counts for in the load, with its rest.
     public var minutesPerSet = 3.0
-    /// `lift_max_min`: a lift without known sets counts for at most this long.
+    /// `unknown_lift_sets`: what a lift without known sets counts for, for someone without any lift that has them.
+    public var unknownLiftSets = 15
+    /// `lift_max_min`: a lift without known sets counts for at most this many minutes.
     public var liftMaxMinutes = 60.0
     /// A strength workout from another app counts from this length.
     public var otherAppLiftMinutes = 20.0
@@ -115,6 +117,14 @@ public struct TrainingConfig: Hashable, Codable, Sendable {
     ]
 
     public init() {}
+
+    /// The minutes that so many work sets count for in the load.
+    func liftMinutes(sets: Int) -> Double { minutesPerSet * Double(sets) }
+
+    /// The same for a lift whose sets nobody knows.
+    func unknownLiftMinutes(usualSets: Int?) -> Double {
+        min(liftMaxMinutes, liftMinutes(sets: usualSets ?? unknownLiftSets))
+    }
 
     func breakRule(daysOff: Int) -> Break? { breaks.last { $0.daysOff <= daysOff } }
 

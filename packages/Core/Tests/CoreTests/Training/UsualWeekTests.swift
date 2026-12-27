@@ -22,7 +22,8 @@ private func past(_ weeks: [[Int: Double]], lifts: Set<Int> = [], from: Int = 90
         if !runs.isEmpty {
             history.lifts += lifts.map {
                 Lift(
-                    id: "lift \(week) \($0)", day: day($0), minutes: 40, legs: .unknown, isFromOtherApp: true)
+                    id: "lift \(week) \($0)", day: day($0), minutes: 140, sets: week == 0 ? nil : 12,
+                    legs: .unknown)
             }
         }
     }
@@ -42,7 +43,7 @@ private let usual: [Int: Double] = [1: 5, 3: 12, 5: 5]
     #expect(week.weeks == 7)
     #expect(week.runs == .init(count: 3, weekdays: [2, 5, 7], minutes: 30))
     #expect(week.longRun == .init(count: 1, weekdays: [7], minutes: 72))
-    #expect(week.lifts == .init(count: 2, weekdays: [1, 4], minutes: 40))
+    #expect(week.lifts == .init(count: 2, weekdays: [1, 4], minutes: 36))
     #expect(week.rides == nil && week.walks == nil)
     // Once is no habit. Someone who trains on three days has no days off to speak of.
     #expect(week.daysOff == [3, 6])

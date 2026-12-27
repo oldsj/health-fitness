@@ -97,8 +97,8 @@ A run in two parts less than 15 minutes apart is one run. Runs include treadmill
 | `longest_30` | Longest single run in the last 30 days, not counting races, nor [one that may have been a race](#race-day). Without 30 days of history, what the user says it was, for 30 days. Then the app asks again. Until there is an answer or 30 days, runs are easy only, because nobody knows what a hard one would add to. "I haven't run" is an answer, and means a [run-walk start](#the-run-walk-start) |
 | `run_cap` | `longest_30 × (1 + run_step)`. If a new longest run was set in the last 6 days: `longest_30 × 1.0`. Never below `run_cap_floor_km`, which is also the cap when there is no run to go by |
 | `base_km` | Median of the last four 7-day running totals, not counting race days. 0 if there was no running, unknown without history |
-| `session_load` | Effort (1–10) × minutes, for runs, rides, lifts and other workouts. Walks have none. The minutes of a lift [come from its sets](#lifting-load). Effort comes from the user's rating, else Apple's estimate, else a default: easy run or ride 3, long 4, quality 7, lift or another workout 5. Estimates are marked |
-| `load_ratio` | `(session_load of days d−6 to d + today's plan) ÷ (session_load of days d−27 to d−7 ÷ 3)`, as in `acwr`. Hidden with less than 28 days of history, with a workout of unknown length in the usual week, or when that week is under `load_min_usual` |
+| `session_load` | Effort (1–10) × minutes, for runs, rides, lifts and other workouts. Walks have none. A lift has no minutes of its own here: they [come from its sets](#lifting-load), never from the clock. Effort comes from the user's rating, else Apple's estimate, else a default: easy run or ride 3, long 4, quality 7, lift or another workout 5. Estimates are marked |
+| `load_ratio` | `(session_load of days d−6 to d + today's plan) ÷ (session_load of days d−27 to d−7 ÷ 3)`, as in `acwr`. Hidden with less than 28 days of history, or when that week is under `load_min_usual` |
 | `hard_run` | Quality, long or race, or any run, ride or [other workout](#other-sports) with effort ≥ 7. Also a run that nobody named or rated, and another workout without an effort, because it may have been one |
 | `heavy_legs` | A lift with at least 4 leg work sets at effort ≥ 7 or not rated, or a lift with unknown content where the user hasn't said "no legs" |
 | `training_day` | A day with a run, a lift or a planned ride. Any other ride counts if it's longer than `rest_ride_max_min` or harder than easy. [Another workout](#other-sports) counts unless it was short and easy. Walks don't count |
@@ -132,7 +132,7 @@ Why so little weight: the evidence is weak and points both ways. In the largest 
 - **Plain rolling averages, not EWMA.** In the runner study that compared them, EWMA (which weights recent days more) showed no clear link, and it's harder to explain.
 - **Uncoupled:** this week is left out of the average it's compared with. Otherwise the week partly gets compared with itself.
 - **All training, too.** Running says nothing about a week of lifts, rides or swims, so `load_ratio` compares the load of everything in the same way. It has the same threshold and shares the one point: a run is in both, so a big week of running would count twice. The reason says which one it was: "you've run more than usual this week", or "you've trained more than usual this week".
-- **The load's ratio is no better founded.** The studies above are about ratios like this one, effort × minutes is a rough guess, and for a workout that nobody rated it is a default. The 1.5 and the floor are judgment. So it can make a day easier together with another sign, and never anything else.
+- **The load's ratio is no better founded.** The studies above are about ratios like this one, effort × minutes, or sets for a lift, is a rough guess, and for a workout that nobody rated it is a default. The 1.5 and the floor are judgment. So it can make a day easier together with another sign, and never anything else.
 - **What nobody knows is not zero.** With a gap in the usual week there is no ratio. Days of this week that haven't synced could only make it higher, so what is known of them counts.
 - **Shown beside it, always:** last 7 days in km, usual week in km, longest run in 30 days, and today's cap. Label: "This week vs. your usual". No red or green zones. Left out for someone with no run in 28 days and none planned.
 
@@ -786,11 +786,11 @@ A **hard day** has a `hard_run` or `heavy_legs` in it. The **load** is `session_
 **Tired legs mean no hard run, at every level,** also with a good score. What makes more room is a [short lift](#what-you-like-and-what-is-only-needed): with fewer than 4 leg sets it isn't `heavy_legs`, so a quality run may be planned for the day after, if the legs aren't [still tired](#load-per-muscle-group).
 
 - **Lifts come before what a level asks for.** Relaxed gives up its 4 days or its 3 in a row before a lift that Normal has. What goes is a ride, an easy run, the quality run or the long run, in that order.
-- **On Relaxed the load is held by shorter runs and rides,** in the same order, and never by a lift or by leaving out the week's only run or ride. A day of this week that isn't known, or a workout of unknown length, counts as an even share of the usual week at least. There is no such limit while a race plan runs, or while nobody knows what is usual. The race plan itself is made for a week of at most 4 days, with one workout a day. Aggressive adds nothing to it, because each day's score decides.
+- **On Relaxed the load is held by shorter runs and rides,** in the same order, and never by a lift or by leaving out the week's only run or ride. A day of this week that isn't known, or a workout of unknown load, counts as an even share of the usual week at least. There is no such limit while a race plan runs, or while nobody knows what is usual. The race plan itself is made for a week of at most 4 days, with one workout a day. Aggressive adds nothing to it, because each day's score decides.
 - **What an opened day gets** is a workout that the week still owes. If it owes none, an easy ride or walk is offered. It never adds a hard workout.
-- **The usual load** is the average of the three calendar weeks before this one. It isn't known with a workout of unknown length in them, or under `load_min_usual`. Then only a walk is offered, and so it is while a day of this week hasn't synced or has a workout of unknown length. The ride that someone likes on days off stays under the same load, on Relaxed too.
+- **The usual load** is the average of the three calendar weeks before this one. It isn't known with a workout of unknown load in them, or under `load_min_usual`. Then only a walk is offered, and so it is while a day of this week hasn't synced or has a workout of unknown load. The ride that someone likes on days off stays under the same load, on Relaxed too.
 - **A day that the user can't train stays closed.** Only a usual rest day opens.
-- **One day of rest in seven stays,** whatever the score. No rest day opens while one of the six days before it hasn't synced or has a workout of unknown length, or while the usual load isn't known.
+- **One day of rest in seven stays,** whatever the score. No rest day opens while one of the six days before it hasn't synced or has a workout of unknown load, or while the usual load isn't known.
 - **The second session is an offer.** It isn't owed, and nothing is said when it's skipped. It takes at most 45 minutes, and no more than the day has left. It comes after the lift, and is left out with a score under 55 or any caution point, such as "tired". Without a mark it is a ride for someone who rides, then an easy run, then a walk. With it, the last 7 days stay under the load and the distance that would bring a caution point. An easy run in it counts toward the distance of the day and the week like any other. There is none during a race plan, or while one of the last 7 days hasn't synced or has a run without a distance.
 - **An offer that was done** counts like any other ride or run, so it can take the place of one that the week still owes.
 - **With "Keep my days"** no rest day opens. The offers are there.
@@ -990,11 +990,18 @@ In very big running weeks the user can switch to **maintain**: same weights, few
 | --- | --- |
 | Hard sets per muscle group per week | Checks the minimum. 1 for the main muscles, 0.5 for helpers. Back-off sets count in full, warm-ups don't |
 | `heavy_legs` | Spacing against key runs |
-| `session_load` (effort × minutes) | A rough strain for the day. The weekly chart stacks runs and lifts in separate colors, labeled "rough strain". A week far above the usual one is [one caution point](#what-the-app-does-with-acwr) |
+| `session_load` (effort × minutes, for a lift 3 a set) | A rough strain for the day. The weekly chart stacks runs and lifts in separate colors, labeled "rough strain". A week far above the usual one is [one caution point](#what-the-app-does-with-acwr) |
 
 ACWR and `run_cap` use running only.
 
-**The load of a lift comes from its sets, not from the clock.** Someone who lifts at home may do other things in between, so two hours can hold 13 sets. For a lift with known sets, the minutes in `session_load` are `minutes_per_set` (3) × work sets, with the effort as now. Warm-ups and breaks add nothing. How long the lift took is shown, and nothing is worked out from it. That holds for the usual week too, also for lifts from a file. A lift without known sets keeps its minutes, but never more than `lift_max_min` (60) of them. Sets that the user added count, warm-ups don't. (Judgment.)
+**The load of a lift comes from its sets, not from the clock.** Someone who lifts at home may do other things in between, so two hours can hold 13 sets. The minutes in `session_load` are `minutes_per_set` (3) × work sets, with the effort as now. Warm-ups and breaks add nothing. Sets that the user added count.
+
+- **Without known sets,** as in a lift from another app, it counts for the user's usual number: the middle one of their lifts with known sets in the last 90 days, and of two the lower. Without any such lift it is `unknown_lift_sets` (15). Either way it is never more than `lift_max_min` (60) minutes' worth. Unknown is still not zero, and a lift known only by its start counts the same.
+- **How long it took** is shown on the lift's own page, and one thing looks at it: a strength workout from another app has to last 20 minutes to be a lift at all. 20 minutes and 4 hours give the same load.
+- **A rating** scales it as for any workout, whoever gave it: the user, or Apple.
+- **A planned lift** counts the same way, or for the minutes that the day has for it if that is less.
+
+That holds for the usual week too, also for lifts from a file. (Judgment.)
 
 #### Load per muscle group
 
@@ -1011,7 +1018,7 @@ Planned, [step 57](plan.md#57-load-per-muscle-group). Worked out by itself from 
 
 **Rest between sets, planned with it:** the time from one logged set to the next is kept with the later set. It helps to read a set fairly: the same weight after 1 minute says more than after 20. It is shown beside the set, and two sets are compared only when both rests are known. It never changes a next weight, a load or a pick. A rest that includes a pause, another exercise or a second part of the day is only "long". A file from another app has none, so those stay unknown.
 
-**A strength workout from another app** (duration and heart rate only) counts as one lift if it lasted at least 20 minutes. Load is effort × minutes, with 5 as the default effort; heart rate is a poor guide to lifting effort, so it isn't used. The app asks one question: "Did you train legs?" No answer means yes, for spacing. It adds no sets, moves no weights and doesn't touch the A/B order.
+**A strength workout from another app** (duration and heart rate only) counts as one lift if it lasted at least 20 minutes. Its length counts for nothing more: the [load](#lifting-load) is that of the user's usual number of sets, with 5 as the default effort. Heart rate is a poor guide to lifting effort, so it isn't used. The app asks one question: "Did you train legs?" No answer means yes, for spacing. It never asks when the sets are known, from our own log or a file, also when the file comes in later or Health has the same lift as a second record. It adds no sets, moves no weights and doesn't touch the A/B order.
 
 ### Progress measures
 
@@ -1230,7 +1237,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | Runs a race adds | Table above | J |
 | `lift_floor_per_week` | 1, or 0 with no lifts in the mix. At 1 for at most 2 weeks | E/J |
 | `min_sets_per_group` | 4 a week | E |
-| `minutes_per_set`, `lift_max_min` | 3, 60 | J |
+| `minutes_per_set`, `unknown_lift_sets`, `lift_max_min` | 3, 15, 60 | J |
 | `lift_minutes` | 40. What the week is planned with. It never shortens a workout | J |
 | `step` | 2.5 kg or 5 lb barbell; next dumbbell or pin; 1.25 kg or 2.5 lb added to bodyweight | S / J |
 | `successes_per_step` | 1 | S |
