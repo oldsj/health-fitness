@@ -65,6 +65,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 28 | Record storage | No | Gate 1, 4 | 11 to 26 | |
 | 29 | Records on the phone: bests from old runs, typed results, the cards | Yes | 6, 27, 28 | 11 to 26 | |
 | 52 | **Three levels of intensity,** with the recovery score leading more on Aggressive | Yes | 7 | 8 to 23 | |
+| 53 | **Lifting at your own pace:** load from sets, a lift that stays open, rest between sets | Partly | 20 | 24 to 29 | |
 | 41 | Optional logs: rules, and storage that stays on the phone | No | Gate 1, 4, 24 | 11 to 23 | |
 | 42 | Optional logs on the phone | Yes | 8, 12, 41 | 13 to 23 | |
 | 43 | "Say more": typed words become suggested taps | Yes | 42 | 13 to 26 | 40 sentences |
@@ -636,8 +637,13 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
 
 ### 52. Three levels of intensity
 
-- **Builds:** [Relaxed, Normal and Aggressive](recommendation.md#how-hard-to-train): the setting, what each level changes in the week and the day, and the line that says why. It comes before the rules move to Rust, so that they move once.
-- **Done when:** the three example weeks are vectors. Normal gives every pick of today, unchanged. On no level does a pain rule, `run_cap` or a missing score let more through than on Normal. A change of level counts the same day, and nothing that was done is lost.
+- **Builds:** [Relaxed, Normal and Aggressive](recommendation.md#how-much-to-train): the setting, what each level changes in the week and the day, and the line that says why. Beside it, [what you like and what is only needed](recommendation.md#what-you-like-and-what-is-only-needed). It comes before the rules move to Rust, so that they move once.
+- **Done when:** the four example weeks are vectors. A level alone never changes the number, length or weight of lifts. Normal gives every pick of today, unchanged. On no level does a pain rule, `run_cap` or a missing score let more through than on Normal. A change of level counts the same day, and nothing that was done is lost.
+
+### 53. Lifting at your own pace
+
+- **Builds:** [the load of a lift from its sets](recommendation.md#lifting-load), which comes before the rules move to Rust. Then, with the other lifting work, [a lift that stays open for hours or is split over the day](ui.md#a-lift-with-long-breaks), and the rest between sets, kept with each set.
+- **Done when:** the same 13 sets give the same load in 45 minutes and in 3 hours. A lift in two parts on one day is one lift, with no set lost or doubled. An imported lift never gets a rest time. No long break causes a notification.
 
 ### 51. Jumps with a run-up
 
