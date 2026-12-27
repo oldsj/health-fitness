@@ -10,9 +10,12 @@ struct Cell: Hashable {
 
     var kinds: [WorkoutKind] { [first] + (second.map { [$0] } ?? []) }
     var trains: Bool { first.isTraining }
-    var hasHardRun: Bool { kinds.contains(where: \.isHardRun) }
-    var hasRun: Bool { kinds.contains(where: \.isRun) }
-    var hasLift: Bool { kinds.contains(.lift) }
+    // The search asks these thousands of times, so none of them makes an array.
+    var hasHardRun: Bool { first.isHardRun || second?.isHardRun == true }
+    var hasRun: Bool { first.isRun || second?.isRun == true }
+    var hasLift: Bool { has(.lift) }
+    func has(_ kind: WorkoutKind) -> Bool { first == kind || second == kind }
+    func isMade(only of: (WorkoutKind) -> Bool) -> Bool { of(first) && second.map(of) ?? true }
 
     /// In the order that breaks a tie. Two in a day come right before the main one of them alone.
     static let all: [Cell] = [
@@ -120,14 +123,27 @@ struct WeekLayout {
 
     /// Always finds one, because rest is always possible.
     func solve() -> Result {
-        var search = Search(layout: self, allowsLightLegs: false)
-        guard let best = search.best() else {
+        var search = Search(self, allowsLightLegs: false)
+        return solve(&search)
+    }
+
+    /// As a week that comes after one like itself: its Monday comes after its own Sunday.
+    func solveRepeated() -> Result {
+        // What starts a week isn't part of what the search knows, so the second time costs next to nothing.
+        var search = Search(self, allowsLightLegs: false)
+        var layout = self
+        layout.before = before(after: solve(&search).cells)
+        return layout.solve(&search)
+    }
+
+    private func solve(_ search: inout Search) -> Result {
+        guard let best = search.best(after: before) else {
             return Result(cells: days.map { _ in Cell(.rest) }, dropped: [])
         }
         // The week's only lift would be dropped: it may go before a hard run, with light legs.
         guard owed.lift + done.lift > 0, best.dropped[0] > 0 else { return best }
-        var second = Search(layout: self, allowsLightLegs: true)
-        guard let other = second.best(), other.dropped[0] == 0 else { return best }
+        var second = Search(self, allowsLightLegs: true)
+        guard let other = second.best(after: before), other.dropped[0] == 0 else { return best }
         return other
     }
 
@@ -197,22 +213,22 @@ struct WeekLayout {
         if cell.hasHardRun, state.before.hasHardRun || toRace == 1 { broken.append(.hardRunsApart) }
         if cell.hasHardRun, state.before.hasHeavyLegs { broken.append(.freshLegs) }
         if cell.hasLift, state.before.hasLift { broken.append(.liftsApart) }
-        if cell.hasLift, cell.kinds.contains(.long) { broken.append(.noLiftOnLongRun) }
+        if cell.hasLift, cell.has(.long) { broken.append(.noLiftOnLongRun) }
         if cell.trains, day.done?.trained != true {
             if state.before.row >= maxDaysInRow || state.trained >= maxTrainDays { broken.append(.restDays) }
         }
         if cell.hasLift, let toRace, (0...2).contains(toRace) { broken.append(.beforeRace) }
         // Not a free day, or a daily rule.
-        if !cell.kinds.allSatisfy({ $0 == .rest || day.allowed.contains($0) }) {
+        if !cell.isMade(only: { $0 == .rest || day.allowed.contains($0) }) {
             broken.append(day.isFree ? .dailyRules : .freeDays)
         }
-        if let hardRun = day.hardRun, !cell.kinds.contains(hardRun) { broken.append(.hardRunsApart) }
+        if let hardRun = day.hardRun, !cell.has(hardRun) { broken.append(.hardRunsApart) }
         if cell.hasRun {
             let planned = owed.runs - state.remaining.runs
             if restDayBetweenRuns, state.before.hasRun { broken.append(.dailyRules) }
             if let runsPerWeek, day.runsBefore + planned >= runsPerWeek { broken.append(.dailyRules) }
         }
-        if cell.kinds.contains(.quality), let qualityPerWeek {
+        if cell.has(.quality), let qualityPerWeek {
             let planned = owed.quality - state.remaining.quality
             if day.qualityBefore + planned >= qualityPerWeek { broken.append(.dailyRules) }
         }
@@ -221,8 +237,15 @@ struct WeekLayout {
 
     private func next(_ cell: Cell, on index: Int, after state: State) -> State {
         var state = state
-        for kind in cell.kinds { state.remaining[kind] = max(0, state.remaining[kind] - 1) }
         let done = days[index].done
+        var kinds = done?.kinds ?? []
+        func add(_ kind: WorkoutKind) {
+            guard kind != .rest else { return }
+            state.remaining[kind] = max(0, state.remaining[kind] - 1)
+            kinds.insert(kind)
+        }
+        add(cell.first)
+        if let second = cell.second { add(second) }
         let trained = cell.trains || done?.trained == true
         if trained { state.trained += 1 }
         state.before = Before(
@@ -230,8 +253,7 @@ struct WeekLayout {
             hasRun: cell.hasRun || done?.hasRun == true,
             hasHeavyLegs: cell.hasLift && !hasNeededLifts || done?.hasHeavyLegs == true,
             hasLift: cell.hasLift || done?.hasLift == true,
-            kinds: Set(cell.kinds.filter { $0 != .rest }).union(done?.kinds ?? []),
-            row: trained ? state.before.row + 1 : 0, trained: trained)
+            kinds: kinds, row: trained ? state.before.row + 1 : 0, trained: trained)
         return state
     }
 
@@ -294,12 +316,10 @@ struct WeekLayout {
         var ranks: [Int] = []
 
         static func < (a: Cost, b: Cost) -> Bool {
-            for (x, y) in [
-                (a.level, b.level), (a.dropped, b.dropped), (a.daily, b.daily), (a.ranks, b.ranks),
-            ] where x != y {
-                return x.lexicographicallyPrecedes(y)
-            }
-            return false
+            if a.level != b.level { return a.level.lexicographicallyPrecedes(b.level) }
+            if a.dropped != b.dropped { return a.dropped.lexicographicallyPrecedes(b.dropped) }
+            if a.daily != b.daily { return a.daily.lexicographicallyPrecedes(b.daily) }
+            return a.ranks.lexicographicallyPrecedes(b.ranks)
         }
     }
 
@@ -312,10 +332,17 @@ struct WeekLayout {
 
         let layout: WeekLayout
         let allowsLightLegs: Bool
-        var known: [Key: (cost: Cost, cells: [Cell], lightLegsOn: LocalDate?)?] = [:]
+        private let options: [[(rank: Int, cell: Cell)]]
+        private var known: [Key: (cost: Cost, cells: [Cell], lightLegsOn: LocalDate?)?] = [:]
 
-        mutating func best() -> Result? {
-            let state = State(remaining: layout.owed, before: layout.before, trained: layout.trainedDays)
+        init(_ layout: WeekLayout, allowsLightLegs: Bool) {
+            self.layout = layout
+            self.allowsLightLegs = allowsLightLegs
+            options = layout.days.map(Self.options)
+        }
+
+        mutating func best(after before: Before) -> Result? {
+            let state = State(remaining: layout.owed, before: before, trained: layout.trainedDays)
             return best(from: 0, state).map {
                 Result(cells: $0.cells, dropped: $0.cost.dropped, lightLegsOn: $0.lightLegsOn)
             }
@@ -332,11 +359,11 @@ struct WeekLayout {
             if let known = known[key] { return known }
             let day = layout.days[index]
             var best: (cost: Cost, cells: [Cell], lightLegsOn: LocalDate?)?
-            for (rank, cell) in options(day).enumerated() {
+            for (rank, cell) in options[index] {
                 var state = state
                 var lightLegsOn: LocalDate?
                 if day.fixed == nil {
-                    guard cell.kinds.allSatisfy({ $0 == .rest || state.remaining[$0] > 0 }) else { continue }
+                    guard cell.isMade(only: { $0 == .rest || state.remaining[$0] > 0 }) else { continue }
                     var problems = layout.problems(cell, on: index, after: state)
                     if allowsLightLegs, problems == [.freshLegs], index > 0, !state.usedLightLegs,
                         layout.done.lift == 0, state.remaining.lift == layout.owed.lift - 1
@@ -365,8 +392,8 @@ struct WeekLayout {
         private func cost(of cell: Cell, rank: Int, on day: Day, after state: State, and rest: Cost) -> Cost {
             var cost = rest
             cost.daily[0] +=
-                day.wished.count { !cell.kinds.contains($0) } + day.unwished.count(where: cell.kinds.contains)
-            cost.daily[1] += day.kept.count { !cell.kinds.contains($0) }
+                day.wished.count { !cell.has($0) } + day.unwished.count(where: cell.has)
+            cost.daily[1] += day.kept.count { !cell.has($0) }
             if let wants = layout.wants, cell.trains, day.done?.trained != true {
                 cost.level[1] += state.trained >= wants.trainDays ? 1 : 0
                 cost.level[1] += state.before.row >= wants.daysInRow ? 1 : 0
@@ -376,15 +403,20 @@ struct WeekLayout {
             }
             cost.daily[3] += cell.second == nil ? 0 : 1
             cost.daily[4] += cell.first == .long && !day.isLongRunDay ? 1 : 0
-            cost.daily[5] += cell.kinds.count { $0 != .rest && state.before.kinds.contains($0) }
+            cost.daily[5] += state.before.kinds.count(where: cell.has)
             cost.ranks.insert(rank, at: 0)
             return cost
         }
 
-        private func options(_ day: Day) -> [Cell] {
-            if let fixed = day.fixed { return [fixed] }
-            return (day.hasCaution ? Cell.allOnCautionDay : Cell.all).filter {
-                day.allowsTwo || $0.second == nil
+        /// By day: what may be on it at all, each with its place in the order.
+        private static func options(_ day: Day) -> [(rank: Int, cell: Cell)] {
+            if let fixed = day.fixed { return [(0, fixed)] }
+            return (day.hasCaution ? Cell.allOnCautionDay : Cell.all).enumerated().map {
+                ($0.offset, $0.element)
+            }
+            .filter { _, cell in
+                (day.allowsTwo || cell.second == nil)
+                    && cell.isMade(only: { $0 == .rest || day.allowed.contains($0) })
             }
         }
     }

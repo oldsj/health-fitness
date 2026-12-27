@@ -59,9 +59,7 @@ struct UsualWeeks {
             }
             layout.hold(to: level, lifts: lifts.count, config)
         }
-        // Its Monday comes after a Sunday like its own.
-        layout.before = layout.before(after: layout.solve().cells)
-        return zip(weekDays, layout.solve().cells).flatMap { day, cell in
+        return zip(weekDays, layout.solveRepeated().cells).flatMap { day, cell in
             cell.kinds.filter { $0 != .rest }.map { PlannedWorkout(day, $0) }
         }
     }

@@ -10,7 +10,7 @@ public enum WorkoutKind: String, Hashable, Codable, Sendable, CaseIterable, Codi
 
     public var isRun: Bool { runKind != nil }
     /// A quality run, a long run or a race. Two of them never come on two days in a row.
-    public var isHardRun: Bool { [.quality, .long, .race].contains(self) }
+    public var isHardRun: Bool { self == .quality || self == .long || self == .race }
     /// Uses up a training day. Walks and rest don't.
     public var isTraining: Bool { self != .walk && self != .rest }
 
