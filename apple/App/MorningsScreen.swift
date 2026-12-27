@@ -79,6 +79,10 @@ struct MorningsScreen: View {
         let name =
             model.known.races.contains(done.id)
             ? "Race" : (HealthWorkout.Kind(rawValue: done.body.type)?.name ?? done.body.type).capitalizedFirst
+        if done.body.type == "lift" {
+            let sets = model.known.liftSets[done.id].map { $0 == 1 ? "1 set" : "\($0) sets" }
+            return [name, sets].compactMap(\.self).joined(separator: ", ")
+        }
         return [name, done.body.km.map(unit.text), done.body.activeMin.map { "\(Int($0.rounded())) min" }]
             .compactMap(\.self).joined(separator: ", ")
     }

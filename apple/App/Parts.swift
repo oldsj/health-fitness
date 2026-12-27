@@ -34,20 +34,20 @@ extension DayPiece {
     /// "Wednesday · 20 min"
     var line: String {
         var parts = [weekday.name]
-        if let minutes { parts.append("\(minutes) min") }
+        if let amount { parts.append(amount) }
         return parts.joined(separator: " · ")
     }
 
     /// "Easy run, 20 min, instead of quality run, today"
     var words: String {
         var parts = [name]
-        if state != .skipped, let minutes = minutes { parts.append("\(minutes) min") }
+        if state != .skipped, let amount { parts.append(amount) }
         if let insteadOf = insteadOf { parts.append("instead of \(insteadOf.name.lowercased())") }
         switch state {
         case .planned: break
         case .today: parts.append("today")
         case .done: if kind != .rest { parts.append("done") }
-        case .skipped: parts.append("skipped")
+        case .skipped: parts.append("no workout")
         }
         return parts.joined(separator: ", ")
     }

@@ -144,8 +144,8 @@ private struct PickPage: View {
         var today =
             known.cells(pick).first { $0.day == known.today }.map(DayPiece.init)
             ?? DayPiece(Weekday(rawValue: known.today.weekday)!, .rest, state: .done)
-        // What this lift takes, not what the week is planned with.
-        if let lift = model.lifting.next?.lift { today.minutes = lift.plan.minutes }
+        // What this lift has.
+        if let lift = model.lifting.next?.lift { today.sets = lift.plan.workSets }
         return today
     }
     private var kind: WorkoutKind { pick.pick.kind }
