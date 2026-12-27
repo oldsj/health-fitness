@@ -190,6 +190,10 @@ Records from imported history are kept, marked as imported.
 
 Not from the old dashboard, but from going through invented weeks of this app: a race day without a race counts as a day of rest, and nobody makes up for a race. But the race had taken the place of that week's long run, so the day after it can have a long run that wasn't in the plan. Every limit holds for it, so it stays this way for now. Who missed the race because of being ill or sore has the rules for that first.
 
+## A watch that is first opened a day later
+
+After a missed day the plan that holds the week comes from the phone, as it was when it last sent its day. A watch that is first opened a day after that can show other days than the phone, until the phone sends again. It's rare, and never outside the limits, so it stays this way.
+
 ## Test data
 
 Write new made-up data. **Copy nothing from the old repo.** Include:

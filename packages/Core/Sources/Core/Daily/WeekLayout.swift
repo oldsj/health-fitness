@@ -51,6 +51,8 @@ struct WeekLayout {
         var qualityBefore = 0
         /// What is done already today. It counts for the day after.
         var done: Before?
+        /// The hard run that a workout made up for may not take away.
+        var hardRun: WorkoutKind?
     }
 
     /// What the day before means for a day.
@@ -104,6 +106,22 @@ struct WeekLayout {
         var second = Search(layout: self, allowsLightLegs: true)
         guard let other = second.best(), other.dropped[0] == 0 else { return best }
         return other
+    }
+
+    /// Something that was missed never costs a hard run that the week has without it. A missed lift doesn't go to
+    /// the day before one either, not even with light legs.
+    ///
+    /// - Parameters:
+    ///   - cells: The days without what was missed.
+    ///   - planned: What they were for.
+    mutating func protect(_ cells: [Cell], _ planned: [LocalDate: [WorkoutKind]]) {
+        for (index, cell) in cells.enumerated() {
+            days[index].hardRun = cell.kinds.first(where: \.isHardRun)
+            let isLiftDay = cell.hasLift || planned[days[index].date]?.contains(.lift) == true
+            if index + 1 < cells.count, cells[index + 1].hasHardRun, !isLiftDay {
+                days[index].allowed.remove(.lift)
+            }
+        }
     }
 
     /// Whether a workout of this kind may be today's, as far as the week's own rules go.
@@ -162,6 +180,7 @@ struct WeekLayout {
         if !cell.kinds.allSatisfy({ $0 == .rest || day.allowed.contains($0) }) {
             broken.append(day.isFree ? .dailyRules : .freeDays)
         }
+        if let hardRun = day.hardRun, !cell.kinds.contains(hardRun) { broken.append(.hardRunsApart) }
         if cell.hasRun {
             let planned = owed.runs - state.remaining.runs
             if restDayBetweenRuns, state.before.hasRun { broken.append(.dailyRules) }

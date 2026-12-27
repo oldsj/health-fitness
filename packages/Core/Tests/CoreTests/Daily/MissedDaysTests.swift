@@ -6,6 +6,8 @@ import Testing
 /// Somebody invented who opens the app every morning, with what the app keeps from one day to the next.
 private struct Diary {
     var config = Config()
+    /// "Do your lift days always train legs?"
+    var trainsLegs = false
     var history: History
     var day: LocalDate
     var week: SavedWeek?
@@ -52,7 +54,10 @@ private struct Diary {
     }
 
     mutating func add(_ kind: WorkoutKind, on day: LocalDate) {
-        if kind == .lift { history.lifts.append(Lift(id: "lift \(day)", day: day, minutes: 40, legs: .none)) }
+        if kind == .lift {
+            history.lifts.append(
+                Lift(id: "lift \(day)", day: day, minutes: 40, legs: trainsLegs ? .trained : .none))
+        }
         if kind == .ride {
             history.rides.append(Ride(id: "ride \(day)", day: day, minutes: 45, isPlanned: true))
         }
@@ -79,25 +84,17 @@ private struct Diary {
         (past.week, past.madeOn) = (PastPlan.ahead(pick.week, from: day), day)
     }
 
-    /// The end of the day: what was planned for it is done, or not.
-    mutating func end(_ pick: Recommendation, isDone: Bool) {
-        // What "Not today" took off is what the first pick of the day had.
-        let was = pick.isByHand && pick.pick.kind == .rest ? self.pick() : pick
+    /// The end of the day: what was planned for it is done, or not. Returns the day's last pick. That is the one
+    /// the app goes on with, and after a workout it says "Done for today".
+    @discardableResult
+    mutating func end(
+        _ pick: Recommendation, choice: Choice? = nil, feel: Feel = .fine, isDone: Bool
+    ) -> Recommendation {
+        let own = choice == nil ? pick : self.pick(feel: feel)
+        // What "Not today" took off is what the app's own pick had.
+        let was = pick.isByHand && pick.pick.kind == .rest ? own : pick
         let now = [was.pick, was.second?.workout].compactMap(\.self).filter { $0.kind != .rest }
-        let ahead = pick.week.days.filter { $0.day > day }.flatMap { ahead in
-            ahead.workouts.map { PlannedWorkout(ahead.day, $0.kind) }
-        }
-        let plan = now.map { PlannedWorkout(day, $0.kind) } + ahead
-        open(pick)
-        let before = week?.latest.filter { $0.day < day } ?? []
-        week?.latest = before + plan
-        past.workouts += now.map { .init(day, $0) }
-        // With Keep my days the first day counts, as the user left it.
-        if config.plan.daysCanMove {
-            past.week = PastPlan.ahead(pick.week, from: day)
-        } else if past.madeOn == day {
-            past.week = PastPlan.ahead(was.week, from: day)
-        }
+        open(own)
         for workout in [pick.pick, pick.second?.workout].compactMap(\.self)
         where isDone && workout.kind != .rest {
             workouts.append(workout)
@@ -107,12 +104,26 @@ private struct Diary {
                 add(workout.kind, on: day)
             }
         }
+        let last = isDone ? self.pick(choice, feel: feel) : pick
+        let ahead = last.week.days.filter { $0.day > day }.flatMap { ahead in
+            ahead.workouts.map { PlannedWorkout(ahead.day, $0.kind) }
+        }
+        let before = week?.latest.filter { $0.day < day } ?? []
+        week?.latest = before + now.map { PlannedWorkout(day, $0.kind) } + ahead
+        past.workouts += now.map { .init(day, $0) }
+        // With Keep my days it is what the app itself had on the first day.
+        if config.plan.daysCanMove {
+            past.week = PastPlan.ahead(last.week, from: day)
+        } else if past.madeOn == day {
+            past.week = PastPlan.ahead(own.week, from: day)
+        }
         day = day.adding(days: 1)
         history.through = day
         if day.weekday == 1 {
             past.lastWeek = week?.first ?? []
             (week, first, workouts, past.week, past.madeOn) = (nil, nil, [], [], nil)
         }
+        return last
     }
 
     /// Up to a day, with everything done but what was planned for `missed`.
@@ -133,7 +144,8 @@ private func runner(canMove: Bool = true) -> Diary {
 }
 
 /// What a missed day may never do, over many invented weeks: make another day longer or harder, add to the
-/// week, use a day that is never free, or bend a rule of the week. With Keep my days nothing moves at all.
+/// week, use a day that is never free, cost a planned hard run, or bend a rule of the week. A workout that is
+/// done after it adds nothing either. With Keep my days nothing moves at all.
 @Test(arguments: 1...12)
 func aMissedDayNeverAddsAnything(seed: Int) throws {
     var random = SeededRandom(seed)
@@ -153,6 +165,7 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
         plan.maxTrainDays = random.int(3...6)
         plan.daysCanMove = canMove
     }
+    diary.trainsLegs = random.chance(0.7)
     let plan = diary.config.plan
     guard !plan.freeDays.isEmpty else { return }
     var missed: [LocalDate] = []
@@ -203,6 +216,41 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
         }
     }
 
+    /// What was missed goes where there is room. It never costs a hard run that the week has without it, and a
+    /// lift never goes to the day before one.
+    func expectHardRuns(_ pick: Recommendation, as without: Recommendation, from first: LocalDate) {
+        let ahead = pick.week.days.filter { $0.day >= first }
+        for kind in [WorkoutKind.long, .quality] {
+            let kept = without.week.days.filter { $0.day >= first }.flatMap(\.workouts)
+            #expect(
+                ahead.flatMap(\.workouts).count { $0.kind == kind } >= kept.count { $0.kind == kind },
+                "\(pick.day): \(kind)")
+        }
+        for (day, next) in zip(ahead, ahead.dropFirst()) where next.workouts.contains(where: \.kind.isHardRun)
+        {
+            guard day.workouts.contains(where: { $0.kind == .lift }) else { continue }
+            let wasThere =
+                without.week[day.day]?.workouts.contains { $0.kind == .lift } == true
+                || diary.past.week.contains { $0.day == day.day && $0.kind == .lift }
+            #expect(wasThere, "\(pick.day): \(day.day)")
+        }
+    }
+
+    /// All that is ahead after a workout was ahead before it, once and no more than it was.
+    func expectNothingNew(_ evening: Recommendation, after pick: Recommendation) {
+        var left = pick.week.days.filter { $0.day > pick.day }.flatMap(\.workouts)
+        let ahead = evening.week.days.filter { $0.day > pick.day }.flatMap(\.workouts)
+        for workout in ahead.sorted(by: { $0.run?.km ?? 0 > $1.run?.km ?? 0 }) {
+            let same = left.firstIndex {
+                $0.kind == workout.kind && !workout.isMore(than: .init(pick.day, $0))
+            }
+            let other = left.firstIndex {
+                workout.kind == .easy && $0.kind.isRun && !workout.isMore(than: .init(pick.day, $0))
+            }
+            #expect((same ?? other).map { left.remove(at: $0) } != nil, "\(pick.day): \(workout)")
+        }
+    }
+
     while diary.day < monday.adding(days: 21) {
         let day = diary.day
         var choice: Choice? = random.chance(0.08) ? .notToday : nil
@@ -225,13 +273,28 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
             most = total(days(own.week, from: day))
         }
         if isFirst || canMove && !hasMissed { stood = days(own.week, from: day) }
+        if canMove, !isFirst, hasMissed {
+            var without = diary
+            without.past.week.removeAll { $0.day < day }
+            expectHardRuns(own, as: without.pick(feel: feel), from: day)
+        }
 
         // "Not today" is a missed day that they say themselves. The extra is a missed day made good.
         let extra = own.missedDay.flatMap { $0.extra == nil || random.chance(0.4) ? nil : $0 }
         if let extra { choice = extra.extra }
         let pick = choice == nil ? own : diary.pick(choice, feel: feel)
+        // It goes by what the app showed before the tap.
+        if canMove, choice == .notToday { stood = days(own.week, from: day) }
         if choice != nil { try expectNoMore(pick, extra: extra) }
-        if canMove { stood = days(pick.week, from: day) }
+        if canMove, choice == .notToday { expectHardRuns(pick, as: own, from: day.adding(days: 1)) }
+        if let extra {
+            // Only the one that it says it takes the place of is gone.
+            for ahead in own.week.days where ahead.day > day {
+                var kinds = ahead.workouts.map(\.kind)
+                if ahead.day == extra.insteadOf { kinds.removeAll { $0 == pick.pick.kind } }
+                #expect(pick.week[ahead.day]?.workouts.map(\.kind) == kinds, "\(day): \(ahead.day)")
+            }
+        }
 
         // Never two rest days for one missed day, and none with Keep my days.
         let open = pick.week.days.filter {
@@ -245,7 +308,9 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
         if !isDone, own.week[day]?.workouts.contains(where: { $0.kind.isTraining }) == true {
             missed.append(day)
         }
-        diary.end(pick, isDone: isDone)
+        let evening = diary.end(pick, choice: choice, feel: feel, isDone: isDone)
+        if isDone, hasMissed || !canMove { expectNothingNew(evening, after: pick) }
+        if canMove { stood = days(evening.week, from: day) }
         if diary.week == nil { stood = [:] }
     }
 }

@@ -174,20 +174,33 @@ extension [PastPlan.Workout] {
 /// moves, and that is one workout, no longer and no harder than it was on its own day. A missed lift may also
 /// take the place of an easy run, a ride or a walk.
 struct WeekHold {
+    /// The first day of what is left of the week.
+    let day: LocalDate
     /// Of the days ahead, and what was planned before today and isn't done.
-    var slots: [PastPlan.Workout]
+    private(set) var slots: [PastPlan.Workout]
     /// The days from today on, as they were planned.
-    var planned: [LocalDate: [WorkoutKind]]
+    private(set) var planned: [LocalDate: [WorkoutKind]]
     /// Nothing goes to a day that was left free, and nothing takes another one's place.
-    var keepsDays: Bool
+    let keepsDays: Bool
     /// A lift was missed, so one may take the place of an easy run, a ride or a walk.
-    var hasMissedLift: Bool
+    let hasMissedLift: Bool
 
     init(_ plan: [PastPlan.Workout], from day: LocalDate, keepsDays: Bool) {
+        self.day = day
         slots = plan.sorted { $0.day < $1.day }
         planned = Dictionary(grouping: plan.filter { $0.day >= day }, by: \.day).mapValues { $0.map(\.kind) }
         self.keepsDays = keepsDays
         hasMissedLift = !keepsDays && plan.contains { $0.day < day && $0.kind == .lift }
+    }
+
+    /// With what moves left out: what was missed, and what today was for and can't have.
+    ///
+    /// `nil` if nothing moves.
+    func withoutMissed(todayHas canHave: (WorkoutKind) -> Bool) -> WeekHold? {
+        guard !keepsDays else { return nil }
+        var hold = self
+        hold.slots.removeAll { $0.day < day || $0.day == day && !canHave($0.kind) }
+        return hold.slots.count < slots.count ? hold : nil
     }
 
     /// Takes out the workout that this one was, or that another run took the place of. If it was too early for
@@ -197,10 +210,38 @@ struct WeekHold {
             ?? (kind.isRun ? slots.firstIndex { $0.day <= date && $0.kind.isRun } : nil)
         {
             slots.remove(at: index)
-        } else if keepsDays, let index = slots.firstIndex(where: { $0.kind == kind }) {
-            let day = slots.remove(at: index).day
-            planned[day]?.removeAll { $0 == kind }
+        } else if keepsDays {
+            removeLater(kind)
         }
+    }
+
+    /// Takes today's workouts out of a plan from before they were done. So all that is ahead was ahead then
+    /// too, and each workout of that plan is there once at most: finishing one never adds another.
+    mutating func remove(doneToday kinds: [WorkoutKind]) {
+        guard !kinds.isEmpty else { return }
+        var isAsPlanned = false
+        for kind in kinds {
+            let own = slots.firstIndex { $0.day == day && $0.kind == kind }
+            let other = kind.isRun ? slots.firstIndex { $0.day == day && $0.kind.isRun } : nil
+            if own == nil, other == nil || kind.isHardRun, removeLater(kind) { continue }
+            guard let index = own ?? other else { continue }
+            slots.remove(at: index)
+            isAsPlanned = true
+        }
+        // Something else was done instead. An easy run, a ride or a walk is gone then, like any missed one.
+        if !isAsPlanned {
+            slots.removeAll { $0.day == day && !$0.kind.isHardRun && $0.kind != .lift }
+        }
+    }
+
+    /// Takes out the next one of a kind that was done before its day.
+    @discardableResult
+    private mutating func removeLater(_ kind: WorkoutKind) -> Bool {
+        guard let index = slots.firstIndex(where: { $0.day >= day && $0.kind == kind }) else { return false }
+        let date = slots.remove(at: index).day
+        planned[date]?.removeAll { $0 == kind }
+        if !keepsDays, planned[date]?.isEmpty == true { planned[date] = nil }
+        return true
     }
 
     private func count(_ kind: WorkoutKind) -> Int { slots.count { $0.kind == kind } }

@@ -32,6 +32,8 @@ struct PastPicks: Sendable {
     private var open: [LocalDate: Pick] = [:]
     /// The same, but not one that says "Not today".
     private var meant: [LocalDate: Pick] = [:]
+    /// The app's own, without what the user chose. That holds the days ahead only once it is done.
+    private var own: [LocalDate: Pick] = [:]
     /// The last of each day.
     private var last: [LocalDate: Pick] = [:]
     /// The first one this week with the settings and the race of now.
@@ -62,6 +64,7 @@ struct PastPicks: Sendable {
         for (day, picks) in Dictionary(grouping: saved, by: \.body.day.date) {
             last[day] = picks.last.flatMap(read)
             open[day] = picks.reversed().lazy.compactMap(read).first { !$0.isDone }
+            own[day] = picks.reversed().lazy.compactMap(read).first { !$0.isDone && $0.isByHand != true }
             meant[day] =
                 open[day]?.isNotToday == true
                 ? picks.reversed().lazy.compactMap(read).first { !$0.isDone && !$0.isNotToday } : open[day]
@@ -155,7 +158,7 @@ struct PastPicks: Sendable {
         let holds =
             first.flatMap { first in
                 config.daysCanMove && first.day < today
-                    ? latest.flatMap { last[$0] } : meant[first.day] ?? last[first.day]
+                    ? latest.flatMap { last[$0] } : own[first.day] ?? last[first.day]
             }
         return PastPlan(
             workouts: days.flatMap { day in

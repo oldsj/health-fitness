@@ -12,7 +12,7 @@ public struct Derived: Hashable, Codable, Sendable {
     public let engineVersion: Int
     public let configVersion: Int
     /// The training of the last 90 days, one row for each day that had any.
-    public let log: DayLog
+    public internal(set) var log: DayLog
     /// Baselines for the nights to come. `nil` while the app doesn't read sleep.
     public var recovery: RecoveryHistory?
     /// Whole, with every check-in: a shortened copy could lose a `stop`.
