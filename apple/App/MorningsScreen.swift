@@ -110,7 +110,12 @@ struct HowItPicks: View {
                 Text(
                     """
                     Recovery compares last night only with your own last 60 days. It takes 14 nights before there \
-                    is a score, and a good night never makes a day harder.
+                    is a score, and a good night never makes a workout harder.
+                    """)
+                Text(
+                    """
+                    How much you chose under Your week counts too. On Relaxed low recovery alone makes a day easy. \
+                    On Aggressive good recovery opens a usual rest day, and very low recovery makes a day of rest.
                     """)
             }
         }

@@ -543,7 +543,7 @@ extension Reader {
         let imported = Set(spans.map(\.id))
         var ours = Dictionary(
             grouping: try self.lifts(days: days).filter {
-                $0.state == .finished && $0.doneSets > 0 && !imported.contains($0.id)
+                $0.state == .finished && $0.hasWork && !imported.contains($0.id)
             }, by: \.day.date
         ).mapValues {
             $0.map {

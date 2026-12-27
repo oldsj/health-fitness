@@ -49,9 +49,21 @@ swift run pick ../../vectors/days.json 2 13a
 | `choice` | What the user picked by hand |
 | `expect` | What must come out: `pick`, and where it matters `km`, `minutes`, `light`, `reason`, `rule`, `score`, and the `verdict` of a race. `week` is Monday to Sunday, done or planned, with two on a day joined by `+`. `week_minutes` is by weekday. `change_today` is all of Change today in its order: the swaps, the user's `own`, then everything else, with `km`, `light`, the `rule` of its line, and `most_km` for a run without a plan that says one. `left_out` has the kinds that are missing, by the rule that says why |
 
+## weeks.json
+
+The same week at [each level](../docs/recommendation.md#one-week-at-each-level), morning by morning, as the app goes through it: a pick, then what was done, then the next day. `WeekStory` in `packages/Core/Sources/Vectors` reads the file.
+
+| Field | Holds |
+| --- | --- |
+| `start`, `rest_days`, `rest_activity` | The Monday, the usual rest days (1 is Monday) and what the user likes to do on a day off. The mix is the Running mix |
+| `history` | The `weeks` before, each like `week`, and in the last of them `also`. A lift has its work `sets`, and `leg_sets` for the hard ones for the legs. `usual_load` is what the last three of these weeks come to on average |
+| `scores` | The recovery score of each morning, the same for every week |
+| `weeks` | `level`, what the user has `liked` and `only_needed`, seven `days`, and the `load` of all that was done |
+| A day | The `pick`; `light` or the `sets` of a lift; the `offer` on top, if there is one; the `reason` where it matters; and what was `done` |
+
 ## picks.json
 
-What the app saves as the `output` of a pick, for examples 2, 4, 5, 6, 9, 10, 12a, 13c, 18a and 18c of `days.json`: `DayStory.inputs().decide()` as `JSONEncoder` writes it, with sorted keys. `own` is example 16b after the user chose the first of `yourOwn`, a run without a plan after a match. The last one, `missed`, is `Diary.pick()` in `MissedDaysTests.swift`: a usual rest day after a Saturday that was missed, with "Keep my days". The server's tests read it, to see that every field was looked at before anything of it can go into an answer ([questions.md](../docs/questions.md)). If `Recommendation` changes, encode the same examples again.
+What the app saves as the `output` of a pick, for examples 2, 4, 5, 6, 9, 10, 12a, 13c, 18a and 18c of `days.json`: `DayStory.inputs().decide()` as `JSONEncoder` writes it, with sorted keys. `own` is example 16b after the user chose the first of `yourOwn`, a run without a plan after a match. `missed` is `Diary.pick()` in `MissedDaysTests.swift`: a usual rest day after a Saturday that was missed, with "Keep my days". `level` is Sunday of the first week in `weeks.json`, and `needed` Tuesday of the last one. The server's tests read it, to see that every field was looked at before anything of it can go into an answer ([questions.md](../docs/questions.md)). If `Recommendation` changes, encode the same examples again.
 
 ## questions.json
 

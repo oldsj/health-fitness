@@ -146,19 +146,22 @@ public enum LegWork: Hashable, Codable, Sendable {
 public struct Lift: Hashable, Codable, Sendable {
     public var id: String
     public var day: LocalDate
-    /// `nil` if unknown.
+    /// How long it took, with everything that was done in between. Only shown. `nil` if unknown.
     public var minutes: Double?
+    /// The work sets that were done, without the warm-ups. `nil` if unknown.
+    public var sets: Int?
     public var effort: Effort?
     public var legs: LegWork
     public var isFromOtherApp: Bool
 
     public init(
-        id: String, day: LocalDate, minutes: Double?, effort: Effort? = nil, legs: LegWork,
+        id: String, day: LocalDate, minutes: Double?, sets: Int? = nil, effort: Effort? = nil, legs: LegWork,
         isFromOtherApp: Bool = false
     ) {
         self.id = id
         self.day = day
         self.minutes = minutes
+        self.sets = sets
         self.effort = effort
         self.legs = legs
         self.isFromOtherApp = isFromOtherApp
@@ -178,9 +181,15 @@ public struct Lift: Hashable, Codable, Sendable {
         }
     }
 
-    /// `nil` without a duration.
+    /// The minutes that count. They come from the sets, because at home a lift can take hours with little in it.
+    /// Without sets it is the time it took, up to an hour.
+    func workMinutes(_ config: TrainingConfig) -> Double? {
+        sets.map { config.minutesPerSet * Double($0) } ?? minutes.map { min($0, config.liftMaxMinutes) }
+    }
+
+    /// `nil` without sets and without a duration.
     public func load(_ config: TrainingConfig = TrainingConfig()) -> SessionLoad? {
-        minutes.map {
+        workMinutes(config).map {
             SessionLoad(
                 value: (effort?.value ?? config.liftEffort) * $0, isEstimate: effort?.source != .user)
         }

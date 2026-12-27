@@ -20,6 +20,8 @@ public struct LiftSummary: Hashable, Sendable, Identifiable {
     /// Work sets of the plan, as in `LiftSession`.
     public let plannedSets: Int
     public let doneSets: Int
+    /// As in `LiftSession`.
+    public let hasWork: Bool
 }
 
 /// What a finished lift did to the weight of one exercise.
@@ -125,7 +127,9 @@ extension Reader {
         try Row.fetchAll(
             db,
             sql: """
-                SELECT * FROM lift_session s WHERE \(condition) AND state <> 'discarded' AND \(Self.isShown)
+                SELECT *, EXISTS (SELECT 1 FROM lift_set x WHERE x.session_id = s.id AND x.state = 'done'
+                AND x.role <> 'warmup') AS has_work
+                FROM lift_session s WHERE \(condition) AND state <> 'discarded' AND \(Self.isShown)
                 ORDER BY \(Self.order)
                 """, arguments: arguments
         ).map { row in
@@ -138,8 +142,9 @@ extension Reader {
                 id: id, day: day, startedAt: start,
                 endedAt: (row["ended_at"] as String?).flatMap { Moment($0) },
                 state: state, asksAboutDiscard: row["asks_about_discard"], workoutID: workout,
-                workoutName: row["workout_name"], plannedSets: row["planned_sets"], doneSets: row["done_sets"]
-            )
+                workoutName: row["workout_name"], plannedSets: row["planned_sets"],
+                doneSets: row["done_sets"],
+                hasWork: row["has_work"])
         }
     }
 

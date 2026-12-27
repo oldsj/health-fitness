@@ -3,7 +3,7 @@
 The app answers with one workout and one plain sentence of why. It works in two layers:
 
 1. **A plan** lays out the week from [the mix](#the-mix) the user chose (how many runs, rides, lifts and walks), a race if there is one, and their recent training.
-2. **Daily rules** check today against pain, recovery, fatigue and spacing, and can make today easier, shorter or a rest day. They never make it harder. (Planned: on the level [Aggressive](#how-much-to-train) a good recovery score can open a usual rest day.) After any change the rest of the week is laid out again.
+2. **Daily rules** check today against pain, recovery, fatigue and spacing, and can make today easier, shorter or a rest day. They never make it harder. (On the level [Aggressive](#how-much-to-train) a good recovery score can open a usual rest day, before these rules look at it.) After any change the rest of the week is laid out again.
 
 When they disagree: **safety, then pain, then recovery, then the plan, then preferences.** The user can always do [something else](#override), except that there is no run while a "stop and see someone" flag is open.
 
@@ -66,8 +66,8 @@ If `derived` is more than `derived_ok_days` (3) old, confidence drops and the an
 | R4 | Getting worse | A pain issue is `worse` | No run today. Lift away from the area. Next run at most half the last run that felt fine, or half of a shorter one since then, but never under 1.5 km |
 | R5 | After a race | Within the recovery days for that distance | Rest first, then easy only |
 | R6 | Rest due | `max_days_in_row` training days in a row. A day that hasn't synced counts, unless none of them has | Rest |
-| R7 | Run down | Caution points ≥ `caution_rest` | Rest or a walk |
-| R8 | Take it easy | Caution points ≥ `caution_easy` | Easy running at normal easy distance, or a light lift. No quality or long run |
+| R7 | Run down | Caution points ≥ `caution_rest`. On [Relaxed and Aggressive](#how-much-to-train) also a score under 35 | Rest or a walk |
+| R8 | Take it easy | Caution points ≥ `caution_easy`. On Relaxed also a score of 35 to 54 | Easy running at normal easy distance, or a light lift. No quality or long run |
 | R9 | Spacing | Hard run or heavy leg lifting yesterday | No quality or long run today |
 | R10 | Pain limits | A pain issue is `watch` or `managed` | The limits for that tissue |
 | R11 | Distance cap | Every run except a race | All of today's running ≤ `run_cap` |
@@ -97,7 +97,7 @@ A run in two parts less than 15 minutes apart is one run. Runs include treadmill
 | `longest_30` | Longest single run in the last 30 days, not counting races, nor [one that may have been a race](#race-day). Without 30 days of history, what the user says it was, for 30 days. Then the app asks again. Until there is an answer or 30 days, runs are easy only, because nobody knows what a hard one would add to. "I haven't run" is an answer, and means a [run-walk start](#the-run-walk-start) |
 | `run_cap` | `longest_30 × (1 + run_step)`. If a new longest run was set in the last 6 days: `longest_30 × 1.0`. Never below `run_cap_floor_km`, which is also the cap when there is no run to go by |
 | `base_km` | Median of the last four 7-day running totals, not counting race days. 0 if there was no running, unknown without history |
-| `session_load` | Effort (1–10) × minutes, for runs, rides, lifts and other workouts. Walks have none. Effort comes from the user's rating, else Apple's estimate, else a default: easy run or ride 3, long 4, quality 7, lift or another workout 5. Estimates are marked |
+| `session_load` | Effort (1–10) × minutes, for runs, rides, lifts and other workouts. Walks have none. The minutes of a lift [come from its sets](#lifting-load). Effort comes from the user's rating, else Apple's estimate, else a default: easy run or ride 3, long 4, quality 7, lift or another workout 5. Estimates are marked |
 | `load_ratio` | `(session_load of days d−6 to d + today's plan) ÷ (session_load of days d−27 to d−7 ÷ 3)`, as in `acwr`. Hidden with less than 28 days of history, with a workout of unknown length in the usual week, or when that week is under `load_min_usual` |
 | `hard_run` | Quality, long or race, or any run, ride or [other workout](#other-sports) with effort ≥ 7. Also a run that nobody named or rated, and another workout without an effort, because it may have been one |
 | `heavy_legs` | A lift with at least 4 leg work sets at effort ≥ 7 or not rated, or a lift with unknown content where the user hasn't said "no legs" |
@@ -471,9 +471,9 @@ The week owes the mix and what a race adds. A day holds one session or rest. Whe
 - W2. No leg lifting the day before a quality or long run. A workout without leg exercises is fine. One exception: if the week's only lift would otherwise be dropped, it may go there with its leg exercises [light](#light-lift).
 - W3. No lifting on consecutive days.
 - W4. No lift on the long run day.
-- W5. No more than `max_days_in_row` training days in a row, and no more than `max_train_days` in a week.
+- W5. No more than `max_days_in_row` training days in a row, and no more than `max_train_days` in a week. A [level](#how-much-to-train) can say less or more.
 - W6. No leg lifting within 2 days before a race.
-- W7. Only on days the user has. A usual rest day is one of them only after [a missed day](#a-missed-day).
+- W7. Only on days the user has. A usual rest day is one of them only after [a missed day](#a-missed-day), or when [Aggressive](#how-much-to-train) opens it.
 
 W1 to W3 also look back at yesterday, even across weeks, and a race early next week counts for W1 and W6. W5 counts the days already trained this week; if that's already at the limit, the days left are rest.
 
@@ -762,7 +762,7 @@ Both numbers are judgment. One that is too careful costs a tap, and one that is 
 
 ## How much to train
 
-**Planned** ([step 52](plan.md#52-three-levels-of-intensity)). Today's rules are the level Normal. The owner asked for "three different levels of intensity" with an "aggressive" one, and for the "recovery score to guide more".
+All the rules before this are the level Normal. The owner asked for "three different levels of intensity" with an "aggressive" one, and for the "recovery score to guide more".
 
 **The level is about how much activity a day and a week hold:** runs, rides, walks and lifts together. It never makes a lift heavier or longer, and never adds a lifting day. What the room is used for is [a question of its own](#what-you-like-and-what-is-only-needed).
 
@@ -770,9 +770,9 @@ The user picks a level in Settings and can change it any time. Normal is the sta
 
 | | Relaxed | Normal | Aggressive |
 | --- | --- | --- | --- |
-| Training days a week, at most | 4 | 5, or 6 if set | 6 |
+| Training days a week, at most | 4, or fewer if set | 5, or 6 if set | 6, or what is set if that is under 5 |
 | Training days in a row, at most | 3 | 6 | 6 |
-| Hard days in a row, at most | 1 | 2 | 2 |
+| Hard days in a row, at most | 1 if the week can be laid out that way | 2 | 2 |
 | Load of the week, against the usual one | At most the same | What the mix gives, as now | The mix, and offers on top until the week is 20% over the usual one |
 | Second session on a lifting day | None | Only if the week was set up with two | An easy ride, a walk or an easy run is offered after the lift |
 | Usual rest days | Always hold | Hold, except after [a missed day](#a-missed-day) | Open with a score of 55 or more |
@@ -785,10 +785,15 @@ A **hard day** has a `hard_run` or `heavy_legs` in it. The **load** is `session_
 
 **Tired legs mean no hard run, at every level,** also with a good score. What makes more room is a [short lift](#what-you-like-and-what-is-only-needed): with fewer than 4 leg sets it isn't `heavy_legs`, so a quality run may be planned for the day after, if the legs aren't [still tired](#load-per-muscle-group).
 
+- **Lifts come before what a level asks for.** Relaxed gives up its 4 days or its 3 in a row before a lift that Normal has. What goes is a ride, an easy run, the quality run or the long run, in that order.
+- **On Relaxed the load is held by shorter runs and rides,** in the same order, and never by a lift or by leaving out the week's only run or ride. A day of this week that isn't known, or a workout of unknown length, counts as an even share of the usual week at least. There is no such limit while a race plan runs, or while nobody knows what is usual. The race plan itself is made for a week of at most 4 days, with one workout a day. Aggressive adds nothing to it, because each day's score decides.
 - **What an opened day gets** is a workout that the week still owes. If it owes none, an easy ride or walk is offered. It never adds a hard workout.
+- **The usual load** is the average of the three calendar weeks before this one. It isn't known with a workout of unknown length in them, or under `load_min_usual`. Then only a walk is offered, and so it is while a day of this week hasn't synced or has a workout of unknown length. The ride that someone likes on days off stays under the same load, on Relaxed too.
 - **A day that the user can't train stays closed.** Only a usual rest day opens.
 - **One day of rest in seven stays,** whatever the score.
-- **The second session is an offer.** It isn't owed, and nothing is said when it's skipped. It takes at most 45 minutes, comes after the lift, and is left out with a score under 55 or "tired". An easy run in it counts toward the distance of the day and the week like any other.
+- **The second session is an offer.** It isn't owed, and nothing is said when it's skipped. It takes at most 45 minutes, and no more than the day has left. It comes after the lift, and is left out with a score under 55 or any caution point, such as "tired". Without a mark it is a ride for someone who rides, then an easy run, then a walk. With it, the last 7 days stay under the load and the distance that would bring a caution point. An easy run in it counts toward the distance of the day and the week like any other. There is none during a race plan, or while one of the last 7 days hasn't synced or has a run without a distance.
+- **An offer that was done** counts like any other ride or run, so it can take the place of one that the week still owes.
+- **With "Keep my days"** no rest day opens. The offers are there.
 - **On Relaxed a short night alone can make a day easy,** because 35 to 54 is enough there. On the other two it can't, as now.
 - **Going up a level is no jump:** the load grows from what was really done in the usual week, not from what the new level would allow.
 
@@ -797,10 +802,12 @@ A **hard day** has a `hard_run` or `heavy_legs` in it. The **load** is `session_
 - R0 to R2, R4, every [pain rule](#pain-and-injuries), limits from a visit, and the days after a race or a break.
 - `run_cap`, `run_step` and `week_step`. What Aggressive offers on top has to fit under them.
 - No two hard runs on consecutive days (W1), no lifting on consecutive days (W3), no heavy leg lifting the day before a quality or long run, and no leg lifting before a race (R9, W2, W6).
-- The caution points and what they do. A level can add to that, and never takes anything away.
+- The caution points and what they do. A level can add to that, and never takes anything away. With any point at all, Aggressive opens and offers nothing. Today's plan counts in that, and so does the workout that an opened rest day would get.
 - **What isn't known never counts as good.** Without a full score for today (a missing night, a partial score, fewer than 28 nights to compare with), Aggressive is Normal for that day: the usual rest days stay and nothing extra is offered. The reason says so: "No recovery score today, so your usual rest day stays."
 
-**While the user is ill, has a sore spot in `worse` or `stop`, or comes back from a break,** the days are those of Normal or stricter. The level counts again after that.
+**While the user is ill, has a sore spot in `worse` or `stop`, or comes back from a break,** the days are those of Normal or stricter. So they are in the taper, in race week and in the easy days after a race. The level counts again after that.
+
+**The reason names the level only where it changed the day:** "You're recovered and on Aggressive, so your usual rest day has room for your quality run." "Recovery is low and you're on Relaxed, so today's lift is light." A new level counts the same day, and what was done stays done.
 
 Doing something else is possible at every level, as [now](#override).
 
@@ -809,14 +816,14 @@ Doing something else is possible at every level, as [now](#override).
 Beside the level, each kind of the mix can be marked **"I like this"** or **"Only what's needed"**. Without a mark nothing changes.
 
 - **Room goes to what the user likes.** What Aggressive offers on top, and what an opened day gets once nothing is owed, is a kind with "I like this" first.
-- **Lifting as "Only what's needed"** is the least that should hold strength: 2 lifts a week with 6 hard sets each, so 4 a week for legs, for push and for pull. At a normal pace that is about 35 minutes. A full week keeps 1. The **weight stays**, because the studies that held strength with so little kept it: fewer sets, not lighter ones.
-- **How sure:** fairly sure for some months, since [a review](#evidence) found that even one session a week held strength in younger adults for up to 32 weeks. Less sure for older people, who may need two, for fast lifts such as the power clean, and for any one person. So the app checks: if the estimated max of a main lift is more than 5% lower than 6 weeks ago, it says so and offers one set more. It adds nothing by itself. (Judgment.)
+- **Lifting as "Only what's needed"** is the least that should hold strength: 2 lifts a week with 6 hard sets each, so 4 a week for legs, for push and for pull. At a normal pace that is about 35 minutes. A full week keeps 1. The **weight stays**, because the studies that held strength with so little kept it: fewer sets, not lighter ones, and it doesn't go up by itself either. The plan has 2 sets each for legs, push and pull, in as few exercises as that takes, and at most 3 for legs. The other exercises of the workout are left out, and that is no miss. The whole workout is one tap away under Change today.
+- **How sure:** fairly sure for some months, since [a review](#evidence) found that even one session a week held strength in younger adults for up to 32 weeks. Less sure for older people, who may need two, for fast lifts such as the power clean, and for any one person. So the app checks: if the estimated max of a main lift is more than 5% lower than 6 weeks ago, it says so beside the lift and offers one set more, which the user can add on the watch. It compares the best of the last 2 weeks with the best from 5 to 8 weeks ago, and adds nothing by itself. (Judgment.)
 - **Runs or rides as "Only what's needed"** are never offered as an extra. How many there are stays the user's own number, and what a race needs stays too.
 - The change to the week is shown before it's saved, like any other.
 
 ### One week at each level
 
-Invented. Noor has the Running mix (1 long, 1 quality, 1 easy, 2 lifts), usual rest days on Monday and Friday, a usual load of 1,250 and the same mornings each time. Worked out by hand; they become vectors when this is built.
+Invented. Noor has the Running mix (1 long, 1 quality, 1 easy, 2 lifts), usual rest days on Monday and Friday, a ride as the activity for days off, a usual load of 1,250 and the same mornings each time. The weeks are in [`vectors/weeks.json`](../vectors/README.md#weeksjson).
 
 | | Mon | Tue | Wed | Thu | Fri | Sat | Sun | Load |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -830,6 +837,7 @@ Invented. Noor has the Running mix (1 long, 1 quality, 1 easy, 2 lifts), usual r
 - **Normal:** as today. Wednesday's 31 brings the easy run forward and the lift moves to Thursday. Sunday's 44 is one sign alone, so the lift stays.
 - **Aggressive:** 72 and 70 open Monday and Friday. Wednesday's 31 makes it the week's day of rest. By Sunday the week's workouts are done, so it is a day off, with an easy ride as the option.
 - **With "Only what's needed" for lifts:** 12 hard sets a week instead of 28, and one more ride. The week isn't at its limit of 1,500, so a longer ride would fit too.
+- **An offer is only that.** On Thursday Aggressive offers a ride after the lift as well, and Noor skips it.
 
 The loads are effort × minutes: quality 7 × 45, long 4 × 90, easy run 3 × 40, easy ride 3 × 40. Lifts count 3 minutes a set: 14 sets at effort 5, a light one 9 at 4, a short one 6 at 5.
 
@@ -986,7 +994,7 @@ In very big running weeks the user can switch to **maintain**: same weights, few
 
 ACWR and `run_cap` use running only.
 
-**Planned: the load of a lift comes from its sets, not from the clock** ([step 53](plan.md#53-lifting-at-your-own-pace)). Someone who lifts at home may do other things in between, so two hours can hold 13 sets. For a lift with known sets, the minutes in `session_load` are `minutes_per_set` (3) × work sets, with the effort as now. Warm-ups and breaks add nothing. How long the lift took is shown, and nothing is worked out from it. That holds for the usual week too, also for lifts from a file. A lift without known sets keeps its minutes, but never more than 60 of them. (Judgment.)
+**The load of a lift comes from its sets, not from the clock.** Someone who lifts at home may do other things in between, so two hours can hold 13 sets. For a lift with known sets, the minutes in `session_load` are `minutes_per_set` (3) × work sets, with the effort as now. Warm-ups and breaks add nothing. How long the lift took is shown, and nothing is worked out from it. That holds for the usual week too, also for lifts from a file. A lift without known sets keeps its minutes, but never more than `lift_max_min` (60) of them. Sets that the user added count, warm-ups don't. (Judgment.)
 
 #### Load per muscle group
 
@@ -1116,6 +1124,7 @@ What needs the past opens in steps, and only once all 90 days that the rules loo
 | `date`, `engine_version`, `config_version`, `inputs_hash` | To repeat an answer of the last 30 days, while [its inputs are kept](architecture.md#where-each-result-lives) |
 | `pick` | Kind, title, steps, minutes. Run: km, the most km for today, heart rate ceiling, effort, and for each step its [role and target](running.md#kinds-of-runs). Lift: below |
 | `second` | Optional second session, with the order and hours between |
+| `optional` | Something easy on top that nobody owes: on a day off, and on [Aggressive](#how-much-to-train) after a lift |
 | `reason` | One sentence |
 | `facts` | Recovery with its three parts, what the week has done of its mix. With runs: 7-day km, usual week, longest in 30 days, cap |
 | `rules_fired` | Rule IDs with the values that triggered them |
@@ -1138,6 +1147,7 @@ In releases 1 and 2 the user lifts in another app. The engine doesn't know the e
 | `title` | "Lift" |
 | `mode` | `normal`, or `light` when R8, R13 or an old `derived` asks for it, or there were fewer than 2 lifts in the last 28 days. Light in words: "About 10% lighter, a third fewer sets, nothing harder than 6 out of 10" |
 | `legs` | `as usual`, or `light` when it's the week's only lift and a quality or long run is tomorrow (the W2 exception) |
+| `most_sets` | 6 when lifts are [only what's needed](#what-you-like-and-what-is-only-needed), else nothing |
 | `avoid` | Areas with an issue in `stop` or `worse`: "Skip anything that works your knee" |
 | `go_easy` | Areas in `watch`: "Go lighter on your calf, and don't add weight" |
 | `minutes` | The time the user has for lifting today. Not an estimate |
@@ -1183,6 +1193,9 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `rest_days`, `days_can_move` | None, yes | J |
 | `long_run_days` (preferred) | Saturday, Sunday | J |
 | `max_train_days` / `max_days_in_row` | 5 / 6 | J; one rest day a week E. Settings has up to 6 |
+| `level` | Normal. What each one does is in [its table](#how-much-to-train) | J |
+| `liked`, `only_needed` | None | J |
+| Work sets of a lift that is only needed | 6 | E/J |
 | `rest_activity`, `rest_ride_max_min` | none, 60 | J |
 | `counts_from_min`: a ride or walk is one of the week's, and another workout is training | 15 | J |
 | Recovery weights, center, z limits | 0.6 / 0.4, 0.52, −3 to +1.5 | J |
@@ -1217,7 +1230,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | Runs a race adds | Table above | J |
 | `lift_floor_per_week` | 1, or 0 with no lifts in the mix. At 1 for at most 2 weeks | E/J |
 | `min_sets_per_group` | 4 a week | E |
-| `minutes_per_set` (planned) | 3 | J |
+| `minutes_per_set`, `lift_max_min` | 3, 60 | J |
 | `lift_minutes` | 40. What the week is planned with. It never shortens a workout | J |
 | `step` | 2.5 kg or 5 lb barbell; next dumbbell or pin; 1.25 kg or 2.5 lb added to bodyweight | S / J |
 | `successes_per_step` | 1 | S |

@@ -18,6 +18,13 @@ public struct RecordConfig: Hashable, Codable, Sendable {
     public var paceMinRuns = 3
     public var paceMinMinutes = 20.0
 
+    // Strength on "Only what's needed"
+    /// Percent.
+    public var strengthDrop = 5.0
+    public var strengthDays = 14
+    /// About 6 weeks ago.
+    public var strengthBefore = 35..<56
+
     // Next mark
     public var nextMinGain = 0.5
     public var nextWalkRideMinutes = 5

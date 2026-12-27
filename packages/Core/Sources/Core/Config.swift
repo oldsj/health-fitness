@@ -90,6 +90,10 @@ public struct TrainingConfig: Hashable, Codable, Sendable {
     public var hardEffort = 7.0
     /// This many hard leg sets make a lift heavy on the legs.
     public var heavyLegSets = 4
+    /// `minutes_per_set`: what one work set of a lift counts for in the load, with its rest.
+    public var minutesPerSet = 3.0
+    /// `lift_max_min`: a lift without known sets counts for at most this long.
+    public var liftMaxMinutes = 60.0
     /// A strength workout from another app counts from this length.
     public var otherAppLiftMinutes = 20.0
     /// A ride or walk that wasn't planned counts as one of the week's from this length.

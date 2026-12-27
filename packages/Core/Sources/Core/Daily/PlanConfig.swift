@@ -66,6 +66,12 @@ public struct Mix: Hashable, Codable, Sendable {
 public struct PlanConfig: Hashable, Codable, Sendable {
     /// The app has to set it. The default is only the one that the examples use.
     public var mix = Mix.running
+    /// How much to train in all.
+    public var level = TrainingLevel.normal
+    /// "I like this": what is offered on top comes from here first.
+    public var liked: [Part] = []
+    /// "Only what's needed": never offered on top. Lifts are few and short then, and as heavy as before.
+    public var onlyNeeded: [Part] = []
     /// The mix is what the past shows, and the user hasn't said that it is theirs.
     public var isMixGuessed = false
     /// `free_days`. A weekday that isn't listed isn't free.
@@ -93,6 +99,8 @@ public struct PlanConfig: Hashable, Codable, Sendable {
     public var walkMinutes = 30
     public var rideStartMinutes = 20
     public var rideStepMinutes = 5
+    /// `needed_lift_sets`: the work sets of a lift that is only what's needed.
+    public var neededLiftSets = 6
     /// `run_min`
     public var runMinutes = 15.0
     /// `no_long_max_min`: the longest run in a week without a long run.

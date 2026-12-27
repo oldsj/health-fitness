@@ -55,6 +55,28 @@ extension Phone {
     #expect(again.plan.exercises[0].last != nil)
 }
 
+/// "Only what's needed": 6 sets with the weights of last time, and nothing moves them. All sets count for the load,
+/// however long the lift took.
+@Test func aShortLiftKeepsTheWeights() throws {
+    let phone = try Phone()
+    _ = try phone.start()
+    let first = try #require(try phone.next(phone.liftDay()))
+    _ = try first.start(in: phone, at: now.addingTimeInterval(60))
+    var wishes = LiftWishes(day: today)
+    wishes.workoutID = first.plan.workoutID
+    let later = now.addingTimeInterval(3 * 86_400)
+    let day = Data(
+        #"{"mode": "normal", "hasLightLegs": false, "avoid": [], "goEasy": [], "mostSets": 6}"#.utf8)
+    let needed = try JSONDecoder().decode(LiftDay.self, from: day)
+    let short = try #require(try phone.next(phone.liftDay { $0.pick.lift = needed }, wishes, at: later))
+    #expect(short.plan.workSets == 6 && short.allSets == 6 && short.plan.cuts.isEmpty)
+    #expect(short.plan.exercises.flatMap(\.sets).allSatisfy { $0.weight == .kg(40) })
+    let before = try phone.store.read { try Lifting($0).book?.tracks.mapValues(\.weight) }
+    let done = try short.start(in: phone, at: later)
+    #expect(try phone.store.read { try Lifting($0).book?.tracks.mapValues(\.weight) } == before)
+    #expect(try phone.known(at: later).history.lifts.first { $0.id == done.id.text }?.sets == 6)
+}
+
 extension NextLift {
     /// Does it all at 40, as planned.
     fileprivate func start(in phone: Phone, at time: Date) throws -> LiftSession {

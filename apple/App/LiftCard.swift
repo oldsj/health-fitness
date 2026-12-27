@@ -66,7 +66,12 @@ struct LiftCard: View {
                 if equipment == .barbell, let plates = plates(planned) {
                     Text(plates).foregroundStyle(.quietText)
                 }
-                why(planned, equipment)
+                if next.needs.mostSets == nil { why(planned, equipment) }
+                if let lost = next.strengthLost[planned.exerciseID] {
+                    Text(
+                        "About \(Int(lost.rounded()))% weaker than 6 weeks ago. One more set of it may help: add it during the lift."
+                    )
+                }
                 ForEach(planned.notes.compactMap { $0.words(lifting) }, id: \.self) { Text($0) }
                 if let last = planned.last {
                     Text("Last time, \(last.date.text()): \(last.words(equipment))").foregroundStyle(

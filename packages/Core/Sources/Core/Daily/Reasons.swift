@@ -140,6 +140,7 @@ extension Decision {
                 text: "\(text), so that the week doesn't grow too fast.", rule: .plan,
                 uses: [.week, .running])
         }
+        if let reason = levelReason(pick, laid) { return reason }
         switch pick.kind {
         case .rest: return restReason(laid, tomorrow)
         case .quality, .long:
@@ -201,7 +202,7 @@ extension Decision {
         let text: String
         if minutes.map({ Double($0) < config.plan.runMinutes }) == true {
             return Reason(text: "No time today, so rest.", rule: .daily(.time), uses: [.time])
-        } else if trained >= config.plan.maxTrainDays {
+        } else if trained >= level.week.trainDays(config.plan.maxTrainDays) {
             text = "You've trained \(Words.days(trained)) this week, so rest today."
         } else if let held = heldBack(from: open) {
             return held
@@ -316,6 +317,9 @@ extension Decision {
                 )
             case .daysInRow(let count): return ("You've trained \(Words.days(count)) in a row", [.training])
             case .caution(_, let signs): return self.signs(signs)
+            case .recoveryForLevel(let sign, let level):
+                let line = recoveryLine(sign)
+                return ("\(line.text.sentence) and you're on \(level.name)", line.uses)
             case .nothingSaysFine:
                 let known = recovery?.score == nil ? "There's no recovery score" : "Only your sleep is known"
                 let feel = rules.missing.contains(.feel) ? "you haven't said you feel fine" : "you feel tired"

@@ -147,8 +147,13 @@ extension LiftNote {
 }
 
 extension NextLift {
-    /// Why it's this workout.
+    /// Why it's this workout, and why it's short.
     func why(_ lifting: Lifting, on today: LocalDate) -> String {
+        let why = whyThis(lifting, on: today)
+        return needs.mostSets == nil ? why : why + " Only what's needed: the same weights, fewer sets."
+    }
+
+    private func whyThis(_ lifting: Lifting, on today: LocalDate) -> String {
         let name = lifting.workoutName(plan.workoutID)
         if isChosen { return "You picked \(name). The other one stays next." }
         if let departure {

@@ -135,6 +135,13 @@ extension Writer {
             set.id, in: lift.id, reps: reps, otherSideReps: isOneSided ? reps : nil, effort: effort)
     }
 
+    /// Ends a lift now, or as of its last set if that was long ago. Warm-ups alone are no lift: they would count as a
+    /// day with heavy legs, so then it is discarded.
+    public func endLift(_ lift: LiftSession, now: Date) throws -> LiftSession {
+        guard lift.hasWork else { return try discardLift(lift) }
+        return try finishLift(lift.id, at: lift.end(finishedAt: now))
+    }
+
     /// The reason for a skip that was already saved without one.
     public func explainSkip(
         of exercise: RecordID, in lift: RecordID, because reason: LiftEvent.Reason

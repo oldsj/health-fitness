@@ -141,7 +141,7 @@ extension Store {
         try write(now: WeekGuess.savedAt) { writer in
             let saved = try WeekSettings(writer.reader)
             guard saved?.isOpen != false else { return }
-            let week: WeekSettings
+            var week: WeekSettings
             var guess: WeekGuess
             switch usual {
             case .week(let usual):
@@ -158,6 +158,8 @@ extension Store {
                 week = WeekSettings(locale: locale)
                 guess = WeekGuess(parts: [.time], weeks: 0)
             }
+            // The past says nothing about these, and the user may have.
+            if let saved { (week.level, week.marks) = (saved.level, saved.marks) }
             isNew = try writer.save(week, guess)
         }
         return isNew
@@ -182,7 +184,9 @@ struct SaidHere {
         guard let week = try WeekSettings(reader), let guess = try reader.weekGuess() else { return nil }
         (self.week, parts, askedOff) = (week, guess.said, guess.said.contains(.daysOff) ? guess.daysOff : [])
         hasGym = try reader.gymUnit() != nil
-        if parts.isEmpty, week.liftsTrainLegs == nil, !hasGym { return nil }
+        if parts.isEmpty, week.liftsTrainLegs == nil, week.level == .normal, week.marks.isEmpty, !hasGym {
+            return nil
+        }
     }
 
     /// On top of what is there now.
@@ -216,6 +220,8 @@ struct SaidHere {
             }
         }
         week.liftsTrainLegs = self.week.liftsTrainLegs ?? week.liftsTrainLegs
+        if self.week.level != .normal { week.level = self.week.level }
+        week.marks.merge(self.week.marks) { _, here in here }
         // There is one answer for the gym and the week.
         if hasGym, let unit = try writer.reader.gymUnit() { week.weightUnit = unit }
         try writer.save(week, leaving: guess, evenIfSame: true, saysRestDays: parts.contains(.daysOff))

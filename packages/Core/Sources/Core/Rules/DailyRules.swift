@@ -38,6 +38,8 @@ public enum RuleReason: Hashable, Codable, Sendable {
     case afterRace(DayLog.AfterRace)
     case daysInRow(Int)
     case caution(points: Int, [CautionSign])
+    /// The score alone, because of how much the user chose to train. On Normal it would have done less.
+    case recoveryForLevel(RecoveryCaution, TrainingLevel)
     /// No heart measure from last night, and the user didn't say they feel fine.
     case nothingSaysFine
     case hardRunYesterday
@@ -356,10 +358,21 @@ public struct DailyRules: Hashable, Codable, Sendable {
                 limits.ride = .none
                 fire(.runDown, [.caution(points: caution.points, caution.signs)], limits)
             }
-            var easy = isCautious && !isRunDown ? Limits.easy : Limits()
+            // A level only adds to what the points do.
+            let level = config.plan.level
+            let asksRest = !isRunDown && level.isRest(after: recovery)
+            if asksRest {
+                var limits = Limits.rest
+                limits.ride = .none
+                fire(.runDown, [.recoveryForLevel(.recoveryVeryLow, level)], limits)
+            }
+            let asksEasy = !isCautious && !asksRest && level.isEasy(after: recovery)
+            var easy = isCautious && !isRunDown || asksEasy ? Limits.easy : Limits()
             var reasons: [RuleReason] = []
             if isCautious, !isRunDown {
                 reasons.append(.caution(points: caution.points, caution.signs))
+            } else if asksEasy {
+                reasons.append(.recoveryForLevel(.recoveryLow, level))
             }
             // Early in the morning the plan stands, and the pick is made again once the night is in.
             let isWaiting = recovery?.status == .waiting && wellbeing.feel == nil

@@ -1,3 +1,4 @@
+import Core
 import Foundation
 import Store
 
@@ -62,6 +63,11 @@ public struct WeekSettings: Hashable, Sendable {
     public var mix = WeekMix()
     public var daysAWeek = Self.usualDays
     static let usualDays = 5
+    /// How much activity a day and a week hold.
+    public var level = TrainingLevel.normal
+    /// What the user said about a kind of workout. Most have nothing here.
+    public var marks: [PlanConfig.Part: Mark] = [:]
+    public enum Mark: Hashable, Sendable { case liked, onlyNeeded }
     /// 1 is Monday. More than one means any of them.
     public var longRunDays = [6, 7]
     public var dayOff = DayOff.nothing
@@ -82,7 +88,10 @@ public struct WeekSettings: Hashable, Sendable {
     public var freeDays: Int { minutes.count { $0 > 0 } }
 
     /// Workouts that have no day of their own in this week, or 0.
-    public var workoutsTooMany: Int { max(0, mix.training - min(freeDays, daysAWeek)) }
+    public var workoutsTooMany: Int { max(0, mix.training - min(freeDays, mostDays)) }
+
+    /// Training days a week at most, on this level.
+    public var mostDays: Int { level.trainDays(daysAWeek) }
 
     public var isPossible: Bool { !mix.isEmpty && freeDays > 0 }
 
@@ -100,15 +109,14 @@ public struct WeekSettings: Hashable, Sendable {
 
         let saved = try reader.config()?.body.values ?? [:]
         func value<Value: FieldValue>(_ section: String, _ key: String, _ usual: Value) throws -> Value {
-            guard let json = saved.section(section)[key] else { return usual }
-            guard let value = Value(json: json) else { throw StoreError.damaged("config: \(section).\(key)") }
-            return value
+            try saved.value(section, key, usual)
         }
         let counts = try value("plan", "mix", [String: Int]())
         mix = WeekMix(
             long: counts["long"] ?? 0, quality: counts["quality"] ?? 0, easy: counts["easy"] ?? 0,
             ride: counts["ride"] ?? 0, lift: counts["lift"] ?? 0, walk: counts["walk"] ?? 0)
         daysAWeek = try value("plan", "maxTrainDays", daysAWeek)
+        (level, marks) = try saved.levelAndMarks()
         restDays = Set(try value("plan", "restDays", [Int]()).filter((1...7).contains))
         daysCanMove = try value("plan", "daysCanMove", daysCanMove)
         longRunDays = try value("plan", "longRunDays", longRunDays)
@@ -146,6 +154,10 @@ public struct WeekSettings: Hashable, Sendable {
         var plan = values.section("plan")
         plan["mix"] = counts.json
         plan["maxTrainDays"] = daysAWeek.json
+        plan["level"] = level.rawValue.json
+        for (key, mark) in [("liked", Mark.liked), ("onlyNeeded", .onlyNeeded)] {
+            plan[key] = marks.filter { $0.value == mark }.map(\.key.rawValue).sorted().json
+        }
         let closed = restDays.filter { minutes[$0 - 1] == 0 }.sorted()
         if saysRestDays || !closed.isEmpty || plan["restDays"] != nil { plan["restDays"] = closed.json }
         plan["daysCanMove"] = daysCanMove.json
@@ -173,5 +185,28 @@ extension Reader {
 extension [String: JSON] {
     fileprivate func section(_ name: String) -> [String: JSON] {
         if case .object(let section) = self[name] { section } else { [:] }
+    }
+
+    fileprivate func value<Field: FieldValue>(_ section: String, _ key: String, _ usual: Field) throws
+        -> Field
+    {
+        guard let json = self.section(section)[key] else { return usual }
+        guard let value = Field(json: json) else { throw StoreError.damaged("config: \(section).\(key)") }
+        return value
+    }
+
+    /// The level and the marks in the saved settings. Only a newer app can have saved one that this one doesn't know.
+    /// That is never Normal by accident, and nothing is damaged: the app has to be updated.
+    func levelAndMarks() throws -> (level: TrainingLevel, marks: [PlanConfig.Part: WeekSettings.Mark]) {
+        func known<Name: RawRepresentable<String>>(_ name: String) throws -> Name {
+            guard let value = Name(rawValue: name) else { throw StoreError.fromNewerApp }
+            return value
+        }
+        let level: TrainingLevel = try known(value("plan", "level", TrainingLevel.normal.rawValue))
+        var marks: [PlanConfig.Part: WeekSettings.Mark] = [:]
+        for (key, mark) in [("liked", WeekSettings.Mark.liked), ("onlyNeeded", .onlyNeeded)] {
+            for name in try value("plan", key, [String]()) { marks[try known(name)] = mark }
+        }
+        return (level, marks)
     }
 }

@@ -74,6 +74,7 @@ func randomSessionsKeepTheRules(seed: UInt64) throws {
         if chance(20) { book.gym = randomGym(chance(50) ? .kg : .lb, &random) }
         var needs = LiftNeeds(minutes: Int.random(in: 15...80, using: &random))
         if chance(20) { needs.mode = [.light, .maintain, .taper].randomElement(using: &random)! }
+        if chance(10) { needs.mostSets = 6 }
         if chance(25) {
             needs.areas[areas.randomElement(using: &random)!] =
                 [.noIncrease, .goEasy, .avoid, .stop].randomElement(using: &random)!
@@ -98,7 +99,8 @@ func randomSessionsKeepTheRules(seed: UInt64) throws {
             if let top = planned.sets.first(where: { $0.role == .top })?.weight,
                 let backoff = planned.sets.first(where: { $0.role == .backoff })?.weight
             {
-                #expect(backoff.isLighter(than: top) || top.milli == book.gym.bar)
+                let lightest = book.gym.pins[exercise.id]?.min() ?? book.gym.bar
+                #expect(backoff.isLighter(than: top) || top.milli == lightest)
             }
 
             // 0 skips it, 1 stops early, 2 misses a set, the rest go well.

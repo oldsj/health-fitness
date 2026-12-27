@@ -218,7 +218,7 @@ public struct Known: Sendable {
         // On the watch the day from the phone has the older ones.
         let firstLift = sent?.snapshot.derived.asOf ?? today.adding(days: -HealthImport.months * 30)
         let logged = try reader.lifts(days: Day(min(firstLift, today))...Day(today))
-            .filter { $0.state == .finished && $0.doneSets > 0 }.compactMap { try reader.lift($0.id) }
+            .filter { $0.state == .finished && $0.hasWork }.compactMap { try reader.lift($0.id) }
         history.lifts = workouts.filter { $0.body.type == "lift" }.map { lift in
             if let id = lift.body.liftSessionID, let ours = logged.first(where: { $0.id == id }) {
                 return Lift(ours, minutes: lift.body.minutes, effort: Effort(lift.body))
@@ -412,6 +412,7 @@ extension Core::Config {
     init(_ saved: Store::Config?, _ profile: Profile?) throws {
         self.init()
         if let saved {
+            _ = try saved.values.levelAndMarks()
             self = try JSONDecoder().decode(Self.self, from: Data(saved.values.json.text.utf8))
             version = saved.version
         }
@@ -465,6 +466,7 @@ extension Lift {
         self.init(
             id: lift.id.text, day: lift.day.date,
             minutes: minutes ?? (isKnown ? end.date.timeIntervalSince(lift.startedAt.date) / 60 : nil),
+            sets: lift.allDoneSets,
             effort: lift.effort.map { Effort($0, by: .user) } ?? effort, legs: .hardSets(lift.hardLegSets))
     }
 
