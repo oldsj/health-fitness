@@ -64,6 +64,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 27 | Record rules: best stretches, what counts, how you've changed, the next mark | No | 1 | | |
 | 28 | Record storage | No | Gate 1, 4 | 11 to 26 | |
 | 29 | Records on the phone: bests from old runs, typed results, the cards | Yes | 6, 27, 28 | 11 to 26 | |
+| 52 | **Three levels of intensity,** with the recovery score leading more on Aggressive | Yes | 7 | 8 to 23 | |
 | 41 | Optional logs: rules, and storage that stays on the phone | No | Gate 1, 4, 24 | 11 to 23 | |
 | 42 | Optional logs on the phone | Yes | 8, 12, 41 | 13 to 23 | |
 | 43 | "Say more": typed words become suggested taps | Yes | 42 | 13 to 26 | 40 sentences |
@@ -632,6 +633,11 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
 - **The first video is drawn,** so its true numbers are known. Then the owner's own, at 240 frames a second, also measured as 120 and 60.
 - **Private:** the owner's videos and their numbers stay in a folder outside the repo. The program sends nothing anywhere, and refuses to write into a repo.
 - **Done when:** C1 and C2 pass, a real video gives numbers or a plain reason why not, and three example answers from Claude, for invented reps, keep to [the rules for coaching](measuring.md#coaching).
+
+### 52. Three levels of intensity
+
+- **Builds:** [Relaxed, Normal and Aggressive](recommendation.md#how-hard-to-train): the setting, what each level changes in the week and the day, and the line that says why. It comes before the rules move to Rust, so that they move once.
+- **Done when:** the three example weeks are vectors. Normal gives every pick of today, unchanged. On no level does a pain rule, `run_cap` or a missing score let more through than on Normal. A change of level counts the same day, and nothing that was done is lost.
 
 ### 51. Jumps with a run-up
 

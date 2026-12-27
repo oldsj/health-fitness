@@ -191,7 +191,7 @@ From ⋯ on Today. It holds everything about the user's week, their data, and no
 
 | Group | Rows |
 | --- | --- |
-| Your week | How many runs, rides, lifts and walks, days you can train, time on those days, "I can't" or "My usual rest day" for each of the others, "After a missed day": "Days can move" or "Keep my days", long run day, two workouts in a day, "Ride instead of running for now" |
+| Your week | How many runs, rides, lifts and walks, days you can train, time on those days, "I can't" or "My usual rest day" for each of the others, "After a missed day": "Days can move" or "Keep my days", long run day, two workouts in a day, "Ride instead of running for now". Planned: "How hard": Relaxed, Normal or Aggressive |
 | Lifting | Time for a lift, "Lift days always train legs" |
 | Easy runs and rides | Heart rate limit, with where it comes from. Length of a ride or walk. Units |
 | Optional logs | The day, with Protein and Drinks. The week's food question. Keep my words. All off at first, each with "Never show this" |
@@ -200,6 +200,8 @@ From ⋯ on Today. It holds everything about the user's week, their data, and no
 | About | How today's workout is picked, days left on this test version |
 
 What of the week is still the app's guess is said on top. Saving "Change your week" makes all of it the user's own. Rows for a kind that isn't in the week are hidden. A change to the week shows the days left, laid out again, before it's saved. A kind that's new says how it starts: "The first runs are 20 minutes, mostly walking."
+
+**"How hard"** (planned, [step 52](plan.md#52-three-levels-of-intensity)) is one row with [three choices](recommendation.md#how-hard-to-train), each with one line: "Fewer days, and an easy day when recovery is low." "The plan as it is now." "Fewer fixed days off. Your recovery score picks them, and easy extras are offered." Below: "Sore spots and distance limits stay the same." Choosing one shows the days left before it's saved, like any change to the week. Without recovery scores, Aggressive says: "There is no recovery score yet, so your days stay as on Normal until there is."
 
 "Save a copy" says that sore spots, check-ins and answers are only on this phone, and when the last copy was made. The [files for a spreadsheet](architecture.md#files-for-a-spreadsheet) go to the system's share sheet. The last line is "This is a training aid, not medical advice." There is no setting for pain limits: only a [visit](#stop-and-see-someone) changes them.
 

@@ -3,7 +3,7 @@
 The app answers with one workout and one plain sentence of why. It works in two layers:
 
 1. **A plan** lays out the week from [the mix](#the-mix) the user chose (how many runs, rides, lifts and walks), a race if there is one, and their recent training.
-2. **Daily rules** check today against pain, recovery, fatigue and spacing, and can make today easier, shorter or a rest day. They never make it harder. After any change the rest of the week is laid out again.
+2. **Daily rules** check today against pain, recovery, fatigue and spacing, and can make today easier, shorter or a rest day. They never make it harder. (Planned: on the level [Aggressive](#how-hard-to-train) a good recovery score can open a usual rest day.) After any change the rest of the week is laid out again.
 
 When they disagree: **safety, then pain, then recovery, then the plan, then preferences.** The user can always pick something else, except that the app won't write a run while a "stop and see someone" flag is open.
 
@@ -13,7 +13,7 @@ Everything is fixed rules. The same inputs always give the same answer, and ever
 
 Food, and losing or gaining weight, have their own page: [food-and-weight.md](food-and-weight.md). Food never changes a workout. The one thing on that page that changes training is a cut, which slows how fast running grows. Personal bests, and progress without a goal, are in [records.md](records.md). They never change a pick.
 
-Contents: [Daily rules](#daily-rules-in-order) · [Quantities](#quantities) · [Recovery](#recovery-score) · [Caution points](#caution-points) · [Pain](#pain-and-injuries) · [Week](#laying-out-the-week) · [Goals](#goals-and-the-race-plan) · [Lifting](#lifting) · [Missing data](#missing-data-and-the-first-weeks) · [Override](#override) · [Output](#output) · [Config](#config) · [Examples](#worked-examples) · [Evidence](#evidence)
+Contents: [Daily rules](#daily-rules-in-order) · [Quantities](#quantities) · [Recovery](#recovery-score) · [Caution points](#caution-points) · [Pain](#pain-and-injuries) · [Week](#laying-out-the-week) · [Goals](#goals-and-the-race-plan) · [How hard](#how-hard-to-train) · [Lifting](#lifting) · [Missing data](#missing-data-and-the-first-weeks) · [Override](#override) · [Output](#output) · [Config](#config) · [Examples](#worked-examples) · [Evidence](#evidence)
 
 ## Engine contract
 
@@ -758,6 +758,65 @@ Both numbers are judgment. One that is too careful costs a tap, and one that is 
 **Soon after another race.** Weeks inside its [easy days](#building-up) are for recovery: easy runs only, at 75% of the usual week, and nothing in the week with only rest days. They aren't build weeks. Growth goes on from there, by up to 20% a week until the week from before that race, and not from the little that was run in between. The long run starts from the longest of the last 30 days, because the cap on a run knows no more than that. Three easy weeks after a marathon leave little of it, so a half soon after one can be "too tight".
 
 **The race itself** is any run on race day of at least 80% of its distance, also if nobody named it, so it never counts as a long training run. That holds when the goal is changed or removed afterwards too. If it was changed before that day had begun anywhere on Earth, a run on it is like any other. The app doesn't know where the user was, and taking a run for a race is the careful mistake.
+
+## How hard to train
+
+**Planned** ([step 52](plan.md#52-three-levels-of-intensity)). Today's rules are the level Normal. The owner asked for "three different levels of intensity" with an "aggressive" one, and for the "recovery score to guide more".
+
+The user picks a level in Settings and can change it any time. Normal is the start. The app never changes it and never suggests a harder one. All numbers here are judgment.
+
+| | Relaxed | Normal | Aggressive |
+| --- | --- | --- | --- |
+| Training days a week, at most | 4 | 5, or 6 if set | 6 |
+| Training days in a row, at most | 3 | 6 | 6 |
+| Hard days in a row, at most | 1 | 2 | 3: a quality run may follow a day of heavy leg lifting, with a score of 55 or more |
+| Load of the week, against the usual one | At most the same | What the mix gives, as now | The mix, and offers on top until the week is 20% over the usual one |
+| Second session on a lifting day | None | Only if the week was set up with two | An easy ride, a walk or an easy run is offered after the lift |
+| Usual rest days | Always hold | Hold, except after [a missed day](#a-missed-day) | Open with a score of 55 or more |
+| Score 35 to 54 | Easy day | One caution point, as now | One caution point, and nothing extra opens |
+| Score under 35 | Rest | Easy day, as now | Rest, or a walk |
+
+A **hard day** has a `hard_run` or `heavy_legs` in it. The **load** is `session_load` of everything done and planned in the week.
+
+**On Aggressive the score decides in both directions.** A good one opens a usual rest day, and a very low one is a day of rest, where Normal has an easy day. That is the trade: fewer fixed days off, and the score picks the day instead. By the [estimate above](#recovery-score) that is about one morning in six.
+
+On Normal three hard days in a row can't happen: W1 to W3 and R9 leave room for two. On Aggressive W2 and R9 let a **quality** run follow heavy leg lifting, never a long run. If the score that morning is under 55, the run moves as it does on Normal.
+
+- **What an opened day gets** is a workout that the week still owes. If it owes none, an easy ride or walk is offered. It never adds a hard workout.
+- **A day that the user can't train stays closed.** Only a usual rest day opens.
+- **One day of rest in seven stays,** whatever the score.
+- **The second session is an offer.** It isn't owed, and nothing is said when it's skipped. It takes at most 45 minutes, comes after the lift, and is left out with a score under 55 or "tired". An easy run in it counts toward the distance of the day and the week like any other.
+- **On Relaxed a short night alone can make a day easy,** because 35 to 54 is enough there. On the other two it can't, as now.
+- **Going up a level is no jump:** the load grows from what was really done in the usual week, not from what the new level would allow.
+
+**The same at every level:**
+
+- R0 to R2, R4, every [pain rule](#pain-and-injuries), limits from a visit, and the days after a race or a break.
+- `run_cap`, `run_step` and `week_step`. What Aggressive offers on top has to fit under them.
+- No two hard runs on consecutive days (W1), no lifting on consecutive days (W3), and no leg lifting the day before a long run or a race (W2, W6).
+- The caution points and what they do. A level can add to that, and never takes anything away.
+- **What isn't known never counts as good.** Without a full score for today (a missing night, a partial score, fewer than 28 nights to compare with), Aggressive is Normal for that day: the usual rest days stay, nothing extra is offered, and two hard days in a row are the most. The reason says so: "No recovery score today, so your usual rest day stays."
+
+**While the user is ill, has a sore spot in `worse` or `stop`, or comes back from a break,** the days are those of Normal or stricter. The level counts again after that.
+
+Doing something else is possible at every level, as [now](#override).
+
+### One week at each level
+
+Invented. Noor has the Running mix (1 long, 1 quality, 1 easy, 2 lifts), usual rest days on Monday and Friday, a usual load of 1,400 and the same mornings each time. Worked out by hand; they become vectors when this is built.
+
+| | Mon | Tue | Wed | Thu | Fri | Sat | Sun | Load |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Score** | 72 | 66 | 31 | 58 | 70 | 64 | 44 | |
+| **Relaxed** | Rest | Quality | Rest | Lift | Rest | Long | Light lift | 1,155 |
+| **Normal** | Rest | Quality | Easy run | Lift | Rest | Long | Lift | 1,395 |
+| **Aggressive** | Quality | Lift, and an easy ride | Rest | Lift | Easy run | Long | Easy ride | 1,635 |
+
+- **Relaxed:** four training days, so the easy run goes. Wednesday's 31 makes it a day of rest, and Sunday's 44 makes the lift light.
+- **Normal:** as today. Wednesday's 31 brings the easy run forward and the lift moves to Thursday. Sunday's 44 is one sign alone, so the lift stays.
+- **Aggressive:** 72 and 70 open Monday and Friday. Wednesday's 31 makes it the week's day of rest. By Sunday the week's workouts are done, so it is a day off, with an easy ride as the option.
+
+The loads are effort × minutes: quality 7 × 45, long 4 × 90, easy run 3 × 40, lift 5 × 60, light lift 4 × 45, easy ride 3 × 40.
 
 ## Lifting
 
