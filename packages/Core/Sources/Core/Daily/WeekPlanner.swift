@@ -689,6 +689,50 @@ final class WeekPlanner: Sendable {
         return workout
     }
 
+    // MARK: The user's own
+
+    /// A run or a lift that the app doesn't write.
+    ///
+    /// - Parameter most: The furthest that today's limits let a run go. In a run without a plan the watch says so
+    ///   once.
+    func own(
+        _ own: Choice.Own, _ kind: WorkoutKind, on date: LocalDate, _ limits: Limits, most: Double?,
+        _ log: DayLog
+    ) -> Workout? {
+        guard kind.isRun else {
+            var lift = workout(kind, on: date, limits, minutes: nil, log)
+            lift?.own = own
+            return lift
+        }
+        let km = own.km ?? max(rounded(lengths.easyKm), RunLengths.shortestKm)
+        guard km >= RunLengths.shortestKm else { return nil }
+        var run = Workout(kind, title: own.km == nil ? "Run" : kind == .long ? "Long run" : "Easy run")
+        run.own = own
+        run.run = RunDetails(km: km, blocks: [], effort: Int(config.training.easyEffort))
+        if own.km == nil {
+            run.run?.mostKm = most.flatMap { $0 >= RunLengths.shortestKm ? $0 : nil }
+        } else {
+            let steady = steady(km, nil, .feel)
+            run.run?.blocks = steady.blocks
+            run.minutes = steady.minutes
+        }
+        return run
+    }
+
+    /// Up to 3 runs of the last two weeks to do again, the newest first and each length once. Not a race or a hard
+    /// one: nobody knows its steps.
+    func recentRuns(before date: LocalDate, _ log: DayLog) -> [(kind: WorkoutKind, own: Choice.Own)] {
+        var runs: [(kind: WorkoutKind, own: Choice.Own)] = []
+        for past in log.days.reversed()
+        where (1...14).contains(date.days(since: past.day)) && runs.count < 3 {
+            guard past.runs == 1, past.raceKm == 0, past.kinds[.quality] == nil else { continue }
+            let km = rounded(past.runKm)
+            guard km >= RunLengths.shortestKm, !runs.contains(where: { $0.own.km == km }) else { continue }
+            runs.append((past.kinds[.long] == nil ? .easy : .long, Choice.Own(km: km, like: past.day)))
+        }
+        return runs
+    }
+
     private var plan: PlanConfig { config.plan }
 
     /// All of `km` at one effort, with a walking break after each stretch if there are any.

@@ -5,7 +5,7 @@ The app answers with one workout and one plain sentence of why. It works in two 
 1. **A plan** lays out the week from [the mix](#the-mix) the user chose (how many runs, rides, lifts and walks), a race if there is one, and their recent training.
 2. **Daily rules** check today against pain, recovery, fatigue and spacing, and can make today easier, shorter or a rest day. They never make it harder. (Planned: on the level [Aggressive](#how-much-to-train) a good recovery score can open a usual rest day.) After any change the rest of the week is laid out again.
 
-When they disagree: **safety, then pain, then recovery, then the plan, then preferences.** The user can always pick something else, except that the app won't write a run while a "stop and see someone" flag is open.
+When they disagree: **safety, then pain, then recovery, then the plan, then preferences.** The user can always do [something else](#override), except that there is no run while a "stop and see someone" flag is open.
 
 Everything is fixed rules. The same inputs always give the same answer, and every answer lists the rules that produced it. No machine learning, no hidden score.
 
@@ -1074,12 +1074,17 @@ What needs the past opens in steps, and only once all 90 days that the rules loo
 
 ## Override
 
-- **Easier**, **swap** (up to 2 alternatives), **something else**, or **not today**. One tap, no reason needed. On a quality day, something else includes [other kinds of hard sessions](running.md#another-kind-today) (step 46).
+**The pick is a suggestion.** One tap does something else, and the app never asks why. If a rule is against it, it says so in one plain line, once, and the user decides.
+
+- **Easier**, **swap** (up to 2 alternatives), **something else**, **their own**, or **not today**. On a quality day, something else includes [other kinds of hard sessions](running.md#another-kind-today) (step 46).
+- **Their own** is a workout that the app doesn't write: a run without a plan, as far as they like, one of up to 3 runs of the last 14 days again (each length once, no race or quality run), and a lift when it isn't in the list already. It is there on a day of rest too, and after today's workout is done. Without runs in the week or in the last 28 days there is no run in it.
+- **Today's limits are advice for their own.** Pain rules, the distance cap, spacing, caution points, being ill, a break, the limits from a visit: the line says the first one that is against it, those of the body first. On a run without a plan the most km for today is said once on the way. For a second run on a day, what was already run counts in the distance cap. The app's own picks keep every limit.
+- **Three things hold for their own too:** no training after [an emergency sign](#check-in) and the easy day after it as the app gives it (R0), no run and no exercise that loads the area with a spot in `stop` (R2), and no run before a new sore spot is described, because it could be one to stop for. A sore spot also still says what a lift leaves out, and the lift is light. (Judgment.)
 - Harder than suggested is allowed too, with the reason shown once. That covers rest days, spacing, caution points, being ill, the days after a race and an old `derived` (R1, R3, R5 to R9).
-- **What protects a sore spot or limits distance holds for a workout chosen by hand too:** R0 and R2 allow no run at all. The easy day after an emergency sign stays easy, also for someone who is ill by then. R4 leaves one short easy run, and none on a bone, in the first 5 days after a strain, when walking hurts, after limping on a run, before a new sore spot is described, or when a doctor's runs for the week are used up. R10, R11, R12 and R14 keep their kinds, distances and minutes, and a bone its one quality run in 7 days. A lift on a day without one is light. (Judgment.)
+- **What protects a sore spot or limits distance holds for a workout that the app writes, also when it is chosen by hand:** R0 and R2 allow no run at all. The easy day after an emergency sign stays easy, also for someone who is ill by then. R4 leaves one short easy run, and none on a bone, in the first 5 days after a strain, when walking hurts, after limping on a run, before a new sore spot is described, or when a doctor's runs for the week are used up. R10, R11, R12 and R14 keep their kinds, distances and minutes, and a bone its one quality run in 7 days. A lift on a day without one is light. (Judgment.)
 - A race chosen by hand is stopped only by R0 with the easy day after it, R2, a new sore spot that isn't described yet, a healing bone and [limits from a visit](#after-seeing-someone). The rest is advice.
 - **During a run** the most km for today is said once and never stops the recording. One more repeat is offered only if the run still fits under it ([details](running.md#following-the-steps)).
-- What the user did replaces the plan, and the week is laid out again.
+- What the user did replaces the plan, and the week is laid out again. It counts in full for load, spacing and the distance cap, whoever thought of it. A run without a plan has no kind, so it counts as hard until it is rated. One more after today's workout says nothing about what the day was for.
 - Three overrides the same way in 14 days: suggest a setting ("You've made 3 long runs shorter. Move the long run to Sunday?" or "You've swapped 3 runs for rides. Change your week?"). Never change it silently.
 
 ## Output

@@ -161,6 +161,63 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
             firm.forbidsLifts || firm.lift == .none || daysToRace == 0
                 || knowsTraining && spot.lifts.contains { $0.day == spot.day })
     }
+
+    // With a pick, the user's own workouts are beside it. A rule against one is a line, and never takes it away.
+    // Only an emergency sign with the easy day after it, `stop` and a sore spot that isn't described yet do.
+    let pick = snapshot.decide(today)
+    let options = pick.yourOwn ?? []
+    let isEmergency = rules.contains {
+        $0.rule == .emergency || $0.reasons.contains(.easyDayAfterEmergency)
+    }
+    #expect(!isEmergency || options.isEmpty)
+    #expect(options.contains { $0.choice.kind.isRun } == !(isEmergency || isNew || firm.forbidsRuns))
+    for option in options {
+        today.choice = option.choice
+        let chosen = snapshot.decide(today)
+        #expect(chosen.pick == option.workout && chosen.isByHand)
+        #expect(chosen.week[spot.day]?.main == option.workout)
+        let isOpen = option.workout.run?.mostKm != nil || !option.choice.kind.isRun
+        let km = isOpen ? 0 : option.choice.own?.km ?? RunLengths.shortestKm
+        let isAgainst = rules.contains {
+            ![.alreadyTrained, .time, .oldData].contains($0.rule)
+                && ($0.limits.rulesOut(option.workout) || km > (day.mostKm($0) ?? .infinity) + 1e-6)
+        }
+        let isStart = option.choice.kind.isRun && day.normalRules.startWeek != nil
+        #expect((option.note != nil) == (isAgainst || isStart))
+        if option.choice.kind == .lift {
+            let avoided = option.workout.lift?.avoid ?? []
+            #expect(all.areas.allSatisfy { $1 < .avoid || avoided.contains($0) })
+        }
+    }
+    // They change nothing about what the app picks itself.
+    #expect(pick.pick.own == nil && day.rules.limits.allows(pick.pick))
+}
+
+/// After today's workout there can be one more, of the same kind too. It is done once there are more than before, and
+/// both count.
+@Test func oneMoreIsOpenUntilItIsDone() throws {
+    let spot = RandomHistory(seed: 25, area: .shoulder, signs: false)
+    let day = spot.day
+    var snapshot = snapshot(spot)
+    snapshot.derived.log.forget(day)
+    var today = Today(at: LocalMoment(day: day, hour: 18), trainingThrough: day)
+    func run(_ hour: Double, _ km: Double) -> Run {
+        Run(id: "at \(hour)", day: day, start: RandomHistory.moment(spot.last, hour), minutes: km * 6, km: km)
+    }
+    today.runs = [run(9, 5)]
+    let done = snapshot.decide(today)
+    let free = try #require(done.yourOwn?.first)
+    #expect(done.isDone && free.workout.run?.blocks.isEmpty == true)
+    let cap = Decision(snapshot.derived, today, config).normalRules.runCapKm
+    #expect(free.workout.run?.mostKm == cap - 5, "What was already run today counts too")
+
+    today.choice = free.choice
+    let more = snapshot.decide(today)
+    #expect(!more.isDone && more.isExtra == true && more.pick == free.workout)
+    today.runs.append(run(17, 3))
+    let after = snapshot.decide(today)
+    #expect(after.isDone && after.isExtra == nil && after.pick.kind == .rest)
+    #expect(Decision(snapshot.derived, today, config).log[day]?.runKm == 8)
 }
 
 @Test func whatStopsTrainingStopsItWithoutAPickToo() {

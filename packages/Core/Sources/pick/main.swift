@@ -65,6 +65,9 @@ func show(_ story: DayStory, _ pick: Recommendation) {
     print("  Week     \(week.joined(separator: " | "))")
     let options = pick.alternatives.map { text($0.workout) }
     if !options.isEmpty { print("  Or       \(options.joined(separator: "; "))") }
+    for own in pick.yourOwn ?? [] {
+        print("  Yours    \(text(own.workout))\(own.note.map { ". \($0.text)" } ?? "")")
+    }
     print(
         "  Rules    \(pick.rulesFired.map(\.rule.rawValue).joined(separator: " ")), \(pick.confidence.rawValue) confidence\n"
     )

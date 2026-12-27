@@ -34,8 +34,8 @@ final class WatchModel {
     var hasProblem = false
     /// The screens that can say so, the one on top last.
     var screens: [UUID] = []
-    /// The day on which the user was last asked whether they want a harder workout than the pick.
-    var warnedOn: LocalDate?
+    /// The user chose another workout and starts it right away. `PickPage` does it.
+    var startsNow = false
 
     let lifting = LiftModel()
 
@@ -424,7 +424,9 @@ final class WatchModel {
         guard source != nil else { return }
         let planned = [pick?.pick.kind, own?.race?.kind].compactMap(\.self).first(where: \.isRun) ?? .easy
         // The same as without the crash: a run of their own that may be hard has none.
-        let isEasy = planned != .quality && planned != .race && own?.run?.isEasyOnly != false
+        let isEasy =
+            planned != .quality && planned != .race && own?.run?.isEasyOnly != false
+            && pick?.pick.isFree != true
         await recorder.recover(
             after: call,
             orElse: RunScript(

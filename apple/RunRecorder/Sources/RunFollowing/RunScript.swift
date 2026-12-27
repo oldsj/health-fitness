@@ -112,9 +112,10 @@ extension RunScript {
                 }
             }
         }
-        guard !parts.isEmpty else { return nil }
+        guard !parts.isEmpty || workout.isFree else { return nil }
         self.init(
-            id: id, pickID: pickID, title: workout.title, kind: workout.kind, effort: run.effort, unit: unit,
+            id: id, pickID: pickID, title: workout.title, kind: workout.kind,
+            effort: workout.isFree ? nil : run.effort, unit: unit,
             isIndoor: isIndoor, mostKm: run.mostKm, parts: parts)
     }
 }

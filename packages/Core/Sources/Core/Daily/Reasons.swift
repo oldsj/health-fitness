@@ -450,8 +450,8 @@ extension Decision {
             let moves = planned.first.map { moved($0, changes) } ?? ""
             return Reason(text: "Not today.\(moves)", rule: .plan, uses: [.week])
         }
-        if let note = note(pick.kind) { return note }
-        if pick.kind == .easy, let week = rules.startWeek { return startReason(week: week) }
+        if let note = pick.own == nil ? note(pick.kind) : note(own: pick) { return note }
+        if pick.own == nil, pick.kind == .easy, let week = rules.startWeek { return startReason(week: week) }
         return Reason(text: "You picked this one.", rule: .plan, uses: [.week])
     }
 
@@ -460,7 +460,40 @@ extension Decision {
         let workout =
             planner.workout(kind, on: day, byHand(kind), minutes: nil, log) ?? Workout(kind, title: "")
         let rules = kind == .race ? rules : normalRules
-        guard let fired = rules.fired.first(where: { $0.limits.rulesOut(workout) }) else { return nil }
+        return rules.fired.first { $0.limits.rulesOut(workout) }.map { note(kind, $0) }
+    }
+
+    /// The one thing that today's rules have against a workout of the user's own. The body comes first. That the
+    /// day is done, its minutes and old data are about the plan, and this isn't part of it.
+    func note(own workout: Workout) -> Reason? {
+        let fired = normalRules.fired.filter { ![.alreadyTrained, .time, .oldData].contains($0.rule) }
+        let ofTheBody: Set<RuleID> = [.ill, .gettingWorse, .painLimits]
+        let against = fired.filter { $0.limits.rulesOut(workout) }
+        if let first = against.first(where: { ofTheBody.contains($0.rule) }) ?? against.first {
+            return note(workout.kind, first)
+        }
+        // Someone who starts to run would have walking breaks.
+        if workout.kind.isRun, let week = normalRules.startWeek { return startReason(week: week) }
+        // Only how far. In a run without a plan the watch says that once, on the way, unless nothing is left.
+        guard workout.kind.isRun, workout.run?.mostKm == nil else { return nil }
+        let km = workout.own?.km ?? RunLengths.shortestKm
+        let tooFar = fired.filter { mostKm($0).map { $0 + 1e-6 < km } ?? false }
+        if tooFar.contains(where: { $0.rule == .painLimits }) {
+            let told = normalRules.pain.first { $0.limits.maxRunKm.map { $0 + 1e-6 < km } ?? false }
+            return told.map {
+                Reason(
+                    text: "That's further than \($0.area.yours) is ready for.",
+                    rule: .daily(.painLimits), uses: [.pain, .running])
+            }
+        }
+        return tooFar.first.map {
+            Reason(
+                text: "That's further than your last month has prepared you for.", rule: .daily($0.rule),
+                uses: [.running])
+        }
+    }
+
+    private func note(_ kind: WorkoutKind, _ fired: FiredRule) -> Reason {
         let cause = cause(fired)
         let text =
             switch fired.rule {

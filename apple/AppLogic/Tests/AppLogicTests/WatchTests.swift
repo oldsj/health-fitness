@@ -933,6 +933,55 @@ private func recorded(
     try check("The phone's day has it")
 }
 
+/// A run without a plan counts as what it was, also at the length of an easy one. The pick that was up when it
+/// began can't say how it went. One more after it is open until it is done, and is no plan for the day.
+@Test func aRunOfTheirOwnCountsAsWhatItWas() async throws {
+    let pair = try await Pair()
+    try pair.sendDay()
+    func choose(_ choice: Core::Choice, at time: Date) throws -> WatchToday {
+        let before = try #require(try pair.today(at: time))
+        try pair.watch.store.write(now: time) { try $0.choose(choice, insteadOf: before.pick!, before.known) }
+        return try #require(try pair.today(at: time))
+    }
+    _ = try choose(Core::Choice(.easy), at: now)
+    let free = try #require(try pair.today()?.pick?.yourOwn?.first)
+    let chosen = try choose(free.choice, at: now + 5)
+    let pick = try #require(chosen.pick)
+    #expect(pick.pick == free.workout && pick.pick.isFree)
+    #expect(try pair.watch.store.startRun(pick, chosen.known, file: pair.watch.file, now: now + 10) == nil)
+    let script = try #require(RunScript(pick.pick, unit: .km))
+    #expect(script.parts.isEmpty && script.mostKm == pick.pick.run?.mostKm)
+
+    let run = recorded(nil, km: try #require(pick.pick.run?.km))
+    let end = now + 1_600
+    try pair.watch.store.write(now: end) { try $0.save(run) }
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: end)
+    func check(_ what: Comment) throws {
+        for known in [try #require(try pair.today(at: end)).known, try pair.phone.known(at: end)] {
+            #expect(known.decide().isDone, what)
+            #expect(known.history.runs.last?.kind == nil && known.log[today]?.hasHardRun == true, what)
+        }
+    }
+    try check("Before Health has it")
+    let ours = HealthWorkout(
+        id: UUID(), kind: .run, start: run.startedAt, end: run.endedAt, timeZone: zone,
+        source: "com.example.app.watchkitapp", km: run.km, activeMinutes: 24)
+    for device in [pair.phone, pair.watch] {
+        try await HealthImport(
+            into: device.store, from: FakeHealth([ours]), file: device.file, own: "com.example.app"
+        ).run(now: end, in: zone)
+    }
+    try check("Health has it")
+
+    let done = try #require(try pair.today(at: end)?.pick)
+    let lift = (done.somethingElse + (done.yourOwn ?? [])).first { $0.choice.kind == .lift }
+    let more = try choose(#require(lift).choice, at: end + 60)
+    #expect(more.pick?.isDone == false && more.pick?.isExtra == true)
+    let next = try #require(try pair.today(at: morning(1))).known
+    let plan = next.past.plan(before: next.today, next.config.plan, keptRest: [])
+    #expect(plan.workouts.filter { $0.day == today }.map(\.kind) == [.easy])
+}
+
 /// The week is read from the picks of the last 14 days. What a run was counts for longer.
 @Test func aRunKeepsItsKind() async throws {
     let phone = try Phone()

@@ -54,8 +54,6 @@ final class AppModel {
     var problem: Problem?
     /// An import is being taken back.
     var isUndoing = false
-    /// The day on which the user was last asked whether they want a harder workout than the pick.
-    var warnedOn: LocalDate?
     /// The week has runs, or a race is set, which brings its own. Without them, nothing on screen is about
     /// running. An open week can still have some.
     var runs: Bool { week.map { $0.mix.runs > 0 || $0.isOpen || known.race != nil } ?? false }
@@ -160,9 +158,14 @@ final class AppModel {
             return own.run.map { unit.limit(km: $0.mostKm) } ?? own.runNote?.text ?? "No run"
         }
         if pick.isDone { return "Done for today" }
-        guard !pick.limits.allowsNoRun, let cap = pick.facts.running?.capKm else { return "No run" }
+        guard !limits.allowsNoRun, let cap = pick.facts.running?.capKm else { return "No run" }
         return (week?.distanceUnit ?? .km).limit(
-            km: min(cap, pick.limits.maxRunKm ?? .infinity), isGrowing: pick.goal != nil)
+            km: min(cap, limits.maxRunKm ?? .infinity), isGrowing: pick.goal != nil)
+    }
+
+    /// What the app keeps to today. A workout of the user's own goes past it, and it still says so.
+    var limits: Core::Limits {
+        pick.pick.own == nil ? pick.limits : known.decide(choosing: nil).limits
     }
 
     /// The usual week, once four weeks are known. Before that it would be a guess.

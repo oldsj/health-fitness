@@ -388,6 +388,10 @@ extension Core::Workout {
 
     /// How to do it, a line each.
     func how(_ unit: WeekSettings.DistanceUnit) -> [String] {
+        if isFree {
+            return ["As far as you like"]
+                + (run?.mostKm.map { ["Up to \(unit.limit(km: $0)) is best today"] } ?? [])
+        }
         var lines: [String] = []
         // Nothing shortens a race, and it isn't easy.
         if kind == .race, let run { lines.append(unit.text(km: run.km)) }
@@ -411,6 +415,36 @@ extension Core::Workout {
         }
         return lines
     }
+}
+
+extension Option {
+    /// "Just run", "Quality run"
+    var name: String { workout.isFree ? "Just run" : workout.name }
+
+    /// "6 km, about 36 min, like on Tuesday"
+    func line(_ unit: WeekSettings.DistanceUnit, on today: LocalDate) -> String {
+        if workout.isFree { return "As far as you like" }
+        let like = choice.own?.like.map { day in
+            // The same weekday can be in both weeks.
+            "like \(today.days(since: day) < 7 ? day.name(on: today).onDay : "on \(day.shortText())")"
+        }
+        return [workout.line(unit), like].compactMap(\.self).joined(separator: ", ")
+    }
+}
+
+extension Core::Workout {
+    /// "40 min. Skip anything that works your knee"
+    func line(_ unit: WeekSettings.DistanceUnit) -> String {
+        if isFree { return how(unit).joined(separator: ". ") }
+        guard kind != .rest else { return "Rest" }
+        let avoid = lift?.avoid.map { ". Skip anything that works your \($0.name)" } ?? []
+        return length(unit) + avoid.joined()
+    }
+}
+
+extension Recommendation {
+    /// There is something to choose, also once today is done.
+    var hasMore: Bool { !(somethingElse + (yourOwn ?? [])).isEmpty }
 }
 
 extension RunDetails.Block {

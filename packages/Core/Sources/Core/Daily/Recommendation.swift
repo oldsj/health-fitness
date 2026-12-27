@@ -13,6 +13,8 @@ public struct Recommendation: Hashable, Codable, Sendable {
     public var isDone: Bool
     /// The user chose the pick. The reason then says what the rules think of it.
     public var isByHand: Bool
+    /// The user chose the pick after today's workout was done. It says nothing about what the day was for.
+    public var isExtra: Bool?
     /// On a day of rest: a walk or an easy ride, if the user likes one. Never owed.
     public var optional: Workout?
 
@@ -30,6 +32,10 @@ public struct Recommendation: Hashable, Codable, Sendable {
     /// Everything else the user may still choose by hand, with what the rules say about it. No run
     /// while one is ruled out for good.
     public var somethingElse: [Option]
+    /// The user's own: a run without a plan, a run of the last days again, and a lift when it isn't among the
+    /// others. Today's limits are the note, and never take one away. Only an emergency sign with the easy day after
+    /// it, a sore spot in `stop` and one that isn't described yet do. `nil` if there is none.
+    public var yourOwn: [Option]?
 
     public var facts: Facts
     /// The race the user trains for, until its day is over.

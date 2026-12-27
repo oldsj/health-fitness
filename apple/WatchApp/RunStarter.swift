@@ -17,7 +17,7 @@ protocol RunStarter {
     /// What the user does instead if `start` throws.
     var byHand: String { get }
 
-    /// - Parameter id: `nil` for a race on a day without a pick.
+    /// - Parameter id: `nil` for a race on a day without a pick, and for a run without a plan.
     func start(_ workout: Core::Workout, unit: Core::DistanceUnit, isIndoor: Bool, id: UUID?) async throws
     /// A run without a plan or a pick. It only says when it reaches today's limit, and on an easy one when the
     /// heart rate is too high.

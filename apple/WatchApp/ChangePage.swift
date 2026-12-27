@@ -7,17 +7,14 @@ import SwiftUI
 struct ChangePage: View {
     let known: Known
     let pick: Recommendation
-    @State private var sheet: Sheet?
+    /// Starts what was just chosen.
+    let onStart: () -> Void
+    @State private var chosen: Chosen?
+    @State private var starts = false
     @Environment(WatchModel.self) private var model
 
-    /// One sheet whose content changes, so that a confirmed harder one goes on to what it does.
-    private enum Sheet: Identifiable {
-        case harder(Option)
-        case chosen(Chosen)
+    private struct Chosen: Identifiable {
         var id: Int { 0 }
-    }
-
-    private struct Chosen {
         /// What was chosen before, for Undo.
         let before: Core::Choice?
         let result: Recommendation
@@ -35,57 +32,52 @@ struct ChangePage: View {
                 }
                 .font(.footnote)
             }
-            if pick.isByHand {
+            if pick.isExtra == true {
+                Button("That's it for today") { choose(nil, known.decide(choosing: nil), nil) }
+            } else if pick.isByHand {
                 let own = known.decide(choosing: nil)
-                row("Back to the app's pick", own.pick) { choose(nil, own, nil) }
+                row("Back to the app's pick", own.pick.line(model.unit)) { choose(nil, own, nil) }
             }
             ForEach(pick.alternatives, id: \.self) { option in
-                row(option.choice.isLight ? "Easier" : option.workout.name, option.workout) { choose(option) }
-            }
-            ForEach(pick.somethingElse, id: \.self) { option in
-                let isHarder = option.choice.kind.isHardRun && !pick.pick.kind.isHardRun
-                row(
-                    isHarder ? "Harder: \(option.workout.name.lowercased())" : option.workout.name,
-                    option.workout
-                ) {
-                    if isHarder, model.warnedOn != known.today {
-                        sheet = .harder(option)
-                    } else {
-                        choose(option)
-                    }
+                if option.choice.isLight {
+                    row("Easier", "\(option.name), \(line(option))") { choose(option) }
+                } else {
+                    row(option)
                 }
             }
-            if pick.pick.kind != .rest {
+            if let own = pick.yourOwn {
+                Section("Your own") { ForEach(own, id: \.self) { row($0) } }
+            }
+            if !pick.somethingElse.isEmpty {
+                Section("Something else") { ForEach(pick.somethingElse, id: \.self) { row($0) } }
+            }
+            if pick.pick.kind != .rest, pick.isExtra != true {
                 Button("Not today") { choose(.notToday, known.decide(choosing: .notToday), nil) }
             }
         }
-        .navigationTitle("Change today")
+        .navigationTitle(pick.isDone ? "Another workout" : "Change today")
         .toolbarTitleDisplayMode(.inline)
-        .sheet(item: $sheet) { sheet in
-            Group {
-                switch sheet {
-                case .harder(let option): confirm(option)
-                case .chosen(let chosen): result(chosen)
-                }
-            }
-            .showsProblem(of: model)
+        .sheet(item: $chosen) {
+            if starts { onStart() }
+            starts = false
+        } content: {
+            result($0).showsProblem(of: model)
         }
     }
 
-    private func row(_ title: String, _ workout: Core::Workout, action: @escaping () -> Void) -> some View {
+    private func row(_ option: Option) -> some View {
+        row(option.name, line(option)) { choose(option) }
+    }
+
+    private func line(_ option: Option) -> String { option.line(model.unit, on: known.today) }
+
+    private func row(_ title: String, _ line: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                Text(line(workout)).font(.footnote).foregroundStyle(.secondary)
+                Text(line).font(.footnote).foregroundStyle(.secondary)
             }
         }
-    }
-
-    private func line(_ workout: Core::Workout) -> String {
-        guard workout.kind != .rest else { return "Rest" }
-        let name = workout.isLight ? "\(workout.name), " : ""
-        let avoid = workout.lift?.avoid.map { ". Skip anything that works your \($0.name)" } ?? []
-        return name + workout.length(model.unit) + avoid.joined()
     }
 
     private func ruledOut(_ spot: Known.Spot) -> String {
@@ -100,7 +92,7 @@ struct ChangePage: View {
     /// The rules go through it again when it is saved, so a choice never brings back what they rule out.
     private func choose(_ choice: Core::Choice?, _ result: Recommendation, _ note: String?) {
         let new = Chosen(before: known.choice, result: result, shifts: result.shifts(from: pick), note: note)
-        if model.save({ try $0.choose(choice, insteadOf: pick, known) }) { sheet = .chosen(new) }
+        if model.save({ try $0.choose(choice, insteadOf: pick, known) }) { chosen = new }
     }
 
     private func result(_ chosen: Chosen) -> some View {
@@ -109,9 +101,12 @@ struct ChangePage: View {
             Section {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(workout.name).font(.headline)
-                    if workout.kind != .rest { Text(line(workout)).font(.footnote) }
+                    if workout.kind != .rest { Text(workout.line(model.unit)).font(.footnote) }
                 }
                 if let note = chosen.note { Text(note).font(.footnote) }
+            }
+            if canStart {
+                Button("Start") { (starts, self.chosen) = (true, nil) }
             }
             Section("The rest of the week") {
                 if chosen.shifts.isEmpty { Text("It stays as it is.") }
@@ -120,23 +115,14 @@ struct ChangePage: View {
             .font(.footnote)
             Button("Undo") {
                 guard let known = model.known, let pick = model.pick else { return }
-                if model.save({ try $0.choose(chosen.before, insteadOf: pick, known) }) { sheet = nil }
+                if model.save({ try $0.choose(chosen.before, insteadOf: pick, known) }) { self.chosen = nil }
             }
         }
     }
 
-    private func confirm(_ option: Option) -> some View {
-        Message(title: "Harder than today's pick", text: pick.reason.text) {
-            if let note = option.note, note.text != pick.reason.text { Text(note.text).font(.footnote) }
-            Button(pick.pick.kind == .rest ? "Rest today" : "Keep the \(pick.pick.name.lowercased())") {
-                sheet = nil
-            }
-            .buttonStyle(.main)
-            Button("Do the \(option.workout.name.lowercased())") {
-                model.warnedOn = known.today
-                choose(option)
-            }
-            .buttonStyle(.quiet)
-        }
+    /// Not a ride or a walk, which don't start in this app.
+    private var canStart: Bool {
+        guard let pick = model.pick, !pick.isDone else { return false }
+        return pick.pick.kind.isRun || model.lifting.next?.canStart == true
     }
 }
