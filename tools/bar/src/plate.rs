@@ -1,0 +1,236 @@
+//! Connected patches seed the circle. Measure its edge again at subpixel
+//! precision so a change in light doesn't change the apparent plate size.
+pub type XY = (f64, f64);
+pub type Circle = (f64, f64, f64);
+pub struct Plate {
+    pub circle: Circle,
+    pub edge: Vec<XY>,
+    pub hue: f32,
+}
+
+fn hue(p: &[u8; 3]) -> f32 {
+    let (r, g, b) = (p[0] as f32, p[1] as f32, p[2] as f32);
+    let high = r.max(g).max(b);
+    let d = high - r.min(g).min(b);
+    if high < 32. || d < 0.38 * high {
+        return -1.;
+    }
+    if high == r {
+        60. * ((g - b) / d).rem_euclid(6.)
+    } else if high == g {
+        60. * ((b - r) / d + 2.)
+    } else {
+        60. * ((r - g) / d + 4.)
+    }
+}
+
+pub fn similar(a: f32, b: f32) -> bool {
+    b >= 0. && ((a - b).abs() < 28. || (a - b).abs() > 332.)
+}
+
+pub fn find(rgb: &[u8], w: usize, h: usize, color: Option<f32>) -> Vec<Plate> {
+    let mut mask: Vec<_> = rgb.as_chunks::<3>().0.iter().map(hue).collect();
+    let mut out = Vec::new();
+    let mut stack = Vec::new();
+    let mut pixels = Vec::new();
+    for start in 0..mask.len() {
+        let seed = mask[start];
+        if seed < 0. || color.is_some_and(|c| !similar(c, seed)) {
+            continue;
+        }
+        mask[start] = -1.;
+        stack.push(start);
+        pixels.clear();
+        while let Some(i) = stack.pop() {
+            pixels.push(i);
+            let (x, y) = (i % w, i / w);
+            let mut visit = |j: usize| {
+                if similar(color.unwrap_or(seed), mask[j]) {
+                    mask[j] = -1.;
+                    stack.push(j);
+                }
+            };
+            if x > 0 {
+                visit(i - 1)
+            }
+            if x + 1 < w {
+                visit(i + 1)
+            }
+            if y > 0 {
+                visit(i - w)
+            }
+            if y + 1 < h {
+                visit(i + w)
+            }
+        }
+        if pixels.len() < 300 || pixels.len() > w * h / 2 {
+            continue;
+        }
+        let c = circle(&pixels, w);
+        if !(15.0..=(w.min(h) as f64 / 2.)).contains(&c.2) {
+            continue;
+        }
+        let edge = edges(rgb, w, h, c);
+        if edge.len() < 55 {
+            continue;
+        }
+        let circle = fit(&edge, c, None);
+        if circle.2.is_finite() && (circle.2 - c.2).abs() < 5. {
+            out.push(Plate {
+                circle,
+                edge,
+                hue: seed,
+            });
+        }
+    }
+    out
+}
+
+// Follow radial lines from the rough center. Use the midpoint of the local
+// color contrast across the rim, including a dark plate or a blurred edge.
+fn edges(rgb: &[u8], w: usize, h: usize, c: Circle) -> Vec<XY> {
+    let chroma = |x: usize, y: usize| {
+        let i = (y * w + x) * 3;
+        let p = &rgb[i..i + 3];
+        (p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2])) as f64
+    };
+    let mut edge = Vec::new();
+    for i in 0..120 {
+        let (dy, dx) = (i as f64 * std::f64::consts::TAU / 120.).sin_cos();
+        let mut values = [0.; 15];
+        for (k, value) in values.iter_mut().enumerate() {
+            let r = c.2 + k as f64 - 7.;
+            let (x, y) = (c.0 + dx * r, c.1 + dy * r);
+            if x < 0. || y < 0. || x >= w as f64 - 1. || y >= h as f64 - 1. {
+                continue;
+            }
+            let (a, b) = (x as usize, y as usize);
+            let line = |j| chroma(a, j) * (1. - x.fract()) + chroma(a + 1, j) * x.fract();
+            *value = line(b) * (1. - y.fract()) + line(b + 1) * y.fract();
+        }
+        let inside = (values[0] + values[1]) * 0.5;
+        let outside = (values[13] + values[14]) * 0.5;
+        if inside - outside < 22. {
+            continue;
+        }
+        let mid = (inside + outside) * 0.5;
+        if let Some(k) = values.windows(2).position(|v| v[0] >= mid && v[1] < mid) {
+            if values[k] - values[k + 1] < (inside - outside) * 0.11 {
+                continue;
+            }
+            let r = c.2 + k as f64 - 7. + (values[k] - mid) / (values[k] - values[k + 1]);
+            edge.push((c.0 + r * dx, c.1 + r * dy));
+        }
+    }
+    edge
+}
+/// Fits a circle to the outer edge, leaving out what doesn't lie on it.
+fn circle(pixels: &[usize], w: usize) -> Circle {
+    let n = pixels.len() as f64;
+    let mx = pixels.iter().map(|i| (i % w) as f64).sum::<f64>() / n;
+    let my = pixels.iter().map(|i| (i / w) as f64).sum::<f64>() / n;
+    const RAYS: usize = 90;
+    let mut far = [(0.0f64, 0.0f64, 0.0f64); RAYS];
+    for &i in pixels {
+        let (x, y) = ((i % w) as f64, (i / w) as f64);
+        let (dx, dy) = (x - mx, y - my);
+        let a = dy.atan2(dx).rem_euclid(std::f64::consts::TAU);
+        let k = ((a / std::f64::consts::TAU * RAYS as f64) as usize).min(RAYS - 1);
+        let d = dx.hypot(dy);
+        if d > far[k].0 {
+            far[k] = (d, x, y);
+        }
+    }
+    let edge: Vec<(f64, f64)> = far
+        .iter()
+        .filter(|f| f.0 > 0.0)
+        .map(|f| (f.1, f.2))
+        .collect();
+    // Try circles through three points far apart, keep the one most of the edge agrees with.
+    let mut best = (0usize, (mx, my, (n / std::f64::consts::PI).sqrt()));
+    let m = edge.len();
+    if m >= 12 {
+        for s in (0..m).step_by(4) {
+            for (p, q) in [(m / 3, 2 * m / 3), (m / 5, m / 2), (m / 4, 3 * m / 5)] {
+                if let Some(c) = through(edge[s], edge[(s + p) % m], edge[(s + q) % m]) {
+                    let hits = edge.iter().filter(|e| off(**e, c).abs() < 1.5).count();
+                    if hits > best.0 {
+                        best = (hits, c);
+                    }
+                }
+            }
+        }
+    }
+    best.1
+}
+
+/// Refit once the scale is known, holding the physical radius fixed.
+/// Discard outliers progressively so a washed-out arc does not drag the center.
+pub fn fit(edge: &[XY], mut c: Circle, radius: Option<f64>) -> Circle {
+    if let Some(r) = radius {
+        c.2 = r
+    }
+    for tolerance in [0.10, 0.06, 0.04, 0.03, 0.025] {
+        let near: Vec<_> = edge
+            .iter()
+            .copied()
+            .filter(|p| off(*p, c).abs() < (tolerance * c.2).max(1.))
+            .collect();
+        if near.len() < 30 {
+            break;
+        }
+        c = least_squares(&near, c, radius.is_some());
+    }
+    c
+}
+pub fn off(e: (f64, f64), c: (f64, f64, f64)) -> f64 {
+    (e.0 - c.0).hypot(e.1 - c.1) - c.2
+}
+
+fn through(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> Option<(f64, f64, f64)> {
+    let d = 2.0 * (a.0 * (b.1 - c.1) + b.0 * (c.1 - a.1) + c.0 * (a.1 - b.1));
+    if d.abs() < 1e-6 {
+        return None;
+    }
+    let s = |p: (f64, f64)| p.0 * p.0 + p.1 * p.1;
+    let x = (s(a) * (b.1 - c.1) + s(b) * (c.1 - a.1) + s(c) * (a.1 - b.1)) / d;
+    let y = (s(a) * (c.0 - b.0) + s(b) * (a.0 - c.0) + s(c) * (b.0 - a.0)) / d;
+    Some((x, y, (a.0 - x).hypot(a.1 - y)))
+}
+
+/// One Gauss-Newton step for center and radius.
+fn least_squares(e: &[XY], c: Circle, fixed: bool) -> (f64, f64, f64) {
+    let mut m = [[0.0f64; 4]; 3];
+    for p in e {
+        let d = (p.0 - c.0).hypot(p.1 - c.1).max(1e-9);
+        let j = [-(p.0 - c.0) / d, -(p.1 - c.1) / d, -1.0];
+        let r = d - c.2;
+        for a in 0..3 {
+            for b in 0..3 {
+                m[a][b] += j[a] * j[b]
+            }
+            m[a][3] -= j[a] * r;
+        }
+    }
+    if fixed {
+        m[2] = [0., 0., 1., 0.];
+    }
+    for i in 0..3 {
+        if m[i][i].abs() < 1e-9 {
+            return c;
+        }
+        for k in 0..3 {
+            if k != i {
+                let f = m[k][i] / m[i][i];
+                for l in 0..4 {
+                    m[k][l] -= f * m[i][l]
+                }
+            }
+        }
+    }
+    (
+        c.0 + m[0][3] / m[0][0],
+        c.1 + m[1][3] / m[1][1],
+        c.2 + m[2][3] / m[2][2],
+    )
+}
