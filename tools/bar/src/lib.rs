@@ -135,6 +135,7 @@ fn dip(points: &[Point]) -> Option<Point> {
 // Return the low point and the last sample needed to confirm it.
 fn catch(points: &[Point], top: usize, floor: f64) -> Result<(usize, usize), Reason> {
     let mut low = top;
+    let mut sank = false;
     for i in top + 1..points.len() {
         let p = points[i];
         if p.height < points[low].height {
@@ -144,8 +145,13 @@ fn catch(points: &[Point], top: usize, floor: f64) -> Result<(usize, usize), Rea
         if drop > 0.45 || points[low].height - floor < 0.55 || p.time - points[top].time > 1.4 {
             break;
         }
+        sank |= p.speed < -0.15;
         if drop < 0.025 {
             continue;
+        }
+        // The bar settles on the shoulders, maybe for a moment only.
+        if sank && p.speed > -0.06 {
+            return Ok((low, i));
         }
         // Either stand up, or settle after sinking. Don't follow the later
         // lowering to the hips, even when it has a pause of its own.

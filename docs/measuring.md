@@ -58,7 +58,9 @@ tools/bar/target/release/bar "$clip" "$output" --side right --compare
 
 **What it checks.** The program reads frame presentation times, refuses low rates and jumps, and uses a centered line fit over 72 ms for speed. It needs at least 80 ms at rest before the lift. It looks for a rise of at least 80 cm, peak speed of at least 1 m/s, then a drop of 2.5 to 45 cm followed by a rebound or a hold. Another rep has to start on the floor. More than 45 ms between visible positions during a pull or catch loses the measurement. A shorter interruption gets a warning.
 
-**What to check yourself.** A uniformly stretched export can still look like a high-speed original. The program cannot prove capture timing, plate size, lens, camera distance or that the camera stayed still. It can flag a narrow plate when the full rim is clear near the floor, and camera movement when another plate shifts. It fits the visible rim, corrects for the change in radius with height and uses a distance of 3.5 m to estimate missing tilt. A colored plate with a distinct edge works best.
+**What to check yourself.** A uniformly stretched export can still look like a high-speed original. The program cannot prove capture timing, plate size, lens, camera distance or that the camera stayed still. It can flag a narrow plate when the full rim is clear near the floor, and camera movement when another plate shifts. It fits the visible rim, corrects for the change in radius with height and uses a distance of 3.5 m to estimate missing tilt. A colored plate with a distinct edge works best. With strong light behind it a plate loses its color, and the program finds none. Following the edge alone works there, and is the next thing to add.
+
+**Only power cleans so far.** A press goes down first and starts from a rack, so it needs its own reading: the time down, the pause at the chest, the way up, and how close the bar comes to the hooks. Both ends of the bar matter there, because one can catch while the other goes on.
 
 ### On the filming screen
 

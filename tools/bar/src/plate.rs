@@ -33,6 +33,7 @@ pub fn find(rgb: &[u8], w: usize, h: usize, color: Option<f32>) -> Vec<Plate> {
     let mut out = Vec::new();
     let mut stack = Vec::new();
     let mut pixels = Vec::new();
+    let mut hues = Vec::new();
     for start in 0..mask.len() {
         let seed = mask[start];
         if seed < 0. || color.is_some_and(|c| !similar(c, seed)) {
@@ -41,11 +42,14 @@ pub fn find(rgb: &[u8], w: usize, h: usize, color: Option<f32>) -> Vec<Plate> {
         mask[start] = -1.;
         stack.push(start);
         pixels.clear();
+        hues.clear();
+        hues.push(seed);
         while let Some(i) = stack.pop() {
             pixels.push(i);
             let (x, y) = (i % w, i / w);
             let mut visit = |j: usize| {
                 if similar(color.unwrap_or(seed), mask[j]) {
+                    hues.push(mask[j]);
                     mask[j] = -1.;
                     stack.push(j);
                 }
@@ -76,11 +80,25 @@ pub fn find(rgb: &[u8], w: usize, h: usize, color: Option<f32>) -> Vec<Plate> {
         }
         let circle = fit(&edge, c, None);
         if circle.2.is_finite() && (circle.2 - c.2).abs() < 5. {
-            out.push(Plate {
+            // The first pixel can be a stray one, so take the middle, measured from it around the color wheel.
+            let turn = |h: f32| (h - seed + 180.).rem_euclid(360.) - 180.;
+            let middle = hues.len() / 2;
+            hues.select_nth_unstable_by(middle, |a, b| turn(*a).total_cmp(&turn(*b)));
+            let plate = Plate {
                 circle,
                 edge,
-                hue: seed,
+                hue: hues[middle],
+            };
+            // Something in front can cut a plate in two patches with the same rim. Keep the clearer one.
+            let same = out.iter().position(|p: &Plate| {
+                let (x, y, r) = p.circle;
+                (x - circle.0).hypot(y - circle.1) < 0.2 * r && (circle.2 / r - 1.).abs() < 0.13
             });
+            match same {
+                Some(i) if out[i].edge.len() < plate.edge.len() => out[i] = plate,
+                Some(_) => {}
+                None => out.push(plate),
+            }
         }
     }
     out

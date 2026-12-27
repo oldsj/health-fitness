@@ -28,11 +28,16 @@ fn moving<'a>(frames: &[&'a Frame]) -> Result<Track<'a>, Reason> {
                 .filter_map(|track| {
                     let &(prev, last) = track.last()?;
                     let dt = f.time - frames[prev].time;
-                    if prev == i || dt > 0.25 || !plate::similar(last.hue, p.hue) {
+                    if prev == i || !plate::similar(last.hue, p.hue) {
                         return None;
                     }
                     let (u, v, s) = last.circle;
                     let distance = (x - u).hypot(y - v) / s;
+                    // Someone walked past a plate that lies still: it is where it was, however long that took.
+                    if dt > 0.25 {
+                        return (distance < 0.05 && (r / s - 1.).abs() < 0.03)
+                            .then_some((track, distance));
+                    }
                     (distance < 0.10 + dt * 24. && (r / s - 1.).abs() < 0.13)
                         .then_some((track, distance))
                 })
@@ -46,7 +51,20 @@ fn moving<'a>(frames: &[&'a Frame]) -> Result<Track<'a>, Reason> {
     if tracks.is_empty() {
         return Err("No colored plate with a clear round edge. Check the light, framing or color.");
     }
-    let mut candidates = tracks.iter().filter(|t| motion(t) > 1.);
+    // A shape that shows up for a moment, as when somebody walks past, is no plate. Nor are specks that come and go.
+    let lasts = |t: &Track| {
+        let (first, last) = (t[0].0, t[t.len() - 1].0);
+        frames[last].time - frames[first].time > 0.5 && t.len() * 2 > last - first
+    };
+    // Something much smaller than the largest moving circle isn't its double.
+    let largest = tracks
+        .iter()
+        .filter(|t| motion(t) > 1. && lasts(t))
+        .map(|t| t[0].1.circle.2)
+        .fold(0., f64::max);
+    let mut candidates = tracks
+        .iter()
+        .filter(|t| motion(t) > 1. && lasts(t) && t[0].1.circle.2 > 0.5 * largest);
     let Some(active) = candidates.next() else {
         return Err("No clear lift. Keep the moving plate visible.");
     };

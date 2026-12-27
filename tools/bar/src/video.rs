@@ -11,6 +11,10 @@ const TIMING: Reason = "Could not match frames to capture times. Use the unedite
 
 fn input(tool: &str, path: &Path) -> Command {
     let mut cmd = Command::new(tool);
+    if tool == "ffmpeg" {
+        // The Mac's own decoder if there is one, or else the processor.
+        cmd.args(["-hwaccel", "auto"]);
+    }
     cmd.env_remove("FFREPORT")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -35,20 +39,24 @@ fn timestamps(path: &Path) -> Result<Vec<f64>, Reason> {
             "-select_streams",
             "v:0",
             "-show_entries",
-            "frame=pts_time",
+            "packet=pts_time,flags",
             "-of",
-            "default=nw=1",
+            "csv=p=0",
         ])
         .output()
         .map_err(|_| DECODE)?;
     if !output.status.success() {
         return Err(DECODE);
     }
-    let times: Vec<_> = String::from_utf8_lossy(&output.stdout)
+    // Packets come in the order they are decoded, and those marked D are never shown. Reading them is much faster
+    // than decoding, and a wrong count is refused with the frames.
+    let mut times: Vec<f64> = String::from_utf8_lossy(&output.stdout)
         .lines()
-        .filter_map(|s| s.strip_prefix("pts_time="))
-        .map(|s| s.parse().map_err(|_| TIMING))
+        .filter_map(|s| s.split_once(','))
+        .filter(|(_, flags)| !flags.contains('D'))
+        .map(|(time, _)| time.parse().map_err(|_| TIMING))
         .collect::<Result<_, _>>()?;
+    times.sort_by(f64::total_cmp);
     bar::cadence(&times)?;
     Ok(times)
 }
