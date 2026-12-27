@@ -4,6 +4,8 @@ What the app shows about the body, how it passes health data on, and when it can
 
 **The same rule as for StrongLifts:** each app stays until ours does its job and the owner says stop. The look is our own, and no score is made to match another app's.
 
+**The numbers are on the phone already:** one value for each day and kind, for nearly everything in Apple Health and as far back as it goes ([health.md](health.md)). These screens only have to show them.
+
 ## What comes first
 
 | | Where | From |
