@@ -94,7 +94,7 @@ A run in two parts less than 15 minutes apart is one run. Runs include treadmill
 | `acute_km` | Running km, days d−6 to d |
 | `chronic_km` | Running km, days d−27 to d−7, divided by 3 |
 | `acwr` | `(acute_km + today's planned km) ÷ chronic_km`. Hidden with less than 28 days of history or `chronic_km` under 8 |
-| `longest_30` | Longest single run in the last 30 days, not counting races. Without 30 days of history, what the user says it was, for 30 days. Then the app asks again. Until there is an answer or 30 days, runs are easy only, because nobody knows what a hard one would add to. "I haven't run" is an answer, and means a [run-walk start](#the-run-walk-start) |
+| `longest_30` | Longest single run in the last 30 days, not counting races, nor [one that may have been a race](#race-day). Without 30 days of history, what the user says it was, for 30 days. Then the app asks again. Until there is an answer or 30 days, runs are easy only, because nobody knows what a hard one would add to. "I haven't run" is an answer, and means a [run-walk start](#the-run-walk-start) |
 | `run_cap` | `longest_30 × (1 + run_step)`. If a new longest run was set in the last 6 days: `longest_30 × 1.0`. Never below `run_cap_floor_km`, which is also the cap when there is no run to go by |
 | `base_km` | Median of the last four 7-day running totals, not counting race days. 0 if there was no running, unknown without history |
 | `session_load` | Effort (1–10) × minutes, for runs, rides and lifts. Effort comes from the user's rating, else Apple's estimate, else a default: easy run or ride 3, long 4, quality 7, lift 5. Estimates are marked |
@@ -548,7 +548,7 @@ Adding a kind later gets the same careful start as beginning with it. Unknown hi
 
 - Each run is about 20 minutes, in whole rounds. At most `start_runs_per_week` (3) a week, with a day between them, each within `run_cap`.
 - **Who starts here:** someone with no run before the first one in the history. Someone who says "I haven't run" too: then the days before the known ones count as days without a run, for 60 days, so that the start doesn't end just because 30 days are known. Not someone who says how long their longest run is, or whose usual week is 9 km or more already. After 28 days or more off, someone with an old week comes back under R12 with the pattern of week 4. A healing bone goes through all four weeks.
-- **A week counts** when 2 runs were done (or the only one in the mix) and none went over a sore spot's limit. Otherwise it's repeated. After 28 days without a run it starts again.
+- **A week counts** when 2 runs were done (or the only one in the mix, if the user has said that it is only one) and none went over a sore spot's limit. Otherwise it's repeated. After 28 days without a run it starts again.
 - **While growth is held to 5%** (an open sore spot, or a [cut](food-and-weight.md#what-a-cut-changes-in-training)), each week is done twice.
 - After it, runs get longer only if asked, or for a race.
 
@@ -722,6 +722,14 @@ Only the race itself is free of the other rules. Anything else on that day, chos
 
 This covers any run the user marks as a race, not only the goal. A race counts as a hard run for spacing and in the 7-day total. It doesn't count in `longest_30` or `base_km`, so one 21 km race doesn't allow 23 km training runs the week after.
 
+**A race that nobody named.** Health doesn't say that a run was a race. One of the last 30 days that is at least `race_asks_from_km` long, and more than `race_asks_above` times as long as every other run from the 30 days before it to the 30 days after it, may have been one. Also longer than that times what the user said their longest run was. Then the app asks first of all: "Was your 21 km run on Sun, Apr 5 a race?"
+
+- **Until they answer, it counts as a race:** the cap comes from the next longest run, and the easy days after a race hold, with "may have been a race" as the reason. "No" makes it a training run like any other.
+- **A run that was started from a pick** is what the pick said, so nobody is asked. One that only fell on a day with a pick, and went more than `race_asks_above` times as far as planned, is asked about.
+- **Without a week or a pick** it holds too, for the most to run when recording.
+
+Both numbers are judgment. One that is too careful costs a tap, and one that is too loose allows a run of twice the usual length.
+
 ### Keeping the plan current
 
 **Target times.** Predict from the best effort in the last 84 days, over a mile or more: time × (distance ratio)^1.06 up to a half, and ^1.12 from half to marathon, since the usual formula is too hopeful there for about half of runners. Allow 0.3% improvement per build week, 5% at most. If the target is faster than that, call it "a stretch" and show the predicted time. It doesn't block anything.
@@ -736,7 +744,7 @@ This covers any run the user marks as a race, not only the goal. A race counts a
 
 Lifts are planned, run and logged in the app. The user builds their own workouts; no program is built in. Where nothing below says otherwise, behavior follows StrongLifts, which is the baseline for features and speed.
 
-Most mixes have **2 lifts a week of about 30–40 minutes**. A crowded week keeps at least 1 (`lift_floor_per_week`), and does so for at most 2 weeks in a row. With no lifts in the mix the app plans none. Setup says once that two short ones a week are worth it for anyone. Strength holds for months on one session a week if the weights stay heavy, so the app cuts **sets before weight**. The target is 4 hard sets per muscle group a week. If someone doesn't enjoy lifting, that is the whole ask, and the app never pushes for more.
+Most mixes have **2 lifts a week of about 30–40 minutes**. A crowded week keeps at least 1 (`lift_floor_per_week`), and does so for at most 2 weeks in a row. With no lifts in the mix the app plans none. Settings says then that two short ones a week are worth it for anyone. Strength holds for months on one session a week if the weights stay heavy, so the app cuts **sets before weight**. The target is 4 hard sets per muscle group a week. If someone doesn't enjoy lifting, that is the whole ask, and the app never pushes for more.
 
 ### Which workout today
 
@@ -919,7 +927,7 @@ Volume is only compared within one exercise. Light days show as hollow points an
 
 ### What opens when
 
-What needs the past opens in steps. A good import opens all of them at once, because imported days and nights count like any others. The numbers are in [Config](#config), and `PastSteps` works them out from a few facts.
+What needs the past opens in steps, and only once all 90 days that the rules look at are read. The newest month alone can allow more than all three do: a break, a race or a big week may be just before it. Until then nothing counts as known, so there is no pick, and recording has the limits of someone whose past nobody knows. A good import opens all of them at once, because imported days and nights count like any others. The numbers are in [Config](#config), and `PastSteps` works them out from a few facts.
 
 | Step | Needs | Until then |
 | --- | --- | --- |
@@ -932,7 +940,7 @@ What needs the past opens in steps. A good import opens all of them at once, bec
 | The weight of an exercise | One past session of that exercise, or a weight that the user entered | They choose it |
 
 - **Known days** count from the first day that was read, but not from before the first workout that anyone recorded. If Health has nothing before last week, that can mean no training, no access or no watch, and only the user knows which. The rules count from the same day, so days that nobody knows are never a break and never a week of 0 km. "You're coming back from 85 days without a run", about days before the first workout, needs the user's word, however many days are known by then.
-- **A week with runs, rides or walks** needs days that Health or our own recorder knows. Lifts from a file, or logged here, say nothing about those, so they are the past only of a week that has nothing but lifts.
+- **A week with runs, rides or walks** needs days that Health or our own recorder knows. Lifts from a file, or logged here, say nothing about those, so they are the past only of a week that has nothing but lifts. If they are all there is, and go back far enough, the app asks what the user wants in their week, because only they know whether it holds anything else.
 - **"There is nothing older"** is an answer of the user, never a guess of the app. It opens the pick, which then [starts small](#starting-something-new). It never opens the score or the load. The days before the first workout then count as days without training, back to the first one that Health was read for. Someone who then says how far they ran this month did run, only nobody recorded it, so for them those days stay unknown.
 - **A sore spot** gets no more room from either than with those days unknown, with one exception: the most for a week with a bone edge or a healing bone. After "there is nothing older" there may be no usual week, and then it is three short runs, where a share of the few known weeks can be less.
 - **A spot that they had before,** steady for two weeks, is held at what they ran, also when the week before last began before the first known day. Then what is known of that week counts. It is at least what they ran, so the hold is at most too low.
@@ -963,6 +971,7 @@ What needs the past opens in steps. A good import opens all of them at once, bec
 - **A week** is 7 days in a row that end yesterday. The last 8 are looked at, as far back as every day is known. One with nothing in it, such as a holiday, is left out.
 - **Not enough to say:** fewer than 4 weeks with something in them, nothing at all in the last 2, or no kind that most weeks have. This is an answer of its own, never a week of zeros.
 - **How many:** the middle one of the weeks, and of two the lower. A long run is one at least 1.2 times as long as the user's usual run, at most one a week.
+- **More than the app plans by itself:** it starts with 5 days a week and one workout a day. If the middle one of the weeks has more days, or days with two workouts, the question says so: "You usually run 4 times and lift twice, on 6 days a week. Keep that?" Only a yes brings it in, with one day off at least.
 - **A weekday** is named if the kind is on it in at least half of the weeks.
 - **What it can't know, it doesn't say:** free days, the time on them, and whether a fast run was meant to be one.
 
@@ -1010,7 +1019,7 @@ In releases 1 and 2 the user lifts in another app. The engine doesn't know the e
 
 A `managed` area isn't listed; its pain limit shows in the check-in as usual. `reason`, `would_change` and the rest of the output don't change.
 
-**Afterwards** the lift arrives as [a strength workout from another app](#lifting-load). "Did you train legs?" sets `heavy_legs`, unless the user said in setup that lift days always train legs. While an issue is open, the evening check-in follows every lift, because the app can't tell whether it loaded the area.
+**Afterwards** the lift arrives as [a strength workout from another app](#lifting-load). "Did you train legs?" sets `heavy_legs`, unless the user said that lift days always train legs. While an issue is open, the evening check-in follows every lift, because the app can't tell whether it loaded the area.
 
 ## Config
 
@@ -1024,6 +1033,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `race_ratio_advise` | 2 for a half or longer, 3 for shorter | E/J |
 | `derived_ok_days` / `derived_max_days` | 3 / 7 | J |
 | `run_cap_floor_km` | 3 | J |
+| `race_asks_above` / `race_asks_from_km` | 1.25 times the next longest / 4.5 km | J |
 | `longest_run_asks_again_km`: above this the app asks once more whether the longest run is right | 45 | J |
 | Smallest old week to take a share of | 1 km | J |
 | First run after `worse` | 50% of the last fine one, at least 1.5 km | J |
@@ -1034,10 +1044,10 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `cutback_every`, size | 4 weeks; 75% week, 70% long | J |
 | `acwr_high` | 1.5, one caution point | J |
 | `easy_hr_ceiling` | 70% of heart rate reserve | J |
-| `mix` | Chosen in setup. The Running mix in the examples | J |
+| `mix` | [The usual week](#the-usual-week-from-the-past), or what the user says. The Running mix in the examples | J |
 | `run_min` / `no_long_max_min` | 15 / 60 minutes | J |
 | Pace until the user has one | 8 minutes a km | J |
-| `ride_min` / `walk_min` | 45 / 30 minutes. Setup offers 20 to 90 | J |
+| `ride_min` / `walk_min` | What the past shows, or 45 / 30 minutes. Changed in Settings | J |
 | Ride start and step | 20 and 5 minutes | J |
 | Run-walk start: weeks, `start_runs_per_week` | Table above, 3 | J |
 | Quality due | 4 of the last 6 weeks with 2 or more runs | J |
@@ -1046,7 +1056,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `free_days`, sessions a day | Every day, 1 | J |
 | `rest_days`, `days_can_move` | None, yes | J |
 | `long_run_days` (preferred) | Saturday, Sunday | J |
-| `max_train_days` / `max_days_in_row` | 5 / 6 | J; one rest day a week E. Setup offers up to 6 |
+| `max_train_days` / `max_days_in_row` | 5 / 6 | J; one rest day a week E. Settings has up to 6 |
 | `rest_activity`, `rest_ride_max_min` | none, 60 | J |
 | Recovery weights, center, z limits | 0.6 / 0.4, 0.52, −3 to +1.5 | J |
 | `sleep_weight`, weights of the nights, z limits | 0.25; 2, 1, 1, 1; −3 to 0 | J |

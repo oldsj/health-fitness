@@ -19,10 +19,14 @@ public struct WeekGuess: Hashable, Sendable {
     }
 
     public var parts: Set<Part>
+    /// The ones that the user has said by now.
+    public internal(set) var said: Set<Part> = []
     /// How many weeks of the past it comes from. 0 if they say nothing of a usual week.
     public var weeks: Int
-    /// All that the rules look at was in by then, so it doesn't change any more by itself.
-    public internal(set) var isWhole: Bool
+    /// What they really do beyond what the app plans by itself: more than 5 days a week, and two workouts on one
+    /// day. The question says it, and only a yes brings it into the week.
+    public var usualDays: Int?
+    public var doublesUp = false
 
     /// When a week with a guess in it is saved, whatever the clock says. Of two settings the later one counts, so
     /// one that the user made themselves always does, wherever it comes from: a saved copy, or another phone.
@@ -38,16 +42,31 @@ extension WeekGuess {
     init?(json: JSON?) {
         guard case .object(let fields) = json, case .array(let names) = fields["parts"] else { return nil }
         // A name that isn't known comes from a newer version.
-        parts = Set(names.compactMap { String(json: $0).flatMap(Part.init) })
-        weeks = fields["weeks"].flatMap(Int.init(json:)) ?? 0
-        isWhole = fields["whole"] == .bool(true)
+        func read(_ names: [JSON]) -> Set<Part> {
+            Set(names.compactMap { String(json: $0).flatMap(Part.init) })
+        }
+        parts = read(names)
         if parts.isEmpty { return nil }
+        if case .array(let names) = fields["said"] { said = read(names) }
+        weeks = fields["weeks"].flatMap(Int.init(json:)) ?? 0
+        usualDays = fields["days"].flatMap(Int.init(json:))
+        doublesUp = fields["two"] == .bool(true)
     }
 
     var json: JSON {
-        .object([
-            "parts": parts.map(\.rawValue).sorted().json, "weeks": weeks.json, "whole": .bool(isWhole),
-        ])
+        var fields: [String: JSON] = [
+            "parts": parts.map(\.rawValue).sorted().json, "weeks": weeks.json,
+        ]
+        if !said.isEmpty { fields["said"] = said.map(\.rawValue).sorted().json }
+        if let usualDays { fields["days"] = usualDays.json }
+        if doublesUp { fields["two"] = .bool(true) }
+        return .object(fields)
+    }
+
+    /// The user has said this part.
+    mutating func say(_ part: Part) {
+        parts.remove(part)
+        said.insert(part)
     }
 }
 
@@ -65,13 +84,10 @@ extension WeekSettings {
     /// Nobody has said or shown what is in it. The units are there, and the time that a new week has.
     public var isOpen: Bool { mix.isEmpty }
 
-    /// What the past shows, on top of what a new week has.
+    /// What the past shows, on top of what a new week has: 5 days, with one workout on each.
     init(_ usual: UsualWeek, locale: Locale) {
         self.init(locale: locale)
         mix = WeekMix(usual)
-        daysAWeek = min(6, max(daysAWeek, mix.training))
-        // They can only have done that many with two on a day.
-        allowsTwoWorkouts = mix.training > daysAWeek
         if let days = usual.longRun?.weekdays, !days.isEmpty { longRunDays = days }
 
         func length(_ part: UsualWeek.Part?, _ range: ClosedRange<Int>, _ new: Int) -> Int {
@@ -96,31 +112,29 @@ extension Store {
     /// touches a week that the user has said anything about. Without a usual week it saves one with nothing in
     /// it, which the rules never plan with (`Known.hasWeek`).
     ///
-    /// Call it after each part of the past. Returns whether something changed, and `known` is out of date then.
+    /// Before all that the rules look at is in, nothing says what is usual (`Known.isPastRead`), so a guess never
+    /// changes under the user. Returns whether something changed, and `known` is out of date then.
     @discardableResult
-    public func guessWeek(_ known: Known, health: HealthImport.Progress, locale: Locale) throws -> Bool {
-        let isWhole = health.lastRead != nil
+    public func guessWeek(_ known: Known, locale: Locale) throws -> Bool {
         let usual = known.history.usualWeek(known.config.training)
         var isNew = false
         try write(now: WeekGuess.savedAt) { writer in
-            if let saved = try WeekSettings(writer.reader), !saved.isOpen {
-                let guess = try writer.reader.weekGuess()
-                // Once all is in, it doesn't change under the user from one week to the next.
-                guard let guess, guess.parts.contains(.mix), !guess.isWhole else { return }
-            }
-            let (week, guess): (WeekSettings, WeekGuess)
+            let saved = try WeekSettings(writer.reader)
+            guard saved?.isOpen != false else { return }
+            let week: WeekSettings
+            var guess: WeekGuess
             switch usual {
             case .week(let usual):
                 week = WeekSettings(usual, locale: locale)
                 let namesDay = week.mix.long > 0 && usual.longRun?.weekdays.isEmpty == false
                 guess = WeekGuess(
-                    parts: namesDay ? [.mix, .time, .longRunDay] : [.mix, .time], weeks: usual.weeks,
-                    isWhole: isWhole)
+                    parts: namesDay ? [.mix, .time, .longRunDay] : [.mix, .time], weeks: usual.weeks)
+                if usual.trainingDays > week.daysAWeek { guess.usualDays = usual.trainingDays }
+                guess.doublesUp = usual.doubleDays > 0
             case .unknown:
-                // A guess from before is still the best there is.
-                guard try WeekSettings(writer.reader) == nil else { return }
+                guard saved == nil else { return }
                 week = WeekSettings(locale: locale)
-                guess = WeekGuess(parts: [.time], weeks: 0, isWhole: isWhole)
+                guess = WeekGuess(parts: [.time], weeks: 0)
             }
             isNew = try writer.save(week, guess)
         }
@@ -130,17 +144,59 @@ extension Store {
     /// Saves what the user said about one part of the week, or about something that is no guess. What they
     /// haven't said stays marked. `WeekSettings.save` is for all of it at once.
     public func save(_ week: WeekSettings, saying part: WeekGuess.Part? = nil, now: Date) throws {
-        var guess = try read { try $0.weekGuess() }
-        if let part { guess?.parts.remove(part) }
-        guard let guess, !guess.parts.isEmpty else {
-            try write(now: now) { try week.save($0) }
-            return
+        try write(now: now) { writer in
+            var guess = try writer.reader.weekGuess()
+            if let part { guess?.say(part) }
+            try writer.save(week, leaving: guess)
         }
-        try write(now: WeekGuess.partlySaidAt) { _ = try $0.save(week, guess) }
+    }
+}
+
+/// What the user has said about a week that is still partly a guess.
+struct SaidHere {
+    let week: WeekSettings
+    let parts: Set<WeekGuess.Part>
+
+    init?(_ reader: Reader) throws {
+        guard let week = try WeekSettings(reader), let guess = try reader.weekGuess() else { return nil }
+        (self.week, parts) = (week, guess.said)
+        if parts.isEmpty, week.liftsTrainLegs == nil { return nil }
+    }
+
+    /// On top of what is there now.
+    func save(_ writer: Writer) throws {
+        guard var week = try WeekSettings(writer.reader) else { return }
+        var guess = try writer.reader.weekGuess()
+        for part in parts {
+            guess?.say(part)
+            switch part {
+            case .mix:
+                week.mix = self.week.mix
+                // More than the app plans by itself was in the question.
+                if self.week.daysAWeek > WeekSettings.usualDays { week.daysAWeek = self.week.daysAWeek }
+                if self.week.allowsTwoWorkouts { week.allowsTwoWorkouts = true }
+            case .time:
+                week.minutes = self.week.minutes
+                week.daysAWeek = self.week.daysAWeek
+                week.dayOff = self.week.dayOff
+            case .longRunDay: week.longRunDays = self.week.longRunDays
+            }
+        }
+        week.liftsTrainLegs = self.week.liftsTrainLegs ?? week.liftsTrainLegs
+        try writer.save(week, leaving: guess, evenIfSame: true)
     }
 }
 
 extension Writer {
+    /// With the real time once all of it is said, and before that with one that any week of the user's own is
+    /// later than.
+    fileprivate func save(
+        _ week: WeekSettings, leaving guess: WeekGuess?, evenIfSame: Bool = false
+    ) throws {
+        guard let guess, !guess.parts.isEmpty else { return try week.save(self, evenIfSame: evenIfSame) }
+        try at(WeekGuess.partlySaidAt) { try week.save(self, guess: guess, evenIfSame: evenIfSame) }
+    }
+
     /// Returns whether that changed anything.
     fileprivate func save(_ week: WeekSettings, _ guess: WeekGuess) throws -> Bool {
         let before = try (reader.profile()?.body, reader.config()?.body.values)

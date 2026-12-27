@@ -47,8 +47,7 @@ private struct FirstPage: View {
             VStack(spacing: 4) {
                 Button(action: model.begin) { Label("Use Apple Health", systemImage: "heart.fill") }
                     .buttonStyle(.main)
-                // Only a copy has a week by now.
-                if model.week == nil {
+                if model.local.hasCopy != true {
                     Button("Bring in a saved copy") { isBringingIn = true }
                         .font(.subheadline)
                         .foregroundStyle(.quietText)

@@ -87,6 +87,8 @@ public struct HealthImport: Sendable {
         public internal(set) var lastRead: Date?
         /// Whether Health ever gave us a workout. Without one, nothing is known about any day.
         public internal(set) var hasFound = false
+        /// The next run reads all of it again.
+        var isStale: Bool?
         /// `nil` until the app has asked for sleep, which an older version of it didn't.
         public internal(set) var nights: NightImport.Progress?
 
@@ -146,7 +148,11 @@ public struct HealthImport: Sendable {
         // Start over if nothing was found yet, because access may have come since, and if the user
         // now shares more than before.
         let sharesMore = progress.sharedFrom.map { before in sharedFrom.map { $0 < before } ?? true } ?? false
-        if progress.startedAt == nil || sharesMore || (progress.isComplete && !progress.hasFound) {
+        // What was known then stays as it is until all of it is in, and with it today's pick.
+        let isAgain = progress.lastRead != nil
+        if progress.startedAt == nil || progress.isStale == true || sharesMore
+            || (progress.isComplete && !progress.hasFound)
+        {
             let nights = progress.nights
             progress = Progress()
             progress.nights = nights
@@ -172,7 +178,7 @@ public struct HealthImport: Sendable {
             let found = try await source.workouts(from: from, to: to)
             progress.hasFound = try save(found, now: now, today: today) || progress.hasFound
             progress.monthsDone += 1
-            try file.update { $0.health = progress }
+            if !isAgain { try file.update { $0.health = progress } }
             await onPart(from)
         }
 

@@ -72,6 +72,8 @@ extension Config {
         atMost("runStepRiskAccepted", running.runStepRiskAccepted, normal.runStepRiskAccepted)
         atMost("runCapFloorKm", running.runCapFloorKm, normal.runCapFloorKm)
         atMost("longestRunAsksAgainKm", running.longestRunAsksAgainKm, normal.longestRunAsksAgainKm)
+        atMost("raceAsksAbove", running.raceAsksAbove, normal.raceAsksAbove)
+        atMost("raceAsksFromKm", running.raceAsksFromKm, normal.raceAsksFromKm)
         atMost("joinRunsWithinMinutes", running.joinRunsWithinMinutes, normal.joinRunsWithinMinutes)
         atMost("acwrHigh", running.acwrHigh, normal.acwrHigh)
         atMost("acwrMinUsualKm", running.acwrMinUsualKm, normal.acwrMinUsualKm)

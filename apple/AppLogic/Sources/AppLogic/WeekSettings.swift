@@ -60,7 +60,8 @@ public struct WeekSettings: Hashable, Sendable {
     public var daysCanMove = true
     public var allowsTwoWorkouts = false
     public var mix = WeekMix()
-    public var daysAWeek = 5
+    public var daysAWeek = Self.usualDays
+    static let usualDays = 5
     /// 1 is Monday. More than one means any of them.
     public var longRunDays = [6, 7]
     public var dayOff = DayOff.nothing
@@ -121,14 +122,17 @@ public struct WeekSettings: Hashable, Sendable {
     /// As the user's own.
     public func save(_ writer: Writer) throws { try save(writer, guess: nil) }
 
-    func save(_ writer: Writer, guess: WeekGuess?) throws {
+    /// - Parameter evenIfSame: The user has said it again, so it counts from now. That goes too for the last part of
+    ///   a guess: a copy from before must not replace what they kept as it was.
+    func save(_ writer: Writer, guess: WeekGuess? = nil, evenIfSame: Bool = false) throws {
+        let evenIfSame = try evenIfSame || guess == nil && writer.reader.weekGuess() != nil
         try writer.save(
             Profile(
                 distanceUnit: distanceUnit, weightUnit: weightUnit, hrCeiling: heartRateLimit,
                 liftsTrainLegs: liftsTrainLegs,
                 weekPattern: minutes.enumerated().filter { $0.element > 0 }.map {
                     .init(weekday: $0.offset + 1, minutes: $0.element, twoSessionsOK: allowsTwoWorkouts)
-                }))
+                }), evenIfSame: evenIfSame)
         // On top of what is there, so a setting that this screen doesn't know stays.
         var values = try writer.reader.config()?.body.values ?? [:]
         let counts = [
@@ -150,7 +154,7 @@ public struct WeekSettings: Hashable, Sendable {
         values["plan"] = .object(plan)
         values["lifting"] = .object(lifting)
         values[WeekGuess.key] = guess?.json
-        try writer.saveConfig(values)
+        try writer.saveConfig(values, evenIfSame: evenIfSame)
     }
 }
 

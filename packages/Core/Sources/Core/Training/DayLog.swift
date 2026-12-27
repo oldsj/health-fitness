@@ -6,6 +6,8 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     /// The longest run that wasn't a race.
     public internal(set) var longestRunKm = 0.0
     public internal(set) var raceKm = 0.0
+    /// The run in `raceKm` may have been a race, and nobody has said. `nil` when there is none.
+    public internal(set) var possibleRaceKm: Double?
     public internal(set) var runs = 0
     public internal(set) var lifts = 0
     /// `training_day`: a run, a lift, or a planned, long or harder ride.
@@ -33,6 +35,7 @@ public struct TrainingDay: Hashable, Codable, Sendable {
         runKm += other.runKm
         longestRunKm = max(longestRunKm, other.longestRunKm)
         raceKm = max(raceKm, other.raceKm)
+        possibleRaceKm = [possibleRaceKm, other.possibleRaceKm].compactMap(\.self).max()
         runs += other.runs
         lifts += other.lifts
         isTraining = isTraining || other.isTraining
@@ -111,22 +114,29 @@ public struct DayLog: Hashable, Codable, Sendable {
             byDay[day, default: TrainingDay(day: day)].add(new)
         }
         for run in runs { add(run.day) { $0.sessions = [run.id] } }
-        for run in Run.joined(runs, config) {
+        let joined = Run.joined(runs, config)
+        let possibleRaces = possibleRaces(joined, config)
+        for run in joined {
+            // Until the user says so, it stands for one in everything that follows from how far they run.
+            let mayBeRace = possibleRaces.contains(run.id)
             add(run.day) {
                 $0.runKm = run.km
-                if run.kind == .race { $0.raceKm = run.km } else { $0.longestRunKm = run.km }
+                if run.kind == .race || mayBeRace { $0.raceKm = run.km } else { $0.longestRunKm = run.km }
+                if mayBeRace { $0.possibleRaceKm = run.km }
                 $0.runs = 1
                 $0.isTraining = true
-                $0.hasHardRun = run.isHard(config)
+                $0.hasHardRun = run.isHard(config) || mayBeRace
                 let isHard = run.effort.map { $0.value >= config.hardEffort }
                 if let kind = run.kind {
                     $0.kinds = [WorkoutKind(kind): 1]
-                    if kind == .easy, isHard != true, run.km > 0 { $0.easyRuns = [run.km] }
+                    if kind == .easy, isHard != true, run.km > 0, !mayBeRace { $0.easyRuns = [run.km] }
                 } else {
                     $0.unnamed = [UnnamedRun(km: run.km, isHard: isHard)]
                 }
                 // Minutes without a distance say nothing about the pace.
-                if run.km > 0, run.kind != .race, run.kind != .quality, run.kind != nil || isHard != true {
+                if run.km > 0, run.kind != .race, !mayBeRace, run.kind != .quality,
+                    run.kind != nil || isHard != true
+                {
                     $0.steadyKm = run.km
                     $0.steadyMinutes = run.minutes
                 }
@@ -157,6 +167,33 @@ public struct DayLog: Hashable, Codable, Sendable {
             }
         }
         days = byDay.values.sorted { $0.day < $1.day }
+    }
+
+    /// The IDs of the runs of the last 30 days that are far longer than any other in the 30 days around them, if
+    /// nobody has said whether they were a race. The longest first, because one can hide the next.
+    private func possibleRaces(_ runs: [Run], _ config: TrainingConfig) -> Set<String> {
+        var found: Set<String> = []
+        let open = runs.filter {
+            $0.isRaceOpen && $0.km >= config.raceAsksFromKm && through.days(since: $0.day) < 30
+        }
+        for run in open.sorted(by: { ($0.km, $0.id) > ($1.km, $1.id) }) {
+            func isNear(_ day: LocalDate) -> Bool { abs(day.days(since: run.day)) <= 30 }
+            let others =
+                runs.filter {
+                    $0.id != run.id && $0.kind != .race && !found.contains($0.id) && isNear($0.day)
+                }
+                .map(\.km) + days.filter { isNear($0.day) }.map(\.longestRunKm)
+            let next = max(others.max() ?? 0, statedKm(on: through) ?? 0)
+            if run.km > config.raceAsksAbove * next { found.insert(run.id) }
+        }
+        return found
+    }
+
+    /// The longest run of the last 30 days that may have been a race. Ask the user. Until they say, the most to
+    /// run comes from the next longest one, and the easy days after a race hold.
+    public func possibleRace(on day: LocalDate) -> (day: LocalDate, km: Double)? {
+        window(day, from: 29, to: 0).compactMap { entry in entry.possibleRaceKm.map { (entry.day, $0) } }
+            .max { ($0.1, $0.0) < ($1.1, $1.0) }
     }
 
     /// Whether the session with this ID is in here.
@@ -354,7 +391,9 @@ extension DayLog {
     func usualEasyKm(on day: LocalDate) -> Double? {
         let easy = window(day.weekStart.adding(days: -1), from: 29, to: 0).flatMap { entry in
             entry.easyRuns
-                + entry.unnamed.filter { $0.km > 0 && look(of: $0, on: entry.day) == .easy }.map(\.km)
+                + entry.unnamed.filter {
+                    $0.km > 0 && $0.km != entry.possibleRaceKm && look(of: $0, on: entry.day) == .easy
+                }.map(\.km)
         }.sorted()
         return easy.isEmpty ? nil : easy[(easy.count - 1) / 2]
     }
@@ -572,6 +611,8 @@ extension DayLog {
         public var km: Double
         /// Rest days. After them, easy only.
         public var isRest: Bool
+        /// Nobody has said whether it was one.
+        public var isOnlyPossible = false
     }
 
     /// The recovery days of a race that still count on `day`. With two, the stricter one.
@@ -581,7 +622,9 @@ extension DayLog {
             guard entry.raceKm > 0, since >= 0, let recovery = config.raceRecovery(km: entry.raceKm),
                 since <= recovery.easyUntilDay
             else { return nil }
-            return AfterRace(daysSince: since, km: entry.raceKm, isRest: since <= recovery.restDays)
+            return AfterRace(
+                daysSince: since, km: entry.raceKm, isRest: since <= recovery.restDays,
+                isOnlyPossible: entry.raceKm == entry.possibleRaceKm)
         }.max { !$0.isRest && $1.isRest }
     }
 }

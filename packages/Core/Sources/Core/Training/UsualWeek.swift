@@ -20,6 +20,10 @@ public struct UsualWeek: Hashable, Sendable {
     public var lifts: Part?
     public var rides: Part?
     public var walks: Part?
+    /// On how many days a week they run, lift or ride.
+    public var trainingDays = 0
+    /// On how many of those they do two of these.
+    public var doubleDays = 0
     /// How many weeks it is from.
     public var weeks: Int
 
@@ -89,9 +93,19 @@ extension History {
                 count: count, weekdays: often.prefix(count).map(\.0).sorted(),
                 minutes: minutes.isEmpty ? nil : minutes[(minutes.count - 1) / 2])
         }
+        // By weekday, because a week here has each of them once.
+        let training = used.map { week in
+            [WorkoutKind.easy, .lift, .ride].map { Set((week[$0] ?? []).map(\.day)) }
+        }
+        func usual(_ counts: [Int]) -> Int { counts.sorted()[(counts.count - 1) / 2] }
         let week = UsualWeek(
             runs: part(.easy), longRun: part(.long, atMost: 1), lifts: part(.lift), rides: part(.ride),
-            walks: part(.walk), weeks: used.count)
+            walks: part(.walk),
+            trainingDays: usual(training.map { $0.reduce(Set()) { $0.union($1) }.count }),
+            doubleDays: usual(
+                training.map { kinds in
+                    kinds.reduce(Set()) { $0.union($1) }.count { day in kinds.count { $0.contains(day) } > 1 }
+                }), weeks: used.count)
         guard week.runs ?? week.lifts ?? week.rides ?? week.walks != nil else {
             return .unknown(weeks: used.count)
         }

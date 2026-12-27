@@ -46,11 +46,14 @@ public struct Run: Hashable, Codable, Sendable {
     /// `nil` when the run matched no plan and nobody said. Mark races, because an unmarked
     /// race raises the distance cap.
     public var kind: RunKind?
+    /// Whether it can have been a race that nobody named. `nil` goes by the kind: only one without a kind can.
+    /// `false` is the user's word that it wasn't one.
+    public var mayBeRace: Bool?
     public var effort: Effort?
 
     public init(
         id: String, day: LocalDate, start: Date, minutes: Double, km: Double, kind: RunKind? = nil,
-        effort: Effort? = nil
+        mayBeRace: Bool? = nil, effort: Effort? = nil
     ) {
         self.id = id
         self.day = day
@@ -58,8 +61,12 @@ public struct Run: Hashable, Codable, Sendable {
         self.minutes = minutes
         self.km = km
         self.kind = kind
+        self.mayBeRace = mayBeRace
         self.effort = effort
     }
+
+    /// Nobody has said whether it was a race.
+    public var isRaceOpen: Bool { kind != .race && mayBeRace ?? (kind == nil) }
 
     /// `hard_run`. A run with no kind and no effort could have been hard, so it counts as hard.
     public func isHard(_ config: TrainingConfig = TrainingConfig()) -> Bool {
@@ -106,6 +113,8 @@ public struct Run: Hashable, Codable, Sendable {
                 last.km = run.km
                 last.minutes = run.minutes
             }
+            let mayBeRace = [last.mayBeRace, run.mayBeRace]
+            last.mayBeRace = mayBeRace.contains(false) ? false : mayBeRace.contains(true) ? true : nil
             last.kind = joinedKind(last.kind, run.kind)
             last.effort = Effort.stronger(last.effort, run.effort)
             result[result.count - 1] = last

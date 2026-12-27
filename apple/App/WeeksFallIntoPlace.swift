@@ -30,8 +30,21 @@ struct WeeksFallIntoPlace: View {
 
     var body: some View {
         Group {
-            if model.couldNotRead, !isIn {
-                CouldNotRead(goOn: goOn)
+            if let problem = model.openingProblem, !isIn {
+                Stuck(
+                    title: "This can't be saved right now.", text: problem, onward: "Go on anyway",
+                    again: model.finishOpening
+                ) {
+                    model.skipOpening()
+                    goOn()
+                }
+            } else if model.couldNotRead, !isIn {
+                Stuck(title: "Apple Health can't be read right now.") {
+                    Task { await model.readHealth(asking: true) }
+                } goOn: {
+                    model.finishOpening()
+                    if isIn { goOn() }
+                }
             } else {
                 // Also while there is nothing in it yet.
                 ZStack { picture }
@@ -128,24 +141,24 @@ private struct Looking: View {
     }
 }
 
-private struct CouldNotRead: View {
+/// What went wrong, with a way to try again and one to go on.
+private struct Stuck: View {
+    let title: String
+    var text: String?
+    var onward = "Go on without it"
+    let again: () -> Void
     let goOn: () -> Void
-    @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(spacing: 4) {
             Spacer()
-            Text("Apple Health can't be read right now.")
-                .font(.title3.weight(.semibold))
-                .multilineTextAlignment(.center)
+            Text(title).font(.title3.weight(.semibold))
+            if let text { Text(text).foregroundStyle(.quietText) }
             Spacer()
-            Button("Try again") { Task { await model.readHealth(asking: true) } }.buttonStyle(.main)
-            Button("Go on without it") {
-                model.finishOpening()
-                if model.local.isSetUp { goOn() }
-            }
-            .frame(minHeight: 44)
+            Button("Try again", action: again).buttonStyle(.main)
+            Button(onward, action: goOn).frame(minHeight: 44)
         }
+        .multilineTextAlignment(.center)
         .padding(.horizontal, 22)
     }
 }

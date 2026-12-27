@@ -15,6 +15,8 @@ public struct InventedHealth: HealthSource {
         case nothing
     }
 
+    /// So many days ago they ran a half marathon, and nothing says that it was a race.
+    public var raceAgo: Int?
     let person: Person
     let days: Int
     let now: Date
@@ -48,6 +50,7 @@ public struct InventedHealth: HealthSource {
                 isIndoor: kind == .lift, km: km, activeMinutes: minutes - 1,
                 averageHeartRate: kind == .lift ? 112 : 141, effort: effort)
         }
+        if ago == raceAgo { return [workout(.run, hour: 9, minutes: 118, km: 21.1)] }
         switch (person, day % 7) {
         case (.newRunner, 3) where ago < 30, (.newRunner, 6) where ago < 30:
             return [workout(.run, hour: 7, minutes: 24, km: 3.2, effort: 4)]

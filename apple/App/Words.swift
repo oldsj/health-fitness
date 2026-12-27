@@ -235,14 +235,14 @@ extension PainStatus {
             if let count = limits.runsPerWeek { lines.append("At most \(counted(count, "run")) in 7 days.") }
         default: break
         }
-        if week.mix.ride > 0 || week.ridesForRuns, area.affectsRunning {
+        if week.mix.ride > 0 || week.ridesForRuns || week.isOpen, area.affectsRunning {
             switch limits.ride {
             case .none: lines.append("No rides.")
             case .planned: break
             default: lines.append("Rides only easy.")
             }
         }
-        if week.mix.lift > 0 {
+        if week.mix.lift > 0 || week.isOpen {
             switch state {
             case .stop: lines.append("Lifts that don't load it are fine. What you skip isn't a miss.")
             case .worse: lines.append("Skip or swap lifts that load it a lot.")

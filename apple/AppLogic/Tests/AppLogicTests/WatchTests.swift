@@ -678,15 +678,17 @@ private func easyRunToday() throws -> UserOverride {
     try pair.phone.store.write(now: now) { writer in
         try writer.save(LiftImportDraft(file, writer.reader, now: now, in: zone), tz: zone.identifier)
     }
-    for mix in [StartingMix.running, .riding, .getMoving, .strength] {
+    // Before anybody has said what a week holds, there is nothing else to wait for.
+    let mixes: [StartingMix?] = [nil, .running, .riding, .getMoving, .strength]
+    for mix in mixes {
         try pair.phone.store.write(now: now) { writer in
             var week = try #require(try WeekSettings(writer.reader))
-            week.mix = mix.mix()
+            week.mix = mix?.mix() ?? WeekMix()
             try week.save(writer)
         }
         try pair.sendDay()
         for known in try [pair.phone.known(), #require(try pair.today()).known] {
-            #expect(known.hasPlan == (mix == .strength), "\(mix)")
+            #expect(known.hasPlan == (mix == .strength) && known.needsWeek == (mix == nil))
         }
     }
 }

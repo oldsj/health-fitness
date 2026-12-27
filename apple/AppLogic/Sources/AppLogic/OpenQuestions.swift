@@ -5,6 +5,8 @@ import Store
 /// What the app still wants to know about the week. Nothing waits for an answer: until there is one, it goes by
 /// its guess, or by the careful side.
 public enum OpenQuestion: Hashable, Sendable {
+    /// Of a run that is far longer than any other. The most to run and the easy days follow from it.
+    case wasRace(PossibleRace)
     /// How many of each kind: "You usually run 3 times and lift twice. Keep that?"
     case mix
     /// The most to run follows from it, for as long as fewer than 30 days are known.
@@ -27,12 +29,11 @@ extension Known {
     public func openQuestions(_ week: WeekSettings, _ guess: WeekGuess?) -> [OpenQuestion] {
         let isOpen = { (part: WeekGuess.Part) in guess?.parts.contains(part) == true }
         var questions: [OpenQuestion] = []
+        // Without a week, only someone who ran is asked about running.
+        let runs = hasWeek ? week.mix.runs > 0 || race != nil : !history.runs.isEmpty
+        if runs, let possibleRace { questions.append(.wasRace(possibleRace)) }
         if hasWeek, isOpen(.mix) { questions.append(.mix) }
-        // Without a week, only someone who ran is asked.
-        if hasWeek ? week.mix.runs > 0 || race != nil : !history.runs.isEmpty, log.needsLongestRun(on: today)
-        {
-            questions.append(.longestRun)
-        }
+        if runs, log.needsLongestRun(on: today) { questions.append(.longestRun) }
         guard hasPlan else { return questions }
         if isOpen(.time) { questions.append(.time) }
         if isOpen(.longRunDay), week.mix.long > 0 { questions.append(.longRunDay(week.longRunDays)) }

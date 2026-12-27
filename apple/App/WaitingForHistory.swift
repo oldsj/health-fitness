@@ -133,7 +133,8 @@ struct WaitingForHistory: View {
             Text("Waiting for your history").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
             // The nearest first: the score is usually there before the pick.
             if let next = known.nextStep, next.step != .plan { progress(next) }
-            if let wait = known.waitForPlan { progress(wait) }
+            // More can still come from Health than what is here.
+            if known.isPastRead, let wait = known.waitForPlan { progress(wait) }
             Text(why).foregroundStyle(.quietText)
             VStack(spacing: 4) {
                 button(actions[0])

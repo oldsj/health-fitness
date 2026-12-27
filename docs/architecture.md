@@ -311,19 +311,20 @@ The background delivery entitlement is `com.apple.developer.healthkit.background
 
 `OlderImport` in `AppLogic` reads what Health has from before that, on the phone only and in the background. Charts and records are made from it. The pick isn't: `Known` reads only the days that the rules look at, so years of history make no morning slower.
 
-**"Read Apple Health again"** goes on where the last time stopped. It starts over if the user now shares more, or if only our own workouts came: Health always gives an app those, also when it may read nothing else, and doesn't say when that changes. Then the newest 90 days begin on a later day, and `OlderImport` starts over from there too, or the days in between would be missing. `LocalState.older` remembers which start it goes on from, for workouts and for nights. Reading twice changes nothing.
+**"Read Apple Health again"** goes on where the last time stopped. It starts over if the user now shares more, or if only our own workouts came: Health always gives an app those, also when it may read nothing else, and doesn't say when that changes. Then the newest 90 days begin on a later day, and `OlderImport` starts over from there too, or the days in between would be missing. What was known, and the pick with it, stays as it was until all 90 days are in again. `LocalState.older` remembers which start it goes on from, for workouts and for nights. Reading twice changes nothing.
 
 - **It starts once the newest 90 days are in,** and the nights once the last 80 are. It reads 30 days of workouts or 10 nights at a time, newest first, back to the oldest one that Health has.
 - **It can stop anywhere.** Each part is saved together with its place in `LocalState.older`, and the next start goes on from there. Reading a part twice changes nothing.
-- **`PastImport` runs all three,** and `PastFound` says at any time what is here: how much of each kind, the nights, the first day, the longest run of the last 30 days and the [usual week](recommendation.md#the-usual-week-from-the-past). The newest month is enough to show something. That Health has nothing is known only at the end. None of it needs a setting of the user, so it runs before they are asked for one. For someone who is looking on, the newest month comes in week by week, and `pastWeeks` has the ones that are known as a whole. An import that stopped halfway knows nothing from after the day it began, so on a later day it has to get to the end first.
+- **`PastImport` runs all three,** and `PastFound` says at any time what is here: how much of each kind, the nights, the first day, the longest run of the last 30 days and the [usual week](recommendation.md#the-usual-week-from-the-past). The newest month is enough to show something, but not to say what is usual. That Health has nothing is known only at the end. None of it needs a setting of the user, so it runs before they are asked for one. For someone who is looking on, the newest month comes in week by week, and `pastWeeks` has the ones that are known as a whole. An import that stopped halfway knows nothing from after the day it began, so on a later day it has to get to the end first.
 - **Later changes:** a workout of any age that is changed or deleted in Health is noticed. An older night is only ever added, so a later change to one isn't.
 
 ### The guessed week
 
-`Store.guessWeek` in `AppLogic` saves the usual week as the first settings, after each part of the past until all 90 days are in, and later only while there is no week yet.
+`Store.guessWeek` in `AppLogic` saves the usual week as the first settings, once all 90 days that the rules look at are in, and later only while there is nothing in the week yet. `Known.isPastRead` says whether they are. Until then the phone treats no day as known, makes no pick, keeps none and sends no day to the watch.
 
-- **It is marked.** `guess` in the saved settings names the parts that the user hasn't said: `mix`, `time`, `longRunDay`. The engine doesn't look at it. An answer to a question takes one part out. Saving the whole week in the settings takes out all of them.
-- **It never wins.** As long as a part is a guess, the settings are saved with the date 1970. A day later once the user has said a part of it. Of two settings the later one counts, so one that the user made always does, also from an older copy that they bring in afterwards. Once nothing is a guess, the settings get the real time.
+- **It is marked.** `guess` in the saved settings names the parts that the user hasn't said: `mix`, `time`, `longRunDay`. The engine doesn't look at it. An answer to a question takes one part out, and `said` in it keeps which. Saving the whole week in the settings takes out all of them.
+- **It never wins.** As long as a part is a guess, the settings are saved with the date 1970. A day later once the user has said a part of it. Of two settings the later one counts, so one that the user made always does, also from an older copy that they bring in afterwards. Once nothing is a guess, both the settings and the profile get the real time, also if nothing in them changed: a yes is as new as a change.
+- **A copy into a week that is partly a guess** takes the place of the guess only. `Store.bringIn` keeps what the user said on this phone, whatever the dates are, and saves it again on top of what came in.
 - **No week, no plan.** Without a saved mix `AppLogic` plans with an empty one, never with the default of the rules. `Known.hasPlan` is false then, on both devices. `Known.needsWeek` says that only the week is missing.
 
 ### Duplicates and other apps
@@ -836,7 +837,7 @@ Releases 1 and 2 store things Health can't rebuild: pain issues, check-ins and v
 
 From release 1, the phone app can **export everything to one JSON file and import it again**. It is the same format as `GET /v1/export` ([schemas/README.md](../schemas/README.md)), so the restore path is tested early. The app shows how old the last export is and reminds the user every two weeks. The user chooses where the file goes, and the app says that it contains health information.
 
-An import is checked in full before anything is written, and then written at once. It merges by the rules above, so a setting that the user saved on a new phone first is newer than the one in the file, and stays. [The guessed week](#the-guessed-week) doesn't. A file is refused, and changes nothing, if the settings that would count after it are looser than [the rules](recommendation.md) allow.
+An import is checked in full before anything is written, and then written at once. It merges by the rules above, so a setting that the user saved on a new phone first is newer than the one in the file, and stays. Of [a guessed week](#the-guessed-week) only the parts that they said do. A file is refused, and changes nothing, if the settings that would count after it are looser than [the rules](recommendation.md) allow.
 
 ### Cost
 

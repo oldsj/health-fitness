@@ -88,7 +88,7 @@ Past weeks come in release 2. Release 1 shows this week, on Today.
 
 - **Nothing in it is guessed.** Only whole weeks are drawn. A day that nobody knows isn't a day of rest, so a week with one stays out, and so does every week before it.
 - **Little or nothing in Health:** there is nothing to snap together. "Looking in Apple Health" says what is here so far, "5 nights of sleep", "8 days of history", and Today opens without "This week". The same words come up if reading takes longer than a moment.
-- **It holds nothing up.** Once the past is in, a tap anywhere goes to Today, and closing the app does too: from then on every launch opens on Today. While a sore spot or an emergency sign waits for the user, "This week" is left out. If Health can't be read: "Try again", and "Go on without it".
+- **It holds nothing up.** Once the 90 days that the rules look at are in, a tap anywhere goes to Today, and closing the app does too: from then on every launch opens on Today. While a sore spot or an emergency sign waits for the user, "This week" is left out. If Health can't be read: "Try again", and "Go on without it". If the end can't be saved: "This can't be saved right now.", with "Try again" and "Go on anyway".
 - **Reduce Motion** shows each picture finished. VoiceOver hears one sentence for each, and it waits for a tap.
 
 Closing the app before the past is in loses nothing. The next launch goes on where it stopped, without the first page. Someone who set the app up in an older version doesn't see any of it.
@@ -99,14 +99,15 @@ Closing the app before the past is in loses nothing. The next launch goes on whe
 
 What setup used to ask comes later, below today's workout, one question at a time. Each has the app's guess in it, and nothing waits for an answer. They come in the order of how much they change the pick:
 
-1. **How many of each:** "You usually run 3 times and lift twice. Keep that?" Yes or Change.
-2. **"What was your longest run this month?"**, with "I haven't run", only if the known days go back less than 30 days. Its answer stays on Today, with "Change", for as long as it counts, because the most to run follows from it. Above 45 km the app asks once more: "85 km, is that right?"
-3. **Days without training:** "I can't" or "My usual rest day". It comes with the setting for it.
-4. **The time on the days:** "The app plans up to 60 min on weekdays and 120 min on weekends. Does that fit?" The past can't say how much time there is, so the words don't claim it.
-5. **The day of the long run,** if the past names one: "Your long run is usually on Sunday. Keep that?"
-6. **"Do your lift days always train legs?"**, for someone who lifts with another app.
+1. **"Was your 13 mi run on Sun, Apr 5 a race?"** Yes or No, for a run that is [much longer than any other](recommendation.md#race-day), with "It's much longer than your others. A race doesn't raise the most to run." It is asked without a week too.
+2. **How many of each:** "You usually run 3 times and lift twice. Keep that?" Yes or Change. What the app wouldn't plan by itself is in it: ", on 6 days a week", ", sometimes twice on one day".
+3. **"What was your longest run this month?"**, with "I haven't run", only if the known days go back less than 30 days. Its answer stays on Today, with "Change", for as long as it counts, because the most to run follows from it. Above 45 km the app asks once more: "85 km, is that right?"
+4. **Days without training:** "I can't" or "My usual rest day". It comes with the setting for it.
+5. **The time on the days:** "The app plans up to 60 min on weekdays and 120 min on weekends. Does that fit?" The past can't say how much time there is, so the words don't claim it.
+6. **The day of the long run,** if the past names one: "Your long run is usually on Sunday. Keep that?"
+7. **"Do your lift days always train legs?"**, for someone who lifts with another app.
 
-Numbers 4 to 6 wait until there is a pick. None is asked while the last 90 days are still coming in, or while a sore spot, a stop or "Did you train legs today?" waits for the user. The heart rate limit, the length of rides, walks and lifts, what to do on days off, and units are only in Settings.
+Numbers 5 to 7 wait until there is a pick. None is asked while the last 90 days are still coming in, or while a sore spot, a stop or "Did you train legs today?" waits for the user. The heart rate limit, the length of rides, walks and lifts, what to do on days off, and units are only in Settings.
 
 ### Today
 

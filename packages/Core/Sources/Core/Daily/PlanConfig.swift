@@ -64,8 +64,10 @@ public struct Mix: Hashable, Codable, Sendable {
 
 /// What the user set up for their week, and the numbers behind laying it out.
 public struct PlanConfig: Hashable, Codable, Sendable {
-    /// Setup has to set it. The default is only the one that the examples use.
+    /// The app has to set it. The default is only the one that the examples use.
     public var mix = Mix.running
+    /// The mix is what the past shows, and the user hasn't said that it is theirs.
+    public var isMixGuessed = false
     /// `free_days`. A weekday that isn't listed isn't free.
     public var freeDays = (1...7).map { FreeDay(weekday: $0) }
     /// `rest_days`: weekdays that the user usually rests on, but can use when another day was missed. They
@@ -127,6 +129,10 @@ public struct PlanConfig: Hashable, Codable, Sendable {
     public var derivedMaxDays = 7
 
     public init() {}
+
+    /// How many runs a week needs to count for a careful start: 2, or the only one that the user wants in it.
+    /// In a mix without runs, or in a guess, nobody asked for only one.
+    func runsToCount(of mix: Mix) -> Int { mix.runs == 1 && !isMixGuessed ? 1 : 2 }
 
     public enum RestActivity: String, Hashable, Codable, Sendable { case nothing, walk, ride }
 

@@ -11,10 +11,22 @@ struct NextQuestion: View {
 
     var body: some View {
         if let week = model.week, let question = model.nextQuestion {
+            let guess = model.guess
             Group {
                 switch question {
+                case .wasRace(let run):
+                    QuestionCard(
+                        "Was your \(week.distanceUnit.text(km: run.km)) run on \(run.day.text()) a race?",
+                        note: "It's much longer than your others. A race doesn't raise the most to run."
+                    ) {
+                        button("Yes") { save(run, wasRace: true) }
+                        button("No") { save(run, wasRace: false) }
+                    }
                 case .mix:
-                    ask("You usually \(week.mix.usually). Keep that?", week, .mix)
+                    QuestionCard("You usually \(week.mix.usually)\(guess?.more ?? ""). \(keep(guess))") {
+                        button("Yes") { model.save(week.with(guess), saying: .mix) }
+                        button("Change") { changing = .mix }
+                    }
                 case .longestRun: LongestRunQuestion()
                 case .time:
                     ask("\(week.timeWords) Does that fit?", week, .time)
@@ -50,6 +62,14 @@ struct NextQuestion: View {
         model.save(week, saying: nil)
     }
 
+    private func keep(_ guess: WeekGuess?) -> String {
+        guess?.usualDays == 7 ? "Keep that, with one day off?" : "Keep that?"
+    }
+
+    private func save(_ run: PossibleRace, wasRace: Bool) {
+        model.save { try $0.answer(Question.wasRace, .bool(wasRace), on: model.known.today, about: run.id) }
+    }
+
     private func names(_ days: [Int]) -> String {
         days.compactMap { Weekday(rawValue: $0)?.name }.formatted(.list(type: .or))
     }
@@ -62,8 +82,11 @@ extension AppModel {
             known.hasNewSoreSpot || !known.liftsToAskAbout.isEmpty || hasHealthQuestion
             || known.spots.contains { $0.status.state == .stop || $0.status.needsCheckIn }
         // A guess can still change while the past comes in.
-        guard let week, !asksAlready, !isReadingPast, !known.needsWeek else { return nil }
-        return known.openQuestions(week, guess).first
+        guard let week, !asksAlready, !isReadingPast else { return nil }
+        let question = known.openQuestions(week, guess).first
+        // What they want in their week is a question itself. Only the limits of today are more than that.
+        if known.needsWeek, case .wasRace = question { return question }
+        return known.needsWeek ? nil : question
     }
 }
 
@@ -178,7 +201,26 @@ extension WeekMix {
     }
 }
 
+extension WeekGuess {
+    /// What the app wouldn't do by itself: ", on 6 days a week and sometimes twice on one day"
+    fileprivate var more: String? {
+        let more = [
+            usualDays.map { $0 > 6 ? "every day" : "on \($0) days a week" },
+            doublesUp ? "sometimes twice on one day" : nil,
+        ].compactMap(\.self)
+        return more.isEmpty ? nil : ", " + more.joined(separator: " and ")
+    }
+}
+
 extension WeekSettings {
+    /// With what the question about the mix says. The app never plans more than 6 days.
+    fileprivate func with(_ guess: WeekGuess?) -> WeekSettings {
+        var week = self
+        if let days = guess?.usualDays { week.daysAWeek = min(6, days) }
+        if guess?.doublesUp == true { week.allowsTwoWorkouts = true }
+        return week
+    }
+
     /// The times are the app's own, so the words don't say that they are the user's.
     fileprivate var timeWords: String {
         let (weekdays, weekend) = (Set(minutes[..<5]), Set(minutes[5...]))

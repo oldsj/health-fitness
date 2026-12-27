@@ -214,6 +214,12 @@ extension Decision {
                 guard let spot = rules.pain.first(where: { $0.issueID == id }) else { continue }
                 return ("There's no check-in for \(spot.area.yours) this morning", [.pain])
             case .doneForToday: return ("You've already trained today", [.week])
+            case .afterRace(let race) where race.isOnlyPossible:
+                let run =
+                    race.daysSince == 0
+                    ? "Today's run"
+                    : race.daysSince == 1 ? "Yesterday's run" : "Your run \(race.daysSince) days ago"
+                return ("\(run) may have been a race", [.training, .race])
             case .afterRace(let race):
                 return (
                     race.daysSince == 0

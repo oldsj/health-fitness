@@ -39,7 +39,7 @@ private struct Root: View {
             case .opening: Rectangle().fill(.paper).ignoresSafeArea()
             case .failed(let error): Failed(error: error)
             case .ready:
-                if model.local.isSetUp, !isOpening {
+                if model.local.isSetUp || model.isOpeningSkipped, !isOpening {
                     Tabs().transition(.opacity)
                 } else {
                     Opening { withAnimation(.easeOut(duration: 0.35)) { isOpening = false } }

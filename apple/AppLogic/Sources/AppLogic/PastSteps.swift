@@ -18,9 +18,17 @@ extension Known {
     public var hasWeek: Bool { config.plan.mix != Mix() }
 
     /// The past is enough for a pick, but it shows no usual week. Only the user can say what they want in it.
-    public var needsWeek: Bool { !hasWeek && isPastEnough }
+    public var needsWeek: Bool { !hasWeek && (isPastEnough || isPastEnoughForLifts) }
 
-    private var isPastEnough: Bool { steps.open.contains(.plan) }
+    private var isPastEnough: Bool { isPastRead && steps.open.contains(.plan) }
+
+    /// Health has no workout, and the lifts from a file or logged here go back far enough. Whether a week has
+    /// anything else in it, only the user can say.
+    private var isPastEnoughForLifts: Bool {
+        guard isPastRead, let first = pastFacts.liftsFrom else { return false }
+        return PastSteps(PastFacts(from: first), usualWeekKm: nil, on: today, config: config).open
+            .contains(.plan)
+    }
 
     /// How far away the pick is. `nil` once it is there.
     public var waitForPlan: PastSteps.Wait? { steps.waits.first { $0.step == .plan } }
@@ -69,11 +77,7 @@ extension Known {
 extension HealthImport.Progress {
     /// Reads the 90 days again at the next chance, for when the user asks and only our own workouts are here.
     /// They may have let the app read more since, and Health doesn't say so.
-    public mutating func readAgain() {
-        let nights = nights
-        self = Self()
-        self.nights = nights
-    }
+    public mutating func readAgain() { isStale = true }
 }
 
 extension PastFacts {
@@ -91,7 +95,8 @@ extension PastFacts {
         var from = try reader.firstWorkout(ours: ourBundles()).map { max($0.date, readFrom ?? $0.date) }
         // Lifts have other sources: a file, and what was logged here. They know nothing of runs, rides and
         // walks, so for a week with any of those they aren't the past.
-        if onlyLifts, let lift = try reader.firstLift()?.date { from = min(from ?? lift, lift) }
+        let firstLift = try reader.firstLift()?.date
+        if onlyLifts, let firstLift { from = min(from ?? firstLift, firstLift) }
         self.init(
             from: from,
             nothingOlder: Set(
@@ -99,6 +104,7 @@ extension PastFacts {
                     answers.last { $0.body.question == Question.nothingOlder(source) }?.body.value
                         == .bool(true)
                 }))
+        if from == nil { liftsFrom = firstLift }
     }
 
     /// From a day that a version of the app sent which didn't say more.

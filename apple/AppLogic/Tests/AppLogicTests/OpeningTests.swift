@@ -17,7 +17,7 @@ extension Phone {
 
     @discardableResult
     fileprivate func guess() throws -> Bool {
-        try store.guessWeek(known(), health: file.state.health, locale: locale)
+        try store.guessWeek(known(), locale: locale)
     }
 }
 
@@ -39,6 +39,10 @@ private func own(_ start: StartingMix) -> WeekSettings {
     let (week, guess) = try phone.settings()
     #expect(week!.mix.runs > 0 && guess!.parts.contains(.mix) && guess!.weeks >= 4)
     #expect(try phone.known().hasPlan)
+    // The careful start wants more runs of a week that is only a guess.
+    #expect(try phone.known().config.plan.isMixGuessed)
+    try phone.store.save(week!, saying: .mix, now: now)
+    #expect(try !phone.known().config.plan.isMixGuessed)
 }
 
 @Test func withoutAUsualWeekOnlyTheUserCanSay() async throws {
@@ -87,20 +91,43 @@ private func own(_ start: StartingMix) -> WeekSettings {
     #expect(try !phone.guess())
     #expect(try phone.settings().week == own(.strength))
 
-    // Also if they had said only a part of it, however often the guess was made better here.
-    let everything = InventedHealth(.runner, now: now, calendar: calendar).all
+    // Also if they had said only a part of it.
     let (partly, new) = (try Phone(), try Phone())
-    try await partly.read(FakeHealth(everything))
-    try partly.guess()
-    try partly.store.save(own(.strength), saying: .mix, now: now)
-    let health = FakeHealth(everything)
-    for months in [1, 1, .max] {
-        await health.fail(after: months)
-        try? await new.read(health)
-        #expect(try new.guess())
+    for phone in [partly, new] {
+        try await phone.read(InventedHealth(.runner, now: now, calendar: calendar))
+        try phone.guess()
     }
+    try partly.store.save(own(.strength), saying: .mix, now: now)
     _ = try new.store.bringIn(partly.store.export())
     #expect(try new.settings().week == own(.strength) && !new.settings().guess!.parts.contains(.mix))
+}
+
+/// What the user said on this phone stays, whatever the dates are, and the rest of a guess comes from the copy.
+@Test func aCopyReplacesOnlyWhatIsStillAGuess() async throws {
+    let before = try Phone()
+    var old = own(.strength)
+    (old.minutes, old.daysAWeek, old.liftsTrainLegs) = ([0, 45, 45, 45, 45, 90, 0], 4, true)
+    try before.store.write(now: now.addingTimeInterval(-90 * 86_400)) { [old] in try old.save($0) }
+
+    let phone = try Phone()
+    try await phone.read(InventedHealth(.runner, now: now, calendar: calendar))
+    try phone.guess()
+    let guessed = try #require(try phone.settings().week)
+    try phone.store.save(guessed, saying: .mix, now: now)
+    _ = try phone.store.bringIn(before.store.export())
+    var expected = old
+    expected.mix = guessed.mix
+    #expect(try phone.settings().week == expected && phone.settings().guess == nil)
+
+    // Yes to all of it, with nothing changed: from then on it is as new as any other word of theirs.
+    let other = try Phone()
+    try await other.read(InventedHealth(.runner, now: now, calendar: calendar))
+    try other.guess()
+    for part in try #require(try other.settings().guess).parts {
+        try other.store.save(guessed, saying: part, now: now)
+    }
+    _ = try other.store.bringIn(before.store.export())
+    #expect(try other.settings().week == guessed && other.settings().guess == nil)
 }
 
 @Test func theOpeningGoesOnWhereItStopped() async throws {
@@ -131,6 +158,15 @@ private func own(_ start: StartingMix) -> WeekSettings {
     let later = try phone.store.refresh(
         health: again.state.health, now: now.addingTimeInterval(2 * 86_400), in: zone)
     #expect(later.history.through == today)
+    // One month could allow more than all three do. So there is no pick, whatever the user says, and a run has the
+    // limits of someone whose past nobody knows.
+    try phone.store.write(now: now) {
+        try own(.running).save($0)
+        try $0.answer(Question.nothingOlder(.workouts), .bool(true), on: today)
+    }
+    let partly = try phone.store.refresh(health: again.state.health, now: now, in: zone)
+    #expect(partly.hasWeek && !partly.hasPlan && !partly.isPastRead && partly.log.from == nil)
+    #expect(partly.log.needsLongestRun(on: today) && partly.ownWorkouts().run?.isEasyOnly == true)
 
     await health.fail(after: .max)
     await nights.fail(after: .max)

@@ -14,6 +14,8 @@ public struct LocalState: Codable, Equatable, Sendable {
     public var isSetUp = false
     /// The user tapped the button on the first page, so the next launch goes on reading without it.
     public var isOpeningBegun: Bool?
+    /// A saved copy came in before that.
+    public var hasCopy: Bool?
     public var health = HealthImport.Progress()
     /// On the phone, how far back everything older was read. `nil` before that began.
     public internal(set) var older: OlderImport.Progress?

@@ -25,7 +25,9 @@
             #else
                 let person = chosen ?? .runner
             #endif
-            let health = InventedHealth(person, days: 500, now: .now, calendar: .current)
+            var health = InventedHealth(person, days: 500, now: .now, calendar: .current)
+            let raceAgo = UserDefaults.standard.integer(forKey: raceKey)
+            if raceAgo > 0 { health.raceAgo = raceAgo }
             let nights = InventedNights(
                 person, lastNight: lastNight ?? .usual, days: 200, now: .now, calendar: .current)
             let seconds = UserDefaults.standard.double(forKey: slowKey)
@@ -37,6 +39,9 @@
 
         /// `-slowHealth 1` makes each part of the past take a second, to see it come in, or to stop it halfway.
         static let slowKey = "slowHealth"
+
+        /// `-pastRace 9` adds a race that nobody named, 9 days ago.
+        static let raceKey = "pastRace"
 
         static let ageKey = "dayAge"
 

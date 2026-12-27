@@ -152,6 +152,12 @@ actor FakeHealth: HealthSource {
 
     for workout in InventedHealth(.runner, now: now, calendar: calendar).all { await health.add(workout) }
     try phone.file.update { $0.health.readAgain() }
+    // What was known stays until all of it is read again.
+    let before = phone.file.state.health
+    await health.fail(after: 1)
+    await #expect(throws: CocoaError.self) { try await phone.read(health) }
+    #expect(phone.file.state.health == before && before.lastRead != nil)
+    await health.fail(after: .max)
     try await phone.read(health)
     let known = try phone.known()
     // Only the week is missing then.
@@ -166,11 +172,10 @@ actor FakeHealth: HealthSource {
     await health.fail(after: 1)
     await #expect(throws: CocoaError.self) { try await phone.read(health) }
 
-    // The newest month is there, and what came before it is unknown.
+    // The newest month is there. The rules look at three, so it counts as nothing known.
     let first = try phone.known()
     #expect(!first.workouts.isEmpty && first.workouts.count < everything.count / 2)
-    #expect(first.log.from == today.adding(days: -29))
-    #expect(!first.log.isKnown(today.adding(days: -40)))
+    #expect(!first.isPastRead && first.log.from == nil)
 
     await health.fail(after: .max)
     try await phone.read(health)
