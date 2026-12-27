@@ -53,7 +53,9 @@ struct HealthKitSource: HealthSource {
     func changes(
         since bookmark: Data
     ) async throws -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) {
-        let anchor = try NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: bookmark)
+        guard
+            let anchor = try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: bookmark)
+        else { throw UnreadableBookmark() }
         let result = try await changes(after: anchor)
         return (try await read(result.added), result.deleted, result.bookmark)
     }

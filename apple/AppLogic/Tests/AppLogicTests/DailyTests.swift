@@ -366,17 +366,45 @@ func aMissedMondayCountsAlsoIfTheAppWasNotOpened(sundayWasOpened: Bool) async th
             id: UUID(), kind: .other, start: start, end: start.addingTimeInterval(minutes * 60),
             timeZone: zone, source: "com.example.other", effort: 5)
     }
-    let run = try #require(before.known.workouts.last { $0.body.type == "run" }?.body)
+    let runs = before.known.workouts.filter { $0.body.type == "run" }
+    let (gone, run) = (runs[runs.count - 2], runs.last!.body)
     let old = now.addingTimeInterval(-20 * 86_400)
-    for one in [other(run.startedAt.date, minutes: run.minutes), other(old, minutes: 50)] {
+    // A walk that another app has without its name, and one in the middle of a match.
+    func walk(_ start: Date) -> HealthWorkout {
+        HealthWorkout(
+            id: UUID(), kind: .walk, start: start, end: start.addingTimeInterval(1_800), timeZone: zone,
+            source: "com.apple.health", km: 2)
+    }
+    let stroll = now.addingTimeInterval(-15 * 86_400)
+    for one in [
+        other(run.startedAt.date, minutes: run.minutes), other(old, minutes: 50),
+        walk(old.addingTimeInterval(600)), walk(stroll), other(stroll, minutes: 32),
+    ] {
         await health.add(one)
     }
-    // As an older version left it.
+    // As an older version left it, and the user deleted a run in Health since.
+    await health.delete(try #require(UUID(uuidString: gone.id.text)))
     try phone.file.update { $0.health.hasOthers = nil }
     try await phone.read(health)
     let read = try phone.open(at: now)
     #expect(read.known.history.others?.map(\.minutes) == [50])
-    #expect(read.known.history.runs == before.known.history.runs && !read.pick.isDone)
+    #expect(read.known.history.runs == before.known.history.runs.filter { $0.id != gone.id.text })
+    #expect(!read.pick.isDone)
+
+    // Our own record of a run that isn't in Health yet, and another app's nameless copy of it.
+    let own = RecordID.new()
+    let start = now.addingTimeInterval(-5 * 86_400 - 3 * 3_600)
+    try phone.store.write(now: now) {
+        try $0.save(
+            RunSession(
+                startedAt: Moment(start), endedAt: Moment(start + 1_500), day: Day(today.adding(days: -5)),
+                tz: zone.identifier, indoor: false, activeSeconds: 1_470, km: 4, endedAs: .done),
+            id: own)
+    }
+    await health.add(other(start, minutes: 26))
+    try await phone.read(health, at: now.addingTimeInterval(30))
+    let recorded = try phone.open(at: now.addingTimeInterval(30)).known.history
+    #expect(recorded.others?.map(\.minutes) == [50] && recorded.runs.contains { $0.id == own.text })
 
     await health.add(other(now.addingTimeInterval(-3_600), minutes: 50))
     try await phone.read(health, at: now.addingTimeInterval(60))

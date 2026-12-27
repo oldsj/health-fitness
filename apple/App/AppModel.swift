@@ -79,6 +79,8 @@ final class AppModel {
     @ObservationIgnored private var readsBegun = 0
     @ObservationIgnored private var isReadingNews = false
     private var isBusy: Bool { reading != nil && !isStalled }
+    /// Something was changed during a read. Its pick still has to be kept, and the watch has to get it.
+    @ObservationIgnored private var hasOpenChange = false
 
     @ObservationIgnored private var store: Store!
     @ObservationIgnored private var file: LocalStateFile!
@@ -128,6 +130,13 @@ final class AppModel {
             try store.write(now: .now) { try $0.keep(pick, known) }
         }
         sendToWatch(day: !isReading)
+        if !isReading { hasOpenChange = false }
+    }
+
+    /// After a change here or on the watch. During a read, the end of that read keeps the pick.
+    private func loadChange() throws {
+        if isBusy { hasOpenChange = true }
+        try load(isReading: isBusy)
     }
 
     /// The week that a pick belongs to, as a picture.
@@ -199,7 +208,7 @@ final class AppModel {
     func save(_ change: (Writer) throws -> Void) -> Bool {
         attempt("That wasn't saved") {
             try store.write(now: .now, change)
-            try load(isReading: isBusy)
+            try loadChange()
         }
     }
 
@@ -209,7 +218,7 @@ final class AppModel {
     func save(_ week: WeekSettings, saying part: WeekGuess.Part?) -> Bool {
         attempt("That wasn't saved") {
             try store.save(week, saying: part, now: .now)
-            try load(isReading: isBusy)
+            try loadChange()
         }
     }
 
@@ -243,7 +252,7 @@ final class AppModel {
     func change(_ title: String, _ change: @escaping @Sendable (Writer) throws -> Void) async -> Bool {
         guard await away(title, { try $0.write(now: .now, change) }) != nil else { return false }
         return attempt("Something can't be read") {
-            try load(isReading: isBusy)
+            try loadChange()
             // Lifts from a file can be a past with a usual week.
             if local.isSetUp, week?.isOpen == true { try guessWeek() }
         }
@@ -275,7 +284,7 @@ final class AppModel {
         let isSaved = attempt("That wasn't saved") {
             do {
                 try store.write(now: .now) { try $0.save(draft, keeping: keeping) }
-                try load(isReading: isBusy)
+                try loadChange()
             } catch let open as WeightQuestion {
                 question = open
             }
@@ -291,7 +300,7 @@ final class AppModel {
         change(&wishes)
         _ = attempt("That wasn't saved") {
             try file.update { $0.liftWishes = wishes }
-            try load(isReading: isBusy)
+            try loadChange()
         }
     }
 
@@ -443,15 +452,17 @@ final class AppModel {
         }
         guard !Task.isCancelled else { return }
         (reading, hasTriedHealth, isStalled) = (nil, true, false)
-        // The phone is locked. The day stays as it is, here and on the watch, until the next time.
-        if isNews, isRead == nil { return }
+        // The phone is locked. The day stays as it is, here and on the watch, until the next time. Only what was
+        // changed meanwhile goes on.
+        if isNews, isRead == nil, !hasOpenChange { return }
         _ = attempt("Something can't be read") {
             // First the week, so that no pick is kept from an older guess.
             if week?.isOpen != false {
                 try load(isReading: true)
                 try guessWeek()
             }
-            try load(isUnseen: isNews && UIApplication.shared.applicationState == .background)
+            let isBackground = UIApplication.shared.applicationState == .background
+            try load(isUnseen: isNews && isBackground && !hasOpenChange)
         }
         look(at: past)
         // In the background the system gives the app only a moment.
@@ -575,7 +586,7 @@ final class AppModel {
         guard phase == .ready, let received = try? exchange.receive(message, now: .now) else { return }
         if let reply = received.reply { link.send(receipts: reply) }
         if received.hasChanges {
-            _ = attempt("Something can't be read") { try load(isReading: isBusy) }
+            _ = attempt("Something can't be read") { try loadChange() }
         } else if received.isNewDevice {
             sendToWatch(day: false)
         }
@@ -607,7 +618,7 @@ final class AppModel {
     func copyWasSaved(at url: URL) {
         _ = attempt("That wasn't saved") {
             try file.update { $0.copyWasSaved(in: url.resolvingSymlinksInPath().path, at: .now) }
-            try load(isReading: isBusy)
+            try loadChange()
         }
     }
 
@@ -678,7 +689,7 @@ final class AppModel {
             defer { if isOpen { url.stopAccessingSecurityScopedResource() } }
             let result = try store.bringIn(Data(contentsOf: url))
             if !local.isSetUp { try file.update { $0.hasCopy = true } }
-            try load(isReading: isBusy)
+            try loadChange()
             problem = Problem(
                 title: "The copy is in",
                 text: "\(result.added) new, \(result.updated) updated, \(result.unchanged) already here.")

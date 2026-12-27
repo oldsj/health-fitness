@@ -75,6 +75,9 @@ public protocol HealthSource: Sendable {
     func oldest() async throws -> Date?
 }
 
+/// From `changes`: nobody can tell any more what the bookmark stood for.
+public struct UnreadableBookmark: Error { public init() {} }
+
 /// Brings workouts from Health into the database: the last 90 days, newest month first, and after
 /// that only what changed. It can stop at any point. The next run goes on from the last whole month,
 /// and reading something twice changes nothing. On the phone, `OlderImport` then brings in the rest.
@@ -157,6 +160,15 @@ public struct HealthImport: Sendable {
         if progress.startedAt == nil || progress.isStale == true || progress.hasOthers != true || sharesMore
             || (progress.isComplete && !progress.hasFound)
         {
+            // Reading it all again doesn't show what was deleted or corrected in Health since the last time. Only
+            // the changes since then do. Without them such a workout would go on counting.
+            if let bookmark = progress.bookmark {
+                do {
+                    let changes = try await source.changes(since: bookmark)
+                    try Task.checkCancellation()
+                    _ = try save(changes, from: progress.startedAt ?? now, now: now, today: today)
+                } catch is UnreadableBookmark {}
+            }
             let nights = progress.nights
             progress = Progress()
             progress.hasOthers = true
@@ -188,11 +200,8 @@ public struct HealthImport: Sendable {
         let changes = try await source.changes(since: bookmark)
         // An effort rated later, or heart rate that arrives late, doesn't change the workout itself.
         let lately = try await workouts(from: now.addingTimeInterval(-7 * Self.day), to: now)
-        // The phone keeps old ones too, such as those that another app adds later. The watch needs none of them.
-        let oldest = Self.start(ofMonth: Self.months - 1, before: startedAt)
-        let changed = changes.added.filter { store.role == .phone || $0.start >= oldest } + lately
         progress.hasFound =
-            try save(changed, deleted: changes.deleted, now: now, today: today) || progress.hasFound
+            try save(changes, and: lately, from: startedAt, now: now, today: today) || progress.hasFound
         progress.bookmark = changes.bookmark
         progress.lastRead = now
         try file.update { $0.health = progress }
@@ -205,6 +214,17 @@ public struct HealthImport: Sendable {
         let found = try await source.workouts(from: from, to: to)
         try Task.checkCancellation()
         return found
+    }
+
+    /// What Health added and deleted since a bookmark.
+    private func save(
+        _ changes: (added: [HealthWorkout], deleted: [UUID], bookmark: Data), and more: [HealthWorkout] = [],
+        from startedAt: Date, now: Date, today: Day
+    ) throws -> Bool {
+        // The phone keeps old ones too, such as those that another app adds later. The watch needs none of them.
+        let oldest = Self.start(ofMonth: Self.months - 1, before: startedAt)
+        let added = changes.added.filter { store.role == .phone || $0.start >= oldest }
+        return try save(added + more, deleted: changes.deleted, now: now, today: today)
     }
 
     /// Returns whether there was a workout to save.
@@ -302,15 +322,27 @@ extension Store::Workout {
 
     fileprivate var seconds: Double { endedAt.date.timeIntervalSince(startedAt.date) }
 
-    fileprivate var isOther: Bool { type == HealthWorkout.Kind.other.rawValue }
+    var isOther: Bool { type == HealthWorkout.Kind.other.rawValue }
 
-    /// Of the same type, and they overlap by at least half of the shorter one. An app that doesn't name a run, a
-    /// ride or a lift saves it as something else, so that is a copy if most of it is in one of those.
+    /// Of the same type, and they overlap by at least half of the shorter one. Something else can be a copy too.
     fileprivate func isCopy(of other: Store::Workout) -> Bool {
-        guard type == other.type || isOther && other.loadsBody else { return false }
-        let overlap =
-            min(endedAt, other.endedAt).date.timeIntervalSince(max(startedAt, other.startedAt).date)
-        return overlap > 0 && overlap >= (type == other.type ? min(seconds, other.seconds) : seconds) / 2
+        if isOther, !other.isOther {
+            return isNamelessCopy(of: (other.startedAt, other.endedAt), isWalk: !other.loadsBody)
+        }
+        let overlap = overlap(with: other.startedAt, other.endedAt)
+        return type == other.type && overlap > 0 && overlap >= min(seconds, other.seconds) / 2
+    }
+
+    /// An app that doesn't name a run, a ride or a lift saves it as something else, so that is a copy if most of it
+    /// is in one of those. A match can have a walk recorded in it, so with a walk they have to be about the same.
+    func isNamelessCopy(of time: (start: Moment, end: Moment), isWalk: Bool = false) -> Bool {
+        let overlap = overlap(with: time.start, time.end)
+        let longer = max(seconds, time.end.date.timeIntervalSince(time.start.date))
+        return isOther && overlap > 0 && overlap >= (isWalk ? longer * 0.8 : seconds / 2)
+    }
+
+    private func overlap(with start: Moment, _ end: Moment) -> Double {
+        min(endedAt, end).date.timeIntervalSince(max(startedAt, start).date)
     }
 }
 

@@ -223,12 +223,13 @@ public struct Known: Sendable {
             return Lift(lift, trainedLegs: legs ?? (profile?.liftsTrainLegs == true ? true : nil))
         }
         // Our own lifts count from the finish, also when Health doesn't have them yet or never gets them.
-        history.lifts += logged.filter { lift in
+        let onlyLogged = logged.filter { lift in
             !all.contains { $0.body.liftSessionID == lift.id }
                 && !workouts.contains { workout in
                     workout.body.type == "lift" && lift.isSame(as: workout.body)
                 }
-        }.map { Lift($0) }
+        }
+        history.lifts += onlyLogged.map { Lift($0) }
         history.rides = workouts.filter { $0.body.type == "ride" }.map {
             Ride($0, isPlanned: past.has(.ride, on: $0.body.day.date))
         }
@@ -237,7 +238,13 @@ public struct Known: Sendable {
                 id: $0.id.text, day: $0.body.day.date, minutes: $0.body.minutes,
                 isPlanned: past.has(.walk, on: $0.body.day.date))
         }
-        history.others = workouts.filter { $0.body.type == "other" }.map {
+        // Another app may have saved one of those without its name. `HealthImport` finds the copies in Health.
+        let onlyOurs =
+            recorded.filter { $0.workout == nil }.map { ($0.session.body.startedAt, $0.session.body.endedAt) }
+            + onlyLogged.filter { !$0.isTimeUnknown }.map { ($0.startedAt, $0.endedAt ?? $0.lastActivity) }
+        history.others = workouts.filter { workout in
+            workout.body.isOther && !onlyOurs.contains { workout.body.isNamelessCopy(of: $0) }
+        }.map {
             OtherWorkout(
                 id: $0.id.text, day: $0.body.day.date, minutes: $0.body.minutes, effort: Effort($0.body))
         }

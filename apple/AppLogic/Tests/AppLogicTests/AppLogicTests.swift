@@ -142,9 +142,10 @@ actor FakeHealth: HealthSource {
         asked.append(from)
         return all.filter { from <= $0.start && $0.start < to }
     }
-    func bookmark() -> Data { Data(count: recorded.count) }
+    func bookmark() -> Data { Data([recorded.count, deleted.count].map(UInt8.init)) }
     func changes(since bookmark: Data) -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) {
-        (Array(recorded.dropFirst(bookmark.count)), deleted, self.bookmark())
+        let known = (bookmark + [0, 0]).map(Int.init)
+        return (Array(recorded.dropFirst(known[0])), Array(deleted.dropFirst(known[1])), self.bookmark())
     }
     func sharedFrom() -> Date? { shared }
     func oldest() -> Date? { all.map(\.start).min() }

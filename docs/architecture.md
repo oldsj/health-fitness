@@ -299,12 +299,13 @@ Ask for the needed types first and the helpful ones when a feature uses them.
 
 The day has to be right before anyone opens the app, on the watch too. So on the phone Health wakes the app when there is something new, and `HealthNews` in `apple/App` listens. The entitlement is `com.apple.developer.healthkit.background-delivery`. It does not work in the simulator.
 
-- **What wakes it:** workouts and sleep at once, and heart rate, SDNN and beats once an hour at most, because those come in all day long. The queries start at every launch, before there is a screen. A kind that the user was never asked about is an error, and its query starts again after the question. The background never asks.
+- **What wakes it:** workouts and sleep at once, and heart rate, SDNN and beats once an hour at most, because those come in all day long. The queries start at every launch, before there is a screen. A kind that the user was never asked about is an error, and its query starts again after the question. After any other error, such as on a locked phone, the query stays, because Apple doesn't say that it ends. It is also replaced with a new one when the phone is unlocked, if the app still runs then, and at the next opening. The background never asks.
 - **What it does:** the same read as on opening, a new pick, and the new day to the watch. News of several kinds at once is one read.
-- **The phone is locked:** the read fails, and nothing changes. The day here and on the watch stays the one from the last read, with its date. The next news or the next opening tries again.
+- **The phone is locked:** the read fails, and nothing changes. The day here and on the watch stays the one from the last read, with its date. The next news or the next opening tries again. Something that the user changed during that read, here or on the watch, still gives a new pick and goes to the watch.
 - **Health always gets its answer,** at the latest after 20 seconds, also after an error or when Health says nothing. Otherwise it stops waking the app.
 - **One read at a time.** News waits for a read that is going on. Opening the app doesn't wait: it cancels a read that the app began by itself and starts its own, because the phone may have been locked before. A read that is canceled saves nothing more.
 - **A pick that nobody saw isn't kept.** It would count as a plan that wasn't followed.
+- **What only a real phone shows:** whether a query goes on after an error on a locked phone, whether the news of a workout done with the phone locked comes again after unlocking, and how late the system wakes the app.
 
 ### Nights
 
@@ -339,12 +340,13 @@ The day has to be right before anyone opens the app, on the watch too. So on the
 ### Duplicates and other apps
 
 1. Keep every source workout with its UUID and the source app's bundle ID. Never store, log or send the source *name*, which often contains the owner's first name. The ID of Apple's Workout app ends in a code for the device, so only `com.apple.health` is kept.
-2. Group workouts of matching type when they overlap by at least half of the shorter one.
+2. Group workouts of matching type when they overlap by at least half of the shorter one. An app that doesn't name a run, a ride or a lift saves it as something else, so that is a copy too if at least half of it is in one of those, or in our own record of one that Health doesn't have. With a walk they have to be about the same: at least 80% of the longer one. A match can have a walk recorded in it.
 3. Choose one to count: a run or lift that our app recorded first, then Apple's Workout app, then others.
 4. Take heart rate from the raw samples in that time window, whichever app recorded the workout.
 5. Count the group once, for training load and for what the week still owes.
 6. A lift from a [StrongLifts file](#importing-stronglifts-history) belongs to the workout that StrongLifts saved to Health for it, and both count as one. If the lift is taken back or replaced, the workout is free for another one.
-7. Leave out any workout that has the metadata key `TestWorkout`. The test app puts it on every workout it saves.
+7. When everything is read again, for example after an update that reads more kinds, first apply what Health added and deleted since the last read. Otherwise a run that the user deleted or corrected there goes on counting. If Health's bookmark can't be read any more, such a run stays until the user leaves it out in the app. Nothing is deleted only because Health doesn't show it, because Health also shows less when the user takes access away.
+8. Leave out any workout that has the metadata key `TestWorkout`. The test app puts it on every workout it saves.
 
 **The day of a workout** comes from the time zone in it (`HKMetadataKeyTimeZone`), which our app puts on the runs and lifts it saves. One without gets the zone the device is in when it is first read, and keeps that day however far the user travels before it is read again.
 
