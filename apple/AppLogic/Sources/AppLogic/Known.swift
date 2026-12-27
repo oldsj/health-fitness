@@ -50,7 +50,8 @@ public struct Known: Sendable {
     public let workouts: [Saved<Store::Workout>]
     public let races: Set<RecordID>
     public let leftOut: [Saved<Store::Workout>]
-    /// Lifts of today and yesterday from another app that may have trained legs. Nobody has said yet.
+    /// Lifts of today and yesterday from another app that may have trained legs. Nobody has said yet, and nobody
+    /// logged its sets.
     public let liftsToAskAbout: [Saved<Store::Workout>]
     /// How many copies from other apps don't count, in the last 90 days.
     public let copies: Int
@@ -151,12 +152,6 @@ public struct Known: Sendable {
         let isLeftOut = Set(leftOut.map(\.id))
         let workouts = counted.filter { !isLeftOut.contains($0.id) }
         self.workouts = workouts
-        liftsToAskAbout = workouts.filter { workout in
-            workout.body.type == "lift" && workout.body.liftSessionID == nil
-                && profile?.liftsTrainLegs != true
-                && today.days(since: workout.body.day.date) <= 1
-                && reply(Question.trainedLegs, about: workout.id) == nil
-        }
 
         let runsOfDay = Dictionary(grouping: workouts.filter { $0.body.type == "run" }) { $0.body.day.date }
         let recorded = try reader.recordedRuns(among: counted, today: today)
@@ -219,19 +214,35 @@ public struct Known: Sendable {
         let firstLift = sent?.snapshot.derived.asOf ?? today.adding(days: -HealthImport.months * 30)
         let logged = try reader.lifts(days: Day(min(firstLift, today))...Day(today))
             .filter { $0.state == .finished && $0.hasWork }.compactMap { try reader.lift($0.id) }
-        history.lifts = workouts.filter { $0.body.type == "lift" }.map { lift in
-            if let id = lift.body.liftSessionID, let ours = logged.first(where: { $0.id == id }) {
+        let lifts = workouts.filter { $0.body.type == "lift" }
+        // The log of each: the one that it was saved with, or else one of the same time that no workout has. Then the
+        // sets are known, and nothing is asked about it.
+        var logs: [RecordID: LiftSession] = [:]
+        for lift in lifts {
+            logs[lift.id] = lift.body.liftSessionID.flatMap { id in logged.first { $0.id == id } }
+        }
+        let linked = Set(all.compactMap(\.body.liftSessionID))
+        for ours in logged where !linked.contains(ours.id) {
+            let same = lifts.first {
+                logs[$0.id] == nil && $0.body.liftSessionID == nil && ours.isSame(as: $0.body)
+            }
+            if let same { logs[same.id] = ours }
+        }
+        liftsToAskAbout = lifts.filter { lift in
+            logs[lift.id] == nil && lift.body.liftSessionID == nil && profile?.liftsTrainLegs != true
+                && today.days(since: lift.body.day.date) <= 1
+                && reply(Question.trainedLegs, about: lift.id) == nil
+        }
+        history.lifts = lifts.map { lift in
+            if let ours = logs[lift.id] {
                 return Lift(ours, minutes: lift.body.minutes, effort: Effort(lift.body))
             }
             let legs = reply(Question.trainedLegs, about: lift.id).flatMap(Bool.init(json:))
             return Lift(lift, trainedLegs: legs ?? (profile?.liftsTrainLegs == true ? true : nil))
         }
         // Our own lifts count from the finish, also when Health doesn't have them yet or never gets them.
-        let onlyLogged = logged.filter { lift in
-            !all.contains { $0.body.liftSessionID == lift.id }
-                && !workouts.contains { workout in
-                    workout.body.type == "lift" && lift.isSame(as: workout.body)
-                }
+        let onlyLogged = logged.filter { ours in
+            !linked.contains(ours.id) && !lifts.contains { ours.isSame(as: $0.body) }
         }
         history.lifts += onlyLogged.map { Lift($0) }
         history.rides = workouts.filter { $0.body.type == "ride" }.map {

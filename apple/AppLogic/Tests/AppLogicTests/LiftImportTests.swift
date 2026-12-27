@@ -473,6 +473,47 @@ private func log(_ lifts: [(day: Int, number: Int, start: String, sets: String)]
     }
 }
 
+/// "Did you train legs?" is for a lift that nobody knows the sets of. Whichever comes first, the file or Health.
+@Test func legsAreNotAskedAboutOnceTheSetsAreHere() async throws {
+    let lifted = HealthWorkout(
+        id: UUID(), kind: .lift, start: at(18, 7), end: at(18, 9, 24), timeZone: zone,
+        source: "com.example.other", km: nil)
+    let file = Data(
+        """
+        Date,Workout,Workout Name,Exercise,Start Time,End Time,Set 1 (Reps),Set 1 (KG),Set 2 (Reps),Set 2 (KG)
+        2026/03/18,1,A,Bench Press,07:05,09:20,5,40,5,40
+        """.utf8)
+    func check(_ phone: Phone) throws {
+        let known = try phone.known()
+        #expect(known.liftsToAskAbout.isEmpty)
+        #expect(known.history.lifts.map(\.sets) == [2] && known.history.lifts.map(\.legs) == [.hardSets(0)])
+    }
+
+    let phone = try Phone()
+    try await phone.read(FakeHealth([lifted]))
+    // Legs may have been trained, until somebody says something else.
+    #expect(try phone.known().liftsToAskAbout.count == 1)
+    #expect(try phone.known().history.lifts.map(\.legs) == [.unknown])
+    try phone.add(phone.draft(file))
+    try check(phone)
+
+    let other = try Phone()
+    try other.add(other.draft(file))
+    try await other.read(FakeHealth([lifted]))
+    try check(other)
+
+    // Two that day, and the file doesn't say when: one of them is it, and the other one is asked about.
+    let second = HealthWorkout(
+        id: UUID(), kind: .lift, start: at(18, 10), end: at(18, 10, 40), timeZone: zone,
+        source: "com.example.other", km: nil)
+    let open = try Phone()
+    try open.add(
+        open.draft(Data(String(decoding: file, as: UTF8.self).replacing("07:05,09:20", with: ",").utf8)))
+    try await open.read(FakeHealth([lifted, second]))
+    #expect(
+        try open.known().liftsToAskAbout.count == 1 && open.known().history.lifts.map(\.sets) == [2, nil])
+}
+
 @Test func theWeightsShownAreTheOnesPlanned() throws {
     // The last squats are 67 days ago.
     let head = "Date,Workout,Workout Name,Exercise,Start Time,End Time,Set 1 (Reps),Set 1 (KG)"
