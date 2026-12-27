@@ -11,6 +11,8 @@ struct LaidWeek {
     var lightLegsOn: LocalDate?
     /// Everything done and planned so far, as if the plan had been followed.
     var log: DayLog
+    /// Where the second hard run gave way, so that the week doesn't grow too much.
+    var gaveWayOn: LocalDate?
 
     /// What can hold the week in place.
     var plan: [PastPlan.Workout] { days.flatMap { day in day.workouts.map { .init(day.date, $0) } } }
@@ -533,16 +535,17 @@ final class WeekPlanner: Sendable {
                         return shorter(workout, km: km - over, on: date, limits, minutes: minutes, log)
                     }
                     // How far a run may go can follow from the one that is shorter now.
-                    guard km > (limits.maxRunKm ?? .infinity) + 1e-6 else { return workout }
-                    return less(
-                        of: workout, than: .init(date, workout), on: date, limits, minutes: minutes, log)
+                    guard let most = limits.maxRunKm, km > most + 1e-6 else { return workout }
+                    var slot = PastPlan.Workout(date, workout)
+                    slot.km = most
+                    return less(of: workout, than: slot, on: date, limits, minutes: minutes, log)
                 }
             }
             for workout in days[index].workouts {
                 log.add(planned: workout, on: date, config: config.training)
             }
         }
-        return LaidWeek(days: days, lightLegsOn: laid.lightLegsOn, log: log)
+        return LaidWeek(days: days, lightLegsOn: laid.lightLegsOn, log: log, gaveWayOn: second)
     }
 
     private func shorter(
@@ -555,8 +558,11 @@ final class WeekPlanner: Sendable {
         room.tighten(with: limits)
         if let part = room.maxShareOfWeek { room.maxRunKm = min(room.maxRunKm!, part * lengths.shareOfKm) }
         let time = [minutes, room.maxMinutes].compactMap(\.self).min()
-        return quality(on: date, room, most: room.maxRunKm!, minutes: time, log, inPlaceOf: workout)
+        let run =
+            quality(on: date, room, most: room.maxRunKm!, minutes: time, log, inPlaceOf: workout)
             ?? self.workout(.easy, on: date, room, minutes: minutes, log)
+        // Rounding can make it a shorter one.
+        return run.flatMap { Double($0.minutes ?? 0) < plan.runMinutes ? nil : $0 }
     }
 
     /// No longer and no harder than the planned one that it takes the place of.
