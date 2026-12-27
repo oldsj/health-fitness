@@ -103,11 +103,11 @@ public struct WellbeingLog: Hashable, Codable, Sendable {
 
         status.emergencies = EmergencySign.allCases.filter(signs.contains)
         if let last = easyFrom.max(by: { $0.day < $1.day }) {
-            // The easy day is over once a day with training has gone by.
-            status.needsEasyDay = !training.hasTrained(from: last.day, before: day)
+            // It is over once there was one. A hard run on the way back doesn't count as that.
+            status.needsEasyDay = !training.hasEasyDay(from: last.day, before: day)
             // Being ill since then doesn't stand in for it.
             status.wasEmergency = easyFrom.contains {
-                $0.isEmergency && !training.hasTrained(from: $0.day, before: day)
+                $0.isEmergency && !training.hasEasyDay(from: $0.day, before: day)
             }
         }
         return status

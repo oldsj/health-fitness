@@ -120,7 +120,7 @@ Any other workout, such as a swim, a class or a match, counts as training from `
 - With effort ≥ 7 it is a `hard_run` for the days around it, at any length. Without an effort it is one too: the careful answer. A rating in Apple's Fitness app within a week puts that right.
 - It is never one of the week's runs, rides or lifts, adds no distance, and brings up no check-in for a sore spot.
 - After one, today is done, and the days ahead are laid out around it. The week still owes a lift, quality or long run that was planned for today. On race day the race stays the pick.
-- It isn't the easy day that comes first after being ill or after an emergency sign, because nobody knows what it was like. That day still comes.
+- It isn't the easy day that comes first after being ill or after an emergency sign, because nobody knows what it was like. That day still comes. The same goes for a `hard_run`: only a day with training and without one is an easy day.
 - Stretching, yoga, tai chi, mindfulness and cooling down count only with an effort. Health rarely has one for them, and most aren't training.
 
 ### What the app does with ACWR
@@ -301,7 +301,7 @@ A check-in after a session belongs to the day of the session, also when it is sa
 
 Back pain with numbness, weakness or tingling in both legs, numbness around the genitals, or new bladder or bowel trouble is an emergency (R0).
 
-**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill, and it holds for a race too: a race is the hardest effort there is, so it waits until an easy day has gone well. Feeling fine again isn't enough. A mis-tap can be taken back within 10 minutes; after that, only a doctor's OK counts.
+**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill: a day with training and without a `hard_run`. It holds for a race too: a race is the hardest effort there is, so it waits until an easy day has gone well. Feeling fine again isn't enough. A mis-tap can be taken back within 10 minutes; after that, only a doctor's OK counts.
 
 **Signs that mean `worse`:** limping while running, any swelling, a dull spread ache when hopping, or, outside the bone areas, pain when walking.
 
