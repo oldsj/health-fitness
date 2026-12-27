@@ -174,11 +174,14 @@ extension Store {
 struct SaidHere {
     let week: WeekSettings
     let parts: Set<WeekGuess.Part>
+    /// The days that the question about days off was about.
+    let askedOff: [Int]
     let hasGym: Bool
 
     init?(_ reader: Reader) throws {
         guard let week = try WeekSettings(reader), let guess = try reader.weekGuess() else { return nil }
-        (self.week, parts, hasGym) = (week, guess.said, try reader.gymUnit() != nil)
+        (self.week, parts, askedOff) = (week, guess.said, guess.said.contains(.daysOff) ? guess.daysOff : [])
+        hasGym = try reader.gymUnit() != nil
         if parts.isEmpty, week.liftsTrainLegs == nil, !hasGym { return nil }
     }
 
@@ -200,10 +203,13 @@ struct SaidHere {
                     week.close([day], asRestDays: self.week.restDays.contains(day))
                 }
             case .time:
-                // How much time a day has is no word on the ones that the copy says are off.
-                let closed = parts.contains(.daysOff) ? [] : week.closedDays
+                // How much time a day has is no word on the ones that the copy says are off, unless they were asked about.
+                let closed = week.closedDays.filter { !askedOff.contains($0) }
                 week.minutes = self.week.minutes
                 for day in closed { week.minutes[day - 1] = 0 }
+                for day in self.week.closedDays {
+                    week.close([day], asRestDays: self.week.restDays.contains(day))
+                }
                 week.daysAWeek = self.week.daysAWeek
                 week.dayOff = self.week.dayOff
             case .longRunDay: week.longRunDays = self.week.longRunDays

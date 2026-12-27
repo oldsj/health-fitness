@@ -158,6 +158,22 @@ private func own(_ start: StartingMix) -> WeekSettings {
     try phone.store.save(said, saying: .daysOff, now: now)
     _ = try phone.store.bringIn(before.store.export())
     #expect(try phone.settings().week?.closedDays == [1, 3, 5] && phone.settings().week?.restDays == [3])
+
+    // With the time said too, and a day that nobody asked about called a rest day there.
+    for (person, asked, own) in [(InventedHealth.Person.runner, [1, 5], [1, 5]), (.lifter, [], [2])] {
+        let both = try Phone()
+        try await both.read(InventedHealth(person, now: now, calendar: calendar))
+        try both.guess()
+        #expect(try both.settings().guess?.daysOff == asked)
+        var said = try #require(try both.settings().week)
+        said.close(own, asRestDays: true)
+        if !asked.isEmpty { try both.store.save(said, saying: .daysOff, now: now) }
+        try both.store.save(said, saying: .time, now: now)
+        _ = try both.store.bringIn(before.store.export())
+        let days = own + [3]
+        #expect(try both.settings().week?.closedDays == days.sorted())
+        #expect(try both.settings().week?.restDays == Set(days))
+    }
 }
 
 /// Settings from before the choice: every such day is "I can't" until they say otherwise.
