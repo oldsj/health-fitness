@@ -90,7 +90,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 32 | Test pages for bar speed and jumps in the test app | Yes | 5, 31 | 11 to 30 | |
 | 33 | Jump from slow-motion video | Yes | 29, 31, 32 | 12 to 30 | M1 M2 |
 | 34 | Bar speed on the watch | Yes | 20, 31, 32 | 21 to 30 | M3 M7 |
-| 35 | Bar speed with the phone's camera | Yes | 23, 31, 32 | 24 to 30 | M4 |
+| 35 | Bar speed with the phone's camera, with a level while filming | Yes | 23, 31, 32 | 24 to 30 | M4 C6 |
 | 36 | Watch and camera together | Yes | 34, 35 | 24 to 30 | M5 M6 |
 | 37 | A small trained model, only if M2 or M4 fails | Partly | 33 or 35 | | M2 or M4 again |
 
@@ -638,7 +638,7 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
 | 32 | Each [real test](measuring.md#the-real-tests) can be done from one page, which shows pass or not, counts and errors, and nothing about the person. Clips and motion are deleted from the page. The [personal-data check](#personal-data-check) also refuses motion recordings and trained models, as it already does video |
 | 33 | In the test copy, a jump is filmed, picked and saved in under a minute. The file is gone after the result, after a crash, and after going back without saving. Without the camera permission, typing still works. M1 and M2 are answered |
 | 34 | A set is on disk before its motion is looked at. With the feature off, no motion is read. No speed changes a next weight: the lift rules give the same answer with and without it. M3 and M7 are answered |
-| 35 | It works with no watch at all. A plate that isn't found gives no speed. M4 is answered |
+| 35 | It works with no watch at all. A plate that isn't found gives no speed. The [filming screen](measuring.md#on-the-filming-screen) has a live level for tilt and lean, and says when the plate doesn't fit or isn't side-on. The angles are saved with the clip's numbers and corrected in the math. M4 and C6 are answered |
 | 36 | With the watch missing, late or on another set, the camera's number stands. M5 and M6 are answered, and joining is left out if M5 fails |
 | 37 | The new model passes the test the old way failed, on people and places it never saw. No clip and no model trained on private clips is in the repo |
 

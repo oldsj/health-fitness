@@ -40,6 +40,29 @@ A video that misses one of these gets its reason and no number, where the progra
 | **Light** | Bright enough for a short exposure | The edge of the plate smears |
 | **The plate** | Seen all the time, floor to catch | Hidden for a moment: the rep is marked rough. Longer: no number |
 
+### On the filming screen
+
+Planned for the camera step ([35](plan.md#measuring-steps-50-and-31-to-37)). The owner asked for a level like the one in Apple's Measure app.
+
+- **A live level** from the phone's motion sensors, for both ways it can be off: tilted up or down, and leaning to a side. Each shows its degrees and which way to turn. **Green** is a lean within 1 degree and a tilt within 5. Green always comes with a word or a sign too, not only the color.
+- **The plate check:** a frame shows where the plate goes, and room for the bar at the top. It says "Move back" if the plate or the top of the lift won't fit, and "Turn to the side of the bar" if the plate looks narrow.
+- **It only advises.** Filming starts without green, and the result says what was off.
+- **The angles are saved with each clip's numbers:** tilt and lean at the start, and the largest change until the end. If the phone was bumped by more than 1 degree, the clip is marked rough. They stay when the video is deleted.
+
+**The leftover is corrected in the math,** so nobody has to be exact. Worked out for a bar that rises 1 m, 3.5 m away from a phone at hip height:
+
+| Off by | Without correction | With it |
+| --- | --- | --- |
+| **Lean,** 1 degree | 1.7 cm toward or away | About 0.5 cm, if the sensor is 0.3 degrees off |
+| **Lean,** 3 degrees | 5.2 cm | The same |
+| **Tilt,** up to 10 degrees | Under 0.5 cm of height | About 0.1 cm |
+| **Not side-on,** 10 degrees | 1.7 cm for each 10 cm that the bar slides along itself | Not corrected |
+
+- **Lean matters most.** The picture is turned back by the saved angle. Tilt needs the lens's focal length as well, which the camera gives.
+- **The level can't see whether the phone is side-on.** Only the plate shows that, and weakly: turned by 10 degrees it looks 1.5% narrower, by 15 degrees 3.4%. So the check catches about 15 degrees and more, and a line on the floor helps better.
+- **For a video from another app** the angles are missing. Tilt can be worked out from the plate, which looks smaller at one end of the lift. Lean can't, so toward and away stay rough.
+- **To find out on a real phone:** how exact the sensors are when the phone is upright (against a spirit level), and whether the camera's own stabilizing turns the picture. If it does, it has to be off.
+
 ### Tests
 
 Same rule as below: "rough" until passed. The pass marks were set before anything was measured.
@@ -51,6 +74,7 @@ Same rule as below: "rough" until passed. The pass marks were set before anythin
 | **C3. Tape** | The owner's video, with a mark at a measured height beside the bar | Pull height within 2 cm |
 | **C4. By hand** | 10 reps of the owner's, the plate marked by hand in each frame at 240 | Peak speed within 0.1 m/s in 9 of 10, path within 1.5 cm |
 | **C5. Frames** | The same clips with every 2nd and 4th frame | The lowest rate that still passes C4 becomes the least the app takes |
+| **C6. Level** | One set filmed three times: green, leaning 3 degrees, tilted 8 | After the correction, toward and away within 1 cm of a string with a weight, hung beside the bar |
 
 ### Coaching
 
@@ -218,8 +242,8 @@ The pass mark is the error that 95 of 100 reps stay under, in m/s, over at least
 ```sql
 jump_try  (id, result_id, day, what, flight_us, fps, picked, late_ms, method_version)
           -- picked: hand | rules | model
-set_speed (id, set_id, source, reps_json, rough, corrected, method_version)
-          -- source: watch | camera | both
+set_speed (id, set_id, source, reps_json, rough, corrected, tilt_deg, lean_deg, moved_deg, method_version)
+          -- source: watch | camera | both. The three angles only with a camera
           -- reps_json: [{start_ms, mean_mm_s, peak_mm_s, distance_mm}]
 speed_fit (id, exercise_id, slope_milli, offset_mm_s, reps, made_on, method_version)
 ```
