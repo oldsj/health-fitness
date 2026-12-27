@@ -373,4 +373,26 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
         #expect(rest.alternatives.first?.choice == extra)
         #expect(rest.week.days.suffix(5).map(\.main.kind) == first.suffix(5))
     }
+
+    /// One that is done early takes the place of the next one of its kind, and only of that one, also on the days
+    /// after it.
+    @Test func oneDoneEarlyCostsOnlyTheNextOne() throws {
+        var diary = Diary(from: monday) {
+            $0.mix = Mix(lift: 3)
+            $0.freeDays = [2, 4, 6].map { PlanConfig.FreeDay(weekday: $0) }
+            ($0.restDays, $0.daysCanMove) = ([1], false)
+        }
+        func lifts(_ pick: Recommendation) -> [LocalDate] {
+            pick.week.days.filter { $0.day > diary.day && $0.workouts.contains { $0.kind == .lift } }
+                .map(\.day)
+        }
+        try #require(lifts(diary.pick()) == [on(2), on(4), on(6)])
+        let lift = Choice(.lift)
+        diary.end(diary.pick(lift), choice: lift, isDone: true)
+        diary.go(to: on(3))
+        #expect(lifts(diary.pick()) == [on(4), on(6)])
+        diary.go(to: on(5))
+        #expect(lifts(diary.pick()) == [on(6)])
+        #expect(diary.workouts.count == 2, "Monday and Thursday")
+    }
 }

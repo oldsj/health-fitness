@@ -211,7 +211,7 @@ struct WeekHold {
         {
             slots.remove(at: index)
         } else if keepsDays {
-            removeLater(kind)
+            removeLater(kind, from: date)
         }
     }
 
@@ -223,7 +223,7 @@ struct WeekHold {
         for kind in kinds {
             let own = slots.firstIndex { $0.day == day && $0.kind == kind }
             let other = kind.isRun ? slots.firstIndex { $0.day == day && $0.kind.isRun } : nil
-            if own == nil, other == nil || kind.isHardRun, removeLater(kind) { continue }
+            if own == nil, other == nil || kind.isHardRun, removeLater(kind, from: day) { continue }
             guard let index = own ?? other else { continue }
             slots.remove(at: index)
             isAsPlanned = true
@@ -235,9 +235,13 @@ struct WeekHold {
     }
 
     /// Takes out the next one of a kind that was done before its day.
+    ///
+    /// - Parameter first: The day it was done. Counted from any later day, each new day would take out one more.
     @discardableResult
-    private mutating func removeLater(_ kind: WorkoutKind) -> Bool {
-        guard let index = slots.firstIndex(where: { $0.day >= day && $0.kind == kind }) else { return false }
+    private mutating func removeLater(_ kind: WorkoutKind, from first: LocalDate) -> Bool {
+        guard let index = slots.firstIndex(where: { $0.day >= first && $0.kind == kind }) else {
+            return false
+        }
         let date = slots.remove(at: index).day
         planned[date]?.removeAll { $0 == kind }
         if !keepsDays, planned[date]?.isEmpty == true { planned[date] = nil }
