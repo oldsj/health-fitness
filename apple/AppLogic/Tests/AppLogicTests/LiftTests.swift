@@ -245,6 +245,7 @@ func aLiftWithOnlyAddedSetsIsKept(sets: Int) async throws {
 
     // On the watch, and on the phone once it has it.
     try pair.send(pair.watchSide, to: pair.phoneSide, at: time)
+    #expect(try pair.phone.store.read { try $0.lifts() }.map(\.allDoneSets) == (sets > 0 ? [sets] : []))
     for (device, log) in try [
         ("watch", #require(try pair.today(at: time)).known.log), ("phone", pair.phone.known(at: time).log),
     ] {

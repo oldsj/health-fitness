@@ -625,17 +625,62 @@ extension Decision {
     }
 
     func leftOut(_ kinds: [WorkoutKind], _ cause: Reason) -> Reason {
+        let runs = kinds.filter { $0 != .race }
         let what =
             kinds.contains(.lift)
             ? "training"
             : kinds.contains(.easy)
                 ? "runs"
-                : kinds.map { $0 == .long ? "long" : "quality" }
+                : runs.map { $0 == .long ? "long" : "quality" }
                     .joined(separator: " or ") + " runs"
         let hasTrained = kinds.contains(.lift) || log.hasRun(from: day, through: day)
+        var missing = runs.isEmpty ? [] : ["no \(hasTrained ? "more " : "")\(what)"]
+        if kinds.contains(.race), !kinds.contains(.lift) { missing.insert("no race", at: 0) }
         return Reason(
-            text: "No \(hasTrained ? "more " : "")\(what) today. \(cause.text)", rule: cause.rule,
+            text: "\(missing.joined(separator: " and ").sentence) today. \(cause.text)", rule: cause.rule,
             uses: cause.uses)
+    }
+
+    /// What takes the race away, in the order of `byHand`: the app's own limits never do.
+    func whyNoRace() -> Reason? {
+        let fired = normalRules.fired
+        func say(_ fired: FiredRule) -> Reason {
+            let cause = cause(fired)
+            return Reason(text: line(cause), rule: .daily(fired.rule), uses: cause.uses)
+        }
+        if normalRules.isBackFromEmergency, let back = fired.first(where: { $0.rule == .ill }) {
+            return say(back)
+        }
+        if let stop = fired.first(where: { $0.rule == .stop && $0.limits.allowsNoRun }) { return say(stop) }
+        if today.hasNewSoreSpot, let new = fired.first(where: { $0.reasons.contains(.soreSpotNotDescribed) })
+        {
+            return say(new)
+        }
+        guard let race = planner.workout(.race, on: day, Limits(), minutes: nil, log),
+            let spot = normalRules.pain.first(where: { $0.raceLimits.rulesOut(race) })
+        else { return nil }
+        return Reason(text: noRace(race, spot), rule: .daily(.painLimits), uses: [.pain, .race])
+    }
+
+    /// Only a healing bone and what someone qualified said take a race away.
+    private func noRace(_ race: Workout, _ spot: PainStatus) -> String {
+        let limits = spot.raceLimits
+        if spot.isToldNoSpeed == true { return "You were told not to run fast on \(spot.area.yours) yet." }
+        if let times = limits.runsPerWeek, limits.isWeekFull(on: day, log) {
+            return
+                "You were told to run at most \(times == 1 ? "once" : "\(times) times") a week, and you have."
+        }
+        guard limits.blockedRuns.isEmpty, let left = limits.maxRunKm else {
+            return line((soreSpot(spot), []))
+        }
+        // The warm-up counts too.
+        if log.hasRun(from: day, through: day) {
+            guard let ran = normalRules.kmToday else { return "Nobody knows how far you've run today." }
+            if race.run?.km ?? 0 <= left + ran + 1e-6 {
+                return "You've already run about as far as \(spot.area.yours) is ready for."
+            }
+        }
+        return "You were told not to run that far on \(spot.area.yours) yet."
     }
 
     private func note(_ kind: WorkoutKind, _ fired: FiredRule) -> Reason {

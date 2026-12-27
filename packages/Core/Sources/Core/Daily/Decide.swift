@@ -170,7 +170,7 @@ final class Decision {
         let kept = today.daysOff.union(past?.keptRest ?? [])
         let isRaceWeek = goal.map { [.taper, .race, .recover].contains($0.phase) } ?? false
         var level = LevelToday(
-            config.plan, first, recovery, log, keptRest: kept,
+            config.plan, config.training, first, recovery, log, keptRest: kept,
             hasRuns: WeekPlanner.mix(config.plan).runs > 0, isRaceWeek: isRaceWeek)
         let usual = UsualWeeks(of: day, level.week, config)
         let plainWeek = { [saved, past, targets] (level: LevelToday) -> WeekPlanner in
@@ -633,10 +633,12 @@ final class Decision {
         if hasRuns || log.hasRun(from: day.adding(days: -27), through: day) { kinds.append(.easy) }
         if WeekPlanner.mix(config.plan).runs > 0 { kinds += [.long, .quality] }
         if isEasyDayOver { kinds += [.lift, .ride] }
+        // Nobody runs the same race twice.
+        if isRaceDay, !planner.done.kinds(on: day).contains(.race) { kinds.append(.race) }
         var causes: [(kinds: [WorkoutKind], cause: Reason)] = []
         for kind in kinds where !offered.contains(where: { $0.kind == kind }) {
-            guard let cause = whyNot(kind) else { continue }
-            if let index = causes.firstIndex(where: { $0.cause == cause }) {
+            guard let cause = kind == .race ? whyNoRace() : whyNot(kind) else { continue }
+            if let index = causes.firstIndex(where: { $0.cause.text == cause.text }) {
                 causes[index].kinds.append(kind)
             } else {
                 causes.append(([kind], cause))

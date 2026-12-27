@@ -1068,7 +1068,8 @@
           {"kind": "lift", "light": true},
           {"kind": "ride"},
           {"kind": "walk"}
-        ]
+        ],
+        "left_out": [{"kinds": ["race"], "rule": "R10"}]
       }
     },
     {

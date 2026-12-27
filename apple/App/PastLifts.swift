@@ -13,12 +13,7 @@ struct PastLiftRow: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(lift.workoutName), \(lift.day.date.text())").font(.headline)
-                Text(
-                    lift.doneSets == lift.plannedSets
-                        ? counted(lift.doneSets, "set")
-                        : "\(lift.doneSets) of \(counted(lift.plannedSets, "set"))"
-                )
-                .font(.subheadline).foregroundStyle(.quietText)
+                Text(lift.setsDone).font(.subheadline).foregroundStyle(.quietText)
             }
         }
     }
