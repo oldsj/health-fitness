@@ -44,6 +44,21 @@ Each group has a switch, and all are off unless the caller turns them on:
 
 An answer names the closed groups it would have used in `not_shared`. If a closed group had a part in a pick, `today` and `goal` say only: "A limit that isn't shared here is on, or may be. The app has the reason." A new reason sounds the same until it is listed.
 
+## The page that asks
+
+Planned, and built together with Claude in the app, not before. The owner asked for "an AI opt-in page for onboarding, nothing obtrusive".
+
+- **One calm page at the end of the opening,** after "This week" and before Today. It never holds up the pick, the past coming in, or a screen about pain.
+- **It says three things in plain words:** what it does (answers questions about your training, and says what your reps on video show), what it reads (the groups you turn on below, never your name, routes, videos or typed words), and who gets it (Anthropic, the company that makes Claude).
+- **Off until the person says yes there.** Two buttons of the same size: "Turn on" and "Not now". Nothing is filled in, and no second "are you sure".
+- **"Not now" is final.** The page doesn't come back by itself, and no badge, card or notification brings it up. Someone who set the app up before the page existed finds it in Settings only.
+- **The three groups above stay off after "Turn on",** each with its own switch on the page. Without them Claude sees workouts, plans and lifts.
+- **Settings has the same page,** with one switch that turns all of it off. From then on nothing goes out, and a question that is waiting is dropped. It also says what was sent, and when.
+- **The yes belongs to the person and to this list.** If more would go out, or somebody else would get it, the switch is off again until a new yes in Settings.
+- **The app works fully without it.** The pick, its reason, the limits, recording and the numbers from a video never need Claude, and no screen has a hole where it would be.
+
+This page is where the yes to real data is given. Until it exists, Claude gets invented data only.
+
 ## Whether a pick still stands
 
 A stop sign can be reported after a run was picked, or even started. "You have a run today" would then be wrong, and worse than admitting that a limit exists. So before `today`, `week`, `goal` and `sore_spots` go by the latest pick, `server/crates/tools/src/standing.rs` checks that it was made knowing all that the person said. That a pick was started doesn't help it: the one that knows most counts, as in [the pick to show](architecture.md#health-pain-and-feel).

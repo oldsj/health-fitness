@@ -91,6 +91,8 @@ Past weeks come in release 2. Release 1 shows this week, on Today.
 - **It holds nothing up.** Once the 90 days that the rules look at are in, a tap anywhere goes to Today, and closing the app does too: from then on every launch opens on Today. While a sore spot or an emergency sign waits for the user, "This week" is left out. If Health can't be read: "Try again", and "Go on without it". If nothing comes in for 20 seconds: "Apple Health is taking long. The app keeps reading.", with "Go on without it". Today doesn't wait longer for it either. If the end can't be saved: "This can't be saved right now.", with "Try again" and "Go on anyway".
 - **Reduce Motion** shows each picture finished. VoiceOver hears one sentence for each, and it waits for a tap.
 
+**Later, one page about AI** comes between "This week" and Today, once Claude is in the app: [the page that asks](questions.md#the-page-that-asks). It is easy to skip, and it isn't there before.
+
 Closing the app before the past is in loses nothing. The next launch goes on where it stopped, without the first page. Someone who set the app up in an older version doesn't see any of it.
 
 **The week starts as a guess** from [the usual week](recommendation.md#the-usual-week-from-the-past). Settings says so: "This is the app's guess, from your last 8 weeks. Change what doesn't fit." If the past shows no usual week, there is no guess, and no pick from the app's own idea of one. As soon as it is the only thing missing, Today asks "What do you want in your week?", with the five [starting mixes](recommendation.md#the-mix). None is chosen in advance. A bit of both asks "Runs or rides?"
