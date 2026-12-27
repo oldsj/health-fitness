@@ -42,7 +42,7 @@ pub(crate) struct Run {
 pub(crate) struct Done {
     pub day: Day,
     pub start: Moment,
-    /// `run`, `lift`, `ride` or `walk`.
+    /// `run`, `lift`, `ride`, `walk`, or `other` for another sport.
     pub what: &'static str,
     pub run: Option<Run>,
     pub minutes: Option<f64>,

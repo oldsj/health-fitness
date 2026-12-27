@@ -219,6 +219,7 @@ fn total(all: &[Done], start: Day, end: Day, units: Units) -> Part {
     total
         .set("lifts", count("lift"))
         .count("rides", count("ride"))
-        .count("walks", count("walk"));
+        .count("walks", count("walk"))
+        .count("other_sports", count("other"));
     total
 }

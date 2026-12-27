@@ -105,7 +105,8 @@ fn is_it(done: &Done, pick: &Pick) -> bool {
 /// One workout that was done.
 pub(super) fn said(done: &Done, units: Units) -> Part {
     let mut part = Part::new();
-    part.set("what", done.what);
+    let is_other = done.what == "other";
+    part.set("what", if is_other { "another sport" } else { done.what });
     units.put(&mut part, done.km);
     part.maybe("minutes", done.minutes.map(f64::round));
     part.maybe("ended", done.run.as_ref().and_then(|run| run.ended));
