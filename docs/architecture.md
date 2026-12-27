@@ -290,12 +290,21 @@ Ask for the needed types first and the helpful ones when a feature uses them.
 | The permission sheet asks for [past 30 days or all data](https://developer.apple.com/documentation/healthkit/authorizing-access-to-health-data) | Ask the user to pick all, in our sentence on that sheet. Check `getEarliestAuthorizedSampleDate` and treat older days as unknown, not as zero training |
 | Phone data is unreadable while locked | Do nothing and retry on unlock. The watch covers the morning |
 | The watch keeps only recent data, about a week by [forum reports](https://developer.apple.com/forums/thread/732468) **[Not confirmed]**. `earliestPermittedSampleDate()` gives the real limit | Baselines come from the phone's snapshot |
-| Background delivery is limited: hourly at best for many types, shared with app refresh on the watch, and [stops after three missed completions](https://developer.apple.com/documentation/healthkit/hkhealthstore/enablebackgrounddelivery(for:frequency:withcompletion:)) | Treat it as a hint. Always refresh on open. On the watch, Apple promises up to four wake-ups an hour only to an app with a complication on the current watch face, so expect fewer before step 10 |
+| Background delivery is limited: hourly at best for many types, shared with app refresh on the watch, and [stops after three missed completions](https://developer.apple.com/documentation/healthkit/hkhealthstore/enablebackgrounddelivery(for:frequency:withcompletion:)) | Treat it as [a hint](#new-data-while-the-app-is-closed). Always refresh on open. On the watch, Apple promises up to four wake-ups an hour only to an app with a complication on the current watch face, so expect fewer before step 10 |
 | Resting heart rate is revised during the day | Use sleeping heart rate from samples for the pick. Store the values used with it |
 | Edited workouts arrive as a delete plus a new UUID | Use anchored queries and handle deletions |
 | Steps, distance and energy overlap between phone and watch | Use `HKStatisticsCollectionQuery` for day totals, which merges sources. Developers report gaps in it on iOS 27 **[Not confirmed]**, so the engine's main inputs come from samples and workouts |
 
-The background delivery entitlement is `com.apple.developer.healthkit.background-delivery`. It does not work in the simulator.
+### New data while the app is closed
+
+The day has to be right before anyone opens the app, on the watch too. So on the phone Health wakes the app when there is something new, and `HealthNews` in `apple/App` listens. The entitlement is `com.apple.developer.healthkit.background-delivery`. It does not work in the simulator.
+
+- **What wakes it:** workouts and sleep at once, and heart rate, SDNN and beats once an hour at most, because those come in all day long. The queries start at every launch, before there is a screen. A kind that the user was never asked about is an error, and its query starts again after the question. The background never asks.
+- **What it does:** the same read as on opening, a new pick, and the new day to the watch. News of several kinds at once is one read.
+- **The phone is locked:** the read fails, and nothing changes. The day here and on the watch stays the one from the last read, with its date. The next news or the next opening tries again.
+- **Health always gets its answer,** at the latest after 20 seconds, also after an error or when Health says nothing. Otherwise it stops waking the app.
+- **One read at a time.** News waits for a read that is going on. Opening the app doesn't wait: it cancels a read that the app began by itself and starts its own, because the phone may have been locked before. A read that is canceled saves nothing more.
+- **A pick that nobody saw isn't kept.** It would count as a plan that wasn't followed.
 
 ### Nights
 

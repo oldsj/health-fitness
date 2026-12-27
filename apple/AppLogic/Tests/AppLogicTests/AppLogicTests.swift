@@ -178,6 +178,20 @@ actor FakeHealth: HealthSource {
     #expect(known.log[today]?.runs == 1)
 }
 
+/// Health can't be read while the phone is locked. What is known then isn't from that day.
+@Test func aLockedPhoneKeepsTheDayItHad() async throws {
+    let phone = try Phone()
+    let health = FakeHealth(InventedHealth(.runner, now: now, calendar: calendar).all)
+    try await phone.read(health)
+    let before = phone.file.state.health
+    let tomorrow = now.addingTimeInterval(86_400)
+    await health.fail(after: 0)
+    await #expect(throws: CocoaError.self) { try await phone.read(health, at: tomorrow) }
+    #expect(phone.file.state.health == before)
+    #expect(try phone.known(at: tomorrow).history.through == today)
+    #expect(try !phone.known(at: tomorrow).log.isKnown(today.adding(days: 1)))
+}
+
 /// Health can answer hours later. What was given up then must not take back what is known by now.
 @Test func anAnswerThatCameTooLateChangesNothing() async throws {
     let phone = try Phone()
