@@ -596,7 +596,9 @@ final class WeekPlanner: Sendable {
         guard level.week == .relaxed, targets == nil, let share = level.week.loadOfUsual,
             let usual = log.usualLoad(inWeekOf: day, config: config.training)
         else { return laid }
-        var over = laid.log.load(from: day.weekStart, through: day.weekStart.adding(days: 6)) - share * usual
+        var over =
+            laid.log.load(from: day.weekStart, through: day.weekStart.adding(days: 6))
+            + log.unseenLoad(from: day.weekStart, before: day, ofWeek: usual) - share * usual
         var left = done.mix.runs + done.mix.ride
         for one in laid.days.flatMap(\.workouts) where one.kind == .ride || one.kind.isRun { left += 1 }
         // The least protected first, and of those the last one.

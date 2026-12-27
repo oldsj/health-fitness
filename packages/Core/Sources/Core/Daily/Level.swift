@@ -148,6 +148,18 @@ extension DayLog {
         days.reduce(0) { first <= $1.day && $1.day <= last ? $0 + $1.knownLoad : $0 }
     }
 
+    /// What may be missing from `load` up to today: a day that isn't all known counts as an even share of the usual
+    /// week at least, as in `kmLeft`. Today only with something in it, or each morning would begin with a shorter
+    /// workout until Health has answered.
+    func unseenLoad(from first: LocalDate, before today: LocalDate, ofWeek usual: Double) -> Double {
+        (0...max(0, today.days(since: first))).reduce(0) { sum, number in
+            let day = first.adding(days: number)
+            let isOpen = day == today && !days.contains { $0.day == day }
+            guard !isOpen, !knowsLoad(from: day, through: day) else { return sum }
+            return sum + max(0, usual / 7 - load(from: day, through: day))
+        }
+    }
+
     /// What the 3 weeks before the one of `day` came to on average, Monday to Sunday. `nil` if some of it isn't known,
     /// or if it is too little to compare with.
     func usualLoad(inWeekOf day: LocalDate, config: TrainingConfig) -> Double? {

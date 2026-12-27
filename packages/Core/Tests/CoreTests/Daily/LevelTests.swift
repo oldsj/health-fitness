@@ -258,6 +258,30 @@ func noLevelLoosensALimit(level: TrainingLevel, part: Int) {
     }
 }
 
+/// On Relaxed the week is held at the usual load. A lift of this week that nobody knows the length of isn't one
+/// without any load, so it never leaves more room for the days ahead, and often less.
+@Test func anUnknownLiftLeavesNoMoreRoomOnRelaxed() {
+    var less = 0
+    for seed in 1...60 {
+        var person = RandomDay(steady: seed, hidesSome: false).person
+        person.config.plan.level = .relaxed
+        let monday = person.day.weekStart
+        guard let index = person.history.lifts.firstIndex(where: { $0.day >= monday && $0.day < person.day })
+        else { continue }
+        func ahead(minutes: Double?, sets: Int?) -> Double {
+            person.history.lifts[index].minutes = minutes
+            person.history.lifts[index].sets = sets
+            let pick = decide(
+                derive(person.history, config: person.config), person.today, config: person.config)
+            return pick.week.days.flatMap(\.workouts).reduce(0) { $0 + $1.load(person.config.training) }
+        }
+        let (unknown, nothing) = (ahead(minutes: nil, sets: nil), ahead(minutes: 60, sets: 0))
+        #expect(unknown <= nothing + 1e-6, "seed \(seed)")
+        if unknown < nothing - 1 { less += 1 }
+    }
+    #expect(less > 0)
+}
+
 // MARK: The example weeks
 
 private let weeks: WeekStory.File = try! {
