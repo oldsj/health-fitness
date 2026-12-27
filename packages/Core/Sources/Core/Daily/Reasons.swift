@@ -315,9 +315,12 @@ extension Decision {
                 let feel = rules.missing.contains(.feel) ? "you haven't said you feel fine" : "you feel tired"
                 return ("\(known), and \(feel)", [.recovery, .feel])
             case .hardRunYesterday:
+                let isGuess = log[day.adding(days: -1)]?.isHardGuess == true
                 return (
-                    isSureOfYesterday
-                        ? "Yesterday was a hard one" : "Yesterday's run may have been a hard one",
+                    isGuess
+                        ? "Yesterday's workout may have been a hard one"
+                        : isSureOfYesterday
+                            ? "Yesterday was a hard one" : "Yesterday's run may have been a hard one",
                     [.training]
                 )
             case .heavyLegsYesterday: return ("You lifted yesterday", [.training])

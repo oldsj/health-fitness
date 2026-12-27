@@ -4,7 +4,9 @@ import Store
 
 /// A workout as Health has it.
 public struct HealthWorkout: Hashable, Sendable {
-    public enum Kind: String, Sendable, CaseIterable { case run, ride, walk, lift }
+    /// Anything else that is training is `other`. The word is saved, and an app or server that doesn't know it
+    /// skips the workout.
+    public enum Kind: String, Sendable, CaseIterable { case run, ride, walk, lift, other }
 
     public var id: UUID
     public var kind: Kind
@@ -89,6 +91,8 @@ public struct HealthImport: Sendable {
         public internal(set) var hasFound = false
         /// The next run reads all of it again.
         var isStale: Bool?
+        /// `nil` when an older version of the app read it, which left out other sports.
+        var hasOthers: Bool?
         /// `nil` until the app has asked for sleep, which an older version of it didn't.
         public internal(set) var nights: NightImport.Progress?
 
@@ -150,11 +154,12 @@ public struct HealthImport: Sendable {
         let sharesMore = progress.sharedFrom.map { before in sharedFrom.map { $0 < before } ?? true } ?? false
         // What was known then stays as it is until all of it is in, and with it today's pick.
         let isAgain = progress.lastRead != nil
-        if progress.startedAt == nil || progress.isStale == true || sharesMore
+        if progress.startedAt == nil || progress.isStale == true || progress.hasOthers != true || sharesMore
             || (progress.isComplete && !progress.hasFound)
         {
             let nights = progress.nights
             progress = Progress()
+            progress.hasOthers = true
             progress.nights = nights
             // Taken first, so that nothing that changes while we read is missed.
             progress.bookmark = try await source.bookmark()
@@ -297,12 +302,15 @@ extension Store::Workout {
 
     fileprivate var seconds: Double { endedAt.date.timeIntervalSince(startedAt.date) }
 
-    /// Of the same type, and they overlap by at least half of the shorter one.
+    fileprivate var isOther: Bool { type == HealthWorkout.Kind.other.rawValue }
+
+    /// Of the same type, and they overlap by at least half of the shorter one. An app that doesn't name a run, a
+    /// ride or a lift saves it as something else, so that is a copy if most of it is in one of those.
     fileprivate func isCopy(of other: Store::Workout) -> Bool {
-        guard type == other.type else { return false }
+        guard type == other.type || isOther && other.loadsBody else { return false }
         let overlap =
             min(endedAt, other.endedAt).date.timeIntervalSince(max(startedAt, other.startedAt).date)
-        return overlap > 0 && overlap >= min(seconds, other.seconds) / 2
+        return overlap > 0 && overlap >= (type == other.type ? min(seconds, other.seconds) : seconds) / 2
     }
 }
 
@@ -314,7 +322,9 @@ func countingOnce(
     var result = workouts
     var counted: [(id: RecordID, workout: Store::Workout)] = []
     let order = workouts.sorted {
-        ($0.value.rank(own), -$0.value.seconds, $0.key) < ($1.value.rank(own), -$1.value.seconds, $1.key)
+        if $0.value.isOther != $1.value.isOther { return $1.value.isOther }
+        return ($0.value.rank(own), -$0.value.seconds, $0.key)
+            < ($1.value.rank(own), -$1.value.seconds, $1.key)
     }
     for (id, workout) in order {
         let original = counted.first { workout.isCopy(of: $0.workout) }

@@ -356,6 +356,33 @@ extension DailyRules {
         #expect(limits { $0.log.add(rides: [hard]) }.blockedRuns == .hard)
     }
 
+    /// A swim, a class or a match is training. It is no run, ride or lift, and adds no distance.
+    @Test func anotherSportIsTrainingAndNothingElse() {
+        func other(_ ago: Int, _ minutes: Double, _ effort: Double?) -> OtherWorkout {
+            OtherWorkout(
+                id: "other\(ago)", day: today.adding(days: -ago), minutes: minutes,
+                effort: effort.map { Effort($0) })
+        }
+        func yesterday(_ minutes: Double, _ effort: Double?) -> (entry: TrainingDay, blocked: RunKinds) {
+            var day = input()
+            day.log.add(others: [other(1, minutes, effort)], config: TrainingConfig())
+            return (day.log[today.adding(days: -1)]!, DailyRules(day).limits.blockedRuns)
+        }
+        // Nobody knows how hard it was, so it may have been hard.
+        for effort in [nil, 7.0] {
+            let (entry, blocked) = yesterday(45, effort)
+            #expect(entry.isTraining && blocked == .hard)
+            #expect(entry.runKm == 0 && entry.runs == 0 && entry.kinds.isEmpty && entry.lifts == 0)
+        }
+        #expect(yesterday(45, 5).entry.isTraining && yesterday(45, 5).blocked == [])
+        #expect(!yesterday(45, 3).entry.isTraining && yesterday(90, 3).entry.isTraining)
+        #expect(!yesterday(10, nil).entry.isTraining && yesterday(10, nil).blocked == [])
+
+        var week = input()
+        week.log.add(others: (1...6).map { other($0, 45, 5) }, config: TrainingConfig())
+        #expect(DailyRules(week).fired.contains { $0.rule == .restDue })
+    }
+
     @Test func ridesWithASoreSpot() {
         func limits(_ area: BodyArea = .knee, _ signs: Set<PainSign> = [], _ morning: Int = 1) -> Limits {
             var day = input()

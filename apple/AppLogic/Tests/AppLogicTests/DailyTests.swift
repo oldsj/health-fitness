@@ -350,3 +350,37 @@ func aMissedMondayCountsAlsoIfTheAppWasNotOpened(sundayWasOpened: Bool) async th
         #expect(known.mornings(count).map(\.pick) == mornings.prefix(count).map(\.pick))
     }
 }
+
+/// Another sport ends today and is never a run, also on a phone that was set up before the app read them. One
+/// app's nameless copy of a run is no second workout.
+@Test func anotherSportCountsOnce() async throws {
+    let phone = try Phone()
+    try phone.setUp(.running)
+    let health = FakeHealth(InventedHealth(.runner, now: now, calendar: calendar).all)
+    try await phone.read(health)
+    let before = try phone.open(at: now)
+    #expect(!before.pick.isDone)
+
+    func other(_ start: Date, minutes: Double) -> HealthWorkout {
+        HealthWorkout(
+            id: UUID(), kind: .other, start: start, end: start.addingTimeInterval(minutes * 60),
+            timeZone: zone, source: "com.example.other", effort: 5)
+    }
+    let run = try #require(before.known.workouts.last { $0.body.type == "run" }?.body)
+    let old = now.addingTimeInterval(-20 * 86_400)
+    for one in [other(run.startedAt.date, minutes: run.minutes), other(old, minutes: 50)] {
+        await health.add(one)
+    }
+    // As an older version left it.
+    try phone.file.update { $0.health.hasOthers = nil }
+    try await phone.read(health)
+    let read = try phone.open(at: now)
+    #expect(read.known.history.others?.map(\.minutes) == [50])
+    #expect(read.known.history.runs == before.known.history.runs && !read.pick.isDone)
+
+    await health.add(other(now.addingTimeInterval(-3_600), minutes: 50))
+    try await phone.read(health, at: now.addingTimeInterval(60))
+    let after = try phone.open(at: now.addingTimeInterval(120))
+    #expect(after.pick.isDone && after.pick.facts.done == before.pick.facts.done)
+    #expect(after.known.cells(after.pick).first { $0.day == today }?.hasOther == true)
+}

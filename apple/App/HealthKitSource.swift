@@ -84,8 +84,10 @@ struct HealthKitSource: HealthSource {
     private func read(_ workouts: [HKWorkout]) async throws -> [HealthWorkout] {
         var result: [HealthWorkout] = []
         for workout in workouts {
-            guard let kind = HealthWorkout.Kind(workout.workoutActivityType) else { continue }
+            let kind = HealthWorkout.Kind(workout.workoutActivityType)
             let effort = try await effort(of: workout)
+            // Stretching isn't training, unless the user or Apple says how hard it was.
+            if effort == nil, workout.workoutActivityType.isGentle { continue }
             let zone = (workout.metadata?[HKMetadataKeyTimeZone] as? String).flatMap {
                 TimeZone(identifier: $0)
             }
@@ -149,14 +151,25 @@ struct HealthKitSource: HealthSource {
 }
 
 extension HealthWorkout.Kind {
-    /// Other sports aren't read.
-    fileprivate init?(_ type: HKWorkoutActivityType) {
+    fileprivate init(_ type: HKWorkoutActivityType) {
         switch type {
         case .running: self = .run
         case .cycling: self = .ride
         case .walking, .hiking: self = .walk
         case .traditionalStrengthTraining, .functionalStrengthTraining: self = .lift
-        default: return nil
+        default: self = .other
+        }
+    }
+}
+
+extension HKWorkoutActivityType {
+    /// Usually no training. Without an effort any other workout counts as one that may have been hard.
+    fileprivate var isGentle: Bool {
+        switch self {
+        case .flexibility, .mindAndBody, .cooldown, .preparationAndRecovery, .yoga, .taiChi,
+            .wheelchairWalkPace:
+            true
+        default: false
         }
     }
 }

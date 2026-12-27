@@ -237,6 +237,10 @@ public struct Known: Sendable {
                 id: $0.id.text, day: $0.body.day.date, minutes: $0.body.minutes,
                 isPlanned: past.has(.walk, on: $0.body.day.date))
         }
+        history.others = workouts.filter { $0.body.type == "other" }.map {
+            OtherWorkout(
+                id: $0.id.text, day: $0.body.day.date, minutes: $0.body.minutes, effort: Effort($0.body))
+        }
         let nights =
             health.nights?.isComplete == true
             ? try reader.all(
@@ -577,9 +581,10 @@ extension PainSession {
 }
 
 extension Store::Workout {
-    /// A walk doesn't bring up a check-in.
-    var loadsBody: Bool { type != "walk" }
-    static let loading = HealthWorkout.Kind.allCases.filter { $0 != .walk }.map(\.rawValue)
+    /// The kinds that bring up a check-in. A walk doesn't, and another sport doesn't yet: the rules for sore
+    /// spots, also those on an older watch, know only these.
+    var loadsBody: Bool { Self.loading.contains(type) }
+    static let loading = [HealthWorkout.Kind.run, .ride, .lift].map(\.rawValue)
 }
 
 extension Core::Visit {

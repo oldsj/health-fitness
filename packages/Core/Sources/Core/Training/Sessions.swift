@@ -226,6 +226,34 @@ public struct Ride: Hashable, Codable, Sendable {
     func countsForWeek(_ config: TrainingConfig) -> Bool { isPlanned || minutes >= config.countsFromMinutes }
 }
 
+/// Any other workout, such as a swim, a class or a match. It is training, but it is never one of the week's runs,
+/// rides or lifts, and adds no distance.
+public struct OtherWorkout: Hashable, Codable, Sendable {
+    public var id: String
+    public var day: LocalDate
+    public var minutes: Double
+    public var effort: Effort?
+
+    public init(id: String, day: LocalDate, minutes: Double, effort: Effort? = nil) {
+        self.id = id
+        self.day = day
+        self.minutes = minutes
+        self.effort = effort
+    }
+
+    /// Uses up a training day, unless it is known to be a short easy one, as with a ride.
+    public func isTraining(_ config: TrainingConfig = TrainingConfig()) -> Bool {
+        guard let effort else { return minutes >= config.countsFromMinutes }
+        return effort.value >= config.hardEffort || minutes > config.restRideMaxMinutes
+            || minutes >= config.countsFromMinutes && effort.value > config.easyEffort
+    }
+
+    /// Counts as a `hard_run` for the days around it. Without an effort it may have been one.
+    public func isHard(_ config: TrainingConfig = TrainingConfig()) -> Bool {
+        isTraining(config) && effort?.value ?? .infinity >= config.hardEffort
+    }
+}
+
 /// A walk that was recorded as a workout. It never counts as training.
 public struct Walk: Hashable, Codable, Sendable {
     public var id: String

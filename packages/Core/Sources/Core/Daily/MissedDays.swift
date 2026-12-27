@@ -217,8 +217,10 @@ struct WeekHold {
 
     /// Takes today's workouts out of a plan from before they were done. So all that is ahead was ahead then
     /// too, and each workout of that plan is there once at most: finishing one never adds another.
-    mutating func remove(doneToday kinds: [WorkoutKind]) {
-        guard !kinds.isEmpty else { return }
+    ///
+    /// - Parameter hasTrained: Also if it was nothing that the week has.
+    mutating func remove(doneToday kinds: [WorkoutKind], hasTrained: Bool) {
+        guard !kinds.isEmpty || hasTrained else { return }
         var isAsPlanned = false
         for kind in kinds {
             let own = slots.firstIndex { $0.day == day && $0.kind == kind }

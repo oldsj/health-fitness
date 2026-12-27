@@ -98,9 +98,9 @@ A run in two parts less than 15 minutes apart is one run. Runs include treadmill
 | `run_cap` | `longest_30 × (1 + run_step)`. If a new longest run was set in the last 6 days: `longest_30 × 1.0`. Never below `run_cap_floor_km`, which is also the cap when there is no run to go by |
 | `base_km` | Median of the last four 7-day running totals, not counting race days. 0 if there was no running, unknown without history |
 | `session_load` | Effort (1–10) × minutes, for runs, rides and lifts. Effort comes from the user's rating, else Apple's estimate, else a default: easy run or ride 3, long 4, quality 7, lift 5. Estimates are marked |
-| `hard_run` | Quality, long or race, or any run or ride with effort ≥ 7. Also a run that nobody named or rated, because it may have been one |
+| `hard_run` | Quality, long or race, or any run, ride or [other workout](#other-sports) with effort ≥ 7. Also a run that nobody named or rated, and another workout without an effort, because it may have been one |
 | `heavy_legs` | A lift with at least 4 leg work sets at effort ≥ 7 or not rated, or a lift with unknown content where the user hasn't said "no legs" |
-| `training_day` | A day with a run, a lift or a planned ride. Any other ride counts if it's longer than `rest_ride_max_min` or harder than easy. Walks don't count |
+| `training_day` | A day with a run, a lift or a planned ride. Any other ride counts if it's longer than `rest_ride_max_min` or harder than easy. [Another workout](#other-sports) counts unless it was short and easy. Walks don't count |
 
 **A run without a kind**, from Health or another app, counts as what it looks like. (Judgment.)
 
@@ -110,6 +110,16 @@ A run in two parts less than 15 minutes apart is one run. Runs include treadmill
 - **Effort unknown:** the careful answer. It is a hard run for the day after, and for a bone's one quality run in 7 days. In the week it counts as an easy run, or as the quality run once the easy ones are done.
 
 The engine works in kilometers. Distances shown or sent to the watch round **down**, to 0.5 km or a quarter mile, so rounding never breaks a cap. On the way to a race it is 0.1 km or 0.1 mile: half a kilometer is more than a 10% step for any run under 5 km, so such a run would never get longer. The forecast uses the same rounded runs.
+
+### Other sports
+
+Any other workout, such as a swim, a class or a match, counts as training from `counts_from_min` minutes on. (Judgment.)
+
+- It is a `training_day`, so it counts for `max_days_in_row` and `max_train_days`. Up to `rest_ride_max_min` at an effort of 3 or less it isn't one, as with a ride.
+- With effort ≥ 7 it is a `hard_run` for the days around it, at any length. Without an effort it is one too: the careful answer. A rating in Apple's Fitness app within a week puts that right.
+- It is never one of the week's runs, rides or lifts, adds no distance, and brings up no check-in for a sore spot.
+- After one, today is done. The week still owes a lift, quality or long run that was planned for today. On race day the race stays the pick.
+- Stretching, yoga, tai chi, mindfulness and cooling down count only with an effort. Health rarely has one for them, and most aren't training.
 
 ### What the app does with ACWR
 
@@ -1063,6 +1073,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | `long_run_days` (preferred) | Saturday, Sunday | J |
 | `max_train_days` / `max_days_in_row` | 5 / 6 | J; one rest day a week E. Settings has up to 6 |
 | `rest_activity`, `rest_ride_max_min` | none, 60 | J |
+| `counts_from_min`: a ride or walk is one of the week's, and another workout is training | 15 | J |
 | Recovery weights, center, z limits | 0.6 / 0.4, 0.52, −3 to +1.5 | J |
 | `sleep_weight`, weights of the nights, z limits | 0.25; 2, 1, 1, 1; −3 to 0 | J |
 | Smallest spread of sleep | 0.75 h | J |
@@ -1163,6 +1174,9 @@ Day examples use the [defaults](#config) and the Running mix (1 long, 1 quality 
 
 **15. A first 5K, without a long run.** Farah walks, "get moving" mix (2 lifts, 3 walks), has never run or lifted, and wants to finish a 5K in 12 weeks. Monday.
 → A 5K adds 2 easy runs, which replace 2 walks. 11 build weeks and 1 taper week. Four weeks of run-walk, then (week/longest) 6.0/3.0, 6.6/3.3, 7.2/3.6, cutback 5.4/2.5, 7.8/3.9, 8.4/4.2, 9.2/4.6. Needs 8/4: **thin**. "Good" is 12/5, which takes a third run and one more week, and the app says so. Pick: **lift**, finding starting weights (in releases 1 and 2: lift, light). Week: run-walk (7 rounds of 1 minute run, 2 walk), lift, run-walk, walk, rest, rest. No quality and no long run.
+
+**16. Another sport.** Sofia, no goal. Tuesday, quality planned. Nothing done of the week yet.
+→ *a.* A swim of 45 minutes yesterday that nobody rated: it counts as a hard one, R9. Pick: **lift**, and the week has the lifts, the easy run and the long run as before. Reason: "Yesterday's workout may have been a hard one, so lift today. Quality moves to Thursday." Rated 5, the quality run stays. *b.* A match this morning: **done for today**, and quality is tomorrow.
 
 **A second hard run that is too much.** Tessa, no goal, runs 20 km a week: a long run, two quality runs and an easy one. Monday, nothing done yet.
 → The runs would come to 8 + 5.4 + 6.4 + 2.5 = 22.3 km, and the week may have 22. So the second quality run is **5.4 km instead of 6.4**, quick and relaxed, and the week has 21.3. With 15 km a week it would be an easy run of 2.5 km.

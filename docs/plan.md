@@ -253,7 +253,7 @@ None of them stops the first wrist version.
 - Machine learning or a chat coach in the pick, or a pick made on the server. Two small uses of a model may come, both on the phone and neither in the rules: [finding the frames in a jump video or the plate on a bar](measuring.md#finding-the-frames-a-ladder), and [turning typed words into suggested taps](food-and-weight.md#in-your-own-words)
 - iPad, Mac, Android or a web view. Sign in with Apple, more users, an App Store release
 - Built-in lifting programs and exercise videos
-- Building up anything but running, sports other than running, riding, walking and lifting, and mobility routines
+- Building up anything but running, and mobility routines. Sports other than running, riding, walking and lifting count [as training](recommendation.md#other-sports), but the week never plans one
 - Calorie counting, meal plans, body fat and body photos. [What is planned for food](food-and-weight.md) has nothing to log unless you turn it on
 - iCloud sync, which Apple's rules don't allow for this data
 - Any diagnosis. The app says when to see someone, and stops there

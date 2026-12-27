@@ -370,9 +370,13 @@ struct TodayPage: View {
     }
 
     private var done: String {
-        let done = WorkoutKind.allCases.compactMap { kind in
+        var done = WorkoutKind.allCases.compactMap { kind in
             pick.facts.done[kind].map { counted($0, kind.name) }
         }
+        let others = (known.history.others ?? []).count {
+            $0.day.weekStart == known.today.weekStart && $0.isTraining(known.config.training)
+        }
+        if others > 0 { done.append(counted(others, HealthWorkout.Kind.other.name)) }
         return done.isEmpty ? "Nothing done yet" : done.joined(separator: ", ") + " done"
     }
 

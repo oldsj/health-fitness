@@ -101,7 +101,7 @@ struct TodayScreen<Notice: View, More: View>: View {
     private func line(_ day: DayPiece) -> String {
         switch day.state {
         case .skipped: "Skipped. Nothing is owed."
-        case .done where day.kind == .rest: rest
+        case .done where day.kind == .rest && day.title == nil: rest
         case .done: "\(day.line) · Done"
         case .today, .planned: day.line
         }
@@ -124,7 +124,7 @@ extension TodayScreen where Notice == EmptyView, More == EmptyView {
 extension WeekPiece {
     /// Whether it still matters why that day is what it is: not after its workout.
     func hasReason(on day: Weekday) -> Bool {
-        days.contains { $0.weekday == day && ($0.state == .today || $0.kind == .rest) }
+        days.contains { $0.weekday == day && ($0.state == .today || $0.kind == .rest && $0.title == nil) }
     }
 }
 

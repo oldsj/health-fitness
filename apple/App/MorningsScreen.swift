@@ -76,7 +76,9 @@ struct MorningsScreen: View {
     }
 
     private func words(_ done: Saved<Store::Workout>) -> String {
-        let name = model.known.races.contains(done.id) ? "Race" : done.body.type.capitalizedFirst
+        let name =
+            model.known.races.contains(done.id)
+            ? "Race" : (HealthWorkout.Kind(rawValue: done.body.type)?.name ?? done.body.type).capitalizedFirst
         return [name, done.body.km.map(unit.text), done.body.activeMin.map { "\(Int($0.rounded())) min" }]
             .compactMap(\.self).joined(separator: ", ")
     }

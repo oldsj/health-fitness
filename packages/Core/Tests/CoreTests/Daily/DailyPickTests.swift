@@ -36,6 +36,14 @@ private struct RandomPerson {
         history.runs = spot.runs
         history.lifts = spot.lifts
         history.rides = spot.rides
+        var sport = SeededRandom(seed + 1_000)
+        if sport.chance(0.4) {
+            history.others = (-60...0).filter { _ in sport.chance(0.2) }.map {
+                OtherWorkout(
+                    id: "other\($0)", day: spot.day.adding(days: $0), minutes: sport.pick([10, 30, 90]),
+                    effort: sport.pick([nil, 2, 5, 8]).map { Effort($0) })
+            }
+        }
         if random.chance(0.5) { history.pain = [spot.record] }
         if random.chance(0.2) {
             history.targets = WeekTargets(

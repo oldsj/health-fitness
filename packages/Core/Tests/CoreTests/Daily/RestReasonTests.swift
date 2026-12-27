@@ -71,3 +71,32 @@ private struct LastDay {
         Mix(quality: 1, easy: 2, lift: 1), [(2, .lift), (3, .easy), (4, .quality), (5, .easy)])
     #expect(done.reason() == "plan: Nothing is left for this week, so rest today.")
 }
+
+/// A match on the day of the long run: today has had its training, and the week still owes the run.
+@Test func anotherSportEndsTheDayAndFillsNothing() {
+    let saturday = today.weekStart.adding(days: 5)
+    var config = Config()
+    config.plan.mix = Mix(long: 1, easy: 2)
+    config.plan.freeDays = [2, 4, 6, 7].map { PlanConfig.FreeDay(weekday: $0) }
+    var history = History(from: saturday.adding(days: -80), through: saturday, timeZone: "UTC")
+    for week in 0...8 {
+        let monday = saturday.weekStart.adding(days: -7 * week)
+        for (weekday, km) in [(2, 6.0), (4, 6), (6, 12)] where week > 0 || weekday < 6 {
+            let ago = today.days(since: monday.adding(days: weekday - 1))
+            history.runs.append(run(ago, km, km > 6 ? .long : .easy))
+        }
+    }
+    var now = Today(at: LocalMoment(day: saturday, hour: 15), trainingThrough: saturday)
+    now.wellbeing = [WellbeingDay(day: saturday, feel: FeelAnswer(.fine, at: at("2026-02-20 07:00")))]
+    let before = decide(derive(history, config: config), now, config: config)
+    #expect(before.pick.kind == .long)
+
+    history.others = [OtherWorkout(id: "match", day: saturday, minutes: 60, effort: Effort(5))]
+    let after = decide(derive(history, config: config), now, config: config)
+    #expect(after.isDone && after.pick.kind == .rest && after.facts.done == before.facts.done)
+    #expect(after.tomorrow.main.kind == .long)
+
+    // Loosening up in the water before a race doesn't take the race away.
+    now.isRaceDay = true
+    #expect(decide(derive(history, config: config), now, config: config).pick.kind == .race)
+}

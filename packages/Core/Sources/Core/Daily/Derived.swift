@@ -68,6 +68,7 @@ extension DayLog {
             lifts: history.lifts.filter { isRecent($0.day) },
             rides: history.rides.filter { isRecent($0.day) },
             walks: history.walks.filter { isRecent($0.day) },
+            others: history.others?.filter { isRecent($0.day) } ?? [],
             from: from.map { max($0, first) }, through: last,
             statedLongestKm: history.statedLongestKm, config: config)
         if history.emptyFrom != nil,

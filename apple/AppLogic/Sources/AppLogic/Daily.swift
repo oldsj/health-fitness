@@ -238,8 +238,7 @@ extension Known {
         now.choice = choice
         now.lastNight = lastNight
         if let sent {
-            let new = sent.newer(in: history)
-            (now.runs, now.lifts, now.rides, now.walks) = (new.runs, new.lifts, new.rides, new.walks)
+            now.add(sent.newer(in: history))
             now.trainingThrough = log.through
             now.checkIns = spots.flatMap(\.record.checkIns)
             now.visits = spots.flatMap(\.record.visits)
@@ -256,8 +255,7 @@ extension Known {
         } else if history.through < today {
             // Not that of the days before. One workout would make such a day look known, as if there had
             // been no run.
-            let new = history.training(from: today)
-            (now.runs, now.lifts, now.rides, now.walks) = (new.runs, new.lifts, new.rides, new.walks)
+            now.add(history.training(from: today))
         }
         return PickInputs(snapshot, now)
     }
@@ -373,6 +371,8 @@ public struct WeekCell: Hashable, Sendable {
     /// What the week first had here, if that kind of workout gave way. One that only moved to another
     /// day isn't a change.
     public var insteadOf: WorkoutKind?
+    /// Nothing that the week has was done, but another workout was.
+    public var hasOther = false
 }
 
 extension Known {
@@ -411,6 +411,12 @@ extension Known {
                 minutes = history.lifts.filter { $0.day == day.day }.reduce(0) { $0 + ($1.minutes ?? 0) }
             }
             return WeekCell(day: day.day, kind: done, minutes: Int(minutes.rounded()), state: .done)
+        }
+        let others = (history.others ?? []).filter { $0.day == day.day && $0.isTraining(config.training) }
+        if !others.isEmpty {
+            return WeekCell(
+                day: day.day, kind: .rest, minutes: Int(others.reduce(0) { $0 + $1.minutes }.rounded()),
+                state: .done, hasOther: true)
         }
         if day.day < today, let planned = past.workouts(on: day.day).first {
             return WeekCell(day: day.day, kind: planned.kind, state: .skipped)

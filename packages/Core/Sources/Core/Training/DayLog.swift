@@ -10,10 +10,12 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     public internal(set) var possibleRaceKm: Double?
     public internal(set) var runs = 0
     public internal(set) var lifts = 0
-    /// `training_day`: a run, a lift, or a planned, long or harder ride.
+    /// `training_day`: a run, a lift, a planned, long or harder ride, or another workout that wasn't short and easy.
     public internal(set) var isTraining = false
-    /// `hard_run`, or a ride as hard as one.
+    /// `hard_run`, or a ride or another workout as hard as one.
     public internal(set) var hasHardRun = false
+    /// All that `hasHardRun` is from is another sport that nobody rated. `nil` is no.
+    var isHardGuess: Bool?
     /// `heavy_legs`
     public internal(set) var hasHeavyLegs = false
     /// What counts for the week, by kind. A run of a kind that nobody knows is in `unnamed`.
@@ -39,6 +41,8 @@ public struct TrainingDay: Hashable, Codable, Sendable {
         runs += other.runs
         lifts += other.lifts
         isTraining = isTraining || other.isTraining
+        let guesses = [self, other].filter(\.hasHardRun).map { $0.isHardGuess == true }
+        isHardGuess = !guesses.isEmpty && !guesses.contains(false) ? true : nil
         hasHardRun = hasHardRun || other.hasHardRun
         hasHeavyLegs = hasHeavyLegs || other.hasHeavyLegs
         kinds.merge(other.kinds, uniquingKeysWith: +)
@@ -90,20 +94,21 @@ public struct DayLog: Hashable, Codable, Sendable {
     private var gap: ClosedRange<LocalDate>?
 
     public init(
-        runs: [Run] = [], lifts: [Lift] = [], rides: [Ride] = [], walks: [Walk] = [], from: LocalDate?,
+        runs: [Run] = [], lifts: [Lift] = [], rides: [Ride] = [], walks: [Walk] = [],
+        others: [OtherWorkout] = [], from: LocalDate?,
         through: LocalDate, statedLongestKm: Double? = nil, config: TrainingConfig
     ) {
         self.from = from
         self.through = through
         self.statedLongestKm = statedLongestKm
-        add(runs: runs, lifts: lifts, rides: rides, walks: walks, config: config)
+        add(runs: runs, lifts: lifts, rides: rides, walks: walks, others: others, config: config)
     }
 
     /// Adds sessions. One whose ID is already in here is skipped, so adding it again changes
     /// nothing. To correct a session, or to join a part to a run that is in here, make a new log.
     public mutating func add(
         runs: [Run] = [], lifts: [Lift] = [], rides: [Ride] = [], walks: [Walk] = [],
-        config: TrainingConfig
+        others: [OtherWorkout] = [], config: TrainingConfig
     ) {
         var byDay = Dictionary(uniqueKeysWithValues: days.map { ($0.day, $0) })
         var seen = days.reduce(into: Set()) { $0.formUnion($1.sessions) }
@@ -164,6 +169,14 @@ public struct DayLog: Hashable, Codable, Sendable {
             add(walk.day) {
                 $0.sessions = [walk.id]
                 $0.kinds = [.walk: 1]
+            }
+        }
+        for other in others where other.isTraining(config) && seen.insert(other.id).inserted {
+            add(other.day) {
+                $0.sessions = [other.id]
+                $0.isTraining = true
+                $0.hasHardRun = other.isHard(config)
+                $0.isHardGuess = $0.hasHardRun && other.effort == nil ? true : nil
             }
         }
         days = byDay.values.sorted { $0.day < $1.day }

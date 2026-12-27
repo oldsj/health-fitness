@@ -12,6 +12,7 @@ public struct Today: Hashable, Codable, Sendable {
     public var lifts: [Lift] = []
     public var rides: [Ride] = []
     public var walks: [Walk] = []
+    public var others: [OtherWorkout]?
     public var checkIns: [PainCheckIn] = []
     public var visits: [Visit] = []
     /// Today's answer to "How do you feel?", being ill and emergency signs.
