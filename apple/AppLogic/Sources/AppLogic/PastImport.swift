@@ -11,13 +11,16 @@ public struct PastImport: Sendable {
     private let recent: HealthImport
     private let nights: NightImport
     private let older: OlderImport
+    private let days: DayImport?
     private let store: Store
     private let file: LocalStateFile
 
+    /// - Parameter days: Where the values of each day and kind come from. Without it there are none.
     public init(
-        into store: Store, workouts: any HealthSource, nights: any NightSource, file: LocalStateFile,
-        own: String? = Bundle.main.bundleIdentifier
+        into store: Store, workouts: any HealthSource, nights: any NightSource, days: (any DaySource)? = nil,
+        file: LocalStateFile, own: String? = Bundle.main.bundleIdentifier
     ) {
+        self.days = days.map { DayImport(into: store, from: $0, file: file) }
         recent = HealthImport(into: store, from: workouts, file: file, own: own)
         self.nights = NightImport(into: store, from: nights, file: file)
         older = OlderImport(into: store, workouts: workouts, nights: nights, file: file, own: own)
@@ -48,13 +51,12 @@ public struct PastImport: Sendable {
         if let problem { throw problem }
     }
 
-    /// Everything before that. It does nothing until `readRecent` has got through once.
-    ///
-    /// - Parameter onPart: Called after each part, with the day that it got to.
+    /// Everything before that, and a value a day of every other kind. It does nothing until `readRecent` has got
+    /// through once.
     public func readOlder(
-        now: Date, in timeZone: TimeZone, onPart: @Sendable (LocalDate) async -> Void = { _ in }
+        now: Date, in timeZone: TimeZone, onPart: @Sendable (OlderImport.Part) async -> Void = { _ in }
     ) async throws {
-        try await older.run(now: now, in: timeZone, onPart: onPart)
+        try await older.run(now: now, in: timeZone, with: days, onPart: onPart)
     }
 
     public func found(now: Date, in timeZone: TimeZone) throws -> PastFound {
