@@ -4,7 +4,8 @@ import Design
 import SwiftUI
 
 /// The past as it comes in: each week snaps together, the newest first, and then this week with today's workout and
-/// its reason. After that Today opens. Once the past is in, a tap goes there at once.
+/// its reason. After that Today opens. Once the past is in, a tap goes there at once. Meanwhile another source can be
+/// added, and then Today waits for the tap.
 ///
 /// It is only a picture, and holds nothing up. Only whole weeks are in it, because a day that nobody knows isn't a
 /// day of rest. Without one, it says what it has found so far, and Today says what is missing.
@@ -18,6 +19,9 @@ struct WeeksFallIntoPlace: View {
     @State private var thisWeek: ThisWeek.Content?
     /// The past takes longer than a moment, or has no whole week.
     @State private var isLooking = false
+    @State private var isAdding = false
+    /// The user opened that page, so nothing goes on without them.
+    @State private var staysHere = false
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
@@ -64,10 +68,33 @@ struct WeeksFallIntoPlace: View {
                     .accessibilityAction { if isIn { goOn() } }
             }
         }
+        .safeAreaInset(edge: .bottom) { ways }
+        .sheet(isPresented: $isAdding, onDismiss: { model.isAddingSource = false }) { AddSources() }
         // Everything in it is on Today too, in any size.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .onChange(of: model.isPastIn, initial: true) { if model.isPastIn { model.finishOpening() } }
         .task { await play() }
+    }
+
+    /// Something went wrong or takes long, and that has its own way on.
+    private var isStuck: Bool {
+        !isIn && (model.openingProblem != nil || model.couldNotRead || model.isStalled)
+    }
+
+    private var ways: some View {
+        VStack(spacing: 4) {
+            if !isStuck {
+                // There from the start, so that nothing moves when it can be used.
+                Button(isIn ? "Go to Today" : "Reading your last weeks…", action: goOn)
+                    .buttonStyle(.main)
+                    .disabled(!isIn)
+            }
+            Button("Add another source") { (isAdding, staysHere, model.isAddingSource) = (true, true, true) }
+                .frame(minHeight: 44)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 8)
+        .background(.paper)
     }
 
     @ViewBuilder private var picture: some View {
@@ -105,7 +132,7 @@ struct WeeksFallIntoPlace: View {
             if hasVoiceOver || hasSwitchControl || UIAccessibility.isAssistiveTouchRunning { return }
             await pause(3.2)
         }
-        if !Task.isCancelled { goOn() }
+        if !Task.isCancelled, !staysHere { goOn() }
     }
 
     /// What VoiceOver says, one sentence at a time.

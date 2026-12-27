@@ -48,6 +48,10 @@ final class AppModel {
     private(set) var arrivedFrom: LocalDate?
     /// The user set the app up before it read sleep, and wasn't asked about that yet.
     private(set) var hasHealthQuestion = false
+    /// There are kinds that Apple's question was never asked about, such as after an update.
+    private(set) var canAskForMore = false
+    /// The opening shows the page for adding another source.
+    var isAddingSource = false
     /// Why the end of the opening couldn't be saved.
     private(set) var openingProblem: String?
     private(set) var isOpeningSkipped = false
@@ -85,6 +89,8 @@ final class AppModel {
     @ObservationIgnored private var exchange: Exchange!
     @ObservationIgnored private let link = Link()
     @ObservationIgnored private var older: Task<Void, Never>?
+    @ObservationIgnored private var isReadingOlder = false
+    @ObservationIgnored private let longRead = LongRead()
     /// There is a watch with the app, so a run starts there.
     private(set) var hasWatch = false
 
@@ -377,7 +383,6 @@ final class AppModel {
         isStalled = false
         // What is new comes first. The older past goes on after it.
         older?.cancel()
-        readingBackTo = nil
         // Access may have come since. A workout of our own would hide that.
         if asking, known.pastGap(local.health, in: .current) == .nothingFound {
             try? file.update { $0.health.readAgain() }
@@ -419,6 +424,11 @@ final class AppModel {
         guard beginReading(asking: false, again: true, isNews: true) != nil else { return }
         let own = readsBegun
         while isBusy, own == readsBegun, left > 0, !time.isOver { await pause() }
+        // What is left of the time goes to what is older. It stops after a part, wherever that is.
+        while isReadingOlder, own == readsBegun, left > 0, !time.isOver { await pause() }
+        if own == readsBegun, UIApplication.shared.applicationState == .background, !longRead.isRunning {
+            older?.cancel()
+        }
         // It would go on from there whenever the app wakes up next, maybe on another day. So the next one takes
         // its place.
         guard isBusy, own == readsBegun else { return }
@@ -432,10 +442,16 @@ final class AppModel {
         let watch = Task { await goOnWhenStalled() }
         defer { watch.cancel() }
         let health = HealthKitSource()
-        var sources: (workouts: any HealthSource, nights: any NightSource) = (health, health.nights)
+        var sources: (workouts: any HealthSource, nights: any NightSource, days: any DaySource) = (
+            health, health.nights, health.days
+        )
         var isInvented = false
         #if DEBUG
-            if let invented = TestData.health { (sources, isInvented) = (invented, true) }
+            if let invented = TestData.health {
+                (sources, isInvented) = (invented, true)
+                canAskForMore = TestData.hasMoreToAsk
+                if asking { wasAskedForMore() }
+            }
         #endif
         // Without access, or while the phone is locked, what is here stays as it is. The screens show
         // when Health was last read.
@@ -444,13 +460,17 @@ final class AppModel {
                 isAskingHealth = true
                 try? await health.askForAccess()
                 isAskingHealth = false
+                wasAskedForMore()
+                // The user can leave from here on, and all of it goes on coming in.
+                if UIApplication.shared.applicationState != .background { longRead.begin() }
             }
             hasHealthQuestion = (try? await health.hasNewQuestion()) ?? hasHealthQuestion
             // For what it was asked about just now.
             healthNews.start()
         }
         guard !Task.isCancelled else { return }
-        let past = PastImport(into: store, workouts: sources.workouts, nights: sources.nights, file: file)
+        let past = PastImport(
+            into: store, workouts: sources.workouts, nights: sources.nights, days: sources.days, file: file)
         let hasNights = !hasHealthQuestion
         let isRead: Void? = try? await past.readRecent(now: .now, in: .current, hasNights: hasNights) {
             await self.showProgress(past, backTo: $0)
@@ -459,7 +479,7 @@ final class AppModel {
         (reading, hasTriedHealth, isStalled) = (nil, true, false)
         // The phone is locked. The day stays as it is, here and on the watch, until the next time. Only what was
         // changed meanwhile goes on.
-        if isNews, isRead == nil, !hasOpenChange { return }
+        if isNews, isRead == nil, !hasOpenChange { return longRead.end(isDone: false) }
         _ = attempt("Something can't be read") {
             // First the week, so that no pick is kept from an older guess.
             if week?.isOpen != false || guess != nil {
@@ -470,8 +490,15 @@ final class AppModel {
             try load(isUnseen: isNews && isBackground && !hasOpenChange)
         }
         look(at: past)
-        // In the background the system gives the app only a moment.
-        if UIApplication.shared.applicationState != .background { readOlder(past) }
+        // Nothing that the pick needs waits for this.
+        if !isInvented { Task { canAskForMore = (try? await health.hasMoreToAsk()) ?? canAskForMore } }
+        // In the background the system gives the app only a moment, unless Health woke it or the user asked for all
+        // of it just now.
+        if UIApplication.shared.applicationState != .background || isNews || longRead.isRunning {
+            readOlder(past)
+        } else {
+            longRead.end(isDone: false)
+        }
     }
 
     /// Health may never answer. After 20 seconds in which nothing came in, it is as after an error, and what still
@@ -491,24 +518,72 @@ final class AppModel {
         }
     }
 
-    /// Goes on with everything older than what the pick needs. It stops with the app, and the next time goes on
-    /// from there.
+    /// Goes on with everything older than what the pick needs, and with the kinds that it doesn't need. It stops with
+    /// the app or when the phone is locked for a while, and the next time goes on from there.
     private func readOlder(_ past: PastImport) {
         let before = older
+        isReadingOlder = true
+        longRead.onStop = { [weak self] in
+            if UIApplication.shared.applicationState == .background { self?.older?.cancel() }
+        }
         older = Task(priority: .utility) {
             await before?.value
-            try? await past.readOlder(now: .now, in: .current) { await self.wentBack(to: $0, past) }
+            let isDone: Void? = try? await past.readOlder(now: .now, in: .current) {
+                await self.wentBack($0, past)
+            }
             // Only the last one ends it.
             guard !Task.isCancelled else { return }
-            readingBackTo = nil
+            (readingBackTo, isReadingOlder) = (nil, false)
+            local = file.state
+            longRead.end(isDone: isDone != nil && local.older?.finishedAt != nil)
             look(at: past)
         }
     }
 
-    private func wentBack(to day: LocalDate, _ past: PastImport) {
+    private func wentBack(_ part: OlderImport.Part, _ past: PastImport) {
         guard !Task.isCancelled else { return }
-        readingBackTo = day
+        readingBackTo = part.backTo
+        longRead.show(part.share, backTo: part.backTo.monthText())
         look(at: past)
+    }
+
+    /// Everything once more, for someone who sees that something is missing. What is here stays meanwhile.
+    func readAllAgain() async {
+        try? file.update {
+            $0.health.readAgain()
+            $0.days?.readAgain()
+        }
+        await readHealth(asking: true)
+    }
+
+    /// The page about reading more comes up by itself, once, and never before something that matters today.
+    var offersMore: Bool {
+        canAskForMore && local.isSetUp && reading == nil && (local.askedVersion ?? 0) < HealthKind.askVersion
+            && !hasHealthQuestion && known.wellbeing.emergencies.isEmpty && !hasUrgentQuestion
+    }
+
+    /// Something that comes before every other question: a sore spot, or what was done today.
+    var hasUrgentQuestion: Bool {
+        known.hasNewSoreSpot || !known.liftsToAskAbout.isEmpty
+            || known.spots.contains { $0.status.state == .stop || $0.status.needsCheckIn }
+    }
+
+    func wasAskedForMore() {
+        guard local.askedVersion != HealthKind.askVersion else { return }
+        try? file.update { $0.askedVersion = HealthKind.askVersion }
+        local = file.state
+    }
+
+    /// The oldest day of a workout or a night.
+    var pastFrom: LocalDate? {
+        // Read again as more comes in.
+        _ = (known, readingBackTo)
+        return try? store.read { try $0.past().from?.date }
+    }
+
+    func healthDays() async -> [String: HealthDaysHere] {
+        let all = await away("Something can't be read") { try $0.read { try $0.healthDaysHere() } } ?? []
+        return Dictionary(uniqueKeysWithValues: all.map { ($0.kind, $0) })
     }
 
     private func look(at past: PastImport) {
@@ -693,7 +768,7 @@ final class AppModel {
             let isOpen = url.startAccessingSecurityScopedResource()
             defer { if isOpen { url.stopAccessingSecurityScopedResource() } }
             let result = try store.bringIn(Data(contentsOf: url))
-            if !local.isSetUp { try file.update { $0.hasCopy = true } }
+            try file.update { $0.hasCopy = true }
             try loadChange()
             problem = Problem(
                 title: "The copy is in",

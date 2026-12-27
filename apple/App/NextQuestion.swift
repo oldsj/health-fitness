@@ -38,8 +38,7 @@ extension AppModel {
     /// day that a missed one opened.
     var nextQuestion: OpenQuestion? {
         let asksAlready =
-            known.hasNewSoreSpot || !known.liftsToAskAbout.isEmpty || hasHealthQuestion
-            || known.spots.contains { $0.status.state == .stop || $0.status.needsCheckIn }
+            hasUrgentQuestion || hasHealthQuestion
             || known.hasPlan && (pick.missedDay?.isOpen == true || pick.missedDay?.extra != nil)
         // The past can still answer it while it comes in.
         guard let week, !asksAlready, !isReadingPast else { return nil }

@@ -20,7 +20,6 @@ struct Opening: View {
 }
 
 private struct FirstPage: View {
-    @State private var isBringingIn = false
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var size
 
@@ -47,18 +46,15 @@ private struct FirstPage: View {
             VStack(spacing: 4) {
                 Button(action: model.begin) { Label("Use Apple Health", systemImage: "heart.fill") }
                     .buttonStyle(.main)
-                if model.local.hasCopy != true {
-                    Button("Bring in a saved copy") { isBringingIn = true }
-                        .font(.subheadline)
-                        .foregroundStyle(.quietText)
-                        .frame(minHeight: 44)
-                } else {
-                    Text("Your saved copy is in. What is newer comes from Apple Health.")
-                        .font(.subheadline)
-                        .foregroundStyle(.quietText)
-                        .multilineTextAlignment(.center)
-                        .frame(minHeight: 44)
-                }
+                Text(
+                    model.local.hasCopy == true
+                        ? "Your copy is in. What is newer comes from Apple Health."
+                        : "Next you can add lifts from StrongLifts, or a copy saved by this app."
+                )
+                .font(.subheadline)
+                .foregroundStyle(.quietText)
+                .multilineTextAlignment(.center)
+                .frame(minHeight: 44)
             }
             // The largest text would leave no room for what the button is for.
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -66,6 +62,5 @@ private struct FirstPage: View {
             .padding(.top, 8)
             .background(.paper)
         }
-        .copyImporter(isPresented: $isBringingIn)
     }
 }

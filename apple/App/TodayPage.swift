@@ -17,7 +17,7 @@ struct TodayPage: View {
     @Environment(\.dynamicTypeSize) private var size
 
     private enum Sheet: Identifiable {
-        case feel, wrong, openSpot, change
+        case feel, wrong, openSpot, change, moreHealth
         case checkIn(Known.Spot)
         case visit(Known.Spot)
 
@@ -27,6 +27,7 @@ struct TodayPage: View {
             case .wrong: "wrong"
             case .openSpot: "openSpot"
             case .change: "change"
+            case .moreHealth: "moreHealth"
             case .checkIn(let spot): spot.id.text
             case .visit(let spot): "visit \(spot.id.text)"
             }
@@ -81,11 +82,15 @@ struct TodayPage: View {
                 } onDescribe: {
                     self.sheet = .openSpot
                 }
+            case .moreHealth: MoreHealth()
             case .checkIn(let spot): CheckInScreen(spot: spot, asks: spot.asks(known, now: .now))
             case .visit(let spot): VisitScreen(spot: spot, correcting: nil)
             }
         }
         .copyExporter($copy)
+        .onChange(of: model.offersMore, initial: true) {
+            if model.offersMore, sheet == nil { sheet = .moreHealth }
+        }
     }
 
     /// No pick yet. What the user says and what they were told about a sore spot don't wait for it.
@@ -329,6 +334,7 @@ struct TodayPage: View {
     }
 
     @ViewBuilder private var testDays: some View {
+        ReadingOlder()
         if let days = model.daysLeft, days <= 30 {
             Text("This test version opens for \(counted(days, "more day")).")
                 .font(.subheadline)

@@ -54,6 +54,7 @@ struct FoundRows: View {
                 }
             }
             older
+            Section { NavigationLink("Everything else from Apple Health") { HealthKindsScreen() } }
         }
         if model.runs {
             if LongestRunQuestion.isNeeded(model) { longestRun }
@@ -73,8 +74,7 @@ struct FoundRows: View {
                 if older.nights > 0 { LabeledContent("Older nights", value: "\(older.nights)") }
             } footer: {
                 if let to {
-                    Text(
-                        "Reading everything older, back to \(to.longText()) so far. You can go on meanwhile.")
+                    Text("Reading older history: back to \(to.monthText()). You can go on meanwhile.")
                 } else if let from = older.from {
                     Text("Back to \(from.date.longText()). These don't change today's pick.")
                 }
