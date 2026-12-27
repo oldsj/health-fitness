@@ -77,6 +77,7 @@ extension Config {
         atMost("joinRunsWithinMinutes", running.joinRunsWithinMinutes, normal.joinRunsWithinMinutes)
         atMost("acwrHigh", running.acwrHigh, normal.acwrHigh)
         atMost("acwrMinUsualKm", running.acwrMinUsualKm, normal.acwrMinUsualKm)
+        atMost("loadMinUsual", running.loadMinUsual, normal.loadMinUsual)
         atMost("maxDaysInRow", running.maxDaysInRow, normal.maxDaysInRow)
         atMost("hardEffort", running.hardEffort, normal.hardEffort)
         atMost("heavyLegSets", running.heavyLegSets, normal.heavyLegSets)

@@ -76,7 +76,9 @@ struct MorningsScreen: View {
     }
 
     private func words(_ done: Saved<Store::Workout>) -> String {
-        let name = model.known.races.contains(done.id) ? "Race" : done.body.type.capitalizedFirst
+        let name =
+            model.known.races.contains(done.id)
+            ? "Race" : (HealthWorkout.Kind(rawValue: done.body.type)?.name ?? done.body.type).capitalizedFirst
         return [name, done.body.km.map(unit.text), done.body.activeMin.map { "\(Int($0.rounded())) min" }]
             .compactMap(\.self).joined(separator: ", ")
     }
@@ -94,11 +96,12 @@ struct HowItPicks: View {
             }
             Section {
                 Text("A warning sign, being ill, or a sore spot")
-                Text("A hard run, a lift or a race in the days before")
+                Text("A hard workout of any kind, a lift or a race in the days before")
                 Text("Several training days in a row")
                 Text("Feeling tired")
                 Text("Low recovery, from your heart while you sleep and from how long you slept")
                 Text("How far you've run in the last weeks, which sets the longest run for today")
+                Text("Much more running or training than your usual week, but only with another sign")
                 Text("Little time")
             }
             Section {

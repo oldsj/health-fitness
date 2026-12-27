@@ -399,7 +399,7 @@ const RUN_SESSION: Open = Fields(&[
 ]);
 
 const WORKOUT: Open = Fields(&[
-    ("type", Word(&["run", "ride", "walk", "lift"])),
+    ("type", Word(&["run", "ride", "walk", "lift", "other"])),
     ("started_at", Moment),
     ("ended_at", Moment),
     ("day", Day),

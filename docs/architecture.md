@@ -92,7 +92,7 @@ The phone sends `derived` and the config to the watch as the **day snapshot**. S
 |---|---|---|
 | Stamp | `as_of`, time zone, engine version, config and its version, hash | 2 KB |
 | Baselines | Mean, standard deviation and nights for RMSSD, SDNN, sleeping heart rate and hours asleep, the last 7 nights' HRV and sleep, the last 2 scores | 1 KB |
-| Training | One row for each of the last 90 days that had any: km, longest run, race km, kinds, `hard_run`, `heavy_legs`, minutes of the longest ride, and the IDs of its sessions. Also the last feel, for the easy day after being ill | 18 KB |
+| Training | One row for each of the last 90 days that had any: km, longest run, race km, kinds, `hard_run`, `heavy_legs`, `load`, minutes of the longest ride, and the IDs of its sessions. Also the last feel, for the easy day after being ill | 18 KB |
 | Pain | Each open issue as it was opened, with all its check-ins and visits. 90 days are about 21 KB for one issue, or 2 KB compressed | 62 KB |
 | The past | How much of it the phone has, for [what opens when](recommendation.md#what-opens-when): the first known day, the nights so far and the first one, and where the user said that there is nothing older | 0.1 KB |
 | Plan | This week as it was saved, moves by hand, and what a race asks of the week. The days ahead aren't sent, because `decide` lays them out | 2 KB |
@@ -290,12 +290,22 @@ Ask for the needed types first and the helpful ones when a feature uses them.
 | The permission sheet asks for [past 30 days or all data](https://developer.apple.com/documentation/healthkit/authorizing-access-to-health-data) | Ask the user to pick all, in our sentence on that sheet. Check `getEarliestAuthorizedSampleDate` and treat older days as unknown, not as zero training |
 | Phone data is unreadable while locked | Do nothing and retry on unlock. The watch covers the morning |
 | The watch keeps only recent data, about a week by [forum reports](https://developer.apple.com/forums/thread/732468) **[Not confirmed]**. `earliestPermittedSampleDate()` gives the real limit | Baselines come from the phone's snapshot |
-| Background delivery is limited: hourly at best for many types, shared with app refresh on the watch, and [stops after three missed completions](https://developer.apple.com/documentation/healthkit/hkhealthstore/enablebackgrounddelivery(for:frequency:withcompletion:)) | Treat it as a hint. Always refresh on open. On the watch, Apple promises up to four wake-ups an hour only to an app with a complication on the current watch face, so expect fewer before step 10 |
+| Background delivery is limited: hourly at best for many types, shared with app refresh on the watch, and [stops after three missed completions](https://developer.apple.com/documentation/healthkit/hkhealthstore/enablebackgrounddelivery(for:frequency:withcompletion:)) | Treat it as [a hint](#new-data-while-the-app-is-closed). Always refresh on open. On the watch, Apple promises up to four wake-ups an hour only to an app with a complication on the current watch face, so expect fewer before step 10 |
 | Resting heart rate is revised during the day | Use sleeping heart rate from samples for the pick. Store the values used with it |
 | Edited workouts arrive as a delete plus a new UUID | Use anchored queries and handle deletions |
 | Steps, distance and energy overlap between phone and watch | Use `HKStatisticsCollectionQuery` for day totals, which merges sources. Developers report gaps in it on iOS 27 **[Not confirmed]**, so the engine's main inputs come from samples and workouts |
 
-The background delivery entitlement is `com.apple.developer.healthkit.background-delivery`. It does not work in the simulator.
+### New data while the app is closed
+
+The day has to be right before anyone opens the app, on the watch too. So on the phone Health wakes the app when there is something new, and `HealthNews` in `apple/App` listens. The entitlement is `com.apple.developer.healthkit.background-delivery`. It does not work in the simulator.
+
+- **What wakes it:** workouts and sleep at once, and heart rate, SDNN and beats once an hour at most, because those come in all day long. The queries start at every launch, before there is a screen. A kind that the user was never asked about is an error, and its query starts again after the question. After any other error, such as on a locked phone, the query stays, because Apple doesn't say that it ends. It is also replaced with a new one when the phone is unlocked, if the app still runs then, and at the next opening. The background never asks.
+- **What it does:** the same read as on opening, a new pick, and the new day to the watch. News of several kinds at once is one read.
+- **The phone is locked:** the read fails, and nothing changes. The day here and on the watch stays the one from the last read, with its date. The next news or the next opening tries again. Something that the user changed during that read, here or on the watch, still gives a new pick and goes to the watch.
+- **Health always gets its answer,** at the latest after 20 seconds, also after an error or when Health says nothing. Otherwise it stops waking the app.
+- **One read at a time.** News waits for a read that is going on. Opening the app doesn't wait: it cancels a read that the app began by itself and starts its own, because the phone may have been locked before. A read that is canceled saves nothing more.
+- **A pick that nobody saw isn't kept.** It would count as a plan that wasn't followed.
+- **What only a real phone shows:** whether a query goes on after an error on a locked phone, whether the news of a workout done with the phone locked comes again after unlocking, and how late the system wakes the app.
 
 ### Nights
 
@@ -330,12 +340,13 @@ The background delivery entitlement is `com.apple.developer.healthkit.background
 ### Duplicates and other apps
 
 1. Keep every source workout with its UUID and the source app's bundle ID. Never store, log or send the source *name*, which often contains the owner's first name. The ID of Apple's Workout app ends in a code for the device, so only `com.apple.health` is kept.
-2. Group workouts of matching type when they overlap by at least half of the shorter one.
+2. Group workouts of matching type when they overlap by at least half of the shorter one. An app that doesn't name a run, a ride or a lift saves it as something else, so that is a copy too if at least half of it is in one of those, or in our own record of one that Health doesn't have. With a walk they have to be about the same: at least 80% of the longer one. A match can have a walk recorded in it.
 3. Choose one to count: a run or lift that our app recorded first, then Apple's Workout app, then others.
 4. Take heart rate from the raw samples in that time window, whichever app recorded the workout.
 5. Count the group once, for training load and for what the week still owes.
 6. A lift from a [StrongLifts file](#importing-stronglifts-history) belongs to the workout that StrongLifts saved to Health for it, and both count as one. If the lift is taken back or replaced, the workout is free for another one.
-7. Leave out any workout that has the metadata key `TestWorkout`. The test app puts it on every workout it saves.
+7. When everything is read again, for example after an update that reads more kinds, first apply what Health added and deleted since the last read. Otherwise a run that the user deleted or corrected there goes on counting. If Health's bookmark can't be read any more, such a run stays until the user leaves it out in the app. Nothing is deleted only because Health doesn't show it, because Health also shows less when the user takes access away.
+8. Leave out any workout that has the metadata key `TestWorkout`. The test app puts it on every workout it saves.
 
 **The day of a workout** comes from the time zone in it (`HKMetadataKeyTimeZone`), which our app puts on the runs and lifts it saves. One without gets the zone the device is in when it is first read, and keeps that day however far the user travels before it is read again.
 

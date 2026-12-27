@@ -24,7 +24,7 @@ Days are numbers counted from the day the spot was opened, which is day 0, so a 
 
 ## days.json
 
-The day examples 1 to 15 of [recommendation.md](../docs/recommendation.md#days): what is known one morning, and the pick and week it must give. `DayStory` in `packages/Core/Sources/Vectors` reads the file. To see the picks, all or by ID:
+The day examples 1 to 17 of [recommendation.md](../docs/recommendation.md#days): what is known one morning, and the pick and week it must give. `DayStory` in `packages/Core/Sources/Vectors` reads the file. To see the picks, all or by ID:
 
 ```
 cd packages/Core
@@ -41,6 +41,7 @@ swift run pick ../../vectors/days.json 2 13a
 | A session | `kind`, `weekday` or `days_ago`, `km` or `minutes`. Lifts come from another app, with the legs question unanswered |
 | `plan` | The week as the app had saved it, Monday to Sunday |
 | `so_far` | This week's finished sessions |
+| `others` | Workouts of [other sports](../docs/recommendation.md#other-sports), by `days_ago`, with `minutes` and `effort`. Without `effort`, nobody rated it |
 | `night`, `feel` | Last night against the usual, and the answer this morning. `hours_before` are the nights before it, the latest first. Without `usual_hours` the usual sleep isn't known yet, so sleep is no part of the score |
 | `spots` | Open sore spots: how many days ago each was opened, and a story as in `pain.json` |
 | `choice` | What the user picked by hand |

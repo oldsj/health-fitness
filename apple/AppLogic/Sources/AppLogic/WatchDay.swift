@@ -4,18 +4,34 @@ import Store
 
 // What the watch adds to the day that the phone sent.
 
+/// What was done from some day on.
+struct NewTraining {
+    var runs: [Run]
+    var lifts: [Lift]
+    var rides: [Ride]
+    var walks: [Walk]
+    var others: [OtherWorkout]
+}
+
 extension History {
-    func training(from day: LocalDate) -> (runs: [Run], lifts: [Lift], rides: [Ride], walks: [Walk]) {
-        (
-            runs.filter { $0.day >= day }, lifts.filter { $0.day >= day },
-            rides.filter { $0.day >= day }, walks.filter { $0.day >= day }
-        )
+    func training(from day: LocalDate) -> NewTraining {
+        NewTraining(
+            runs: runs.filter { $0.day >= day }, lifts: lifts.filter { $0.day >= day },
+            rides: rides.filter { $0.day >= day }, walks: walks.filter { $0.day >= day },
+            others: (others ?? []).filter { $0.day >= day })
+    }
+}
+
+extension Today {
+    mutating func add(_ new: NewTraining) {
+        (runs, lifts, rides, walks) = (new.runs, new.lifts, new.rides, new.walks)
+        others = new.others.isEmpty ? nil : new.others
     }
 }
 
 extension SentDay {
     /// What the watch saw in Health that the phone may not have had yet. The rules skip what they have.
-    func newer(in history: History) -> (runs: [Run], lifts: [Lift], rides: [Ride], walks: [Walk]) {
+    func newer(in history: History) -> NewTraining {
         history.training(from: snapshot.derived.asOf)
     }
 
@@ -24,7 +40,7 @@ extension SentDay {
         var log = snapshot.derived.log
         let new = newer(in: history)
         log.add(
-            runs: new.runs, lifts: new.lifts, rides: new.rides, walks: new.walks,
+            runs: new.runs, lifts: new.lifts, rides: new.rides, walks: new.walks, others: new.others,
             config: snapshot.config.training)
         // Without access Health is empty and doesn't say why, so only one that has given something can say
         // that a day had nothing. The watch keeps about a week of it.

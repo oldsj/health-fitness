@@ -138,6 +138,13 @@ fn a_logged_lift_says_nothing_about_the_other_days() {
     assert_eq!(answer["list"][0]["km_in_7_days_before"], 4);
     assert_eq!(answer["list"][1]["trained_the_day_before"], false);
     assert_eq!(unknown(&world), ["Fri"]);
+
+    // A swim there is training, but no run.
+    world.run(3, "2026-03-08", 1.0, 30.0);
+    world.0.last_mut().unwrap().body["type"] = json!("other");
+    let answer = before(&world);
+    assert_eq!(answer["list"][1]["trained_the_day_before"], true);
+    assert_eq!(answer["list"][0]["km_in_7_days_before"], 4);
 }
 
 /// The lift in the phone's test: 82.5 kg for 5, then 7 without a weight, and a set of 70 kg for 8 that took the place

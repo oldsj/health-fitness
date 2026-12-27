@@ -96,6 +96,8 @@ public struct DailyInput: Hashable, Sendable {
     /// The distance planned for today, for the ratio of this week to the usual week. 0 without a
     /// run in the plan.
     public var plannedKm: Double
+    /// The same for the load of all training.
+    public var plannedLoad = 0.0
     /// `nil` when nothing could be read. A report for another day is not used.
     public var recovery: RecoveryReport?
     /// The user marked today's run as a race. Nothing may shorten it, so these are the rules for the
@@ -163,6 +165,7 @@ public struct DailyRules: Hashable, Codable, Sendable {
             recovery: recovery, feel: wellbeing.feel,
             // Days that haven't synced can only make it higher.
             acwr: log.acwrAtLeast(on: day, plannedKm: input.plannedKm, config: training),
+            loadRatio: log.loadRatioAtLeast(on: day, planned: input.plannedLoad, config: training),
             pain: pain, config)
 
         var fired: [FiredRule] = []

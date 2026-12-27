@@ -58,6 +58,8 @@ final class WeekPlanner: Sendable {
         var ignoresDeadlines = false
         /// Leaves yesterday's hard run or lift to the daily rules, which say so.
         var ignoresYesterday = false
+        /// As if yesterday had been a day of rest, and the days before it too.
+        var isAfterRest = false
         /// The week that the user arranged.
         var kept: [PlannedWorkout] = []
         /// What the user puts on a day goes past what holds the week in place, and may use a usual rest day.
@@ -140,7 +142,9 @@ final class WeekPlanner: Sendable {
         var hold: WeekHold?
         if let planBefore {
             hold = WeekHold(planBefore, from: day, keepsDays: !own.daysCanMove)
-            hold?.remove(doneToday: DoneWeek(log, on: day, mix: Mix()).kinds(on: day))
+            hold?.remove(
+                doneToday: DoneWeek(log, on: day, mix: Mix()).kinds(on: day),
+                hasTrained: log[day]?.isTraining == true)
         } else if let past, past.madeOn != nil, !isNew,
             hasMissed || hasUsedRest || !moved.isEmpty || !own.daysCanMove
         {
@@ -304,6 +308,7 @@ final class WeekPlanner: Sendable {
             layout.before.hasHardRun = false
             layout.before.hasHeavyLegs = false
         }
+        if ask.isAfterRest { layout.before = WeekLayout.Before() }
         layout.trainedDays = weekDays.filter { $0 < day }.count { log[$0]?.isTraining == true }
         layout.intent = targets?.intent.map { $0 == .target ? .target : .finish } ?? .none
         layout.raceDay = targets?.raceDay
@@ -318,7 +323,7 @@ final class WeekPlanner: Sendable {
 
     /// What the days from today on owe. With Keep my days nothing goes to another weekday: what an earlier day
     /// was for is gone, and so is what today rules out, but a hard run is an easy one then.
-    private func owed(_ ask: Ask) -> Mix {
+    func owed(_ ask: Ask) -> Mix {
         guard !config.plan.daysCanMove else { return owed }
         let usual = ask.kept.filter { $0.day >= day }.map { PastPlan.Workout($0.day, $0.kind) }
         guard let hold = hold(ask) ?? (usual.isEmpty ? nil : WeekHold(usual, from: day, keepsDays: true))
@@ -385,7 +390,8 @@ final class WeekPlanner: Sendable {
                 let kinds = workouts.map(\.kind).filter { $0 != .ride || mix.ride > 0 }
                 return Cell(kinds.first ?? .rest, kinds.dropFirst().first)
             }
-            if let entry = log[date], !done.kinds(on: date).isEmpty {
+            // Another sport is none of the week's kinds, but the days after it count it all the same.
+            if let entry = log[date], entry.isTraining || !done.kinds(on: date).isEmpty {
                 result.done = before(entry, row: 0)
             }
         }
@@ -845,6 +851,7 @@ extension DayLog {
         entry.kinds = [workout.kind: 1]
         entry.isTraining = workout.kind.isTraining
         entry.hasHardRun = workout.kind.isHardRun
+        entry.load = workout.load(config)
         if workout.kind.isRun {
             let km = workout.run?.km ?? 0
             entry.runs = 1

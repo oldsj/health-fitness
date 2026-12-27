@@ -59,6 +59,20 @@ public struct Workout: Hashable, Codable, Sendable {
     }
 
     static let rest = Workout(.rest, title: "Rest")
+
+    /// What it adds to the load of the week if it is done as planned.
+    func load(_ config: TrainingConfig) -> Double {
+        let effort =
+            switch kind {
+            case .walk, .rest: 0.0
+            case .lift: config.liftEffort
+            case .ride: config.easyEffort
+            case .long: config.longEffort
+            case .easy: config.easyEffort
+            case .quality, .race: config.qualityEffort
+            }
+        return effort * Double(minutes ?? 0)
+    }
 }
 
 /// How far a run goes, and its steps. The `RunPlan` package turns it into Apple's plan.

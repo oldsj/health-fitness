@@ -344,7 +344,8 @@ extension WorkoutKind {
 extension DayPiece {
     init(_ cell: WeekCell) {
         let kind = cell.kind.piece
-        let title = cell.workout?.name ?? (cell.kind == .race ? "Race" : nil)
+        let title =
+            cell.workout?.name ?? (cell.kind == .race ? "Race" : cell.hasOther ? "Another workout" : nil)
         self.init(
             Weekday(rawValue: cell.day.weekday)!, kind, title: title == kind.name ? nil : title,
             minutes: cell.minutes == 0 ? nil : cell.minutes, state: State(cell.state),
@@ -595,7 +596,7 @@ extension WeekMix {
 }
 
 extension HealthWorkout.Kind {
-    var name: String { rawValue }
+    var name: String { self == .other ? "other workout" : rawValue }
 }
 
 extension WeekGuess {

@@ -4,7 +4,7 @@ import SwiftUI
 
 @main
 struct PhoneApp: App {
-    /// Here and not in a view, because the watch can wake the app in the background, without a screen.
+    /// Here and not in a view, because the watch and Health can wake the app in the background, without a screen.
     private let model = AppModel()
 
     init() {
@@ -12,6 +12,7 @@ struct PhoneApp: App {
             if Demo() != nil { return }
         #endif
         model.connectWatch()
+        model.connectHealth()
     }
 
     var body: some Scene {

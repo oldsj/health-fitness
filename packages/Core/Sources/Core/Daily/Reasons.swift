@@ -195,19 +195,74 @@ extension Decision {
 
     private func restReason(_ laid: LaidWeek, _ tomorrow: WeekDay) -> Reason {
         let trained = planner.weekDays.count { $0 < day && log[$0]?.isTraining == true }
+        let open = leftOver(laid)
         let text: String
         if minutes.map({ Double($0) < config.plan.runMinutes }) == true {
             return Reason(text: "No time today, so rest.", rule: .daily(.time), uses: [.time])
         } else if trained >= config.plan.maxTrainDays {
             text = "You've trained \(Words.days(trained)) this week, so rest today."
+        } else if let held = heldBack(from: open) {
+            return held
         } else if tomorrow.main.kind != .rest {
             text = "Rest today, \(tomorrow.main.kind.name) tomorrow."
         } else if let next = laid.days.first(where: { $0.date > day && !$0.workouts.isEmpty }) {
             text = "Rest today. Next is your \(next.workouts[0].kind.name) on \(next.date.weekdayName)."
+        } else if !open.isEmpty, !hasTimeToday {
+            text = "Today is one of your days off, so rest."
+        } else if let kind = open.first {
+            text = "Your \(kind.name) has no room left this week, so rest today."
         } else {
             text = "Nothing is left for this week, so rest today."
         }
         return Reason(text: text, rule: .plan, uses: [.week])
+    }
+
+    private var hasTimeToday: Bool {
+        !today.daysOff.contains(day) && planner.config.plan.freeDay(day) != nil || today.minutes ?? 0 > 0
+    }
+
+    /// What this week still owes and has no day for any more.
+    private func leftOver(_ laid: LaidWeek) -> [WorkoutKind] {
+        let owed = planner.owed(ask)
+        let ahead = laid.days.flatMap(\.workouts).map(\.kind)
+        return WorkoutKind.allCases.filter { kind in
+            // Another run can stand in for one.
+            guard !kind.isRun || owed.runs > ahead.count(where: \.isRun) else { return false }
+            return owed[kind] > ahead.count { $0 == kind }
+        }
+    }
+
+    /// Why today can't have one of these, which have no other day: the first rule that rules it out, as for a
+    /// workout that the plan had for today. The plan looks at yesterday by itself, so it may have none.
+    private func heldBack(from open: [WorkoutKind]) -> Reason? {
+        guard !open.isEmpty else { return nil }
+        var kind = planned.first { $0.kind != .rest }?.kind
+        if kind == nil {
+            var free = WeekPlanner.Ask(limits: Limits(), minutes: usualMinutes)
+            (free.isAfterRest, free.kept) = (true, ask.kept)
+            kind = plain.lay(free).kinds(on: day).first
+        }
+        // A hard run can be an easy one by now.
+        guard let had = kind,
+            let kind = open.contains(had) ? had : open.first(where: { $0.isRun && had.isRun })
+        else { return nil }
+        func workout(under limits: Limits) -> Workout? {
+            planner.workout(kind, on: day, limits, minutes: usualMinutes, log)
+        }
+        guard let full = workout(under: Limits()) else { return nil }
+        let fired =
+            rules.fired.first { $0.limits.rulesOut(full) }
+            // Too little is left of it, though the kind is fine.
+            ?? rules.fired.first { workout(under: $0.limits) == nil }
+        if let fired {
+            let cause = cause(fired)
+            // The advice to see someone stands alone.
+            let text = fired.rule == .stop ? cause.text : "\(cause.text), so rest today."
+            return Reason(text: text, rule: rule(fired), uses: cause.uses)
+        }
+        // Two days of lifting in a row is a rule of the week.
+        guard kind == .lift, log[day.adding(days: -1)]?.lifts ?? 0 > 0 else { return nil }
+        return Reason(text: "You lifted yesterday, so rest today.", rule: .plan, uses: [.training])
     }
 
     // MARK: What a rule saw
@@ -260,9 +315,12 @@ extension Decision {
                 let feel = rules.missing.contains(.feel) ? "you haven't said you feel fine" : "you feel tired"
                 return ("\(known), and \(feel)", [.recovery, .feel])
             case .hardRunYesterday:
+                let isGuess = log[day.adding(days: -1)]?.isHardGuess == true
                 return (
-                    isSureOfYesterday
-                        ? "Yesterday was a hard one" : "Yesterday's run may have been a hard one",
+                    isGuess
+                        ? "Yesterday's workout may have been a hard one"
+                        : isSureOfYesterday
+                            ? "Yesterday was a hard one" : "Yesterday's run may have been a hard one",
                     [.training]
                 )
             case .heavyLegsYesterday: return ("You lifted yesterday", [.training])
@@ -339,7 +397,11 @@ extension Decision {
                 seen.append((sign == .veryLowTwoMornings ? 4 : sign.points, line.text, line.uses))
             case .tired: seen.append((1, "you feel tired", [.feel]))
             case .highRatio:
-                if hasRuns { seen.append((1, "you've run more than usual this week", [.running])) }
+                if hasRuns, rules.caution.hasRunMore {
+                    seen.append((1, "you've run more than usual this week", [.running]))
+                } else if rules.caution.hasTrainedMore {
+                    seen.append((1, "you've trained more than usual this week", [.training]))
+                }
             case .soreSpot:
                 let worst = rules.pain.filter { $0.state >= .watch }.max { $0.state < $1.state }
                 if let worst { seen.append((1, "\(worst.area.yours) is sore", [.pain])) }

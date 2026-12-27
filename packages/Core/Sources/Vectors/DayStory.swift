@@ -13,6 +13,14 @@ public struct DayStory: Decodable, Sendable {
         public let minutes: Double?
     }
 
+    /// Another sport.
+    public struct Other: Decodable, Sendable {
+        public let daysAgo: Int
+        public let minutes: Double
+        /// Left out if nobody rated it.
+        public let effort: Double?
+    }
+
     public struct History: Decodable, Sendable {
         /// Full weeks like `week` before this one. The days before those had nothing.
         public let weeks: Int
@@ -113,6 +121,7 @@ public struct DayStory: Decodable, Sendable {
     public let plan: [String]?
     /// This week's finished sessions.
     public let soFar: [Session]?
+    public let others: [Other]?
     public let night: Night?
     public let feel: Feel?
     public let spots: [Spot]?
@@ -187,6 +196,11 @@ public struct DayStory: Decodable, Sendable {
         for week in 0..<history.weeks { add(history.week, weeksAgo: week + 1) }
         add(history.also ?? [], weeksAgo: 0)
         add(soFar ?? [], weeksAgo: 0)
+        past.others = others?.map {
+            OtherWorkout(
+                id: "other-\($0.daysAgo)", day: day.adding(days: -$0.daysAgo), minutes: $0.minutes,
+                effort: $0.effort.map { Effort($0) })
+        }
         past.pain = (spots ?? []).map { spot in
             spot.story.record(
                 openedOn: day.adding(days: -spot.openedDaysAgo),

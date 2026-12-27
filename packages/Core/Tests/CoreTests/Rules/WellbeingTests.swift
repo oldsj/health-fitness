@@ -89,6 +89,23 @@ private func emergency(
         #expect(!status([emergency(5, clear(.doctor, 3))], runs: [run(1, 5)]).needsEasyDay)
     }
 
+    /// Nobody knows how hard a class was, so it isn't the easy day.
+    @Test func anotherSportIsNoEasyDay() {
+        var training = log([])
+        let config = TrainingConfig()
+        training.add(
+            others: [OtherWorkout(id: "class", day: today.adding(days: -1), minutes: 16)], config: config)
+        func status(_ day: WellbeingDay) -> Wellbeing {
+            WellbeingLog(days: [day]).status(on: today, training: training)
+        }
+        let back = status(emergency(5, clear(.doctor, 3)))
+        #expect(back.needsEasyDay && back.wasEmergency)
+        #expect(status(ill(9, clear(.passed, 4))).needsEasyDay)
+        // A run on that day is one, whatever came with it.
+        training.add(runs: [run(1, 5)], config: config)
+        #expect(!status(emergency(5, clear(.doctor, 3))).needsEasyDay)
+    }
+
     @Test func aMistapCountsOnlyAtOnce() {
         #expect(status([emergency(0, clear(.mistake, 0, hour: 9.1))]) == Wellbeing())
         #expect(status([emergency(0), emergency(0, clear(.mistake, 0, hour: 9.1))]) == Wellbeing())

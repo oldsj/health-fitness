@@ -24,7 +24,7 @@ public struct Effort: Hashable, Codable, Sendable {
     }
 }
 
-/// Effort × minutes. A rough strain for the day. It drives no rule.
+/// Effort × minutes. A rough strain for the day. A week of it adds at most one caution point.
 public struct SessionLoad: Hashable, Codable, Sendable {
     public var value: Double
     /// The user didn't rate the effort.
@@ -224,6 +224,47 @@ public struct Ride: Hashable, Codable, Sendable {
 
     /// One of the week's rides, planned that way or not.
     func countsForWeek(_ config: TrainingConfig) -> Bool { isPlanned || minutes >= config.countsFromMinutes }
+}
+
+/// Any other workout, such as a swim, a class or a match. It is training, but it is never one of the week's runs,
+/// rides or lifts, and adds no distance.
+public struct OtherWorkout: Hashable, Codable, Sendable {
+    public var id: String
+    public var day: LocalDate
+    public var minutes: Double
+    public var effort: Effort?
+
+    public init(id: String, day: LocalDate, minutes: Double, effort: Effort? = nil) {
+        self.id = id
+        self.day = day
+        self.minutes = minutes
+        self.effort = effort
+    }
+
+    /// Long enough to count at all, or hard.
+    func counts(_ config: TrainingConfig) -> Bool {
+        minutes >= config.countsFromMinutes || isRatedHard(config)
+    }
+
+    private func isRatedHard(_ config: TrainingConfig) -> Bool {
+        effort.map { $0.value >= config.hardEffort } ?? false
+    }
+
+    /// Uses up a training day, unless it is known to be a short easy one, as with a ride.
+    public func isTraining(_ config: TrainingConfig = TrainingConfig()) -> Bool {
+        counts(config)
+            && (minutes > config.restRideMaxMinutes || effort.map { $0.value > config.easyEffort } ?? true)
+    }
+
+    /// Counts as a `hard_run` for the days around it. Without an effort it may have been one.
+    public func isHard(_ config: TrainingConfig = TrainingConfig()) -> Bool {
+        counts(config) && (effort == nil || isRatedHard(config))
+    }
+
+    public func load(_ config: TrainingConfig = TrainingConfig()) -> SessionLoad {
+        SessionLoad(
+            value: (effort?.value ?? config.otherEffort) * minutes, isEstimate: effort?.source != .user)
+    }
 }
 
 /// A walk that was recorded as a workout. It never counts as training.

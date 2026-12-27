@@ -356,6 +356,69 @@ extension DailyRules {
         #expect(limits { $0.log.add(rides: [hard]) }.blockedRuns == .hard)
     }
 
+    /// A swim, a class or a match is training. It is no run, ride or lift, and adds no distance.
+    @Test func anotherSportIsTrainingAndNothingElse() {
+        func other(_ ago: Int, _ minutes: Double, _ effort: Double?) -> OtherWorkout {
+            OtherWorkout(
+                id: "other\(ago)", day: today.adding(days: -ago), minutes: minutes,
+                effort: effort.map { Effort($0) })
+        }
+        func yesterday(_ minutes: Double, _ effort: Double?) -> (entry: TrainingDay, blocked: RunKinds) {
+            var day = input()
+            day.log.add(others: [other(1, minutes, effort)], config: TrainingConfig())
+            return (day.log[today.adding(days: -1)]!, DailyRules(day).limits.blockedRuns)
+        }
+        // Nobody knows how hard it was, so it may have been hard.
+        for effort in [nil, 7.0] {
+            let (entry, blocked) = yesterday(45, effort)
+            #expect(entry.isTraining && blocked == .hard)
+            #expect(entry.runKm == 0 && entry.runs == 0 && entry.kinds.isEmpty && entry.lifts == 0)
+        }
+        #expect(yesterday(45, 5).entry.isTraining && yesterday(45, 5).blocked == [])
+        #expect(!yesterday(45, 3).entry.isTraining && yesterday(90, 3).entry.isTraining)
+        #expect(!yesterday(10, nil).entry.isTraining && yesterday(10, nil).blocked == [])
+
+        var week = input()
+        week.log.add(others: (1...6).map { other($0, 45, 5) }, config: TrainingConfig())
+        #expect(DailyRules(week).fired.contains { $0.rule == .restDue })
+    }
+
+    /// Two lifts a week, and four in the last seven days. No run says anything about that.
+    @Test func muchMoreTrainingThanUsualIsOneSign() {
+        let usual = [8, 11, 15, 18, 22, 25].map { lift($0, .none) }
+        let much = usual + (1...4).map { lift($0, .none) }
+        func rules(_ lifts: [Lift], _ runs: [Run] = [], known: Int = 60, feel: Feel = .fine) -> DailyRules {
+            var day = input([], [], feel: feel)
+            day.log = log(runs, lifts, known: known)
+            return DailyRules(day)
+        }
+        func isMore(_ rules: DailyRules) -> Bool { rules.caution.hasTrainedMore }
+        #expect(isMore(rules(much)) && rules(much).caution.points == 1)
+        #expect(!isMore(rules(usual + [lift(1, .none), lift(4, .none)])))
+        // Never alone. With another sign the day is easy.
+        #expect(!rules(much).fired.contains { $0.rule == .takeItEasy })
+        #expect(rules(much, feel: .tired).fired.contains { $0.rule == .takeItEasy })
+        // A run is in both, so both are one sign.
+        let runs = [8, 11, 15, 18, 22, 25].map { run($0, 5) } + (1...4).map { run($0, 10) }
+        #expect(rules(much, runs).caution.hasRunMore && isMore(rules(much, runs)))
+        #expect(rules(much, runs).caution.points == 1)
+
+        // A usual week that nobody knows, a lift in it without a length, and hardly any training.
+        #expect(!isMore(rules(much, known: 20)))
+        #expect(!isMore(rules(much + [lift(20, .none, minutes: nil)])))
+        #expect(!isMore(rules([lift(8, .none), lift(1, .none), lift(3, .none)])))
+        // One without a length this week hides nothing of what is known, also on the same day.
+        var second = lift(1, .none, minutes: nil)
+        second.id = "second"
+        #expect(isMore(rules(much + [second])))
+        // Yesterday hasn't synced, and what is known is more than usual already.
+        var open = input([], [])
+        open.log = DayLog(
+            runs: [], lifts: much.filter { $0.day < today.adding(days: -1) } + [lift(6, .none)],
+            from: today.adding(days: -60), through: today.adding(days: -2))
+        #expect(isMore(DailyRules(open)))
+    }
+
     @Test func ridesWithASoreSpot() {
         func limits(_ area: BodyArea = .knee, _ signs: Set<PainSign> = [], _ morning: Int = 1) -> Limits {
             var day = input()

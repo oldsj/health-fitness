@@ -105,7 +105,8 @@ fn is_it(done: &Done, pick: &Pick) -> bool {
 /// One workout that was done.
 pub(super) fn said(done: &Done, units: Units) -> Part {
     let mut part = Part::new();
-    part.set("what", done.what);
+    let is_other = done.what == "other";
+    part.set("what", if is_other { "another sport" } else { done.what });
     units.put(&mut part, done.km);
     part.maybe("minutes", done.minutes.map(f64::round));
     part.maybe("ended", done.run.as_ref().and_then(|run| run.ended));
@@ -333,7 +334,7 @@ fn signs(caution: &Seen) -> Vec<&'static str> {
 fn sign(name: &'static str, inside: &Seen) -> Option<&'static str> {
     Some(match name {
         "tired" => "feels tired",
-        "highRatio" => "ran more than usual this week",
+        "highRatio" => "ran or trained more than usual this week",
         "soreSpot" => "a sore spot",
         _ => match inside.word("_0")? {
             "recoveryLow" => "recovery is low",

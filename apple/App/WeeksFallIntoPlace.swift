@@ -263,7 +263,10 @@ extension PastWeek {
     fileprivate var piece: WeekPiece {
         WeekPiece(
             days: zip(Weekday.allCases, days).map { day, done in
-                DayPiece(day, (done.first { $0 != .walk } ?? done.first)?.piece ?? .rest, state: .done)
+                DayPiece(
+                    day,
+                    (done.first { $0 != .walk && $0 != .other } ?? done.first { $0 == .walk })?.piece
+                        ?? .rest, state: .done)
             })
     }
 }
@@ -276,6 +279,7 @@ extension HealthWorkout.Kind {
         case .ride: .ride
         case .walk: .walk
         case .lift: .lift
+        case .other: .rest
         }
     }
 }

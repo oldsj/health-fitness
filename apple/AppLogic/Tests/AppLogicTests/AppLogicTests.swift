@@ -142,9 +142,10 @@ actor FakeHealth: HealthSource {
         asked.append(from)
         return all.filter { from <= $0.start && $0.start < to }
     }
-    func bookmark() -> Data { Data(count: recorded.count) }
+    func bookmark() -> Data { Data([recorded.count, deleted.count].map(UInt8.init)) }
     func changes(since bookmark: Data) -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) {
-        (Array(recorded.dropFirst(bookmark.count)), deleted, self.bookmark())
+        let known = (bookmark + [0, 0]).map(Int.init)
+        return (Array(recorded.dropFirst(known[0])), Array(deleted.dropFirst(known[1])), self.bookmark())
     }
     func sharedFrom() -> Date? { shared }
     func oldest() -> Date? { all.map(\.start).min() }
@@ -176,6 +177,20 @@ actor FakeHealth: HealthSource {
     // Only the week is missing then.
     #expect(try known.needsWeek && gap() == .allRead)
     #expect(known.log[today]?.runs == 1)
+}
+
+/// Health can't be read while the phone is locked. What is known then isn't from that day.
+@Test func aLockedPhoneKeepsTheDayItHad() async throws {
+    let phone = try Phone()
+    let health = FakeHealth(InventedHealth(.runner, now: now, calendar: calendar).all)
+    try await phone.read(health)
+    let before = phone.file.state.health
+    let tomorrow = now.addingTimeInterval(86_400)
+    await health.fail(after: 0)
+    await #expect(throws: CocoaError.self) { try await phone.read(health, at: tomorrow) }
+    #expect(phone.file.state.health == before)
+    #expect(try phone.known(at: tomorrow).history.through == today)
+    #expect(try !phone.known(at: tomorrow).log.isKnown(today.adding(days: 1)))
 }
 
 /// Health can answer hours later. What was given up then must not take back what is known by now.

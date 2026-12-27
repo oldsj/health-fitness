@@ -16,6 +16,8 @@ public struct History: Hashable, Codable, Sendable {
     public var lifts: [Lift] = []
     public var rides: [Ride] = []
     public var walks: [Walk] = []
+    /// `nil` in a history from before they were read.
+    public var others: [OtherWorkout]?
     /// Which hard session each quality run was, for the ones that are known, from the last 90 days.
     public var hardRuns: [HardRun] = []
     /// Results that the paces of hard sessions and a race time may follow from. The best one is used.
@@ -71,6 +73,7 @@ public struct History: Hashable, Codable, Sendable {
         past.lifts = lifts.filter { $0.day < day }
         past.rides = rides.filter { $0.day < day }
         past.walks = walks.filter { $0.day < day }
+        past.others = others?.filter { $0.day < day }
         past.hardRuns = hardRuns.filter { $0.day < day }
         past.results = results.filter { $0.day < day }
         past.statedLongestKm = statedLongestKm

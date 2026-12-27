@@ -67,7 +67,7 @@ struct Decision {
         var log = derived.log
         log.add(
             runs: today.runs, lifts: today.lifts, rides: today.rides, walks: today.walks,
-            config: config.training)
+            others: today.others ?? [], config: config.training)
         let done = log[day].flatMap { $0.isTraining ? $0 : nil }
         guard done != nil || today.choice == .notToday && config.plan.daysCanMove else { return nil }
         var (derived, before) = (derived, today)
@@ -76,6 +76,7 @@ struct Decision {
         before.lifts.removeAll { $0.day == day }
         before.rides.removeAll { $0.day == day }
         before.walks.removeAll { $0.day == day }
+        before.others?.removeAll { $0.day == day }
         // What was chosen and not done says nothing about the days ahead.
         if let kind = today.choice?.kind, done?.kinds[kind] == nil,
             !kind.isRun || done?.unnamed.isEmpty != false
@@ -98,8 +99,7 @@ struct Decision {
         var log = derived.log
         log.add(
             runs: derived.race?.goal.marked(today.runs) ?? today.runs, lifts: today.lifts, rides: today.rides,
-            walks: today.walks,
-            config: config.training)
+            walks: today.walks, others: today.others ?? [], config: config.training)
         log.through = max(log.through, today.trainingThrough ?? log.through)
         log.forget(before: day.adding(days: 1 - DayLog.daysKept))
         self.log = log
@@ -168,13 +168,14 @@ struct Decision {
         usualMinutes = plain.config.plan.freeDay(day)?.minutes
         minutes = today.minutes ?? usualMinutes
         (isDone, left) = Self.whatIsLeft(
-            plain.done.kinds(on: day), log[day], saved, today.choice?.kind, day)
+            plain.done.kinds(on: day), log[day], saved, today.choice?.kind, day, isRaceDay: isRaceDay)
         let kinds = Self.plannedKinds(plain, saved, left, isRaceDay: isRaceDay, isDone: isDone)
         planned = kinds.compactMap { [plain, usualMinutes] in
             plain.workout($0, on: day, Limits(), minutes: usualMinutes, log)
         }
 
         input.plannedKm = planned.first { $0.kind.isRun }?.run?.km ?? 0
+        input.plannedLoad = planned.reduce(0) { $0 + $1.load(config.training) }
         input.isDone = isDone
         input.minutesAvailable = minutes
         input.minutesNeeded = planned.compactMap(\.minutes).max()
@@ -206,10 +207,11 @@ struct Decision {
     /// Whether today's workout is done, and the other one of a day with two if not.
     private static func whatIsLeft(
         _ done: [WorkoutKind], _ entry: TrainingDay?, _ saved: SavedWeek?, _ choice: WorkoutKind?,
-        _ day: LocalDate
+        _ day: LocalDate, isRaceDay: Bool
     ) -> (isDone: Bool, left: [WorkoutKind]?) {
-        guard !done.isEmpty else { return (false, nil) }
         let trained = entry?.isTraining == true
+        // Only something else than the week has: today has had its training, and the week still owes the rest.
+        guard !done.isEmpty else { return (trained && !isRaceDay, nil) }
         if let choice, done.contains(choice) { return (true, nil) }
         let planned = saved?.latest.filter { $0.day == day }.map(\.kind) ?? []
         guard planned.count == 2 else { return (trained || planned.first.map(done.contains) ?? false, nil) }

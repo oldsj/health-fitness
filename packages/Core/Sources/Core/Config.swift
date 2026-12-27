@@ -74,6 +74,8 @@ public struct TrainingConfig: Hashable, Codable, Sendable {
     public var acwrHigh = 1.5
     /// Below this usual week the ratio says nothing.
     public var acwrMinUsualKm = 8.0
+    /// `load_min_usual`: the same for the load of all training. About an hour a week at effort 5.
+    public var loadMinUsual = 300.0
 
     public var maxDaysInRow = 6
     public var restRideMaxMinutes = 60.0
@@ -82,6 +84,8 @@ public struct TrainingConfig: Hashable, Codable, Sendable {
     public var longEffort = 4.0
     public var qualityEffort = 7.0
     public var liftEffort = 5.0
+    /// Of another sport that nobody rated, only for the load.
+    public var otherEffort = 5.0
     /// A session is hard from here, whatever kind it is.
     public var hardEffort = 7.0
     /// This many hard leg sets make a lift heavy on the legs.
