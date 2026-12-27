@@ -130,14 +130,14 @@ public struct DailyInput: Hashable, Sendable {
 /// What today may hold at most. Laying out the week picks something inside `limits`.
 public struct DailyRules: Hashable, Codable, Sendable {
     public let day: LocalDate
-    /// In table order.
-    public let fired: [FiredRule]
+    /// In table order. How far one of them lets a run go is what is left of it for one more run today.
+    public private(set) var fired: [FiredRule]
     /// The strictest of everything that fired.
-    public let limits: Limits
+    public private(set) var limits = Limits()
     /// What the user can't go past by choosing something else, or the lighter part of the day off.
     /// Sore spots, the distance cap, a break and the time still count, with the kinds, the distance
     /// and the walking breaks they allow. Rest days, spacing, caution and being ill don't.
-    public let byHand: Limits
+    public private(set) var byHand = Limits()
     /// What the days after today are laid out with, as long as nothing changes.
     let later: Limits
     /// The part of `later` that comes from a break or from being new to running.
@@ -152,10 +152,81 @@ public struct DailyRules: Hashable, Codable, Sendable {
     public let pain: [PainStatus]
     /// Before any other limit, for the "today's cap" line.
     public let runCapKm: Double
+    /// What was run today. `nil` if nobody knows how far.
+    let kmToday: Double?
     public let acwr: Double?
     public let missing: [MissingInput]
 
     public init(_ input: DailyInput, config: Config) {
+        self.init(asOfNow: input, config: config)
+        // Nobody runs part of a race, and its warm-up is part of it.
+        if !input.isRaceDay, input.log.hasRun(from: day, through: day) {
+            var morning = input
+            morning.log.forget(day)
+            hold(to: DailyRules(asOfNow: morning, config: config))
+        }
+        settle()
+    }
+
+    /// The one place that works out what is left for one more run today: what this morning's limits allowed, less
+    /// what was run since. So a run never lifts a limit for the next one on the same day.
+    private mutating func hold(to morning: DailyRules) {
+        for rule in [RuleID.gettingWorse, .painLimits, .distanceCap, .backFromBreak] {
+            let now = fired.first { $0.rule == rule }
+            guard let before = morning.fired.first(where: { $0.rule == rule }) ?? now else { continue }
+            var limits = before.limits
+            limits.maxRunKm = limits.maxRunKm.map(left)
+            if let now { limits.tighten(with: now.limits) }
+            fired.removeAll { $0.rule == rule }
+            fired.append(FiredRule(rule: rule, reasons: (now ?? before).reasons, limits: limits))
+        }
+        fired.sort { $0.rule < $1.rule }
+    }
+
+    private func left(of km: Double) -> Double { kmToday.map { max(0, km - $0) } ?? 0 }
+
+    /// A share of the week as a distance, `least` at least. The plan knows how long the week is, and it needs the
+    /// rules first.
+    mutating func setWeek(km: Double, least: Double) {
+        for (index, rule) in fired.enumerated() {
+            guard let share = rule.limits.maxShareOfWeek else { continue }
+            var limits = rule.limits
+            limits.maxRunKm = Limits.lowest(limits.maxRunKm, left(of: max(least, share * km)))
+            fired[index] = FiredRule(rule: rule.rule, reasons: rule.reasons, limits: limits)
+        }
+        settle()
+    }
+
+    private mutating func settle() {
+        limits = .strictest(fired.map(\.limits))
+        byHand = .strictest(
+            fired.compactMap { entry in
+                switch entry.rule {
+                case .emergency, .stop, .painLimits, .distanceCap, .backFromBreak, .time, .raceWeek:
+                    return entry.limits
+                case .gettingWorse:
+                    var limits = entry.limits
+                    if isShortRunLeft { limits.blockedRuns = [.long, .quality, .race] }
+                    return limits
+                case .ill:
+                    // The easy day after an emergency sign is the end of that, also for someone who is
+                    // ill by now. Being ill is advice.
+                    return isBackFromEmergency ? Self.easyDay : nil
+                case .alreadyTrained, .afterRace, .restDue, .runDown, .takeItEasy, .spacing, .oldData:
+                    return nil
+                }
+            })
+    }
+
+    /// The first day after being ill or after an emergency sign. For someone who is or was ill a race is still
+    /// their choice.
+    private static let easyDay: Limits = {
+        var limits = Limits.easy
+        limits.blockedRuns.insert(.race)
+        return limits
+    }()
+
+    private init(asOfNow input: DailyInput, config: Config) {
         let day = input.day
         let log = input.log
         let training = config.training
@@ -194,9 +265,7 @@ public struct DailyRules: Hashable, Codable, Sendable {
             fire(
                 .emergency, [.emergency(wellbeing.emergencies, isCleared: wellbeing.isCleared)], limits)
         }
-        // R1. For someone who is or was ill a race is still their choice.
-        var easyDay = Limits.easy
-        easyDay.blockedRuns.insert(.race)
+        // R1
         if wellbeing.isIll {
             var limits = Limits.rest
             limits.blockedRuns = .all
@@ -204,7 +273,7 @@ public struct DailyRules: Hashable, Codable, Sendable {
             limits.allowsWalk = false
             fire(.ill, [.ill], limits)
         } else if wellbeing.needsEasyDay {
-            fire(.ill, [wellbeing.wasEmergency ? .easyDayAfterEmergency : .easyDayAfterIll], easyDay)
+            fire(.ill, [wellbeing.wasEmergency ? .easyDayAfterEmergency : .easyDayAfterIll], Self.easyDay)
         }
         // R2
         fire(.stop, for: pain.filter { $0.state == .stop })
@@ -368,24 +437,6 @@ public struct DailyRules: Hashable, Codable, Sendable {
         self.day = day
         self.fired = fired
         self.isShortRunLeft = isShortRunLeft
-        self.limits = .strictest(fired.map(\.limits))
-        self.byHand = .strictest(
-            fired.compactMap { entry in
-                switch entry.rule {
-                case .emergency, .stop, .painLimits, .distanceCap, .backFromBreak, .time, .raceWeek:
-                    return entry.limits
-                case .gettingWorse:
-                    var limits = entry.limits
-                    if isShortRunLeft { limits.blockedRuns = [.long, .quality, .race] }
-                    return limits
-                case .ill:
-                    // The easy day after an emergency sign is the end of that, also for someone who is
-                    // ill by now. Being ill is advice.
-                    return wellbeing.wasEmergency ? easyDay : nil
-                case .alreadyTrained, .afterRace, .restDue, .runDown, .takeItEasy, .spacing, .oldData:
-                    return nil
-                }
-            })
         var later = Limits.strictest(pain.map(\.laterLimits) + [startLimits])
         if !wellbeing.emergencies.isEmpty { later.tighten(with: fired[0].limits) }
         self.later = later
@@ -395,6 +446,7 @@ public struct DailyRules: Hashable, Codable, Sendable {
         self.caution = caution
         self.pain = pain
         self.runCapKm = cap
+        self.kmToday = log.allKm(on: day)
         self.acwr = ratio
         self.missing = missing
     }

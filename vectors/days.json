@@ -850,6 +850,183 @@
       }
     },
     {
+      "id": "18g",
+      "title": "After the short first run on a knee that was getting worse",
+      "today": "2026-03-05",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [{"weekday": 2, "kind": "run_quality", "km": 6}, {"weekday": 3, "kind": "lift"}, {"weekday": 4, "kind": "run_easy", "km": 3}],
+      "feel": "fine",
+      "spots": [
+        {
+          "opened_days_ago": 2,
+          "story": {
+            "id": "knee",
+            "title": "Swollen, and calm again",
+            "issue": {"area": "knee", "answer": "no", "signs": ["swelling"], "before": {"usual_week_km": 24, "has_run_in_90_days": true, "two_week_average_km": 24, "longest_km": 12}},
+            "check_ins": [{"day": 1, "every": 1, "until": 2, "morning": 1}],
+            "expect": []
+          }
+        }
+      ],
+      "expect": {
+        "pick": "rest", "rule": "R3",
+        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "run_easy", "rest"],
+        "change_today": [
+          {"kind": "run_easy", "own": true, "rule": "R10"},
+          {"kind": "run_long", "own": true, "km": 12.0, "rule": "R10"},
+          {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R10"},
+          {"kind": "lift", "own": true, "rule": "R3"},
+          {"kind": "lift", "light": true},
+          {"kind": "ride"},
+          {"kind": "walk"}
+        ],
+        "left_out": [{"kinds": ["run_quality"], "rule": "R10"}]
+      }
+    },
+    {
+      "id": "18h",
+      "title": "After 5 km, and a physio said no run over 5 km",
+      "today": "2026-03-05",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [{"weekday": 2, "kind": "run_quality", "km": 6}, {"weekday": 3, "kind": "lift"}, {"weekday": 4, "kind": "run_easy", "km": 5}],
+      "feel": "fine",
+      "spots": [
+        {
+          "opened_days_ago": 12,
+          "story": {
+            "id": "knee",
+            "title": "Seen by a physio",
+            "issue": {"area": "knee", "answer": "yes", "before": {"usual_week_km": 24, "has_run_in_90_days": true, "two_week_average_km": 24, "longest_km": 12}},
+            "check_ins": [{"day": 1, "every": 1, "until": 12, "during": 1, "morning": 1}],
+            "visits": [{"day": 5, "result": "ok", "pain": 1, "longest_run_km": 5, "no_speed": true, "signs": []}],
+            "expect": []
+          }
+        }
+      ],
+      "expect": {
+        "pick": "rest", "rule": "R3",
+        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_easy"],
+        "change_today": [
+          {"kind": "run_easy", "own": true, "rule": "R10"},
+          {"kind": "run_long", "own": true, "km": 12.0, "rule": "R10"},
+          {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R10"},
+          {"kind": "lift", "own": true, "rule": "R3"},
+          {"kind": "lift", "light": true},
+          {"kind": "ride"},
+          {"kind": "walk"}
+        ],
+        "left_out": [{"kinds": ["run_quality"], "rule": "R10"}]
+      }
+    },
+    {
+      "id": "18i",
+      "title": "A knee that may have a share of the week",
+      "today": "2026-03-05",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_quality", "rest", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [{"weekday": 2, "kind": "run_quality", "km": 6}],
+      "feel": "fine",
+      "spots": [
+        {
+          "opened_days_ago": 12,
+          "story": {
+            "id": "knee",
+            "title": "Calm for two weeks",
+            "issue": {"area": "knee", "answer": "no", "before": {"usual_week_km": 24, "has_run_in_90_days": true, "two_week_average_km": 24, "longest_km": 12}},
+            "check_ins": [{"day": 1, "every": 1, "until": 12, "during": 1, "morning": 1}],
+            "expect": []
+          }
+        }
+      ],
+      "expect": {
+        "pick": "lift", "light": false, "rule": "plan",
+        "week": ["rest", "run_quality", "rest", "lift", "run_easy", "run_long", "lift"],
+        "change_today": [
+          {"kind": "lift", "light": true},
+          {"kind": "run_easy", "km": 7.0},
+          {"kind": "run_easy", "own": true, "most_km": 9.6},
+          {"kind": "run_long", "own": true, "km": 12.0, "rule": "R10"},
+          {"kind": "run_easy", "own": true, "km": 6.0},
+          {"kind": "run_quality", "km": 4.6},
+          {"kind": "run_long", "km": 9.5},
+          {"kind": "ride"},
+          {"kind": "walk"}
+        ]
+      }
+    },
+    {
+      "id": "18j",
+      "title": "The first run on a shin bone that has healed",
+      "today": "2026-03-05",
+      "history": {
+        "weeks": 0,
+        "week": [],
+        "also": [
+          {"days_ago": 30, "kind": "run_long", "km": 12},
+          {"days_ago": 32, "kind": "run_easy", "km": 6},
+          {"days_ago": 34, "kind": "run_easy", "km": 6},
+          {"days_ago": 37, "kind": "run_long", "km": 12},
+          {"days_ago": 39, "kind": "run_easy", "km": 6},
+          {"days_ago": 41, "kind": "run_easy", "km": 6}
+        ]
+      },
+      "feel": "fine",
+      "spots": [
+        {
+          "opened_days_ago": 29,
+          "story": {
+            "id": "shin",
+            "title": "A healing bone, cleared five days ago",
+            "issue": {"area": "shin", "answer": "not_sure", "signs": ["one_spot_on_bone"], "before": {"usual_week_km": 24, "has_run_in_90_days": true, "two_week_average_km": 24, "longest_km": 12}},
+            "check_ins": [{"day": 1, "every": 1, "until": 29, "morning": 0}],
+            "visits": [{"day": 24, "result": "ok", "pain": 0, "tissue": "bone_stress", "signs": ["one_spot_on_bone"]}],
+            "expect": []
+          }
+        }
+      ],
+      "expect": {
+        "pick": "lift", "light": true, "rule": "start",
+        "week": ["rest", "rest", "rest", "lift", "run_easy", "lift", "rest"],
+        "change_today": [
+          {"kind": "run_easy", "km": 2.1},
+          {"kind": "run_easy", "own": true, "most_km": 3.0, "rule": "R10"},
+          {"kind": "lift", "own": true, "rule": "start"},
+          {"kind": "ride"},
+          {"kind": "walk"}
+        ],
+        "left_out": [{"kinds": ["run_long", "run_quality"], "rule": "R10"}]
+      }
+    },
+    {
       "id": "19a",
       "title": "Two planned on the easy day after a warning sign",
       "today": "2026-03-05",

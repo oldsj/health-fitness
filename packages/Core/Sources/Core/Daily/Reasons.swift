@@ -269,6 +269,10 @@ extension Decision {
 
     // MARK: What a rule saw
 
+    private func line(_ cause: (text: String, uses: [DataKind])) -> String {
+        cause.text.hasSuffix(".") ? cause.text : "\(cause.text)."
+    }
+
     /// The first half of the sentence, without an end.
     func cause(_ fired: FiredRule) -> (text: String, uses: [DataKind]) {
         // A sore spot says more than the check-in it is missing.
@@ -467,40 +471,99 @@ extension Decision {
             .map { note(kind, $0) }
     }
 
-    /// What a workout of the user's own is held against. That the day is done, its minutes and old data are only about
-    /// the plan.
+    /// What a workout of the user's own is held against. That the day is done and its minutes are only about the plan.
     var rulesForOwn: [FiredRule] {
-        normalRules.fired.filter { ![.alreadyTrained, .time, .oldData].contains($0.rule) }
+        normalRules.fired.filter { ![.alreadyTrained, .time].contains($0.rule) }
     }
 
-    /// The one thing that today's rules have against a workout of the user's own. The body comes first.
+    /// The one thing that today's rules have against a workout of the user's own, and how they would have a run.
     func note(own workout: Workout) -> Reason? {
-        let fired = rulesForOwn
+        let note = noteAgainst(own: workout)
+        // The app writes a quality run, so that one has all of it.
+        guard workout.kind.isRun, workout.kind != .quality else { return note ?? noteInFull(workout) }
+        return withAdvice(note, for: workout)
+    }
+
+    /// The body comes first.
+    private func noteAgainst(own workout: Workout) -> Reason? {
         let ofTheBody: Set<RuleID> = [.ill, .gettingWorse, .painLimits]
-        let against = fired.filter { $0.limits.rulesOut(workout) }
+        let against = rulesForOwn.filter { $0.limits.rulesOut(workout) }
         if let first = against.first(where: { ofTheBody.contains($0.rule) }) ?? against.first {
             return note(workout.kind, first)
         }
-        if workout.kind == .lift || workout.kind == .quality { return noteInFull(workout) }
-        // Someone who starts to run would have walking breaks.
-        if workout.kind.isRun, let week = normalRules.startWeek { return startReason(week: week) }
         // Only how far. In a run without a plan the watch says that once, on the way, unless nothing is left.
         guard workout.kind.isRun, workout.run?.mostKm == nil else { return nil }
         let km = workout.own?.km ?? RunLengths.shortestKm
-        let tooFar = fired.filter { mostKm($0).map { $0 + 1e-6 < km } ?? false }
+        let tooFar = rulesForOwn.filter { $0.limits.maxRunKm.map { $0 + 1e-6 < km } ?? false }
         if tooFar.contains(where: { $0.rule == .painLimits }) {
-            let told = normalRules.pain.first { $0.limits.maxRunKm.map { $0 + 1e-6 < km } ?? false }
-            return told.map {
-                Reason(
-                    text: "That's further than \($0.area.yours) is ready for.",
-                    rule: .daily(.painLimits), uses: [.pain, .running])
-            }
+            return Reason(
+                text: "That's further than \(shortestSpot) is ready for.", rule: .daily(.painLimits),
+                uses: [.pain, .running])
         }
         return tooFar.first.map {
             Reason(
                 text: "That's further than your last month has prepared you for.", rule: .daily($0.rule),
                 uses: [.running])
         }
+    }
+
+    /// "your knee": the sore spot that leaves a run the least.
+    private var shortestSpot: String {
+        func most(_ spot: PainStatus) -> Double {
+            let share = spot.limits.maxShareOfWeek.map { $0 * planner.lengths.shareOfKm }
+            return Limits.lowest(spot.limits.maxRunKm, share) ?? .infinity
+        }
+        let mild = normalRules.pain.filter { $0.state == .watch || $0.state == .managed }
+        return mild.min { most($0) < most($1) }?.area.yours ?? "a sore spot"
+    }
+
+    /// Walking breaks, no hills and a shorter run are in what the app writes. In a run of the user's own they would be
+    /// gone without a word.
+    private func withAdvice(_ note: Reason?, for run: Workout) -> Reason? {
+        func isLong(for fired: FiredRule) -> Bool {
+            guard note == nil, fired.rule == .painLimits, fired.limits.plannedShare < 1 else { return false }
+            let written = planner.workout(.easy, on: day, fired.limits, minutes: nil, log)?.run?.km ?? 0
+            return run.own?.km.map { $0 > written + 1e-6 } ?? true
+        }
+        let told = normalRules.pain.first { run.isFree && $0.isToldNoSpeed == true }
+        var advice: [String] = []
+        var asking: FiredRule?
+        func add(_ what: String, if asks: (FiredRule) -> Bool) {
+            guard let fired = rulesForOwn.first(where: asks) else { return }
+            advice.append(what)
+            asking = asking ?? fired
+        }
+        let start = note == nil ? normalRules.startWeek.map(startReason) : nil
+        if start == nil { add("take walking breaks") { $0.limits.isRunWalk } }
+        add("skip hills") { $0.limits.noHills }
+        // Walking breaks are for someone who has no usual run now.
+        if start == nil, !rulesForOwn.contains(where: \.limits.isRunWalk) {
+            add("keep it shorter than usual", if: isLong)
+        }
+        var said = note ?? start
+        if let told, note == nil {
+            said = Reason(
+                text: [start?.text, "You were told not to run fast on \(told.area.yours) yet."]
+                    .compactMap(\.self).joined(separator: " "),
+                rule: .daily(.painLimits), uses: [.pain])
+        } else if told != nil {
+            advice.append("keep it easy")
+        }
+        guard !advice.isEmpty else { return said }
+        // There may be no run left today, and the choice is still theirs.
+        let isBetterNot = note != nil && (mostOfOwnRun ?? 0) < RunLengths.shortestKm
+        let listed = advice.dropLast().joined(separator: ", ")
+        let text =
+            (isBetterNot ? "if you run, " : "")
+            + [listed, advice.last ?? ""].filter { !$0.isEmpty }
+            .joined(separator: " and ")
+        if let said {
+            return Reason(text: "\(said.text) \(text.sentence).", rule: said.rule, uses: said.uses)
+        }
+        guard let asking else { return nil }
+        let cause = cause(asking)
+        return Reason(
+            text: "\(line(cause)) \(text.sentence).", rule: .daily(asking.rule), uses: cause.uses)
     }
 
     /// Why the app has only a light one today, or none.
@@ -516,9 +579,9 @@ extension Decision {
     func whyNot(_ kind: WorkoutKind) -> Reason? {
         let fired = normalRules.fired
         func say(_ fired: FiredRule) -> Reason {
+            if let ran = ranEnough(for: kind, fired) { return ran }
             let cause = cause(fired)
-            let text = cause.text.hasSuffix(".") ? cause.text : "\(cause.text)."
-            return Reason(text: text, rule: .daily(fired.rule), uses: cause.uses)
+            return Reason(text: line(cause), rule: .daily(fired.rule), uses: cause.uses)
         }
         if normalRules.isBackFromEmergency, let back = fired.first(where: { $0.rule == .ill }) {
             return say(back)
@@ -537,12 +600,24 @@ extension Decision {
         {
             return Reason(text: "You have \(minutes) minutes today.", rule: .daily(.time), uses: [.time])
         }
-        let least = firm.filter { mostKm($0) != nil }.min { mostKm($0)! < mostKm($1)! }
-        guard let least else { return nil }
-        guard least.rule == .distanceCap, log.hasRun(from: day, through: day) else { return say(least) }
+        return firm.filter { $0.limits.maxRunKm != nil }.min { $0.limits.maxRunKm! < $1.limits.maxRunKm! }
+            .map(say)
+    }
+
+    /// What was run today is why a rule has too little left. `nil` if it is something else.
+    private func ranEnough(for kind: WorkoutKind, _ fired: FiredRule) -> Reason? {
+        guard kind.isRun, log.hasRun(from: day, through: day), fired.limits.maxRunKm != nil,
+            fired.limits.allows(kind)
+        else { return nil }
+        let text =
+            normalRules.kmToday == nil
+            ? "Nobody knows how far you've run today."
+            : fired.rule == .painLimits
+                ? "You've already run about as far as \(shortestSpot) is ready for."
+                : "You've already run about as far as is good for one day."
         return Reason(
-            text: "You've already run about as far as is good for one day.", rule: .daily(.distanceCap),
-            uses: [.running])
+            text: text, rule: .daily(fired.rule),
+            uses: fired.rule == .painLimits ? [.pain, .running] : [.running])
     }
 
     func leftOut(_ kinds: [WorkoutKind], _ cause: Reason) -> Reason {
@@ -560,6 +635,7 @@ extension Decision {
     }
 
     private func note(_ kind: WorkoutKind, _ fired: FiredRule) -> Reason {
+        if let ran = ranEnough(for: kind, fired) { return ran }
         let cause = cause(fired)
         let text =
             switch fired.rule {
@@ -570,7 +646,7 @@ extension Decision {
                 normalRules.isShortRunLeft
                     ? "\(cause.text). Keep it short, and stop if it hurts."
                     : "\(cause.text). It's better not to run today."
-            default: cause.text.hasSuffix(".") ? cause.text : "\(cause.text)."
+            default: line(cause)
             }
         return Reason(text: text, rule: .daily(fired.rule), uses: cause.uses)
     }

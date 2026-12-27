@@ -42,6 +42,8 @@ public struct PainStatus: Hashable, Codable, Sendable {
     public let allowsShortRunByHand: Bool
     /// What still holds for a race in `watch` or `managed`. The app's own limits don't shorten one.
     public let raceLimits: Limits
+    /// A doctor or physio said no speed. `nil` is no.
+    public let isToldNoSpeed: Bool?
 }
 
 extension PainRecord {
@@ -139,6 +141,8 @@ extension PainStatus {
             raceLimits.tighten(with: Self.raceLimits(fold, context))
         }
         self.raceLimits = raceLimits
+        let isOpen = fold.state != .resolved && issue.area.affectsRunning
+        isToldNoSpeed = isOpen && fold.limits(on: fold.day)?.noSpeed == true ? true : nil
     }
 
     /// A healing bone rules out a race the way `worse` does. Otherwise only what someone qualified
@@ -260,7 +264,9 @@ extension PainStatus {
             limits.weekStep = 0
         }
         if isBone { limits.tightenBoneWeek(fold, context, config) }
-        if let from = fold.limitsFirstRunFrom, !log.hasRun(from: from, through: fold.day) {
+        // Today's run lifts it for tomorrow, not for a second one today.
+        let through = isToday ? fold.day.adding(days: -1) : fold.day
+        if let from = fold.limitsFirstRunFrom, !log.hasRun(from: from, through: through) {
             limits.tighten(maxRunKm: firstRunKm(from: from))
         }
 

@@ -182,13 +182,18 @@ struct Decision {
         input.isDone = isDone
         input.minutesAvailable = minutes
         input.minutesNeeded = planned.compactMap(\.minutes).max()
-        normalRules = DailyRules(input, config: config)
-        rules = normalRules
+        var normalRules = DailyRules(input, config: config)
+        let rules = normalRules
         planner = WeekPlanner(
             day: day, log: log, bounds: Self.bounds(rules, pain, log, config), startWeek: rules.startWeek,
             saved: saved, past: past, targets: targets, daysOff: today.daysOff,
             choice: today.choice, planBefore: planBefore,
             ask: Self.ask(rules, today.minutes ?? config.plan.freeDay(day)?.minutes, config), config: config)
+        // The share of a week that has no runs planned may be next to nothing. Then it is one short run.
+        normalRules.setWeek(
+            km: planner.lengths.shareOfKm, least: planner.mix.runs > 0 ? 0 : config.training.runCapFloorKm)
+        self.normalRules = normalRules
+        self.rules = normalRules
 
         guard isRaceDay else { return }
         input.isRaceDay = true
@@ -200,7 +205,7 @@ struct Decision {
         } else {
             isRacing = race(raceRules.limits).map { raceRules.limits.allows($0) } ?? false
         }
-        if isRacing { rules = raceRules }
+        if isRacing { self.rules = raceRules }
     }
 
     private func race(_ limits: Limits) -> Workout? {
@@ -412,19 +417,9 @@ struct Decision {
         return choice
     }
 
-    /// What holds for every workout that the app writes, also when the user chooses it. One more run on the same
-    /// day gets what the first one left of the distance cap.
-    private var firmLimits: Limits {
-        var limits = normalRules.byHand
-        limits.maxRunKm = Limits.lowest(limits.maxRunKm, max(0, normalRules.runCapKm - kmToday))
-        return limits
-    }
-
-    private var kmToday: Double { log[day]?.runKm ?? 0 }
-
     /// What holds for a workout that the user chooses. A lift on a day without one is light.
     func byHand(_ kind: WorkoutKind) -> Limits {
-        var limits = firmLimits
+        var limits = normalRules.byHand
         if limits.lift != .none { limits.lift = max(limits.lift, min(normalRules.limits.lift, .light)) }
         // A long run may still be chosen on a day without quality, but then it has no fast finish.
         if kind == .long, !normalRules.limits.allows(.quality) { limits.blockedRuns.insert(.quality) }
@@ -450,7 +445,7 @@ struct Decision {
     private func limits(for choice: Choice) -> Limits {
         guard choice.own != nil else { return byHand(choice.kind) }
         guard choice.kind == .quality else { return ownLimits }
-        var limits = firmLimits
+        var limits = normalRules.byHand
         limits.maxMinutes = nil
         return limits
     }
@@ -530,17 +525,11 @@ struct Decision {
         return limits
     }
 
-    /// How far a rule lets one more run go. The distance cap is about one run, and the app has one a day. So what
-    /// was already run today counts in it.
-    func mostKm(_ fired: FiredRule) -> Double? {
-        fired.limits.maxRunKm.map { $0 - (fired.rule == .distanceCap ? kmToday : 0) }
-    }
-
     /// The furthest for a run without a plan. `nil` if no run is better today: then no distance is good either.
-    private var mostOfOwnRun: Double? {
+    var mostOfOwnRun: Double? {
         let against = rulesForOwn.filter { $0.rule != .gettingWorse || !normalRules.isShortRunLeft }
         guard !Limits.strictest(against.map(\.limits)).allowsNoRun else { return nil }
-        return rulesForOwn.compactMap(mostKm).min()
+        return rulesForOwn.compactMap(\.limits.maxRunKm).min()
     }
 
     private func ownWorkout(for choice: Choice) -> Workout? {

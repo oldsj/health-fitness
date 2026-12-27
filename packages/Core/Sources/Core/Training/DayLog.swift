@@ -553,6 +553,13 @@ extension DayLog {
         days.first { $0.day == day }.flatMap { $0.longestRunKm > 0 ? $0.longestRunKm : nil }
     }
 
+    /// All that was run on that day, races too. `nil` if a run has no distance: unknown is not zero.
+    func allKm(on day: LocalDate) -> Double? {
+        guard let entry = days.first(where: { $0.day == day }) else { return 0 }
+        let isUnknown = entry.runs > 0 && entry.runKm == 0 || entry.unnamed.contains { $0.km == 0 }
+        return isUnknown ? nil : entry.runKm
+    }
+
     func hasRun(from first: LocalDate, through last: LocalDate) -> Bool {
         days.contains { first <= $0.day && $0.day <= last && $0.runs > 0 }
     }

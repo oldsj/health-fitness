@@ -169,7 +169,7 @@ On Plan, parts 6 and 7 stand in for the race and the week. If only a week is mis
 - **What is missing says why,** in a quiet line at the end: "No quality runs today. Your knee isn't ready for hard running yet." Without runs because of a new sore spot, "Describe the sore spot" is right below it. The watch says to do it on the phone.
 - Each line has the icon, the name and one line of what: "2.5 mi, about 27 min".
 - After a tap the sheet says what happens to the rest of the week, a line for each workout: "The quality run moves to Thursday." It has Undo and Done. Closing the sheet another way keeps the choice too. On the watch it also has Start, for a run or a lift, as long as today still is what the sheet says and no run is out. If today is different: "Today has changed. Look again before you start."
-- If a rule is against it, one line under the name says so: "Legs may still be tired from yesterday." It never blocks the choice, and from then on it is today's reason.
+- If a rule is against it, or asks for walking breaks or no hills, one line under the name says so: "Legs may still be tired from yesterday." It never blocks the choice, and from then on it is today's reason.
 - After a choice, the first line is "Back to the app's pick".
 - **With a `stop`** the sheet starts with why: "No runs until someone has looked at your knee and you've recorded it here." It names what the user does. Without runs in the week it says "No rides", or "No lifts that load your knee". It ends with "I saw someone". A lift says to skip anything that works the area.
 

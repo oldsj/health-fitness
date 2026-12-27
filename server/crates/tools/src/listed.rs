@@ -636,6 +636,7 @@ const PAIN_STATUS: Open = Fields(&[
     ("weekCapFrom", Never),
     ("allowsShortRunByHand", Never),
     ("raceLimits", Never),
+    ("isToldNoSpeed", Never),
 ]);
 
 /// `RuleReason`. The numbers of a limit are closed here too.

@@ -179,7 +179,7 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
         $0.rule != .alreadyTrained && $0.limits.allowsNoRun && !($0.rule == .gettingWorse && mayRunShort)
     }
     #expect(!hasNoRun || options.allSatisfy { !$0.workout.isFree || $0.workout.run?.mostKm == nil })
-    #expect(mayRunShort || !options.contains { $0.note?.text.contains("Keep it short") == true })
+    #expect(mayRunShort || !options.contains { $0.note?.text.contains("Keep it short,") == true })
     #expect(
         worse.isEmpty || !hasRun
             || !pick.somethingElse.contains { $0.choice.kind.isRun && $0.choice.kind != .race })
@@ -191,13 +191,20 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
         let isOpen = option.workout.run?.mostKm != nil || !option.choice.kind.isRun
         let km = isOpen ? 0 : option.choice.own?.km ?? RunLengths.shortestKm
         let isAgainst = rules.contains {
-            ![.alreadyTrained, .time, .oldData].contains($0.rule)
-                && ($0.limits.rulesOut(option.workout) || km > (day.mostKm($0) ?? .infinity) + 1e-6)
+            ![.alreadyTrained, .time].contains($0.rule)
+                && ($0.limits.rulesOut(option.workout) || km > ($0.limits.maxRunKm ?? .infinity) + 1e-6)
         }
         let isStart = option.choice.kind.isRun && day.normalRules.startWeek != nil
         // The app has that one only light today, or not at all.
         let isInFull = [.lift, .quality].contains(option.choice.kind)
-        #expect((option.note != nil) == (isAgainst || isStart || isInFull))
+        // What the app puts into its own runs and can't put into this one. A quality run is the app's.
+        let isTheirs = option.choice.kind.isRun && option.choice.kind != .quality
+        let note = option.note?.text ?? ""
+        if isTheirs, all.noHills { #expect(note.contains("hills")) }
+        if isTheirs, all.isRunWalk { #expect(note.contains("walk")) }
+        let isAdvised = isTheirs && (all.noHills || all.isRunWalk || all.plannedShare < 1)
+        #expect(option.note != nil || !(isAgainst || isStart || isInFull))
+        #expect(option.note == nil || isAgainst || isStart || isInFull || isAdvised)
         if option.choice.kind == .lift {
             let avoided = option.workout.lift?.avoid ?? []
             #expect(all.areas.allSatisfy { $1 < .avoid || avoided.contains($0) })
@@ -215,6 +222,37 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
     #expect(
         health == .emergency
             || missing.allSatisfy { kind in pick.leftOut?.contains { $0.kinds.contains(kind) } == true })
+}
+
+/// Whatever was run today, one more run gets no more than this morning's limits had left, and none of them is lifted by
+/// it before tomorrow. Nobody knows what is left after a run without a distance.
+@Test(arguments: 1...120)
+func oneMoreRunGetsWhatTodayHasLeft(seed: Int) throws {
+    var random = SeededRandom(seed)
+    let area = random.pick(BodyArea.allCases.filter(\.affectsRunning))
+    let spot = RandomHistory(seed: seed, area: area, signs: random.chance(0.3))
+    var snapshot = snapshot(spot)
+    snapshot.derived.log.forget(spot.day)
+    var today = Today(at: LocalMoment(day: spot.day, hour: 18), trainingThrough: spot.day)
+    let morning = Decision(snapshot.derived, today, config).normalRules.byHand
+    let km = random.chance(0.1) ? 0 : Double(random.int(1...6))
+    today.runs = [
+        Run(id: "today", day: spot.day, start: RandomHistory.moment(spot.last, 9), minutes: 30, km: km)
+    ]
+    let left = km == 0 ? 0 : max(0, (morning.maxRunKm ?? .infinity) - km)
+
+    let pick = snapshot.decide(today)
+    let written = (pick.alternatives + pick.somethingElse).filter { $0.choice.kind.isRun }
+    for run in written.compactMap(\.workout.run) {
+        #expect(run.km <= left + 1e-6)
+        #expect(run.noHills || !morning.noHills)
+        #expect(run.isRunWalk || !morning.isRunWalk)
+    }
+    for option in pick.yourOwn ?? [] where option.choice.kind.isRun {
+        #expect(option.workout.run?.mostKm ?? 0 <= left + 1e-6)
+        let isTooFar = option.choice.own?.km ?? RunLengths.shortestKm > left
+        #expect(option.workout.run?.mostKm != nil || !isTooFar || option.note != nil)
+    }
 }
 
 /// After today's workout there can be one more, of the same kind too. It is done once there are more than before, and
