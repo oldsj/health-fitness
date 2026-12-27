@@ -11,6 +11,7 @@ struct HomeView: View {
                     if let problem = model.connection.problem { Text(problem) }
                 }
                 Section("Tests") {
+                    NavigationLink("Film a lift") { FilmLiftView() }
                     Text("S1: do this one on the watch")
                     NavigationLink("S2 After the run") { FinishedRunView() }
                     NavigationLink("S3 List a run") { ListRunView() }
