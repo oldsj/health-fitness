@@ -272,7 +272,8 @@ it("doesn't count a store as backed up because the one before it was", async () 
   await restore(backup, store_id);
 
   // The switch comes while the old store is being backed up.
-  await setClock(Date.now() + 1000);
+  // Never ahead: a backup made now would have the name of a later one, which is then refused.
+  await setClock(Date.now());
   const slow = await hold(`put ${user_id}`);
   const saving = operate("POST /v1/ops/backups");
   await slow.reached();
@@ -286,7 +287,7 @@ it("doesn't count a store as backed up because the one before it was", async () 
   expect((await phone.sync()).body.last_backup_at).toBe(null);
 
   // The next hour does it, though this night's backup of the old store is there.
-  await setClock(Date.now() + 2000);
+  await setClock(Date.now());
   await runAlarm();
   expect((await phone.sync()).body.last_backup_at).not.toBe(null);
   const { backups } = await userOf(phone);
@@ -476,7 +477,7 @@ it("never replaces a backup, and keeps none that changed while it was written", 
     body: { ...workout.body, source_bundle },
   });
   const { results } = (await phone.sync(Array.from({ length: 12 }, (_, n) => change(big(n))))).body;
-  await setClock(now + 1000);
+  await setClock(Date.now());
   const slowBackup = await hold(`put ${user_id}`);
   const saving = operate("POST /v1/ops/backups");
   await slowBackup.reached();
