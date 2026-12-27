@@ -83,9 +83,32 @@ struct WeekLayout {
     var raceDay: LocalDate?
     var maxTrainDays: Int
     var maxDaysInRow: Int
+    /// Lifts are only what's needed: the second one gives way first, and none is heavy on the legs.
+    var hasNeededLifts = false
+    /// What a level asks for. `nil` on Normal.
+    var wants: Wants?
     var restDayBetweenRuns = false
     var runsPerWeek: Int?
     var qualityPerWeek: Int?
+
+    /// What a level asks for on top of the rules. It comes before runs and rides, and after lifts.
+    struct Wants {
+        var trainDays: Int
+        var daysInRow: Int
+        var hasHardDaysApart: Bool
+    }
+
+    /// A level alone never changes how many lifts there are, so what it asks for comes after them.
+    ///
+    /// - Parameter lifts: How many the same days have on Normal.
+    mutating func hold(to level: TrainingLevel, lifts: Int, _ config: Config) {
+        owed.lift = min(owed.lift, lifts)
+        let days = level.trainDays(config.plan.maxTrainDays)
+        maxTrainDays = max(maxTrainDays, days)
+        wants = Wants(
+            trainDays: days, daysInRow: level.daysInRow ?? config.training.maxDaysInRow,
+            hasHardDaysApart: level == .relaxed)
+    }
 
     struct Result {
         var cells: [Cell]
@@ -107,6 +130,9 @@ struct WeekLayout {
         guard let other = second.best(), other.dropped[0] == 0 else { return best }
         return other
     }
+
+    /// How many of the lifts that are owed have no day.
+    var liftsLeftOut: Int { owed.lift - solve().cells.count(where: \.hasLift) }
 
     /// Something that was missed never costs a hard run that the week has without it. A missed lift doesn't go to
     /// the day before one either, not even with light legs.
@@ -202,7 +228,7 @@ struct WeekLayout {
         state.before = Before(
             hasHardRun: cell.hasHardRun || done?.hasHardRun == true,
             hasRun: cell.hasRun || done?.hasRun == true,
-            hasHeavyLegs: cell.hasLift || done?.hasHeavyLegs == true,
+            hasHeavyLegs: cell.hasLift && !hasNeededLifts || done?.hasHeavyLegs == true,
             hasLift: cell.hasLift || done?.hasLift == true,
             kinds: Set(cell.kinds.filter { $0 != .rest }).union(done?.kinds ?? []),
             row: trained ? state.before.row + 1 : 0, trained: trained)
@@ -230,6 +256,17 @@ struct WeekLayout {
             cardio > 0 && done.runs + done.ride == 0 && remaining.runs + remaining.ride == cardio
         let lifts = (1...3).map { missing(.lift, number: $0) }
         let quality = (1...2).map { missing(.quality, number: $0) }
+        if hasNeededLifts {
+            let long =
+                owed.long + done.long > 0 || intent == .none ? remaining.long : missing(.easy, number: 1)
+            let middle =
+                intent == .finish
+                ? [long, remaining.easy, quality[0], quality[1], remaining.ride]
+                : intent == .target
+                    ? [long, quality[0], remaining.easy, quality[1], remaining.ride]
+                    : [hasNoCardio ? 1 : 0, long, quality[0], remaining.easy, remaining.ride, quality[1]]
+            return [lifts[0]] + middle + [lifts[1], remaining.walk]
+        }
         switch intent {
         case .none:
             return [
@@ -246,16 +283,20 @@ struct WeekLayout {
         }
     }
 
-    /// Compared from the first number to the last: sessions dropped, a week arranged by hand that
-    /// isn't kept, days with two, long runs on another day than wished, the same kind on two days in
-    /// a row, and then day by day the order of `Cell.all`.
+    /// Compared from the first number to the last: what the level asks for, sessions dropped, a week arranged by
+    /// hand that isn't kept, hard days in a row on Relaxed, days with two, long runs on another day than wished, the
+    /// same kind on two days in a row, and then day by day the order of `Cell.all`.
     private struct Cost: Comparable {
+        /// Lifts that Normal has, and days over what the level has. Both 0 on Normal.
+        var level = [0, 0]
         var dropped: [Int] = []
-        var daily = [0, 0, 0, 0, 0]
+        var daily = [0, 0, 0, 0, 0, 0]
         var ranks: [Int] = []
 
         static func < (a: Cost, b: Cost) -> Bool {
-            for (x, y) in [(a.dropped, b.dropped), (a.daily, b.daily), (a.ranks, b.ranks)] where x != y {
+            for (x, y) in [
+                (a.level, b.level), (a.dropped, b.dropped), (a.daily, b.daily), (a.ranks, b.ranks),
+            ] where x != y {
                 return x.lexicographicallyPrecedes(y)
             }
             return false
@@ -284,7 +325,8 @@ struct WeekLayout {
             -> (cost: Cost, cells: [Cell], lightLegsOn: LocalDate?)?
         {
             guard index < layout.days.count else {
-                return (Cost(dropped: layout.dropped(state.remaining)), [], nil)
+                let lifts = layout.wants == nil ? 0 : state.remaining.lift
+                return (Cost(level: [lifts, 0], dropped: layout.dropped(state.remaining)), [], nil)
             }
             let key = Key(index: index, state: state)
             if let known = known[key] { return known }
@@ -307,25 +349,36 @@ struct WeekLayout {
                     if state.usedLightLegs, cell.hasLift { continue }
                     guard problems.isEmpty else { continue }
                 }
-                let repeats = cell.kinds.count { $0 != .rest && state.before.kinds.contains($0) }
                 guard let rest = self.best(from: index + 1, layout.next(cell, on: index, after: state)) else {
                     continue
                 }
-                var cost = rest.cost
-                cost.daily[0] +=
-                    day.wished.count { !cell.kinds.contains($0) }
-                    + day.unwished.count(where: cell.kinds.contains)
-                cost.daily[1] += day.kept.count { !cell.kinds.contains($0) }
-                cost.daily[2] += cell.second == nil ? 0 : 1
-                cost.daily[3] += cell.first == .long && !day.isLongRunDay ? 1 : 0
-                cost.daily[4] += repeats
-                cost.ranks.insert(rank, at: 0)
+                let cost = cost(of: cell, rank: rank, on: day, after: state, and: rest.cost)
                 if best.map({ cost < $0.cost }) ?? true {
                     best = (cost, [cell] + rest.cells, lightLegsOn ?? rest.lightLegsOn)
                 }
             }
             known[key] = best
             return best
+        }
+
+        /// By itself, so that it takes no stack while the days after it are tried.
+        private func cost(of cell: Cell, rank: Int, on day: Day, after state: State, and rest: Cost) -> Cost {
+            var cost = rest
+            cost.daily[0] +=
+                day.wished.count { !cell.kinds.contains($0) } + day.unwished.count(where: cell.kinds.contains)
+            cost.daily[1] += day.kept.count { !cell.kinds.contains($0) }
+            if let wants = layout.wants, cell.trains, day.done?.trained != true {
+                cost.level[1] += state.trained >= wants.trainDays ? 1 : 0
+                cost.level[1] += state.before.row >= wants.daysInRow ? 1 : 0
+                let isHard = cell.hasHardRun || cell.hasLift && !layout.hasNeededLifts
+                let isAfterHard = state.before.hasHardRun || state.before.hasHeavyLegs
+                cost.daily[2] += wants.hasHardDaysApart && isHard && isAfterHard ? 1 : 0
+            }
+            cost.daily[3] += cell.second == nil ? 0 : 1
+            cost.daily[4] += cell.first == .long && !day.isLongRunDay ? 1 : 0
+            cost.daily[5] += cell.kinds.count { $0 != .rest && state.before.kinds.contains($0) }
+            cost.ranks.insert(rank, at: 0)
+            return cost
         }
 
         private func options(_ day: Day) -> [Cell] {

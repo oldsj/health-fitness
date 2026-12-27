@@ -68,10 +68,13 @@ public struct Workout: Hashable, Codable, Sendable {
 
     /// What it adds to the load of the week if it is done as planned.
     func load(_ config: TrainingConfig) -> Double {
+        if kind == .lift {
+            let sets = lift?.mostSets.map { config.minutesPerSet * Double($0) }
+            return config.liftEffort * (sets ?? min(Double(minutes ?? 0), config.liftMaxMinutes))
+        }
         let effort =
             switch kind {
-            case .walk, .rest: 0.0
-            case .lift: config.liftEffort
+            case .walk, .rest, .lift: 0.0
             case .ride: config.easyEffort
             case .long: config.longEffort
             case .easy: config.easyEffort
@@ -154,6 +157,9 @@ public struct LiftDay: Hashable, Codable, Sendable {
     public var avoid: [BodyArea] = []
     /// "Go lighter on your calf, and don't add weight."
     public var goEasy: [BodyArea] = []
+    /// A lift that is only what's needed has no more work sets than this, and the weights stay. With so few it is never
+    /// heavy on the legs. `nil` is the whole workout.
+    public var mostSets: Int?
 
     init(_ limits: Limits, isLight: Bool) {
         mode = isLight || limits.lift != .normal ? .light : .normal

@@ -141,6 +141,19 @@ public struct LiftBests: Sendable {
         return result
     }
 
+    /// How much lower the best estimate of the last two weeks is than the one of about 6 weeks ago, in percent.
+    /// `nil` when it isn't by more than `strengthDrop`, or when one of the two isn't known.
+    public func strengthLost(_ exerciseID: String, today: LocalDate) -> Double? {
+        let points = estimates(exerciseID, in: .kg, today: today)
+        func best(_ isIn: (Int) -> Bool) -> Double? {
+            points.filter { isIn(today.days(since: $0.from.day)) }.map(\.value).max()
+        }
+        guard let now = best({ $0 < config.strengthDays }), let before = best(config.strengthBefore.contains)
+        else { return nil }
+        let lost = (1 - now / before) * 100
+        return lost > config.strengthDrop ? lost : nil
+    }
+
     /// `book` is only read, for the weight that is planned anyway.
     public func card(
         _ exerciseID: String, book: LiftBook? = nil, today: LocalDate, state: CardState = CardState()

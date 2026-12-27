@@ -1,0 +1,79 @@
+{
+  "format": 1,
+  "start": "2026-03-02",
+  "rest_days": [1, 5],
+  "rest_activity": "ride",
+  "usual_load": 1250,
+  "history": {
+    "weeks": 10,
+    "week": [
+      {"weekday": 2, "kind": "run_quality", "km": 7, "minutes": 45},
+      {"weekday": 3, "kind": "run_easy", "km": 6.5, "minutes": 40},
+      {"weekday": 4, "kind": "lift", "sets": 14, "leg_sets": 4},
+      {"weekday": 6, "kind": "run_long", "km": 14, "minutes": 90},
+      {"weekday": 7, "kind": "lift", "sets": 14, "leg_sets": 0}
+    ],
+    "also": [{"weekday": 1, "kind": "ride", "minutes": 35}]
+  },
+  "scores": [72, 66, 31, 58, 70, 64, 44],
+  "weeks": [
+    {
+      "id": "relaxed",
+      "level": "relaxed",
+      "load": 993,
+      "days": [
+        {"pick": "rest", "offer": "ride"},
+        {"pick": "run_quality", "done": [{"kind": "run_quality", "km": 7, "minutes": 45}]},
+        {"pick": "rest"},
+        {"pick": "lift", "done": [{"kind": "lift", "sets": 14, "leg_sets": 4}]},
+        {"pick": "rest", "offer": "ride"},
+        {"pick": "run_long", "done": [{"kind": "run_long", "km": 14, "minutes": 90}]},
+        {"pick": "lift", "light": true, "reason": "Recovery is low and you're on Relaxed, so today's lift is light.", "done": [{"kind": "lift", "sets": 9, "leg_sets": 2, "effort": 4}]}
+      ]
+    },
+    {
+      "id": "normal",
+      "level": "normal",
+      "load": 1215,
+      "days": [
+        {"pick": "rest", "offer": "ride"},
+        {"pick": "run_quality", "done": [{"kind": "run_quality", "km": 7, "minutes": 45}]},
+        {"pick": "run_easy", "done": [{"kind": "run_easy", "km": 6.5, "minutes": 40}]},
+        {"pick": "lift", "done": [{"kind": "lift", "sets": 14, "leg_sets": 4}]},
+        {"pick": "rest", "offer": "ride"},
+        {"pick": "run_long", "done": [{"kind": "run_long", "km": 14, "minutes": 90}]},
+        {"pick": "lift", "done": [{"kind": "lift", "sets": 14, "leg_sets": 4}]}
+      ]
+    },
+    {
+      "id": "aggressive",
+      "level": "aggressive",
+      "load": 1455,
+      "days": [
+        {"pick": "run_quality", "reason": "You're recovered and on Aggressive, so your usual rest day has room for your quality run.", "done": [{"kind": "run_quality", "km": 7, "minutes": 45}]},
+        {"pick": "lift", "offer": "ride", "done": [{"kind": "lift", "sets": 14, "leg_sets": 4}, {"kind": "ride", "minutes": 40}]},
+        {"pick": "rest", "offer": "walk", "reason": "Recovery is very low and you're on Aggressive, so rest today. The easy run moves to Sunday."},
+        {"pick": "lift", "offer": "ride", "done": [{"kind": "lift", "sets": 14, "leg_sets": 4}]},
+        {"pick": "run_easy", "done": [{"kind": "run_easy", "km": 6.5, "minutes": 40}]},
+        {"pick": "run_long", "done": [{"kind": "run_long", "km": 14, "minutes": 90}]},
+        {"pick": "rest", "offer": "ride", "done": [{"kind": "ride", "minutes": 40}]}
+      ]
+    },
+    {
+      "id": "aggressive, likes rides, lifts only needed",
+      "level": "aggressive",
+      "liked": ["rides"],
+      "only_needed": ["lifts"],
+      "load": 1335,
+      "days": [
+        {"pick": "run_quality", "done": [{"kind": "run_quality", "km": 7, "minutes": 45}]},
+        {"pick": "lift", "sets": 6, "offer": "ride", "done": [{"kind": "lift", "sets": 6, "leg_sets": 2}, {"kind": "ride", "minutes": 40}]},
+        {"pick": "rest", "offer": "walk"},
+        {"pick": "lift", "sets": 6, "offer": "ride", "done": [{"kind": "lift", "sets": 6, "leg_sets": 2}, {"kind": "ride", "minutes": 40}]},
+        {"pick": "run_easy", "done": [{"kind": "run_easy", "km": 6.5, "minutes": 40}]},
+        {"pick": "run_long", "done": [{"kind": "run_long", "km": 14, "minutes": 90}]},
+        {"pick": "rest", "offer": "ride", "done": [{"kind": "ride", "minutes": 40}]}
+      ]
+    }
+  ]
+}

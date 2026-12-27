@@ -44,6 +44,15 @@ struct RaceRoom {
             }, maxTrainDays: plan.maxTrainDays, maxDaysInRow: config.training.maxDaysInRow)
         layout.owed = own
         layout.intent = isTarget ? .target : .finish
+        layout.hasNeededLifts = plan.hasNeededLifts
+        var trainDays = plan.maxTrainDays
+        // What Aggressive adds depends on the score of each day, so nobody can count on it for a race.
+        if plan.level == .relaxed {
+            let lifts = layout.solve().cells.count(where: \.hasLift)
+            for index in layout.days.indices { layout.days[index].allowsTwo = false }
+            layout.hold(to: .relaxed, lifts: lifts, config)
+            trainDays = plan.level.trainDays(trainDays)
+        }
 
         var km: [(kind: WorkoutKind, minutes: Double, most: Double)] = []
         let cells = layout.solve().cells
@@ -68,8 +77,8 @@ struct RaceRoom {
                 cell.kinds.contains(.lift) && !cell.kinds.contains(where: \.isRun)
             }
             limit =
-                free > plan.maxTrainDays
-                ? .trainingDays(plan.maxTrainDays) : lifts > 0 ? .lifts(days: lifts, of: free) : .freeDays
+                free > trainDays
+                ? .trainingDays(trainDays) : lifts > 0 ? .lifts(days: lifts, of: free) : .freeDays
         }
     }
 

@@ -85,7 +85,8 @@ extension LiftBook {
     /// the time there is. `nil` if there is no such workout.
     public func plan(_ workoutID: String, on day: LocalDate, needs: LiftNeeds = LiftNeeds()) -> LiftPlan? {
         guard let workout = workout(workoutID) else { return nil }
-        let (drafts, skipped) = drafts(for: workout, on: day, needs: needs)
+        var (drafts, skipped) = drafts(for: workout, on: day, needs: needs)
+        if let most = needs.mostSets { drafts = onlyNeeded(drafts, most) }
         let minutes = needs.minutes ?? workout.minutes ?? config.minutes
         return trim(
             drafts, toMinutes: minutes, keeping: needs.keptCuts, workoutID: workoutID, skipped: skipped)
@@ -191,7 +192,9 @@ extension LiftBook {
         let isLight = needs.mode == .light || (needs.lightLegs && exercise.isLegs)
         // Finding a first weight is no increase, so only a stricter limit stops it.
         let isFindingStart = track.weight == nil && limit.kind == .noIncrease
-        let isHeld = isLight || needs.mode != .normal || (limit.kind != .none && !isFindingStart)
+        let isHeld =
+            isLight || needs.mode != .normal || needs.mostSets != nil
+            || (limit.kind != .none && !isFindingStart)
 
         var notes: [LiftNote] = []
         if let gap, let last = stored.lastTrained {
@@ -199,7 +202,7 @@ extension LiftBook {
         }
 
         var weight = track.weight
-        if limit.kind != .none || needs.mode == .maintain || needs.mode == .taper {
+        if limit.kind != .none || needs.mode == .maintain || needs.mode == .taper || needs.mostSets != nil {
             weight = weight?.lighter(of: track.lastWeight)
         }
         weight = weight.flatMap { loads.fit($0) }
@@ -254,6 +257,42 @@ extension LiftBook {
                 effortMax: isLight ? config.lightEffortMax : nil, reason: track.reason, notes: notes,
                 last: track.last,
                 backoffDrop: hasBackoffs ? drop : nil))
+    }
+
+    /// The least that holds strength: 2 sets for legs, for push and for pull, in as few exercises as that takes, and
+    /// then one more each while there are sets left. The other exercises are left out.
+    ///
+    /// The legs never get enough for `heavy_legs`, because the week counts on that.
+    private func onlyNeeded(_ all: [LiftDraft], _ most: Int) -> [LiftDraft] {
+        let ordered = all.filter(\.isMain) + all.filter { !$0.isMain }
+        var sets: [String: Int] = [:]
+        var covered: Set<MuscleKind> = [.other]
+        func add(_ count: Int, to draft: LiftDraft) {
+            let has = sets[draft.slot.id, default: 0]
+            let legs = ordered.reduce(0) { $0 + ($1.exercise.isLegs ? sets[$1.slot.id, default: 0] : 0) }
+            let room = min(
+                draft.plan.sets.count - has, most - sets.values.reduce(0, +),
+                draft.exercise.isLegs ? TrainingConfig().heavyLegSets - 1 - legs : .max)
+            if min(count, room) > 0 { sets[draft.slot.id] = has + min(count, room) }
+        }
+        while true {
+            // The first one of those that train most of what is still missing, such as a deadlift.
+            let missing = ordered.map { $0.exercise.kinds.subtracting(covered).count }
+            guard let most = missing.max(), most > 0, let index = missing.firstIndex(of: most) else { break }
+            add(2, to: ordered[index])
+            covered.formUnion(ordered[index].exercise.kinds)
+        }
+        for _ in 0..<most {
+            for draft in ordered where sets[draft.slot.id] != nil { add(1, to: draft) }
+        }
+        // Too few exercises for all of them, or none for legs, push or pull.
+        for draft in ordered { add(2, to: draft) }
+        return all.compactMap { draft in
+            guard let count = sets[draft.slot.id] else { return nil }
+            var draft = draft
+            remove(draft.plan.sets.count - count, from: &draft.plan.sets)
+            return draft
+        }
     }
 
     /// Takes sets off where they matter least. At least one stays.

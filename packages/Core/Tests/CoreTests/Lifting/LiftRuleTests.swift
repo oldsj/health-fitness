@@ -196,6 +196,31 @@ func gapBands(days: Int, weight: Double) {
     }
 }
 
+/// "Only what's needed": 6 sets for legs, push and pull, with the weight of last time, and no heavy legs.
+@Test func onlyWhatIsNeeded() throws {
+    func plan(_ slots: [LiftSlot], _ mode: LiftMode = .normal) throws -> LiftPlan {
+        var tracks: [String: LiftTrack] = [:]
+        for slot in slots {
+            tracks[slot.trackID] = LiftTrack(weight: .kg(82.5))
+            tracks[slot.trackID]?.lastWeight = .kg(80)
+        }
+        let book = LiftBook(
+            exercises: lifts, workouts: [LiftWorkout(id: "A", slots: slots, minutes: 90)], tracks: tracks,
+            gym: kgGym)
+        return try #require(book.plan("A", on: day(0), needs: LiftNeeds(mode: mode, mostSets: 6)))
+    }
+    func sets(_ plan: LiftPlan) -> [String: Int] {
+        Dictionary(uniqueKeysWithValues: plan.exercises.map { ($0.exerciseID, $0.sets.count) })
+    }
+    let whole = [slot("squat", 5), slot("bench", 5), slot("barbell row", 4), slot("curl")]
+    let short = try plan(whole)
+    #expect(sets(short) == ["squat": 2, "bench": 2, "barbell row": 2] && short.cuts.isEmpty)
+    #expect(short.exercises.allSatisfy { $0.isHeld && $0.sets.allSatisfy { $0.weight == .kg(80) } })
+    #expect(try sets(plan([slot("squat", 5), slot("bench", 5)])) == ["squat": 3, "bench": 3])
+    #expect(try sets(plan([slot("squat", 5), slot("hip thrust", 5)])) == ["squat": 3])
+    #expect(try plan(whole, .light).exercises.allSatisfy { $0.sets[0].weight!.isLighter(than: .kg(80)) })
+}
+
 @Test func duringTheWorkout() throws {
     let book = LiftBook(
         exercises: lifts, workouts: [LiftWorkout(id: "A", slots: [slot("squat")])],

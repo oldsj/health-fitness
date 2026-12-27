@@ -35,10 +35,13 @@ public struct LiftNeeds: Hashable, Codable, Sendable {
     public var minutes: Int?
     /// Cuts for time that the user undid.
     public var keptCuts: Set<TimeCut>
+    /// The work sets of a lift with "Only what's needed", at most. The weights stay as they are. `nil` for all.
+    public var mostSets: Int?
 
     public init(
         mode: LiftMode = .normal, lightLegs: Bool = false, areas: [BodyArea: AreaLimit] = [:],
-        avoidExercises: Set<String> = [], minutes: Int? = nil, keptCuts: Set<TimeCut> = []
+        avoidExercises: Set<String> = [], minutes: Int? = nil, keptCuts: Set<TimeCut> = [],
+        mostSets: Int? = nil
     ) {
         self.mode = mode
         self.lightLegs = lightLegs
@@ -46,6 +49,7 @@ public struct LiftNeeds: Hashable, Codable, Sendable {
         self.avoidExercises = avoidExercises
         self.minutes = minutes
         self.keptCuts = keptCuts
+        self.mostSets = mostSets
     }
 }
 
