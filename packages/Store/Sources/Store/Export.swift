@@ -62,10 +62,11 @@ extension Store {
     ///
     /// - Parameters:
     ///   - before: Reads what is here before that.
-    ///   - after: Checks the result, or adds to it, before it is saved. If it throws, nothing changes.
+    ///   - after: Gets what was in the file, and checks the result or adds to it before it is saved. If it throws,
+    ///     nothing changes.
     @discardableResult
     public func importFile(
-        _ data: Data, before: (Reader) throws -> Void, after: (Writer) throws -> Void
+        _ data: Data, before: (Reader) throws -> Void, after: (Writer, [Record]) throws -> Void
     ) throws -> Writer.MergeResult {
         try importFile(data, afterEach: { _ in }, before: before, after: after)
     }
@@ -77,14 +78,14 @@ extension Store {
 
     func importFile(
         _ data: Data, afterEach: (Int) throws -> Void, before: (Reader) throws -> Void = { _ in },
-        after: (Writer) throws -> Void = { _ in }
+        after: (Writer, [Record]) throws -> Void = { _, _ in }
     ) throws -> Writer.MergeResult {
         let records = try ExportFile.read(data)
         var result = Writer.MergeResult()
         try write(now: Date()) {
             try before($0.reader)
             result = try $0.merge(records, from: nil, afterEach: afterEach)
-            try after($0)
+            try after($0, records)
         }
         return result
     }

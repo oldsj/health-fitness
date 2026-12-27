@@ -231,6 +231,11 @@ enum Samples {
         try store.write(now: at("31T13:00")) { writer in
             let gone = Availability(date: day("2026-03-20"), minutes: 30, twoSessionsOK: false)
             try writer.delete(Availability.self, writer.save(gone))
+            if store.role == .phone {
+                let weight = HealthDay(kind: "bodyMass", day: day("2026-03-02"), value: 70, unit: "kg")
+                try writer.replaceHealthDays(
+                    of: [weight.kind], from: nil, through: weight.day, with: [weight])
+            }
             for due in try writer.reader.painStatesDue() where try writer.reader.knee?.id == due.issueID {
                 try writer.savePainStates(
                     [.init(fromDay: day("2026-03-01"), state: .managed, rule: "known", engineVersion: "1")],
