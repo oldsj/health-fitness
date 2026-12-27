@@ -102,12 +102,12 @@ What setup used to ask comes later, below today's workout, one question at a tim
 1. **"Was your 13 mi run on Sun, Apr 5 a race?"** Yes or No, for a run that is [much longer than any other](recommendation.md#race-day), with "The most to run follows from it." It is asked in any week, and without one too.
 2. **How many of each:** "You usually run 3 times and lift twice. Keep that?" Yes or Change. What the app wouldn't plan by itself is in it: ", on 6 days a week", ", sometimes twice on one day".
 3. **"What was your longest run this month?"**, with "I haven't run", only if the known days go back less than 30 days. Its answer stays on Today, with "Change", for as long as it counts, because the most to run follows from it. Above 45 km the app asks once more: "85 km, is that right?"
-4. **Days without training:** "I can't" or "My usual rest day". It comes with the setting for it.
+4. **Days without training:** "You usually don't train on Monday and Friday. Are those your rest days?", with "After a missed day, a rest day can have a workout." "Yes, my usual rest days", "No, I can't then", or "Something else", which opens all days with their times. Until there is an answer, these days are free like the others. Someone whose settings already leave days out is asked once too: "Nothing is planned on Tuesday. Is that your rest day?"
 5. **The time on the days:** "The app plans up to 60 min on weekdays and 120 min on weekends. Does that fit?" The past can't say how much time there is, so the words don't claim it.
 6. **The day of the long run,** if the past names one: "Your long run is usually on Sunday. Keep that?"
 7. **"Do your lift days always train legs?"**, for someone who lifts with another app.
 
-Numbers 5 to 7 wait until there is a pick. None is asked while the last 90 days are still coming in, or while a sore spot, a stop or "Did you train legs today?" waits for the user. The heart rate limit, the length of rides, walks and lifts, what to do on days off, and units are only in Settings.
+Numbers 4 to 7 wait until there is a pick. None is asked while the last 90 days are still coming in, or while a sore spot, a stop, "Did you train legs today?" or a rest day that a missed one opened waits for the user. The heart rate limit, the length of rides, walks and lifts, what to do on days off, and units are only in Settings.
 
 ### Today
 
@@ -245,7 +245,7 @@ In the first version the goal is on top, there are no past weeks, and a workout 
 
 In release 2 the app can't see what is in a lift, so every lift counts as leg lifting. Fewer moves fit, and both lifts are called "Lift".
 
-**After a missed day.** One line in a box under today's piece, with [the rule](recommendation.md#a-missed-day) in plain words and one tap for the other way:
+**After a missed day.** One line in a box between today's words and the piece, so that it is in view without scrolling, with [the rule](recommendation.md#a-missed-day) in plain words and one tap for the other way:
 
 | When | What it says | The tap |
 | --- | --- | --- |

@@ -8,6 +8,8 @@ public struct InventedHealth: HealthSource {
         case runner
         /// Lifts, rides and walks. Never runs.
         case lifter
+        /// Trains on six days a week, on one of them twice. Never on Sunday.
+        case busy
         /// Shares only the last 30 days, with a few runs in them.
         case newRunner
         /// The first workout was a week ago, and there are only a few nights.
@@ -72,6 +74,15 @@ public struct InventedHealth: HealthSource {
         case (.runner, 5): return [workout(.run, hour: 9, minutes: 38, km: 6.8, effort: 7)]
         case (.runner, 2), (.runner, 6), (.lifter, 1), (.lifter, 3), (.lifter, 5):
             return [workout(.lift, hour: 18, minutes: 44, source: "com.example.lifts")]
+        case (.busy, 0), (.busy, 3): return [workout(.run, hour: 7, minutes: 34, km: 5.6, effort: 3)]
+        case (.busy, 2):
+            return [
+                workout(.run, hour: 7, minutes: 34, km: 5.6, effort: 3),
+                workout(.lift, hour: 18, minutes: 40, source: "com.example.lifts"),
+            ]
+        case (.busy, 1): return [workout(.ride, hour: 17, minutes: 50, effort: 3)]
+        case (.busy, 4): return [workout(.lift, hour: 18, minutes: 40, source: "com.example.lifts")]
+        case (.busy, 5): return [workout(.run, hour: 8, minutes: 62, km: 9.8, effort: 4)]
         case (.lifter, 2): return [workout(.ride, hour: 17, minutes: 50, effort: 3)]
         case (.lifter, 6): return [workout(.walk, hour: 12, minutes: 35, km: 2.9)]
         default: return []

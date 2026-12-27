@@ -44,6 +44,10 @@ private let usual: [Int: Double] = [1: 5, 3: 12, 5: 5]
     #expect(week.longRun == .init(count: 1, weekdays: [7], minutes: 72))
     #expect(week.lifts == .init(count: 2, weekdays: [1, 4], minutes: 40))
     #expect(week.rides == nil && week.walks == nil)
+    // Once is no habit. Someone who trains on three days has no days off to speak of.
+    #expect(week.daysOff == [3, 6])
+    guard case .week(let little) = past(weeks).usualWeek() else { return }
+    #expect(little.daysOff.isEmpty)
 }
 
 @Test func tooLittleIsNotAWeek() {

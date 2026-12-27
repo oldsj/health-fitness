@@ -80,6 +80,8 @@ public struct Known: Sendable {
     public let isPastRead: Bool
     /// Lifts are all that the week has, and there is no race.
     let hasOnlyLifts: Bool
+    /// They have said of the days without time what they are: "I can't" or "My usual rest day".
+    let hasSaidRestDays: Bool
     /// On the watch: the day that the phone sent, which everything here is on top of.
     public let sent: SentDay?
     /// On the watch: what was said about a sore spot isn't the same here and in the day from the phone. A
@@ -253,6 +255,7 @@ public struct Known: Sendable {
             return today.days(since: $0.day.date) < (km == 0 ? 60 : 30) ? km : nil
         }
         hasOnlyLifts = try reader.goal() == nil && config.plan.mix.hasOnlyLifts
+        hasSaidRestDays = try reader.hasSaidRestDays()
         var facts =
             try sent.map { $0.past ?? PastFacts($0.snapshot.derived) }
             ?? PastFacts(

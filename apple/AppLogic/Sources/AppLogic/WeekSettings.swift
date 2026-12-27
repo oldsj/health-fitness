@@ -120,11 +120,15 @@ public struct WeekSettings: Hashable, Sendable {
     }
 
     /// As the user's own.
-    public func save(_ writer: Writer) throws { try save(writer, guess: nil) }
+    public func save(_ writer: Writer) throws { try save(writer, guess: nil, saysRestDays: true) }
 
-    /// - Parameter evenIfSame: The user has said it again, so it counts from now. That goes too for the last part of
-    ///   a guess: a copy from before must not replace what they kept as it was.
-    func save(_ writer: Writer, guess: WeekGuess? = nil, evenIfSame: Bool = false) throws {
+    /// - Parameters:
+    ///   - evenIfSame: The user has said it again, so it counts from now. That goes too for the last part of a guess:
+    ///     a copy from before must not replace what they kept as it was.
+    ///   - saysRestDays: They have said of each day without time what it is. If not, the app still asks.
+    func save(
+        _ writer: Writer, guess: WeekGuess? = nil, evenIfSame: Bool = false, saysRestDays: Bool
+    ) throws {
         let evenIfSame = try evenIfSame || guess == nil && writer.reader.weekGuess() != nil
         try writer.save(
             Profile(
@@ -142,7 +146,8 @@ public struct WeekSettings: Hashable, Sendable {
         var plan = values.section("plan")
         plan["mix"] = counts.json
         plan["maxTrainDays"] = daysAWeek.json
-        plan["restDays"] = restDays.filter { minutes[$0 - 1] == 0 }.sorted().json
+        let closed = restDays.filter { minutes[$0 - 1] == 0 }.sorted()
+        if saysRestDays || !closed.isEmpty || plan["restDays"] != nil { plan["restDays"] = closed.json }
         plan["daysCanMove"] = daysCanMove.json
         plan["longRunDays"] = longRunDays.json
         plan["restActivity"] = dayOff.rawValue.json
@@ -155,6 +160,13 @@ public struct WeekSettings: Hashable, Sendable {
         values["lifting"] = .object(lifting)
         values[WeekGuess.key] = guess?.json
         try writer.saveConfig(values, evenIfSame: evenIfSame)
+    }
+}
+
+extension Reader {
+    /// Settings from before there was a choice don't have it.
+    func hasSaidRestDays() throws -> Bool {
+        (try config()?.body.values ?? [:]).section("plan")["restDays"] != nil
     }
 }
 

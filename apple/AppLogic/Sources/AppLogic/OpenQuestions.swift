@@ -11,8 +11,10 @@ public enum OpenQuestion: Hashable, Sendable {
     case mix
     /// The most to run follows from it, for as long as fewer than 30 days are known.
     case longestRun
-    // For each day without training, "I can't" or "My usual rest day" goes here, once there is a setting for it.
-    // It decides which days a workout can move to, so it comes before how long each day is.
+    /// What the days without training are: "I can't" or "My usual rest day". It decides which days a workout can move
+    /// to, so it comes before how long each day is. 1 is Monday. They are closed already if the user said once that
+    /// they have no time then.
+    case daysOff([Int], areClosed: Bool)
     /// The days, and the time on them.
     case time
     /// It is always on these days, in the past that is here. 1 is Monday.
@@ -36,6 +38,11 @@ extension Known {
         if hasWeek, isOpen(.mix) { questions.append(.mix) }
         if runs, log.needsLongestRun(on: today) { questions.append(.longestRun) }
         guard hasPlan else { return questions }
+        if isOpen(.daysOff), let days = guess?.daysOff, !days.isEmpty {
+            questions.append(.daysOff(days, areClosed: false))
+        } else if !hasSaidRestDays, !week.closedDays.isEmpty {
+            questions.append(.daysOff(week.closedDays, areClosed: true))
+        }
         if isOpen(.time) { questions.append(.time) }
         if isOpen(.longRunDay), week.mix.long > 0 { questions.append(.longRunDay(week.longRunDays)) }
         // Our own log knows what was in a lift.

@@ -499,7 +499,7 @@ A day of rest was **missed** if the plan had a workout for it, also after "Not t
 
 A weekday without time for training is one of two things:
 
-- **"I can't".** It is never used. Every such day is this, until the user says otherwise.
+- **"I can't".** It is never used. Every such day is this, until the user says otherwise. The app [asks once](ui.md#later-questions).
 - **"My usual rest day"** (`rest_days`). It is closed too, but a missed day can open it.
 
 What a missed day does to the week is the user's choice (`days_can_move`):
@@ -976,7 +976,8 @@ What needs the past opens in steps, and only once all 90 days that the rules loo
 - **How many:** the middle one of the weeks, and of two the lower. A long run is one at least 1.2 times as long as the user's usual run, at most one a week.
 - **More than the app plans by itself:** it starts with 5 days a week and one workout a day. If the middle one of the weeks has more days, or days with two workouts, the question says so: "You usually run 4 times and lift twice, on 6 days a week. Keep that?" Only a yes brings it in, with one day off at least.
 - **A weekday** is named if the kind is on it in at least half of the weeks.
-- **What it can't know, it doesn't say:** free days, the time on them, and whether a fast run was meant to be one.
+- **Days off:** the weekdays with a run, a lift or a ride in at most one of these weeks, if there are one or two of them. The past can't say whether the user could train then, so the app [asks](ui.md#later-questions), and until then all days are free.
+- **What it can't know, it doesn't say:** the time on the days, and whether a fast run was meant to be one.
 
 ## Override
 

@@ -445,7 +445,6 @@ Two pull requests. The first needs no Xcode and can start now:
 - **Builds:** reading [everything older](architecture.md#everything-older) from Health, a StrongLifts file from the phone, [what opens when](recommendation.md#what-opens-when), a [run without a plan](running.md#a-run-without-a-plan) and a lift without a pick, and [what the screens say](ui.md#waiting-for-the-past) until the past is enough.
 - **Done when:** importing twice makes no doubles, and an import that was cut goes on. A step stays closed one day short of what it needs. While everything is closed, a stop shows and rules out a run on both devices, and a run and a lift are recorded once. "There is nothing older" never opens the score.
 - **The opening:** [one button, and no forms](ui.md#the-opening). The weeks of the past fall into place as they come in. The week starts as a guess from them, and the questions come later, one at a time.
-- **Left over:** the question about days without training.
 
 ## Release 2
 

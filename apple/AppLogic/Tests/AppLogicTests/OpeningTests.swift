@@ -134,6 +134,49 @@ private func own(_ start: StartingMix) -> WeekSettings {
     #expect(try other.settings().week == guessed && other.settings().guess == nil)
 }
 
+/// A day off is closed only once the user says so, and a copy never opens one or takes it for a rest day.
+@Test func aDayOffIsTheUsersWord() async throws {
+    let (phone, before) = (try Phone(), try Phone())
+    try await phone.read(InventedHealth(.runner, now: now, calendar: calendar))
+    try phone.guess()
+    #expect(try phone.settings().guess?.daysOff == [1, 5] && phone.settings().week?.closedDays == [])
+
+    var old = own(.running)
+    old.close([3], asRestDays: true)
+    try before.store.write(now: now) { [old] in try old.save($0) }
+    // Another answer says nothing about Wednesday.
+    let other = try Phone()
+    try await other.read(InventedHealth(.busy, now: now, calendar: calendar))
+    try other.guess()
+    #expect(try other.settings().guess?.daysOff == [7])
+    try other.store.save(other.settings().week!, saying: .longRunDay, now: now)
+    _ = try other.store.bringIn(before.store.export())
+    #expect(try other.settings().week?.closedDays == [3] && other.settings().week?.restDays == [3])
+
+    var said = try #require(try phone.settings().week)
+    said.close([1, 5], asRestDays: false)
+    try phone.store.save(said, saying: .daysOff, now: now)
+    _ = try phone.store.bringIn(before.store.export())
+    #expect(try phone.settings().week?.closedDays == [1, 3, 5] && phone.settings().week?.restDays == [3])
+}
+
+/// Settings from before the choice: every such day is "I can't" until they say otherwise.
+@Test func closedDaysFromBeforeAreAskedAboutOnce() async throws {
+    let phone = try Phone()
+    try await phone.read(InventedHealth(.runner, now: now, calendar: calendar))
+    var week = own(.running)
+    week.close([2, 4], asRestDays: false)
+    try phone.store.write(now: now) { [week] in try week.save($0, saysRestDays: false) }
+    func asks() throws -> Bool {
+        try phone.known().openQuestions(week, nil).contains(.daysOff([2, 4], areClosed: true))
+    }
+    // Something else that is saved doesn't answer it.
+    try phone.store.save(week, now: now)
+    #expect(try asks())
+    try phone.store.save(week, saying: .daysOff, now: now)
+    #expect(try !asks())
+}
+
 @Test func theOpeningGoesOnWhereItStopped() async throws {
     let phone = try Phone()
     let everything = InventedHealth(.runner, days: 200, now: now, calendar: calendar).all
@@ -233,7 +276,11 @@ private func own(_ start: StartingMix) -> WeekSettings {
     }
     #expect(try next() == .mix)
     try phone.store.save(phone.settings().week!, saying: .mix, now: now)
-    #expect(try next() == .time)
+    #expect(try next() == .daysOff([1, 5], areClosed: false))
+    var closed = try phone.settings().week!
+    closed.close([1, 5], asRestDays: true)
+    try phone.store.save(closed, saying: .daysOff, now: now)
+    #expect(try next() == .time && phone.settings().week == closed)
     // Changing all of it in the settings answers the rest.
     var week = try phone.settings().week!
     week.liftsTrainLegs = false

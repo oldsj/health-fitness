@@ -28,6 +28,19 @@ struct NextQuestion: View {
                         button("Change") { changing = .mix }
                     }
                 case .longestRun: LongestRunQuestion()
+                case .daysOff(let days, let areClosed):
+                    let one = days.count == 1
+                    QuestionCard(
+                        "\(areClosed ? "Nothing is planned" : "You usually don't train") on "
+                            + "\(names(days, .and)). \(one ? "Is that your rest day?" : "Are those your rest days?")",
+                        note: "After a missed day, a rest day can have a workout.", isStacked: true
+                    ) {
+                        button(one ? "Yes, my usual rest day" : "Yes, my usual rest days") {
+                            close(days, in: week, asRestDays: true)
+                        }
+                        button("No, I can't then") { close(days, in: week, asRestDays: false) }
+                        button("Something else") { changing = .time }
+                    }
                 case .time:
                     ask("\(week.timeWords) Does that fit?", week, .time)
                 case .longRunDay(let days):
@@ -70,17 +83,26 @@ struct NextQuestion: View {
         model.save { try $0.answer(Question.wasRace, .bool(wasRace), on: model.known.today, about: run.id) }
     }
 
-    private func names(_ days: [Int]) -> String {
-        days.compactMap { Weekday(rawValue: $0)?.name }.formatted(.list(type: .or))
+    private func close(_ days: [Int], in week: WeekSettings, asRestDays: Bool) {
+        var week = week
+        week.close(days, asRestDays: asRestDays)
+        model.save(week, saying: .daysOff)
+    }
+
+    private func names(_ days: [Int], _ type: ListFormatStyle<StringStyle, [String]>.ListType = .or) -> String
+    {
+        days.compactMap { Weekday(rawValue: $0)?.name }.formatted(.list(type: type))
     }
 }
 
 extension AppModel {
-    /// Nothing else asks at the same time. A sore spot always comes first, and so does what was done today.
+    /// Nothing else asks at the same time. A sore spot always comes first, and so does what was done today, and a rest
+    /// day that a missed one opened.
     var nextQuestion: OpenQuestion? {
         let asksAlready =
             known.hasNewSoreSpot || !known.liftsToAskAbout.isEmpty || hasHealthQuestion
             || known.spots.contains { $0.status.state == .stop || $0.status.needsCheckIn }
+            || known.hasPlan && (pick.missedDay?.isOpen == true || pick.missedDay?.extra != nil)
         // A guess can still change while the past comes in.
         guard let week, !asksAlready, !isReadingPast else { return nil }
         let question = known.openQuestions(week, guess).first
@@ -94,11 +116,15 @@ extension AppModel {
 struct QuestionCard<Answers: View>: View {
     let text: String
     let note: String?
+    /// Longer answers, one below the other.
+    let isStacked: Bool
     let answers: Answers
     @Environment(\.dynamicTypeSize) private var size
 
-    init(_ text: String, note: String? = nil, @ViewBuilder answers: () -> Answers) {
-        (self.text, self.note, self.answers) = (text, note, answers())
+    init(
+        _ text: String, note: String? = nil, isStacked: Bool = false, @ViewBuilder answers: () -> Answers
+    ) {
+        (self.text, self.note, self.isStacked, self.answers) = (text, note, isStacked, answers())
     }
 
     var body: some View {
@@ -106,7 +132,7 @@ struct QuestionCard<Answers: View>: View {
             Text(text).font(.headline)
             if let note { Text(note).foregroundStyle(.quietText) }
             let layout =
-                size.isAccessibilitySize
+                isStacked || size.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             layout { answers }.buttonStyle(.bordered).controlSize(.large)
         }
@@ -127,7 +153,9 @@ private struct PartEditor: View {
             Form {
                 switch part {
                 case .mix: MixRows(week: $week)
-                case .time: DayRows(week: $week)
+                case .daysOff, .time:
+                    DayRows(week: $week)
+                    ClosedDayRows(week: $week)
                 case .longRunDay: LongRunRows(week: $week)
                 }
             }
@@ -139,7 +167,7 @@ private struct PartEditor: View {
     private var title: String {
         switch part {
         case .mix: "Your week"
-        case .time: "Your days"
+        case .daysOff, .time: "Your days"
         case .longRunDay: "Your long run"
         }
     }
@@ -223,14 +251,16 @@ extension WeekSettings {
 
     /// The times are the app's own, so the words don't say that they are the user's.
     fileprivate var timeWords: String {
-        let (weekdays, weekend) = (Set(minutes[..<5]), Set(minutes[5...]))
+        // Not of the days off.
+        func times(_ days: ArraySlice<Int>) -> [Int] { Set(days).subtracting([0]).sorted() }
+        let (all, weekdays, weekend) = (times(minutes[...]), times(minutes[..<5]), times(minutes[5...]))
         let time =
-            if Set(minutes).count == 1 {
-                "up to \(minutes[0]) min on any day"
+            if all.count < 2 {
+                "up to \(all.first ?? 0) min \(closedDays.isEmpty ? "on any day" : "a day")"
             } else if weekdays.count == 1, weekend.count == 1 {
-                "up to \(minutes[0]) min on weekdays and \(minutes[5]) min on weekends"
+                "up to \(weekdays[0]) min on weekdays and \(weekend[0]) min on weekends"
             } else {
-                "up to \(minutes.min()!) to \(minutes.max()!) min, depending on the day"
+                "up to \(all[0]) to \(all.last!) min, depending on the day"
             }
         return "The app plans \(time)."
     }

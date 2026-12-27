@@ -1,8 +1,8 @@
 /// What the user's weeks usually hold, worked out from what they did. The app starts with it as a guess, until
 /// they keep or change it.
 ///
-/// What the past can't tell isn't in it: which days are free, how much time there is on them, and whether a
-/// fast run was meant to be one.
+/// What the past can't tell isn't in it: whether a day off could be used, how much time there is on the others, and
+/// whether a fast run was meant to be one.
 public struct UsualWeek: Hashable, Sendable {
     public struct Part: Hashable, Sendable {
         /// How many a week.
@@ -24,6 +24,9 @@ public struct UsualWeek: Hashable, Sendable {
     public var trainingDays = 0
     /// On how many of those they do two of these.
     public var doubleDays = 0
+    /// The one or two weekdays on which they run, lift or ride in at most one of the weeks. 1 is Monday. With more
+    /// than two it is empty: someone who trains little has no days off to speak of.
+    public var daysOff: [Int] = []
     /// How many weeks it is from.
     public var weeks: Int
 
@@ -98,6 +101,9 @@ extension History {
             [WorkoutKind.easy, .lift, .ride].map { Set((week[$0] ?? []).map(\.day)) }
         }
         func usual(_ counts: [Int]) -> Int { counts.sorted()[(counts.count - 1) / 2] }
+        let daysOff = (1...7).filter { weekday in
+            training.count { $0.contains { $0.contains { $0.weekday == weekday } } } <= 1
+        }
         let week = UsualWeek(
             runs: part(.easy), longRun: part(.long, atMost: 1), lifts: part(.lift), rides: part(.ride),
             walks: part(.walk),
@@ -105,7 +111,7 @@ extension History {
             doubleDays: usual(
                 training.map { kinds in
                     kinds.reduce(Set()) { $0.union($1) }.count { day in kinds.count { $0.contains(day) } > 1 }
-                }), weeks: used.count)
+                }), daysOff: daysOff.count > 2 ? [] : daysOff, weeks: used.count)
         guard week.runs ?? week.lifts ?? week.rides ?? week.walks != nil else {
             return .unknown(weeks: used.count)
         }

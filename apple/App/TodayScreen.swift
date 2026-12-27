@@ -6,7 +6,7 @@ import SwiftUI
 /// Nothing here starts or finishes a workout. That happens on the watch, and when the workout is
 /// saved the piece snaps into the week by itself. After that, and on a rest day from the morning,
 /// it shows the week with today in it.
-struct TodayScreen<More: View>: View {
+struct TodayScreen<Notice: View, More: View>: View {
     let week: WeekPiece
     let today: Weekday
     /// How to do it, a line each: "6 times 2 minutes hard".
@@ -20,6 +20,8 @@ struct TodayScreen<More: View>: View {
     /// Set inside `withAnimation(.pieceDrop)` when the workout is saved. When the piece has landed,
     /// the day in `week` becomes done.
     let isIn: Bool
+    /// What else the user should see at once, between the words and the picture.
+    @ViewBuilder let notice: Notice
     /// Everything below it.
     @ViewBuilder let more: More
 
@@ -33,13 +35,18 @@ struct TodayScreen<More: View>: View {
                 if let day = week.days.first(where: { $0.weekday == today }) {
                     // Very large text fills the screen by itself.
                     FirstView(height: textSize.isAccessibilitySize ? nil : height) {
-                        words(day)
+                        VStack(spacing: 12) {
+                            words(day)
+                            notice
+                        }
                         // The last frame of the snap is the same as the week, in the same place, so the two are
                         // swapped without a transition.
                         if day.state == .today {
                             TodayPlace(day: day, isIn: isIn, week: week).transition(.identity)
                         } else {
-                            WeekPicture(week: week).transition(.identity)
+                            // Its pieces and their words take a new size at once, and all of it moves together.
+                            WeekPicture(week: week).transaction { $0.animation = nil }.geometryGroup()
+                                .transition(.identity)
                         }
                     }
                     if day.state == .today, let next {
@@ -53,6 +60,7 @@ struct TodayScreen<More: View>: View {
                     }
                 } else {
                     ScreenTitle("Nothing today")
+                    notice.padding(.top, 12)
                     WeekPicture(week: week).padding(.vertical, 22)
                 }
                 VStack(spacing: 0) { more }.padding(.top, 14)
@@ -100,12 +108,16 @@ struct TodayScreen<More: View>: View {
     }
 }
 
-extension TodayScreen where More == EmptyView {
+extension TodayScreen where Notice == EmptyView, More == EmptyView {
     init(week: WeekPiece, today: Weekday, reason: String, next: String?, isIn: Bool) {
         self.init(
             week: week, today: today, how: [], rest: "Nothing to do. A walk is fine.",
             reason: week.hasReason(on: today) ? reason : nil, next: next, isIn: isIn
-        ) { EmptyView() }
+        ) {
+            EmptyView()
+        } more: {
+            EmptyView()
+        }
     }
 }
 

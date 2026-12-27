@@ -30,6 +30,7 @@
             if raceAgo > 0 { health.raceAgo = raceAgo }
             let nights = InventedNights(
                 person, lastNight: lastNight ?? .usual, days: 200, now: .now, calendar: .current)
+            if UserDefaults.standard.bool(forKey: failingKey) { return (FailingHealth(), nights) }
             let seconds = UserDefaults.standard.double(forKey: slowKey)
             guard seconds > 0 else { return (health, nights) }
             return (
@@ -39,6 +40,9 @@
 
         /// `-slowHealth 1` makes each part of the past take a second, to see it come in, or to stop it halfway.
         static let slowKey = "slowHealth"
+
+        /// `-failingHealth YES` makes every read of the workouts an error.
+        static let failingKey = "failingHealth"
 
         /// `-pastRace 9` adds a race that nobody named, 9 days ago.
         static let raceKey = "pastRace"
@@ -60,6 +64,18 @@
             else { return [] }
             return (try? PainStory.read(data)) ?? []
         }()
+    }
+
+    private struct FailingHealth: HealthSource {
+        struct Failure: Error {}
+
+        func workouts(from: Date, to: Date) async throws -> [HealthWorkout] { throw Failure() }
+        func bookmark() async throws -> Data { throw Failure() }
+        func changes(
+            since bookmark: Data
+        ) async throws -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) { throw Failure() }
+        func sharedFrom() async throws -> Date? { throw Failure() }
+        func oldest() async throws -> Date? { throw Failure() }
     }
 
     private struct SlowHealth: HealthSource {

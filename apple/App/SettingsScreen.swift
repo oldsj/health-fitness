@@ -105,6 +105,7 @@ private struct WeekEditor: View {
                 }
                 DayRows(week: $week)
                 MissedDayRows(week: $week)
+                ClosedDayRows(week: $week)
                 Section { Toggle("Two workouts in a day are fine", isOn: $week.allowsTwoWorkouts) }
                 DetailRows(week: $week)
             }
@@ -118,11 +119,9 @@ private struct WeekEditor: View {
     }
 }
 
-/// What a missed day does to the week, and which of the days without time can be used then.
+/// What a missed day does to the week.
 private struct MissedDayRows: View {
     @Binding var week: WeekSettings
-
-    private var closed: [Weekday] { Weekday.allCases.filter { week.minutes[$0.rawValue - 1] == 0 } }
 
     var body: some View {
         Section {
@@ -141,24 +140,6 @@ private struct MissedDayRows: View {
                     A missed day counts as rest, and every workout keeps its day. On your next usual rest day \
                     you can have the missed one as an extra.
                     """)
-        }
-        if !closed.isEmpty {
-            Section("Days that aren't free") {
-                ForEach(closed, id: \.self) { day in
-                    Picker(day.name, selection: isRestDay(day)) {
-                        Text("I can't").tag(false)
-                        Text("My usual rest day").tag(true)
-                    }
-                }
-            }
-        }
-    }
-
-    private func isRestDay(_ day: Weekday) -> Binding<Bool> {
-        Binding {
-            week.restDays.contains(day.rawValue)
-        } set: {
-            if $0 { week.restDays.insert(day.rawValue) } else { week.restDays.remove(day.rawValue) }
         }
     }
 }

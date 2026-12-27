@@ -39,6 +39,7 @@ struct TodayPage: View {
         var how: [String]
         var reason: String?
         var next: String?
+        var missed: MissedDay?
     }
 
     private var known: Known { model.known }
@@ -161,12 +162,15 @@ struct TodayPage: View {
         let (week, weekday) = (model.picture(), Weekday(rawValue: known.today.weekday)!)
         let now = Shown(
             day: known.today, week: week, how: how(pick.pick) + night,
-            reason: week.hasReason(on: weekday) ? pick.reason.text : nil, next: next)
+            reason: week.hasReason(on: weekday) ? pick.reason.text : nil, next: next,
+            missed: pick.missedDay)
         let shown = landing ?? now
         return TodayScreen(
             week: shown.week, today: weekday, how: (above ?? shown).how, rest: rest,
             reason: (above ?? shown).reason, next: shown.next, isIn: isIn
         ) {
+            if let missed = (above ?? shown).missed { missedDay(missed) }
+        } more: {
             more
         }
         .safeAreaInset(edge: .bottom) { feel }
@@ -262,7 +266,6 @@ struct TodayPage: View {
 
     @ViewBuilder private var more: some View {
         VStack(spacing: 10) {
-            if let missed = pick.missedDay { missedDay(missed) }
             if let second = pick.second {
                 fact(
                     "Then \(second.workout.name.lowercased())",
@@ -409,24 +412,27 @@ struct TodayPage: View {
     /// One line about a day that was missed, and one tap for the other way.
     private func missedDay(_ missed: MissedDay) -> some View {
         let day = missed.restDay.name(on: known.today)
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(missed.words(on: known.today)).font(.headline)
-            if let extra = missed.extra {
-                Button(
-                    missed.insteadOf == nil
-                        ? "Add the \(extra.kind.name)" : "Have the \(extra.kind.name) today"
-                ) {
-                    model.save { try $0.choose(extra, insteadOf: pick, known) }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(missed.words(on: known.today)).font(.subheadline.weight(.semibold))
+            Group {
+                if let extra = missed.extra {
+                    Button(
+                        missed.insteadOf == nil
+                            ? "Add the \(extra.kind.name)" : "Have the \(extra.kind.name) today"
+                    ) {
+                        model.save { try $0.choose(extra, insteadOf: pick, known) }
+                    }
+                } else {
+                    Button(missed.isOpen ? "Keep \(day) as a rest day" : "Open it again") {
+                        model.save {
+                            try $0.answer(Question.keepRest, .bool(missed.isOpen), on: missed.restDay)
+                        }
+                    }
                 }
-                .frame(minHeight: 44)
-            } else {
-                Button(missed.isOpen ? "Keep \(day) as a rest day" : "Open it again") {
-                    model.save { try $0.answer(Question.keepRest, .bool(missed.isOpen), on: missed.restDay) }
-                }
-                .frame(minHeight: 44)
             }
+            .buttonStyle(.bordered)
         }
-        .padding(14)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quietFill, in: .rect(cornerRadius: 16))
     }

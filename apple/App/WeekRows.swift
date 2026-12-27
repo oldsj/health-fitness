@@ -33,9 +33,7 @@ struct MixRows: View {
     }
 }
 
-/// The days and the time on them.
-///
-/// What a day without time is, "I can't" or "My usual rest day", gets its rows here, once there is a setting for it.
+/// The days and the time on them. What the ones without time are is in `ClosedDayRows`.
 struct DayRows: View {
     @Binding var week: WeekSettings
 
@@ -66,6 +64,32 @@ struct DayRows: View {
                     \(counted(min(week.freeDays, week.daysAWeek), "day")), so \(week.workoutsTooMany) won't fit.
                     """)
             }
+        }
+    }
+}
+
+/// What each day without time is. Only a usual rest day can be used after a missed one.
+struct ClosedDayRows: View {
+    @Binding var week: WeekSettings
+
+    var body: some View {
+        if !week.closedDays.isEmpty {
+            Section("Days that aren't free") {
+                ForEach(week.closedDays.compactMap(Weekday.init), id: \.self) { day in
+                    Picker(day.name, selection: isRestDay(day)) {
+                        Text("I can't").tag(false)
+                        Text("My usual rest day").tag(true)
+                    }
+                }
+            }
+        }
+    }
+
+    private func isRestDay(_ day: Weekday) -> Binding<Bool> {
+        Binding {
+            week.restDays.contains(day.rawValue)
+        } set: {
+            if $0 { week.restDays.insert(day.rawValue) } else { week.restDays.remove(day.rawValue) }
         }
     }
 }
