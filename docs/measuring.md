@@ -40,6 +40,29 @@ A video that misses one of these gets its reason and no number, where the progra
 | **Light** | Bright enough for a short exposure | The edge of the plate smears |
 | **The plate** | Seen all the time, floor to catch | Hidden for a moment: the rep is marked rough. Longer: no number |
 
+### On the filming screen
+
+Planned for the camera step ([35](plan.md#measuring-steps-50-51-and-31-to-37)). The owner asked for a level like the one in Apple's Measure app.
+
+- **A live level** from the phone's motion sensors, for both ways it can be off: tilted up or down, and leaning to a side. Each shows its degrees and which way to turn. **Green** is a lean within 1 degree and a tilt within 5. Green always comes with a word or a sign too, not only the color.
+- **The plate check:** a frame shows where the plate goes, and room for the bar at the top. It says "Move back" if the plate or the top of the lift won't fit, and "Turn to the side of the bar" if the plate looks narrow.
+- **It only advises.** Filming starts without green, and the result says what was off.
+- **The angles are saved with each clip's numbers:** tilt and lean at the start, and the largest change until the end. If the phone was bumped by more than 1 degree, the clip is marked rough. They stay when the video is deleted.
+
+**The leftover is corrected in the math,** so nobody has to be exact. Worked out for a bar that rises 1 m, 3.5 m away from a phone at hip height:
+
+| Off by | Without correction | With it |
+| --- | --- | --- |
+| **Lean,** 1 degree | 1.7 cm toward or away | About 0.5 cm, if the sensor is 0.3 degrees off |
+| **Lean,** 3 degrees | 5.2 cm | The same |
+| **Tilt,** up to 10 degrees | Under 0.5 cm of height | About 0.1 cm |
+| **Not side-on,** 10 degrees | 1.7 cm for each 10 cm that the bar slides along itself | Not corrected |
+
+- **Lean matters most.** The picture is turned back by the saved angle. Tilt needs the lens's focal length as well, which the camera gives.
+- **The level can't see whether the phone is side-on.** Only the plate shows that, and weakly: turned by 10 degrees it looks 1.5% narrower, by 15 degrees 3.4%. So the check catches about 15 degrees and more, and a line on the floor helps better.
+- **For a video from another app** the angles are missing. Tilt can be worked out from the plate, which looks smaller at one end of the lift. Lean can't, so toward and away stay rough.
+- **To find out on a real phone:** how exact the sensors are when the phone is upright (against a spirit level), and whether the camera's own stabilizing turns the picture. If it does, it has to be off.
+
 ### Tests
 
 Same rule as below: "rough" until passed. The pass marks were set before anything was measured.
@@ -51,6 +74,7 @@ Same rule as below: "rough" until passed. The pass marks were set before anythin
 | **C3. Tape** | The owner's video, with a mark at a measured height beside the bar | Pull height within 2 cm |
 | **C4. By hand** | 10 reps of the owner's, the plate marked by hand in each frame at 240 | Peak speed within 0.1 m/s in 9 of 10, path within 1.5 cm |
 | **C5. Frames** | The same clips with every 2nd and 4th frame | The lowest rate that still passes C4 becomes the least the app takes |
+| **C6. Level** | One set filmed three times: green, leaning 3 degrees, tilted 8 | After the correction, toward and away within 1 cm of a string with a weight, hung beside the bar |
 
 ### Coaching
 
@@ -70,7 +94,7 @@ Claude gets **numbers only, never a video or a picture:** for each rep the six a
 
 - **240 frames a second is what we use.** 120 is accepted and marked rough. Normal video is refused.
 - **The landing is the biggest error.** Landing with the body 5 cm lower than at takeoff adds about 2.5 cm, and 10 cm lower adds about 5.
-- **Vertical jumps only.** For a broad jump a tape measure wins.
+- **Standing vertical jumps only.** With a run-up it takes [another way](#jumps-with-a-run-up), and for a broad jump a tape measure wins.
 
 ### Finding the frames: a ladder
 
@@ -80,12 +104,30 @@ Each rung is built only if the one below isn't good enough.
 | --- | --- | --- |
 | **0. By hand** | Slider, frame by frame. Every other way is measured against it | Always there |
 | **1. Rules on Apple's body points** | Vision finds the person in each frame, on the phone. The hips rise and fall on a free-fall curve, which puts the slider near the right frames | If [M2](#the-real-tests) passes, the app picks and the user confirms. If not, it only places the slider, and rung 2 is worth it if picking annoys people |
-| **2. A small trained model** | Looks at the feet in about 60 frames around each moment. Runs on the phone with Core ML | [Step 37](plan.md#measuring-steps-50-and-31-to-37). The same test, on people and places it has never seen |
+| **2. A small trained model** | Looks at the feet in about 60 frames around each moment. Runs on the phone with Core ML | [Step 37](plan.md#measuring-steps-50-51-and-31-to-37). The same test, on people and places it has never seen |
 
 - **Expect rung 1 to find the moment, not the exact frame.** Vision's lowest point is the ankle, and the toes leave last and land first.
 - **The height comes from the two frames.** The curve is only a check, because it scatters more (0.8 to 1.6 cm, against 0.5). If the landing comes more than 30 ms later than the curve says: "You may have landed low. Again?"
 - **Training a model.** The hand-picked frames are the labels. About 100 to 150 clips for one person, or 300 to 500 from at least 15 people and 15 places for anyone (judgment). First label 30 clips twice, a day apart: no model can beat that. Try a small decision tree on the body points first. Ask before using public clips, because their license may not cover an app.
 - **Never a language model.** They look at 1 to 24 frames a second, we need 240, and most would need the video to leave the phone.
+
+### Jumps with a run-up
+
+**The running vertical,** off one foot or two ([step 51](plan.md#51-jumps-with-a-run-up)). One foot and two feet are different jumps, and neither is compared with a standing one.
+
+| Way | What spoils it | Trust |
+| --- | --- | --- |
+| **Touch a height:** the highest mark on a wall or a hoop, minus the reach standing flat | Swinging past the best moment, one shoulder lifted higher | **The best one.** Needs chalk and a tape, no camera. The camera can only show which try was highest |
+| **Hip rise** on video, from takeoff to the top | The size of a pixel at the jumper, a leaning phone, a knee or arms pulled up, which move the hip inside the body | **The camera's main way,** rough until [M8](#the-real-tests). Good for comparing one's own jumps, less so for the height itself |
+| **Time in the air** | Leaving on a long, stretched leg and landing on a bent one, often on the other foot | **A check only.** It mostly reads too high |
+
+- **Why time fails here.** Landing with the body 10 cm lower than at takeoff adds 5 cm, and 20 cm lower adds almost 10. After a run-up that is normal, and "land as you left" can't be asked of someone who is moving forward.
+- **Hip rise needs a known length where the jump happens:** a stick or tape of 1 to 2 m, standing at the takeoff spot, filmed before the jump. If the jumper is 20 cm nearer than the stick, from 4 m away, a jump of 60 cm reads 63.
+- **Square to the run-up and level.** The body travels forward in the air, so a lean of 2 degrees changes the height by 2 to 3 cm. The [level](#on-the-filming-screen) corrects it.
+- **The hip rises from the last frame on the ground,** not from standing. So the number is lower than a reach, which has the stretched foot in it. The two are never mixed.
+- **When the two camera ways differ** by more than the landing explains, there is no number, only "Again?"
+- **Broad jump and long jump: a tape wins.** A phone 1% wrong about its scale is 2.5 cm off over 2.5 m, and it has to find the heel in the picture. A tape is good to about 1 cm and takes 10 seconds. The phone can show the try again, but the distance is typed in.
+- **They load the shins, knees and heels more than a standing jump.** The [rules for jumps](records.md#safety) hold for them as they are: never with an open sore spot in the back, hips, legs or feet, and 10 jumps at most in all. The first time at about 80%.
 
 ## Bar speed
 
@@ -164,6 +206,7 @@ Done in the test app. The pass marks are judgment, set before anyone has measure
 | **M5. Both** | The M3 sets, and 10 sets in which someone hides the plate for a moment | Hand picks and tape, as in M4 | Error at least 20% smaller than the camera alone, over 60 reps or more, and not larger in any exercise | Not joined. The watch only fills hidden moments |
 | **M6. Teaching** | Work out the correction on day 1. Use it 2 weeks later | The camera on that day | The watch's error at least 20% smaller | Left out |
 | **M7. Cost** | An hour of lifting with it on, another with it off | Battery, time to save a set, rest haptics ([S5](architecture.md#real-device-tests)) | At most 5 points more battery. Every set still saved within 100 ms, haptics on time | Only top sets are measured, or it stays out |
+| **M8. Run-up** | 20 jumps off each kind of takeoff, on 2 days, touching a chalk mark | The change in touch height from jump to jump | Hip rise follows it within 2 cm in 9 of 10. Time in the air is noted beside it | Stays rough. Touching a height is the only way that sets a record |
 
 ## 31. The math
 
@@ -218,8 +261,8 @@ The pass mark is the error that 95 of 100 reps stay under, in m/s, over at least
 ```sql
 jump_try  (id, result_id, day, what, flight_us, fps, picked, late_ms, method_version)
           -- picked: hand | rules | model
-set_speed (id, set_id, source, reps_json, rough, corrected, method_version)
-          -- source: watch | camera | both
+set_speed (id, set_id, source, reps_json, rough, corrected, tilt_deg, lean_deg, moved_deg, method_version)
+          -- source: watch | camera | both. The three angles only with a camera
           -- reps_json: [{start_ms, mean_mm_s, peak_mm_s, distance_mm}]
 speed_fit (id, exercise_id, slope_milli, offset_mm_s, reps, made_on, method_version)
 ```
@@ -241,9 +284,9 @@ speed_fit (id, exercise_id, slope_milli, offset_mm_s, reps, made_on, method_vers
 
 ## Evidence
 
-Read as full text or abstract. Solid for jump height from hand-picked frames. Fair for a camera at the plate, and for the wrist in a squat. Our own numbers come from invented signals.
+Read as full text or abstract. Solid for jump height from hand-picked frames. Fair for a camera at the plate, and for the wrist in a squat. Our own numbers come from invented signals. **For jumps with a run-up we found no test of a phone,** so what is said there is geometry and judgment.
 
-- **Jump height from video** agrees almost perfectly with lab equipment, and late landings are a source of error ([Gençoğlu 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC10656545/), 21 studies). Operators don't need experience ([Yang 2026](https://pubmed.ncbi.nlm.nih.gov/41586013/)). Following the hip fixed bent-leg landings in the lab ([Nishioka 2025](https://pubmed.ncbi.nlm.nih.gov/39500308/)). An app that finds the frames itself varied by 4.1%, against 2.9% for a force plate ([Tan 2024](https://pubmed.ncbi.nlm.nih.gov/38953840/)). A pose model that sees toes read 5 to 6% high ([Aleksic 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11511341/)). Using gravity for scale is noisy ([2023 study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10249733/)).
+- **Jump height from video** agrees almost perfectly with lab equipment, and late landings are a source of error ([Gençoğlu 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC10656545/), 21 studies). Operators don't need experience ([Yang 2026](https://pubmed.ncbi.nlm.nih.gov/41586013/)). Following the hip fixed bent-leg landings in the lab ([Nishioka 2025](https://pubmed.ncbi.nlm.nih.gov/39500308/)). An app that finds the frames itself varied by 4.1%, against 2.9% for a force plate ([Tan 2024](https://pubmed.ncbi.nlm.nih.gov/38953840/)). A pose model that sees toes read 5 to 6% high ([Aleksic 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11511341/)). A stretched foot at takeoff and a flat one at landing can add up to 6 cm by itself ([Gonçalves 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11368081/), worked out, not measured). One phone and a body model gave standing jumps close to a force plate, off one leg too ([2023 study](https://arxiv.org/abs/2302.10749), 16 people, read as an abstract). Using gravity for scale is noisy ([2023 study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10249733/)).
 - **Models and clips.** A compact model was within one frame in 96% of cases for tennis (3,345 clips) and 68% for diving (3,000) ([Hong 2022](https://arxiv.org/abs/2207.10213), [code](https://github.com/jhong93/spot)). Jump clips with force plates: [BioCV](https://pmc.ncbi.nlm.nih.gov/articles/PMC11604968/), [on request](https://researchdata.bath.ac.uk/1258/). [ForcePose](https://arxiv.org/abs/2207.05845) has only 50 frames a second. [642 pictures of plates](https://universe.roboflow.com/barbell-weight/barbell-weight-detect), of unchecked origin. We saw only a search summary of the last two. Language models: [frame rates](https://ai.google.dev/gemini-api/docs/video-understanding), and a [test of 21](https://arxiv.org/abs/2503.14935) on fine motion.
 - **At the wrist.** Apple Watch in the squat: typical error 0.064 m/s ([Achermann 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC10383699/), 22 trained people, with short stops). Other sensors: 0.04 to 0.07 in bench, squat and hip thrust ([Balsalobre-Fernández 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5581394/)), fine in [Pelka 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9864822/), not valid in [Orange 2019](https://pubmed.ncbi.nlm.nih.gov/29742745/). An Apple Watch app counted reps well in squat and deadlift, not in bench ([Oberhofer 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8471343/)). Reviews: most sensors valid ([Clemente 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8038306/)), but most studies had no proper reference ([Weakley 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC7900050/)).
 - **The power clean.** Ten weightlifters, 40 to 100% of their best, against 3D cameras at 250 a second: a cable device was within 0.07 m/s from lift to lift at the peak, and the sensors 0.11 to 0.32 ([Thompson 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7404723/)). It tried no phone camera on the clean, and we have read no study that did. For the snatch, 61 elite lifters were measured from the side with a normal camera, the plate as the scale: the bar peaked at 1.9 m/s and dropped 17 cm into the catch, and lifts lost to the front had moved back less ([Nagao 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6628121/)). That is another lift, so it sets no mark here.

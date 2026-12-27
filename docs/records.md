@@ -102,6 +102,7 @@ None is shown until the user picks one.
 | **Jump, arms swinging** (Abalakov) | Dip and jump up, arms free |
 | **Jump, hands on hips** (countermovement jump, CMJ) | The same with the hands on the hips all the time |
 | **Broad jump** | Forward from standing, two feet, from the line to the nearest heel |
+| **Running jump,** off one foot or two ([step 51](plan.md#51-jumps-with-a-run-up)) | Up, after a run-up. Two kinds, by the highest touch minus the standing reach |
 
 - **Never compared with each other, or across ways of measuring.** Each kind has one line for each method: phone app, mat, tape, reach on a wall. A new method starts a new line.
 - **Typing one in is the main way:** kind, height, done. The last kind, unit and method are filled in.
