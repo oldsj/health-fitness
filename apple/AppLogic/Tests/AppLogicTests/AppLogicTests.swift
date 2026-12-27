@@ -131,6 +131,12 @@ actor FakeHealth: HealthSource {
         all.removeAll { $0.id == id }
         deleted.append(id)
     }
+    /// The user deletes it right after the app has asked what changed.
+    private var deletedNext: UUID?
+    func deleteAfterChanges(_ id: UUID) { deletedNext = id }
+    /// No bookmark from before now can be read any more.
+    private var isBookmarkLost = false
+    func loseBookmark() { isBookmarkLost = true }
 
     func workouts(from: Date, to: Date) async throws -> [HealthWorkout] {
         if hangs {
@@ -142,8 +148,18 @@ actor FakeHealth: HealthSource {
         asked.append(from)
         return all.filter { from <= $0.start && $0.start < to }
     }
-    func bookmark() -> Data { Data([recorded.count, deleted.count].map(UInt8.init)) }
-    func changes(since bookmark: Data) -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) {
+    func bookmark() -> Data {
+        isBookmarkLost = false
+        return Data([recorded.count, deleted.count].map(UInt8.init))
+    }
+    func changes(
+        since bookmark: Data
+    ) throws -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) {
+        if isBookmarkLost { throw UnreadableBookmark() }
+        defer {
+            if let id = deletedNext { delete(id) }
+            deletedNext = nil
+        }
         let known = (bookmark + [0, 0]).map(Int.init)
         return (Array(recorded.dropFirst(known[0])), Array(deleted.dropFirst(known[1])), self.bookmark())
     }
@@ -177,6 +193,25 @@ actor FakeHealth: HealthSource {
     // Only the week is missing then.
     #expect(try known.needsWeek && gap() == .allRead)
     #expect(known.log[today]?.runs == 1)
+}
+
+/// What is deleted in Health while everything is read again is gone here too. A bookmark that can't be read any more
+/// makes one read fail, and not all of them.
+@Test func readingAgainMissesNoDeletion() async throws {
+    let phone = try Phone()
+    let health = FakeHealth(InventedHealth(.runner, now: now, calendar: calendar).all)
+    try await phone.read(health)
+    let run = try #require(try phone.known().workouts.last { $0.body.type == "run" }).id
+    await health.deleteAfterChanges(try #require(UUID(uuidString: run.text)))
+    try phone.file.update { $0.health.readAgain() }
+    try await phone.read(health, at: now.addingTimeInterval(60))
+    #expect(try !phone.known().workouts.contains { $0.id == run })
+
+    await health.loseBookmark()
+    let later = now.addingTimeInterval(120)
+    await #expect(throws: UnreadableBookmark.self) { try await phone.read(health, at: later) }
+    try await phone.read(health, at: later)
+    #expect(phone.file.state.health.lastRead == later)
 }
 
 /// Health can't be read while the phone is locked. What is known then isn't from that day.

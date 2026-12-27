@@ -57,8 +57,15 @@ public struct PainStory: Decodable, Sendable {
         public let untilDay: Int?
         public let pain: Int
         public let maxPain: Int?
+        public let longestRunKm: Double?
+        public let noSpeed: Bool?
         public let tissue: Tissue?
         public let signs: Set<PainSign>
+
+        fileprivate var limits: Core.Visit.Limits? {
+            guard maxPain != nil || longestRunKm != nil || noSpeed != nil else { return nil }
+            return .init(maxPain: maxPain, longestRunKm: longestRunKm, noSpeed: noSpeed == true)
+        }
     }
 
     public struct Expected: Decodable, Sendable {
@@ -152,7 +159,7 @@ public struct PainStory: Decodable, Sendable {
                     result: visit.result == .ok
                         ? .ok : .noRunning(until: visit.untilDay.map { openedOn.adding(days: $0) }),
                     ridingOK: visit.ridingOk, tissue: visit.tissue,
-                    limits: visit.maxPain.map { Core.Visit.Limits(maxPain: $0) },
+                    limits: visit.limits,
                     signs: visit.signs)
             ])
         }

@@ -162,19 +162,23 @@ public struct HealthImport: Sendable {
         {
             // Reading it all again doesn't show what was deleted or corrected in Health since the last time. Only
             // the changes since then do. Without them such a workout would go on counting.
+            var next: Data?
             if let bookmark = progress.bookmark {
                 do {
                     let changes = try await source.changes(since: bookmark)
                     try Task.checkCancellation()
                     _ = try save(changes, from: progress.startedAt ?? now, now: now, today: today)
+                    next = changes.bookmark
                 } catch is UnreadableBookmark {}
             }
             let nights = progress.nights
             progress = Progress()
             progress.hasOthers = true
             progress.nights = nights
-            // Taken first, so that nothing that changes while we read is missed.
-            progress.bookmark = try await source.bookmark()
+            // Taken first, so that nothing that changes while we read is missed. It goes on from those changes, or
+            // one right after them would be.
+            if next == nil { next = try await source.bookmark() }
+            progress.bookmark = next
             progress.startedAt = now
         }
         progress.sharedFrom = sharedFrom
@@ -197,7 +201,14 @@ public struct HealthImport: Sendable {
             await onPart(from)
         }
 
-        let changes = try await source.changes(since: bookmark)
+        let changes: (added: [HealthWorkout], deleted: [UUID], bookmark: Data)
+        do {
+            changes = try await source.changes(since: bookmark)
+        } catch let error as UnreadableBookmark {
+            // It would fail every time. The next read starts over instead.
+            try file.update { $0.health.readAgain() }
+            throw error
+        }
         // An effort rated later, or heart rate that arrives late, doesn't change the workout itself.
         let lately = try await workouts(from: now.addingTimeInterval(-7 * Self.day), to: now)
         progress.hasFound =

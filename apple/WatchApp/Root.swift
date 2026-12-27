@@ -83,15 +83,16 @@ struct Root: View {
                 }
             }
             .tag(PageName.today)
-            if let run = model.pick?.pick, run.run != nil, model.pick?.isDone == false {
+            if let run = model.pick?.pick, run.run?.blocks.isEmpty == false, model.pick?.isDone == false {
                 StepsPage(workout: run, unit: model.unit).tag(PageName.steps)
             } else if let lift = model.lifting.next {
                 LiftPlanPage(today: lift) { model.lifting.choose($0) }.tag(PageName.steps)
             }
             FeelPage { isWrong = true }.tag(PageName.feel)
             SpotsPage(known: known).tag(PageName.spots)
-            if let pick = model.pick, !pick.isDone {
-                ChangePage(known: known, pick: pick).tag(PageName.change)
+            if let pick = model.pick, !pick.isDone || pick.hasMore {
+                ChangePage(known: known, pick: pick) { (page, model.startsNow) = (.today, $0) }
+                    .tag(PageName.change)
             }
         }
         .tabViewStyle(.verticalPage)
@@ -166,6 +167,10 @@ private struct PickPage: View {
                 model.startLift(shown)
             }
         }
+        .onChange(of: model.startsNow, initial: true) {
+            guard let shown = model.startsNow, model.isStillToday(shown) else { return }
+            onStart?(false)
+        }
         .onChange(of: today) { before, now in
             guard landing == nil, before.id == now.id, before.state == .today, now.state == .done,
                 now.kind != .rest
@@ -224,8 +229,8 @@ private struct PickPage: View {
         case .lift where model.lifting.next != nil:
             lines = model.lifting.next.map { [$0.summary] + $0.notes } ?? []
         case .lift, .ride, .walk: lines = pick.pick.how(model.unit)
-        // The steps are on the next page, unless the user has to start the run by hand.
-        default: lines = model.couldNotStart ? pick.pick.how(model.unit) : []
+        // The steps are on the next page, unless there are none or the user has to start the run by hand.
+        default: lines = model.couldNotStart || pick.pick.isFree ? pick.pick.how(model.unit) : []
         }
         if let missed = pick.missedDay, missed.isOpen, missed.restDay == known.today, kind != .rest {
             lines.insert(missed.words(on: known.today), at: 0)

@@ -75,7 +75,12 @@ struct TodayPage: View {
             case .feel: FeelSheet { self.sheet = .wrong }
             case .wrong: FeelsWrongScreen()
             case .openSpot: OpenSpotScreen()
-            case .change: ChangeToday { self.sheet = .visit($0) }
+            case .change:
+                ChangeToday {
+                    self.sheet = .visit($0)
+                } onDescribe: {
+                    self.sheet = .openSpot
+                }
             case .checkIn(let spot): CheckInScreen(spot: spot, asks: spot.asks(known, now: .now))
             case .visit(let spot): VisitScreen(spot: spot, correcting: nil)
             }
@@ -283,8 +288,8 @@ struct TodayPage: View {
             questions
             nightsQuestion
             ForEach(known.spots.filter { $0.status.state == .worse }) { GettingWorse(spot: $0) }
-            if !pick.isDone {
-                Button("Change today") { sheet = .change }
+            if !pick.isDone || pick.hasMore {
+                Button(pick.isDone ? "Another workout" : "Change today") { sheet = .change }
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background(.quietFill, in: .rect(cornerRadius: 16))
@@ -383,7 +388,7 @@ struct TodayPage: View {
     @ViewBuilder private func facts(_ running: Facts.Running) -> some View {
         let usual = model.usualWeekKm.map { ", usually \(unit.text(km: $0))" } ?? ""
         fact("Running, last 7 days", running.weekKm.map { unit.text(km: $0) + usual } ?? "Not known")
-        if known.hasPlan, !pick.isDone, !pick.limits.allowsNoRun {
+        if known.hasPlan, !pick.isDone, !model.limits.allowsNoRun {
             fact("The most to run today", model.mostToRun)
         }
     }

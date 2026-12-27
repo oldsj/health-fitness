@@ -92,6 +92,50 @@ public struct DayStory: Decodable, Sendable {
         public let story: PainStory
     }
 
+    /// An emergency sign, and a doctor's OK since then.
+    public struct Emergency: Decodable, Sendable {
+        public let daysAgo: Int
+        public let clearedDaysAgo: Int?
+
+        fileprivate func wellbeing(before day: LocalDate, midnight: Date) -> WellbeingDay {
+            func at(_ ago: Int) -> Date { midnight.addingTimeInterval(Double(-ago) * 86_400 + 18_000) }
+            let cleared = clearedDaysAgo.map {
+                Report.Clearing(.doctor, day: day.adding(days: -$0), at: at($0))
+            }
+            let report = Report(at: at(daysAgo), deviceID: "phone", cleared: cleared)
+            return WellbeingDay(day: day.adding(days: -daysAgo), emergencies: [.chestPain: [report]])
+        }
+    }
+
+    /// One line of Change today.
+    public struct Offered: Decodable, Hashable, Sendable {
+        public let kind: WorkoutKind
+        /// One of their own.
+        public let own: Bool?
+        /// Not for a run without a plan.
+        public let km: Double?
+        /// For a run without a plan, if it says one.
+        public let mostKm: Double?
+        public let light: Bool?
+        /// What is against it.
+        public let rule: String?
+
+        public init(
+            kind: WorkoutKind, own: Bool?, km: Double?, mostKm: Double?, light: Bool?, rule: String?
+        ) {
+            (self.kind, self.own, self.km) = (kind, own, km)
+            (self.mostKm, self.light, self.rule) = (mostKm, light, rule)
+        }
+    }
+
+    /// What isn't in Change today, and the rule that says why.
+    public struct LeftOut: Decodable, Hashable, Sendable {
+        public let kinds: [WorkoutKind]
+        public let rule: String
+
+        public init(kinds: [WorkoutKind], rule: String) { (self.kinds, self.rule) = (kinds, rule) }
+    }
+
     public struct Expected: Decodable, Sendable {
         public let pick: WorkoutKind
         public let second: WorkoutKind?
@@ -107,6 +151,9 @@ public struct DayStory: Decodable, Sendable {
         public let week: [String]
         /// Minutes of the workouts still to come, by weekday.
         public let weekMinutes: [String: Int]?
+        /// All of Change today, in the app's order.
+        public let changeToday: [Offered]?
+        public let leftOut: [LeftOut]?
     }
 
     public let id: String
@@ -125,6 +172,9 @@ public struct DayStory: Decodable, Sendable {
     public let night: Night?
     public let feel: Feel?
     public let spots: [Spot]?
+    /// A sore spot was reported on the watch this morning, and isn't described yet.
+    public let newSoreSpot: Bool?
+    public let emergency: Emergency?
     /// What the user chose under Change today.
     public let choice: WorkoutKind?
     public let expect: Expected
@@ -174,10 +224,13 @@ public struct DayStory: Decodable, Sendable {
                 let start = midnight.addingTimeInterval(Double(date.days(since: day)) * 86_400 + 61_200)
                 if let kind = session.kind.runKind {
                     let km = session.km ?? 5
+                    // Another one that day is hours later, or it would be the same run recorded twice.
+                    let before = past.runs.count { $0.day == date }
                     past.runs.append(
                         Run(
-                            id: id, day: date, start: start, minutes: session.minutes ?? km * 7, km: km,
-                            kind: kind))
+                            id: before == 0 ? id : "\(id)-\(before + 1)", day: date,
+                            start: start.addingTimeInterval(Double(before) * 10_800),
+                            minutes: session.minutes ?? km * 7, km: km, kind: kind))
                 } else if session.kind == .lift {
                     // From another app, and nobody answered "Did you train legs?".
                     past.lifts.append(
@@ -207,6 +260,7 @@ public struct DayStory: Decodable, Sendable {
                 midnight: midnight.addingTimeInterval(Double(-spot.openedDaysAgo) * 86_400),
                 through: spot.openedDaysAgo)
         }
+        past.wellbeing.days = emergency.map { [$0.wellbeing(before: day, midnight: midnight)] } ?? []
         past.targets = goal.map {
             var targets = WeekTargets($0.intent)
             targets.weekKm = $0.weekKm
@@ -253,6 +307,7 @@ public struct DayStory: Decodable, Sendable {
                 WellbeingDay(day: day, feel: FeelAnswer(feel, at: midnight.addingTimeInterval(25_200)))
             ]
         }
+        now.hasNewSoreSpot = newSoreSpot ?? false
         now.choice = choice.map { Choice($0) }
         now.week = plan.map { plan in
             let workouts = plan.enumerated().flatMap { offset, kinds in

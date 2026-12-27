@@ -34,8 +34,8 @@ final class WatchModel {
     var hasProblem = false
     /// The screens that can say so, the one on top last.
     var screens: [UUID] = []
-    /// The day on which the user was last asked whether they want a harder workout than the pick.
-    var warnedOn: LocalDate?
+    /// The user chose another workout and starts it right away, as the sheet had it. `PickPage` does it.
+    var startsNow: PickOnScreen?
 
     let lifting = LiftModel()
 
@@ -329,23 +329,33 @@ final class WatchModel {
     /// What a screen says about today's run. Take it at the tap on Start: news can come while the watch asks
     /// for access or counts down, and then the run that begins isn't the one that the user saw.
     struct RunOnScreen: Equatable {
-        fileprivate var pick: Core::Workout?
+        fileprivate var pick: PickOnScreen?
         fileprivate var race: Core::Workout?
         fileprivate var run: OwnWorkouts.Run?
         fileprivate var advice: Reason?
     }
 
     var runOnScreen: RunOnScreen {
-        RunOnScreen(pick: pick?.pick, race: own?.race, run: own?.run, advice: own?.runAdvice)
+        RunOnScreen(pick: pick?.onScreen, race: own?.race, run: own?.run, advice: own?.runAdvice)
+    }
+
+    /// Takes the start that the sheet of a new choice asked for. `false` if today isn't what it said anymore.
+    func isStillToday(_ shown: PickOnScreen) -> Bool {
+        startsNow = nil
+        hasChanged = pick?.onScreen != shown
+        return !hasChanged
     }
 
     /// The same for a lift.
     struct LiftOnScreen: Equatable {
+        fileprivate var pick: PickOnScreen?
         fileprivate var next: LiftToday?
         fileprivate var advice: Reason?
     }
 
-    var liftOnScreen: LiftOnScreen { LiftOnScreen(next: lifting.next, advice: own?.liftAdvice) }
+    var liftOnScreen: LiftOnScreen {
+        LiftOnScreen(pick: pick?.onScreen, next: lifting.next, advice: own?.liftAdvice)
+    }
 
     /// Starts today's run, if it is still the one that was `shown`. Without a pick it starts one without a
     /// plan, if that is still fine and as far as the screen said. The first time a screen of ours says why the
@@ -424,7 +434,9 @@ final class WatchModel {
         guard source != nil else { return }
         let planned = [pick?.pick.kind, own?.race?.kind].compactMap(\.self).first(where: \.isRun) ?? .easy
         // The same as without the crash: a run of their own that may be hard has none.
-        let isEasy = planned != .quality && planned != .race && own?.run?.isEasyOnly != false
+        let isEasy =
+            planned != .quality && planned != .race && own?.run?.isEasyOnly != false
+            && pick?.pick.isFree != true
         await recorder.recover(
             after: call,
             orElse: RunScript(

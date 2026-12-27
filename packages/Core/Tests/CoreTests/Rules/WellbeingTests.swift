@@ -106,6 +106,16 @@ private func emergency(
         #expect(!status(emergency(5, clear(.doctor, 3))).needsEasyDay)
     }
 
+    /// The easy day has to have been one. Until then no race comes, and nothing hard.
+    @Test(arguments: [RunKind.quality, .long, .race])
+    func aHardRunIsNoEasyDay(kind: RunKind) {
+        for day in [emergency(5, clear(.doctor, 3)), ill(9, clear(.passed, 4))] {
+            #expect(status([day], runs: [run(1, 5, kind)]).needsEasyDay)
+            #expect(status([day], runs: [run(2, 5, kind)]).wasEmergency == !day.emergencies.isEmpty)
+            #expect(!status([day], runs: [run(2, 5, kind), run(1, 5)]).needsEasyDay)
+        }
+    }
+
     @Test func aMistapCountsOnlyAtOnce() {
         #expect(status([emergency(0, clear(.mistake, 0, hour: 9.1))]) == Wellbeing())
         #expect(status([emergency(0), emergency(0, clear(.mistake, 0, hour: 9.1))]) == Wellbeing())

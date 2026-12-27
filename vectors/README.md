@@ -17,14 +17,14 @@ Days are numbers counted from the day the spot was opened, which is day 0, so a 
 | `issue.had` | Only if they already had it: for how many `days`, `trend`, usual pain `during` and by `morning`, and `session_days`, the days with a run (or a lift, for an arm) last week and the week before. `lift_days` is the same for lifts, for a spot in the back, hips or legs |
 | `issue.before` | Running just before: `usual_week_km`, `has_run_in_90_days`, `two_week_average_km`, `longest_km` |
 | `check_ins` | One in the morning of `day`: pain `during` yesterday's `session` (`run` unless it says `lift` or `ride`), pain this `morning`, and `signs`. With `every` and `until` it repeats every so many days, through `until` |
-| `visits` | At noon of `day`: `result` (`ok`, or `no_running` with or without `until_day` and `riding_ok`), `pain` that day, `max_pain` they allowed, `tissue` they named, and the `signs` they looked at |
+| `visits` | At noon of `day`: `result` (`ok`, or `no_running` with or without `until_day` and `riding_ok`), `pain` that day, `max_pain` and `longest_run_km` they allowed, `no_speed`, `tissue` they named, and the `signs` they looked at |
 | `expect` | What must be true on `day`, from what is known by then: `state`, and where it matters `needs_check_in`, `speed` allowed, weekly `growth` allowed, `max_run_km`, `max_week_km`, `ride` (`planned`, `optional`, `none`), and how many times it has said "worth having someone look at it" (`suggestions`) |
 
 `format` goes up when a change would break a reader.
 
 ## days.json
 
-The day examples 1 to 17 of [recommendation.md](../docs/recommendation.md#days): what is known one morning, and the pick and week it must give. `DayStory` in `packages/Core/Sources/Vectors` reads the file. To see the picks, all or by ID:
+The day examples 1 to 19 of [recommendation.md](../docs/recommendation.md#days): what is known one morning, and the pick and week it must give. `DayStory` in `packages/Core/Sources/Vectors` reads the file. To see the picks, all or by ID:
 
 ```
 cd packages/Core
@@ -38,18 +38,20 @@ swift run pick ../../vectors/days.json 2 13a
 | `goal` | What a race or a wish asks of this week: `intent` (`finish` or `target`), `week_km`, `long_km` |
 | `race` | Instead of `goal`: `km`, `weeks` (it is on the Sunday of the last of them, this week included), `target_seconds` if it isn't just to finish, `set_days_ago`, `risk_accepted`. The week follows from it |
 | `history` | How many `weeks` like `week` came before this one, and single sessions on top in `also`. The rest of the 90 days had nothing. `known_days` is for a new watch: the days before today that anything is known of. `stated_longest_km` is what the user said |
-| A session | `kind`, `weekday` or `days_ago`, `km` or `minutes`. Lifts come from another app, with the legs question unanswered |
+| A session | `kind`, `weekday` or `days_ago`, `km` or `minutes`. A run with 0 `km` was saved without a distance. A second run on a day is hours after the first. Lifts come from another app, with the legs question unanswered |
 | `plan` | The week as the app had saved it, Monday to Sunday |
 | `so_far` | This week's finished sessions |
 | `others` | Workouts of [other sports](../docs/recommendation.md#other-sports), by `days_ago`, with `minutes` and `effort`. Without `effort`, nobody rated it |
 | `night`, `feel` | Last night against the usual, and the answer this morning. `hours_before` are the nights before it, the latest first. Without `usual_hours` the usual sleep isn't known yet, so sleep is no part of the score |
 | `spots` | Open sore spots: how many days ago each was opened, and a story as in `pain.json` |
+| `new_sore_spot` | A sore spot was reported this morning and isn't described yet |
+| `emergency` | An emergency sign `days_ago`, and a doctor's OK `cleared_days_ago`. Without that there was none |
 | `choice` | What the user picked by hand |
-| `expect` | What must come out: `pick`, and where it matters `km`, `minutes`, `light`, `reason`, `rule`, `score`, and the `verdict` of a race. `week` is Monday to Sunday, done or planned, with two on a day joined by `+`. `week_minutes` is by weekday |
+| `expect` | What must come out: `pick`, and where it matters `km`, `minutes`, `light`, `reason`, `rule`, `score`, and the `verdict` of a race. `week` is Monday to Sunday, done or planned, with two on a day joined by `+`. `week_minutes` is by weekday. `change_today` is all of Change today in its order: the swaps, the user's `own`, then everything else, with `km`, `light`, the `rule` of its line, and `most_km` for a run without a plan that says one. `left_out` has the kinds that are missing, by the rule that says why |
 
 ## picks.json
 
-What the app saves as the `output` of a pick, for examples 2, 4, 5, 9, 10, 12a and 13c of `days.json`: `DayStory.inputs().decide()` as `JSONEncoder` writes it, with sorted keys. The last one, `missed`, is `Diary.pick()` in `MissedDaysTests.swift`: a usual rest day after a Saturday that was missed, with "Keep my days". The server's tests read it, to see that every field was looked at before anything of it can go into an answer ([questions.md](../docs/questions.md)). If `Recommendation` changes, encode the same examples again.
+What the app saves as the `output` of a pick, for examples 2, 4, 5, 6, 9, 10, 12a, 13c, 18a and 18c of `days.json`: `DayStory.inputs().decide()` as `JSONEncoder` writes it, with sorted keys. `own` is example 16b after the user chose the first of `yourOwn`, a run without a plan after a match. The last one, `missed`, is `Diary.pick()` in `MissedDaysTests.swift`: a usual rest day after a Saturday that was missed, with "Keep my days". The server's tests read it, to see that every field was looked at before anything of it can go into an answer ([questions.md](../docs/questions.md)). If `Recommendation` changes, encode the same examples again.
 
 ## questions.json
 

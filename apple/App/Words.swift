@@ -388,6 +388,10 @@ extension Core::Workout {
 
     /// How to do it, a line each.
     func how(_ unit: WeekSettings.DistanceUnit) -> [String] {
+        if isFree {
+            return ["As far as you like"]
+                + (run?.mostKm.map { ["Up to \(unit.limit(km: $0)) is best today"] } ?? [])
+        }
         var lines: [String] = []
         // Nothing shortens a race, and it isn't easy.
         if kind == .race, let run { lines.append(unit.text(km: run.km)) }
@@ -410,6 +414,44 @@ extension Core::Workout {
             lines += lift.goEasy.map { "Go lighter on your \($0.name), and don't add weight" }
         }
         return lines
+    }
+}
+
+extension Option {
+    /// "Just run", "Quality run". The app has a lighter one of those in the list too.
+    var name: String {
+        if workout.isFree { return "Just run" }
+        return workout.own != nil && workout.kind == .quality ? "Full quality run" : workout.name
+    }
+
+    /// "6 km, about 36 min, like on Tuesday"
+    func line(_ unit: WeekSettings.DistanceUnit, on today: LocalDate) -> String {
+        if workout.isFree { return "As far as you like" }
+        let like = choice.own?.like.map { day in
+            // The same weekday can be in both weeks.
+            "like \(today.days(since: day) < 7 ? day.name(on: today).onDay : "on \(day.shortText())")"
+        }
+        return [workout.line(unit), like].compactMap(\.self).joined(separator: ", ")
+    }
+}
+
+extension Core::Workout {
+    /// "40 min. Skip anything that works your knee"
+    func line(_ unit: WeekSettings.DistanceUnit) -> String {
+        if isFree { return how(unit).joined(separator: ". ") }
+        guard kind != .rest else { return "Rest" }
+        let avoid = lift?.avoid.map { ". Skip anything that works your \($0.name)" } ?? []
+        return length(unit) + avoid.joined()
+    }
+}
+
+extension Recommendation {
+    /// There is something to choose, also once today is done.
+    var hasMore: Bool { !(somethingElse + (yourOwn ?? [])).isEmpty }
+
+    /// Why a run isn't in the list. A `stop` says so at its top.
+    var whyMissing: [String] {
+        (leftOut ?? []).filter { $0.reason.rule != .daily(.stop) }.map(\.reason.text)
     }
 }
 

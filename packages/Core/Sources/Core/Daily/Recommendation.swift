@@ -13,6 +13,8 @@ public struct Recommendation: Hashable, Codable, Sendable {
     public var isDone: Bool
     /// The user chose the pick. The reason then says what the rules think of it.
     public var isByHand: Bool
+    /// The user chose the pick after today's workout was done. It says nothing about what the day was for.
+    public var isExtra: Bool?
     /// On a day of rest: a walk or an easy ride, if the user likes one. Never owed.
     public var optional: Workout?
 
@@ -30,6 +32,13 @@ public struct Recommendation: Hashable, Codable, Sendable {
     /// Everything else the user may still choose by hand, with what the rules say about it. No run
     /// while one is ruled out for good.
     public var somethingElse: [Option]
+    /// The user's own: a run without a plan, a run of the last days again, and a lift or a quality run in full
+    /// when the others have only a light one. Today's limits are the note, and never take one away. Only an
+    /// emergency sign with the easy day after it, a sore spot in `stop` and one that isn't described yet do, and
+    /// for the quality run what holds for every run that the app writes. `nil` if there is none.
+    public var yourOwn: [Option]?
+    /// What is in none of the lists today, with why. `nil` if nothing is missing.
+    public var leftOut: [LeftOut]?
 
     public var facts: Facts
     /// The race the user trains for, until its day is over.
@@ -112,6 +121,12 @@ public struct Option: Hashable, Codable, Sendable {
     public var workout: Workout
     /// What the rules have against it. Say it once.
     public var note: Reason?
+}
+
+/// "No long or quality runs today. Your shin is still settling."
+public struct LeftOut: Hashable, Codable, Sendable {
+    public var kinds: [WorkoutKind]
+    public var reason: Reason
 }
 
 /// The numbers behind the pick, for "What went into this".

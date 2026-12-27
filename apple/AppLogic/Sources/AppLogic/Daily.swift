@@ -19,12 +19,15 @@ struct PastPicks: Sendable {
         let second: SecondWorkout?
         let isDone: Bool
         let isByHand: Bool?
+        let isExtra: Bool?
         let changes: [WorkoutChange]
         let week: WeekPlan
         let tomorrow: WeekDay?
 
         /// The user chose "Not today".
         var isNotToday: Bool { isByHand == true && pick.kind == .rest }
+        /// From before the day's workout was done. One more after it says nothing about what the day was for.
+        var isOpen: Bool { !isDone && isExtra != true }
 
         /// What it has for a day, the main one first.
         func workouts(on day: LocalDate) -> [Core::Workout] { week[day]?.workouts ?? [] }
@@ -72,11 +75,11 @@ struct PastPicks: Sendable {
         }
         for (day, picks) in Dictionary(grouping: all, by: \.body.day.date) {
             last[day] = picks.last.flatMap(read)
-            open[day] = picks.reversed().lazy.compactMap(read).first { !$0.isDone }
-            own[day] = picks.reversed().lazy.compactMap(read).first { !$0.isDone && $0.isByHand != true }
+            open[day] = picks.reversed().lazy.compactMap(read).first(where: \.isOpen)
+            own[day] = picks.reversed().lazy.compactMap(read).first { $0.isOpen && $0.isByHand != true }
             meant[day] =
                 open[day]?.isNotToday == true
-                ? picks.reversed().lazy.compactMap(read).first { !$0.isDone && !$0.isNotToday } : open[day]
+                ? picks.reversed().lazy.compactMap(read).first { $0.isOpen && !$0.isNotToday } : open[day]
         }
         for day in (0...Self.runDays).map({ today.adding(days: -$0) }) {
             planned[day] = workouts(on: day).first(where: \.kind.isRun)
@@ -140,9 +143,9 @@ struct PastPicks: Sendable {
     }
 
     /// The kind of a run that nobody named, from the pick of its day. `nil` if its length says that it
-    /// was another run.
+    /// was another run, or if it had no plan.
     func kind(ofRunOn day: LocalDate, km: Double?) -> RunKind? {
-        guard let km, let run = planned[day], let length = run.run?.km,
+        guard let km, let run = planned[day], !run.isFree, let length = run.run?.km,
             (0.6 * length...1.5 * length).contains(km)
         else { return nil }
         return run.kind.runKind
@@ -307,6 +310,7 @@ extension Writer {
         let kind: UserOverride.OverrideKind
         switch choice {
         case .some(.notToday): kind = .notToday
+        case let choice? where choice.own != nil: kind = .somethingElse
         case let choice? where choice.kind.isHardRun && !pick.pick.kind.isHardRun: kind = .harder
         case let choice? where pick.alternatives.contains { $0.choice == choice }:
             kind = choice.isLight ? .easier : .swap
@@ -322,16 +326,19 @@ extension Writer {
 
 extension Store {
     /// The user starts today's run on the watch. Returns the ID that the finished run has to carry, so
-    /// that it says which pick it was.
+    /// that it says which pick it was. `nil` for a run without a plan: with the ID it would count as the kind of
+    /// the pick, however it went.
     ///
     /// The database keeps only the first start of a pick, so the time of the last one is in `file`.
     public func startRun(
         _ pick: Recommendation, _ known: Known, file: LocalStateFile, now: Date
-    ) throws -> UUID {
+    ) throws -> UUID? {
         var id: UUID?
-        try write(now: now) { id = try $0.start(pick, known) }
+        try write(now: now) {
+            if pick.pick.isFree { try $0.keep(pick, known) } else { id = try $0.start(pick, known) }
+        }
         try file.update { $0.runStarted = now }
-        return id!
+        return id
     }
 }
 
@@ -437,7 +444,16 @@ extension WeekShift {
     public init(_ change: WorkoutChange) { self.init(kind: change.kind, from: change.from, to: change.to) }
 }
 
+/// What a screen says about today's workout at the tap on Start: what it is and, if the user chose it, what the
+/// rules have against it. A new line can come while the workout stays, and it has to be read before the start.
+public struct PickOnScreen: Hashable, Sendable {
+    let workout: Core::Workout
+    let line: Reason?
+}
+
 extension Recommendation {
+    public var onScreen: PickOnScreen { PickOnScreen(workout: pick, line: isByHand ? reason : nil) }
+
     /// How the rest of the week differs from `other`, which is for the same day. What is chosen for
     /// today itself isn't in it.
     public func shifts(from other: Recommendation) -> [WeekShift] {

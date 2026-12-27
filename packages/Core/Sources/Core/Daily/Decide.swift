@@ -83,6 +83,8 @@ struct Decision {
         {
             before.choice = nil
         }
+        // One more after that is no plan for the day either.
+        if let earlier = today.choice?.after { before.choice = earlier.choice.map { Choice($0) } }
         let decision = Decision(derived, before, config, planBefore: nil)
         guard decision.planner.hold != nil || done == nil else { return nil }
         return PastPlan.ahead(decision.recommendation().week, from: day)
@@ -168,7 +170,8 @@ struct Decision {
         usualMinutes = plain.config.plan.freeDay(day)?.minutes
         minutes = today.minutes ?? usualMinutes
         (isDone, left) = Self.whatIsLeft(
-            plain.done.kinds(on: day), log[day], saved, today.choice?.kind, day, isRaceDay: isRaceDay)
+            plain.done.kinds(on: day), log[day], saved, today.choice?.kind, day, isRaceDay: isRaceDay,
+            hasOne: first.isBackFromEmergency)
         let kinds = Self.plannedKinds(plain, saved, left, isRaceDay: isRaceDay, isDone: isDone)
         planned = kinds.compactMap { [plain, usualMinutes] in
             plain.workout($0, on: day, Limits(), minutes: usualMinutes, log)
@@ -179,13 +182,18 @@ struct Decision {
         input.isDone = isDone
         input.minutesAvailable = minutes
         input.minutesNeeded = planned.compactMap(\.minutes).max()
-        normalRules = DailyRules(input, config: config)
-        rules = normalRules
+        var normalRules = DailyRules(input, config: config)
+        let rules = normalRules
         planner = WeekPlanner(
             day: day, log: log, bounds: Self.bounds(rules, pain, log, config), startWeek: rules.startWeek,
             saved: saved, past: past, targets: targets, daysOff: today.daysOff,
             choice: today.choice, planBefore: planBefore,
             ask: Self.ask(rules, today.minutes ?? config.plan.freeDay(day)?.minutes, config), config: config)
+        // The share of a week that has no runs planned may be next to nothing. Then it is one short run.
+        normalRules.setWeek(
+            km: planner.lengths.shareOfKm, least: planner.mix.runs > 0 ? 0 : config.training.runCapFloorKm)
+        self.normalRules = normalRules
+        self.rules = normalRules
 
         guard isRaceDay else { return }
         input.isRaceDay = true
@@ -197,7 +205,7 @@ struct Decision {
         } else {
             isRacing = race(raceRules.limits).map { raceRules.limits.allows($0) } ?? false
         }
-        if isRacing { rules = raceRules }
+        if isRacing { self.rules = raceRules }
     }
 
     private func race(_ limits: Limits) -> Workout? {
@@ -205,11 +213,14 @@ struct Decision {
     }
 
     /// Whether today's workout is done, and the other one of a day with two if not.
+    ///
+    /// - Parameter hasOne: The easy day after an emergency sign has one workout, whatever it was.
     private static func whatIsLeft(
         _ done: [WorkoutKind], _ entry: TrainingDay?, _ saved: SavedWeek?, _ choice: WorkoutKind?,
-        _ day: LocalDate, isRaceDay: Bool
+        _ day: LocalDate, isRaceDay: Bool, hasOne: Bool
     ) -> (isDone: Bool, left: [WorkoutKind]?) {
         let trained = entry?.isTraining == true
+        if hasOne, trained { return (true, nil) }
         // Only something else than the week has: today has had its training, and the week still owes the rest.
         guard !done.isEmpty else { return (trained && !isRaceDay, nil) }
         if let choice, done.contains(choice) { return (true, nil) }
@@ -288,6 +299,7 @@ struct Decision {
     private static func ask(_ rules: DailyRules, _ minutes: Int?, _ config: Config) -> WeekPlanner.Ask {
         var ask = WeekPlanner.Ask(limits: rules.limits, minutes: minutes)
         ask.hasCaution = rules.caution.points >= config.caution.easy
+        ask.hasOne = rules.isBackFromEmergency
         return ask
     }
 
@@ -315,14 +327,15 @@ struct Decision {
         var chosen: Workout?
         if let choice = openChoice, let workout = workout(for: choice) {
             chosen = workout
-            limits = byHand(choice.kind)
+            limits = self.limits(for: choice)
             var ask = ask
             ask.fixed = workout.kind == .rest ? [] : [workout]
             laid = planner.lay(ask)
         }
         // The last check. Whatever went wrong before it, nothing outside the limits gets out.
         let isInside = (laid.days.first?.workouts ?? []).allSatisfy {
-            limits.allows($0, isOptional: chosen != nil) && $0.minutes ?? 0 <= minutes ?? .max
+            limits.allows($0, isOptional: chosen != nil)
+                && ($0.own != nil || $0.minutes ?? 0 <= minutes ?? .max)
         }
         if !isInside {
             var ask = ask
@@ -338,15 +351,19 @@ struct Decision {
         let tomorrow = tomorrow(laid, week)
 
         let options = options(pick, isByHand: chosen != nil)
+        let yourOwn = yourOwn(pick, options)
+        let offered = [pick] + (options.near + options.other + (yourOwn ?? [])).map(\.workout)
         var result = Recommendation(
             day: day, engineVersion: engineVersion, configVersion: config.version, pick: pick,
             second: workouts.dropFirst().first.map(second(after: pick)), isDone: isDone && chosen == nil,
-            isByHand: chosen != nil, optional: nil,
+            isByHand: chosen != nil, isExtra: isDone && chosen != nil ? true : nil, optional: nil,
             reason: chosen.map { byHandReason($0, changes) }
                 ?? reason(pick, changes, laid, tomorrow),
             changes: changes, missedDay: missedDay(laid, extra),
             wouldChange: chosen == nil ? wouldChange(pick, changes) : [],
-            alternatives: options.near, somethingElse: options.other, facts: facts, goal: goal,
+            alternatives: options.near, somethingElse: options.other, yourOwn: yourOwn,
+            leftOut: leftOut(from: offered),
+            facts: facts, goal: goal,
             rulesFired: rulesFired,
             limits: limits, pain: rules.pain, confidence: confidence, missing: missing, week: week,
             tomorrow: tomorrow)
@@ -383,9 +400,21 @@ struct Decision {
     /// What the user chose, until it is done. After a workout, "Not today" has nothing left to say.
     private var openChoice: Choice? {
         guard let choice = today.choice else { return nil }
-        let done = planner.done.kinds(on: day)
-        let isRunDone = choice.kind.isRun && done.contains(where: \.isRun)
-        return isRunDone || done.contains(choice.kind) || (isDone && choice.kind == .rest) ? nil : choice
+        let isOver = doneToday(like: choice.kind) > choice.after?.count ?? 0
+        return isOver || (isDone && choice.kind == .rest) ? nil : choice
+    }
+
+    private func doneToday(like kind: WorkoutKind) -> Int {
+        planner.done.kinds(on: day).count { $0 == kind || $0.isRun && kind.isRun }
+    }
+
+    /// What the user gets to choose. After one of its kind it says so, or it would count as done.
+    private func offered(_ choice: Choice) -> Choice {
+        let count = doneToday(like: choice.kind)
+        guard count > 0 else { return choice }
+        var choice = choice
+        choice.after = Choice.Earlier(count: count, choice: openChoice == nil ? today.choice?.kind : nil)
+        return choice
     }
 
     /// What holds for a workout that the user chooses. A lift on a day without one is light.
@@ -410,9 +439,23 @@ struct Decision {
         return limits
     }
 
+    /// The easy day after an emergency sign has one workout. This one has had it.
+    var isEasyDayOver: Bool { normalRules.isBackFromEmergency && isDone }
+
+    private func limits(for choice: Choice) -> Limits {
+        guard choice.own != nil else { return byHand(choice.kind) }
+        guard choice.kind == .quality else { return ownLimits }
+        var limits = normalRules.byHand
+        limits.maxMinutes = nil
+        return limits
+    }
+
     /// `nil` if the user may not choose it.
     func workout(for choice: Choice) -> Workout? {
-        if choice.kind == .race, !isRaceDay { return nil }
+        if isEasyDayOver, choice.kind.isTraining { return nil }
+        if choice.own != nil { return ownWorkout(for: choice) }
+        // Nobody runs the same race twice.
+        if choice.kind == .race, !isRaceDay || planner.done.kinds(on: day).contains(.race) { return nil }
         // The extra is never more than it was offered as, whatever was said since. Ruled out, it is gone.
         if !choice.isLight, missedBefore?.kind == choice.kind { return extraWorkout?.workout }
         let limits = byHand(choice.kind)
@@ -437,7 +480,7 @@ struct Decision {
                     && planned.contains { $0.kind.isRun })
         }
         func option(_ kind: WorkoutKind, isLight: Bool = false) -> Option? {
-            let choice = Choice(kind, isLight: isLight)
+            let choice = offered(Choice(kind, isLight: isLight))
             return workout(for: choice).map { Option(choice: choice, workout: $0, note: note(kind)) }
         }
         if !isDone, !limits.allowsNothing {
@@ -467,6 +510,88 @@ struct Decision {
                 && (mix[kind] > 0 || kind == .ride || kind == .walk || (kind.isRun && mix.runs > 0))
         }.compactMap { option($0) }
         return (near, other + (isRaceDay && pick.kind != .race ? [option(.race)].compactMap(\.self) : []))
+    }
+
+    // MARK: The user's own
+
+    /// What nobody can go past, also not with a run or a lift of their own. The rest of today's limits are advice
+    /// then.
+    private var ownLimits: Limits {
+        let firm = normalRules.fired.filter { $0.rule == .emergency || $0.rule == .stop }.map(\.limits)
+        // Sore spots still say what a lift leaves out.
+        var limits = Limits.strictest(firm + normalRules.pain.map(\.limits.liftPart))
+        // The first day after an emergency sign has what the app gives it. A new sore spot could be one to stop for.
+        if today.hasNewSoreSpot || normalRules.isBackFromEmergency { limits.blockedRuns = .all }
+        if normalRules.isBackFromEmergency { limits.lift = .none }
+        return limits
+    }
+
+    /// The furthest for a run without a plan. `nil` if no run is better today: then no distance is good either.
+    var mostOfOwnRun: Double? {
+        let against = rulesForOwn.filter { $0.rule != .gettingWorse || !normalRules.isShortRunLeft }
+        guard !Limits.strictest(against.map(\.limits)).allowsNoRun else { return nil }
+        return rulesForOwn.compactMap(\.limits.maxRunKm).min()
+    }
+
+    private func ownWorkout(for choice: Choice) -> Workout? {
+        guard let own = choice.own, choice.kind == .lift || choice.kind.isRun, choice.kind != .race else {
+            return nil
+        }
+        let limits = limits(for: choice)
+        var workout: Workout?
+        if choice.kind == .quality {
+            // Its steps are the app's. The first ones are light, whoever asks for them.
+            guard log.isQualityDue(inWeekOf: day, config: config.plan) else { return nil }
+            workout = planner.workout(.quality, on: day, limits, minutes: nil, log)
+            workout?.own = own
+        } else {
+            workout = planner.own(own, choice.kind, on: day, limits, most: mostOfOwnRun, log)
+        }
+        return workout.flatMap { limits.allows($0) ? $0 : nil }
+    }
+
+    /// `nil` if there is none.
+    private func yourOwn(_ pick: Workout, _ others: (near: [Option], other: [Option])) -> [Option]? {
+        var choices: [Choice] = []
+        if hasRuns || log.hasRun(from: day.adding(days: -27), through: day) {
+            choices.append(Choice(.easy, own: Choice.Own()))
+            choices += planner.recentRuns(before: day, log).map { Choice($0.kind, own: $0.own) }
+        }
+        // In full, where the app has none today or only a light one.
+        let listed = [pick] + (others.near + others.other).map(\.workout)
+        if WeekPlanner.mix(config.plan).runs > 0, !normalRules.limits.allows(.quality) {
+            choices.append(Choice(.quality, own: Choice.Own()))
+        }
+        if !isRaceDay, !listed.contains(where: { $0.kind == .lift && !$0.isLight }) {
+            choices.append(Choice(.lift, own: Choice.Own()))
+        }
+        let options = choices.map(offered).compactMap { choice in
+            workout(for: choice).map { Option(choice: choice, workout: $0, note: note(own: $0)) }
+        }.filter { option in
+            option.choice.kind == .quality
+                ? !listed.contains { $0.run?.blocks == option.workout.run?.blocks } : option.workout != pick
+        }
+        return options.isEmpty ? nil : options
+    }
+
+    /// What the user would look for in vain, a line for each reason. An emergency says it for the whole day.
+    private func leftOut(from offered: [Workout]) -> [LeftOut]? {
+        guard !normalRules.fired.contains(where: { $0.rule == .emergency }) else { return nil }
+        var kinds: [WorkoutKind] = []
+        if hasRuns || log.hasRun(from: day.adding(days: -27), through: day) { kinds.append(.easy) }
+        if WeekPlanner.mix(config.plan).runs > 0 { kinds += [.long, .quality] }
+        if isEasyDayOver { kinds += [.lift, .ride] }
+        var causes: [(kinds: [WorkoutKind], cause: Reason)] = []
+        for kind in kinds where !offered.contains(where: { $0.kind == kind }) {
+            guard let cause = whyNot(kind) else { continue }
+            if let index = causes.firstIndex(where: { $0.cause == cause }) {
+                causes[index].kinds.append(kind)
+            } else {
+                causes.append(([kind], cause))
+            }
+        }
+        return causes.isEmpty
+            ? nil : causes.map { LeftOut(kinds: $0.kinds, reason: leftOut($0.kinds, $0.cause)) }
     }
 
     // MARK: A missed day

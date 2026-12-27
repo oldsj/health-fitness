@@ -163,12 +163,14 @@ Until the past is enough for a pick ([what opens when](recommendation.md#what-op
 
 On Plan, parts 6 and 7 stand in for the race and the week. If only a week is missing, it asks for one, as on Today. The last 30 mornings, what is still planned in the running chart, and the week in "Change your week" are left out too. Once there is a pick, "What went into this" ends with the next step, as long as there is one.
 
-**Change today** opens a sheet: Easier, up to two swaps, Something else, Not today. One tap each, no reason asked. With a `stop` there is no run in the list, and none under Something else.
+**Change today** opens a sheet: Easier, up to two swaps, Not today, then **Your own** and **Something else**. One tap each, no reason asked, nothing to confirm. With a `stop` there is no run in any of them. Once today is done it is called "Another workout".
 
+- **Your own** starts with "Just run, as far as you like". Then up to three runs of the last two weeks, "Easy run, 6 km, about 36 min, like on Tuesday", the full quality run on a day that only has a light one, and a lift in full if the list has none or only a light one.
+- **What is missing says why,** in a quiet line at the end: "No quality runs today. Your knee isn't ready for hard running yet." Without runs because of a new sore spot, "Describe the sore spot" is right below it. The watch says to do it on the phone.
 - Each line has the icon, the name and one line of what: "2.5 mi, about 27 min".
-- After a tap the sheet says what happens to the rest of the week, a line for each workout: "The quality run moves to Thursday." It has Undo and Done. Closing the sheet another way keeps the choice too.
+- After a tap the sheet says what happens to the rest of the week, a line for each workout: "The quality run moves to Thursday." It has Undo and Done. Closing the sheet another way keeps the choice too. On the watch it also has Start, for a run or a lift, as long as today still is what the sheet says and no run is out. If today is different: "Today has changed. Look again before you start."
+- If a rule is against it, or asks for walking breaks or no hills, one line under the name says so: "Legs may still be tired from yesterday." It never blocks the choice, and from then on it is today's reason.
 - After a choice, the first line is "Back to the app's pick".
-- **Harder** is under Something else, as "Harder than today's pick". The first tap shows the reason for today's pick. The buttons are "Keep the easy run" and "Do the quality run". It isn't shown again that day.
 - **With a `stop`** the sheet starts with why: "No runs until someone has looked at your knee and you've recorded it here." It names what the user does. Without runs in the week it says "No rides", or "No lifts that load your knee". It ends with "I saw someone". A lift says to skip anything that works the area.
 
 #### A day that's getting worse

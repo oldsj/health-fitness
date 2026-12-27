@@ -81,7 +81,9 @@ fn tell(asked: &Asked<'_>) -> Result<Answer, Wrong> {
         } else {
             pick
         };
-        let is_done = pick.is_done() || done.iter().any(|done| is_it(done, shown));
+        let is_done = pick.is_done()
+            // One more of the same sort isn't done because the first one is.
+            || !pick.has("isExtra") && done.iter().any(|done| is_it(done, shown));
         // A move to today or later is over if the pick to go by doesn't have it. For an earlier day nobody looked.
         let still = |kind: &str, to| to < asked.today || is_today && pick.plans(kind, to);
         picked(&mut head, shown, pick.is_done(), units, still);

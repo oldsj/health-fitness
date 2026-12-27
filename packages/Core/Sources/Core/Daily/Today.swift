@@ -52,10 +52,34 @@ public struct Choice: Hashable, Codable, Sendable {
     public var kind: WorkoutKind
     /// The lighter or shorter version of it.
     public var isLight: Bool
+    /// A workout of the user's own. The app has none like it today, so its limits are advice, said once.
+    public var own: Own?
+    /// Today had one like it already, and this is one more.
+    public var after: Earlier?
 
-    public init(_ kind: WorkoutKind, isLight: Bool = false) {
+    public struct Own: Hashable, Codable, Sendable {
+        /// How far a run goes. `nil` is as far as the user likes, or as far as the steps of a quality run go.
+        public var km: Double?
+        /// The day of the run that this one is again.
+        public var like: LocalDate?
+
+        public init(km: Double? = nil, like: LocalDate? = nil) {
+            (self.km, self.like) = (km, like)
+        }
+    }
+
+    /// What was behind the user when they chose one more.
+    public struct Earlier: Hashable, Codable, Sendable {
+        /// How many of its kind were done today.
+        var count: Int
+        /// What they had chosen before, if they had.
+        var choice: WorkoutKind?
+    }
+
+    public init(_ kind: WorkoutKind, isLight: Bool = false, own: Own? = nil) {
         self.kind = kind
         self.isLight = isLight
+        self.own = own
     }
 
     /// "Not today"

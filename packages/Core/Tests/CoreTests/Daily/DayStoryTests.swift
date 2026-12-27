@@ -3,7 +3,7 @@ import Foundation
 import Testing
 import Vectors
 
-/// The day examples 1 to 17 of `docs/recommendation.md`, from `vectors/days.json`.
+/// The day examples 1 to 19 of `docs/recommendation.md`, from `vectors/days.json`.
 @Test(arguments: try dayStories())
 func dayStory(_ story: DayStory) throws {
     let inputs = try story.inputs()
@@ -28,6 +28,13 @@ func dayStory(_ story: DayStory) throws {
         #expect(pick.week.days[Int(weekday)! - 1].main.minutes == minutes)
     }
 
+    if let offered = expect.changeToday {
+        #expect(
+            (pick.alternatives + (pick.yourOwn ?? []) + pick.somethingElse).map(DayStory.Offered.init)
+                == offered)
+        #expect((pick.leftOut ?? []).map(DayStory.LeftOut.init) == expect.leftOut ?? [])
+    }
+
     // For a mix without runs nothing is about running, unless the user picks a run.
     if story.settings?.mix != nil, inputs.snapshot.config.plan.mix.runs == 0, story.choice == nil,
         story.race == nil
@@ -41,6 +48,21 @@ func dayStory(_ story: DayStory) throws {
 func dayStories() throws -> [DayStory] {
     let folder = URL(filePath: #filePath).deletingLastPathComponent()
     return try DayStory.read(Data(contentsOf: folder.appending(path: "../../../../../vectors/days.json")))
+}
+
+extension DayStory.Offered {
+    init(_ option: Option) {
+        let workout = option.workout
+        let most = workout.isFree ? workout.run?.mostKm : nil
+        self.init(
+            kind: option.choice.kind, own: option.choice.own.map { _ in true },
+            km: workout.isFree ? nil : workout.run?.km, mostKm: most.map { ($0 * 100).rounded() / 100 },
+            light: workout.isLight ? true : nil, rule: option.note?.rule.name)
+    }
+}
+
+extension DayStory.LeftOut {
+    init(_ leftOut: LeftOut) { self.init(kinds: leftOut.kinds, rule: leftOut.reason.rule.name) }
 }
 
 extension DayStory: CustomTestStringConvertible {

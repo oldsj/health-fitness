@@ -97,9 +97,10 @@ impl Picks {
         self.lead(day, |_| true)
     }
 
-    /// The same, from before that day's workout was done. After it, the app picks rest.
+    /// The same, from before that day's workout was done. After it, the app picks rest, or what the person chose to
+    /// do on top.
     pub fn before_done(&self, day: Day) -> Option<&Pick> {
-        self.lead(day, |pick| !pick.is_done())
+        self.lead(day, |pick| !pick.is_done() && !pick.has("isExtra"))
     }
 
     fn lead(&self, day: Day, counts: impl Fn(&Pick) -> bool) -> Option<&Pick> {
@@ -200,6 +201,12 @@ pub(crate) fn workout(seen: &Seen, units: Units) -> Part {
     let mut part = Part::new();
     part.maybe("kind", seen.word("kind").map(name));
     if let Some(run) = seen.at("run") {
+        // A run of their own without a distance. The kind and the `km` in it only help to lay out the week.
+        if seen.at("own").is_some_and(|own| own.number("km").is_none()) {
+            part.set("kind", "run");
+            part.set("as_far_as_they_like", true);
+            return part;
+        }
         units.put(&mut part, run.number("km"));
         part.maybe("session", run.word("session").map(session));
         part.maybe("effort_of_10", run.number("effort"));

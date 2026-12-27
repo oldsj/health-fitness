@@ -446,6 +446,7 @@ const OUTPUT: Open = Fields(&[
     ("second", SECOND),
     ("isDone", Flag),
     ("isByHand", Flag),
+    ("isExtra", Flag),
     ("optional", PLANNED),
     (
         "reason",
@@ -471,6 +472,8 @@ const OUTPUT: Open = Fields(&[
     ("wouldChange", Never),
     ("alternatives", Never),
     ("somethingElse", Never),
+    ("yourOwn", Never),
+    ("leftOut", Never),
     (
         "facts",
         Fields(&[
@@ -574,6 +577,7 @@ const PLANNED: Open = Fields(&[
     ),
     // `avoid` and `goEasy` are sore areas.
     ("lift", Never),
+    ("own", Fields(&[("km", Number), ("like", Never)])),
 ]);
 const SECOND: Open = Fields(&[("workout", PLANNED), ("hoursAfter", Never)]);
 
@@ -632,6 +636,7 @@ const PAIN_STATUS: Open = Fields(&[
     ("weekCapFrom", Never),
     ("allowsShortRunByHand", Never),
     ("raceLimits", Never),
+    ("isToldNoSpeed", Never),
 ]);
 
 /// `RuleReason`. The numbers of a limit are closed here too.

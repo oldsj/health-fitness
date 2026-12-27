@@ -184,7 +184,11 @@ public struct Known: Sendable {
             // Health may have it without a distance. Ours isn't 0 then.
             let km = run.body.km ?? ours?.session.body.km
             let started = (run.body.plannedSessionID ?? ours?.session.body.pickID).flatMap(past.kind(ofPlan:))
-            let kind = started ?? (runsOfDay[day]?.count == 1 ? past.kind(ofRunOn: day, km: km) : nil)
+            // One of ours that was started without a plan is none, however long it was.
+            let isFree = ours.map { $0.session.body.pickID == nil } ?? false
+            let kind =
+                started
+                ?? (!isFree && runsOfDay[day]?.count == 1 ? past.kind(ofRunOn: day, km: km) : nil)
             var result = Run(
                 run, id: ours?.id(in: sentLog), km: km, isRace: races.contains(run.id), orElse: kind)
             result.mayBeRace = mayBeRace(wasRace(run.id, ours), kind, on: day, km: km)
