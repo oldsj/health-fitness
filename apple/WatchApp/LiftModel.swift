@@ -566,16 +566,13 @@ final class LiftModel {
 
     private func end(haptic: WKHapticType? = .stop) {
         guard let lift, lift.state == .live else { return }
-        // Warm-ups alone are no lift. They would count as a day with heavy legs.
-        guard lift.doneSets > 0 else {
-            guard change(haptic, { try $0.discardLift($1) }) else { return }
+        guard change(haptic, { try $0.endLift($1, now: .now) }), let done = self.lift else { return }
+        guard done.state == .finished else {
             stop()
             self.lift = nil
             recorder?.discard()
             return hasChanged()
         }
-        let end = lift.end(finishedAt: .now)
-        guard change(haptic, { try $0.finishLift($1.id, at: end) }), let done = self.lift else { return }
         results = (try? store?.read { try $0.results(of: done.id) }) ?? []
         stop()
         Task { await oneAtATime { await save(done) } }

@@ -218,7 +218,7 @@ public struct Known: Sendable {
         // On the watch the day from the phone has the older ones.
         let firstLift = sent?.snapshot.derived.asOf ?? today.adding(days: -HealthImport.months * 30)
         let logged = try reader.lifts(days: Day(min(firstLift, today))...Day(today))
-            .filter { $0.state == .finished && $0.doneSets > 0 }.compactMap { try reader.lift($0.id) }
+            .filter { $0.state == .finished && $0.hasWork }.compactMap { try reader.lift($0.id) }
         history.lifts = workouts.filter { $0.body.type == "lift" }.map { lift in
             if let id = lift.body.liftSessionID, let ours = logged.first(where: { $0.id == id }) {
                 return Lift(ours, minutes: lift.body.minutes, effort: Effort(lift.body))

@@ -315,6 +315,10 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
     /// All that count for the load, also those that the user added.
     public var allDoneSets: Int { exercises.flatMap(\.sets).count { $0.isWork && $0.state == .done } }
 
+    /// Whether it counts as a lift. Warm-ups alone don't, and one set that the user added does. Never ask `doneSets`
+    /// that: it is only about the plan.
+    public var hasWork: Bool { allDoneSets > 0 }
+
     /// Whether any set was done, warm-ups included.
     var hasSets: Bool { exercises.contains { $0.sets.contains { $0.state == .done } } }
 
@@ -338,7 +342,7 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
     /// discarded, or nothing was done in it.
     var results: [LiftExerciseResult]? {
         guard state == .finished,
-            exercises.contains(where: { $0.sets.contains { $0.isWork && $0.state == .done } })
+            hasWork
         else { return nil }
         return exercises.map { exercise in
             // A set that the user added is no part of the plan, so missing it isn't a miss. While there

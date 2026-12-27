@@ -40,8 +40,8 @@ extension Phone {
     fileprivate var lifts: [LiftSession] {
         get throws { try store.read { reader in try reader.lifts().compactMap { try reader.lift($0.id) } } }
     }
-    /// A lift of 20 minutes that the user logged in this app.
-    fileprivate func logHere(at start: Date) throws {
+    /// A lift of 20 minutes that the user logged in this app, with one set. `isAdded`: one more than planned.
+    fileprivate func logHere(at start: Date, isAdded: Bool = false) throws {
         try store.write(now: start) { writer in
             guard try writer.reader.workouts().isEmpty else { return }
             try writer.startWithTwoWorkouts(Lifting(writer.reader), unit: .kg)
@@ -55,7 +55,11 @@ extension Phone {
             var lift = try writer.startLift(
                 next.plan, from: next.book, gym: next.gymID, day: Day(LocalMoment(start, in: zone)!.day),
                 tz: zone.identifier)
-            lift = try writer.logSet(lift.exercises[0].sets[0].id, in: lift.id, reps: 5, weight: .kg(60))
+            if isAdded { lift = try writer.addSet(to: lift.exercises[0].id, in: lift.id) }
+            let sets = lift.exercises[0].sets
+            lift = try writer.logSet(
+                sets[isAdded ? sets.count - 1 : 0].id, in: lift.id, reps: 5, weight: .kg(60))
+            #expect(lift.doneSets == (isAdded ? 0 : 1))
             id = try writer.finishLift(lift.id).id
         }
         let end = start.addingTimeInterval(1_200)
@@ -188,10 +192,11 @@ extension Phone {
         try second.store.read { try $0.all(Store::Workout.self) }.allSatisfy { $0.body.liftSessionID == nil })
 }
 
-@Test func aLiftThatTheUserLoggedHereIsLeftOut() throws {
+@Test(arguments: [false, true])
+func aLiftThatTheUserLoggedHereIsLeftOut(isAdded: Bool) throws {
     let phone = try Phone()
     let start = at(2, 18, 5)
-    try phone.logHere(at: start)
+    try phone.logHere(at: start, isAdded: isAdded)
     let draft = try phone.draft()
     #expect(draft.count(.logged) == 1 && draft.count(.new) == 2 && draft.twins.isEmpty)
     // At another time that day nothing is chosen for the user, and it waits for them.

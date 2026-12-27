@@ -158,9 +158,12 @@ struct FinishPage: View {
     }
 
     private func text(_ lift: LiftSession) -> String {
-        guard lift.doneSets > 0 else {
+        guard lift.hasWork else {
             let hasWarmUps = lift.exercises.contains { $0.sets.contains { $0.state == .done } }
             return hasWarmUps ? "Only warm-ups, so nothing is kept." : "No sets yet, so nothing is kept."
+        }
+        guard lift.doneSets > 0 else {
+            return "Only sets that you added. They count, and \(lift.start.workoutName) stays next."
         }
         let isFull = lift.asPastLift.countsAsDone(lift.book.config)
         return "\(lift.doneSets) of \(lift.plannedSets) sets done. "

@@ -212,6 +212,49 @@ extension Pair {
     #expect(taps > 15 && lift.doneSets == lift.plannedSets - 2)
 }
 
+/// The warm-up is done, everything planned is skipped, and then "One more set" four times. That is a lift, with its load
+/// and its heavy legs. Without those sets there is nothing to keep.
+@Test(arguments: [4, 0])
+func aLiftWithOnlyAddedSetsIsKept(sets: Int) async throws {
+    let pair = try await Pair().withWorkouts()
+    let (plan, pick, known) = try pair.liftDay(at: now)
+    var lift = try pair.watch.store.startLift(plan, pick, known, now: now, in: zone).lift
+    var time = now
+    func tap(_ change: (Writer) throws -> LiftSession) throws {
+        time += 60
+        try pair.watch.store.write(now: time) { lift = try change($0) }
+    }
+    let warmUp = try #require(lift.current)
+    #expect(warmUp.role == .warmup)
+    try tap { try $0.log(warmUp, reps: warmUp.goal, in: lift) }
+    while let set = lift.current {
+        try tap { try $0.skipExercise(#require(lift.exercise(of: set.id)).id, in: lift.id) }
+    }
+    for _ in 0..<sets {
+        // "Nothing left to do" offers it for the exercise of the last set.
+        let last = try #require(lift.lastLogged.flatMap { lift.exercise(of: $0.id) })
+        #expect(known.mayAddSet(to: last) && last.plan.exercise.isLegs)
+        try tap { try $0.addSet(to: last.id, in: lift.id) }
+        let more = try #require(lift.current)
+        #expect(more.isAdded && more.role != .warmup)
+        try tap { try $0.log(more, reps: more.goal, in: lift) }
+    }
+    try tap { try $0.endLift(lift, now: time) }
+    #expect(lift.state == (sets > 0 ? .finished : .discarded))
+    #expect(try pair.watch.store.read { try $0.results(of: lift.id) }.allSatisfy { $0.outcome != .missed })
+
+    // On the watch, and on the phone once it has it.
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: time)
+    for (device, log) in try [
+        ("watch", #require(try pair.today(at: time)).known.log), ("phone", pair.phone.known(at: time).log),
+    ] {
+        let day = log[today]
+        #expect(day?.lifts == (sets > 0 ? 1 : 0), "\(device)")
+        #expect(day?.load == Double(15 * sets), "\(device)")
+        #expect(day?.isTraining == (sets > 0) && day?.hasHeavyLegs == (sets > 0), "\(device)")
+    }
+}
+
 @Test func theRestGrowsWhenRepsAreTakenOff() async throws {
     let pair = try await Pair().withWorkouts()
     let (plan, pick, known) = try pair.liftDay(at: now)
