@@ -23,6 +23,7 @@ private struct TwoLevels {
     let normal: RandomDay
     let before: Recommendation
     let after: Recommendation
+    let onLevel: Config
     let place: Comment
 
     init(_ level: TrainingLevel, _ day: RandomDay, _ place: Comment) {
@@ -33,6 +34,7 @@ private struct TwoLevels {
         var other = normal
         other.person.config.plan.level = level
         after = other.decide()
+        onLevel = other.person.config
     }
 
     /// The rules themselves, for the same day with nothing planned.
@@ -93,6 +95,62 @@ private struct TwoLevels {
         return after.optional == before.optional ? nil : after.optional.map { "offered \($0.kind)" }
     }
 
+    /// A ride or run on top keeps to the step of the week, to what 7 days may come to against the usual ones, and to
+    /// the load of the level. Where one of these isn't known, there is none. Adds up what the days hold by itself.
+    func expectOfferFits() {
+        guard !isFromScore, level == .relaxed || extra != nil else { return }
+        let config = normal.person.config.training
+        let today = normal.today
+        var log = normal.derived.log
+        log.add(runs: today.runs, lifts: today.lifts, rides: today.rides, config: config)
+        let through = max(log.through, today.trainingThrough ?? log.through)
+        let monday = today.day.weekStart
+        func days(_ first: LocalDate, _ last: LocalDate) -> [TrainingDay] {
+            log.days.filter { first <= $0.day && $0.day <= last }
+        }
+        func load(_ days: [TrainingDay]) -> Double { days.reduce(0) { $0 + ($1.load ?? $1.leastLoad ?? 0) } }
+        let week = days(monday, today.day)
+        let ahead = after.week.days.flatMap { $0.workouts }
+        let now = after.isDone ? [] : after.week.days.first { $0.day == today.day }?.workouts ?? []
+
+        // On Aggressive the ride that the user likes on days off can be just that of Normal.
+        let offer = after.optional.flatMap { level == .relaxed || $0 != before.optional ? $0 : nil }
+        // Nothing at all once 7 days are much more than usual with what today has in it: no rest day opens for that,
+        // and not even a walk is offered.
+        let seven = days(today.day.adding(days: -6), today.day)
+        let usual = days(today.day.adding(days: -27), today.day.adding(days: -7))
+        let isUsualKnown = !usual.contains { $0.load == nil } && load(usual) / 3 >= config.loadMinUsual
+        let sevenLoad = load(seven) + now.reduce(0) { $0 + $1.load(config) }
+        if level == .aggressive, isUsualKnown {
+            #expect(sevenLoad + (offer?.load(config) ?? 0) <= config.acwrHigh * load(usual) / 3 + 1e-6, place)
+        }
+        guard let offer, offer.kind != .walk else { return }
+
+        let last = days(monday.adding(days: -21), monday.adding(days: -1))
+        if log.isKnown(monday.adding(days: -21)), !last.contains(where: { $0.load == nil }),
+            load(last) / 3 >= config.loadMinUsual
+        {
+            let most = (level == .relaxed ? 1 : 1.2) * load(last) / 3
+            let all = load(week) + ahead.reduce(0) { $0 + $1.load(config) } + offer.load(config)
+            #expect(all <= most + 1e-6, place)
+            #expect(through >= today.day && !week.contains { $0.load == nil }, place)
+        } else {
+            // Nobody knows what is usual, so Aggressive adds nothing.
+            #expect(level == .relaxed, place)
+        }
+        guard level == .aggressive, offer.kind.isRun, let km = offer.run?.km else { return }
+        #expect(!seven.contains { $0.hasUnknownKm == true }, place)
+        func runKm(_ workouts: [Workout]) -> Double { workouts.reduce(0) { $0 + ($1.run?.km ?? 0) } }
+        let step = Decision(normal.derived, today, onLevel).planner.lengths.mostWeekKm
+        #expect(week.reduce(0) { $0 + $1.runKm } + runKm(ahead) + km <= step + 1e-6, place)
+        let usualKm = usual.reduce(0) { $0 + $1.runKm } / 3
+        if usualKm >= config.acwrMinUsualKm {
+            #expect(
+                seven.reduce(0) { $0 + $1.runKm } + runKm(now) + km <= config.acwrHigh * usualKm + 1e-6, place
+            )
+        }
+    }
+
     /// Without a full score only the words may differ. With one it takes a good score, and nothing that asks for care.
     func expectScoreDecides() {
         let score = after.facts.recovery?.score
@@ -151,30 +209,42 @@ private enum Doubt: CaseIterable {
     }
 }
 
+private enum Person: CaseIterable {
+    case any
+    /// The same, with nothing sore and a good night.
+    case fine
+    case steady
+
+    func day(_ seed: Int) -> RandomDay {
+        self == .steady ? RandomDay(steady: seed) : RandomDay(seed: seed, isFine: self == .fine)
+    }
+}
+
 /// On random days, with sore spots, visits, illness, warning signs, breaks, races and nights of every kind: nothing
 /// that a level gives goes past a limit of Normal.
 @Test(arguments: [TrainingLevel.relaxed, .aggressive], 0..<5)
 func noLevelLoosensALimit(level: TrainingLevel, part: Int) {
     var seen: [String: Int] = [:]
     let seeds = (1...100).filter { $0 % 5 == part }
-    for (seed, isFine) in seeds.map({ ($0, false) })
-        + seeds.prefix(level == .aggressive ? 20 : 8).map({ ($0, true) })
+    let more = level == .aggressive ? seeds.flatMap { [$0 + 100, $0 + 200, $0 + 300] } : []
+    for (seed, person) in Person.allCases.flatMap({ person in seeds.map { ($0, person) } })
+        + more.map({ ($0, .steady) })
     {
-        let day = TwoLevels(
-            level, RandomDay(seed: seed, isFine: isFine), "\(level), seed \(seed)\(isFine ? ", fine" : "")")
+        let day = TwoLevels(level, person.day(seed), "\(level), seed \(seed), \(person)")
         let isNew = seed.isMultiple(of: 40)
         #expect(
             day.rules(level, hasNewSoreSpot: isNew).isAtLeastAsStrict(
                 as: day.rules(.normal, hasNewSoreSpot: isNew)), day.place)
         day.expectInsideNormal()
         day.expectSameLifts()
+        day.expectOfferFits()
         if level == .aggressive {
             day.expectScoreDecides()
         } else {
             #expect(day.after.second == nil, day.place)
         }
         if let extra = day.extra { seen[extra, default: 0] += 1 }
-        guard isFine, level == .aggressive, day.extra != nil else { continue }
+        guard person == .fine, level == .aggressive, day.extra != nil else { continue }
         for doubt in Doubt.allCases {
             let place: Comment = "seed \(seed), \(doubt)"
             let less = TwoLevels(level, doubt.put(in: day.normal), place)

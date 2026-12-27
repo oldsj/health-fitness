@@ -90,6 +90,9 @@ struct LevelToday: Hashable, Sendable {
 
     init() {}
 
+    /// A day that asks for care has nothing extra.
+    mutating func staysClosed() { (opensToday, offers) = (false, false) }
+
     /// Nobody knows tomorrow's score, so no rest day is open yet.
     var tomorrow: LevelToday {
         var level = LevelToday()

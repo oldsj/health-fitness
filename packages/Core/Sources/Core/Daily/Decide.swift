@@ -169,17 +169,28 @@ final class Decision {
         let first = DailyRules(input, config: config)
         let kept = today.daysOff.union(past?.keptRest ?? [])
         let isRaceWeek = goal.map { [.taper, .race, .recover].contains($0.phase) } ?? false
-        let level = LevelToday(
+        var level = LevelToday(
             config.plan, first, recovery, log, keptRest: kept,
             hasRuns: WeekPlanner.mix(config.plan).runs > 0, isRaceWeek: isRaceWeek)
-        self.level = level
         let usual = UsualWeeks(of: day, level.week, config)
-        plain = .at(level) { [saved, past, targets] in
-            WeekPlanner(
-                day: day, log: log, bounds: .init(), startWeek: first.startWeek, saved: saved, past: past,
-                targets: targets, daysOff: today.daysOff, choice: today.choice, planBefore: planBefore,
-                level: $0, normal: $1, usual: usual, config: config)
+        let plainWeek = { [saved, past, targets] (level: LevelToday) -> WeekPlanner in
+            .at(level) {
+                WeekPlanner(
+                    day: day, log: log, bounds: .init(), startWeek: first.startWeek, saved: saved, past: past,
+                    targets: targets, daysOff: today.daysOff, choice: today.choice, planBefore: planBefore,
+                    level: $0, normal: $1, usual: usual, config: config)
+            }
         }
+        var plain = plainWeek(level)
+        // What a rest day would get counts too. If that is much more than usual, the day stays one.
+        if level.opensToday,
+            Self.isTooMuch(plain.lay().days.first?.workouts ?? [], input, config)
+        {
+            level.staysClosed()
+            plain = plainWeek(level)
+        }
+        self.level = level
+        self.plain = plain
         // A rest day that is open has the time of the day that was missed.
         usualMinutes = plain.config.plan.freeDay(day)?.minutes
         minutes = today.minutes ?? usualMinutes
@@ -223,6 +234,14 @@ final class Decision {
             isRacing = race(raceRules.limits).map { raceRules.limits.allows($0) } ?? false
         }
         if isRacing { self.rules = raceRules }
+    }
+
+    /// Whether these workouts bring a caution sign to a day that has none without them.
+    private static func isTooMuch(_ workouts: [Workout], _ input: DailyInput, _ config: Config) -> Bool {
+        var input = input
+        input.plannedKm = workouts.reduce(0) { $0 + ($1.run?.km ?? 0) }
+        input.plannedLoad = workouts.reduce(0) { $0 + $1.load(config.training) }
+        return DailyRules(input, config: config).caution.points > 0
     }
 
     private func race(_ limits: Limits) -> Workout? {

@@ -12,7 +12,8 @@ extension Decision {
             return rules.limits.allowsWalk
                 ? planner.workout(.walk, on: day, rules.limits, minutes: minutes, log) : nil
         }
-        guard level.offers else { return nil }
+        // The sign of much more training than usual counts what today's plan adds, so it is asked again here.
+        guard level.offers, rules.caution.points == 0 else { return nil }
         let entry = log[day]
         let hasOnlyLifted = entry.map { $0.lifts > 0 && $0.sessions.count == $0.lifts } ?? false
         let isFree = entry?.sessions.isEmpty ?? true
@@ -37,7 +38,7 @@ extension Decision {
             time = min(time, max(0, minutes - (pick.kind == .lift ? pick.minutes ?? lift : lift)))
         }
         // Without a usual week nobody can say how much more is a step and how much is a jump.
-        let load = min(time, loadMinutes(laid) ?? 0)
+        let load = min(time, loadMinutes(laid) ?? 0, minutesIn7Days(laid) ?? 0)
         let plan = config.plan
         func workout(_ part: PlanConfig.Part) -> Workout? {
             switch part {
@@ -66,7 +67,8 @@ extension Decision {
 
     /// One more run has to fit under the step of the week too, not only under the limits of the day.
     private func easyRun(_ limits: Limits, minutes: Int, _ laid: LaidWeek) -> Workout? {
-        guard limits.allows(.easy) else { return nil }
+        // A run without a distance isn't one of 0 km. The last 7 days have all of this week in them.
+        guard limits.allows(.easy), log.knowsKm(from: day.adding(days: -6), through: day) else { return nil }
         let last = day.weekStart.adding(days: 6)
         let week = laid.log.km(from: day.weekStart, through: last, races: false)
         var limits = limits
@@ -79,13 +81,23 @@ extension Decision {
     }
 
     /// Minutes of easy riding or running until the week is at what its level allows. `nil` on Normal, or if nobody
-    /// knows what is usual.
+    /// knows what is usual. 0 if some of this week isn't known, because it may have been a lot.
     func loadMinutes(_ laid: LaidWeek) -> Int? {
         guard let share = level.week.loadOfUsual,
             let usual = log.usualLoad(inWeekOf: day, config: config.training)
         else { return nil }
+        guard log.knowsLoad(from: day.weekStart, through: day) else { return 0 }
         let week = laid.log.load(from: day.weekStart, through: day.weekStart.adding(days: 6))
         return max(0, Int((share * usual - week) / config.training.easyEffort + 1e-9))
+    }
+
+    /// The same until the last 7 days are much more than usual, with what today still has in it.
+    private func minutesIn7Days(_ laid: LaidWeek) -> Int? {
+        guard let usual = log.usualLoad(on: day, config: config.training) else { return nil }
+        let planned = laid.days.first?.workouts.reduce(0) { $0 + $1.load(config.training) } ?? 0
+        let done = log.load(from: day.adding(days: -6), through: day)
+        return max(
+            0, Int((config.training.acwrHigh * usual - done - planned) / config.training.easyEffort + 1e-9))
     }
 
     // MARK: Why

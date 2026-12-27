@@ -344,12 +344,18 @@ extension DayLog {
     /// week, as in `acwr`. `nil` unless everything in the usual week is known. What nobody knows of this week can
     /// only make it higher.
     func loadRatioAtLeast(on day: LocalDate, planned: Double, config: TrainingConfig) -> Double? {
+        usualLoad(on: day, config: config).map { usual in
+            window(day, from: 6, to: 0).reduce(planned) { $0 + $1.knownLoad } / usual
+        }
+    }
+
+    /// The usual week of `load_ratio`.
+    func usualLoad(on day: LocalDate, config: TrainingConfig) -> Double? {
         let first = Self.usualWeekDays - 1
         let before = window(day, from: first, to: 7).map(\.load)
         guard isKnown(day, from: first, to: 7), !before.contains(nil) else { return nil }
         let usual = before.compactMap(\.self).reduce(0, +) / 3
-        guard usual >= config.loadMinUsual else { return nil }
-        return (window(day, from: 6, to: 0).reduce(planned) { $0 + $1.knownLoad }) / usual
+        return usual >= config.loadMinUsual ? usual : nil
     }
 
     /// `longest_30`: the longest single run in 30 days, races left out. `nil` if none is known.
@@ -568,6 +574,23 @@ extension DayLog {
         // A log from before there was a mark has only the sum.
         let isUnknown = entry.hasUnknownKm == true || entry.runs > 0 && entry.runKm == 0
         return isUnknown ? nil : entry.runKm
+    }
+
+    /// Whether every day has synced and has a distance for all of its runs.
+    func knowsKm(from first: LocalDate, through last: LocalDate) -> Bool {
+        isSynced(from: first, through: last)
+            && !days.contains { first <= $0.day && $0.day <= last && allKm(on: $0.day) == nil }
+    }
+
+    /// The same for the load.
+    func knowsLoad(from first: LocalDate, through last: LocalDate) -> Bool {
+        isSynced(from: first, through: last)
+            && !days.contains { first <= $0.day && $0.day <= last && $0.load == nil }
+    }
+
+    /// Something can be known of a day that hasn't synced, but never all of it.
+    private func isSynced(from first: LocalDate, through last: LocalDate) -> Bool {
+        isKnown(first) && isKnown(last) && gap.map { $0.upperBound < first || last < $0.lowerBound } ?? true
     }
 
     /// What was run on that day leaves this much of a limit. Nothing if nobody knows how far that was.
