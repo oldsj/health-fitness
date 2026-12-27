@@ -1,0 +1,354 @@
+* { box-sizing: border-box; margin: 0; padding: 0 }
+:root {
+  color-scheme: light dark;
+  --paper: #fcfcfa;
+  --ink: #171b20;
+  --quiet: #555f68;
+  --line: #dce1e5;
+  --tray: #f0f2f4;
+  --desk: #e8ecef;
+  --stop: #b3261e;
+  --focus: #225fb2;
+  --sleep: #bac5e5;
+  --moon: #2b3d69;
+  --food: #a8cec6;
+  --fork: #184a43;
+  --planned: #e0e6eb;
+  --plan-ink: #526271;
+  --open: #d3f4e8;
+  --open-ink: #094934;
+  --rim: #ffffff7a;
+  --cut: #ffffff60;
+  --shadow: #1221392c;
+  --float: #12213950;
+  --gutter: 22px;
+  background: var(--desk);
+  color: var(--ink);
+  font: 400 17px/1.35 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  letter-spacing: -.014em;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #101316;
+    --ink: #f6f7fa;
+    --quiet: #acb8c3;
+    --line: #2c343b;
+    --tray: #1b2025;
+    --desk: #22292f;
+    --stop: #ff8a80;
+    --focus: #93bfff;
+    --sleep: #485680;
+    --moon: #e3e9ff;
+    --food: #305e59;
+    --fork: #d3fff5;
+    --planned: #394550;
+    --plan-ink: #d5dfe7;
+    --open: #171d23;
+    --open-ink: #60d6ad;
+    --rim: #ffffff40;
+    --cut: #0002;
+    --shadow: #0008;
+    --float: #000b;
+  }
+}
+[hidden] { display: none !important }
+button, a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  min-width: 44px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-weight: 620;
+  letter-spacing: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button { width: 100% }
+button:disabled { cursor: wait }
+button:active, a:active { opacity: .76 }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px }
+h1, h2, .pick {
+  font-weight: 850;
+  font-stretch: expanded;
+  line-height: 1.1;
+  letter-spacing: -.041em;
+}
+h1 { font-size: 34px }
+h2 { font-size: 28px }
+strong, b { font-weight: 670 }
+p { text-wrap: pretty }
+.primary, .secondary {
+  min-height: 52px;
+  border-radius: 99px;
+  padding: 11px 18px;
+  font-weight: 670;
+}
+.primary { background: var(--ink); color: var(--paper) }
+.secondary { background: var(--tray) }
+.sign { width: 21px; height: 21px; stroke-linecap: round; stroke-linejoin: round; flex: none }
+.sign.right { width: 16px; color: var(--quiet); margin-left: auto }
+.sign.arrow { width: 18px }
+svg { display: block; overflow: visible }
+.cover, .board, .single, .place { filter: drop-shadow(0 5px 5px var(--shadow)) }
+.raised { filter: drop-shadow(-2px 7px 5px var(--float)) }
+.board svg, .token svg, .cover svg, .mini svg, .place svg, .single svg { width: 100%; height: auto }
+.board { margin-inline: auto; max-width: 100%; width: 308px; user-select: none }
+[data-action=day] { cursor: pointer; outline: none; touch-action: manipulation }
+[data-action=day]:focus-visible path:first-child { stroke: var(--focus); stroke-width: 4 }
+@media (hover:hover) {
+  .secondary:enabled:hover { background: var(--line) }
+  .option:hover, .record:hover, button.row:hover { background: var(--tray) }
+  .primary:enabled:hover, a.primary:hover { text-decoration: none; opacity: .88 }
+  [data-action=day]:hover path:first-child { stroke: var(--focus); stroke-width: 2 }
+}
+
+body:has(.phone) { display: grid; place-items: center; min-height: 100dvh }
+.phone {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  background: var(--paper);
+  isolation: isolate;
+}
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 30px 0 42px;
+  min-height: max(48px,env(safe-area-inset-top));
+  font-size: 16px;
+  font-weight: 680;
+  letter-spacing: .005em;
+}
+.phone::after {
+  content: "";
+  position: absolute;
+  width: 132px;
+  height: 5px;
+  background: var(--ink);
+  border-radius: 3px;
+  inset: auto 0 8px;
+  margin: auto;
+  pointer-events: none;
+}
+@media (min-width: 540px) {
+  .phone { height: 844px; width: 390px; border-radius: 44px }
+}
+#page {
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: none;
+  outline: none;
+}
+#page > section {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 18px var(--gutter) max(26px,env(safe-area-inset-bottom));
+}
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 6px }
+header span, .date { font-weight: 590; color: var(--quiet) }
+.date span { margin-inline: 2px }
+#page .opening {
+  text-align: center;
+  justify-content: space-evenly;
+  gap: 20px;
+  padding-bottom: max(42px,env(safe-area-inset-bottom));
+}
+.cover { width: min(100%, 35vh, 305px); margin: auto auto 0 }
+.welcome { margin-block: 9px auto }
+.welcome h1 { font-size: 45px; line-height: 1.02; letter-spacing: -.046em }
+.welcome p, .permission p {
+  text-wrap: balance;
+  color: var(--quiet);
+  margin: 17px auto 0;
+  font-size: 19px;
+  line-height: 1.38;
+  max-width: 322px;
+}
+.opening .primary { min-height: 56px; font-size: 18px }
+.opening .sign { width: 22px; height: 22px }
+
+/* Today. Only the part above the steps button changes between openings. */
+.answer { display: flex; flex-direction: column; align-items: stretch; gap: 0; text-align: left }
+.today.a .answer { flex: 1 }
+.today .pick { min-height: 44px }
+.pick { font-size: 37px; justify-content: space-between; display: flex; align-items: baseline }
+.miles { letter-spacing: -.04em; font-size: .84em; font-weight: 750; white-space: nowrap }
+.reason, .question { font-size: 20px; line-height: 1.27; font-weight: 590; letter-spacing: -.022em; margin-top: 7px }
+.reason { text-wrap: balance }
+.a .pick { font-size: 49px; margin-top: 8px }
+.a .reason { margin-top: 12px }
+.place {
+  margin: auto;
+  width: min(100%, 230px);
+  padding-block: 10px;
+}
+#page .b .board { margin: 12px auto 15px }
+.c header h1 { font-size: 30px }
+.c header span { font-size: 15px }
+.findings { margin-top: 18px }
+.finding, .record { display: flex; align-items: center; gap: 14px; min-height: 82px }
+.finding + .finding, .record + .record { border-top: 1px solid var(--line) }
+.finding strong { font-size: 18px }
+.finding span { display: block; font-size: 15px; color: var(--quiet); margin-top: 4px }
+.token { width: 52px; flex: none; filter: drop-shadow(0 2px 2px var(--shadow)) }
+.c .date { margin: 23px 0 5px }
+.actions { padding-top: 19px; margin-top: auto }
+.actions .primary { margin-bottom: 12px }
+.row { min-height: 54px; gap: 12px }
+.incoming .row { display: flex; align-items: center; font-weight: 620 }
+.row + .row { border-top: 1px solid var(--line) }
+.row > svg:first-child { width: 23px; flex: none }
+.row .value { margin-left: auto; color: var(--quiet); font-size: 16px; font-weight: 500 }
+.row .right { margin-left: -5px }
+.sync, .import-note { color: var(--quiet); font-size: 15px; margin: 11px 0; text-align: center }
+.wrong { min-height: 52px; font-size: 16px; font-weight: 550 }
+.wrong .sign { width: 19px }
+
+/* Nothing in the sparse case presumes what the person does. */
+.little h2 { margin: 30px 0 8px; font-size: 26px }
+.little > p { color: var(--quiet) }
+.records { margin: 12px 0 }
+.record { font-size: 19px; justify-content: flex-start; font-weight: 640 }
+.progress { font-size: 16px; padding: 10px 0 }
+.ticks { display: flex; gap: 4px; height: 7px; margin-top: 10px }
+.ticks > * { flex: 1; background: var(--line); border-radius: 2px }
+.ticks b { background: var(--quiet) }
+.recheck { margin: auto 0; padding: 15px 0 10px }
+.recheck p { color: var(--quiet); font-size: 16px }
+.recheck p:first-child { color: var(--ink); font-weight: 620; margin-bottom: 4px }
+.recheck button { margin-top: 16px }
+.paused h2 { font-size: 40px; margin: 70px 0 14px }
+.paused p { font-size: 22px; font-weight: 600; margin-bottom: 36px }
+.stop { color: var(--stop) }
+.paused .wrong { margin-top: auto }
+
+/* System stand-in and drill-down sheets stay inside the phone. */
+#overlay {
+  display: flex;
+  align-items: end;
+  position: absolute;
+  inset: 0;
+  background: #060d1c66;
+}
+.sheet {
+  width: 100%;
+  max-height: calc(100% - max(56px,env(safe-area-inset-top)));
+  border-radius: 32px 32px 0 0;
+  background: var(--paper);
+  padding: 7px var(--gutter) max(38px,env(safe-area-inset-bottom));
+  outline: none;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.sheet nav { display: flex; margin-bottom: 6px }
+.sheet .done, .sheet .back { width: auto; padding-inline: 6px }
+.sheet .done { margin-left: auto }
+.sheet .back { gap: 3px; margin-left: -10px }
+.sheet > p:not(.question,.kept,.note) { color: var(--quiet); margin-top: 8px }
+.sheet .board { margin-block: 18px; width: 290px }
+.sheet .primary { margin-top: 24px }
+.sheet .pair { display: flex; gap: 10px; margin: 19px 0 6px }
+.pair .primary { margin-top: 0 }
+.sheet .row { border-bottom: 1px solid var(--line) }
+.kept { display: flex; gap: 7px; font-weight: 600; align-items: center }
+.permission { text-align: center; padding: 28px 0 6px }
+.permission .sign { width: 37px; height: 37px; margin: 0 auto 16px }
+.permission h2 { font-size: 24px; font-weight: 730; letter-spacing: -.02em }
+.permission p { margin-top: 10px; font-size: 17px; color: var(--ink) }
+.options { margin-top: 16px }
+.option { text-align: left; justify-content: space-between; min-height: 57px; padding: 11px 0; font-weight: 510 }
+.option + .option, .steps li + li { border-top: 1px solid var(--line) }
+.effort { display: flex; align-items: end; gap: 3px; height: 68px; margin: 14px 0 }
+.effort > * { flex: 5; background: #60d6ad; border-radius: 6px 6px 0 0; height: 32px }
+.effort b { flex: 34; height: 50px }
+.steps li { display: flex; align-items: center; justify-content: space-between; min-height: 52px }
+.note { display: flex; gap: 10px; padding: 16px; background: var(--tray); border-radius: 18px; margin: 14px 0 }
+.single { width: 158px; margin: 25px auto }
+.key { display: flex; align-items: center; gap: 6px; justify-content: center }
+.key svg + svg { margin-left: 20px }
+dl { display: grid; grid-template-columns: 1fr auto; row-gap: 8px; margin: 18px 0 }
+dt { color: var(--quiet) }
+dd { font-weight: 620; text-align: right }
+.past-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 16px;
+  min-height: 94px;
+  width: 100%;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+.past-row strong { display: block; font-size: 18px; margin-bottom: 4px }
+.past-row span span { font-size: 15px; color: var(--quiet); font-weight: 450 }
+.mini { flex: none; width: 82px }
+.weeks .mini { width: 113px }
+.weeks .past-row { min-height: 142px; gap: 24px }
+.weeks .past-row strong { font-size: 21px }
+.weeks .past-row span span { font-size: 17px }
+.weeks header { margin-bottom: 18px }
+.import-note { margin-block: auto }
+.read-body { margin: auto 0; padding-bottom: 50px; text-align: center }
+.read-body > svg { margin: 0 auto 22px }
+.read-body p { margin-top: 12px; font-weight: 520; color: var(--quiet) }
+.sparse h2 { font-size: 24px }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sheet { animation: sheet-in .16s ease-out }
+  .arrive, .reading .read-body, .next, .last, .reading .finding, .reading .finding span, .weeks .past-row > span + span {
+    animation: reveal .34s ease-out backwards;
+  }
+  .next { animation-delay: .55s }
+  .last { animation-delay: 1.12s }
+  .reading .finding { animation-delay: calc(.98s * var(--i)) }
+  .reading .finding span { animation-delay: calc(.98s * var(--i) + .44s) }
+  .weeks .past-row > span + span { animation-delay: calc(.65s * var(--i) + .19s) }
+  .snap { animation: snap-in .32s backwards; animation-delay: calc(.65s * var(--i,0) + .052s * var(--n)) }
+}
+@keyframes sheet-in { from { opacity: .25 } }
+@keyframes reveal { from { transform: translateY(9px); opacity: 0 } }
+@keyframes snap-in {
+  0% { transform: translate(var(--x),var(--y)); opacity: 0 }
+  52% { transform: translate(calc(var(--x)*.18),calc(var(--y)*.18)); opacity: 1 }
+  77% { transform: translateY(2px) }
+  100% { transform: translate(0) }
+}
+
+@media (max-width: 370px) {
+  :root { --gutter: 16px }
+  .a .pick { font-size: 41px }
+  .c header h1 { font-size: 26px }
+  .finding { gap: 8px }
+  .finding strong { font-size: 16px }
+  .row { gap: 8px; font-size: 16px }
+  .row .value, .progress p { font-size: 14px }
+  .weeks .past-row { gap: 12px }
+  .weeks .mini { width: 92px }
+  .welcome h1 { font-size: 39px }
+}
+@media (max-height: 800px) and (max-width: 539px) {
+  #page > section { padding-top: 8px }
+  .cover { width: min(95%,32vh) }
+  .place { width: min(24vh,210px) }
+  #page .today .board { width: min(34vh,270px) }
+  .finding, .record { min-height: 70px }
+  .findings, .c .date { margin-top: 10px }
+  .little h2 { margin-top: 16px }
+  .weeks .past-row { min-height: 17vh }
+  .actions { padding-top: 10px }
+  .sync { margin-block: 8px }
+}

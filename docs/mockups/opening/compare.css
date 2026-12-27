@@ -1,0 +1,63 @@
+.compare { max-width: 1212px; margin: auto; padding: 36px 36px 52px }
+.byline, .byline strong, .compare h2, .links { display: flex; align-items: center }
+.byline { justify-content: space-between; margin-bottom: 26px; font-size: 15px; color: var(--quiet) }
+.byline strong { font-size: 22px; font-weight: 780; gap: 9px; color: var(--ink); letter-spacing: -.045em }
+.compare > h1 { font-size: clamp(2rem,4vw,3rem); margin-bottom: 32px; letter-spacing: -.052em }
+.choices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 28px }
+article { display: flex; flex-direction: column; container-type: inline-size }
+.sample {
+  background: var(--paper);
+  border-radius: 9cqw;
+  width: 100%;
+  aspect-ratio: 360 / 404;
+  margin-bottom: 23px;
+  font-weight: 400;
+  text-decoration: none;
+}
+.sample:hover { text-decoration: none }
+.preview { width: 84%; pointer-events: none; display: flex; flex-direction: column }
+.preview h1, .preview.c header h1 { font-size: 7.5cqw }
+.preview header span, .preview .date { font-size: 4.25cqw }
+.preview .pick { font-size: 9cqw }
+.preview .reason { font-size: 4.85cqw; margin-top: 1.5cqw }
+.preview.a .pick { font-size: 12cqw }
+.preview .place { width: 46cqw; padding: 5cqw 0 0 }
+.preview .board { width: 62cqw; margin: 2cqw auto 3cqw }
+.preview .findings { margin-top: 2cqw }
+.preview .finding { min-height: 19cqw; gap: 3cqw }
+.preview .finding strong { font-size: 4.5cqw }
+.preview .finding span { font-size: 4cqw; margin-top: 1cqw }
+.preview .token { width: 12cqw }
+.preview.c .date { margin: 5cqw 0 1cqw }
+.compare h2 { font-size: min(6.6cqw,24px); gap: 9px; margin-bottom: 12px; font-weight: 770 }
+.compare h2 span {
+  display: grid;
+  width: 1.7em;
+  height: 1.7em;
+  place-items: center;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 50%;
+  font-size: .67em;
+  font-weight: 720;
+}
+.compare p { font-size: clamp(15px,4.65cqw,17px); margin-bottom: 4px }
+.compare p + p { color: var(--quiet); margin-bottom: 18px }
+.links { gap: 6cqw; margin-top: auto; font-size: clamp(15px,4.6cqw,17px) }
+.links .primary { width: 34%; min-height: 48px; padding: 10px 12px }
+.links .primary::after { content: "→"; font-size: 1.15em }
+.links a + a { text-decoration: underline; text-decoration-color: var(--quiet); text-underline-offset: 4px }
+@media (min-width: 841px) and (max-width: 1050px) {
+  .compare { padding-inline: 22px }
+  .choices { gap: 18px }
+  .links { gap: 4cqw }
+}
+@media (max-width: 840px) {
+  .compare { max-width: 445px; padding: max(24px,env(safe-area-inset-top)) 20px 56px }
+  .byline { margin-bottom: 16px; font-size: 14px }
+  .byline strong { font-size: 19px; gap: 6px }
+  .byline svg { width: 30px }
+  .compare > h1 { margin-bottom: 24px }
+  .choices { grid-template-columns: minmax(0,1fr); gap: 44px }
+  .sample { margin-bottom: 18px }
+}
