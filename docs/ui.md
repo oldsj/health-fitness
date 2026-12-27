@@ -4,7 +4,7 @@ How the iPhone and Apple Watch apps look, read and behave. It is called "Trainin
 
 The pictures are in [mockups/index.html](mockups/index.html). Open it in a browser, best on a phone. It needs no server and loads nothing from outside. The runner, dates and numbers there are invented and tell one story, so they agree from screen to screen. The watch lift and the watch run can be tapped through.
 
-The look of the week is newer than those pictures. It is a honeycomb of seven pieces that snap together: [mockups/snap/index.html](mockups/snap/index.html), version **B**, drawn for real in `apple/Design`. Where an older mock-up shows bricks, a wall, a color field, a shared base or a tower of weeks, [the honeycomb](#the-honeycomb) as described here wins. In that mock-up a tap places the piece. In the app it happens by itself. [mockups/round-2.html](mockups/round-2.html) is still right for four release 1 screens: Change today, a day that's getting worse, "I saw someone" and settings.
+The look of the week is newer than those pictures. It is a honeycomb of seven pieces that snap together: [mockups/snap/index.html](mockups/snap/index.html), version **B**, drawn for real in `apple/Design`. Where an older mock-up shows bricks, a wall, a color field, a shared base or a tower of weeks, [the honeycomb](#the-honeycomb) as described here wins. In that mock-up a tap places the piece. In the app it happens by itself. [mockups/round-2.html](mockups/round-2.html) is still right for four release 1 screens: Change today, a day that's getting worse, "I saw someone" and settings. For the first launch there are three ideas in [mockups/opening/index.html](mockups/opening/index.html). The owner picked **B**, "Your weeks fall into place", and [the opening](#the-opening) here is newer.
 
 [recommendation.md](recommendation.md) owns the rules and [architecture.md](architecture.md) the data. If this page disagrees with them, they win. [food-and-weight.md](food-and-weight.md) has the food rules, and [records.md](records.md#where-it-shows) what the screens about bests and progress say. Filming a jump and bar speed are in [measuring.md](measuring.md), not drawn yet. How a run is recorded is in [running.md](running.md). [plan.md](plan.md) owns the order of work.
 
@@ -62,7 +62,7 @@ Settings open from the ⋯ button on Today. A running lift takes over the whole 
 
 | Release | Phone | Watch |
 | --- | --- | --- |
-| **1**, first wrist version (step 7) | Today without a score, Change today, sore spots, visits, "Something feels wrong", setup, settings | Pick, steps, Start, feel, sore spot check-in, "Something feels wrong", lift day without sets |
+| **1**, first wrist version (step 7) | Today without a score, Change today, sore spots, visits, "Something feels wrong", [the opening](#the-opening), settings | Pick, steps, Start, feel, sore spot check-in, "Something feels wrong", lift day without sets |
 | **1**, after steps 44 and 45 | | [The run itself](#during-a-run), recorded by our app |
 | **1**, after steps 8 to 10 | Recovery, load, sore spot charts | Score in the reason, complication, Smart Stack |
 | **2** | The Plan tab: the week, rearranging it, past weeks, "too tight", road to race day | "Move to tomorrow", the week's cells after a workout and on a rest day |
@@ -74,18 +74,40 @@ Past weeks come in release 2. Release 1 shows this week, on Today.
 
 ## Phone screens
 
-### Setup
+### The opening
 
-**Purpose:** get to a week that is the user's own, in a few taps. Nothing assumes that they run.
+**Purpose:** from the first launch to Today with one tap of ours, and something of the user's own on the way. No forms. Nothing assumes that they run.
 
-1. **"What do you want in your week?"** Five [starting mixes](recommendation.md#the-mix), each with its week as a small honeycomb and one line: Get moving, Strength, A bit of both, Riding, Running. None is chosen in advance. A bit of both asks "Runs or rides?"
-2. **"Your week":** one line for each kind, with − and +. Zero is a normal answer.
-3. **When:** the days and the time on them, days a week, and what to do on days off.
-4. **Only what this week needs.** With runs: the heart rate limit. With a long run: its day. With rides or walks: how long. With lifts: "Do your lift days always train legs?" Without lifts, one line: "Two short lifts a week are worth it for anyone. You can add them any time."
-5. **Apple Health,** then **"What I found":** how many of each kind and, with runs, the usual week, the longest run in 30 days and the most to run today. A run can be marked as a race or left out. "What was your longest run this month?", with "I haven't run", comes here and [on Today](#today), and only if the known days go back less than 30 days. For as long as the question would be there, the answer is, with "Change", because the most to run follows from it. Above 45 km the app asks once more: "85 km, is that right?"
-6. **The first week,** laid out on its days. It comes last, because how long each workout is depends on what Health had. How many workouts won't fit is already said under "When".
+1. **The first page:** a week with only its icons and one piece about to go in, "Start with your history", "Your recent workouts and sleep help pick your daily workout." and one button, "Use Apple Health". It doesn't promise a pick for today, because nobody knows yet whether there is enough for one. "Bring in a saved copy" is small, below the button.
+2. **Apple's own question** about Health. Our sentence in it asks for all recorded data, not only the last 30 days, because that is where the user chooses.
+3. **"Your weeks":** each of the last four weeks snaps together from its seven pieces as it comes in, the newest first, beside "Last week" and "3 runs · 2 lifts · 14 mi". Below them: "Bringing in your newest weeks first". It goes on as soon as there is a pick, or once the last 90 days are read.
+4. **"This week"** snaps together the same way, large, with today's workout and its reason below it. After about 3 seconds Today opens. Sleep is read last, and a poor night can change the pick, so "Your weeks" stays until the nights count, for 3 seconds at most. What "This week" says doesn't change while it is on screen.
+5. **Today,** with a pick, or [waiting for the past](#waiting-for-the-past). If the nights take longer, a small line says "Your last nights are still coming in", also on "This week".
 
-From release 2, the first page also has "Training for a race?".
+**The weeks are only a picture:**
+
+- **Nothing in it is guessed.** Only whole weeks are drawn. A day that nobody knows isn't a day of rest, so a week with one stays out, and so does every week before it.
+- **Little or nothing in Health:** there is nothing to snap together. "Looking in Apple Health" says what is here so far, "5 nights of sleep", "8 days of history", and Today opens without "This week". The same words come up if reading takes longer than a moment.
+- **It holds nothing up.** Once the 90 days that the rules look at are in, a tap anywhere goes to Today, and closing the app does too: from then on every launch opens on Today. While a sore spot or an emergency sign waits for the user, "This week" is left out. If Health can't be read: "Try again", and "Go on without it". If nothing comes in for 20 seconds: "Apple Health is taking long. The app keeps reading.", with "Go on without it". Today doesn't wait longer for it either. If the end can't be saved: "This can't be saved right now.", with "Try again" and "Go on anyway".
+- **Reduce Motion** shows each picture finished. VoiceOver hears one sentence for each, and it waits for a tap.
+
+Closing the app before the past is in loses nothing. The next launch goes on where it stopped, without the first page. Someone who set the app up in an older version doesn't see any of it.
+
+**The week starts as a guess** from [the usual week](recommendation.md#the-usual-week-from-the-past). Settings says so: "This is the app's guess, from your last 8 weeks. Change what doesn't fit." If the past shows no usual week, there is no guess, and no pick from the app's own idea of one. As soon as it is the only thing missing, Today asks "What do you want in your week?", with the five [starting mixes](recommendation.md#the-mix). None is chosen in advance. A bit of both asks "Runs or rides?"
+
+#### Later questions
+
+What setup used to ask comes later, below today's workout, one question at a time. Each has the app's guess in it, and nothing waits for an answer. They come in the order of how much they change the pick:
+
+1. **"Was your 13 mi run on Sun, Apr 5 a race?"** Yes or No, for a run that is [much longer than any other](recommendation.md#race-day), with "The most to run follows from it." It is asked in any week, and without one too.
+2. **How many of each:** "You usually run 3 times and lift twice. Keep that?" Yes or Change. What the app wouldn't plan by itself is in it: ", on 6 days a week", ", sometimes twice on one day".
+3. **"What was your longest run this month?"**, with "I haven't run", only if the known days go back less than 30 days. Its answer stays on Today, with "Change", for as long as it counts, because the most to run follows from it. Above 45 km the app asks once more: "85 km, is that right?"
+4. **Days without training:** "You usually don't train on Monday and Friday. Are those your rest days?", with "After a missed day, a rest day can have a workout." "Yes, my usual rest days", "No, I can't then", or "Something else", which opens all days with their times. Until there is an answer, these days are free like the others. Someone whose settings already leave days out is asked once too: "Nothing is planned on Tuesday. Is that your rest day?"
+5. **The time on the days:** "The app plans up to 60 min on weekdays and 120 min on weekends. Does that fit?" The past can't say how much time there is, so the words don't claim it.
+6. **The day of the long run,** if the past names one: "Your long run is usually on Sunday. Keep that?"
+7. **"Do your lift days always train legs?"**, for someone who lifts with another app.
+
+Numbers 4 to 7 wait until there is a pick. None is asked while the last 90 days are still coming in, or while a sore spot, a stop, "Did you train legs today?" or a rest day that a missed one opened waits for the user. The heart rate limit, the length of rides, walks and lifts, what to do on days off, and units are only in Settings.
 
 ### Today
 
@@ -93,14 +115,15 @@ From release 2, the first page also has "Training for a race?".
 
 From top to bottom:
 
-1. **The day:** name of the workout, weekday and minutes, then [today's open place with the piece that fits](#today-one-place-one-piece). Last night is one small line on it. For a run, one more line of what: "6 times 2 minutes hard".
-2. **The reason,** one sentence from the engine.
-3. **What to do now.** Run: "Ready on your watch. Open the app there and tap Start." The phone can't start a run, so it shows no Start button. Without a watch that has the app, a run is started like a ride. Ride or walk: "Start it in the Workout app. It shows up here by itself." Lift from release 3: a Start button.
-4. **How do you feel?** Fine, Tired, Ill. Below it, always: [Something feels wrong](#something-feels-wrong). Both stay at the bottom of the screen while the rest scrolls.
-5. **What went into this:** recovery, sleep, the week so far, sore spots. With runs in it, the last 7 days of running. Each row opens its detail.
-6. **What would change it:** up to two lines.
-7. **This week:** once today is done, and on a rest day from the morning, the week takes the place of the open place. Before that, a line opens it.
-8. **Change today.**
+1. **The day:** name of the workout, weekday and minutes.
+2. **The reason,** one sentence from the engine. Below it, what to do in a line: "6 times 2 minutes hard". Last night is one small line there too.
+3. **[Today's open place with the piece that fits](#today-one-place-one-piece).** All of this is in view without scrolling, also on the smallest phone, where the picture gets smaller.
+4. **What to do now.** Run: "Ready on your watch. Open the app there and tap Start." The phone can't start a run, so it shows no Start button. Without a watch that has the app, a run is started like a ride. Ride or walk: "Start it in the Workout app. It shows up here by itself." Lift from release 3: a Start button.
+5. **How do you feel?** Fine, Tired, Ill. Below it, always: [Something feels wrong](#something-feels-wrong). Both stay at the bottom of the screen while the rest scrolls.
+6. **What went into this:** recovery, sleep, the week so far, sore spots. With runs in it, the last 7 days of running. Each row opens its detail.
+7. **What would change it:** up to two lines.
+8. **This week:** once today is done, and on a rest day from the morning, the week takes the place of the open place. Before that, a line opens it.
+9. **Change today.**
 
 | State | What differs |
 | --- | --- |
@@ -126,14 +149,17 @@ From top to bottom:
 Until the past is enough for a pick ([what opens when](recommendation.md#what-opens-when)), Today has everything else, in plain rows:
 
 1. **Sore spots first,** if one waits for the user, as on any day: a stop with "I saw someone", a check-in, a new one to describe.
-2. **"Waiting for your history":** how far away the pick is, "16 more days until your daily pick", and how many of the 28 days there are so far. If something comes sooner, it is named too: "Before that: 9 more nights until your recovery score".
-3. **Why, and one main button.** Health gave no workouts of other apps, or the user shared only a part of it: "Read Apple Health again". All of it is here: "There is nothing older". The other one, and "Bring in StrongLifts history" for someone who lifts, are quiet buttons below it.
-4. **The most to run today,** with "easy only", "with walking breaks" or "no hills" where that holds, or "No run today" and why. On race day the race, with "no hills" too. Below it "What was your longest run this month?", and then the answer with "Change". Until there is one it says "Runs stay easy until you say.", or "short and easy" while the most to run is the shortest there is. When rest is the better choice, that sentence comes first, under "If you run all the same", and on the lift too. Then the next of the user's own workouts, as on a lift day.
-5. **What is here so far:** recovery, sleep, this week, running, sore spots.
+2. **"Record a workout":** "There isn't enough history to pick a workout yet. You can still record one." If only a week is missing, "What do you want in your week?" stands here ([the opening](#the-opening)).
+3. **"Record a run":** the most to run today, "Up to 3 km", with "easy only", "with walking breaks" or "no hills" where that holds, and where it starts. Or "No run today" and why. On race day the race, with "no hills" too. When rest is the better choice, that sentence comes first, under "If you run all the same", and on the lift too.
+4. **"Record a lift":** the next of the user's own workouts, as on a lift day, or how to add one. Without a week both a run and a lift are there.
+5. **One question,** if there is one ([later questions](#later-questions)). Until the longest run is known it says "Runs stay easy until you say.", or "short and easy" while the most to run is the shortest there is.
+6. **"Waiting for your history":** how far away things are, each with its progress and the nearest first: "9 more nights until your recovery score", "16 more days until your daily pick, 12 of 28 days so far".
+7. **Why, and what helps.** Health gave no workouts of other apps, or the user shared only a part of it: "Read Apple Health again". All of it is here: "There is nothing older". The other one, and "Bring in StrongLifts history" for someone who may lift, are quiet buttons below it.
+8. **What is here so far:** recovery, sleep, this week, running, sore spots.
 
-"How do you feel?" and "Something feels wrong" stay at the bottom. "There is nothing older" asks once more and says what follows: the pick starts today, short and easy. The question about the longest run, or its answer, stays below the pick for as long as it counts. Settings has a switch that takes it back.
+"How do you feel?" and "Something feels wrong" stay at the bottom. "There is nothing older" asks once more and says what follows: the app picks workouts from today on, short and easy. Settings has a switch that takes it back.
 
-On Plan, parts 2 and 3 stand in for the race and the week. The last 30 mornings, what is still planned in the running chart, and the week in "Change your week" are left out too. Once there is a pick, "What went into this" ends with the next step, as long as there is one.
+On Plan, parts 6 and 7 stand in for the race and the week. If only a week is missing, it asks for one, as on Today. The last 30 mornings, what is still planned in the running chart, and the week in "Change your week" are left out too. Once there is a pick, "What went into this" ends with the next step, as long as there is one.
 
 **Change today** opens a sheet: Easier, up to two swaps, Something else, Not today. One tap each, no reason asked. With a `stop` there is no run in the list, and none under Something else.
 
@@ -159,7 +185,7 @@ It isn't red. Red is for `stop`.
 
 ### Settings
 
-From ⋯ on Today. It holds what setup asked, the user's data, and nothing the app can work out by itself.
+From ⋯ on Today. It holds everything about the user's week, their data, and nothing the app can work out by itself.
 
 | Group | Rows |
 | --- | --- |
@@ -170,7 +196,7 @@ From ⋯ on Today. It holds what setup asked, the user's data, and nothing the a
 | Your data | What the app found, Apple Health access, save a copy, bring in a copy, bring in StrongLifts history, and what came from it with Undo |
 | About | How today's workout is picked, days left on this test version |
 
-Rows for a kind that isn't in the week are hidden. A change to the week shows the days left, laid out again, before it's saved. A kind that's new says how it starts: "The first runs are 20 minutes, mostly walking."
+What of the week is still the app's guess is said on top. Saving "Change your week" makes all of it the user's own. Rows for a kind that isn't in the week are hidden. A change to the week shows the days left, laid out again, before it's saved. A kind that's new says how it starts: "The first runs are 20 minutes, mostly walking."
 
 "Save a copy" says that sore spots, check-ins and answers are only on this phone, and when the last copy was made. The last line is "This is a training aid, not medical advice." There is no setting for pain limits: only a [visit](#stop-and-see-someone) changes them.
 
@@ -219,7 +245,7 @@ In the first version the goal is on top, there are no past weeks, and a workout 
 
 In release 2 the app can't see what is in a lift, so every lift counts as leg lifting. Fewer moves fit, and both lifts are called "Lift".
 
-**After a missed day.** One line in a box under today's piece, with [the rule](recommendation.md#a-missed-day) in plain words and one tap for the other way:
+**After a missed day.** One line in a box between today's words and the piece, so that it is in view without scrolling, with [the rule](recommendation.md#a-missed-day) in plain words and one tap for the other way:
 
 | When | What it says | The tap |
 | --- | --- | --- |

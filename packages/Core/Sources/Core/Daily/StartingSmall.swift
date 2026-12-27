@@ -3,7 +3,7 @@ extension DayLog {
     /// Which week of the run-walk start `day` is in, from 1. `nil` once it is over, and for someone
     /// who already ran before.
     ///
-    /// A week counts when it had 2 runs, or the only one in the mix, and none went over a sore
+    /// A week counts when it had 2 runs, or the only one that the user wants in it, and none went over a sore
     /// spot's limit. With a sore spot each week is done twice. 28 days without a run start it again.
     func runWalkStart(
         on day: LocalDate, pain: [PainRecord], statuses: [PainStatus], config: Config
@@ -11,7 +11,8 @@ extension DayLog {
         guard let new = newRunner(on: day, config: config) else { return nil }
         let hurt = zip(pain, statuses).filter { $1.state != .resolved && $1.area.affectsRunning }
         let week = weeksDone(
-            since: new.first, on: day, runs: config.plan.mix.inRange.runs,
+            since: new.first, on: day,
+            runs: config.plan.runsToCount(of: config.plan.mix.inRange),
             openedOn: hurt.map(\.0.issue.openedOn),
             overLimit: Set(
                 hurt.flatMap { record, status in
@@ -66,7 +67,7 @@ extension DayLog {
             .map({ first.weekStart.adding(days: $0) })
         {
             let week = (0..<7).map { monday.adding(days: $0) }.filter { $0 >= first }
-            guard week.reduce(0, { $0 + (self[$1]?.runs ?? 0) }) >= min(2, max(1, runs)),
+            guard week.reduce(0, { $0 + (self[$1]?.runs ?? 0) }) >= runs,
                 overLimit.isDisjoint(with: week)
             else { continue }
             halves += openedOn.contains { $0 <= week.last! } ? 1 : 2

@@ -11,8 +11,8 @@ struct TodayPage: View {
     /// What was on screen before the workout was saved, until its piece is in.
     @State private var landing: Shown?
     @State private var isIn = false
-    /// The lines above the picture, which keep their place until then.
-    @State private var how: [String]?
+    /// The lines above the picture are still the ones from before, so that it keeps its place until then.
+    @State private var above: Shown?
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var size
 
@@ -37,8 +37,9 @@ struct TodayPage: View {
         var day: LocalDate
         var week: WeekPiece
         var how: [String]
-        var reason: String
+        var reason: String?
         var next: String?
+        var missed: MissedDay?
     }
 
     private var known: Known { model.known }
@@ -99,7 +100,7 @@ struct TodayPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 if isAboutSoreSpots { rows }
-                WaitingForHistory()
+                if known.needsWeek { WeekWanted() } else { RecordYourOwn() }
                 VStack(spacing: 10) {
                     if !isAboutSoreSpots { rows }
                     if model.runs {
@@ -108,23 +109,24 @@ struct TodayPage: View {
                                 ? "Race day"
                                 : model.own.run == nil
                                     ? "No run today"
-                                    : model.own.runAdvice == nil
-                                        ? "The most to run today" : "If you run all the same",
+                                    : model.own.runAdvice == nil ? "Record a run" : "If you run all the same",
                             mostToRun)
-                        longestRunQuestion
                     }
                     if let nextLift = model.nextLift {
                         LiftCard(next: nextLift, advice: model.own.liftAdvice?.text)
-                    } else if model.week?.mix.lift ?? 0 > 0 {
+                    } else if model.lifts {
                         fact(
-                            "Your workouts",
-                            model.own.liftNote?.text ?? "Add them under Lift, to log them on your watch.")
+                            "Record a lift",
+                            model.own.liftNote?.text
+                                ?? "Add your workouts under Lift, to log them on your watch.")
                     }
+                    questions
                     // What it says about starting a race isn't a plan.
                     if known.beforeRace != nil { GoalRows() }
                     nightsQuestion
                     ForEach(known.spots.filter { $0.status.state == .worse }) { GettingWorse(spot: $0) }
                 }
+                if !known.needsWeek { WaitingForHistory() }
                 group("What is here so far") { soFar }
                 testDays
             }
@@ -147,7 +149,7 @@ struct TodayPage: View {
         guard model.own.race != nil || model.own.run != nil else { return model.mostToRun }
         return [
             model.own.runAdvice?.text,
-            ([model.mostToRun] + (model.own.run?.words ?? [])
+            ([(model.own.run == nil ? "" : "Up to ") + model.mostToRun] + (model.own.run?.words ?? [])
                 + (model.own.race?.run?.noHills == true ? ["no hills"] : [])).joined(separator: ", ") + ".",
             model.own.runNote?.text,
             model.hasWatch
@@ -157,15 +159,18 @@ struct TodayPage: View {
     }
 
     private var today: some View {
+        let (week, weekday) = (model.picture(), Weekday(rawValue: known.today.weekday)!)
         let now = Shown(
-            day: known.today, week: model.picture(), how: how(pick.pick) + night,
-            reason: pick.reason.text,
-            next: next)
+            day: known.today, week: week, how: how(pick.pick) + night,
+            reason: week.hasReason(on: weekday) ? pick.reason.text : nil, next: next,
+            missed: pick.missedDay)
         let shown = landing ?? now
         return TodayScreen(
-            week: shown.week, today: Weekday(rawValue: known.today.weekday)!, how: how ?? shown.how,
-            rest: rest, reason: shown.reason, next: shown.next, isIn: isIn
+            week: shown.week, today: weekday, how: (above ?? shown).how, rest: rest,
+            reason: (above ?? shown).reason, next: shown.next, isIn: isIn
         ) {
+            if let missed = (above ?? shown).missed { missedDay(missed) }
+        } more: {
             more
         }
         .safeAreaInset(edge: .bottom) { feel }
@@ -180,13 +185,13 @@ struct TodayPage: View {
                 let done = now.week.days.first(where: { $0.id == open.id }), done.state == .done,
                 done.kind != .rest
             else { return }
-            (landing, how) = (before, before.how)
+            (landing, above) = (before, before)
             withAnimation(.pieceDrop) {
                 isIn = true
             } completion: {
                 landing = nil
                 isIn = false
-                withAnimation { how = nil }
+                withAnimation { above = nil }
             }
         }
     }
@@ -195,6 +200,8 @@ struct TodayPage: View {
     /// normal and changes nothing, so then there is no word about it.
     private var night: [String] {
         guard pick.pick.kind != .race, !pick.isDone else { return [] }
+        // Only the first time. The opening doesn't wait for them, and a poor one changes the pick.
+        if model.isReadingNights { return ["Your last nights are still coming in"] }
         let before = known.beforeLastNight(pick).map { was in
             "Last night is in. Before that, today was \(was.kind == .rest ? "a day of rest" : was.words(unit))."
         }
@@ -259,7 +266,6 @@ struct TodayPage: View {
 
     @ViewBuilder private var more: some View {
         VStack(spacing: 10) {
-            if let missed = pick.missedDay { missedDay(missed) }
             if let second = pick.second {
                 fact(
                     "Then \(second.workout.name.lowercased())",
@@ -274,7 +280,7 @@ struct TodayPage: View {
             }
             rows
             GoalRows()
-            longestRunQuestion
+            questions
             nightsQuestion
             ForEach(known.spots.filter { $0.status.state == .worse }) { GettingWorse(spot: $0) }
             if !pick.isDone {
@@ -319,8 +325,10 @@ struct TodayPage: View {
         }
     }
 
-    @ViewBuilder private var longestRunQuestion: some View {
-        if LongestRunQuestion.isNeeded(model) { LongestRunQuestion() }
+    /// At most one that is open, and the answer that the most to run follows from.
+    @ViewBuilder private var questions: some View {
+        NextQuestion()
+        if LongestRunQuestion.isAnswered(model) { LongestRunQuestion() }
     }
 
     @ViewBuilder private var nightsQuestion: some View {
@@ -404,24 +412,27 @@ struct TodayPage: View {
     /// One line about a day that was missed, and one tap for the other way.
     private func missedDay(_ missed: MissedDay) -> some View {
         let day = missed.restDay.name(on: known.today)
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(missed.words(on: known.today)).font(.headline)
-            if let extra = missed.extra {
-                Button(
-                    missed.insteadOf == nil
-                        ? "Add the \(extra.kind.name)" : "Have the \(extra.kind.name) today"
-                ) {
-                    model.save { try $0.choose(extra, insteadOf: pick, known) }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(missed.words(on: known.today)).font(.subheadline.weight(.semibold))
+            Group {
+                if let extra = missed.extra {
+                    Button(
+                        missed.insteadOf == nil
+                            ? "Add the \(extra.kind.name)" : "Have the \(extra.kind.name) today"
+                    ) {
+                        model.save { try $0.choose(extra, insteadOf: pick, known) }
+                    }
+                } else {
+                    Button(missed.isOpen ? "Keep \(day) as a rest day" : "Open it again") {
+                        model.save {
+                            try $0.answer(Question.keepRest, .bool(missed.isOpen), on: missed.restDay)
+                        }
+                    }
                 }
-                .frame(minHeight: 44)
-            } else {
-                Button(missed.isOpen ? "Keep \(day) as a rest day" : "Open it again") {
-                    model.save { try $0.answer(Question.keepRest, .bool(missed.isOpen), on: missed.restDay) }
-                }
-                .frame(minHeight: 44)
             }
+            .buttonStyle(.bordered)
         }
-        .padding(14)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quietFill, in: .rect(cornerRadius: 16))
     }
@@ -445,7 +456,7 @@ struct TodayPage: View {
                     sheet = .checkIn(spot)
                 }
             }
-            ForEach(known.liftsToAskAbout, id: \.id) { lift in
+            ForEach(known.liftsToAskAbout.prefix(1), id: \.id) { lift in
                 VStack(spacing: 10) {
                     Text("Did you train legs \(lift.body.day.date == known.today ? "today" : "yesterday")?")
                         .font(.headline)

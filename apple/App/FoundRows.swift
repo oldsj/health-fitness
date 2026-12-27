@@ -4,64 +4,6 @@ import Design
 import Store
 import SwiftUI
 
-/// The last part of setup: asks for Health, reads it, shows what it found, and then the first week.
-struct HealthSetup: View {
-    private enum Step { case health, found, week }
-
-    @State private var step = Step.health
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        NavigationStack {
-            switch step {
-            case .found:
-                Page(title: "What I found") {
-                    step = .week
-                } content: {
-                    FoundRows()
-                }
-            case .week:
-                Page(
-                    title: "Your first week",
-                    note:
-                        "It starts today. The app lays out the days ahead again every day, from what you did.",
-                    button: "Start", action: model.finishSetup
-                ) {
-                    Section { WeekPicture(week: model.picture()).padding(.vertical, 8) }
-                }
-            case .health:
-                Page(
-                    title: "Your workouts and sleep",
-                    note: """
-                        The app reads workouts, sleep, heart rate and its variability, distance and effort from \
-                        Apple Health, to know what you've done and how you've recovered. All of it stays on this \
-                        phone.
-                        """,
-                    button: model.reading == nil ? "Continue" : "Reading…",
-                    isReady: model.reading == nil
-                ) {
-                    Task {
-                        await model.readHealth(asking: true)
-                        step = .found
-                    }
-                } content: {
-                    Section {
-                        if let reading = model.reading {
-                            ProgressView(value: reading) {
-                                Text(
-                                    "Reading the last \(HealthImport.months) months. Everything older follows while you go on."
-                                )
-                            }
-                        } else {
-                            Text("Choose all data, not only the last 30 days.")
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 /// Counts by kind and, with runs in the week, what the app makes of them.
 struct FoundRows: View {
     @Environment(AppModel.self) private var model

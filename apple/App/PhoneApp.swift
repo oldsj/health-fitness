@@ -25,10 +25,12 @@ struct PhoneApp: App {
     }
 }
 
-/// Opens the database, and shows setup or the app.
+/// Opens the database, and shows the opening or the app.
 private struct Root: View {
     @Bindable var model: AppModel
     @State private var cover: Cover?
+    /// The opening is on screen, until it goes on to Today. After a launch the app is set up or it isn't.
+    @State private var isOpening = false
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -37,12 +39,12 @@ private struct Root: View {
             case .opening: Rectangle().fill(.paper).ignoresSafeArea()
             case .failed(let error): Failed(error: error)
             case .ready:
-                if model.week == nil {
-                    SetupFlow()
-                } else if !model.local.isSetUp {
-                    HealthSetup()
+                if model.local.isSetUp || model.isOpeningSkipped, !isOpening {
+                    Tabs().transition(.opacity)
                 } else {
-                    Tabs()
+                    Opening { withAnimation(.easeOut(duration: 0.35)) { isOpening = false } }
+                        .onAppear { isOpening = true }
+                        .transition(.opacity)
                 }
             }
         }
@@ -53,7 +55,11 @@ private struct Root: View {
             cover = cover ?? Cover { model.isAskingHealth }
             model.open()
         }
-        .onChange(of: phase, initial: true) { if phase == .active { Task { await model.refresh() } } }
+        .onChange(of: phase, initial: true) {
+            if phase == .active { Task { await model.refresh() } }
+            // The weeks come together once. Someone who comes back wants Today.
+            if phase == .background, model.phase == .ready, model.local.isSetUp { isOpening = false }
+        }
         .task {
             // Midnight, or another time zone.
             for await _ in NotificationCenter.default.notifications(
@@ -72,7 +78,7 @@ private struct Tabs: View {
             Tab("Today", systemImage: "hexagon") { TodayPage() }
             Tab("Plan", systemImage: "calendar") { PlanScreen() }
             Tab("Body", systemImage: "figure.arms.open") { BodyScreen() }
-            if model.week?.mix.lift ?? 0 > 0 || !model.lifting.workouts.isEmpty {
+            if model.lifts || !model.lifting.workouts.isEmpty {
                 Tab("Lift", systemImage: "dumbbell") { LiftScreen() }
             }
         }

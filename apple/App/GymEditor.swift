@@ -52,7 +52,8 @@ struct GymEditor: View {
                     // Setup asked for the unit too, and there is only one answer.
                     if var week = try WeekSettings(writer.reader), week.weightUnit != .init(gym.unit) {
                         week.weightUnit = .init(gym.unit)
-                        try week.save(writer)
+                        // It says nothing about what is still a guess in the week.
+                        try writer.save(week)
                     }
                 }
             }

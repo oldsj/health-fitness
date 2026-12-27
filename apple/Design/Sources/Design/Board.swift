@@ -22,9 +22,15 @@ struct Board: View {
     var loose: Loose?
     /// How far the neighbors of `center` move aside.
     var give: CGFloat = 0
+    /// Without them it is a picture of a week, and nobody's own.
+    var hasWords = true
+    /// Only the tops, for a small picture.
+    var isFlat = false
+    /// While the week comes together: from 0, when no piece is there, to 1.
+    var arrival: CGFloat = 1
 
     /// The size before scaling: the week with a little air.
-    static let size = CGSize(width: 316, height: 300)
+    private var size: CGSize { CGSize(width: 316, height: isFlat ? 300 - Honeycomb.depth : 300) }
     /// A loose piece may hang over the edge.
     private static let overhang: CGFloat = 50
 
@@ -34,8 +40,10 @@ struct Board: View {
             // Close up, the middle is between the place and the piece that hangs over it.
             let middle = CGPoint(
                 x: place.x * closeUp,
-                y: mix(Honeycomb.depth / 2, place.y + (Snap.start.y + Honeycomb.depth) / 2, closeUp))
-            let scale = proxy.size.width / Self.size.width * mix(1, 1.2, closeUp)
+                y: mix(
+                    isFlat ? 0 : Honeycomb.depth / 2, place.y + (Snap.start.y + Honeycomb.depth) / 2, closeUp)
+            )
+            let scale = proxy.size.width / size.width * mix(1, 1.2, closeUp)
             let origin = CGPoint(
                 x: proxy.size.width / 2 - middle.x * scale, y: proxy.size.height / 2 - middle.y * scale)
 
@@ -46,9 +54,9 @@ struct Board: View {
                     let isPlace = loose != nil && day.weekday == center
                     let face = CellFace(
                         day: day, tone: Palette.tone(day, look), showsTicks: !week.isOver, text: text,
-                        detail: isPlace ? 0 : 1
+                        detail: isPlace || !hasWords ? 0 : 1
                     )
-                    .opacity(isPlace ? closeUp : day.weekday == center ? 1 : 1 - closeUp)
+                    .opacity(isPlace ? closeUp : opacity(day.weekday))
                     position(button(day, face), at: middleOf(day.weekday), origin, scale)
                         .accessibilitySortPriority(-Double(day.weekday.rawValue))
                 }
@@ -64,12 +72,13 @@ struct Board: View {
                     .shadow(color: .black.opacity(0.22), radius: 5 * scale, y: 6 * scale)
                     position(
                         CellFace(
-                            day: loose.day, tone: tone, showsTicks: false, text: text, detail: 1 - closeUp),
+                            day: loose.day, tone: tone, showsTicks: false, text: text,
+                            detail: hasWords ? 1 - closeUp : 0),
                         at: at, origin, scale)
                 }
             }
         }
-        .aspectRatio(Self.size.width / Self.size.height, contentMode: .fit)
+        .aspectRatio(size.width / size.height, contentMode: .fit)
         .frame(maxWidth: 400)
     }
 
@@ -109,9 +118,16 @@ struct Board: View {
         .accessibilityHidden(true)
     }
 
+    private func opacity(_ day: Weekday) -> CGFloat {
+        (day == center ? 1 : 1 - closeUp) * Arrival(day, at: arrival).opacity
+    }
+
     /// The neighbors move straight away from the middle day, and back.
     private func middleOf(_ day: Weekday) -> CGPoint {
-        let at = Honeycomb.middle(day)
+        var at = Honeycomb.middle(day)
+        let coming = Arrival(day, at: arrival).offset
+        at.x += coming.x
+        at.y += coming.y
         guard give != 0, Honeycomb.neighbors(center).contains(day) else { return at }
         let from = Honeycomb.middle(center)
         let step = give / (2 * Honeycomb.half)
@@ -123,9 +139,9 @@ struct Board: View {
     private func draw(_ context: GraphicsContext) {
         for row in 0..<3 {
             let days = week.days.filter { Honeycomb.row($0.weekday) == row }
-            for isTop in [false, true] {
+            for isTop in isFlat ? [true] : [false, true] {
                 for day in days {
-                    let opacity = day.weekday == center ? 1 : 1 - closeUp
+                    let opacity = opacity(day.weekday)
                     guard opacity > 0 else { continue }
                     var context = context
                     let at = middleOf(day.weekday)

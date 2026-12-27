@@ -25,7 +25,7 @@ public struct WeekMix: Hashable, Codable, Sendable {
     public var isEmpty: Bool { training + walk == 0 }
 }
 
-/// The five weeks that setup offers. None is chosen in advance.
+/// The five weeks to choose from when the past shows none. None is chosen in advance.
 public enum StartingMix: String, Hashable, Sendable, CaseIterable {
     case getMoving, strength, bitOfBoth, riding, running
 
@@ -41,8 +41,8 @@ public enum StartingMix: String, Hashable, Sendable, CaseIterable {
     }
 }
 
-/// Everything setup asks and the settings screen changes. Free days, units and the heart rate limit are
-/// saved in the profile. The rest is saved as settings of the engine, in the sections and under the
+/// Everything the app asks about the week and the settings screen changes. Free days, units and the heart rate
+/// limit are saved in the profile. The rest is saved as settings of the engine, in the sections and under the
 /// names that Core's `Config` reads: `plan` and `lifting`.
 public struct WeekSettings: Hashable, Sendable {
     public typealias DistanceUnit = Profile.DistanceUnit
@@ -60,7 +60,8 @@ public struct WeekSettings: Hashable, Sendable {
     public var daysCanMove = true
     public var allowsTwoWorkouts = false
     public var mix = WeekMix()
-    public var daysAWeek = 5
+    public var daysAWeek = Self.usualDays
+    static let usualDays = 5
     /// 1 is Monday. More than one means any of them.
     public var longRunDays = [6, 7]
     public var dayOff = DayOff.nothing
@@ -87,7 +88,7 @@ public struct WeekSettings: Hashable, Sendable {
 
     // MARK: Saving
 
-    /// `nil` before setup.
+    /// `nil` before the past was first read. After that it can still be open.
     public init?(_ reader: Reader) throws {
         guard let profile = try reader.profile()?.body else { return nil }
         distanceUnit = profile.distanceUnit
@@ -118,14 +119,24 @@ public struct WeekSettings: Hashable, Sendable {
         liftMinutes = try value("lifting", "minutes", liftMinutes)
     }
 
-    public func save(_ writer: Writer) throws {
+    /// As the user's own.
+    public func save(_ writer: Writer) throws { try save(writer, guess: nil, saysRestDays: true) }
+
+    /// - Parameters:
+    ///   - evenIfSame: The user has said it again, so it counts from now. That goes too for the last part of a guess:
+    ///     a copy from before must not replace what they kept as it was.
+    ///   - saysRestDays: They have said of each day without time what it is. If not, the app still asks.
+    func save(
+        _ writer: Writer, guess: WeekGuess? = nil, evenIfSame: Bool = false, saysRestDays: Bool
+    ) throws {
+        let evenIfSame = try evenIfSame || guess == nil && writer.reader.weekGuess() != nil
         try writer.save(
             Profile(
                 distanceUnit: distanceUnit, weightUnit: weightUnit, hrCeiling: heartRateLimit,
                 liftsTrainLegs: liftsTrainLegs,
                 weekPattern: minutes.enumerated().filter { $0.element > 0 }.map {
                     .init(weekday: $0.offset + 1, minutes: $0.element, twoSessionsOK: allowsTwoWorkouts)
-                }))
+                }), evenIfSame: evenIfSame)
         // On top of what is there, so a setting that this screen doesn't know stays.
         var values = try writer.reader.config()?.body.values ?? [:]
         let counts = [
@@ -135,7 +146,8 @@ public struct WeekSettings: Hashable, Sendable {
         var plan = values.section("plan")
         plan["mix"] = counts.json
         plan["maxTrainDays"] = daysAWeek.json
-        plan["restDays"] = restDays.filter { minutes[$0 - 1] == 0 }.sorted().json
+        let closed = restDays.filter { minutes[$0 - 1] == 0 }.sorted()
+        if saysRestDays || !closed.isEmpty || plan["restDays"] != nil { plan["restDays"] = closed.json }
         plan["daysCanMove"] = daysCanMove.json
         plan["longRunDays"] = longRunDays.json
         plan["restActivity"] = dayOff.rawValue.json
@@ -146,7 +158,15 @@ public struct WeekSettings: Hashable, Sendable {
         lifting["minutes"] = liftMinutes.json
         values["plan"] = .object(plan)
         values["lifting"] = .object(lifting)
-        try writer.saveConfig(values)
+        values[WeekGuess.key] = guess?.json
+        try writer.saveConfig(values, evenIfSame: evenIfSame)
+    }
+}
+
+extension Reader {
+    /// Settings from before there was a choice don't have it.
+    func hasSaidRestDays() throws -> Bool {
+        (try config()?.body.values ?? [:]).section("plan")["restDays"] != nil
     }
 }
 

@@ -4,7 +4,7 @@ import Design
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// What setup asked, the user's data, and nothing that the app can work out by itself.
+/// The user's week and data, and nothing that the app can work out by itself.
 struct SettingsScreen: View {
     @State private var isEditing = false
     @State private var isBringingIn = false
@@ -17,10 +17,11 @@ struct SettingsScreen: View {
             if let week = model.week {
                 Section("Your week") {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(week.mix.words).font(.headline)
+                        Text(week.isOpen ? "Nothing in it yet" : week.mix.words).font(.headline)
                         Text("\(counted(week.freeDays, "free day")), \(week.daysAWeek) training days at most")
                             .font(.subheadline).foregroundStyle(.quietText)
                     }
+                    if let guess = model.guess { Text(guess.words).foregroundStyle(.quietText) }
                     Button("Change your week") { isEditing = true }
                 }
             }
@@ -82,7 +83,7 @@ struct SettingsScreen: View {
     }
 }
 
-/// Everything that setup asked, on one page.
+/// Everything about the week, on one page. Saving it makes all of it the user's own.
 private struct WeekEditor: View {
     @State var week: WeekSettings
     /// The days left, as this week would lay them out.
@@ -104,6 +105,7 @@ private struct WeekEditor: View {
                 }
                 DayRows(week: $week)
                 MissedDayRows(week: $week)
+                ClosedDayRows(week: $week)
                 Section { Toggle("Two workouts in a day are fine", isOn: $week.allowsTwoWorkouts) }
                 DetailRows(week: $week)
             }
@@ -117,11 +119,9 @@ private struct WeekEditor: View {
     }
 }
 
-/// What a missed day does to the week, and which of the days without time can be used then.
+/// What a missed day does to the week.
 private struct MissedDayRows: View {
     @Binding var week: WeekSettings
-
-    private var closed: [Weekday] { Weekday.allCases.filter { week.minutes[$0.rawValue - 1] == 0 } }
 
     var body: some View {
         Section {
@@ -140,24 +140,6 @@ private struct MissedDayRows: View {
                     A missed day counts as rest, and every workout keeps its day. On your next usual rest day \
                     you can have the missed one as an extra.
                     """)
-        }
-        if !closed.isEmpty {
-            Section("Days that aren't free") {
-                ForEach(closed, id: \.self) { day in
-                    Picker(day.name, selection: isRestDay(day)) {
-                        Text("I can't").tag(false)
-                        Text("My usual rest day").tag(true)
-                    }
-                }
-            }
-        }
-    }
-
-    private func isRestDay(_ day: Weekday) -> Binding<Bool> {
-        Binding {
-            week.restDays.contains(day.rawValue)
-        } set: {
-            if $0 { week.restDays.insert(day.rawValue) } else { week.restDays.remove(day.rawValue) }
         }
     }
 }

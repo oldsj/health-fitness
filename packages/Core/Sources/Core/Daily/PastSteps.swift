@@ -14,6 +14,9 @@ public struct PastFacts: Hashable, Codable, Sendable {
     /// The first day whose training is known, but never before the first workout that anyone recorded: with
     /// nothing in Health, nobody knows whether there was nothing to record. `nil` when nothing is known.
     public var from: LocalDate?
+    /// The first lift that came from a file or was logged here, which Health doesn't have to say. It is the past only
+    /// of a week that has nothing but lifts.
+    public var liftsFrom: LocalDate?
     /// The nights that the recovery score has to go by. `nil` while there is no night at all.
     public var nights: Int?
     public var firstNight: LocalDate?

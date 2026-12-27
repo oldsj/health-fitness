@@ -72,6 +72,16 @@ public struct Known: Sendable {
     public let nights: [NightValues]?
     /// How much of the past is here. On the watch it is what the phone has.
     public let pastFacts: PastFacts
+    /// All 90 days that the rules look at were read, on the phone. Until then nothing says how far back they are
+    /// known: a pick from one month can allow more than one from all of it. So there is none, and recording has
+    /// the limits of someone whose past nobody knows.
+    ///
+    /// A week that has nothing but lifts can do without it (`hasOnlyLifts`).
+    public let isPastRead: Bool
+    /// Lifts are all that the week has, and there is no race.
+    let hasOnlyLifts: Bool
+    /// They have said of the days without time what they are: "I can't" or "My usual rest day".
+    let hasSaidRestDays: Bool
     /// On the watch: the day that the phone sent, which everything here is on top of.
     public let sent: SentDay?
     /// On the watch: what was said about a sore spot isn't the same here and in the day from the phone. A
@@ -82,6 +92,8 @@ public struct Known: Sendable {
     let limitsNow: [Core::Limits]
     let past: PastPicks
     var inputCounter: Int
+    /// What an answer about a run is kept under: its workout in Health, or else our own record of it.
+    private let runRecords: [String: RecordID]
     /// How far back workouts are read, whatever the database has: 90 days for the rules, and as much more as
     /// the oldest of the last 30 mornings needs, back to its Monday. Years of records change nothing here.
     static let days = HealthImport.months * 30 + 40
@@ -107,10 +119,13 @@ public struct Known: Sendable {
         let past = try PastPicks(reader, today: today, configVersion: config.version)
         self.past = past
 
-        // Everything up to today. Without Health, what was done isn't known.
+        // Everything up to today. Without Health, what was done isn't known. A first import that stopped halfway
+        // has nothing from after the day it began.
+        isPastRead = sent != nil || health.lastRead != nil
         var history = History(
-            from: health.knownFrom(in: timeZone),
-            through: health.lastRead.flatMap { LocalMoment($0, in: timeZone)?.day } ?? today,
+            from: isPastRead ? health.knownFrom(in: timeZone) : nil,
+            through: (health.lastRead ?? health.startedAt).flatMap { LocalMoment($0, in: timeZone)?.day }
+                ?? today,
             timeZone: timeZone.identifier)
 
         // Workouts, with what the user said about them. Tomorrow's too, for one who has just flown west.
@@ -121,9 +136,10 @@ public struct Known: Sendable {
         let answers = try reader.all(Answer.self).sorted {
             ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID)
         }
-        /// The latest reply about a workout or a copy of it. Which copy counts can change.
-        func reply(_ question: String, about id: RecordID) -> JSON? {
-            let ids = Set((groups[id] ?? []).map(\.id))
+        /// The latest reply about a workout or a copy of it. Which copy counts can change. Our own record of a run
+        /// is one too, because it can be here before the workout.
+        func reply(_ question: String, about id: RecordID, or record: RecordID? = nil) -> JSON? {
+            let ids = Set((groups[id] ?? []).map(\.id) + [record].compactMap(\.self))
             return answers.last {
                 $0.body.question == question && $0.body.workoutUUID.map(ids.contains) ?? false
             }?.body.value
@@ -135,9 +151,6 @@ public struct Known: Sendable {
         let isLeftOut = Set(leftOut.map(\.id))
         let workouts = counted.filter { !isLeftOut.contains($0.id) }
         self.workouts = workouts
-        let races = Set(workouts.map(\.id).filter { reply(Question.wasRace, about: $0) == .bool(true) })
-        self.races = races
-
         liftsToAskAbout = workouts.filter { workout in
             workout.body.type == "lift" && workout.body.liftSessionID == nil
                 && profile?.liftsTrainLegs != true
@@ -147,6 +160,21 @@ public struct Known: Sendable {
 
         let runsOfDay = Dictionary(grouping: workouts.filter { $0.body.type == "run" }) { $0.body.day.date }
         let recorded = try reader.recordedRuns(among: counted, today: today)
+        func wasRace(_ id: RecordID, _ ours: RecordedRun?) -> Bool? {
+            reply(Question.wasRace, about: id, or: ours?.session.id).flatMap(Bool.init(json:))
+        }
+        let races = Set(
+            workouts.map(\.id).filter { id in
+                wasRace(id, recorded.first { $0.workout?.id == id }) == true
+            })
+        self.races = races
+        /// The pick says what kind of run it was meant to be. That is no word on one that went much further, also
+        /// if it was started from there.
+        func mayBeRace(_ said: Bool?, _ kind: RunKind?, on day: LocalDate, km: Double?) -> Bool? {
+            if said == false { return false }
+            return kind == nil || past.isAsPlanned(on: day, km: km, config.training) ? nil : true
+        }
+        var runRecords: [String: RecordID] = [:]
         let sentLog = sent?.snapshot.derived.log
         history.runs = workouts.filter { $0.body.type == "run" }.map { run in
             let day = run.body.day.date
@@ -155,19 +183,26 @@ public struct Known: Sendable {
             let ours = recorded.first { $0.workout?.id == run.id }
             // Health may have it without a distance. Ours isn't 0 then.
             let km = run.body.km ?? ours?.session.body.km
-            let kind =
-                (run.body.plannedSessionID ?? ours?.session.body.pickID).flatMap(past.kind(ofPlan:))
-                ?? (runsOfDay[day]?.count == 1 ? past.kind(ofRunOn: day, km: km) : nil)
-            return Run(
+            let started = (run.body.plannedSessionID ?? ours?.session.body.pickID).flatMap(past.kind(ofPlan:))
+            let kind = started ?? (runsOfDay[day]?.count == 1 ? past.kind(ofRunOn: day, km: km) : nil)
+            var result = Run(
                 run, id: ours?.id(in: sentLog), km: km, isRace: races.contains(run.id), orElse: kind)
+            result.mayBeRace = mayBeRace(wasRace(run.id, ours), kind, on: day, km: km)
+            runRecords[result.id] = run.id
+            return result
         }
         // Our own runs count from the end on, also when Health doesn't have them yet or never gets them.
         history.runs += recorded.filter { $0.workout == nil }.map { run in
-            Run(
-                id: run.id(in: sentLog), day: run.session.body.day.date,
-                start: run.session.body.startedAt.date, minutes: run.session.body.activeSeconds / 60,
-                km: run.session.body.km ?? 0, kind: run.session.body.pickID.flatMap(past.kind(ofPlan:)))
+            let (session, id) = (run.session.body, run.id(in: sentLog))
+            let (said, day) = (wasRace(run.session.id, nil), session.day.date)
+            let kind = session.pickID.flatMap(past.kind(ofPlan:))
+            runRecords[id] = run.session.id
+            return Run(
+                id: id, day: day, start: session.startedAt.date, minutes: session.activeSeconds / 60,
+                km: session.km ?? 0, kind: said == true ? .race : kind,
+                mayBeRace: mayBeRace(said, kind, on: day, km: session.km))
         }
+        self.runRecords = runRecords
         // The races that nobody named count as races for the distance, and not as results.
         history.results = history.runs.filter { $0.kind == .race && $0.km > 0 && $0.minutes > 0 }.map {
             BestResult(day: $0.day, km: $0.km, seconds: $0.minutes * 60)
@@ -219,11 +254,12 @@ public struct Known: Sendable {
             let km = Double(json: $0.value)
             return today.days(since: $0.day.date) < (km == 0 ? 60 : 30) ? km : nil
         }
+        hasOnlyLifts = try reader.goal() == nil && config.plan.mix.hasOnlyLifts
+        hasSaidRestDays = try reader.hasSaidRestDays()
         var facts =
             try sent.map { $0.past ?? PastFacts($0.snapshot.derived) }
             ?? PastFacts(
-                reader, readFrom: history.from,
-                onlyLifts: try reader.goal() == nil && config.plan.mix.hasOnlyLifts, answers)
+                reader, readFrom: history.from, onlyLifts: hasOnlyLifts, answers)
         // On the watch the day from the phone says it.
         if sent == nil { history.know(from: history.from, facts) }
         let derived = derive(history, config: config)
@@ -335,6 +371,28 @@ public struct Known: Sendable {
     }
 }
 
+/// The run that the app asks about first.
+public struct PossibleRace: Hashable, Sendable {
+    /// What to save the answer about.
+    public let id: RecordID
+    public let day: LocalDate
+    public let km: Double
+}
+
+extension Known {
+    /// By far the longest run of the last 30 days, if nobody has said whether it was a race. Until they do it doesn't
+    /// raise the most to run, and the easy days after a race hold.
+    public var possibleRace: PossibleRace? {
+        guard let found = log.possibleRace(on: today),
+            // Of one in parts, the longest part stands for all of it.
+            let run = history.runs.filter({ $0.day == found.day && $0.isRaceOpen })
+                .max(by: { ($0.km, $1.id) < ($1.km, $0.id) }),
+            let id = runRecords[run.id]
+        else { return nil }
+        return PossibleRace(id: id, day: found.day, km: found.km)
+    }
+}
+
 // MARK: From storage to the rules
 
 extension Core::Config {
@@ -345,6 +403,9 @@ extension Core::Config {
             self = try JSONDecoder().decode(Self.self, from: Data(saved.values.json.text.utf8))
             version = saved.version
         }
+        // The default mix is the one of the examples, so without a saved one nothing is planned.
+        if case .object(let plan) = saved?.values["plan"], plan["mix"] != nil {} else { plan.mix = Mix() }
+        plan.isMixGuessed = WeekGuess(json: saved?.values[WeekGuess.key])?.parts.contains(.mix) == true
         guard let profile else { return }
         plan.freeDays = profile.weekPattern.map {
             .init(weekday: $0.weekday, minutes: $0.minutes, allowsTwo: $0.twoSessionsOK)

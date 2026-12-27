@@ -2,7 +2,8 @@ import Core
 import Foundation
 import Store
 
-/// The picks of the last two weeks, as the app showed them, and what kind each run of the last 90 days was.
+/// The picks of the last two weeks, as the app showed them, the run that each day of the last month was for, and
+/// what kind each run of the last 90 days was.
 ///
 /// The week's plan is read back from here, so there is no second copy of it. What a day was for is what
 /// the app said last on that day, or else on a day before it. Today's own picks don't count for today:
@@ -27,6 +28,9 @@ struct PastPicks: Sendable {
     }
 
     static let days = 14
+    /// How far back a run is held against its plan. A race is asked about for 30 days, and for a day on which the
+    /// app wasn't opened an earlier one of its week says what it was for.
+    static let runDays = 37
 
     /// The last of each day from before the day's workout was done.
     private var open: [LocalDate: Pick] = [:]
@@ -47,11 +51,13 @@ struct PastPicks: Sendable {
     private var waiting: Pick?
     /// The one right after that, once it is kept.
     private var afterWaiting: Pick?
+    /// The run that each day was for, in `runDays`.
+    private var planned: [LocalDate: Core::Workout] = [:]
     /// The kind of run that each was, by its ID. It goes back as far as runs count.
     private let runs: [RecordID: RunKind]
 
     init(_ reader: Reader, today: LocalDate, configVersion: Int) throws {
-        let saved = try reader.all(Store::Pick.self, days: Day(today.adding(days: -Self.days))...Day(today))
+        let all = try reader.all(Store::Pick.self, days: Day(today.adding(days: -Self.runDays))...Day(today))
             .sorted { ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID) }
         // One that can't be read was made by another version. Then that day's plan isn't known.
         func read(_ pick: Saved<Store::Pick>) -> Pick? {
@@ -61,7 +67,7 @@ struct PastPicks: Sendable {
         runs = try reader.pickKinds(days: Day(oldest)...Day(today)).compactMapValues {
             WorkoutKind(rawValue: $0.rawValue)?.runKind
         }
-        for (day, picks) in Dictionary(grouping: saved, by: \.body.day.date) {
+        for (day, picks) in Dictionary(grouping: all, by: \.body.day.date) {
             last[day] = picks.last.flatMap(read)
             open[day] = picks.reversed().lazy.compactMap(read).first { !$0.isDone }
             own[day] = picks.reversed().lazy.compactMap(read).first { !$0.isDone && $0.isByHand != true }
@@ -69,6 +75,14 @@ struct PastPicks: Sendable {
                 open[day]?.isNotToday == true
                 ? picks.reversed().lazy.compactMap(read).first { !$0.isDone && !$0.isNotToday } : open[day]
         }
+        for day in (0...Self.runDays).map({ today.adding(days: -$0) }) {
+            planned[day] = workouts(on: day).first(where: \.kind.isRun)
+        }
+        // Everything else goes by the last two weeks.
+        let from = today.adding(days: -Self.days)
+        (last, open) = (last.filter { $0.key >= from }, open.filter { $0.key >= from })
+        (own, meant) = (own.filter { $0.key >= from }, meant.filter { $0.key >= from })
+        let saved = all.filter { $0.body.day.date >= from }
         let goalSet = try reader.goalChangedAt()
         func firstPick(ofWeek start: LocalDate) -> Pick? {
             saved.first {
@@ -125,10 +139,15 @@ struct PastPicks: Sendable {
     /// The kind of a run that nobody named, from the pick of its day. `nil` if its length says that it
     /// was another run.
     func kind(ofRunOn day: LocalDate, km: Double?) -> RunKind? {
-        guard let km, let run = workouts(on: day).first(where: \.kind.isRun), let planned = run.run?.km,
-            (0.6 * planned...1.5 * planned).contains(km)
+        guard let km, let run = planned[day], let length = run.run?.km,
+            (0.6 * length...1.5 * length).contains(km)
         else { return nil }
         return run.kind.runKind
+    }
+
+    /// Whether it went about as far as the run that the pick of its day had. Not if nobody knows how far that was.
+    func isAsPlanned(on day: LocalDate, km: Double?, _ config: TrainingConfig) -> Bool {
+        km ?? 0 <= config.raceAsksAbove * (planned[day]?.run?.km ?? 0)
     }
 
     /// The kind of a run that was started from a pick. The pick's ID is the ID of the plan.

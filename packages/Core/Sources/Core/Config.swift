@@ -61,6 +61,11 @@ public struct TrainingConfig: Hashable, Codable, Sendable {
     /// `longest_run_asks_again_km`: whoever says that they ran further than this is asked once more, because
     /// 85 is soon typed for 8.5 and the cap follows from it.
     public var longestRunAsksAgainKm = 45.0
+    /// `race_asks_above`: a run this many times as long as any other of its month may have been a race, so the
+    /// app asks. Nobody trains in steps that big, and a race is run once.
+    public var raceAsksAbove = 1.25
+    /// `race_asks_from_km`: a shorter one isn't asked about. A 5K can come out a little short.
+    public var raceAsksFromKm = 4.5
     /// Under this there is no usual week to take a share of.
     public var minUsualWeekKm = 1.0
     /// Two parts closer together than this are one run.

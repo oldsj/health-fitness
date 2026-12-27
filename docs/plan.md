@@ -125,7 +125,7 @@ Minutes are attention, not waiting. Agents write, review and merge the code.
 | **Step 7**, with the test app | Do one test session from the watch, with a few short faster parts. Walking it is fine | 20 |
 | | Three nights: wear the watch. Each morning open the test app on the watch *before* unlocking the phone, then on the phone. Step 7 doesn't wait for this | 1 a day |
 | **Step 7**, test copy | Connect the phone to the main Mac with a cable, and tap Trust on the phone and watch. Turn on Developer Mode on both, in Settings, Privacy & Security | 10 |
-| **Step 7**, first install | Install the app from TestFlight, allow Health access to **all** recorded data, answer the setup questions, and check the "What I found" page | 15 |
+| **Step 7**, first install | Install the app from TestFlight, allow Health access to **all** recorded data, answer the questions on Today, and check "What the app found" in Settings | 15 |
 | | Look through [the last 30 mornings](#6-phone-app) | 5 |
 | **Step 44** | [One outing](running.md#the-test-on-a-real-watch) with the test app (S10), the phone at home. Allow location on the watch | 25 |
 | **Gate 1** | Use it 7 mornings in a row, and start at least 2 runs from the watch | 1 a day |
@@ -342,13 +342,13 @@ None of them stops the first wrist version.
 ### 6. Phone app
 
 - **Builds:**
-  - [Setup](ui.md#setup): units, one of five starting mixes and its numbers, free days and minutes, training days a week (up to 6), and a walk or easy ride on days off. Then only what the mix needs: long-run day, heart rate limit, length of rides and walks, and whether lift days always train legs. That last answer saves a question after every StrongLifts workout.
+  - Setup, which step 49 replaced with [the opening](ui.md#the-opening): units, one of five starting mixes and its numbers, free days and minutes, training days a week (up to 6), and a walk or easy ride on days off. Then only what the mix needs: long-run day, heart rate limit, length of rides and walks, and whether lift days always train legs. That last answer saves a question after every StrongLifts workout.
   - Health import of runs, rides, walks and lifts, newest month first, safe to stop and resume. [Duplicates](architecture.md#duplicates-and-other-apps) are counted once. Each workout keeps whether it was indoors and its time without pauses.
   - "What I found": how many of each kind. With runs: usual week, longest run in 30 days, today's cap. Runs can be marked as a race or left out.
   - The Today screen with [the week](ui.md#the-week) and Change today. The pictures are already in `apple/Design`; this step gives them real days. The sore spots part of Body: opening an issue, check-in, "I saw someone". The Plan, Lift and History tabs stay hidden until their steps.
   - A page "The last 30 mornings": for each day, what the app would have picked with only what was known that morning, beside what the user did. No recovery score, and past feel and pain are left out. It stays on the phone. The full check is step 9.
   - The settings screen in [ui.md](ui.md).
-  - Export and import, and the days left on this build. On a new phone, offer the import before setup, because settings saved there first are newer than the ones in the file.
+  - Export and import, and the days left on this build. A new phone offers the import on its first page.
   - The database, and the copy kept before an upgrade, with file protection "until first unlock" and left out of device backups ([why](architecture.md#privacy-backup-and-deletion)).
 - **Two things the pain screens must do.** Ask about each sign in the [two lists](recommendation.md#check-in) separately, because limping when walking means `stop` and limping while running means `worse`. And give the emergency signs (R0) a place to be reported.
 - **Corrections on the pain screens:**
@@ -444,7 +444,7 @@ Two pull requests. The first needs no Xcode and can start now:
 
 - **Builds:** reading [everything older](architecture.md#everything-older) from Health, a StrongLifts file from the phone, [what opens when](recommendation.md#what-opens-when), a [run without a plan](running.md#a-run-without-a-plan) and a lift without a pick, and [what the screens say](ui.md#waiting-for-the-past) until the past is enough.
 - **Done when:** importing twice makes no doubles, and an import that was cut goes on. A step stays closed one day short of what it needs. While everything is closed, a stop shows and rules out a run on both devices, and a run and a lift are recorded once. "There is nothing older" never opens the score.
-- **Left over:** the first page of the app, and setup's last two pages, which show a week before the past is enough for one.
+- **The opening:** [one button, and no forms](ui.md#the-opening). The weeks of the past fall into place as they come in. The week starts as a guess from them, and the questions come later, one at a time.
 
 ## Release 2
 

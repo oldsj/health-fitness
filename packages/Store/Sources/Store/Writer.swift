@@ -21,7 +21,7 @@ extension UserOverride: WholeBody {}
 /// Every edit gets a time later than what it replaces, even if the clock was set back.
 public final class Writer {
     public let reader: Reader
-    public let now: Moment
+    public private(set) var now: Moment
     let deviceID: RecordID
     let role: Store.Role
     /// What was changed so far, one entry per record, in its last version.
@@ -48,10 +48,22 @@ public final class Writer {
         self.role = role
     }
 
+    /// What `body` saves gets another time than the rest, for something that has to count before everything else.
+    public func at(_ time: Date, _ body: () throws -> Void) rethrows {
+        let before = now
+        now = Moment(time)
+        defer { now = before }
+        try body()
+    }
+
     /// Saves a record and returns its ID. Saving the same content again changes nothing. A kind
     /// with a fixed ID ignores `id`. An add-only record that exists stays as it is.
+    ///
+    /// - Parameter evenIfSame: Gives the same content a new time, because the user has said it again.
     @discardableResult
-    public func save<Body: WholeBody>(_ body: Body, id: RecordID = .new()) throws -> RecordID {
+    public func save<Body: WholeBody>(
+        _ body: Body, id: RecordID = .new(), evenIfSame: Bool = false
+    ) throws -> RecordID {
         let earlier: [Moment]
         switch body {
         // Answers and visits are compared with each other, so a new one is later than all of them.
@@ -68,7 +80,7 @@ public final class Writer {
             earlier = all.map(\.editedAt)
         default: earlier = []
         }
-        return try put(body, id: body.fixedID ?? id, laterThan: earlier)
+        return try put(body, id: body.fixedID ?? id, laterThan: earlier, evenIfSame: evenIfSame)
     }
 
     /// Deletes a workout that left Health, a run recorded by mistake, a day's metrics or a day's own
@@ -80,10 +92,12 @@ public final class Writer {
     // MARK: Settings and plan
 
     /// Adds a new version of the engine's settings, unless nothing changed. Returns its number.
+    ///
+    /// - Parameter evenIfSame: As in `save`.
     @discardableResult
-    public func saveConfig(_ values: [String: JSON]) throws -> Int {
+    public func saveConfig(_ values: [String: JSON], evenIfSame: Bool = false) throws -> Int {
         let all = try reader.all(Config.self)
-        if let current = try reader.config(), values.json.isPortable,
+        if !evenIfSame, let current = try reader.config(), values.json.isPortable,
             current.body.values.json.isIdentical(to: values.json)
         {
             return current.body.version
@@ -570,7 +584,8 @@ public final class Writer {
 
     @discardableResult
     func put<Body: RecordBody>(
-        _ body: Body, id: RecordID, laterThan others: [Moment] = [], at: Moment? = nil
+        _ body: Body, id: RecordID, laterThan others: [Moment] = [], at: Moment? = nil,
+        evenIfSame: Bool = false
     ) throws -> RecordID {
         let json = body.json
         // The same checks as for a record that comes in, so nothing is saved that can't be exported.
@@ -579,7 +594,7 @@ public final class Writer {
         }
         let old = try reader.record(Body.kind, id)
         if let old, let content = old.body {
-            if Body.rule == .addOnly || content.isIdentical(to: json) { return id }
+            if Body.rule == .addOnly || content.isIdentical(to: json) && !evenIfSame { return id }
         }
         let record = Record(
             kind: Body.kind, id: id, editedAt: at ?? stamp(after: old, others), deviceID: deviceID, body: json

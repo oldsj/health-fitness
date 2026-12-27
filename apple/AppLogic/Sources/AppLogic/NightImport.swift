@@ -176,6 +176,8 @@ struct NightReader {
             found.append(DailyMetric(values, timeZone: night.timeZone))
         }
 
+        // Health can answer long after this read was given up and another one has taken its place.
+        try Task.checkCancellation()
         // Without any sleep, the user may have taken back the permission. That deletes nothing here.
         let isReadable = deletes && (!sleep.isEmpty || hasDeleted)
         try store.write(now: now) { writer in

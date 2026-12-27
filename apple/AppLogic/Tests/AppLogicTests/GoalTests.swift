@@ -78,7 +78,8 @@ extension Phone {
 
 /// Nobody said that the run was the race, and the next one is set the day after.
 @Test func anOldRaceIsNotTheLongestTrainingRun() async throws {
-    func longestKm(removedAfter days: Int) async throws -> Double {
+    /// - Parameter answer: To "Was it a race?", which the app asks about a run this long.
+    func longestKm(removedAfter days: Int, answer: Bool? = nil) async throws -> Double {
         let phone = try await Phone.runner()
         let race = RaceGoal(km: 21.1, day: today, setOn: today.adding(days: -70))
         try phone.store.write(now: now.addingTimeInterval(-10 * 86_400)) { try $0.setRace(race) }
@@ -88,12 +89,27 @@ extension Phone {
         let next = RaceGoal(km: 10, day: today.adding(days: 60), setOn: today.adding(days: 1))
         try phone.store.write(now: now.addingTimeInterval(Double(days) * 86_400)) { try $0.setRace(next) }
         try await phone.read(FakeHealth([run]), at: run.end)
-        let known = try phone.known(at: now.addingTimeInterval(20 * 86_400))
+        let later = now.addingTimeInterval(20 * 86_400)
+        var known = try phone.known(at: later)
+        #expect((known.possibleRace?.km == 21.3) == (days < 0))
+        if let answer {
+            let race = try #require(known.possibleRace)
+            #expect(
+                try known.openQuestions(phone.store.read { try WeekSettings($0)! }, nil).first
+                    == .wasRace(race))
+            try phone.store.write(now: later) {
+                try $0.answer(Question.wasRace, .bool(answer), on: today.adding(days: 20), about: race.id)
+            }
+            known = try phone.known(at: later)
+            #expect(known.possibleRace == nil)
+        }
         return try #require(known.log.longestKm(on: known.today))
     }
     #expect(try await longestKm(removedAfter: 1) < 12)
-    // The race was off before its day, so this was a training run.
-    #expect(try await longestKm(removedAfter: -2) == 21.3)
+    // The race was off before its day, so only the user can say what this was.
+    #expect(try await longestKm(removedAfter: -2) < 12)
+    #expect(try await longestKm(removedAfter: -2, answer: true) < 12)
+    #expect(try await longestKm(removedAfter: -2, answer: false) == 21.3)
 }
 
 @Test func aMoveByHandStays() async throws {

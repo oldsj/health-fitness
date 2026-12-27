@@ -28,8 +28,10 @@ final class AppModel {
     private(set) var pick: Recommendation!
     /// What can be recorded without it.
     private(set) var own: OwnWorkouts!
-    /// `nil` before setup.
+    /// `nil` before the past was first read. Until the user or their past has said what is in it, it is open.
     private(set) var week: WeekSettings?
+    /// What of it the user hasn't said yet. `nil` if nothing is a guess.
+    private(set) var guess: WeekGuess?
     private(set) var local: LocalState!
     /// The user's workouts, gym and lifts.
     private(set) var lifting: Lifting!
@@ -39,24 +41,38 @@ final class AppModel {
     private(set) var reading: Double?
     /// How far back it got with everything older, while that is being read. The app works meanwhile.
     private(set) var readingBackTo: LocalDate?
-    /// What is here of the past so far. Only until setup is done, for the pages before that.
+    /// What is here of the past so far. Only for the opening.
     private(set) var past: PastFound?
+    /// The first time, while the newest month comes in: how far back its workouts are here.
+    private(set) var arrivedFrom: LocalDate?
     /// The user set the app up before it read sleep, and wasn't asked about that yet.
     private(set) var hasHealthQuestion = false
+    /// Why the end of the opening couldn't be saved.
+    private(set) var openingProblem: String?
+    private(set) var isOpeningSkipped = false
     var problem: Problem?
     /// An import is being taken back.
     var isUndoing = false
     /// The day on which the user was last asked whether they want a harder workout than the pick.
     var warnedOn: LocalDate?
     /// The week has runs, or a race is set, which brings its own. Without them, nothing on screen is about
-    /// running.
-    var runs: Bool { week.map { $0.mix.runs > 0 || known.race != nil } ?? false }
+    /// running. An open week can still have some.
+    var runs: Bool { week.map { $0.mix.runs > 0 || $0.isOpen || known.race != nil } ?? false }
+    /// The same for lifts.
+    var lifts: Bool { week.map { $0.mix.lift > 0 || $0.isOpen } ?? false }
     /// What a sore spot allows today.
     func allowed(_ status: PainStatus) -> [String] {
         week.map { status.allowed(in: $0, runs: runs, lifting) } ?? []
     }
     /// The question about Health is on screen, which the cover must not hide.
     private(set) var isAskingHealth = false
+
+    private var hasTriedHealth = false
+    /// Health has given nothing for a while, and no error either. Until it does, the app goes on without it.
+    private(set) var isStalled = false
+    @ObservationIgnored private var hasProgress = false
+    @ObservationIgnored private var read: Task<Void, Never>?
+    private var isBusy: Bool { reading != nil && !isStalled }
 
     @ObservationIgnored private var store: Store!
     @ObservationIgnored private var file: LocalStateFile!
@@ -88,7 +104,7 @@ final class AppModel {
     private func load(isReading: Bool = false) throws {
         local = file.state
         known = try store.refresh(health: local.health, now: .now, in: .current)
-        week = try store.read { try WeekSettings($0) }
+        (week, guess) = try store.read { (try WeekSettings($0), try $0.weekGuess()) }
         pick = known.decide()
         own = known.ownWorkouts()
         try store.read { reader in
@@ -151,14 +167,17 @@ final class AppModel {
 
     /// Health is being read and has something to say about today, so there is no pick yet.
     var isCatchingUp: Bool {
-        reading != nil && (known.history.through < known.today || known.nights != nil && !hasReadLastNight)
+        isBusy && (known.history.through < known.today || known.nights != nil && !hasReadLastNight)
     }
 
     private var hasReadLastNight: Bool { local.health.nights?.lastRead == known.today }
 
+    /// The first time, until all workouts that the pick looks at are in. It can still change by them.
+    var isReadingPast: Bool { isBusy && local.health.lastRead == nil }
+
     /// All nights are being read, for the first time.
     var isReadingNights: Bool {
-        reading != nil && !hasHealthQuestion && local.health.nights?.isComplete != true
+        isBusy && !hasHealthQuestion && local.health.nights?.isComplete != true
     }
 
     /// The night isn't in Health yet, and may still come.
@@ -172,8 +191,24 @@ final class AppModel {
     func save(_ change: (Writer) throws -> Void) -> Bool {
         attempt("That wasn't saved") {
             try store.write(now: .now, change)
-            try load(isReading: reading != nil)
+            try load(isReading: isBusy)
         }
+    }
+
+    /// What the user said about one part of the week, or `nil` for something that is no guess. What they haven't
+    /// said stays one.
+    @discardableResult
+    func save(_ week: WeekSettings, saying part: WeekGuess.Part?) -> Bool {
+        attempt("That wasn't saved") {
+            try store.save(week, saying: part, now: .now)
+            try load(isReading: isBusy)
+        }
+    }
+
+    /// Starts the week from the past, as long as nobody has said what is in it.
+    private func guessWeek() throws {
+        guard try store.guessWeek(known, locale: .current) else { return }
+        try load(isReading: true)
     }
 
     /// The user's own word on whether there are workouts from before the ones that are here.
@@ -199,7 +234,11 @@ final class AppModel {
     /// The same for work that takes a while, such as years of lifts. The screen goes on meanwhile.
     func change(_ title: String, _ change: @escaping @Sendable (Writer) throws -> Void) async -> Bool {
         guard await away(title, { try $0.write(now: .now, change) }) != nil else { return false }
-        return attempt("Something can't be read") { try load(isReading: reading != nil) }
+        return attempt("Something can't be read") {
+            try load(isReading: isBusy)
+            // Lifts from a file can be a past with a usual week.
+            if local.isSetUp, week?.isOpen == true { try guessWeek() }
+        }
     }
 
     /// Reads or writes away from the screen. `nil` if it didn't work, and then the user reads why.
@@ -228,7 +267,7 @@ final class AppModel {
         let isSaved = attempt("That wasn't saved") {
             do {
                 try store.write(now: .now) { try $0.save(draft, keeping: keeping) }
-                try load(isReading: reading != nil)
+                try load(isReading: isBusy)
             } catch let open as WeightQuestion {
                 question = open
             }
@@ -244,7 +283,7 @@ final class AppModel {
         change(&wishes)
         _ = attempt("That wasn't saved") {
             try file.update { $0.liftWishes = wishes }
-            try load(isReading: reading != nil)
+            try load(isReading: isBusy)
         }
     }
 
@@ -253,18 +292,60 @@ final class AppModel {
         try? store.read { reader in try reader.lift(id).map { ($0, try reader.results(of: id)) } }
     }
 
-    func finishSetup() {
+    // MARK: The opening
+
+    /// All that today's pick looks at is here, but for the nights. If there is a pick, it is the real one.
+    var isPastIn: Bool {
+        guard past != nil, known.isPastRead else { return false }
+        // One that was read on another day has to get to today first, unless Health can't be read now.
+        return known.history.through >= known.today || hasTriedHealth && reading == nil || isStalled
+    }
+
+    /// There is a week to show for today, and nothing about it that comes before a workout.
+    var hasWeekToShow: Bool {
+        known.hasPlan && known.wellbeing.emergencies.isEmpty && !known.hasNewSoreSpot
+            && !known.spots.contains { $0.status.state == .stop || $0.status.needsCheckIn }
+    }
+
+    /// Health gave an error, for example because the phone was locked meanwhile. Without access it gives nothing.
+    var couldNotRead: Bool { hasTriedHealth && reading == nil && local.health.lastRead == nil }
+
+    /// The button on the first page. From here on the next launch goes on by itself.
+    func begin() {
         _ = attempt("That wasn't saved") {
+            try file.update { $0.isOpeningBegun = true }
+            local = file.state
+        }
+        Task { await readHealth(asking: true) }
+    }
+
+    /// From here on every launch opens on Today, also if the app is closed before that is on screen. What isn't
+    /// read by now follows in the background. If it can't be saved, the opening says so, and has a way on.
+    func finishOpening() {
+        guard !local.isSetUp else { return }
+        do {
             try file.update { $0.isSetUp = true }
-            try load()
+            try load(isReading: true)
+            try guessWeek()
+            if !isBusy { try load() }
+            openingProblem = nil
+        } catch {
+            openingProblem = error.words
         }
     }
+
+    /// To Today without that. The next launch tries again.
+    func skipOpening() { isOpeningSkipped = true }
 
     // MARK: Health
 
     /// Asks for access if that hasn't happened, and reads what is new.
-    func readHealth(asking: Bool = false) async {
-        guard phase == .ready, reading == nil else { return }
+    ///
+    /// - Parameter again: The user is back. A read that got no answer makes way for a new one.
+    func readHealth(asking: Bool = false, again: Bool = false) async {
+        guard phase == .ready, reading == nil || again && isStalled else { return }
+        read?.cancel()
+        isStalled = false
         // What is new comes first. The older past goes on after it.
         older?.cancel()
         readingBackTo = nil
@@ -273,6 +354,15 @@ final class AppModel {
             try? file.update { $0.health.readAgain() }
         }
         showProgress()
+        let read = Task { await readNow(asking: asking) }
+        self.read = read
+        await read.value
+    }
+
+    /// If it is canceled, another one is on its way and everything here is up to that one.
+    private func readNow(asking: Bool) async {
+        let watch = Task { await goOnWhenStalled() }
+        defer { watch.cancel() }
         let health = HealthKitSource()
         var sources: (workouts: any HealthSource, nights: any NightSource) = (health, health.nights)
         var isInvented = false
@@ -289,15 +379,39 @@ final class AppModel {
             }
             hasHealthQuestion = (try? await health.hasNewQuestion()) ?? hasHealthQuestion
         }
+        guard !Task.isCancelled else { return }
         let past = PastImport(into: store, workouts: sources.workouts, nights: sources.nights, file: file)
         try? await past.readRecent(now: .now, in: .current, hasNights: !hasHealthQuestion) {
-            await self.showProgress(past)
+            await self.showProgress(past, backTo: $0)
         }
-        reading = nil
-        _ = attempt("Something can't be read") { try load() }
+        guard !Task.isCancelled else { return }
+        (reading, hasTriedHealth, isStalled) = (nil, true, false)
+        _ = attempt("Something can't be read") {
+            // First the week, so that no pick is kept from an older guess.
+            if week?.isOpen != false {
+                try load(isReading: true)
+                try guessWeek()
+            }
+            try load()
+        }
         look(at: past)
         // In the background the system gives the app only a moment.
         if UIApplication.shared.applicationState != .background { readOlder(past) }
+    }
+
+    /// Health may never answer. After 20 seconds in which nothing came in, it is as after an error, and what still
+    /// comes counts then. It counts by itself, so that the time in the background isn't in it.
+    private func goOnWhenStalled() async {
+        var quiet = 0
+        while !Task.isCancelled, !isStalled {
+            try? await Task.sleep(for: .seconds(1))
+            quiet = hasProgress || isAskingHealth ? 0 : quiet + 1
+            hasProgress = false
+            if quiet == 20, reading != nil {
+                isStalled = true
+                try? load()
+            }
+        }
     }
 
     /// Goes on with everything older than what the pick needs. It stops with the app, and the next time goes on
@@ -331,25 +445,30 @@ final class AppModel {
         return try? store.read { try $0.older(than: Day(from)) }
     }
 
-    private func showProgress(_ past: PastImport? = nil) {
+    private func showProgress(_ past: PastImport? = nil, backTo: Date? = nil) {
+        hasProgress = true
         let health = file.state.health
         let done = health.monthsDone + (health.nights?.partsDone ?? 0)
         reading = Double(done) / Double(HealthImport.months + NightImport.parts)
+        if let backTo { arrivedFrom = LocalDate(backTo) }
         // Last night is in, and older ones may still take a while.
         if isCatchingUp, health.nights?.lastRead == known.today { try? load(isReading: true) }
-        // Before setup is done there is something to show from the first month on.
-        if let past, !local.isSetUp {
-            try? load(isReading: true)
-            look(at: past)
+        // The first time, the opening shows every part, and Today what changes with all the workouts.
+        guard let past, !local.isSetUp || local.health.lastRead == nil && health.lastRead != nil else {
+            return
         }
+        try? load(isReading: true)
+        try? guessWeek()
+        look(at: past)
     }
 
     /// When the app comes to the front, and on a new day.
     func refresh() async {
         open()
         guard phase == .ready else { return }
-        _ = attempt("Something can't be read") { try load(isReading: local.isSetUp) }
-        if local.isSetUp { await readHealth() }
+        _ = attempt("Something can't be read") { try load(isReading: local.hasBegun) }
+        // The opening goes on where it stopped, also if that was before Apple's question.
+        if local.hasBegun { await readHealth(asking: !local.isSetUp, again: true) }
     }
 
     /// `nil` in a build that doesn't say when it was made.
@@ -376,7 +495,7 @@ final class AppModel {
         guard hasWatch, phase == .ready, local.isSetUp else { return }
         // What can't be sent now stays on the list.
         if let records = try? exchange.unsent(), !records.isEmpty { link.send(records) }
-        guard day, let new = try? dayToSend(again: again) else { return }
+        guard day, exchange.isDay(known), let new = try? dayToSend(again: again) else { return }
         if link.send(day: new.data) { try? exchange.sent(new.sent) }
     }
 
@@ -394,7 +513,7 @@ final class AppModel {
         guard phase == .ready, let received = try? exchange.receive(message, now: .now) else { return }
         if let reply = received.reply { link.send(receipts: reply) }
         if received.hasChanges {
-            _ = attempt("Something can't be read") { try load(isReading: reading != nil) }
+            _ = attempt("Something can't be read") { try load(isReading: isBusy) }
         } else if received.isNewDevice {
             sendToWatch(day: false)
         }
@@ -421,7 +540,7 @@ final class AppModel {
     func copyWasSaved() {
         _ = attempt("That wasn't saved") {
             try file.update { $0.lastCopy = .now }
-            try load()
+            try load(isReading: isBusy)
         }
     }
 
@@ -430,7 +549,8 @@ final class AppModel {
             let isOpen = url.startAccessingSecurityScopedResource()
             defer { if isOpen { url.stopAccessingSecurityScopedResource() } }
             let result = try store.bringIn(Data(contentsOf: url))
-            try load()
+            if !local.isSetUp { try file.update { $0.hasCopy = true } }
+            try load(isReading: isBusy)
             problem = Problem(
                 title: "The copy is in",
                 text: "\(result.added) new, \(result.updated) updated, \(result.unchanged) already here.")

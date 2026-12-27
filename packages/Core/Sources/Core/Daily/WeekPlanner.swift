@@ -667,7 +667,7 @@ final class WeekPlanner: Sendable {
             week =
                 1
                 + log.weeksDone(
-                    since: first, on: day, runs: max(1, mix.runs), openedOn: [healing.openedOn])
+                    since: first, on: day, runs: plan.runsToCount(of: mix), openedOn: [healing.openedOn])
         }
         let isStart = (week ?? .max) <= plan.runWalkWeeks.count
         guard let pattern = isStart ? plan.runWalkWeeks[(week ?? 1) - 1] : plan.runWalkWeeks.last else {

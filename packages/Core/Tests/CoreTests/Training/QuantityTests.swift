@@ -88,6 +88,58 @@ func log(
         #expect(cap(log([run(2, 12)], known: 10, stated: 10)) == 12)
     }
 
+    /// Runs of 6 km and one of 21.1: until the user says that it was no race, nobody runs 23 km because of it.
+    @Test func aRaceThatNobodyNamedRaisesNoCap() {
+        let usual = stride(from: 2, to: 60, by: 3).map { run($0, 6, nil) }
+        func with(_ km: Double, ago: Int = 9, _ kind: RunKind? = nil, mayBeRace: Bool? = nil) -> DayLog {
+            var long = run(ago, km, kind, id: "long", minutes: 130, at: 200)
+            long.mayBeRace = mayBeRace
+            return log(usual + [long])
+        }
+        let open = with(21.1)
+        #expect(abs(open.runCapKm(on: today) - 6.6) < 1e-9)
+        #expect(open.possibleRace(on: today)?.km == 21.1)
+        #expect(open.possibleRace(on: today)?.day == today.adding(days: -9))
+        #expect(open.afterRace(on: today)?.isOnlyPossible == true)
+
+        // Yes: the same limits, and nothing more to ask. No: a run like any other.
+        let (yes, no) = (with(21.1, .race), with(21.1, mayBeRace: false))
+        #expect(yes.possibleRace(on: today) == nil && no.possibleRace(on: today) == nil)
+        #expect(
+            yes.runCapKm(on: today) == open.runCapKm(on: today)
+                && yes.baseKm(on: today) == open.baseKm(on: today))
+        #expect(yes.afterRace(on: today)?.isOnlyPossible == false && no.afterRace(on: today) == nil)
+        #expect(abs(no.runCapKm(on: today) - 23.21) < 1e-9)
+
+        // One that the watch adds to the day from the phone. A kind that is only a guess from its day's plan.
+        var watch = log(usual)
+        watch.add(runs: [run(0, 10, nil, id: "long")])
+        #expect(watch.possibleRace(on: today)?.km == 10 && abs(watch.runCapKm(on: today) - 6.6) < 1e-9)
+        #expect(with(10, .long, mayBeRace: true).possibleRace(on: today) != nil)
+
+        // Not asked about: one that followed a plan, one that others lead up to, a short one, and one that has
+        // left the month.
+        #expect(with(10, .long).possibleRace(on: today) == nil && with(7.5).possibleRace(on: today) == nil)
+        #expect(log([run(9, 4.4, nil), run(3, 2, nil)]).possibleRace(on: today) == nil)
+        #expect(with(21.1, ago: 30).possibleRace(on: today) == nil)
+        #expect(abs(with(21.1, ago: 30).runCapKm(on: today) - 6.6) < 1e-9)
+        // It doesn't hide a newer one either.
+        let two = log(usual + [run(31, 21.1, nil, id: "old"), run(4, 10, nil, id: "new")])
+        #expect(two.possibleRace(on: today)?.km == 10 && abs(two.runCapKm(on: today) - 6.6) < 1e-9)
+    }
+
+    /// Someone new to running, once a week for five weeks. That is what they want only if they said so.
+    @Test func oneRunAWeekIsEnoughOnlyIfTheUserWantsOne() {
+        let new = log((0..<5).map { run(1 + 7 * $0, 2.5) })
+        func week(_ mix: Mix, isGuessed: Bool = false) -> Int? {
+            var config = Config()
+            (config.plan.mix, config.plan.isMixGuessed) = (mix, isGuessed)
+            return new.runWalkStart(on: today, pain: [], statuses: [], config: config)
+        }
+        #expect(week(Mix(easy: 1)) == nil)
+        #expect(week(Mix()) == 1 && week(Mix(easy: 1), isGuessed: true) == 1 && week(Mix(easy: 3)) == 1)
+    }
+
     /// A slower pace would make a hard session look shorter than it is, and so let it past the cap.
     @Test(arguments: [RunKind.easy, .long, nil])
     func aRunWithoutADistanceSaysNothingAboutThePace(kind: RunKind?) {

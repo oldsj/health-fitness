@@ -87,6 +87,8 @@ public struct HealthImport: Sendable {
         public internal(set) var lastRead: Date?
         /// Whether Health ever gave us a workout. Without one, nothing is known about any day.
         public internal(set) var hasFound = false
+        /// The next run reads all of it again.
+        var isStale: Bool?
         /// `nil` until the app has asked for sleep, which an older version of it didn't.
         public internal(set) var nights: NightImport.Progress?
 
@@ -132,9 +134,13 @@ public struct HealthImport: Sendable {
         self.own = own
     }
 
-    /// - Parameter onMonth: Called after each month, with how many are done.
+    /// - Parameters:
+    ///   - byWeek: Reads the newest month a week at a time, for someone who is looking on. It still counts as
+    ///     done only when all of it is in.
+    ///   - onPart: Called after each month, and each week of the first one, with the time that it got back to.
     public func run(
-        now: Date, in timeZone: TimeZone, onMonth: @Sendable (Int) async -> Void = { _ in }
+        now: Date, in timeZone: TimeZone, byWeek: Bool = false,
+        onPart: @Sendable (Date) async -> Void = { _ in }
     ) async throws {
         let today = Day(LocalMoment(now, in: timeZone)!.day)
         var progress = file.state.health
@@ -142,7 +148,11 @@ public struct HealthImport: Sendable {
         // Start over if nothing was found yet, because access may have come since, and if the user
         // now shares more than before.
         let sharesMore = progress.sharedFrom.map { before in sharedFrom.map { $0 < before } ?? true } ?? false
-        if progress.startedAt == nil || sharesMore || (progress.isComplete && !progress.hasFound) {
+        // What was known then stays as it is until all of it is in, and with it today's pick.
+        let isAgain = progress.lastRead != nil
+        if progress.startedAt == nil || progress.isStale == true || sharesMore
+            || (progress.isComplete && !progress.hasFound)
+        {
             let nights = progress.nights
             progress = Progress()
             progress.nights = nights
@@ -154,19 +164,25 @@ public struct HealthImport: Sendable {
         guard let startedAt = progress.startedAt, let bookmark = progress.bookmark else { return }
 
         while progress.monthsDone < Self.months {
-            try Task.checkCancellation()
             let from = Self.start(ofMonth: progress.monthsDone, before: startedAt)
-            let found = try await source.workouts(from: from, to: from.addingTimeInterval(30 * Self.day))
+            var to = from.addingTimeInterval(30 * Self.day)
+            while byWeek, progress.monthsDone == 0, to.addingTimeInterval(-7 * Self.day) > from {
+                let week = to.addingTimeInterval(-7 * Self.day)
+                let found = try await workouts(from: week, to: to)
+                progress.hasFound = try save(found, now: now, today: today) || progress.hasFound
+                to = week
+                await onPart(to)
+            }
+            let found = try await workouts(from: from, to: to)
             progress.hasFound = try save(found, now: now, today: today) || progress.hasFound
             progress.monthsDone += 1
-            try file.update { $0.health = progress }
-            await onMonth(progress.monthsDone)
+            if !isAgain { try file.update { $0.health = progress } }
+            await onPart(from)
         }
 
-        try Task.checkCancellation()
         let changes = try await source.changes(since: bookmark)
         // An effort rated later, or heart rate that arrives late, doesn't change the workout itself.
-        let lately = try await source.workouts(from: now.addingTimeInterval(-7 * Self.day), to: now)
+        let lately = try await workouts(from: now.addingTimeInterval(-7 * Self.day), to: now)
         // The phone keeps old ones too, such as those that another app adds later. The watch needs none of them.
         let oldest = Self.start(ofMonth: Self.months - 1, before: startedAt)
         let changed = changes.added.filter { store.role == .phone || $0.start >= oldest } + lately
@@ -175,6 +191,15 @@ public struct HealthImport: Sendable {
         progress.bookmark = changes.bookmark
         progress.lastRead = now
         try file.update { $0.health = progress }
+    }
+
+    /// Health can answer long after a run was given up and another one has taken its place. Nothing of the first is
+    /// saved then: where it got to would replace what is known by now.
+    private func workouts(from: Date, to: Date) async throws -> [HealthWorkout] {
+        try Task.checkCancellation()
+        let found = try await source.workouts(from: from, to: to)
+        try Task.checkCancellation()
+        return found
     }
 
     /// Returns whether there was a workout to save.

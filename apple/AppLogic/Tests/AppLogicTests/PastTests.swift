@@ -20,15 +20,14 @@ private func past(_ phone: Phone, _ health: any HealthSource, _ nights: any Nigh
     let past = past(phone, health, nights)
     #expect(try past.found(now: now, in: zone).stage == .waiting)
 
-    // The newest month is enough to show something.
-    await health.fail(after: 1)
+    // The newest month is enough to show something, but not to say what is usual. It comes in 5 parts.
+    await health.fail(after: 5)
     await nights.fail(after: 0)
     await #expect(throws: CocoaError.self) { try await past.readRecent(now: now, in: zone) }
     let first = try past.found(now: now, in: zone)
     #expect(first.stage == .usable && first.workouts[.run]! > 0 && first.nights == 0)
     #expect(first.firstDay! >= today.adding(days: -31) && first.longestRun!.km > 0)
-    guard case .week(let week) = first.usualWeek else { throw CocoaError(.featureUnsupported) }
-    #expect(week.runs!.count > 0 && WeekMix(week).runs == week.runs!.count)
+    #expect(first.usualWeek == .unknown(weeks: 0))
 
     // The rest of it goes on from there, and every part says more.
     await health.fail(after: .max)
@@ -36,6 +35,8 @@ private func past(_ phone: Phone, _ health: any HealthSource, _ nights: any Nigh
     try await past.readRecent(now: now, in: zone)
     let recent = try past.found(now: now, in: zone)
     #expect(recent.stage == .recent && recent.workouts[.run]! > first.workouts[.run]! && recent.nights == 80)
+    guard case .week(let week) = recent.usualWeek else { throw CocoaError(.featureUnsupported) }
+    #expect(week.runs!.count > 0 && WeekMix(week).runs == week.runs!.count)
     try await past.readOlder(now: now, in: zone)
     let all = try past.found(now: now, in: zone)
     #expect(all.stage == .everything && !all.isNothing && all.nights == 120)

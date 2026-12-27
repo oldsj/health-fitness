@@ -4,8 +4,8 @@ import Design
 import Store
 import SwiftUI
 
-/// Today as long as there is too little of the past for a pick: how far away it is, what can be recorded all
-/// the same, how far, and what stops it.
+/// Today as long as there is no pick: what it waits for, what can be recorded all the same, how far, and what
+/// stops it.
 struct OwnPage: View {
     let known: Known
     let own: OwnWorkouts
@@ -18,12 +18,14 @@ struct OwnPage: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                Text("Waiting for your history").font(.system(.headline, weight: .heavy).width(.expanded))
+                Text(known.needsWeek ? "Your week is open" : "Waiting for your history")
+                    .font(.system(.headline, weight: .heavy).width(.expanded))
                     .accessibilityAddTraits(.isHeader)
+                if known.needsWeek { small("On your phone, say what you want in it.") }
                 if let wait = known.waitForPlan { small(wait.words.capitalizedFirst) }
                 if model.hasChanged { small("Today has changed. Look again before you start.") }
                 if model.runs { run }
-                if model.lifting.next != nil || known.config.plan.mix.lift > 0 { lift }
+                if model.lifting.next != nil || known.config.plan.mix.lift > 0 || !known.hasWeek { lift }
                 if let (spot, ask) = known.spotToAskAbout(now: .now) {
                     Button(
                         ask.moment == .afterSession ? "Check your \(spot.name)" : "How is your \(spot.name)?"
@@ -32,8 +34,11 @@ struct OwnPage: View {
                     }
                     .buttonStyle(.quiet)
                 }
-                small(known.lastUpdate ?? "Your phone can bring in what is older.").foregroundStyle(
-                    .secondary)
+                if let hint = known.lastUpdate
+                    ?? (known.needsWeek ? nil : "Your phone can bring in what is older.")
+                {
+                    small(hint).foregroundStyle(.secondary)
+                }
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)

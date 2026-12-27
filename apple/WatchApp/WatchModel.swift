@@ -89,8 +89,10 @@ final class WatchModel {
     var config: Core::Config { known?.config ?? Core::Config() }
     var unit: WeekSettings.DistanceUnit { config.plan.unit == .km ? .km : .mi }
     /// The week has runs, or a race is set, which brings its own. Without them, nothing on screen is about
-    /// running.
-    var runs: Bool { config.plan.mix.runs > 0 || known?.sent?.snapshot.derived.race != nil }
+    /// running. While nobody has said what the week holds, it can have some.
+    var runs: Bool {
+        config.plan.mix.runs > 0 || known?.sent?.snapshot.derived.race != nil || known?.hasWeek == false
+    }
 
     /// No training until a doctor says so. It holds without a day from the phone too.
     var isEmergency: Bool {

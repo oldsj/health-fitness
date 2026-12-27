@@ -102,7 +102,7 @@ struct Root: View {
             title: "No plan yet",
             text: model.isTooOld
                 ? "Your phone has a newer version. Update the app on your watch."
-                : "Open the app on your phone."
+                : "Open this app on your phone and tap Use Apple Health."
         ) {
             Button("Something feels wrong") { isWrong = true }.buttonStyle(.quiet).padding(.top, 8)
         }

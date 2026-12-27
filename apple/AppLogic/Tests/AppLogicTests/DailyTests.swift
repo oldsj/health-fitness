@@ -40,6 +40,45 @@ extension Phone {
     #expect(known.config.plan.freeDays.count == 7 && known.config.plan.unit == .km)
 }
 
+/// Someone new, whose first long run is by far the longest here. Whether it followed its pick is known for as long as
+/// it counts for the most to run, and also on a day after which the pick itself is no longer looked at.
+@Test(arguments: [true, false], [true, false])
+func aRunIsHeldAgainstItsPickForAMonth(asPlanned: Bool, isStarted: Bool) async throws {
+    let phone = try Phone()
+    try phone.setUp(.running)
+    func run(_ days: Int, km: Double, pick: UUID? = nil) -> HealthWorkout {
+        let start = morning(days).addingTimeInterval(3_600)
+        return HealthWorkout(
+            id: UUID(), kind: .run, start: start, end: start.addingTimeInterval(km * 380), timeZone: zone,
+            source: "com.example.runs", km: km, activeMinutes: km * 6.3, planID: pick)
+    }
+    let health = FakeHealth([-6, -4, -2].map { run($0, km: 5) })
+    try await phone.read(health)
+    try phone.store.write(now: now) { writer in
+        try writer.answer(Question.nothingOlder(.workouts), .bool(true), on: today)
+        try writer.answer(Question.longestRunKm, .number(12), on: today)
+    }
+    var long: Int?
+    for day in 1...35 {
+        try await phone.read(health, at: morning(day))
+        let (known, pick) = try phone.open(at: morning(day))
+        if long == nil, pick.pick.kind == .long, let planned = pick.pick.run?.km {
+            #expect(planned > 1.25 * 5)
+            long = day
+            let kept = try phone.store.read { try $0.all(Store::Pick.self) }.last {
+                $0.body.day.date == known.today
+            }
+            let id = UUID(uuidString: try #require(kept).id.text)
+            await health.add(run(day, km: asPlanned ? planned : 21.1, pick: isStarted ? id : nil))
+        } else if let long, day > long {
+            if (day - long) % 3 == 0 { await health.add(run(day, km: 5)) }
+            let isOpen = known.possibleRace != nil
+            #expect(isOpen == (!asPlanned && day < long + 30), "\(day - long) days later")
+        }
+    }
+    #expect(long != nil)
+}
+
 /// A Tuesday with a quality run, which needs the user to feel fine.
 @Test func tiredIsNotForGood() async throws {
     let phone = try Phone()
