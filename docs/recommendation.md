@@ -771,7 +771,7 @@ The user picks a level in Settings and can change it any time. Normal is the sta
 | --- | --- | --- | --- |
 | Training days a week, at most | 4 | 5, or 6 if set | 6 |
 | Training days in a row, at most | 3 | 6 | 6 |
-| Hard days in a row, at most | 1 | 2 | 3: a quality run may follow a day of heavy leg lifting, with a score of 55 or more |
+| Hard days in a row, at most | 1 | 2 | 2 |
 | Load of the week, against the usual one | At most the same | What the mix gives, as now | The mix, and offers on top until the week is 20% over the usual one |
 | Second session on a lifting day | None | Only if the week was set up with two | An easy ride, a walk or an easy run is offered after the lift |
 | Usual rest days | Always hold | Hold, except after [a missed day](#a-missed-day) | Open with a score of 55 or more |
@@ -782,7 +782,7 @@ A **hard day** has a `hard_run` or `heavy_legs` in it. The **load** is `session_
 
 **On Aggressive the score decides in both directions.** A good one opens a usual rest day, and a very low one is a day of rest, where Normal has an easy day. That is the trade: fewer fixed days off, and the score picks the day instead. By the [estimate above](#recovery-score) that is about one morning in six.
 
-On Normal three hard days in a row can't happen: W1 to W3 and R9 leave room for two. On Aggressive W2 and R9 let a **quality** run follow heavy leg lifting, never a long run. If the score that morning is under 55, the run moves as it does on Normal.
+**Tired legs mean no hard run, at every level,** also with a good score. What makes more room is a [short lift](#what-you-like-and-what-is-only-needed): with fewer than 4 leg sets it isn't `heavy_legs`, so a quality run may be planned for the day after, if the legs aren't [still tired](#load-per-muscle-group).
 
 - **What an opened day gets** is a workout that the week still owes. If it owes none, an easy ride or walk is offered. It never adds a hard workout.
 - **A day that the user can't train stays closed.** Only a usual rest day opens.
@@ -795,9 +795,9 @@ On Normal three hard days in a row can't happen: W1 to W3 and R9 leave room for 
 
 - R0 to R2, R4, every [pain rule](#pain-and-injuries), limits from a visit, and the days after a race or a break.
 - `run_cap`, `run_step` and `week_step`. What Aggressive offers on top has to fit under them.
-- No two hard runs on consecutive days (W1), no lifting on consecutive days (W3), and no leg lifting the day before a long run or a race (W2, W6).
+- No two hard runs on consecutive days (W1), no lifting on consecutive days (W3), no heavy leg lifting the day before a quality or long run, and no leg lifting before a race (R9, W2, W6).
 - The caution points and what they do. A level can add to that, and never takes anything away.
-- **What isn't known never counts as good.** Without a full score for today (a missing night, a partial score, fewer than 28 nights to compare with), Aggressive is Normal for that day: the usual rest days stay, nothing extra is offered, and two hard days in a row are the most. The reason says so: "No recovery score today, so your usual rest day stays."
+- **What isn't known never counts as good.** Without a full score for today (a missing night, a partial score, fewer than 28 nights to compare with), Aggressive is Normal for that day: the usual rest days stay and nothing extra is offered. The reason says so: "No recovery score today, so your usual rest day stays."
 
 **While the user is ill, has a sore spot in `worse` or `stop`, or comes back from a break,** the days are those of Normal or stricter. The level counts again after that.
 
@@ -986,6 +986,19 @@ In very big running weeks the user can switch to **maintain**: same weights, few
 ACWR and `run_cap` use running only.
 
 **Planned: the load of a lift comes from its sets, not from the clock** ([step 53](plan.md#53-lifting-at-your-own-pace)). Someone who lifts at home may do other things in between, so two hours can hold 13 sets. For a lift with known sets, the minutes in `session_load` are `minutes_per_set` (3) × work sets, with the effort as now. Warm-ups and breaks add nothing. How long the lift took is shown, and nothing is worked out from it. That holds for the usual week too, also for lifts from a file. A lift without known sets keeps its minutes, but never more than 60 of them. (Judgment.)
+
+#### Load per muscle group
+
+Planned, [step 57](plan.md#57-load-per-muscle-group). Worked out by itself from the logged sets. Nothing is typed twice, and no picture is imported. All numbers here are judgment.
+
+- **What a set counts:** 1 for its main muscles and 0.5 for its helpers, as for hard sets, times how hard it was: 1 with 0 to 3 reps left, 0.75 with 4 or 5, 0.5 with more. Warm-ups count nothing.
+- **How hard it was** comes from the user's rating. Without one it is worked out from the weight and the reps, against the estimated max from the best set of the last 6 weeks. If that isn't known, or for an exercise with the body, it counts in full.
+- **The usual load** of a muscle is its average week over the last 6 weeks. Imported history counts, so someone who brings in a file has a level on the first day. With less than 3 weeks there is a number and no comparison.
+- **Shown** for each muscle: the last 7 days against the usual, and "fresh" or "still tired". Hard and long runs show beside the legs, as runs, because a kilometer isn't a set.
+- **Still tired:** until the second morning after a lift that gave the muscle at least 4. Until the third morning if that one lift gave it more than half of its usual week and at least 6. "My legs are sore" keeps them tired for that day, and "My legs are fine" is noted but doesn't shorten it.
+- **What it changes:** with tired legs there is no quality or long run, which widens R9 from one day to two or three. The run moves as with [caution points](#caution-points). A lift for a tired muscle is passed over for another workout, or is light. An easy run, a ride and a walk stay. It never makes a day harder, and "fresh" is no reason to add anything.
+- **An old lift without known sets** stays with the careful rule for `heavy_legs`.
+- The user can still [choose otherwise](#override), with the reason in one line.
 
 **Rest between sets, planned with it:** the time from one logged set to the next is kept with the later set. It helps to read a set fairly: the same weight after 1 minute says more than after 20. It is shown beside the set, and two sets are compared only when both rests are known. It never changes a next weight, a load or a pick. A rest that includes a pause, another exercise or a second part of the day is only "long". A file from another app has none, so those stay unknown.
 
