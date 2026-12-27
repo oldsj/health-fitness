@@ -16,12 +16,13 @@ How the app measures how a bar moves and how fast, with the phone's camera, the 
 
 | Number | What it is |
 | --- | --- |
-| **Bar path** | A picture of the line over the lifter, and how far the bar went toward and away from them. Zero is straight up from where it left the floor |
+| **Bar path** | The line the center of the plate follows, with the lifter's side marked. Zero is straight up from where the bar left the floor. The picture contains no video frame |
 | **Peak speed** | The fastest upward moment of the pull |
 | **Average speed** | From the floor to the peak speed |
 | **Pull height** | The highest point of the bar, from the floor |
 | **Catch height** | The lowest point right after that, where the lifter has it |
 | **Drop** | Pull height minus catch height |
+| **Between pulls** | The speed and time of the low point after the first pull and before peak speed, if there is a clear dip |
 
 Peak speed is the main one here. In a squat the average says most, but a clean is one fast pull. **No number is called good or bad** by comparing it with other people: each is compared with the same person's other reps.
 
@@ -39,6 +40,27 @@ A video that misses one of these gets its reason and no number, where the progra
 | **Distance and lens** | 3 to 4 m, the normal lens, at hip height, and never moved | The wide lens bends lines at the edges |
 | **Light** | Bright enough for a short exposure | The edge of the plate smears |
 | **The plate** | Seen all the time, floor to catch | Hidden for a moment: the rep is marked rough. Longer: no number |
+
+### Running the Mac program
+
+With Rust, `ffmpeg` and `ffprobe` installed, run `make bar` from the repo root. This builds the program with the server's Rust version and checks it on drawn movies. It needs no network once the tools are installed.
+
+```sh
+tools/bar/target/release/bar "$clip" "$output" --side right --compare
+```
+
+- Give the path to the local original and a new or empty folder outside Git. Its parent must exist. The program saves `results.txt` and one SVG per rep per frame selection. Only the owner can read the files. It keeps no frames.
+- `--side` is the lifter's side in the picture, `left` or `right`. Set `--plate-mm` for a diameter other than 450. If another round object moves too, try `--color` with the hue in degrees (orange 30, yellow 60, green 120, blue 240).
+- `--lean` is positive when an upright slopes right at the top. `--tilt` is positive looking up. Give both in degrees when known. Without lean the sideways margin assumes at most 3 degrees either way. More lean means more error.
+- Use `--compare` on a 240 fps original. The three columns use all frames, every second frame and every fourth frame. Each selection gets its own tracking, scale and rep detection. Leave it off for a single pass, including trials at 120 or 60 fps. All results stay **rough** pending the real tests.
+
+**Reading the numbers.** Heights go from the floor to the center of the plate. Average speed uses its rise from rest to peak speed. Sideways is positive toward the lifter. The four readings are the closest point while the bar rises 12 to 55 cm from rest, the furthest away from then to the top, the top and the catch. These are estimates from the bar alone. The program cannot see the knees.
+
+**What it checks.** The program reads frame presentation times, refuses low rates and jumps, and uses a centered line fit over 72 ms for speed. It needs at least 80 ms at rest before the lift. It looks for a rise of at least 80 cm, peak speed of at least 1 m/s, then a drop of 2.5 to 45 cm followed by a rebound or a hold. Another rep has to start on the floor. More than 45 ms between visible positions during a pull or catch loses the measurement. A shorter interruption gets a warning.
+
+**What to check yourself.** A uniformly stretched export can still look like a high-speed original. The program cannot prove capture timing, plate size, lens, camera distance or that the camera stayed still. It can flag a narrow plate when the full rim is clear near the floor, and camera movement when another plate shifts. It fits the visible rim, corrects for the change in radius with height and uses a distance of 3.5 m to estimate missing tilt. A colored plate with a distinct edge works best. With strong light behind it a plate loses its color, and the program finds none. Following the edge alone works there, and is the next thing to add.
+
+**Only power cleans so far.** A press goes down first and starts from a rack, so it needs its own reading: the time down, the pause at the chest, the way up, and how close the bar comes to the hooks. Both ends of the bar matter there, because one can catch while the other goes on.
 
 ### On the filming screen
 

@@ -39,6 +39,12 @@ jobs:
       # The image has rustup. server/rust-toolchain.toml names the version.
       - run: rustup toolchain install --profile minimal
         working-directory: server
+      - run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          make bar
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: worker-build
         with:

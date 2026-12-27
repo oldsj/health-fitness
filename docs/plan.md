@@ -628,7 +628,7 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
 
 ### 50. Power cleans on video, on a Mac
 
-- **Builds:** a small Rust program. It takes a video filmed from the side, and gives [the numbers for each rep](measuring.md#the-power-clean-first) and a picture of the bar's path over the lifter. The math is a crate without video in it, so that the phone can use it later. Step 35 brings it to the phone.
+- **Builds:** a [small Rust program](measuring.md#running-the-mac-program). It takes a video filmed from the side, and gives [the numbers for each rep](measuring.md#the-power-clean-first) and a drawing of the path with the lifter's side marked. The math is a crate without video in it, so that the phone can use it later. Step 35 brings it to the phone.
 - **The first video is drawn,** so its true numbers are known. Then the owner's own, at 240 frames a second, also measured as 120 and 60.
 - **Private:** the owner's videos and their numbers stay in a folder outside the repo. The program sends nothing anywhere, and refuses to write into a repo.
 - **Done when:** C1 and C2 pass, a real video gives numbers or a plain reason why not, and three example answers from Claude, for invented reps, keep to [the rules for coaching](measuring.md#coaching).

@@ -13,7 +13,7 @@ SWIFT_FILES = packages/*/Package.swift packages/*/Sources packages/*/Tests apple
 	apple/Probe/Logic/Package.swift apple/Probe/Logic/Sources apple/Probe/Logic/Tests \
 	apple/Probe/Shared apple/Probe/Phone apple/Probe/Watch tools/apple/stubs
 
-CHECKS = core store design app-logic run-plan run-recorder probe-logic apps server lint-rust types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
+CHECKS = core store design app-logic run-plan run-recorder probe-logic apps bar server lint-rust types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
 MAC_CHECKS = store design app-logic run-plan run-recorder probe-logic apps project
 
 # The Mac is shared, so one part at a time.
@@ -32,6 +32,7 @@ help:
 	@echo "make check-mac      only what CI skips while the repo is private: $(MAC_CHECKS)"
 	@echo "make check-text     personal-data check of a pull request text: FILE=path, or stdin"
 	@echo "make check-history  personal-data check of every commit on this branch"
+	@echo "make bar            measure drawn power cleans (needs ffmpeg and ffprobe)"
 	@echo "make project        make the Xcode project"
 	@echo "make build-apps     needs Xcode: build every app, unsigned, for the simulator"
 	@echo "make probe-build    needs Xcode: build the test app, signed with your team"
@@ -81,6 +82,10 @@ probe-logic:
 # Type-checks the test app with the macOS SDK. Not a build: see the script.
 apps:
 	@$(STEP) $@ tools/apple/typecheck.sh
+
+# Run from server so rustup uses its pinned toolchain. No Worker build.
+bar:
+	@cd server && ../$(STEP) $@ cargo test --release --locked --manifest-path ../tools/bar/Cargo.toml -- --test-threads=1
 
 # Builds the Worker first. That needs Rust, from rustup, and worker-build: see README.md.
 server: server/node_modules/.package-lock.json
