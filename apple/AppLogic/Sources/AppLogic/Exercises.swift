@@ -221,7 +221,7 @@ public struct KnownExercise: Hashable, Sendable, Identifiable {
             low: [.shin, .foot, .lowerBack], .init(10, to: 15)),
         .init(
             125, "Dumbbell calf raise", .dumbbells, [.calves], high: [.calf, .backOfHeel, .ankle],
-            low: [.shin, .foot], .init(10, to: 15), also: ["Bodyweight calf raise"]),
+            low: [.shin, .foot], .init(10, to: 15), also: []),
         // Fast lifts from the floor or the hang. They load the legs and the back like a heavy deadlift.
         .init(
             130, "Power clean", .barbell, [.quads, .glutes, .hamstrings, .back],
@@ -274,13 +274,13 @@ public struct KnownExercise: Hashable, Sendable, Identifiable {
             138, "Thruster", .barbell, [.quads, .glutes, .shoulders], helpers: [.triceps, .core],
             high: [.knee, .hip, .frontOfThigh, .buttock, .shoulder],
             low: [.lowerBack, .elbow, .wrist, .ankle, .groin], swaps: [12, 11], .init(8),
-            also: ["Barbell thruster", "Dumbbell thruster"]),
+            also: ["Barbell thruster"]),
         // Jumps count by their reps. A weight never belongs to one.
         .init(
             140, "Vertical jump", .added, [.quads, .glutes, .calves], helpers: [.hamstrings],
             high: [.knee, .ankle, .backOfHeel, .calf, .shin, .foot, .frontOfThigh, .hip],
             low: [.lowerBack, .buttock, .backOfThigh, .groin], swaps: [12], .init(3), isJump: true,
-            also: ["Standing vertical jump", "Squat jump", "Jump squat", "Countermovement jump"]),
+            also: ["Standing vertical jump", "Countermovement jump"]),
         .init(
             141, "Broad jump", .added, [.quads, .glutes, .calves], helpers: [.hamstrings],
             high: [.knee, .ankle, .backOfHeel, .calf, .shin, .foot, .frontOfThigh, .hip],
@@ -296,6 +296,10 @@ public struct KnownExercise: Hashable, Sendable, Identifiable {
             high: [.knee, .shoulder, .wrist, .ankle],
             low: [.elbow, .hip, .calf, .shin, .foot, .backOfHeel, .lowerBack], swaps: [12], .init(8, to: 12),
             isJump: true),
+        .init(
+            144, "Jump squat", .added, [.quads, .glutes, .calves], helpers: [.hamstrings],
+            high: [.knee, .ankle, .backOfHeel, .calf, .shin, .foot, .frontOfThigh, .hip],
+            low: [.lowerBack, .buttock, .backOfThigh, .groin], swaps: [12], .init(5), also: ["Squat jump"]),
         // Push
         .init(
             20, "Bench press", .barbell, [.chest], helpers: [.shoulders, .triceps],
@@ -507,7 +511,7 @@ public struct KnownExercise: Hashable, Sendable, Identifiable {
         .init(
             186, "Upright row", .barbell, [.shoulders, .back], helpers: [.biceps], high: [.shoulder],
             low: [.elbow, .upperBack, .wrist], swaps: [46], .init(8, to: 12),
-            also: ["Barbell upright row", "Dumbbell upright row"]),
+            also: ["Barbell upright row"]),
         .init(
             187, "Rear delt fly", .dumbbells, [.shoulders, .back], high: [.shoulder],
             low: [.upperBack, .elbow, .lowerBack], swaps: [46], .init(10, to: 15),
@@ -535,7 +539,7 @@ public struct KnownExercise: Hashable, Sendable, Identifiable {
             also: ["Barbell reverse curl"]),
         .init(
             194, "Wrist curl", .barbell, [.biceps], high: [.wrist], low: [.elbow], .init(10, to: 15),
-            also: ["Barbell wrist curl", "Reverse wrist curl", "Dumbbell wrist curl"]),
+            also: ["Barbell wrist curl", "Reverse wrist curl"]),
         // The middle
         .init(
             60, "Plank", .added, [.core], high: [.lowerBack], low: [.shoulder, .elbow],
@@ -675,37 +679,66 @@ extension SavedExercise {
     /// One that nobody here knows, under the name it has in a file. What it trains is read from the name where that
     /// is clear. Otherwise it counts as work for the legs, because then no hard run comes too soon after it.
     ///
-    /// - Parameter hasWeights: Every set of it has a weight. If not, it counts as one with the body, so that no set is lost.
-    init(named name: String, hasWeights: Bool) {
+    /// - Parameter lightest: The lightest weight in the file. `nil` if a set has none: then it counts as one with the
+    ///   body, so that no set is lost.
+    init(named name: String, lightest: Weight?) {
         let words = Set(name.split { !$0.isLetter }.map { String($0).exerciseKey })
         func has(_ some: String...) -> Bool { !words.isDisjoint(with: some) }
         let equipment: LiftEquipment =
-            !hasWeights
-            ? .added
-            : has("dumbbell", "db", "kettlebell", "kb")
-                ? .dumbbells : has("machine", "cable", "smith", "sled") ? .machine : .barbell
-        let isLegs = has(
-            "leg", "squat", "lunge", "deadlift", "clean", "snatch", "jump", "hop", "sled", "hip", "glute",
-            "calf",
-            "hamstring", "quad", "step", "thruster", "swing", "carry", "walk", "run", "sprint", "burpee")
-        let muscles: Set<Muscle> =
-            if isLegs {
-                [.quads, .hamstrings, .glutes]
-            } else if has("tricep", "pushdown", "skullcrusher") {
-                [.triceps]
-            } else if has("curl", "bicep") {
-                [.biceps]
-            } else if has("row", "pulldown", "pullup", "chinup", "chin", "lat", "shrug") {
-                [.back]
-            } else if has("bench", "chest", "fly", "flye", "pec", "dip", "pushup") {
-                [.chest]
-            } else if has("shoulder", "overhead", "delt", "lateral") {
-                [.shoulders]
-            } else if has("plank", "crunch", "situp", "ab", "core") {
-                [.core]
+            if let lightest {
+                if has("dumbbell", "db", "kettlebell", "kb") {
+                    .dumbbells
+                } else if has("machine", "cable", "smith", "sled") {
+                    .machine
+                } else {
+                    // Lighter than a bar, so it isn't one, and the next time it must not become one.
+                    lightest.isLighter(than: .kg(20)) ? .dumbbells : .barbell
+                }
             } else {
-                [.quads, .hamstrings, .glutes]
+                .added
             }
+        let hasImpact = has(
+            "jump", "hop", "bound", "skater", "shuffle", "run", "running", "sprint", "burpee", "tib",
+            "tibialis",
+            "skip", "skipping", "plyo", "pogo")
+        let isLegs =
+            hasImpact
+            || has(
+                "leg", "squat", "lunge", "deadlift", "clean", "snatch", "jerk", "sled", "hip", "glute",
+                "calf",
+                "calve", "ham", "hamstring", "nordic", "razor", "quad", "step", "thruster", "swing", "carry",
+                "carrie", "walk", "bridge", "pistol", "knee", "ankle", "shin", "foot", "thigh", "adductor",
+                "abductor", "kick")
+        let muscles: Set<Muscle>
+        if isLegs {
+            muscles = Self.anyLegs
+        } else if has("tricep", "pushdown", "skullcrusher") {
+            muscles = [.triceps]
+        } else if has("curl", "bicep") {
+            muscles = [.biceps]
+        } else if has("row", "pulldown", "pullup", "chinup", "chin", "lat", "shrug") {
+            muscles = [.back]
+        } else if has("bench", "chest", "fly", "flye", "pec", "dip", "pushup") {
+            muscles = [.chest]
+        } else if has("shoulder", "overhead", "delt", "lateral") {
+            muscles = [.shoulders]
+        } else if has("plank", "crunch", "situp", "ab", "core") {
+            muscles = [.core]
+        } else {
+            muscles = Self.anyLegs
+        }
         self.init(name: name, equipment: equipment, mainMuscles: muscles)
+        // The muscles alone say little about these.
+        if hasImpact { change { for area in [BodyArea.shin, .foot] { $0.areas[area] = .high } } }
+        if has("row"), equipment == .barbell { change { $0.areas[.lowerBack] = .high } }
+    }
+    private static let anyLegs: Set<Muscle> = [.quads, .hamstrings, .glutes, .calves]
+
+    /// The same exercise done with nothing but the body.
+    func withoutWeight(named name: String) -> SavedExercise {
+        var rules = rules
+        rules.equipment = .added
+        let isSaid = name.folded.contains("bodyweight")
+        return SavedExercise(name: isSaid ? name : "\(name) (body weight)", rules)
     }
 }

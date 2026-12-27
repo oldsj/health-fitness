@@ -415,6 +415,35 @@ private func log(_ lifts: [(day: Int, number: Int, start: String, sets: String)]
         try names(["Moon Walk Press,3,0,3,20"]).lifts[0].exercises[0].id == unknown.lifts[0].exercises[0].id)
 }
 
+/// What a name doesn't say counts on the careful side, and no set is lost for want of a weight.
+@Test func aGuessNeverDropsTheLegsOrASet() throws {
+    for name in [
+        "Donkey calf raise", "Jump rope", "Nordic ham curl", "Lateral bound", "Overhead carries",
+        "Shoulder bridge", "Tibialis raise", "Something else",
+    ] {
+        let rules = SavedExercise(named: name, lightest: nil).rules
+        #expect(rules.isLegs && rules.areas[.calf] == .high && rules.areas[.shin] != nil, "\(name)")
+    }
+    #expect(SavedExercise(named: "Jump rope", lightest: nil).rules.areas[.shin] == .high)
+    #expect(SavedExercise(named: "Zottman press", lightest: .kg(7)).rules.equipment == .dumbbells)
+
+    let head = "Date,Workout,Workout Name,Exercise,Set 1 (Reps),Set 1 (LB),Set 2 (Reps),Set 2 (LB)"
+    let rows = ["Walking Lunges,8,0,8,", "Assisted Pullups,5,50,5,-40"].enumerated().map {
+        "2026/03/02,\($0.offset),A,\($0.element)"
+    }
+    let phone = try Phone()
+    let draft = try phone.draft(Data(([head] + rows).joined(separator: "\n").utf8))
+    #expect(draft.lifts.count == 2 && draft.unread.isEmpty)
+    let lunge = try #require(draft.exercises[draft.lifts[0].exercises[0].id])
+    #expect(lunge.name == "Walking Lunges (body weight)" && lunge.rules.isLegs)
+    #expect(lunge.rules.areas == KnownExercise.number(8).saved.rules.areas)
+    #expect(draft.lifts[1].exercises[0].sets.map(\.weight.milli) == [-50_000, -40_000])
+    // A second time it is all here, and nothing is made again.
+    try phone.add(draft)
+    let again = try phone.draft(Data(([head] + rows).joined(separator: "\n").utf8))
+    #expect(again.count(.here) == 2 && again.lifts.isEmpty)
+}
+
 /// Every rep done, again and again: a jump never gets a weight.
 @Test func aJumpNeverGoesUpInWeight() throws {
     let jump = KnownExercise.number(140)

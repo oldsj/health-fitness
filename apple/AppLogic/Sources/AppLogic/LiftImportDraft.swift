@@ -141,19 +141,28 @@ public struct LiftImportDraft: Sendable, Identifiable {
         let before = Dictionary(
             try reader.importedNames(from: StrongLiftsFile.source).map { ($0.key.folded, $0.value) },
             uniquingKeysWith: { $1 })
-        var new: [String: (id: RecordID, name: String)] = [:]
+        let parts = Dictionary(grouping: file.lifts.flatMap(\.exercises), by: \.key)
         for part in file.lifts.lazy.flatMap(\.exercises) where choices[part.key] == nil {
             let known = before[part.key].flatMap { exercises[$0] == nil ? nil : $0 }
-            let id = known ?? Self.match(part.name, exercises) ?? Self.madeID(part.key)
+            if let id = known ?? Self.match(part.name, exercises) {
+                choices[part.key] = .exercise(id)
+                keep(id)
+            }
+            // Nobody knows it, or here it has always had a weight and in the file never: "Lunge" can be either.
+            let weights = parts[part.key]!.flatMap(\.sets).map { $0.milli ?? 0 }
+            let match = Self.match(part.name, exercises).flatMap { exercises[$0] }
+            guard known == nil,
+                match.map({ $0.rules.equipment != .added && weights.allSatisfy { $0 == 0 } }) ?? true
+            else { continue }
+            let id = Self.madeID(part.key)
             choices[part.key] = .exercise(id)
-            keep(id)
-            if exercises[id] == nil { new[part.key] = (id, part.name) }
-        }
-        for (key, one) in new {
-            let sets = file.lifts.lazy.flatMap(\.exercises).filter { $0.key == key }.flatMap(\.sets)
-            exercises[one.id] = SavedExercise(
-                named: one.name, hasWeights: sets.allSatisfy { $0.milli ?? 0 > 0 })
-            made.insert(one.id)
+            if exercises[id] == nil {
+                let lightest = weights.min().flatMap { $0 > 0 ? Weight(milli: $0, unit: file.unit) : nil }
+                exercises[id] =
+                    match?.withoutWeight(named: part.name)
+                    ?? SavedExercise(named: part.name, lightest: lightest)
+                made.insert(id)
+            }
         }
         update()
     }
@@ -270,9 +279,13 @@ public struct LiftImportDraft: Sendable, Identifiable {
     private func done(_ part: StrongLiftsFile.Exercise) -> [ImportedLift.Done] {
         guard let exercise = matched[part.key].flatMap({ exercises[$0] }) else { return [] }
         let isWithBody = exercise.rules.equipment == .added
+        let isHelped =
+            isWithBody && part.name.split { !$0.isLetter }.contains { $0.lowercased() == "assisted" }
         return part.sets.compactMap { set in
             guard isWithBody || set.milli ?? 0 > 0 else { return nil }
-            return .init(reps: set.reps, weight: Weight(milli: set.milli ?? 0, unit: file.unit))
+            // Help is less than nothing here, whichever way the file writes it.
+            let milli = isHelped ? -abs(set.milli ?? 0) : set.milli ?? 0
+            return .init(reps: set.reps, weight: Weight(milli: milli, unit: file.unit))
         }
     }
 

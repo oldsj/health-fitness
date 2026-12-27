@@ -927,7 +927,8 @@ An import on the phone, as often as the user likes. They export in StrongLifts u
 
 | From the file | To our data | If unclear |
 |---|---|---|
-| Exercise name | The user's exercise of that name, or one that the app knows, also by the names that other apps give it. Only case, punctuation, a plural and the order of the words may differ. What the user chooses is remembered for the next file | A new exercise of that name, the same on every phone. What it trains is read from its name, and counts as legs if the name doesn't say. If a set has no weight, it is one with the body, so that no set is lost. The user can pick another one or leave it out |
+| Exercise name | The user's exercise of that name, or one that the app knows, also by the names that other apps give it. Only case, punctuation, a plural and the order of the words may differ. What the user chooses is remembered for the next file | A new exercise of that name, the same on every phone. What it trains is read from its name, and counts as legs if the name doesn't say. If a set has no weight, it is one with the body, so that no set is lost. The same goes for an exercise that the app knows with a weight, and that never has one in the file. The user can pick another one or leave it out |
+| "Assisted" in the name | The weight is help, whichever way the file writes it | |
 | Jumps | Sets of reps, never with a weight to go up in. The file has no height or distance | |
 | Workout name | The user's workout of that name | A past workout of its own. It changes no routine |
 | Reps, weight or time per set | A `done` set with role `work`, planned as what was done | Counted in the preview |
