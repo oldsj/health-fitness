@@ -52,13 +52,13 @@ public struct Choice: Hashable, Codable, Sendable {
     public var kind: WorkoutKind
     /// The lighter or shorter version of it.
     public var isLight: Bool
-    /// A workout of the user's own. The app writes none like it, so its limits are only advice, said once.
+    /// A workout of the user's own. The app has none like it today, so its limits are advice, said once.
     public var own: Own?
     /// Today had one like it already, and this is one more.
     public var after: Earlier?
 
     public struct Own: Hashable, Codable, Sendable {
-        /// How far a run goes. `nil` is as far as the user likes.
+        /// How far a run goes. `nil` is as far as the user likes, or as far as the steps of a quality run go.
         public var km: Double?
         /// The day of the run that this one is again.
         public var like: LocalDate?

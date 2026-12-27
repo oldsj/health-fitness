@@ -10,6 +10,8 @@ import SwiftUI
 /// back to the list.
 struct ChangeToday: View {
     let onVisit: (Known.Spot) -> Void
+    /// A new sore spot, which holds back every run until then.
+    let onDescribe: () -> Void
 
     private struct Chosen {
         /// `nil` goes back to the app's own pick.
@@ -96,6 +98,19 @@ struct ChangeToday: View {
         }
         if !pick.somethingElse.isEmpty {
             Section("Something else") { ForEach(pick.somethingElse, id: \.self) { row($0) } }
+        }
+        if !pick.whyMissing.isEmpty {
+            Section {
+                ForEach(pick.whyMissing, id: \.self) {
+                    Text($0).font(.subheadline).foregroundStyle(.quietText)
+                }
+                if model.known.hasNewSoreSpot {
+                    Button("Describe the sore spot") {
+                        dismiss()
+                        onDescribe()
+                    }
+                }
+            }
         }
         if !stops.isEmpty {
             Section {

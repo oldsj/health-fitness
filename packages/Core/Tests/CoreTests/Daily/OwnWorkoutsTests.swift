@@ -138,7 +138,7 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
     } else if own.race == nil {
         // Only what is firm takes it away, or a run that was done.
         #expect(own.runNote != nil && own.runAdvice == nil)
-        #expect(hasRun || firm.forbidsRuns || firm.blockedRuns.contains(.easy))
+        #expect(hasRun || day.isEasyDayOver || firm.forbidsRuns || firm.blockedRuns.contains(.easy))
     }
 
     if daysToRace != 0 { #expect(own.race == nil) }
@@ -158,7 +158,7 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
     } else {
         #expect(own.liftNote != nil && own.liftAdvice == nil)
         #expect(
-            firm.forbidsLifts || firm.lift == .none || daysToRace == 0
+            firm.forbidsLifts || firm.lift == .none || daysToRace == 0 || day.isEasyDayOver
                 || knowsTraining && spot.lifts.contains { $0.day == spot.day })
     }
 
@@ -171,6 +171,18 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
     }
     #expect(!isEmergency || options.isEmpty)
     #expect(options.contains { $0.choice.kind.isRun } == !(isEmergency || isNew || firm.forbidsRuns))
+    // What gets worse leaves one short run a day at most, and none on a bone or right after a strain. Without one
+    // nothing says how far, or to keep it short.
+    let worse = day.normalRules.pain.filter { $0.state == .worse && $0.area.affectsRunning }
+    let mayRunShort = !worse.isEmpty && worse.allSatisfy(\.allowsShortRunByHand) && !hasRun && !isNew
+    let hasNoRun = rules.contains {
+        $0.rule != .alreadyTrained && $0.limits.allowsNoRun && !($0.rule == .gettingWorse && mayRunShort)
+    }
+    #expect(!hasNoRun || options.allSatisfy { !$0.workout.isFree || $0.workout.run?.mostKm == nil })
+    #expect(mayRunShort || !options.contains { $0.note?.text.contains("Keep it short") == true })
+    #expect(
+        worse.isEmpty || !hasRun
+            || !pick.somethingElse.contains { $0.choice.kind.isRun && $0.choice.kind != .race })
     for option in options {
         today.choice = option.choice
         let chosen = snapshot.decide(today)
@@ -183,7 +195,9 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
                 && ($0.limits.rulesOut(option.workout) || km > (day.mostKm($0) ?? .infinity) + 1e-6)
         }
         let isStart = option.choice.kind.isRun && day.normalRules.startWeek != nil
-        #expect((option.note != nil) == (isAgainst || isStart))
+        // The app has that one only light today, or not at all.
+        let isInFull = [.lift, .quality].contains(option.choice.kind)
+        #expect((option.note != nil) == (isAgainst || isStart || isInFull))
         if option.choice.kind == .lift {
             let avoided = option.workout.lift?.avoid ?? []
             #expect(all.areas.allSatisfy { $1 < .avoid || avoided.contains($0) })
@@ -191,6 +205,16 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
     }
     // They change nothing about what the app picks itself.
     #expect(pick.pick.own == nil && day.rules.limits.allows(pick.pick))
+
+    // What the app writes for a choice stays under the cap with what was run today, and what is missing has a line.
+    let written = (pick.alternatives + pick.somethingElse).map(\.workout)
+    let left = day.normalRules.runCapKm - (day.log[spot.day]?.runKm ?? 0)
+    #expect(written.allSatisfy { !$0.kind.isRun || $0.kind == .race || $0.run?.km ?? 0 <= left + 1e-6 })
+    let there = ([pick.pick] + written + options.map(\.workout)).map(\.kind)
+    let missing = [WorkoutKind.easy, .long, .quality].filter { !there.contains($0) }
+    #expect(
+        health == .emergency
+            || missing.allSatisfy { kind in pick.leftOut?.contains { $0.kinds.contains(kind) } == true })
 }
 
 /// After today's workout there can be one more, of the same kind too. It is done once there are more than before, and
@@ -218,6 +242,27 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
     let after = snapshot.decide(today)
     #expect(after.isDone && after.isExtra == nil && after.pick.kind == .rest)
     #expect(Decision(snapshot.derived, today, config).log[day]?.runKm == 8)
+}
+
+/// Another app says nothing about the kind of a run. A long one stays a long one, with what the rules have against
+/// it, and a hard one isn't offered again.
+@Test func aRunThatNobodyNamedIsOfferedAsWhatItLooksLike() throws {
+    let today = LocalDate("2026-03-02")!
+    var history = History(from: today.adding(days: -60), through: today, timeZone: "UTC")
+    history.runs = (1...8).flatMap { week in
+        [(1, 15.0, 3.0), (3, 6, 3), (5, 5, 8)].map { ago, km, effort in
+            let day = today.adding(days: ago - 7 * week + (ago == 1 ? 5 : 0))
+            return Run(
+                id: "\(day)", day: day,
+                start: Date(timeIntervalSince1970: Double(day.days(since: today)) * 86_400),
+                minutes: km * 6, km: km, effort: Effort(effort))
+        }
+    }
+    let snapshot = DaySnapshot(derive(history, config: config), config: config)
+    let pick = snapshot.decide(Today(at: LocalMoment(day: today, hour: 7), trainingThrough: today))
+    let again = try #require(pick.yourOwn).filter { $0.choice.own?.like != nil }
+    #expect(again.map(\.choice.kind) == [.long, .easy])
+    #expect(again.map { $0.note?.rule } == [.daily(.spacing), nil])
 }
 
 @Test func whatStopsTrainingStopsItWithoutAPickToo() {

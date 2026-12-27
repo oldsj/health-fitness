@@ -91,7 +91,7 @@ struct Root: View {
             FeelPage { isWrong = true }.tag(PageName.feel)
             SpotsPage(known: known).tag(PageName.spots)
             if let pick = model.pick, !pick.isDone || pick.hasMore {
-                ChangePage(known: known, pick: pick) { (page, model.startsNow) = (.today, true) }
+                ChangePage(known: known, pick: pick) { (page, model.startsNow) = (.today, $0) }
                     .tag(PageName.change)
             }
         }
@@ -168,8 +168,7 @@ private struct PickPage: View {
             }
         }
         .onChange(of: model.startsNow, initial: true) {
-            guard model.startsNow else { return }
-            model.startsNow = false
+            guard let shown = model.startsNow, model.isStillToday(shown) else { return }
             onStart?(false)
         }
         .onChange(of: today) { before, now in

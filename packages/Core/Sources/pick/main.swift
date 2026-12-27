@@ -14,7 +14,10 @@ func text(_ workout: Workout) -> String {
     var parts = [workout.title.lowercased()]
     if workout.lift?.mode == .light { parts.append("light") }
     if workout.lift?.hasLightLegs == true { parts.append("legs light") }
-    if let run = workout.run {
+    if workout.isFree {
+        parts.append(
+            workout.run?.mostKm.map { "\(($0 * 100).rounded() / 100) km at most" } ?? "as far as they like")
+    } else if let run = workout.run {
         parts.append(
             DistanceUnit.km.roundedDown(km: run.km, isGrowing: true) == run.km
                 ? "\(run.km) km" : "about \(run.km) km")
@@ -68,6 +71,10 @@ func show(_ story: DayStory, _ pick: Recommendation) {
     for own in pick.yourOwn ?? [] {
         print("  Yours    \(text(own.workout))\(own.note.map { ". \($0.text)" } ?? "")")
     }
+    for other in pick.somethingElse {
+        print("  Else     \(text(other.workout))\(other.note.map { ". \($0.text)" } ?? "")")
+    }
+    for missing in pick.leftOut ?? [] { print("  Not      \(missing.reason.text)") }
     print(
         "  Rules    \(pick.rulesFired.map(\.rule.rawValue).joined(separator: " ")), \(pick.confidence.rawValue) confidence\n"
     )

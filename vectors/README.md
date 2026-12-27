@@ -24,7 +24,7 @@ Days are numbers counted from the day the spot was opened, which is day 0, so a 
 
 ## days.json
 
-The day examples 1 to 17 of [recommendation.md](../docs/recommendation.md#days): what is known one morning, and the pick and week it must give. `DayStory` in `packages/Core/Sources/Vectors` reads the file. To see the picks, all or by ID:
+The day examples 1 to 18 of [recommendation.md](../docs/recommendation.md#days): what is known one morning, and the pick and week it must give. `DayStory` in `packages/Core/Sources/Vectors` reads the file. To see the picks, all or by ID:
 
 ```
 cd packages/Core
@@ -44,12 +44,14 @@ swift run pick ../../vectors/days.json 2 13a
 | `others` | Workouts of [other sports](../docs/recommendation.md#other-sports), by `days_ago`, with `minutes` and `effort`. Without `effort`, nobody rated it |
 | `night`, `feel` | Last night against the usual, and the answer this morning. `hours_before` are the nights before it, the latest first. Without `usual_hours` the usual sleep isn't known yet, so sleep is no part of the score |
 | `spots` | Open sore spots: how many days ago each was opened, and a story as in `pain.json` |
+| `new_sore_spot` | A sore spot was reported this morning and isn't described yet |
+| `emergency` | An emergency sign `days_ago`, and a doctor's OK `cleared_days_ago`. Without that there was none |
 | `choice` | What the user picked by hand |
-| `expect` | What must come out: `pick`, and where it matters `km`, `minutes`, `light`, `reason`, `rule`, `score`, and the `verdict` of a race. `week` is Monday to Sunday, done or planned, with two on a day joined by `+`. `week_minutes` is by weekday |
+| `expect` | What must come out: `pick`, and where it matters `km`, `minutes`, `light`, `reason`, `rule`, `score`, and the `verdict` of a race. `week` is Monday to Sunday, done or planned, with two on a day joined by `+`. `week_minutes` is by weekday. `change_today` is all of Change today in its order: the swaps, the user's `own`, then everything else, with `km`, `light`, the `rule` of its line, and `most_km` for a run without a plan that says one. `left_out` has the kinds that are missing, by the rule that says why |
 
 ## picks.json
 
-What the app saves as the `output` of a pick, for examples 2, 4, 5, 9, 10, 12a and 13c of `days.json`: `DayStory.inputs().decide()` as `JSONEncoder` writes it, with sorted keys. `own` is example 16b after the user chose the first of `yourOwn`, a run without a plan after a match. The last one, `missed`, is `Diary.pick()` in `MissedDaysTests.swift`: a usual rest day after a Saturday that was missed, with "Keep my days". The server's tests read it, to see that every field was looked at before anything of it can go into an answer ([questions.md](../docs/questions.md)). If `Recommendation` changes, encode the same examples again.
+What the app saves as the `output` of a pick, for examples 2, 4, 5, 6, 9, 10, 12a, 13c, 18a and 18c of `days.json`: `DayStory.inputs().decide()` as `JSONEncoder` writes it, with sorted keys. `own` is example 16b after the user chose the first of `yourOwn`, a run without a plan after a match. The last one, `missed`, is `Diary.pick()` in `MissedDaysTests.swift`: a usual rest day after a Saturday that was missed, with "Keep my days". The server's tests read it, to see that every field was looked at before anything of it can go into an answer ([questions.md](../docs/questions.md)). If `Recommendation` changes, encode the same examples again.
 
 ## questions.json
 

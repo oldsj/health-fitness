@@ -146,6 +146,8 @@ public struct DailyRules: Hashable, Codable, Sendable {
     let startWeek: Int?
     /// The easy day after an emergency sign is still to come. No race before that.
     let isBackFromEmergency: Bool
+    /// R4 leaves one short easy run a day at most, for someone who chooses it, and there was none yet.
+    let isShortRunLeft: Bool
     public let caution: Caution
     public let pain: [PainStatus]
     /// Before any other limit, for the "today's cap" line.
@@ -356,8 +358,16 @@ public struct DailyRules: Hashable, Codable, Sendable {
         if log.weekKm(on: day) == nil { missing.append(.training) }
         if log.needsLongestRun(on: day) { missing.append(.longestRun) }
 
+        // If what someone qualified said has room for it.
+        let worse = pain.filter { $0.state == .worse && $0.area.affectsRunning }
+        let isShortRunLeft =
+            undescribed == nil && !worse.isEmpty && worse.allSatisfy(\.allowsShortRunByHand)
+            && !Limits.strictest(worse.map(\.limits)).isWeekFull(on: day, log)
+            && !log.hasRun(from: day, through: day)
+
         self.day = day
         self.fired = fired
+        self.isShortRunLeft = isShortRunLeft
         self.limits = .strictest(fired.map(\.limits))
         self.byHand = .strictest(
             fired.compactMap { entry in
@@ -366,13 +376,7 @@ public struct DailyRules: Hashable, Codable, Sendable {
                     return entry.limits
                 case .gettingWorse:
                     var limits = entry.limits
-                    // One short easy run at most, if what someone qualified said has room for it.
-                    let worse = pain.filter { $0.state == .worse && $0.area.affectsRunning }
-                    if undescribed == nil, !worse.isEmpty, worse.allSatisfy(\.allowsShortRunByHand),
-                        !limits.isWeekFull(on: day, log)
-                    {
-                        limits.blockedRuns = [.long, .quality, .race]
-                    }
+                    if isShortRunLeft { limits.blockedRuns = [.long, .quality, .race] }
                     return limits
                 case .ill:
                     // The easy day after an emergency sign is the end of that, also for someone who is

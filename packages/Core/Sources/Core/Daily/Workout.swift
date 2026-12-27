@@ -51,12 +51,12 @@ public struct Workout: Hashable, Codable, Sendable {
     public var run: RunDetails?
     /// Only for a lift.
     public var lift: LiftDay?
-    /// The user's own, from `Choice.own`. A run without `km` in it has no steps, and `run.km` is what the week is
-    /// laid out with.
+    /// The user's own, from `Choice.own`. A run without a plan has no steps, and `run.km` is what the week is laid
+    /// out with.
     public var own: Choice.Own?
 
     /// A run as far and as hard as the user likes. Nothing says how it should go.
-    public var isFree: Bool { kind.isRun && own.map { $0.km == nil } == true }
+    public var isFree: Bool { own != nil && run?.blocks.isEmpty == true }
 
     init(_ kind: WorkoutKind, title: String, minutes: Int? = nil) {
         self.kind = kind

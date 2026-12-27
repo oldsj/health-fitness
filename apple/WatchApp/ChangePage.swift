@@ -7,10 +7,10 @@ import SwiftUI
 struct ChangePage: View {
     let known: Known
     let pick: Recommendation
-    /// Starts what was just chosen.
-    let onStart: () -> Void
+    /// Starts what was just chosen, if today still is what the sheet said.
+    let onStart: (PickOnScreen) -> Void
     @State private var chosen: Chosen?
-    @State private var starts = false
+    @State private var starting: PickOnScreen?
     @Environment(WatchModel.self) private var model
 
     private struct Chosen: Identifiable {
@@ -51,6 +51,10 @@ struct ChangePage: View {
             if !pick.somethingElse.isEmpty {
                 Section("Something else") { ForEach(pick.somethingElse, id: \.self) { row($0) } }
             }
+            ForEach(pick.whyMissing, id: \.self) { Text($0).font(.footnote) }
+            if !pick.whyMissing.isEmpty, known.hasNewSoreSpot {
+                Text("Describe the sore spot on your phone.").font(.footnote)
+            }
             if pick.pick.kind != .rest, pick.isExtra != true {
                 Button("Not today") { choose(.notToday, known.decide(choosing: .notToday), nil) }
             }
@@ -58,8 +62,8 @@ struct ChangePage: View {
         .navigationTitle(pick.isDone ? "Another workout" : "Change today")
         .toolbarTitleDisplayMode(.inline)
         .sheet(item: $chosen) {
-            if starts { onStart() }
-            starts = false
+            if let starting { onStart(starting) }
+            starting = nil
         } content: {
             result($0).showsProblem(of: model)
         }
@@ -106,7 +110,11 @@ struct ChangePage: View {
                 if let note = chosen.note { Text(note).font(.footnote) }
             }
             if canStart {
-                Button("Start") { (starts, self.chosen) = (true, nil) }
+                if model.pick?.onScreen == chosen.result.onScreen {
+                    Button("Start") { (starting, self.chosen) = (chosen.result.onScreen, nil) }
+                } else {
+                    Text("Today has changed. Look again before you start.").font(.footnote)
+                }
             }
             Section("The rest of the week") {
                 if chosen.shifts.isEmpty { Text("It stays as it is.") }
@@ -122,7 +130,8 @@ struct ChangePage: View {
 
     /// Not a ride or a walk, which don't start in this app.
     private var canStart: Bool {
-        guard let pick = model.pick, !pick.isDone else { return false }
+        // While the Workout app has a run, a start would wait and then come as a surprise.
+        guard let pick = model.pick, !pick.isDone, !model.isOutOnRun else { return false }
         return pick.pick.kind.isRun || model.lifting.next?.canStart == true
     }
 }

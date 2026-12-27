@@ -75,7 +75,12 @@ struct TodayPage: View {
             case .feel: FeelSheet { self.sheet = .wrong }
             case .wrong: FeelsWrongScreen()
             case .openSpot: OpenSpotScreen()
-            case .change: ChangeToday { self.sheet = .visit($0) }
+            case .change:
+                ChangeToday {
+                    self.sheet = .visit($0)
+                } onDescribe: {
+                    self.sheet = .openSpot
+                }
             case .checkIn(let spot): CheckInScreen(spot: spot, asks: spot.asks(known, now: .now))
             case .visit(let spot): VisitScreen(spot: spot, correcting: nil)
             }

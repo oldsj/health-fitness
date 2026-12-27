@@ -982,6 +982,44 @@ private func recorded(
     #expect(plan.workouts.filter { $0.day == today }.map(\.kind) == [.easy])
 }
 
+/// The plan of the day names a run from another app. One of ours without a plan was none, as after a swim, when the
+/// easy run of the day still stood there.
+@Test(arguments: [false, true]) func theDaysPlanNamesNoFreeRun(isOurs: Bool) async throws {
+    let phone = try await Pair().phone
+    let known = try phone.known(at: now)
+    var pick = known.decide(choosing: Core::Choice(.easy))
+    pick.isByHand = false
+    try phone.store.write(now: now) { try $0.keep(pick, known) }
+    let run = recorded(nil, km: try #require(pick.pick.run?.km))
+    if isOurs { try phone.store.write(now: run.endedAt) { try $0.save(run) } }
+    let inHealth = HealthWorkout(
+        id: UUID(), kind: .run, start: run.startedAt, end: run.endedAt, timeZone: zone,
+        source: isOurs ? "com.example.app.watchkitapp" : "com.example.other", km: run.km, activeMinutes: 24)
+    try await HealthImport(
+        into: phone.store, from: FakeHealth([inHealth]), file: phone.file, own: "com.example.app"
+    ).run(now: run.endedAt, in: zone)
+    let last = try phone.known(at: run.endedAt).history.runs.filter { $0.day == today }
+    #expect(last.map(\.kind) == [isOurs ? nil : .easy])
+}
+
+/// A line that comes between the choice and the start has to be read first, also when the workout stays the same.
+@Test func aNewLineIsNotTheScreenThatWasTapped() async throws {
+    let pair = try await Pair()
+    try pair.sendDay()
+    let before = try #require(try pair.today())
+    let again = try #require(before.pick?.yourOwn?.first { $0.choice.own?.like != nil && $0.note == nil })
+    try pair.watch.store.write(now: now) {
+        try $0.choose(again.choice, insteadOf: before.pick!, before.known)
+    }
+    let chosen = try #require(try pair.today()?.pick)
+    #expect(
+        chosen.pick == again.workout
+            && chosen.onScreen == before.known.decide(choosing: again.choice).onScreen)
+    try pair.watch.store.write(now: now + 5) { try $0.saveFeel(.ill, on: Day(today)) }
+    let ill = try #require(try pair.today(at: now + 5)?.pick)
+    #expect(ill.pick == chosen.pick && ill.onScreen != chosen.onScreen)
+}
+
 /// The week is read from the picks of the last 14 days. What a run was counts for longer.
 @Test func aRunKeepsItsKind() async throws {
     let phone = try Phone()

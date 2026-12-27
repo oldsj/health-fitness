@@ -418,8 +418,11 @@ extension Core::Workout {
 }
 
 extension Option {
-    /// "Just run", "Quality run"
-    var name: String { workout.isFree ? "Just run" : workout.name }
+    /// "Just run", "Quality run". The app has a lighter one of those in the list too.
+    var name: String {
+        if workout.isFree { return "Just run" }
+        return workout.own != nil && workout.kind == .quality ? "Full quality run" : workout.name
+    }
 
     /// "6 km, about 36 min, like on Tuesday"
     func line(_ unit: WeekSettings.DistanceUnit, on today: LocalDate) -> String {
@@ -445,6 +448,11 @@ extension Core::Workout {
 extension Recommendation {
     /// There is something to choose, also once today is done.
     var hasMore: Bool { !(somethingElse + (yourOwn ?? [])).isEmpty }
+
+    /// Why a run isn't in the list. A `stop` says so at its top.
+    var whyMissing: [String] {
+        (leftOut ?? []).filter { $0.reason.rule != .daily(.stop) }.map(\.reason.text)
+    }
 }
 
 extension RunDetails.Block {

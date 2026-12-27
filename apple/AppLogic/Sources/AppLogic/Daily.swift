@@ -444,7 +444,16 @@ extension WeekShift {
     public init(_ change: WorkoutChange) { self.init(kind: change.kind, from: change.from, to: change.to) }
 }
 
+/// What a screen says about today's workout at the tap on Start: what it is and, if the user chose it, what the
+/// rules have against it. A new line can come while the workout stays, and it has to be read before the start.
+public struct PickOnScreen: Hashable, Sendable {
+    let workout: Core::Workout
+    let line: Reason?
+}
+
 extension Recommendation {
+    public var onScreen: PickOnScreen { PickOnScreen(workout: pick, line: isByHand ? reason : nil) }
+
     /// How the rest of the week differs from `other`, which is for the same day. What is chosen for
     /// today itself isn't in it.
     public func shifts(from other: Recommendation) -> [WeekShift] {

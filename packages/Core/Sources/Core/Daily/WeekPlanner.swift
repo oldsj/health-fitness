@@ -691,7 +691,7 @@ final class WeekPlanner: Sendable {
 
     // MARK: The user's own
 
-    /// A run or a lift that the app doesn't write.
+    /// A run or a lift that the app doesn't write. The lift is in full, also as one of the first.
     ///
     /// - Parameter most: The furthest that today's limits let a run go. In a run without a plan the watch says so
     ///   once.
@@ -700,8 +700,9 @@ final class WeekPlanner: Sendable {
         _ log: DayLog
     ) -> Workout? {
         guard kind.isRun else {
-            var lift = workout(kind, on: date, limits, minutes: nil, log)
-            lift?.own = own
+            guard var lift = workout(kind, on: date, limits, minutes: nil, log) else { return nil }
+            let day = LiftDay(limits, isLight: false)
+            (lift.own, lift.lift, lift.isLight) = (own, day, day.mode == .light)
             return lift
         }
         let km = own.km ?? max(rounded(lengths.easyKm), RunLengths.shortestKm)
@@ -720,15 +721,18 @@ final class WeekPlanner: Sendable {
     }
 
     /// Up to 3 runs of the last two weeks to do again, the newest first and each length once. Not a race or a hard
-    /// one: nobody knows its steps.
+    /// one: nobody knows its steps. One that nobody named is what it looks like.
     func recentRuns(before date: LocalDate, _ log: DayLog) -> [(kind: WorkoutKind, own: Choice.Own)] {
         var runs: [(kind: WorkoutKind, own: Choice.Own)] = []
         for past in log.days.reversed()
         where (1...14).contains(date.days(since: past.day)) && runs.count < 3 {
-            guard past.runs == 1, past.raceKm == 0, past.kinds[.quality] == nil else { continue }
+            guard past.runs == 1, past.raceKm == 0,
+                let kind = past.unnamed.first.map({ log.look(of: $0, on: past.day) })
+                    ?? past.kinds.keys.first(where: \.isRun), kind != .quality
+            else { continue }
             let km = rounded(past.runKm)
             guard km >= RunLengths.shortestKm, !runs.contains(where: { $0.own.km == km }) else { continue }
-            runs.append((past.kinds[.long] == nil ? .easy : .long, Choice.Own(km: km, like: past.day)))
+            runs.append((kind, Choice.Own(km: km, like: past.day)))
         }
         return runs
     }

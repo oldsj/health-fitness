@@ -473,6 +473,7 @@ const OUTPUT: Open = Fields(&[
     ("alternatives", Never),
     ("somethingElse", Never),
     ("yourOwn", Never),
+    ("leftOut", Never),
     (
         "facts",
         Fields(&[
