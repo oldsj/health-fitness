@@ -679,6 +679,16 @@ const RULE_REASON: Open = Cases(&[
             ("_1", List(&CAUTION_SIGN)),
         ]),
     ),
+    (
+        "recoveryForLevel",
+        With(
+            SleepAndHeart,
+            &Fields(&[
+                ("_0", Word(&["recoveryLow", "recoveryVeryLow"])),
+                ("_1", Word(&["relaxed", "normal", "aggressive"])),
+            ]),
+        ),
+    ),
     ("nothingSaysFine", With(SleepAndHeart, &EMPTY)),
     ("hardRunYesterday", EMPTY),
     ("heavyLegsYesterday", EMPTY),

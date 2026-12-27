@@ -20,6 +20,7 @@ fn world() -> World {
     let reasons = json!([
         {"ill": {}}, {"emergency": {"_0": ["chest_pain"], "isCleared": false}}, {"noCheckIn": {"issueID": id(3)}},
         {"soreSpot": {"issueID": id(3), "area": "knee", "state": "worse", "cause": MARK}}, {"nothingSaysFine": {}},
+        {"recoveryForLevel": {"_0": "recoveryLow", "_1": "relaxed"}},
         {"caution": {"points": 98, "_1": [{"soreSpot": {}}, {"recovery": {"_0": "sleptShort"}}, {"tired": {}}]}},
     ]);
     output_today["rulesFired"][0]["reasons"] = reasons;

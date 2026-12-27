@@ -285,6 +285,15 @@ fn reason(name: &'static str, inside: &Seen, units: Units) -> Option<Part> {
             part.set("signs", signs);
             "signs to take it easy"
         }
+        "recoveryForLevel" => {
+            part.maybe("chosen_level", inside.word("_1"));
+            let is_low = inside.word("_0") == Some("recoveryLow");
+            if is_low {
+                "recovery is low, which counts for more on the level that they chose"
+            } else {
+                "recovery is very low, which counts for more on the level that they chose"
+            }
+        }
         "nothingSaysFine" => "no full recovery score, and nobody said they feel fine",
         "hardRunYesterday" => "a hard run yesterday",
         "heavyLegsYesterday" => "a lift yesterday",
