@@ -213,8 +213,14 @@ private struct PickPage: View {
     }
 
     private var notes: [String] {
+        // What is there on top after a lift, or on a day of rest. Nobody has to do it.
+        let offer =
+            known.config.plan.level != .aggressive
+            ? nil : pick.optional.map { "If you like: \($0.asExtra), \($0.length(model.unit))" }
         if pick.isDone {
-            guard let run = known.history.runs.last, run.day == known.today, run.km > 0 else { return [] }
+            guard let run = known.history.runs.last, run.day == known.today, run.km > 0 else {
+                return [offer].compactMap(\.self)
+            }
             return ["\(model.unit.text(km: run.km)) in \(Int(run.minutes.rounded())) min"]
         }
         var lines: [String] = []
@@ -238,6 +244,7 @@ private struct PickPage: View {
         if let second = pick.second {
             lines.append("Then: \(second.workout.name.lowercased()), \(second.workout.length(model.unit))")
         }
+        if let offer { lines.append(offer) }
         // From race week on. On the day itself the pick says it.
         if let goal = pick.goal, (1...7).contains(goal.daysLeft) { lines.append(goal.countdown) }
         if model.hasChanged { lines.append("Today has changed. Look again before you start.") }

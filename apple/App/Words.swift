@@ -379,6 +379,15 @@ extension Core::Workout {
         return ["\(article) \(name)", length(unit)].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
+    /// Something on top of the plan: "an easy ride"
+    var asExtra: String {
+        switch kind {
+        case .ride: "an easy ride"
+        case .walk: "a walk"
+        default: "an easy run"
+        }
+    }
+
     /// "2.5 mi, about 27 min"
     func length(_ unit: WeekSettings.DistanceUnit) -> String {
         guard let minutes else { return "" }

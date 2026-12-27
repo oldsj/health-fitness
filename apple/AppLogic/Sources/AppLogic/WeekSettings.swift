@@ -1,3 +1,4 @@
+import Core
 import Foundation
 import Store
 
@@ -62,6 +63,11 @@ public struct WeekSettings: Hashable, Sendable {
     public var mix = WeekMix()
     public var daysAWeek = Self.usualDays
     static let usualDays = 5
+    /// How much activity a day and a week hold.
+    public var level = TrainingLevel.normal
+    /// What the user said about a kind of workout. Most have nothing here.
+    public var marks: [PlanConfig.Part: Mark] = [:]
+    public enum Mark: Hashable, Sendable { case liked, onlyNeeded }
     /// 1 is Monday. More than one means any of them.
     public var longRunDays = [6, 7]
     public var dayOff = DayOff.nothing
@@ -82,7 +88,10 @@ public struct WeekSettings: Hashable, Sendable {
     public var freeDays: Int { minutes.count { $0 > 0 } }
 
     /// Workouts that have no day of their own in this week, or 0.
-    public var workoutsTooMany: Int { max(0, mix.training - min(freeDays, daysAWeek)) }
+    public var workoutsTooMany: Int { max(0, mix.training - min(freeDays, mostDays)) }
+
+    /// Training days a week at most, on this level.
+    public var mostDays: Int { level.trainDays(daysAWeek) }
 
     public var isPossible: Bool { !mix.isEmpty && freeDays > 0 }
 
@@ -109,6 +118,15 @@ public struct WeekSettings: Hashable, Sendable {
             long: counts["long"] ?? 0, quality: counts["quality"] ?? 0, easy: counts["easy"] ?? 0,
             ride: counts["ride"] ?? 0, lift: counts["lift"] ?? 0, walk: counts["walk"] ?? 0)
         daysAWeek = try value("plan", "maxTrainDays", daysAWeek)
+        // Both are read as `Core` reads them: one that isn't known is an error, and never Normal by accident.
+        func known<Value: RawRepresentable<String>>(_ name: String, _ key: String) throws -> Value {
+            guard let value = Value(rawValue: name) else { throw StoreError.damaged("config: plan.\(key)") }
+            return value
+        }
+        level = try known(try value("plan", "level", level.rawValue), "level")
+        for (key, mark) in [("liked", Mark.liked), ("onlyNeeded", .onlyNeeded)] {
+            for name in try value("plan", key, [String]()) { marks[try known(name, key)] = mark }
+        }
         restDays = Set(try value("plan", "restDays", [Int]()).filter((1...7).contains))
         daysCanMove = try value("plan", "daysCanMove", daysCanMove)
         longRunDays = try value("plan", "longRunDays", longRunDays)
@@ -146,6 +164,10 @@ public struct WeekSettings: Hashable, Sendable {
         var plan = values.section("plan")
         plan["mix"] = counts.json
         plan["maxTrainDays"] = daysAWeek.json
+        plan["level"] = level.rawValue.json
+        for (key, mark) in [("liked", Mark.liked), ("onlyNeeded", .onlyNeeded)] {
+            plan[key] = marks.filter { $0.value == mark }.map(\.key.rawValue).sorted().json
+        }
         let closed = restDays.filter { minutes[$0 - 1] == 0 }.sorted()
         if saysRestDays || !closed.isEmpty || plan["restDays"] != nil { plan["restDays"] = closed.json }
         plan["daysCanMove"] = daysCanMove.json

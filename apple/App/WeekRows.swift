@@ -57,12 +57,17 @@ struct DayRows: View {
                 Text("An easy ride").tag(WeekSettings.DayOff.ride)
             }
         } footer: {
-            if week.workoutsTooMany > 0 {
-                Text(
-                    """
-                    That's \(counted(week.mix.training, "workout")) on \
-                    \(counted(min(week.freeDays, week.daysAWeek), "day")), so \(week.workoutsTooMany) won't fit.
-                    """)
+            VStack(alignment: .leading, spacing: 4) {
+                if week.mostDays != week.daysAWeek {
+                    Text("On \(week.level.name) it's at most \(week.mostDays).")
+                }
+                if week.workoutsTooMany > 0 {
+                    Text(
+                        """
+                        That's \(counted(week.mix.training, "workout")) on \
+                        \(counted(min(week.freeDays, week.mostDays), "day")), so \(week.workoutsTooMany) won't fit.
+                        """)
+                }
             }
         }
     }

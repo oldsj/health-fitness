@@ -229,8 +229,7 @@ struct TodayPage: View {
     /// Below the name of a day of rest.
     private var rest: String {
         if let optional = pick.optional {
-            return
-                "Nothing to do. If you like, \(optional.kind == .ride ? "an easy ride" : "a walk") of \(optional.length(unit))."
+            return "Nothing to do. If you like, \(optional.asExtra) of \(optional.length(unit))."
         }
         return pick.limits.allowsWalk ? "Nothing to do. A walk is fine." : "Nothing to do."
     }
@@ -278,6 +277,13 @@ struct TodayPage: View {
                         second.workout.length(unit),
                         second.hoursAfter.map { "at least \($0) hours later" } ?? "right after is fine",
                     ].joined(separator: ", "))
+            }
+            // Only after a lift, or instead of nothing on a day of rest, which says so itself.
+            if !isRest, let offer = pick.optional {
+                fact(
+                    "If you like, \(offer.asExtra)",
+                    "\(offer.length(unit))\(pick.isDone ? "" : ", after the lift"). It's no part of the plan."
+                )
             }
             if let lift { LiftCard(next: lift) }
             if pick.pick.kind == .lift, !pick.isDone, model.lifting.workouts.isEmpty {

@@ -19,8 +19,12 @@ struct SettingsScreen: View {
                 Section("Your week") {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(week.isOpen ? "Nothing in it yet" : week.mix.words).font(.headline)
-                        Text("\(counted(week.freeDays, "free day")), \(week.daysAWeek) training days at most")
+                        Text("\(counted(week.freeDays, "free day")), \(week.mostDays) training days at most")
                             .font(.subheadline).foregroundStyle(.quietText)
+                        if week.level != .normal {
+                            Text("How much: \(week.level.name)")
+                                .font(.subheadline).foregroundStyle(.quietText)
+                        }
                     }
                     if let guess = model.guess { Text(guess.words).foregroundStyle(.quietText) }
                     Button("Change your week") { isEditing = true }
@@ -113,7 +117,9 @@ private struct WeekEditor: View {
                 } else if model.known.hasPlan, let picture {
                     Section("This week") { WeekView(picture).padding(.vertical, 8) }
                 }
+                LevelRows(week: $week)
                 MixRows(week: $week)
+                MarkRows(week: $week)
                 if week.mix.runs > 0 {
                     Section { Toggle("Ride instead of running for now", isOn: $week.ridesForRuns) }
                 }
@@ -130,6 +136,95 @@ private struct WeekEditor: View {
                 closing = week.isPossible ? model.closesPick(week.save) : nil
             }
         }
+    }
+}
+
+/// How much activity a day and a week hold.
+private struct LevelRows: View {
+    @Binding var week: WeekSettings
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Section {
+            Picker("How much", selection: $week.level) {
+                ForEach(TrainingLevel.allCases, id: \.self) { level in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(level.name)
+                        Text(level.line).font(.subheadline).foregroundStyle(.quietText)
+                    }
+                    .tag(level)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } header: {
+            Text("How much")
+        } footer: {
+            Text([about, noScore].compactMap(\.self).joined(separator: " "))
+        }
+    }
+
+    private let about = """
+        This is about all your activity together, not how heavy you lift. Sore spots and distance limits stay the \
+        same.
+        """
+
+    private var noScore: String? {
+        guard week.level == .aggressive else { return nil }
+        switch model.pick.facts.recovery?.status {
+        case .none, .calibrating:
+            return "There is no recovery score yet, so your days stay as on Normal until there is."
+        case .scored(let score) where score.isProvisional:
+            return "Your recovery score needs 28 nights to go by, so your days stay as on Normal until then."
+        default: return nil
+        }
+    }
+}
+
+extension TrainingLevel {
+    fileprivate var line: String {
+        switch self {
+        case .relaxed: "Fewer days, and an easy day when recovery is low."
+        case .normal: "Your week as you set it below."
+        case .aggressive:
+            "Fewer fixed days off. Your recovery score picks them, and easy extras are offered."
+        }
+    }
+}
+
+/// What the user likes, and what they only do because it is needed.
+private struct MarkRows: View {
+    @Binding var week: WeekSettings
+
+    var body: some View {
+        Section {
+            ForEach(kinds, id: \.part) { part, name in
+                Picker(name, selection: $week.marks[part]) {
+                    Text("No mark").tag(WeekSettings.Mark?.none)
+                    Text("I like this").tag(WeekSettings.Mark?.some(.liked))
+                    Text("Only what's needed").tag(WeekSettings.Mark?.some(.onlyNeeded))
+                }
+            }
+        } header: {
+            Text("What you like")
+        } footer: {
+            Text(
+                week.marks[.lifts] == .onlyNeeded
+                    ? """
+                    Lifts: at most two a week, with 6 sets each and the same weights. That should hold your strength \
+                    for some months. The app says so if a main lift gets weaker.
+                    """
+                    : "Extras are what you like first, and never what's only needed.")
+        }
+    }
+
+    /// What is in the week, and what has a mark all the same.
+    private var kinds: [(part: PlanConfig.Part, name: String)] {
+        let all: [(part: PlanConfig.Part, name: String, count: Int)] = [
+            (.runs, "Runs", week.mix.runs), (.rides, "Rides", week.mix.ride),
+            (.lifts, "Lifts", week.mix.lift), (.walks, "Walks", week.mix.walk),
+        ]
+        return all.filter { $0.count > 0 || week.marks[$0.part] != nil }.map { ($0.part, $0.name) }
     }
 }
 

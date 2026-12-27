@@ -71,6 +71,9 @@ public struct NextLift: Equatable, Sendable {
     public let isChosen: Bool
     /// When this workout was last done.
     public let lastDone: LocalDate?
+    /// With "Only what's needed": how much weaker each main lift has become in 6 weeks, in percent, if it's
+    /// enough to say so. By exercise ID.
+    public let strengthLost: [String: Double]
 }
 
 extension Reader {
@@ -84,8 +87,12 @@ extension Reader {
         let today = [pick.pick, pick.second?.workout].compactMap { $0?.lift }.first
         if today?.mode == .light { needs.mode = .light }
         if today?.hasLightLegs == true { needs.lightLegs = true }
-        let isKeyRunTomorrow = [pick.tomorrow.main, pick.tomorrow.second?.workout].compactMap(\.self)
-            .contains(where: \.kind.isHardRun)
+        needs.mostSets = today?.mostSets
+        // A short lift has too few leg sets to matter to the run.
+        let isKeyRunTomorrow =
+            needs.mostSets == nil
+            && [pick.tomorrow.main, pick.tomorrow.second?.workout].compactMap(\.self)
+                .contains(where: \.kind.isHardRun)
         return try nextLift(
             lifting, on: pick.day, needs, isKeyRunTomorrow: isKeyRunTomorrow, wishes: wishes, now: now)
     }
@@ -124,10 +131,19 @@ extension Reader {
         needs.minutes = minutes ?? Self.anyMinutes
         needs.keptCuts = wishes?.keptCuts ?? []
         guard let plan = book.plan(workout.id, on: day, needs: needs) else { return nil }
+        var strengthLost: [String: Double] = [:]
+        if needs.mostSets != nil {
+            for exercise in plan.exercises.compactMap({ book.exercises[$0.exerciseID] }) {
+                guard let id = RecordID(exercise.id) else { continue }
+                strengthLost[exercise.id] = LiftBests(try history(of: id), exercises: [exercise])
+                    .strengthLost(exercise.id, today: day)
+            }
+        }
         return NextLift(
             plan: plan, departure: chosen == nil ? next.departure : nil, needs: needs, book: book,
             gymID: gym.id, minutes: minutes, allSets: whole.workSets, isChosen: chosen != nil,
-            lastDone: past.last { $0.workoutID == workout.id && $0.countsAsDone(book.config) }?.date)
+            lastDone: past.last { $0.workoutID == workout.id && $0.countsAsDone(book.config) }?.date,
+            strengthLost: strengthLost)
     }
 
     /// Without minutes, `Core` would take `config.minutes` as a limit.
