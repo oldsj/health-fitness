@@ -709,6 +709,29 @@ private func easyRunToday() throws -> UserOverride {
             try phone.store.write(now: now) { [week] in try week.save($0) }
             #expect(try phone.known().hasPlan == (mix == .strength))
         }
+        // The watch has the day of the lifts. With runs in the week it has to hear that there is no plan.
+        if health == nil {
+            let side = Exchange(phone.store, file: phone.file)
+            func send() throws -> Bool {
+                let known = try phone.known()
+                guard side.isDay(known) else { return false }
+                guard let day = try side.day(known.snapshot, past: known.pastFacts, now: now) else {
+                    return false
+                }
+                try side.sent(day.sent)
+                return true
+            }
+            var week = WeekSettings(locale: Locale(identifier: "en_US"))
+            week.mix = StartingMix.running.mix()
+            try phone.store.write(now: now) { [week] in try week.save($0) }
+            #expect(try !send())
+            week.mix = StartingMix.strength.mix()
+            try phone.store.write(now: now) { [week] in try week.save($0) }
+            #expect(try send())
+            week.mix = StartingMix.running.mix()
+            try phone.store.write(now: now) { [week] in try week.save($0) }
+            #expect(try send() && !send())
+        }
     }
 }
 

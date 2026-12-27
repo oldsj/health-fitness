@@ -728,6 +728,7 @@ This covers any run the user marks as a race, not only the goal. A race counts a
 - **A run that followed a pick** is what the pick said, so nobody is asked. One that went more than `race_asks_above` times as far as planned is asked about, also if it was started from the pick: a race can start with one tap too.
 - **An older one** that nobody answered is still no training run, so it doesn't hide the next.
 - **Two long runs that are close to each other,** within `race_asks_above` times, are taken as training, without a question. Someone who ran that far twice in two months can run that far. Two unnamed races of the same length do raise the cap then, and that is accepted.
+- **A race that is little longer than its pick.** If the pick was longer than any run before it, a race of up to about 1.37 times their longest run isn't asked about. That is accepted too, because the cap never passes 1.1 times what they really ran.
 - **Without a week or a pick** it holds too, for the most to run when recording.
 
 Both numbers are judgment. One that is too careful costs a tap, and one that is too loose allows a run of twice the usual length.

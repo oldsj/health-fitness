@@ -164,28 +164,25 @@ public struct HealthImport: Sendable {
         guard let startedAt = progress.startedAt, let bookmark = progress.bookmark else { return }
 
         while progress.monthsDone < Self.months {
-            try Task.checkCancellation()
             let from = Self.start(ofMonth: progress.monthsDone, before: startedAt)
             var to = from.addingTimeInterval(30 * Self.day)
             while byWeek, progress.monthsDone == 0, to.addingTimeInterval(-7 * Self.day) > from {
                 let week = to.addingTimeInterval(-7 * Self.day)
-                let found = try await source.workouts(from: week, to: to)
+                let found = try await workouts(from: week, to: to)
                 progress.hasFound = try save(found, now: now, today: today) || progress.hasFound
                 to = week
                 await onPart(to)
-                try Task.checkCancellation()
             }
-            let found = try await source.workouts(from: from, to: to)
+            let found = try await workouts(from: from, to: to)
             progress.hasFound = try save(found, now: now, today: today) || progress.hasFound
             progress.monthsDone += 1
             if !isAgain { try file.update { $0.health = progress } }
             await onPart(from)
         }
 
-        try Task.checkCancellation()
         let changes = try await source.changes(since: bookmark)
         // An effort rated later, or heart rate that arrives late, doesn't change the workout itself.
-        let lately = try await source.workouts(from: now.addingTimeInterval(-7 * Self.day), to: now)
+        let lately = try await workouts(from: now.addingTimeInterval(-7 * Self.day), to: now)
         // The phone keeps old ones too, such as those that another app adds later. The watch needs none of them.
         let oldest = Self.start(ofMonth: Self.months - 1, before: startedAt)
         let changed = changes.added.filter { store.role == .phone || $0.start >= oldest } + lately
@@ -194,6 +191,15 @@ public struct HealthImport: Sendable {
         progress.bookmark = changes.bookmark
         progress.lastRead = now
         try file.update { $0.health = progress }
+    }
+
+    /// Health can answer long after a run was given up and another one has taken its place. Nothing of the first is
+    /// saved then: where it got to would replace what is known by now.
+    private func workouts(from: Date, to: Date) async throws -> [HealthWorkout] {
+        try Task.checkCancellation()
+        let found = try await source.workouts(from: from, to: to)
+        try Task.checkCancellation()
+        return found
     }
 
     /// Returns whether there was a workout to save.

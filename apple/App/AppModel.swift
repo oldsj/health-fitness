@@ -71,6 +71,7 @@ final class AppModel {
     /// Health has given nothing for a while, and no error either. Until it does, the app goes on without it.
     private(set) var isStalled = false
     @ObservationIgnored private var hasProgress = false
+    @ObservationIgnored private var read: Task<Void, Never>?
     private var isBusy: Bool { reading != nil && !isStalled }
 
     @ObservationIgnored private var store: Store!
@@ -339,8 +340,12 @@ final class AppModel {
     // MARK: Health
 
     /// Asks for access if that hasn't happened, and reads what is new.
-    func readHealth(asking: Bool = false) async {
-        guard phase == .ready, reading == nil else { return }
+    ///
+    /// - Parameter again: The user is back. A read that got no answer makes way for a new one.
+    func readHealth(asking: Bool = false, again: Bool = false) async {
+        guard phase == .ready, reading == nil || again && isStalled else { return }
+        read?.cancel()
+        isStalled = false
         // What is new comes first. The older past goes on after it.
         older?.cancel()
         readingBackTo = nil
@@ -349,6 +354,13 @@ final class AppModel {
             try? file.update { $0.health.readAgain() }
         }
         showProgress()
+        let read = Task { await readNow(asking: asking) }
+        self.read = read
+        await read.value
+    }
+
+    /// If it is canceled, another one is on its way and everything here is up to that one.
+    private func readNow(asking: Bool) async {
         let watch = Task { await goOnWhenStalled() }
         defer { watch.cancel() }
         let health = HealthKitSource()
@@ -367,10 +379,12 @@ final class AppModel {
             }
             hasHealthQuestion = (try? await health.hasNewQuestion()) ?? hasHealthQuestion
         }
+        guard !Task.isCancelled else { return }
         let past = PastImport(into: store, workouts: sources.workouts, nights: sources.nights, file: file)
         try? await past.readRecent(now: .now, in: .current, hasNights: !hasHealthQuestion) {
             await self.showProgress(past, backTo: $0)
         }
+        guard !Task.isCancelled else { return }
         (reading, hasTriedHealth, isStalled) = (nil, true, false)
         _ = attempt("Something can't be read") {
             // First the week, so that no pick is kept from an older guess.
@@ -452,9 +466,9 @@ final class AppModel {
     func refresh() async {
         open()
         guard phase == .ready else { return }
-        _ = attempt("Something can't be read") { try load(isReading: local.hasBegun && !isStalled) }
+        _ = attempt("Something can't be read") { try load(isReading: local.hasBegun) }
         // The opening goes on where it stopped, also if that was before Apple's question.
-        if local.hasBegun { await readHealth(asking: !local.isSetUp) }
+        if local.hasBegun { await readHealth(asking: !local.isSetUp, again: true) }
     }
 
     /// `nil` in a build that doesn't say when it was made.
@@ -481,8 +495,7 @@ final class AppModel {
         guard hasWatch, phase == .ready, local.isSetUp else { return }
         // What can't be sent now stays on the list.
         if let records = try? exchange.unsent(), !records.isEmpty { link.send(records) }
-        // Nor a day from only a part of the past.
-        guard day, known.isPastRead || known.hasPlan, let new = try? dayToSend(again: again) else { return }
+        guard day, exchange.isDay(known), let new = try? dayToSend(again: again) else { return }
         if link.send(day: new.data) { try? exchange.sent(new.sent) }
     }
 

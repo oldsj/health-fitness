@@ -91,6 +91,9 @@ actor FakeHealth: HealthSource {
     var deleted: [UUID] = []
     private var recorded: [HealthWorkout] = []
     var monthsUntilFailure = Int.max
+    /// The next read of workouts waits here until `answer`.
+    private var hangs = false
+    private var waiting: CheckedContinuation<Void, Never>?
     /// The user shared only what is newer than this.
     let shared: Date?
     private(set) var asked: [Date] = []
@@ -99,6 +102,12 @@ actor FakeHealth: HealthSource {
         (self.all, self.shared) = (all.filter { $0.start >= shared ?? .distantPast }, shared)
     }
     func fail(after months: Int) { monthsUntilFailure = months }
+    func hang() { hangs = true }
+    var isHanging: Bool { waiting != nil }
+    func answer() {
+        waiting?.resume()
+        waiting = nil
+    }
     func add(_ workout: HealthWorkout) { all.append(workout) }
     /// Done as planned, on that day. Health tells of it the next time it is asked.
     func record(_ workout: Core::Workout, at start: Date) {
@@ -123,7 +132,11 @@ actor FakeHealth: HealthSource {
         deleted.append(id)
     }
 
-    func workouts(from: Date, to: Date) throws -> [HealthWorkout] {
+    func workouts(from: Date, to: Date) async throws -> [HealthWorkout] {
+        if hangs {
+            hangs = false
+            await withCheckedContinuation { waiting = $0 }
+        }
         if monthsUntilFailure == 0 { throw CocoaError(.fileReadUnknown) }
         monthsUntilFailure -= 1
         asked.append(from)
@@ -163,6 +176,22 @@ actor FakeHealth: HealthSource {
     // Only the week is missing then.
     #expect(try known.needsWeek && gap() == .allRead)
     #expect(known.log[today]?.runs == 1)
+}
+
+/// Health can answer hours later. What was given up then must not take back what is known by now.
+@Test func anAnswerThatCameTooLateChangesNothing() async throws {
+    let phone = try Phone()
+    let source = FakeHealth(InventedHealth(.runner, now: now, calendar: calendar).all)
+    await source.hang()
+    let first = Task { try await phone.read(source) }
+    while await !source.isHanging { await Task.yield() }
+    first.cancel()
+    try await phone.read(source, at: now.addingTimeInterval(60))
+    let before = (phone.file.state.health, try phone.known().history)
+    await source.answer()
+    await #expect(throws: CancellationError.self) { try await first.value }
+    #expect(before.0.lastRead != nil && phone.file.state.health == before.0)
+    #expect(try phone.known().history == before.1)
 }
 
 @Test func importStopsAndGoesOn() async throws {
