@@ -171,22 +171,23 @@ private struct NightlyRows: View {
                 LabeledContent("Last one", value: last)
                 if let problem = nightly.problem { Text(problem.words) }
             }
+            // Both also work while a copy waits for a server that doesn't answer.
             Button(nightly == nil ? "Choose a folder" : "Choose another folder") { isPicking = true }
-                .disabled(model.isSavingNightly)
                 .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
                     if case .success(let folder) = result { Task { await model.saveNightly(in: folder) } }
                 }
             if nightly != nil {
-                Button("Stop saving every night") { model.stopNightly() }.disabled(model.isSavingNightly)
+                Button("Stop saving every night") { model.stopNightly() }
             }
         } header: {
             Text("A copy every night")
         } footer: {
             Text(
                 """
-                The app saves a copy of everything there every night, and removes its own after 14 days. A copy \
-                holds health information, also about sore spots, for anyone who can open the folder. One that \
-                is only on this iPhone is lost with it.
+                The app saves a copy of everything there every night. It removes its own after 14 days, but \
+                never the last 7. A copy holds health information, also about sore spots, for anyone who can \
+                open the folder. One that is only on this iPhone is lost with it, so the app still reminds you \
+                to save one somewhere else.
                 """)
         }
     }
@@ -201,6 +202,11 @@ extension NightlyCopies.Problem {
     fileprivate var words: String {
         switch self {
         case .folderGone: "The folder is gone, or can't be reached now. Choose it again, or another one."
+        case .folderRefused:
+            """
+            This app can't use the folder any more. It keeps health information out of iCloud, and it can't \
+            rule that out there. Choose one under On My iPhone or on a server.
+            """
         case .notSaved: "The last try didn't work. Earlier copies are still there."
         }
     }

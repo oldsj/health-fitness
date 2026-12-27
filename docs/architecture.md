@@ -857,8 +857,13 @@ From release 1, the phone app can **export everything to one JSON file and impor
 **A copy every night** (`NightlyCopy` in `AppLogic`) saves that file without being asked, once the user has picked a folder for it, and never before:
 
 - The system wakes the app some time after 3 AM, if it does at all. A night without a copy is made up when the app opens next.
-- Each copy is a new file, under a name of its own until it was read back. Only then does it count. Then our own copies older than 14 days are removed. The phone remembers which files those are, so nothing else in the folder is ever touched, and if copies stop, the last good ones stay.
-- A folder in iCloud Drive is refused, for the reason above. One that is gone is said on the Settings page.
+- Each copy is a new file, under a name of its own until it was read back. Only then does it count. One that was cut off goes before the next one is saved, or when the user picks another folder or stops.
+- Then our own copies older than 14 days are removed, but never the last 7. Otherwise a long gap, or one night with a wrong clock, would take all the older ones at once. The phone remembers the name and a hash of each copy. A file that isn't the same any more, for example because the user saved one by hand over it, isn't ours any more and stays.
+- A folder in iCloud Drive is refused, for the reason above, when it's picked and again before each copy, because a folder can be moved there. The system answers "in iCloud" with yes, or leaves the answer out. If asking fails, the folder is refused too. For some folders of other apps it may also say yes. Then the app says that "On My iPhone" and a server work.
+- A folder that is gone or refused is said on the Settings page.
+- Each copy is marked to stay out of device backups. A server may not keep that mark, and the copy counts without it.
+- One in a folder that is on this phone is lost with it, so it doesn't count for the reminder. The app knows such a folder by its path.
+- Picking another folder and stopping work also while a copy waits for a server that doesn't answer. What was on its way doesn't count for the new folder.
 - The file isn't encrypted. Whoever can open the folder can read it, and Settings says so.
 
 An import is checked in full before anything is written, and then written at once. It merges by the rules above, so a setting that the user saved on a new phone first is newer than the one in the file, and stays. Of [a guessed week](#the-guessed-week) only the parts that they said do. A file is refused, and changes nothing, if the settings that would count after it are looser than [the rules](recommendation.md) allow.

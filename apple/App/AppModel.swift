@@ -555,34 +555,47 @@ final class AppModel {
 
     /// The same as in Info.plist.
     nonisolated static let nightlyTask = "\(Bundle.main.bundleIdentifier ?? "").nightly"
-    private(set) var isSavingNightly = false
+    /// The folders that a copy is being saved in. One on a server that doesn't answer can take long, and the
+    /// user can pick another one meanwhile.
+    private var savingNightly: Set<UUID> = []
+    var isSavingNightly: Bool { local.nightly.map { savingNightly.contains($0.id) } ?? false }
 
     /// The first copy is made at once, so the user sees that it works.
     func saveNightly(in folder: URL) async {
-        let isPicked = attempt("That folder can't be used") {
-            try NightlyCopy(of: store, file: file).pick(folder)
-            local = file.state
-        }
+        let copy = NightlyCopy(of: store, file: file)
+        let isPicked = changeNightly("This app can't use that folder") { try copy.pick(folder) }
         if isPicked { await saveNightlyCopy() }
     }
 
     func stopNightly() {
-        _ = attempt("That wasn't saved") {
-            try NightlyCopy(of: store, file: file).stop()
+        let copy = NightlyCopy(of: store, file: file)
+        _ = changeNightly("That wasn't saved") { try copy.stop() }
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.nightlyTask)
+    }
+
+    private func changeNightly(_ title: String, _ change: () throws -> Void) -> Bool {
+        let before = file.state.nightly
+        let isDone = attempt(title) {
+            try change()
             local = file.state
         }
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.nightlyTask)
+        let copy = NightlyCopy(of: store, file: file)
+        if isDone { Task.detached(priority: .utility) { copy.clean(before) } }
+        return isDone
     }
 
     /// If this night has none yet. What went wrong is on the Settings page, and the next time tries again.
     private func saveNightlyCopy() async {
-        guard phase == .ready, !isSavingNightly, let nightly = file.state.nightly else { return }
+        guard phase == .ready, let nightly = file.state.nightly, !savingNightly.contains(nightly.id) else {
+            return
+        }
+        // Before the first wait, or a second one could begin beside it.
+        savingNightly.insert(nightly.id)
+        defer { savingNightly.remove(nightly.id) }
         await askForNextNight()
         guard nightly.isDue(now: .now, in: .current) else { return }
-        isSavingNightly = true
         let copy = NightlyCopy(of: store, file: file)
         _ = await Task.detached(priority: .utility) { try? copy.save(now: .now, in: .current) }.value
-        isSavingNightly = false
         local = file.state
     }
 
@@ -663,8 +676,8 @@ extension Error {
         if let refusal = self as? StrongLiftsFile.Refusal { return refusal.words }
         if self is NightlyCopy.Refusal {
             return """
-                It is in iCloud Drive, and this app keeps health information out of iCloud. Choose one on this \
-                iPhone, on a server or in another app.
+                It keeps health information out of iCloud, and it can't rule that out there. That can also \
+                happen with a folder of another app. Choose one under On My iPhone or on a server.
                 """
         }
         return switch self as? StoreError {

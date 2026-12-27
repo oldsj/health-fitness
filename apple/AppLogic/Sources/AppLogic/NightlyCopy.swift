@@ -1,4 +1,5 @@
 import Core
+import CryptoKit
 import Foundation
 import Store
 
@@ -7,6 +8,8 @@ public struct NightlyCopies: Codable, Equatable, Sendable {
     public enum Problem: String, Codable, Sendable {
         /// Deleted, or on something that can't be reached now.
         case folderGone
+        /// It is in iCloud now, or that can't be ruled out any more.
+        case folderRefused
         /// The ones from before are still there.
         case notSaved
     }
@@ -14,24 +17,45 @@ public struct NightlyCopies: Codable, Equatable, Sendable {
     struct Copy: Codable, Equatable, Sendable {
         var name: String
         var at: Date
+        /// Of what is in it. Under the same name there can be a file of the user's own by now.
+        var hash: String
     }
 
+    /// One that was begun, under a name that nothing else has.
+    struct Unfinished: Codable, Equatable, Sendable {
+        var name: String
+        /// What it becomes. `nil` until it was read back and is good.
+        var copy: Copy?
+    }
+
+    /// A new one each time the user picks another folder.
+    public let id: UUID
     /// Opens the folder again, also after the phone was restarted.
     var bookmark: Data
+    /// Where the folder was last. The bookmark finds it again if it was moved.
+    var path: String
     /// The name of the folder.
     public internal(set) var folder: String
     /// Those that were saved, checked and not removed since, oldest first. Nothing else is ever removed.
     var copies: [Copy] = []
-    /// One that was begun and not checked, under a name that nothing else has. After a crash it goes before
-    /// the next one is saved.
-    var unfinished: String?
+    /// After a crash its file goes, or counts if it was good, before the next one is saved.
+    var unfinished: Unfinished?
     public internal(set) var problem: Problem?
 
     public var last: Date? { copies.last?.at }
 
     static let daysKept = 14
+    /// The newest ones stay, whatever their age: after a long gap, or a night with a wrong clock, all the others
+    /// look old at once.
+    static let alwaysKept = 7
     /// A new night begins at this hour, so a copy just after midnight still counts for the one before.
     static let hour = 3
+
+    /// Whether the folder is known to be on this phone, so its copies are lost with it. One that belongs to
+    /// another app can look the same, and then the reminder to save a copy only comes once too often.
+    var isOnThisPhone: Bool {
+        path.contains("/File Provider Storage") || path.contains("/Containers/Data/Application/")
+    }
 
     /// Whether this night has no copy yet. One that was missed is made up when the app opens next.
     public func isDue(now: Date, in timeZone: TimeZone) -> Bool {
@@ -54,8 +78,9 @@ public struct NightlyCopies: Codable, Equatable, Sendable {
 /// Saves a copy of everything in the folder that the user picked. Nothing is saved before there is one.
 public struct NightlyCopy: Sendable {
     public enum Refusal: Error {
-        /// Health data may not go to iCloud ("No iCloud" in docs/architecture.md).
-        case iCloud
+        /// Health data may not go to iCloud ("No iCloud" in docs/architecture.md), and for this folder that
+        /// can't be ruled out.
+        case maybeInCloud
     }
 
     let store: Store
@@ -63,96 +88,179 @@ public struct NightlyCopy: Sendable {
     var write: @Sendable (Data, URL) throws -> Void = { data, url in
         try coordinated(url) { try data.write(to: $0, options: .withoutOverwriting) }
     }
+    /// What the system says. It can also be true for other apps that keep their files on a server.
+    var isInCloud: @Sendable (URL) throws -> Bool = {
+        let values = try $0.resourceValues(forKeys: [.isUbiquitousItemKey, .isDirectoryKey])
+        // Outside iCloud the system leaves the first one out. The second one shows that it did look.
+        guard values.isDirectory == true else { throw CocoaError(.fileReadUnknown) }
+        return values.isUbiquitousItem == true
+    }
 
     public init(of store: Store, file: LocalStateFile) {
         (self.store, self.file) = (store, file)
     }
 
-    /// Copies in the folder from before stay there, and those in this one still go after 14 days.
+    /// The copies in the folder from before stay there. Those in the same one still go after 14 days.
+    ///
+    /// The one from before isn't opened here, because it can be on a server that doesn't answer. Hand it to
+    /// `clean` after this.
     public func pick(_ folder: URL) throws {
         let isOpen = folder.startAccessingSecurityScopedResource()
         defer { if isOpen { folder.stopAccessingSecurityScopedResource() } }
-        guard !FileManager.default.isUbiquitousItem(at: folder) else { throw Refusal.iCloud }
+        try check(folder)
+        let path = Self.path(folder)
         // The top of Files on the phone, by the name it has there.
         let name = folder.lastPathComponent
-        var nightly = NightlyCopies(
-            bookmark: try folder.bookmarkData(),
-            folder: name == "File Provider Storage" ? "On My iPhone" : name)
-        if let before = file.state.nightly,
-            try open(before)?.standardizedFileURL.path == folder.standardizedFileURL.path
-        {
-            (nightly.copies, nightly.unfinished) = (before.copies, before.unfinished)
+        let shown = name == "File Provider Storage" ? "On My iPhone" : name
+        let bookmark = try folder.bookmarkData()
+        try file.update { state in
+            if state.nightly?.path == path {
+                state.nightly?.bookmark = bookmark
+                state.nightly?.problem = nil
+            } else {
+                state.nightly = NightlyCopies(id: UUID(), bookmark: bookmark, path: path, folder: shown)
+            }
         }
-        try file.update { $0.nightly = nightly }
     }
 
-    /// The copies that are there stay.
+    /// The copies that are there stay. Hand what was there to `clean` after this.
     public func stop() throws { try file.update { $0.nightly = nil } }
 
+    /// Removes what a copy that was cut off left in a folder that isn't used any more. This can take long, or
+    /// not work at all if the folder can't be reached.
+    public func clean(_ before: NightlyCopies?) {
+        guard let before, before.id != file.state.nightly?.id, let unfinished = before.unfinished,
+            let folder = open(before)?.url
+        else { return }
+        let isOpen = folder.startAccessingSecurityScopedResource()
+        defer { if isOpen { folder.stopAccessingSecurityScopedResource() } }
+        try? remove(unfinished.name, in: folder)
+    }
+
     /// Writes a new file and reads it back. Only when it is good are our own older than 14 days removed, and
-    /// that is never the last good one. What went wrong is in `LocalState.nightly`.
+    /// never the last 7. What went wrong is in `LocalState.nightly`.
+    ///
+    /// The user can pick another folder or stop while this waits for a server. Then nothing here counts.
     public func save(now: Date, in timeZone: TimeZone) throws {
         guard let nightly = file.state.nightly else { return }
-        guard let folder = try open(nightly) else {
-            return try file.update { $0.nightly?.problem = .folderGone }
+        let id = nightly.id
+        guard let (folder, bookmark) = open(nightly) else {
+            return try update(id) { $0.problem = .folderGone }
         }
         let isOpen = folder.startAccessingSecurityScopedResource()
         defer { if isOpen { folder.stopAccessingSecurityScopedResource() } }
-        guard isThere(folder) else { return try file.update { $0.nightly?.problem = .folderGone } }
+        guard isThere(folder) else { return try update(id) { $0.problem = .folderGone } }
+        do { try check(folder) } catch { return try update(id) { $0.problem = .folderRefused } }
+        try update(id) { ($0.bookmark, $0.path) = (bookmark ?? $0.bookmark, Self.path(folder)) }
 
-        if let unfinished = nightly.unfinished { try? remove(unfinished, in: folder) }
+        if let unfinished = nightly.unfinished { try settle(unfinished, id, in: folder) }
         do {
             let data = try store.export()
-            let whole = Store.exportFileName(on: Day(LocalMoment(now, in: timeZone)!.day))
-            let unfinished = "\(whole).\(UUID().uuidString)"
-            try file.update { $0.nightly?.unfinished = unfinished }
-            let name: String
+            let name = Store.exportFileName(on: Day(LocalMoment(now, in: timeZone)!.day))
+            var unfinished = NightlyCopies.Unfinished(name: "\(name).\(UUID().uuidString)")
+            let copy: NightlyCopies.Copy
+            try update(id) { $0.unfinished = unfinished }
             do {
-                let url = folder.appending(path: unfinished)
+                var url = folder.appending(path: unfinished.name)
                 try write(data, url)
                 guard try Data(contentsOf: url) == data else { throw CocoaError(.fileReadCorruptFile) }
                 try Store.check(export: data)
-                name = try rename(unfinished, to: whole, in: folder)
+                // The app keeps health data out of device backups. The copy is good without this too.
+                var values = URLResourceValues()
+                values.isExcludedFromBackup = true
+                try? url.setResourceValues(values)
+                copy = .init(name: try freeName(for: name, in: folder), at: now, hash: Self.hash(data))
+                unfinished.copy = copy
+                try update(id) { $0.unfinished = unfinished }
+                guard file.state.nightly?.id == id else { return try remove(unfinished.name, in: folder) }
+                try rename(unfinished.name, to: copy.name, in: folder)
             } catch {
-                try? remove(unfinished, in: folder)
+                try? remove(unfinished.name, in: folder)
                 throw error
             }
             try file.update { state in
-                state.nightly?.copies.append(.init(name: name, at: now))
+                guard state.nightly?.id == id, state.nightly?.unfinished == unfinished else { return }
+                state.nightly?.copies.append(copy)
                 state.nightly?.unfinished = nil
                 state.nightly?.problem = nil
-                state.lastCopy = now
+                if state.nightly?.isOnThisPhone == false { state.lastCopy = now }
             }
         } catch {
-            try file.update { $0.nightly?.problem = .notSaved }
+            try update(id) { $0.problem = .notSaved }
             throw error
         }
-        try removeOld(now: now, in: folder)
+        try removeOld(id, now: now, in: folder)
     }
 
-    private func removeOld(now: Date, in folder: URL) throws {
+    /// Only while the user still wants this folder.
+    private func update(_ id: UUID, _ change: (inout NightlyCopies) -> Void) throws {
+        try file.update { state in
+            guard var nightly = state.nightly, nightly.id == id else { return }
+            change(&nightly)
+            state.nightly = nightly
+        }
+    }
+
+    /// One that was cut off after it was read back is a copy like the others.
+    private func settle(_ unfinished: NightlyCopies.Unfinished, _ id: UUID, in folder: URL) throws {
+        try? remove(unfinished.name, in: folder)
+        let good = unfinished.copy.flatMap { (try? holds($0, in: folder)) == true ? $0 : nil }
+        try update(id) { nightly in
+            guard nightly.unfinished == unfinished else { return }
+            if let good { nightly.copies.append(good) }
+            nightly.unfinished = nil
+        }
+    }
+
+    private func removeOld(_ id: UUID, now: Date, in folder: URL) throws {
         let oldest = now.addingTimeInterval(-Double(NightlyCopies.daysKept) * 86_400)
-        let old = file.state.nightly?.copies.dropLast().filter { $0.at < oldest } ?? []
-        // One that can't be removed now is tried again with the next copy.
-        let gone = Set(old.map(\.name).filter { (try? remove($0, in: folder)) != nil })
-        try file.update { $0.nightly?.copies.removeAll { gone.contains($0.name) } }
+        guard let nightly = file.state.nightly, nightly.id == id else { return }
+        let old = nightly.copies.dropLast(NightlyCopies.alwaysKept).filter { $0.at < oldest }
+        let done = old.filter { copy in
+            do {
+                // Something else has its name now, or nothing. Then it isn't ours any more.
+                if try holds(copy, in: folder) { try remove(copy.name, in: folder) }
+                return true
+            } catch {
+                // It is tried again with the next copy.
+                return false
+            }
+        }
+        try update(id) { $0.copies.removeAll(where: done.contains) }
     }
 
     // MARK: Files
 
-    /// `nil` if the folder is gone. A new bookmark is kept when the system asks for one.
-    private func open(_ nightly: NightlyCopies) throws -> URL? {
+    private func check(_ folder: URL) throws {
+        // iCloud Drive has all of its files in there.
+        let isKnown = [folder.path, Self.path(folder)].contains { ($0 + "/").contains("/Mobile Documents/") }
+        guard !isKnown, (try? isInCloud(folder)) == false else { throw Refusal.maybeInCloud }
+    }
+
+    private static func path(_ folder: URL) -> String { folder.resolvingSymlinksInPath().path }
+
+    private static func hash(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Whether the file is there and is still this copy.
+    private func holds(_ copy: NightlyCopies.Copy, in folder: URL) throws -> Bool {
+        let url = folder.appending(path: copy.name)
+        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        return try Self.hash(Data(contentsOf: url)) == copy.hash
+    }
+
+    /// `nil` if the folder is gone. With a new bookmark when the system asks for one.
+    private func open(_ nightly: NightlyCopies) -> (url: URL, bookmark: Data?)? {
         var isStale = false
         guard let url = try? URL(resolvingBookmarkData: nightly.bookmark, bookmarkDataIsStale: &isStale)
         else {
             return nil
         }
-        if isStale {
-            let isOpen = url.startAccessingSecurityScopedResource()
-            defer { if isOpen { url.stopAccessingSecurityScopedResource() } }
-            if let new = try? url.bookmarkData() { try file.update { $0.nightly?.bookmark = new } }
-        }
-        return url
+        guard isStale else { return (url, nil) }
+        let isOpen = url.startAccessingSecurityScopedResource()
+        defer { if isOpen { url.stopAccessingSecurityScopedResource() } }
+        return (url, try? url.bookmarkData())
     }
 
     private func isThere(_ folder: URL) -> Bool {
@@ -163,18 +271,19 @@ public struct NightlyCopy: Sendable {
             && !folder.pathComponents.contains(".Trash")
     }
 
-    /// To `name`, or to one with a number if there is such a file. Never over it.
-    private func rename(_ old: String, to name: String, in folder: URL) throws -> String {
-        for number in 1...99 {
-            let new = number == 1 ? name : name.replacing(".json", with: "-\(number).json")
-            let url = folder.appending(path: new)
-            guard !FileManager.default.fileExists(atPath: url.path) else { continue }
-            try coordinated(url) {
-                try FileManager.default.moveItem(at: folder.appending(path: old), to: $0)
-            }
-            return new
+    /// `name`, or one with a number if there is such a file.
+    private func freeName(for name: String, in folder: URL) throws -> String {
+        let names = (1...99).lazy.map { $0 == 1 ? name : name.replacing(".json", with: "-\($0).json") }
+        let free = names.first { !FileManager.default.fileExists(atPath: folder.appending(path: $0).path) }
+        guard let free else { throw CocoaError(.fileWriteFileExists) }
+        return free
+    }
+
+    /// Never over another file: moving fails then.
+    private func rename(_ old: String, to name: String, in folder: URL) throws {
+        try coordinated(folder.appending(path: name)) {
+            try FileManager.default.moveItem(at: folder.appending(path: old), to: $0)
         }
-        throw CocoaError(.fileWriteFileExists)
     }
 
     /// Fine if it is gone already.
