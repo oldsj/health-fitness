@@ -1,6 +1,7 @@
 import { setTimeout } from "node:timers/promises";
 import { afterEach, expect, it } from "vitest";
 import {
+  asOperator,
   backups,
   call,
   exportFile,
@@ -8,7 +9,6 @@ import {
   hold,
   isEmpty,
   type Loose,
-  OPERATOR_KEY,
   operate,
   Phone,
   resetWorld,
@@ -259,7 +259,7 @@ it("leaves nothing of a restore that starts while the account is deleted", async
   for (const as_copy of [false, true]) {
     const store_id = crypto.randomUUID();
     const body = { backup, store_id, as_copy };
-    const { status } = await call("POST /v1/ops/restores", { key: OPERATOR_KEY, body });
+    const { status } = await asOperator("POST /v1/ops/restores", body);
     expect(status).toBe(404);
     expect(await isEmpty(store_id)).toBe(true);
   }

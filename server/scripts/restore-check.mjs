@@ -17,6 +17,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { Access } from "../test/access.ts";
 
 const { values: options } = parseArgs({
   options: {
@@ -30,6 +31,10 @@ const folder = mkdtempSync(join(tmpdir(), "restore-check-"));
 const operatorKey = randomBytes(32).toString("base64url");
 const dataKey = randomBytes(32).toString("hex");
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+
+/** Stands in for Cloudflare Access, which signs the operator in. */
+const access = await Access.start();
+const signedIn = access.token();
 
 let worker;
 let url;
@@ -84,7 +89,31 @@ async function main() {
   step("compare", "export before = backup = export after = what a phone gets", pulled.ms);
 
   await stop();
+  await checkRedirect();
   checkLog(phone, code, records);
+}
+
+/**
+ * A Worker that has no keys of Access yet is sent on to somebody else's. Not in the tests, because
+ * their runtime follows a redirect whatever the Worker says.
+ */
+async function checkRedirect() {
+  const forged = await Access.start();
+  try {
+    await start();
+    const { asked } = access;
+    access.answer = (response) =>
+      response.writeHead(302, { location: `${forged.team}/cdn-cgi/access/certs` }).end();
+    const token = forged.token({ iss: access.team, aud: [access.aud] });
+    const { status } = await send("GET", "ops/status", operatorKey, undefined, token);
+    assert.equal(access.asked - asked, 1);
+    assert.equal(forged.asked, 0, "the Worker asked somebody else for Access's keys");
+    assert.equal(status, 401);
+    await stop();
+  } finally {
+    forged.close();
+  }
+  step("sign-in", "forged keys behind a redirect were never asked for, and let nobody in");
 }
 
 /** The files of the database and of R2, as they lie on the disk. */
@@ -107,6 +136,7 @@ function checkDisk({ token, store_id }, records) {
 function checkLog(phone, code, records) {
   assert.ok(output.includes('"route":"POST /v1/sync"'), "there is no log to check");
   const secrets = [phone.token, code, operatorKey, dataKey, "Invented phone"];
+  secrets.push(access.email, ...signedIn.split("."));
   for (const { id, edited_at, body } of records) secrets.push(id, edited_at, ...texts(body));
   const found = [...new Set(secrets)].filter((secret) => output.includes(secret)).length;
   assert.equal(found, 0, `${found} things in the log that must not be there`);
@@ -194,7 +224,14 @@ function texts(value) {
 
 async function start() {
   const vars = join(folder, "vars");
-  writeFileSync(vars, `OPERATOR_KEY_HASH=${sha256(operatorKey)}\nDATA_KEYS=${dataKey}\n`);
+  const settings = {
+    OPERATOR_KEY_HASH: sha256(operatorKey),
+    DATA_KEYS: dataKey,
+    ACCESS_TEAM: access.team,
+    ACCESS_AUD: access.aud,
+  };
+  const lines = Object.entries(settings).map(([name, value]) => `${name}=${value}\n`);
+  writeFileSync(vars, lines.join(""));
   const from = output.length;
   worker = spawn(
     join(server, "node_modules/.bin/wrangler"),
@@ -235,10 +272,13 @@ async function stop() {
   await gone;
 }
 
-async function send(method, path, key, body) {
+async function send(method, path, key, body, token = signedIn) {
   const response = await fetch(`${url}/v1/${path}`, {
     method,
-    headers: key ? { authorization: `Bearer ${key}` } : {},
+    headers: {
+      ...(key && { authorization: `Bearer ${key}` }),
+      ...(path.startsWith("ops/") && { "cf-access-jwt-assertion": token }),
+    },
     ...(body && { body: JSON.stringify(body) }),
   });
   return { status: response.status, text: await response.text() };
@@ -288,5 +328,6 @@ try {
   process.exitCode = 1;
 } finally {
   await stop();
+  access.close();
   if (existsSync(folder)) rmSync(folder, { recursive: true });
 }

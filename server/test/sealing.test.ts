@@ -2,6 +2,7 @@ import { afterEach, expect, it } from "vitest";
 import { DATA_KEY, NEW_DATA_KEY } from "./sealed";
 import {
   askStore,
+  asOperator,
   backups,
   call,
   everythingIn,
@@ -9,7 +10,6 @@ import {
   invented,
   inventedOne,
   newChanges,
-  OPERATOR_KEY,
   operate,
   Phone,
   resetWorld,
@@ -22,7 +22,7 @@ import {
 const internal = [500, { error: "internal" }];
 const restore = async (backup: string, store_id = crypto.randomUUID()) => {
   const body = { backup, store_id };
-  const answer = await call("POST /v1/ops/restores", { key: OPERATOR_KEY, body });
+  const answer = await asOperator("POST /v1/ops/restores", body);
   return [answer.status, answer.body.error];
 };
 /** What the phone gets when it asks for its records in both ways. */

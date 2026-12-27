@@ -36,7 +36,8 @@ In this order:
 
 - **Cloudflare could read what is on the server.** Data is encrypted on the way and at rest, and also [with our own key](architecture.md#encryption-with-our-own-key). But the Worker that Cloudflare runs has to hold that key. Encrypting on the phone would mean that a lost key is lost data. We upload less instead.
 - **An unlocked phone or watch shows the data.** The app has no lock of its own. After the first unlock its files stay readable to the app, so that sets can be saved with the screen locked.
-- **The operator key is a master key.** Whoever holds it can pair a device and read everything that way.
+- **The operator can reach everything.** Whoever has the operator key and can also sign in as the operator can pair a device and read everything that way. Neither is enough alone.
+- **Cloudflare says who the operator is.** Its Access signs the operator in, and we trust that.
 - **An exported file is not encrypted.** The user decides where it goes, and the app says what is in it.
 - **What is changed or deleted in the app stays on the server for 90 days,** encrypted, so that a mistake can be undone. It is in no export or backup, and deleting the account removes it at once.
 - **A deleted account may leave traces for up to 30 days.** Backups are deleted at once, and if that fails, the server tries again every hour. We haven't confirmed whether Cloudflare's own restore history goes sooner.
@@ -71,13 +72,15 @@ In this order:
 
 | Rule | Enforced by |
 |---|---|
-| Every route needs a token, except health, which says nothing about users, and pairing, which needs a code | Now: `server/crates/worker/src/routes.rs`, with `server/test/pairing.test.ts` |
+| Every route for a device needs its token. Only health, which says nothing about users, and pairing, which needs a code, do without | Now: `server/crates/worker/src/routes.rs`, with `server/test/pairing.test.ts` |
 | A pairing code works once, for 10 minutes, and wrong guesses are limited. The limit never refuses a right code or key | Now: `server/crates/worker/src/directory.rs`, with `server/test/pairing.test.ts` |
 | Each device has its own random token, kept in the Keychain on that device only. The server stores a hash. Any device can be revoked | Now on the server, with `server/test/pairing.test.ts`. Step 21 for the phone |
 | The watch holds no token. It syncs through the phone | Step 21, when the phone gets its token |
 | Each user has a separate store, and a request reaches only the store its token belongs to | Now: `server/test/sync.test.ts` |
 | A backup that is restored to look at gets a user of its own. Nothing leads from there to the real one | Now: `server/test/backup.test.ts` |
-| Operator jobs need a separate key that no device, repo or CI job holds. The server stores a hash, and each use is logged | Now on the server, with `server/test/pairing.test.ts` and `logs.test.ts`. Step 21 for the keys |
+| Operator jobs need a person who signed in with Cloudflare Access for this app, and also a key that no device, repo or CI job holds. Neither is enough alone, and a refusal doesn't say which was wrong. The server stores a hash of the key and logs each use, but never who signed in | Now on the server: `server/crates/worker/src/sign_in.rs`, with `server/test/operator.test.ts`, `pairing.test.ts` and `logs.test.ts`. Step 21 for Access itself and the keys |
+| No sign-in code of our own. A proven service says who somebody is, and a maintained library checks its token. Without its settings or its keys nobody gets in, and there is no other way in for tests or a developer's machine | Now for the operator, with `server/test/operator.test.ts` |
+| Pairing is still our own, for the owner alone. A proven service takes its place before a second person uses the app | Before a second person. Kept by review |
 | The Worker has no public address except the one it is given on purpose | Now: `workers_dev` and `preview_urls` are off in `server/wrangler.jsonc` |
 
 ### Not losing or changing data

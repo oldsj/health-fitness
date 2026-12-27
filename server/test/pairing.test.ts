@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from "vitest";
 import { createTestHarness } from "wrangler";
 import {
+  access,
   call,
   type Loose,
   OPERATOR_KEY,
@@ -61,8 +62,12 @@ it("answers health without a token, and nothing else", async () => {
     const from = `198.51.100.${index}`;
     expect((await call(route, { from })).status, route).toBe(401);
     // A device's token is no operator key, and the other way around.
+    const token = access.token();
     const key = route.includes("/ops/") ? phone.token : OPERATOR_KEY;
-    expect((await call(route, { key, from })).status, route).toBe(401);
+    expect((await call(route, { key, token, from })).status, route).toBe(401);
+    // Neither the key nor the sign-in with Access is enough by itself.
+    expect((await call(route, { key: OPERATOR_KEY, from })).status, route).toBe(401);
+    expect((await call(route, { token, from })).status, route).toBe(401);
   }
   for (const route of ["GET /", "GET /v1/sync", "GET /v1/pair", "GET /v1/ops/users"]) {
     expect((await call(route)).status, route).toBe(404);
@@ -99,17 +104,18 @@ it("refuses a code after 10 minutes", async () => {
 
 it("limits wrong codes and keys by where they come from, and never a right one", async () => {
   const from = "203.0.113.7";
+  const token = access.token();
   const code = await newCode();
   const guesses = [];
   for (let i = 0; i < 6; i++) {
     guesses.push((await pair("AAAAAAAAAA", from)).status);
-    guesses.push((await call("GET /v1/ops/status", { key: "wrong", from })).status);
+    guesses.push((await call("GET /v1/ops/status", { key: "wrong", token, from })).status);
   }
   expect(guesses).toEqual([...Array(10).fill(401), 429, 429]);
   expect((await pair("AAAAAAAAAA", from)).headers.get("retry-after")).toBe("600");
 
   // The same place, over its limit.
-  expect((await call("GET /v1/ops/status", { key: OPERATOR_KEY, from })).status).toBe(200);
+  expect((await call("GET /v1/ops/status", { key: OPERATOR_KEY, token, from })).status).toBe(200);
   expect((await pair(code, from)).status).toBe(200);
   // Another place has its own limit, whatever goes on elsewhere.
   await Promise.all(

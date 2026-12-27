@@ -1,5 +1,5 @@
 //! The sync server. Every request comes in here, and gets past `route` only with what its route needs:
-//! nothing, a device's token or the operator's key.
+//! nothing, a device's token, or both a sign-in with Cloudflare Access and the operator's key.
 mod backup;
 mod crash;
 mod database;
@@ -10,10 +10,12 @@ mod history;
 mod http;
 mod log;
 mod object;
+mod outgoing;
 mod routes;
 mod rows;
 mod runtime;
 mod seal;
+mod sign_in;
 mod store;
 
 use directory::{Call, Caller, ask, now};
@@ -73,6 +75,7 @@ async fn route(request: &Request, env: &Env, facts: &mut Facts) -> Answer {
             for_device(route, caller, request, env, facts).await
         }
         Route::Operator(route) => {
+            sign_in::need_person(request, env).await?;
             need_operator(request, env).await?;
             for_operator(route, request, env).await
         }
@@ -89,6 +92,7 @@ fn token(request: &Request) -> Outcome<Option<String>> {
 }
 
 /// Only a wrong key is counted and limited, so nobody can lock the operator out.
+/// The second of two checks: on its own the key opens nothing.
 async fn need_operator(request: &Request, env: &Env) -> Outcome {
     let header = request.headers().get("authorization")?.unwrap_or_default();
     let key = header.strip_prefix("Bearer ").unwrap_or(&header);
@@ -99,8 +103,9 @@ async fn need_operator(request: &Request, env: &Env) -> Outcome {
         return Ok(());
     }
     let source = source(request)?;
+    // The directory refuses: with the same 401 as without a sign-in or, after too many wrong keys, 429.
     ask::<()>(env, &Call::WrongKey { source }).await?;
-    refuse(401, "unauthorized") // whatever the directory said
+    refuse(401, "unauthorized") // even if it didn't
 }
 
 async fn for_anyone(route: Open, request: &Request, env: &Env, facts: &mut Facts) -> Answer {

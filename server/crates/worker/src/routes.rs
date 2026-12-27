@@ -4,7 +4,7 @@ pub enum Route<'a> {
     Open(Open),
     /// Needs a device's token, which also says whose records it is about.
     Device(Device<'a>),
-    /// Needs the operator's key.
+    /// Needs a person who signed in with Cloudflare Access, and the operator's key.
     Operator(Operator<'a>),
 }
 

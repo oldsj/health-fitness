@@ -534,8 +534,8 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 ### 16. Server
 
 - **Builds:** pairing, sync, export, delete, health, nightly backup to R2, and restore, as in [architecture.md](architecture.md#server). Two environments: **lab** for invented data and **live** for real data, with separate buckets.
-- **Operator jobs** need their own way in: make a pairing code, back up now, restore, switch store, delete a store, and revoke a device. They use a separate operator key that no device ever holds, and each use is logged. See [operator access and restore](architecture.md#operator-access-and-restore).
-- **Limits:** pairing codes have at least 10 random characters and are stored as a hash. Wrong guesses are limited by source, and never lock out a correct code or operator key. Requests and records have a size limit in bytes. Answers with data are never cached.
+- **Operator jobs** need their own way in: make a pairing code, back up now, restore, switch store, delete a store, and revoke a device. They need a sign-in with Cloudflare Access, and a separate operator key that no device ever holds. Each use is logged. See [operator access and restore](architecture.md#operator-access-and-restore).
+- **Limits:** pairing codes have at least 10 random characters and are stored as a hash. Wrong guesses are limited by source, and never lock out a correct code, or a correct operator key after the sign-in. Requests and records have a size limit in bytes. Answers with data are never cached.
 - **Warnings:** the app shows a notice when a device was paired, and when the number of records drops between two backups.
 - **Restore only ever writes into a new, empty store.** It never overwrites. Switching the user over to the restored store is a second, separate command.
 - **Done when,** in local tests: a wrong, used or expired code fails, and guesses are limited. A revoked token fails, and one user can't read another's data. The same change sent twice counts once. A stale change is returned, not applied. Delete removes the rows, tokens and backups. Backup, restore and export give the same file. Restoring into a store that has data is refused. No log line contains a record's contents. One command runs "fill, back up, wipe, restore, compare" on the Mac.
@@ -574,8 +574,8 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 ### 21. Server live, phone syncing, restore tested
 
 1. **Built first, with invented data:** [encryption with our own key](architecture.md#encryption-with-our-own-key) (done, except for the script that makes the key), the release script, and a check in CI that the Worker binds only to its own storage.
-2. The owner sets up the bucket, the key and [an address that nothing else can move](architecture.md#releasing-the-server). None of the real names go in this repo.
-3. **OK 4:** deploy lab. The test copy pairs, syncs an invented story, and is wiped and restored.
+2. The owner sets up the bucket, the key, [an address that nothing else can move](architecture.md#releasing-the-server), and [Cloudflare Access](architecture.md#operator-access-and-restore) in front of `/v1/ops`, with an application each for lab and live. None of the real names go in this repo. The release script passes them, and accepts only `https://<name>.cloudflareaccess.com` for `ACCESS_TEAM`, with no slash at the end.
+3. **OK 4:** deploy lab. The test copy pairs, syncs an invented story, and is wiped and restored. An operator route refuses the key without a sign-in, and a phone never sees one.
 4. Deploy live, empty, and open `/v1/health` once, which starts the hourly timer. Check that it shows a finished backup the next morning.
 5. Before OK 5, the owner decides how long backups stay after a delete (`BACKUP_DAYS_AFTER_DELETE` in `server/wrangler.jsonc`). The Cloudflare login must have a passkey, recovery codes kept safe, no other members, and a billing alert. The reminder to save a file stays on after the server is live, as a copy outside Cloudflare. Deleting in the app also clears the phone and watch.
 6. **OK 5:** the real app pairs and sends its data, from [the list that `Store` keeps](architecture.md#what-still-has-to-be-sent).
@@ -600,7 +600,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 **Before anyone but the owner trains by the app,** a sports physio or doctor reads the [pain rules](recommendation.md#pain-and-injuries), and what they find is fixed.
 
-Losing or gaining weight comes first, in steps 25 and 26 below, then step 30. The rest isn't broken into steps. Candidates, in rough order: Live Activity, editing warm-ups, a web view, Sign in with Apple with the second user, and an App Store release. Each starts with the question of whether anyone needs it.
+Losing or gaining weight comes first, in steps 25 and 26 below, then step 30. The rest isn't broken into steps. Candidates, in rough order: Live Activity, editing warm-ups, a web view, more users, and an App Store release. Each starts with the question of whether anyone needs it. **Before a second person uses the app,** pairing of phones moves from our own code to [a proven sign-in service](architecture.md#sign-in).
 
 ### 25. Cut and gain rules
 

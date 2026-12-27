@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { SEALED_PART, sealBackup } from "./sealed";
 import {
+  asOperator,
   backups,
   call,
   crashDirectory,
@@ -12,7 +13,6 @@ import {
   isEmpty,
   type Loose,
   loseStore,
-  OPERATOR_KEY,
   operate,
   Phone,
   resetWorld,
@@ -31,7 +31,7 @@ const backUp = async (phone: Phone) => {
   return backups.find((b: Loose) => b.store_id === phone.store_id);
 };
 const restore = (backup: string, store_id: string, as_copy = false) =>
-  call("POST /v1/ops/restores", { key: OPERATOR_KEY, body: { backup, store_id, as_copy } });
+  asOperator("POST /v1/ops/restores", { backup, store_id, as_copy });
 const change = (record: unknown, base_version = 0) => ({ base_version, record });
 /** Waits until a restore that nobody waits for has written this many records. */
 const arrived = (store: string, records: number) =>
@@ -243,8 +243,7 @@ it("switches only from the store that the operator named, and can switch back", 
   const { backup, user_id } = await backUp(phone);
   const store_id = crypto.randomUUID();
   await restore(backup, store_id);
-  const put = (body: object) =>
-    call(`PUT /v1/ops/users/${user_id}/store`, { key: OPERATOR_KEY, body });
+  const put = (body: object) => asOperator(`PUT /v1/ops/users/${user_id}/store`, body);
 
   const wrong = await put({ store_id, replaces: other.store_id });
   expect([wrong.status, wrong.body]).toEqual([
@@ -254,7 +253,7 @@ it("switches only from the store that the operator named, and can switch back", 
   expect((await put({ store_id: other.store_id, replaces: phone.store_id })).status).toBe(404);
   expect((await put({ store_id, replaces: phone.store_id })).status).toBe(200);
 
-  const drop = (id: string) => call(`DELETE /v1/ops/stores/${id}`, { key: OPERATOR_KEY });
+  const drop = (id: string) => asOperator(`DELETE /v1/ops/stores/${id}`);
   expect((await drop(store_id)).body).toEqual({ error: "is_the_current_store" });
   expect((await put({ store_id: phone.store_id, replaces: store_id })).status).toBe(200);
   expect(await phone.export()).toBe(exportFile);
@@ -307,7 +306,7 @@ it("lets a phone look at a copy, from where nothing leads to the real user", asy
   };
   // A misspelled field must not turn it into a restore for the real user.
   const body = { backup, store_id: crypto.randomUUID(), as_a_copy: true };
-  const misspelled = await call("POST /v1/ops/restores", { key: OPERATOR_KEY, body });
+  const misspelled = await asOperator("POST /v1/ops/restores", body);
   expect([misspelled.status, misspelled.body.at]).toEqual([400, "#/as_a_copy"]);
 
   const copy = await copyOf();
@@ -326,7 +325,7 @@ it("lets a phone look at a copy, from where nothing leads to the real user", asy
     [copy.user_id, phone.store_id, copy.store_id],
   ]) {
     const body = { store_id, replaces };
-    const answer = await call(`PUT /v1/ops/users/${user}/store`, { key: OPERATOR_KEY, body });
+    const answer = await asOperator(`PUT /v1/ops/users/${user}/store`, body);
     expect([answer.status, answer.body]).toEqual([404, { error: "no_such_store" }]);
   }
   await backUp(phone);
