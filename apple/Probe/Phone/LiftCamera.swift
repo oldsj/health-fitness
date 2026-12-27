@@ -23,6 +23,8 @@ actor LiftCamera {
     nonisolated let preview = LiftPreview()
     private var session: AVCaptureSession { preview.session }
     private let output = AVCaptureMovieFileOutput()
+    /// Kept here because the output doesn't promise to hold on to it.
+    private var delegate: MovieDelegate?
 
     func run() throws -> Double {
         if session.inputs.isEmpty {
@@ -90,7 +92,11 @@ actor LiftCamera {
         }
         let url = try LiftClips().newMovie()
         let (events, continuation) = AsyncStream.makeStream(of: MovieEvent.self)
-        output.startRecording(to: url, recordingDelegate: MovieDelegate(continuation))
+        let delegate = MovieDelegate(continuation)
+        self.delegate = delegate
+        // A forgotten recording ends by itself, as a normal clip.
+        output.maxRecordedDuration = CMTime(value: 300, timescale: 1)
+        output.startRecording(to: url, recordingDelegate: delegate)
         return events
     }
 

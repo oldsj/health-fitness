@@ -69,7 +69,7 @@ In the test app, **Film a lift** shows the level and guides. Record gives you fi
 - **A live level** from the phone's motion sensors, for both ways it can be off: tilted up or down, and leaning to a side. Each shows its degrees and which way to turn. **Green** is a lean within 1 degree and a tilt within 5. Green always comes with a word or a sign too, not only the color.
 - **The plate check:** a circle shows where the plate goes, and a line marks room for the bar at the top. Once the app can find the plate, it will say "Move back" if the plate or the top of the lift won't fit, and "Turn to the side of the bar" if the plate looks narrow.
 - **It only advises.** Filming starts without green, and the result says what was off.
-- **The angles are saved with each clip's numbers:** tilt and lean at the start, and the largest change until the end. If the phone was bumped by more than 1 degree, the clip is marked rough. They stay when the video is deleted.
+- **The angles belong to each clip's numbers:** tilt and lean at the start, and the largest change until the end. If the phone was bumped by more than 1 degree, the clip is marked rough. The test app shows them until you leave the result. From step 35 on they are saved, and stay when the video is deleted.
 
 **The leftover is corrected in the math,** so nobody has to be exact. Worked out for a bar that rises 1 m, 3.5 m away from a phone at hip height:
 

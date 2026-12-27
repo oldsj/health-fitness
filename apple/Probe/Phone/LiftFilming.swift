@@ -136,6 +136,7 @@ final class LiftFilming {
                     return
                 }
             }
+            guard !Task.isCancelled else { return }
             countdown = nil
             await begin()
         }
@@ -175,7 +176,8 @@ final class LiftFilming {
                 }
             } catch {
                 message = "Couldn’t record the video. Try again."
-                phase = .ready
+                // The session may have stopped too, so open it again.
+                phase = .waiting
             }
         #endif
     }
