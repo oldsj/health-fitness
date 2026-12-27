@@ -109,24 +109,14 @@ public struct WeekSettings: Hashable, Sendable {
 
         let saved = try reader.config()?.body.values ?? [:]
         func value<Value: FieldValue>(_ section: String, _ key: String, _ usual: Value) throws -> Value {
-            guard let json = saved.section(section)[key] else { return usual }
-            guard let value = Value(json: json) else { throw StoreError.damaged("config: \(section).\(key)") }
-            return value
+            try saved.value(section, key, usual)
         }
         let counts = try value("plan", "mix", [String: Int]())
         mix = WeekMix(
             long: counts["long"] ?? 0, quality: counts["quality"] ?? 0, easy: counts["easy"] ?? 0,
             ride: counts["ride"] ?? 0, lift: counts["lift"] ?? 0, walk: counts["walk"] ?? 0)
         daysAWeek = try value("plan", "maxTrainDays", daysAWeek)
-        // Both are read as `Core` reads them: one that isn't known is an error, and never Normal by accident.
-        func known<Value: RawRepresentable<String>>(_ name: String, _ key: String) throws -> Value {
-            guard let value = Value(rawValue: name) else { throw StoreError.damaged("config: plan.\(key)") }
-            return value
-        }
-        level = try known(try value("plan", "level", level.rawValue), "level")
-        for (key, mark) in [("liked", Mark.liked), ("onlyNeeded", .onlyNeeded)] {
-            for name in try value("plan", key, [String]()) { marks[try known(name, key)] = mark }
-        }
+        (level, marks) = try saved.levelAndMarks()
         restDays = Set(try value("plan", "restDays", [Int]()).filter((1...7).contains))
         daysCanMove = try value("plan", "daysCanMove", daysCanMove)
         longRunDays = try value("plan", "longRunDays", longRunDays)
@@ -195,5 +185,28 @@ extension Reader {
 extension [String: JSON] {
     fileprivate func section(_ name: String) -> [String: JSON] {
         if case .object(let section) = self[name] { section } else { [:] }
+    }
+
+    fileprivate func value<Field: FieldValue>(_ section: String, _ key: String, _ usual: Field) throws
+        -> Field
+    {
+        guard let json = self.section(section)[key] else { return usual }
+        guard let value = Field(json: json) else { throw StoreError.damaged("config: \(section).\(key)") }
+        return value
+    }
+
+    /// The level and the marks in the saved settings. Only a newer app can have saved one that this one doesn't know.
+    /// That is never Normal by accident, and nothing is damaged: the app has to be updated.
+    func levelAndMarks() throws -> (level: TrainingLevel, marks: [PlanConfig.Part: WeekSettings.Mark]) {
+        func known<Name: RawRepresentable<String>>(_ name: String) throws -> Name {
+            guard let value = Name(rawValue: name) else { throw StoreError.fromNewerApp }
+            return value
+        }
+        let level: TrainingLevel = try known(value("plan", "level", TrainingLevel.normal.rawValue))
+        var marks: [PlanConfig.Part: WeekSettings.Mark] = [:]
+        for (key, mark) in [("liked", WeekSettings.Mark.liked), ("onlyNeeded", .onlyNeeded)] {
+            for name in try value("plan", key, [String]()) { marks[try known(name)] = mark }
+        }
+        return (level, marks)
     }
 }

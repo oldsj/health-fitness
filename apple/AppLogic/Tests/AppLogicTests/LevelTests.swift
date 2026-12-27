@@ -35,15 +35,21 @@ import Testing
         #expect(plan.level == .aggressive && plan.liked == [.rides] && plan.onlyNeeded == [.lifts])
     }
 
-    // A level that this version doesn't know is an error, like any other setting that is damaged.
-    try other.store.write(now: now + 1) { writer in
-        var values = try writer.reader.config()?.body.values ?? [:]
-        guard case .object(var plan) = values["plan"] else { return }
-        plan["level"] = "extreme".json
-        values["plan"] = .object(plan)
-        try writer.saveConfig(values)
+    // One that this version doesn't know comes from a newer one, so the app says to update, and never that something
+    // is damaged.
+    for (key, odd) in [("level", "extreme".json), ("liked", ["swims"].json), ("onlyNeeded", ["swims"].json)] {
+        let copy = try Phone()
+        _ = try copy.store.bringIn(phone.store.export())
+        try copy.store.write(now: now + 1) { writer in
+            var values = try writer.reader.config()?.body.values ?? [:]
+            guard case .object(var plan) = values["plan"] else { return }
+            plan[key] = odd
+            values["plan"] = .object(plan)
+            try writer.saveConfig(values)
+        }
+        #expect(throws: StoreError.fromNewerApp, "\(key)") { try copy.store.read { try WeekSettings($0) } }
+        #expect(throws: StoreError.fromNewerApp, "\(key)") { try copy.known() }
     }
-    #expect(throws: (any Error).self) { try other.store.read { try WeekSettings($0) } }
 }
 
 /// The app can put a better guess in the place of an open week. What the user said beside it stays.

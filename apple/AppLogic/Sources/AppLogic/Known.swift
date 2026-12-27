@@ -412,6 +412,7 @@ extension Core::Config {
     init(_ saved: Store::Config?, _ profile: Profile?) throws {
         self.init()
         if let saved {
+            _ = try saved.values.levelAndMarks()
             self = try JSONDecoder().decode(Self.self, from: Data(saved.values.json.text.utf8))
             version = saved.version
         }
