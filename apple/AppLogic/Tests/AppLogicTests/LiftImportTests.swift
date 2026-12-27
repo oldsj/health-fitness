@@ -425,6 +425,13 @@ private func log(_ lifts: [(day: Int, number: Int, start: String, sets: String)]
         #expect(rules.isLegs && rules.areas[.calf] == .high && rules.areas[.shin] != nil, "\(name)")
     }
     #expect(SavedExercise(named: "Jump rope", lightest: nil).rules.areas[.shin] == .high)
+    // A sore shoulder or wrist counts too, also for one that counts as legs.
+    for name in ["Landmine press", "Muscle-up", "Dumbbell snatch", "Dumbbell thruster", "Something else"] {
+        let areas = SavedExercise(named: name, lightest: .kg(10)).rules.areas
+        #expect(areas[.shoulder] == .high && areas[.wrist] == .high && areas[.upperBack] == .high, "\(name)")
+    }
+    #expect(SavedExercise(named: "Dumbbell wrist curl", lightest: .kg(5)).rules.areas[.wrist] == .high)
+    #expect(SavedExercise(named: "Band assisted pull-up", lightest: .kg(20)).rules.equipment == .added)
     #expect(SavedExercise(named: "Zottman press", lightest: .kg(7)).rules.equipment == .dumbbells)
 
     let head = "Date,Workout,Workout Name,Exercise,Set 1 (Reps),Set 1 (LB),Set 2 (Reps),Set 2 (LB)"
@@ -442,6 +449,9 @@ private func log(_ lifts: [(day: Int, number: Int, start: String, sets: String)]
     try phone.add(draft)
     let again = try phone.draft(Data(([head] + rows).joined(separator: "\n").utf8))
     #expect(again.count(.here) == 2 && again.lifts.isEmpty)
+    // On another day in the file now. It is the same lift, though help is saved the other way around.
+    let moved = ([head] + rows).joined(separator: "\n").replacing("2026/03/02,1", with: "2026/03/05,1")
+    #expect(try phone.draft(Data(moved.utf8)).fates == [.here, .changed])
 }
 
 /// Every rep done, again and again: a jump never gets a weight.

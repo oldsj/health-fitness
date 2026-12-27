@@ -680,12 +680,12 @@ extension SavedExercise {
     /// is clear. Otherwise it counts as work for the legs, because then no hard run comes too soon after it.
     ///
     /// - Parameter lightest: The lightest weight in the file. `nil` if a set has none: then it counts as one with the
-    ///   body, so that no set is lost.
+    ///   body, so that no set is lost. So does an assisted one, whose weight is help.
     init(named name: String, lightest: Weight?) {
         let words = Set(name.split { !$0.isLetter }.map { String($0).exerciseKey })
         func has(_ some: String...) -> Bool { !words.isDisjoint(with: some) }
         let equipment: LiftEquipment =
-            if let lightest {
+            if let lightest, !has("assisted") {
                 if has("dumbbell", "db", "kettlebell", "kb") {
                     .dumbbells
                 } else if has("machine", "cable", "smith", "sled") {
@@ -709,6 +709,7 @@ extension SavedExercise {
                 "calve", "ham", "hamstring", "nordic", "razor", "quad", "step", "thruster", "swing", "carry",
                 "carrie", "walk", "bridge", "pistol", "knee", "ankle", "shin", "foot", "thigh", "adductor",
                 "abductor", "kick")
+        var isUnclear = false
         let muscles: Set<Muscle>
         if isLegs {
             muscles = Self.anyLegs
@@ -725,10 +726,18 @@ extension SavedExercise {
         } else if has("plank", "crunch", "situp", "ab", "core") {
             muscles = [.core]
         } else {
-            muscles = Self.anyLegs
+            (muscles, isUnclear) = (Self.anyLegs, true)
         }
         self.init(name: name, equipment: equipment, mainMuscles: muscles)
-        // The muscles alone say little about these.
+        // The muscles alone say little about these. A sore spot in the arms has to count too.
+        if isUnclear
+            || has(
+                "clean", "snatch", "jerk", "thruster", "press", "overhead", "carry", "carrie", "swing",
+                "burpee")
+        {
+            change { for area in [BodyArea.shoulder, .elbow, .wrist, .upperBack] { $0.areas[area] = .high } }
+        }
+        if has("wrist", "forearm", "grip") { change { $0.areas[.wrist] = .high } }
         if hasImpact { change { for area in [BodyArea.shin, .foot] { $0.areas[area] = .high } } }
         if has("row"), equipment == .barbell { change { $0.areas[.lowerBack] = .high } }
     }

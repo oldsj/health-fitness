@@ -526,13 +526,16 @@ extension StrongLiftsFile.Lift {
         }
         var parts = exercises
         return old.exercises.allSatisfy { exercise in
-            let sets = exercise.plan.sets.map { [$0.reps, $0.weight?.unit == unit ? $0.weight!.milli : -1] }
+            // Help is saved as less than nothing, and the file can have it either way.
+            let sets = exercise.plan.sets.map {
+                [$0.reps, $0.weight?.unit == unit ? abs($0.weight!.milli) : -1]
+            }
             let name = exercise.plan.importedName?.folded
             let index = parts.firstIndex { part in
                 // Sets that had no weight didn't come in.
                 part.key == name
-                    && (part.sets.map { [$0.reps, $0.milli ?? 0] } == sets
-                        || part.sets.filter { $0.milli != nil }.map { [$0.reps, $0.milli!] } == sets)
+                    && (part.sets.map { [$0.reps, abs($0.milli ?? 0)] } == sets
+                        || part.sets.filter { $0.milli != nil }.map { [$0.reps, abs($0.milli!)] } == sets)
             }
             index.map { _ = parts.remove(at: $0) }
             return index != nil
