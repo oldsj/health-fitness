@@ -169,13 +169,12 @@ public struct DayLog: Hashable, Codable, Sendable {
         days = byDay.values.sorted { $0.day < $1.day }
     }
 
-    /// The IDs of the runs of the last 30 days that are far longer than any other in the 30 days around them, if
-    /// nobody has said whether they were a race. The longest first, because one can hide the next.
+    /// The IDs of the runs that are far longer than any other in the 30 days around them, if nobody has said whether
+    /// they were a race. The longest first, because one can hide the next. Also those that are too old to ask about:
+    /// one of last month would hide the race of this one.
     private func possibleRaces(_ runs: [Run], _ config: TrainingConfig) -> Set<String> {
         var found: Set<String> = []
-        let open = runs.filter {
-            $0.isRaceOpen && $0.km >= config.raceAsksFromKm && through.days(since: $0.day) < 30
-        }
+        let open = runs.filter { $0.isRaceOpen && $0.km >= config.raceAsksFromKm }
         for run in open.sorted(by: { ($0.km, $0.id) > ($1.km, $1.id) }) {
             func isNear(_ day: LocalDate) -> Bool { abs(day.days(since: run.day)) <= 30 }
             let others =

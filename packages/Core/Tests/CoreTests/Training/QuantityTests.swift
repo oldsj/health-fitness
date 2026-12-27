@@ -123,6 +123,9 @@ func log(
         #expect(log([run(9, 4.4, nil), run(3, 2, nil)]).possibleRace(on: today) == nil)
         #expect(with(21.1, ago: 30).possibleRace(on: today) == nil)
         #expect(abs(with(21.1, ago: 30).runCapKm(on: today) - 6.6) < 1e-9)
+        // It doesn't hide a newer one either.
+        let two = log(usual + [run(31, 21.1, nil, id: "old"), run(4, 10, nil, id: "new")])
+        #expect(two.possibleRace(on: today)?.km == 10 && abs(two.runCapKm(on: today) - 6.6) < 1e-9)
     }
 
     /// Someone new to running, once a week for five weeks. That is what they want only if they said so.

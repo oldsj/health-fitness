@@ -75,7 +75,11 @@ public struct Known: Sendable {
     /// All 90 days that the rules look at were read, on the phone. Until then nothing says how far back they are
     /// known: a pick from one month can allow more than one from all of it. So there is none, and recording has
     /// the limits of someone whose past nobody knows.
+    ///
+    /// A week that has nothing but lifts can do without it (`hasOnlyLifts`).
     public let isPastRead: Bool
+    /// Lifts are all that the week has, and there is no race.
+    let hasOnlyLifts: Bool
     /// On the watch: the day that the phone sent, which everything here is on top of.
     public let sent: SentDay?
     /// On the watch: what was said about a sore spot isn't the same here and in the day from the phone. A
@@ -162,6 +166,12 @@ public struct Known: Sendable {
                 wasRace(id, recorded.first { $0.workout?.id == id }) == true
             })
         self.races = races
+        /// The pick says what kind of run it was meant to be. That is no word on one that went much further, also
+        /// if it was started from there.
+        func mayBeRace(_ said: Bool?, _ kind: RunKind?, on day: LocalDate, km: Double?) -> Bool? {
+            if said == false { return false }
+            return kind == nil || past.isAsPlanned(on: day, km: km, config.training) ? nil : true
+        }
         var runRecords: [String: RecordID] = [:]
         let sentLog = sent?.snapshot.derived.log
         history.runs = workouts.filter { $0.body.type == "run" }.map { run in
@@ -175,24 +185,20 @@ public struct Known: Sendable {
             let kind = started ?? (runsOfDay[day]?.count == 1 ? past.kind(ofRunOn: day, km: km) : nil)
             var result = Run(
                 run, id: ours?.id(in: sentLog), km: km, isRace: races.contains(run.id), orElse: kind)
-            // A kind that only the day's pick says is no word on a run that went much further.
-            if started == nil, past.isFar(beyondPickOf: day, km: km, config.training) {
-                result.mayBeRace = true
-            }
-            if wasRace(run.id, ours) == false { result.mayBeRace = false }
+            result.mayBeRace = mayBeRace(wasRace(run.id, ours), kind, on: day, km: km)
             runRecords[result.id] = run.id
             return result
         }
         // Our own runs count from the end on, also when Health doesn't have them yet or never gets them.
         history.runs += recorded.filter { $0.workout == nil }.map { run in
             let (session, id) = (run.session.body, run.id(in: sentLog))
-            let said = wasRace(run.session.id, nil)
+            let (said, day) = (wasRace(run.session.id, nil), session.day.date)
+            let kind = session.pickID.flatMap(past.kind(ofPlan:))
             runRecords[id] = run.session.id
             return Run(
-                id: id, day: session.day.date, start: session.startedAt.date,
-                minutes: session.activeSeconds / 60, km: session.km ?? 0,
-                kind: said == true ? .race : session.pickID.flatMap(past.kind(ofPlan:)),
-                mayBeRace: said == false ? false : nil)
+                id: id, day: day, start: session.startedAt.date, minutes: session.activeSeconds / 60,
+                km: session.km ?? 0, kind: said == true ? .race : kind,
+                mayBeRace: mayBeRace(said, kind, on: day, km: session.km))
         }
         self.runRecords = runRecords
         // The races that nobody named count as races for the distance, and not as results.
@@ -246,11 +252,11 @@ public struct Known: Sendable {
             let km = Double(json: $0.value)
             return today.days(since: $0.day.date) < (km == 0 ? 60 : 30) ? km : nil
         }
+        hasOnlyLifts = try reader.goal() == nil && config.plan.mix.hasOnlyLifts
         var facts =
             try sent.map { $0.past ?? PastFacts($0.snapshot.derived) }
             ?? PastFacts(
-                reader, readFrom: history.from,
-                onlyLifts: try reader.goal() == nil && config.plan.mix.hasOnlyLifts, answers)
+                reader, readFrom: history.from, onlyLifts: hasOnlyLifts, answers)
         // On the watch the day from the phone says it.
         if sent == nil { history.know(from: history.from, facts) }
         let derived = derive(history, config: config)

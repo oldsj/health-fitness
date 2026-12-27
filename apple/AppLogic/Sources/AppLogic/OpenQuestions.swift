@@ -29,9 +29,10 @@ extension Known {
     public func openQuestions(_ week: WeekSettings, _ guess: WeekGuess?) -> [OpenQuestion] {
         let isOpen = { (part: WeekGuess.Part) in guess?.parts.contains(part) == true }
         var questions: [OpenQuestion] = []
+        // Also in a week without runs: the easy days after a race hold for lifts too.
+        if let possibleRace { questions.append(.wasRace(possibleRace)) }
         // Without a week, only someone who ran is asked about running.
         let runs = hasWeek ? week.mix.runs > 0 || race != nil : !history.runs.isEmpty
-        if runs, let possibleRace { questions.append(.wasRace(possibleRace)) }
         if hasWeek, isOpen(.mix) { questions.append(.mix) }
         if runs, log.needsLongestRun(on: today) { questions.append(.longestRun) }
         guard hasPlan else { return questions }

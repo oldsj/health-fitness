@@ -75,6 +75,10 @@ private func own(_ start: StartingMix) -> WeekSettings {
     try other.store.save(week, saying: .mix, now: now)
     #expect(try !other.guess())
     #expect(try other.settings().week == week && !other.settings().guess!.parts.contains(.mix))
+    // Another unit for the gym says nothing about the week.
+    week.weightUnit = .kg
+    try other.store.write(now: now) { [week] in try $0.save(week) }
+    #expect(try other.settings().week == week && other.settings().guess!.parts.contains(.time))
     for part in WeekGuess.Part.allCases { try other.store.save(week, saying: part, now: now) }
     #expect(try other.settings().week == week && other.settings().guess == nil)
 }
@@ -205,6 +209,18 @@ private func own(_ start: StartingMix) -> WeekSettings {
     #expect(try other.known().pastWeeks(4).isEmpty)
     let coming = try other.known().pastWeeks(4, readBackTo: first.adding(days: 3))
     #expect(coming.map(\.start) == [first.adding(days: 7)])
+}
+
+/// The easy days after a race hold in any week, so the question comes in any week.
+@Test func aRaceIsAskedAboutInAWeekWithoutRuns() async throws {
+    let phone = try Phone()
+    var health = InventedHealth(.runner, now: now, calendar: calendar)
+    health.raceAgo = 9
+    try await phone.read(health)
+    try phone.store.write(now: now) { try own(.strength).save($0) }
+    let known = try phone.known()
+    let race = try #require(known.possibleRace)
+    #expect(race.km == 21.1 && known.openQuestions(own(.strength), nil).first == .wasRace(race))
 }
 
 @Test func oneQuestionAtATimeInOrder() async throws {

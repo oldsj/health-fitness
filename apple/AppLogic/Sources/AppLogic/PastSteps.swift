@@ -18,20 +18,32 @@ extension Known {
     public var hasWeek: Bool { config.plan.mix != Mix() }
 
     /// The past is enough for a pick, but it shows no usual week. Only the user can say what they want in it.
-    public var needsWeek: Bool { !hasWeek && (isPastEnough || isPastEnoughForLifts) }
+    ///
+    /// Also if only the lifts go back far enough: whether their week has anything else in it, only they can say.
+    public var needsWeek: Bool { !hasWeek && (isPastEnough || liftSteps.open.contains(.plan)) }
 
-    private var isPastEnough: Bool { isPastRead && steps.open.contains(.plan) }
+    private var isPastEnough: Bool {
+        isPastRead ? steps.open.contains(.plan) : hasOnlyLifts && liftSteps.open.contains(.plan)
+    }
 
-    /// Health has no workout, and the lifts from a file or logged here go back far enough. Whether a week has
-    /// anything else in it, only the user can say.
-    private var isPastEnoughForLifts: Bool {
-        guard isPastRead, let first = pastFacts.liftsFrom else { return false }
-        return PastSteps(PastFacts(from: first), usualWeekKm: nil, on: today, config: config).open
-            .contains(.plan)
+    /// What the lifts from a file and our own log are enough for. They count without Health, and say nothing about
+    /// runs, rides or walks.
+    private var liftSteps: PastSteps {
+        PastSteps(
+            PastFacts(from: pastFacts.liftsFrom, nothingOlder: pastFacts.nothingOlder), usualWeekKm: nil,
+            on: today, config: config)
     }
 
     /// How far away the pick is. `nil` once it is there.
-    public var waitForPlan: PastSteps.Wait? { steps.waits.first { $0.step == .plan } }
+    public var waitForPlan: PastSteps.Wait? {
+        (!isPastRead && hasOnlyLifts ? liftSteps : steps).waits.first { $0.step == .plan }
+    }
+
+    /// Whether the count of `waitForPlan` can be told. While Health isn't read, more can still come from it.
+    public var isWaitKnown: Bool { isPastRead || hasOnlyLifts }
+
+    /// The user's word that there is nothing older can open the pick, or the question about their week.
+    public var canSayNothingOlder: Bool { isPastRead || hasOnlyLifts || !hasWeek }
 
     /// The nearest step that changes something on a screen. Nothing shows the longer trends yet.
     public var nextStep: PastSteps.Wait? { steps.waits.first { $0.step != .trends } }
@@ -104,7 +116,7 @@ extension PastFacts {
                     answers.last { $0.body.question == Question.nothingOlder(source) }?.body.value
                         == .bool(true)
                 }))
-        if from == nil { liftsFrom = firstLift }
+        liftsFrom = firstLift
     }
 
     /// From a day that a version of the app sent which didn't say more.

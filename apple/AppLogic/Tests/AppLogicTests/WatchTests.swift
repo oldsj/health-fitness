@@ -691,6 +691,25 @@ private func easyRunToday() throws -> UserOverride {
             #expect(known.hasPlan == (mix == .strength) && known.needsWeek == (mix == nil))
         }
     }
+
+    // One walk in Health changes nothing about that, and neither does Health that can't be read.
+    let walk = HealthWorkout(
+        id: UUID(), kind: .walk, start: now.addingTimeInterval(-86_400), end: now.addingTimeInterval(-84_600),
+        timeZone: zone, source: "com.example.other", km: 2)
+    for health in [FakeHealth([walk]), nil] {
+        let phone = try Phone()
+        if let health { try await phone.read(health) }
+        try phone.store.write(now: now) { writer in
+            try writer.save(LiftImportDraft(file, writer.reader, now: now, in: zone), tz: zone.identifier)
+        }
+        #expect(try phone.known().needsWeek)
+        for mix in [StartingMix.running, .strength] {
+            var week = WeekSettings(locale: Locale(identifier: "en_US"))
+            week.mix = mix.mix()
+            try phone.store.write(now: now) { [week] in try week.save($0) }
+            #expect(try phone.known().hasPlan == (mix == .strength))
+        }
+    }
 }
 
 /// Only the last days have a workout, so the ones before are unknown to the rules on both devices, until the
@@ -810,6 +829,36 @@ private func recorded(
     for workout in await health.all { await health.delete(workout.id) }
     try await read(pair.phone)
     #expect(try pair.phone.known(at: end).log.weekKm(on: today) == before)
+}
+
+/// Whoever starts a race with the app's own pick runs much further than it said.
+@Test(arguments: [true, false]) func aRaceStartedFromThePickIsAskedAbout(_ isRace: Bool) async throws {
+    let pair = try await Pair()
+    try pair.sendDay()
+    try pair.watch.store.write(now: now) { try $0.save(easyRunToday()) }
+    let state = try #require(try pair.today())
+    let pick = try #require(state.pick)
+    let before = try #require(state.known.log.longestKm(on: today))
+    let id = try pair.watch.store.startRun(pick, state.known, file: pair.watch.file, now: now)
+    let km = try isRace ? 21.1 : #require(pick.pick.run?.km)
+    let run = recorded(id, km: km)
+    let end = now.addingTimeInterval(1_600)
+    try pair.watch.store.write(now: end) { try $0.save(run) }
+
+    func check(_ known: Known) throws {
+        #expect((known.possibleRace?.km == km) == isRace)
+        #expect(try #require(known.log.longestKm(on: today)) == before)
+    }
+    try check(#require(try pair.today(at: end)).known)
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: end)
+    try check(pair.phone.known(at: end))
+    let ours = HealthWorkout(
+        id: UUID(), kind: .run, start: run.startedAt, end: run.endedAt, timeZone: zone,
+        source: "com.example.app.watchkitapp", km: km, activeMinutes: 24)
+    try await HealthImport(
+        into: pair.phone.store, from: FakeHealth([ours]), file: pair.phone.file, own: "com.example.app"
+    ).run(now: end, in: zone)
+    try check(pair.phone.known(at: end))
 }
 
 @Test func ourDistanceCountsWhenHealthHasNone() async throws {

@@ -68,6 +68,10 @@ final class AppModel {
     private(set) var isAskingHealth = false
 
     private var hasTriedHealth = false
+    /// Health has given nothing for a while, and no error either. Until it does, the app goes on without it.
+    private(set) var isStalled = false
+    @ObservationIgnored private var hasProgress = false
+    private var isBusy: Bool { reading != nil && !isStalled }
 
     @ObservationIgnored private var store: Store!
     @ObservationIgnored private var file: LocalStateFile!
@@ -162,17 +166,17 @@ final class AppModel {
 
     /// Health is being read and has something to say about today, so there is no pick yet.
     var isCatchingUp: Bool {
-        reading != nil && (known.history.through < known.today || known.nights != nil && !hasReadLastNight)
+        isBusy && (known.history.through < known.today || known.nights != nil && !hasReadLastNight)
     }
 
     private var hasReadLastNight: Bool { local.health.nights?.lastRead == known.today }
 
     /// The first time, until all workouts that the pick looks at are in. It can still change by them.
-    var isReadingPast: Bool { reading != nil && local.health.lastRead == nil }
+    var isReadingPast: Bool { isBusy && local.health.lastRead == nil }
 
     /// All nights are being read, for the first time.
     var isReadingNights: Bool {
-        reading != nil && !hasHealthQuestion && local.health.nights?.isComplete != true
+        isBusy && !hasHealthQuestion && local.health.nights?.isComplete != true
     }
 
     /// The night isn't in Health yet, and may still come.
@@ -186,7 +190,7 @@ final class AppModel {
     func save(_ change: (Writer) throws -> Void) -> Bool {
         attempt("That wasn't saved") {
             try store.write(now: .now, change)
-            try load(isReading: reading != nil)
+            try load(isReading: isBusy)
         }
     }
 
@@ -196,7 +200,7 @@ final class AppModel {
     func save(_ week: WeekSettings, saying part: WeekGuess.Part?) -> Bool {
         attempt("That wasn't saved") {
             try store.save(week, saying: part, now: .now)
-            try load(isReading: reading != nil)
+            try load(isReading: isBusy)
         }
     }
 
@@ -230,7 +234,7 @@ final class AppModel {
     func change(_ title: String, _ change: @escaping @Sendable (Writer) throws -> Void) async -> Bool {
         guard await away(title, { try $0.write(now: .now, change) }) != nil else { return false }
         return attempt("Something can't be read") {
-            try load(isReading: reading != nil)
+            try load(isReading: isBusy)
             // Lifts from a file can be a past with a usual week.
             if local.isSetUp, week?.isOpen == true { try guessWeek() }
         }
@@ -262,7 +266,7 @@ final class AppModel {
         let isSaved = attempt("That wasn't saved") {
             do {
                 try store.write(now: .now) { try $0.save(draft, keeping: keeping) }
-                try load(isReading: reading != nil)
+                try load(isReading: isBusy)
             } catch let open as WeightQuestion {
                 question = open
             }
@@ -278,7 +282,7 @@ final class AppModel {
         change(&wishes)
         _ = attempt("That wasn't saved") {
             try file.update { $0.liftWishes = wishes }
-            try load(isReading: reading != nil)
+            try load(isReading: isBusy)
         }
     }
 
@@ -293,7 +297,7 @@ final class AppModel {
     var isPastIn: Bool {
         guard past != nil, known.isPastRead else { return false }
         // One that was read on another day has to get to today first, unless Health can't be read now.
-        return known.history.through >= known.today || hasTriedHealth && reading == nil
+        return known.history.through >= known.today || hasTriedHealth && reading == nil || isStalled
     }
 
     /// There is a week to show for today, and nothing about it that comes before a workout.
@@ -322,7 +326,7 @@ final class AppModel {
             try file.update { $0.isSetUp = true }
             try load(isReading: true)
             try guessWeek()
-            if reading == nil { try load() }
+            if !isBusy { try load() }
             openingProblem = nil
         } catch {
             openingProblem = error.words
@@ -345,6 +349,8 @@ final class AppModel {
             try? file.update { $0.health.readAgain() }
         }
         showProgress()
+        let watch = Task { await goOnWhenStalled() }
+        defer { watch.cancel() }
         let health = HealthKitSource()
         var sources: (workouts: any HealthSource, nights: any NightSource) = (health, health.nights)
         var isInvented = false
@@ -365,7 +371,7 @@ final class AppModel {
         try? await past.readRecent(now: .now, in: .current, hasNights: !hasHealthQuestion) {
             await self.showProgress(past, backTo: $0)
         }
-        (reading, hasTriedHealth) = (nil, true)
+        (reading, hasTriedHealth, isStalled) = (nil, true, false)
         _ = attempt("Something can't be read") {
             // First the week, so that no pick is kept from an older guess.
             if week?.isOpen != false {
@@ -377,6 +383,21 @@ final class AppModel {
         look(at: past)
         // In the background the system gives the app only a moment.
         if UIApplication.shared.applicationState != .background { readOlder(past) }
+    }
+
+    /// Health may never answer. After 20 seconds in which nothing came in, it is as after an error, and what still
+    /// comes counts then. It counts by itself, so that the time in the background isn't in it.
+    private func goOnWhenStalled() async {
+        var quiet = 0
+        while !Task.isCancelled, !isStalled {
+            try? await Task.sleep(for: .seconds(1))
+            quiet = hasProgress || isAskingHealth ? 0 : quiet + 1
+            hasProgress = false
+            if quiet == 20, reading != nil {
+                isStalled = true
+                try? load()
+            }
+        }
     }
 
     /// Goes on with everything older than what the pick needs. It stops with the app, and the next time goes on
@@ -411,6 +432,7 @@ final class AppModel {
     }
 
     private func showProgress(_ past: PastImport? = nil, backTo: Date? = nil) {
+        hasProgress = true
         let health = file.state.health
         let done = health.monthsDone + (health.nights?.partsDone ?? 0)
         reading = Double(done) / Double(HealthImport.months + NightImport.parts)
@@ -430,7 +452,7 @@ final class AppModel {
     func refresh() async {
         open()
         guard phase == .ready else { return }
-        _ = attempt("Something can't be read") { try load(isReading: local.hasBegun) }
+        _ = attempt("Something can't be read") { try load(isReading: local.hasBegun && !isStalled) }
         // The opening goes on where it stopped, also if that was before Apple's question.
         if local.hasBegun { await readHealth(asking: !local.isSetUp) }
     }
@@ -460,7 +482,7 @@ final class AppModel {
         // What can't be sent now stays on the list.
         if let records = try? exchange.unsent(), !records.isEmpty { link.send(records) }
         // Nor a day from only a part of the past.
-        guard day, known.isPastRead, let new = try? dayToSend(again: again) else { return }
+        guard day, known.isPastRead || known.hasPlan, let new = try? dayToSend(again: again) else { return }
         if link.send(day: new.data) { try? exchange.sent(new.sent) }
     }
 
@@ -478,7 +500,7 @@ final class AppModel {
         guard phase == .ready, let received = try? exchange.receive(message, now: .now) else { return }
         if let reply = received.reply { link.send(receipts: reply) }
         if received.hasChanges {
-            _ = attempt("Something can't be read") { try load(isReading: reading != nil) }
+            _ = attempt("Something can't be read") { try load(isReading: isBusy) }
         } else if received.isNewDevice {
             sendToWatch(day: false)
         }
@@ -505,7 +527,7 @@ final class AppModel {
     func copyWasSaved() {
         _ = attempt("That wasn't saved") {
             try file.update { $0.lastCopy = .now }
-            try load(isReading: reading != nil)
+            try load(isReading: isBusy)
         }
     }
 
@@ -515,7 +537,7 @@ final class AppModel {
             defer { if isOpen { url.stopAccessingSecurityScopedResource() } }
             let result = try store.bringIn(Data(contentsOf: url))
             if !local.isSetUp { try file.update { $0.hasCopy = true } }
-            try load(isReading: reading != nil)
+            try load(isReading: isBusy)
             problem = Problem(
                 title: "The copy is in",
                 text: "\(result.added) new, \(result.updated) updated, \(result.unchanged) already here.")

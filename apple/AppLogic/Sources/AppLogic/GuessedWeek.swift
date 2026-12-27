@@ -144,11 +144,7 @@ extension Store {
     /// Saves what the user said about one part of the week, or about something that is no guess. What they
     /// haven't said stays marked. `WeekSettings.save` is for all of it at once.
     public func save(_ week: WeekSettings, saying part: WeekGuess.Part? = nil, now: Date) throws {
-        try write(now: now) { writer in
-            var guess = try writer.reader.weekGuess()
-            if let part { guess?.say(part) }
-            try writer.save(week, leaving: guess)
-        }
+        try write(now: now) { try $0.save(week, saying: part) }
     }
 }
 
@@ -156,11 +152,12 @@ extension Store {
 struct SaidHere {
     let week: WeekSettings
     let parts: Set<WeekGuess.Part>
+    let hasGym: Bool
 
     init?(_ reader: Reader) throws {
         guard let week = try WeekSettings(reader), let guess = try reader.weekGuess() else { return nil }
-        (self.week, parts) = (week, guess.said)
-        if parts.isEmpty, week.liftsTrainLegs == nil { return nil }
+        (self.week, parts, hasGym) = (week, guess.said, try reader.gymUnit() != nil)
+        if parts.isEmpty, week.liftsTrainLegs == nil, !hasGym { return nil }
     }
 
     /// On top of what is there now.
@@ -183,11 +180,26 @@ struct SaidHere {
             }
         }
         week.liftsTrainLegs = self.week.liftsTrainLegs ?? week.liftsTrainLegs
+        // There is one answer for the gym and the week.
+        if hasGym, let unit = try writer.reader.gymUnit() { week.weightUnit = unit }
         try writer.save(week, leaving: guess, evenIfSame: true)
     }
 }
 
+extension Reader {
+    fileprivate func gymUnit() throws -> WeekSettings.WeightUnit? {
+        try usualGym().flatMap { try find(SavedGym.self, $0) }.map { $0.body.gear.unit == .kg ? .kg : .lb }
+    }
+}
+
 extension Writer {
+    /// `Store.save(_:saying:now:)` as a part of another change.
+    public func save(_ week: WeekSettings, saying part: WeekGuess.Part? = nil) throws {
+        var guess = try reader.weekGuess()
+        if let part { guess?.say(part) }
+        try save(week, leaving: guess)
+    }
+
     /// With the real time once all of it is said, and before that with one that any week of the user's own is
     /// later than.
     fileprivate func save(

@@ -46,6 +46,11 @@ struct WeeksFallIntoPlace: View {
                     model.finishOpening()
                     if isIn { goOn() }
                 }
+            } else if model.isStalled, !isIn {
+                Stuck(title: "Apple Health is taking long.", text: "The app keeps reading.") {
+                    model.finishOpening()
+                    if isIn { goOn() }
+                }
             } else {
                 // Also while there is nothing in it yet.
                 ZStack { picture }
@@ -143,7 +148,8 @@ private struct Stuck: View {
     let title: String
     var text: String?
     var onward = "Go on without it"
-    let again: () -> Void
+    /// `nil` while the last try is still going on.
+    var again: (() -> Void)?
     let goOn: () -> Void
 
     var body: some View {
@@ -152,11 +158,16 @@ private struct Stuck: View {
             Text(title).font(.title3.weight(.semibold))
             if let text { Text(text).foregroundStyle(.quietText) }
             Spacer()
-            Button("Try again", action: again).buttonStyle(.main)
-            Button(onward, action: goOn).frame(minHeight: 44)
+            if let again {
+                Button("Try again", action: again).buttonStyle(.main)
+                Button(onward, action: goOn).frame(minHeight: 44)
+            } else {
+                Button(onward, action: goOn).buttonStyle(.main)
+            }
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 22)
+        .padding(.bottom, 16)
     }
 }
 
@@ -285,7 +296,8 @@ private struct ThisWeek: View {
         let isReadingNights: Bool
 
         @MainActor init(_ model: AppModel) {
-            let (pick, today) = (model.pick, Weekday(rawValue: model.known.today.weekday)!)
+            let pick: Recommendation = model.pick
+            let today = Weekday(rawValue: model.known.today.weekday)!
             week = model.picture()
             weekday = today.name
             name = week.days.first { $0.weekday == today }?.name ?? pick.pick.name

@@ -17,7 +17,7 @@ struct NextQuestion: View {
                 case .wasRace(let run):
                     QuestionCard(
                         "Was your \(week.distanceUnit.text(km: run.km)) run on \(run.day.text()) a race?",
-                        note: "It's much longer than your others. A race doesn't raise the most to run."
+                        note: "The most to run follows from it."
                     ) {
                         button("Yes") { save(run, wasRace: true) }
                         button("No") { save(run, wasRace: false) }

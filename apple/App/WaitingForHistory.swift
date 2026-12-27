@@ -123,7 +123,8 @@ struct WaitingForHistory: View {
 
     /// The first one is the main button.
     private var actions: [Action] {
-        var actions: [Action] = gap == .allRead ? [.nothingOlder] : [.readHealth, .nothingOlder]
+        var actions: [Action] = gap == .allRead ? [] : [.readHealth]
+        if known.canSayNothingOlder { actions.append(.nothingOlder) }
         if model.lifts, model.lifting.past.isEmpty { actions.insert(.bringInLifts, at: 1) }
         return actions
     }
@@ -133,8 +134,7 @@ struct WaitingForHistory: View {
             Text("Waiting for your history").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
             // The nearest first: the score is usually there before the pick.
             if let next = known.nextStep, next.step != .plan { progress(next) }
-            // More can still come from Health than what is here.
-            if known.isPastRead, let wait = known.waitForPlan { progress(wait) }
+            if known.isWaitKnown, let wait = known.waitForPlan { progress(wait) }
             Text(why).foregroundStyle(.quietText)
             VStack(spacing: 4) {
                 button(actions[0])
@@ -144,7 +144,6 @@ struct WaitingForHistory: View {
                 ForEach(actions.dropFirst(), id: \.self) { button($0).frame(minHeight: 44) }
             }
             .frame(maxWidth: .infinity)
-            .disabled(model.reading != nil)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { Color.clear.liftFileImporter(isPresented: $isBringingInLifts) }
@@ -194,6 +193,7 @@ struct WaitingForHistory: View {
             case .nothingOlder: isAskingOlder = true
             }
         }
+        .disabled(action == .readHealth && model.reading != nil)
     }
 
     private func name(_ action: Action) -> String {

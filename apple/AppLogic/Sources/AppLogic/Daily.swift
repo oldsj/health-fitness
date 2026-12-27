@@ -131,12 +131,10 @@ struct PastPicks: Sendable {
         return run.kind.runKind
     }
 
-    /// It went much further than the run that the pick of its day had.
-    func isFar(beyondPickOf day: LocalDate, km: Double?, _ config: TrainingConfig) -> Bool {
-        guard let km, let planned = workouts(on: day).first(where: \.kind.isRun)?.run?.km else {
-            return false
-        }
-        return km > config.raceAsksAbove * planned
+    /// Whether it went about as far as the run that the pick of its day had. Not if nobody knows how far that was.
+    func isAsPlanned(on day: LocalDate, km: Double?, _ config: TrainingConfig) -> Bool {
+        let planned = workouts(on: day).first(where: \.kind.isRun)?.run?.km
+        return km ?? 0 <= config.raceAsksAbove * (planned ?? 0)
     }
 
     /// The kind of a run that was started from a pick. The pick's ID is the ID of the plan.
