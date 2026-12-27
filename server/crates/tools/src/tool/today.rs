@@ -333,7 +333,7 @@ fn signs(caution: &Seen) -> Vec<&'static str> {
 fn sign(name: &'static str, inside: &Seen) -> Option<&'static str> {
     Some(match name {
         "tired" => "feels tired",
-        "highRatio" => "ran more than usual this week",
+        "highRatio" => "ran or trained more than usual this week",
         "soreSpot" => "a sore spot",
         _ => match inside.word("_0")? {
             "recoveryLow" => "recovery is low",

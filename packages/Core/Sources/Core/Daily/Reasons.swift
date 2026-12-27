@@ -397,7 +397,11 @@ extension Decision {
                 seen.append((sign == .veryLowTwoMornings ? 4 : sign.points, line.text, line.uses))
             case .tired: seen.append((1, "you feel tired", [.feel]))
             case .highRatio:
-                if hasRuns { seen.append((1, "you've run more than usual this week", [.running])) }
+                if hasRuns, rules.caution.hasRunMore {
+                    seen.append((1, "you've run more than usual this week", [.running]))
+                } else if rules.caution.hasTrainedMore {
+                    seen.append((1, "you've trained more than usual this week", [.training]))
+                }
             case .soreSpot:
                 let worst = rules.pain.filter { $0.state >= .watch }.max { $0.state < $1.state }
                 if let worst { seen.append((1, "\(worst.area.yours) is sore", [.pain])) }

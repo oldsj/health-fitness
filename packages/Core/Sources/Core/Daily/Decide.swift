@@ -175,6 +175,7 @@ struct Decision {
         }
 
         input.plannedKm = planned.first { $0.kind.isRun }?.run?.km ?? 0
+        input.plannedLoad = planned.reduce(0) { $0 + $1.load(config.training) }
         input.isDone = isDone
         input.minutesAvailable = minutes
         input.minutesNeeded = planned.compactMap(\.minutes).max()

@@ -28,6 +28,9 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     public internal(set) var steadyKm = 0.0
     public internal(set) var steadyMinutes = 0.0
     public internal(set) var longestRideMinutes = 0.0
+    /// Of all that was done, walks left out: effort × minutes. `nil` if nobody knows, as for a lift without a
+    /// length, or in a day from before there was one.
+    public internal(set) var load: Double? = 0
     /// The IDs of what is in here, so nothing is added twice.
     @Sorted var sessions: Set<String> = []
 
@@ -51,6 +54,7 @@ public struct TrainingDay: Hashable, Codable, Sendable {
         steadyKm += other.steadyKm
         steadyMinutes += other.steadyMinutes
         longestRideMinutes = max(longestRideMinutes, other.longestRideMinutes)
+        load = load.flatMap { load in other.load.map { load + $0 } }
         sessions.formUnion(other.sessions)
     }
 }
@@ -129,6 +133,7 @@ public struct DayLog: Hashable, Codable, Sendable {
                 if run.kind == .race || mayBeRace { $0.raceKm = run.km } else { $0.longestRunKm = run.km }
                 if mayBeRace { $0.possibleRaceKm = run.km }
                 $0.runs = 1
+                $0.load = run.load(config).value
                 $0.isTraining = true
                 $0.hasHardRun = run.isHard(config) || mayBeRace
                 let isHard = run.effort.map { $0.value >= config.hardEffort }
@@ -151,6 +156,7 @@ public struct DayLog: Hashable, Codable, Sendable {
             add(lift.day) {
                 $0.sessions = [lift.id]
                 $0.lifts = 1
+                $0.load = lift.load(config)?.value
                 $0.kinds = [.lift: 1]
                 $0.isTraining = true
                 $0.hasHeavyLegs = lift.isHeavyOnLegs(config)
@@ -162,6 +168,7 @@ public struct DayLog: Hashable, Codable, Sendable {
                 $0.isTraining = ride.isTraining(config)
                 $0.hasHardRun = ride.isHard(config)
                 $0.longestRideMinutes = ride.minutes
+                $0.load = ride.load(config).value
                 if ride.countsForWeek(config) { $0.kinds = [.ride: 1] }
             }
         }
@@ -171,10 +178,11 @@ public struct DayLog: Hashable, Codable, Sendable {
                 $0.kinds = [.walk: 1]
             }
         }
-        for other in others where other.isTraining(config) && seen.insert(other.id).inserted {
+        for other in others where other.counts(config) && seen.insert(other.id).inserted {
             add(other.day) {
                 $0.sessions = [other.id]
-                $0.isTraining = true
+                $0.load = other.load(config).value
+                $0.isTraining = other.isTraining(config)
                 $0.hasHardRun = other.isHard(config)
                 $0.isHardGuess = $0.hasHardRun && other.effort == nil ? true : nil
             }
@@ -310,6 +318,18 @@ extension DayLog {
     func acwrAtLeast(on day: LocalDate, plannedKm: Double, config: TrainingConfig) -> Double? {
         guard let usual = usualWeekKm(on: day), usual >= config.acwrMinUsualKm else { return nil }
         return (window(day, from: 6, to: 0).reduce(0) { $0 + $1.runKm } + plannedKm) / usual
+    }
+
+    /// `load_ratio`: the load of all training in the 7 days up to today, with today's plan, against the usual
+    /// week, as in `acwr`. `nil` unless everything in the usual week is known. What nobody knows of this week can
+    /// only make it higher.
+    func loadRatioAtLeast(on day: LocalDate, planned: Double, config: TrainingConfig) -> Double? {
+        let first = Self.usualWeekDays - 1
+        let before = window(day, from: first, to: 7).map(\.load)
+        guard isKnown(day, from: first, to: 7), !before.contains(nil) else { return nil }
+        let usual = before.compactMap(\.self).reduce(0, +) / 3
+        guard usual >= config.loadMinUsual else { return nil }
+        return (window(day, from: 6, to: 0).compactMap(\.load).reduce(0, +) + planned) / usual
     }
 
     /// `longest_30`: the longest single run in 30 days, races left out. `nil` if none is known.

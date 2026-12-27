@@ -850,6 +850,7 @@ extension DayLog {
         entry.kinds = [workout.kind: 1]
         entry.isTraining = workout.kind.isTraining
         entry.hasHardRun = workout.kind.isHardRun
+        entry.load = workout.load(config)
         if workout.kind.isRun {
             let km = workout.run?.km ?? 0
             entry.runs = 1

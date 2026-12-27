@@ -566,6 +566,51 @@
         "pick": "rest", "rule": "R3", "reason": "Done for today.",
         "week": ["rest", "rest", "run_quality", "lift", "run_easy", "run_long", "lift"]
       }
+    },
+    {
+      "id": "17a",
+      "title": "Much more training than usual, and tired",
+      "today": "2026-03-03",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 11}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "others": [{"days_ago": 3, "minutes": 150, "effort": 5}],
+      "feel": "tired",
+      "expect": {
+        "pick": "run_easy", "rule": "R8",
+        "reason": "You feel tired and you've trained more than usual this week, so today is easy. Quality moves to tomorrow.",
+        "week": ["rest", "run_easy", "run_quality", "lift", "rest", "run_long", "lift"]
+      }
+    },
+    {
+      "id": "17b",
+      "title": "The same, and fine",
+      "today": "2026-03-03",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 11}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "others": [{"days_ago": 3, "minutes": 150, "effort": 5}],
+      "feel": "fine",
+      "expect": {
+        "pick": "run_quality", "rule": "plan",
+        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"]
+      }
     }
   ]
 }

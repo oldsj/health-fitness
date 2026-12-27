@@ -92,7 +92,7 @@ The phone sends `derived` and the config to the watch as the **day snapshot**. S
 |---|---|---|
 | Stamp | `as_of`, time zone, engine version, config and its version, hash | 2 KB |
 | Baselines | Mean, standard deviation and nights for RMSSD, SDNN, sleeping heart rate and hours asleep, the last 7 nights' HRV and sleep, the last 2 scores | 1 KB |
-| Training | One row for each of the last 90 days that had any: km, longest run, race km, kinds, `hard_run`, `heavy_legs`, minutes of the longest ride, and the IDs of its sessions. Also the last feel, for the easy day after being ill | 18 KB |
+| Training | One row for each of the last 90 days that had any: km, longest run, race km, kinds, `hard_run`, `heavy_legs`, `load`, minutes of the longest ride, and the IDs of its sessions. Also the last feel, for the easy day after being ill | 18 KB |
 | Pain | Each open issue as it was opened, with all its check-ins and visits. 90 days are about 21 KB for one issue, or 2 KB compressed | 62 KB |
 | The past | How much of it the phone has, for [what opens when](recommendation.md#what-opens-when): the first known day, the nights so far and the first one, and where the user said that there is nothing older | 0.1 KB |
 | Plan | This week as it was saved, moves by hand, and what a race asks of the week. The days ahead aren't sent, because `decide` lays them out | 2 KB |
