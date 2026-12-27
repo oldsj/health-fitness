@@ -125,7 +125,9 @@ extension WeightReason {
         case .sameAfterHardSet: return "Same weight: the last set was very hard."
         case .sameUntilMoreSuccesses: return "Same weight until you've done it again."
         case .backToPlanned: return "Back to the planned weight. You went lighter last time."
-        case .heaviestThereIs: return "Same weight: your gym has nothing heavier."
+        case .heaviestThereIs:
+            // A jump has no weight to go up in.
+            return equipment == .added ? "Same as last time." : "Same weight: your gym has nothing heavier."
         }
     }
 }

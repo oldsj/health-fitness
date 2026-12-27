@@ -58,7 +58,7 @@ private struct LiftImportScreen: View {
                 if !draft.twins.isEmpty { twins }
                 if !draft.names.isEmpty { names }
                 if !draft.offers.isEmpty { offers }
-                if !starts.isEmpty { weights }
+                weights
                 notRead
             }
             .closesKeyboard()
@@ -101,7 +101,7 @@ private struct LiftImportScreen: View {
             }
         } footer: {
             Text(
-                "Short sets aren't marked as missed, because the file doesn't say what was planned. If Apple Health has a lift too, it counts once."
+                "Short sets aren't marked as missed, because the file doesn't say what was planned. If Apple Health has a lift on the same day, it counts once."
             )
         }
     }
@@ -111,36 +111,9 @@ private struct LiftImportScreen: View {
         if count > 0 { LabeledContent(name, value: "\(count)") }
     }
 
-    /// More than this are asked about at once.
-    private static let mostApart = 3
-
+    /// Only about lifts that were logged in this app.
     @ViewBuilder private var twins: some View {
-        let apart = draft.apart.count > Self.mostApart ? draft.apart : []
-        if !apart.isEmpty {
-            Section {
-                Picker(
-                    "At another time in Apple Health",
-                    selection: Binding {
-                        draft.apartAreSame
-                    } set: {
-                        if let areSame = $0 { draft.answerApart(areSame: areSame) }
-                    }
-                ) {
-                    if draft.apartAreSame == nil { Text("Choose").tag(Bool?.none) }
-                    Text("The same lifts").tag(Bool?.some(true))
-                    Text("Other lifts").tag(Bool?.some(false))
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            } header: {
-                Text("\(counted(apart.count, "lift")) at another time in Apple Health")
-            } footer: {
-                Text(
-                    "Apple Health has a lift on the same day, but not at the time in the file: \(apart.prefix(4).map { $0.day.longText() }.joined(separator: "; "))\(apart.count > 4 ? " and more" : ""). After a trip to another time zone they are the same. Then each counts once."
-                )
-            }
-        }
-        ForEach(draft.twins.filter { twin in !apart.contains { $0.id == twin.id } }) { twin in
+        ForEach(draft.twins) { twin in
             Section {
                 Picker(
                     "\(twin.name), \(twin.day.longText())",
@@ -176,39 +149,44 @@ private struct LiftImportScreen: View {
 
     /// "Lift A in this app, 6:05 PM, 45 min"
     private func words(_ other: LiftImportDraft.Twin.Other) -> String {
-        let place = other.name.map { "\($0) in this app" } ?? "In Apple Health"
         let minutes = Int((other.end.timeIntervalSince(other.start) / 60).rounded())
-        return "\(place), \(other.start.formatted(date: .omitted, time: .shortened)), \(minutes) min"
+        return
+            "\(other.name) in this app, \(other.start.formatted(date: .omitted, time: .shortened)), \(minutes) min"
     }
 
     private var names: some View {
         Section {
-            ForEach(draft.names.sorted { $0.choice == nil && $1.choice != nil }) { name in
+            ForEach(draft.names.sorted { $0.isMade && !$1.isMade }) { name in
                 NavigationLink {
                     ExerciseChoice(draft: $draft, name: name)
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(name.text).font(.headline)
                         Text(words(name)).font(.subheadline)
-                            .foregroundStyle(name.choice == nil ? .mainText : .quietText)
+                            .foregroundStyle(.quietText)
                     }
                 }
             }
         } header: {
             Text("Exercises")
         } footer: {
-            let open = draft.names.count { $0.choice == nil }
-            if open > 0 { Text("Choose what \(open == 1 ? "one is" : "\(open) are"), or leave it out.") }
+            Text("Tap one to say that it is another exercise, or to leave it out.")
         }
     }
 
     private func words(_ name: LiftImportDraft.Name) -> String {
         let count = "in \(counted(name.lifts, "lift"))"
         return switch name.choice {
-        case nil: "Which exercise is this? \(count.capitalizedFirst)"
         case .leftOut: "Left out, \(count)"
+        case .exercise(let id) where name.isMade:
+            "New to the app, trains \(trains(id)), \(count)"
         case .exercise(let id): "\(draft.exercises[id]?.name ?? "Exercise"), \(count)"
         }
+    }
+
+    private func trains(_ id: RecordID) -> String {
+        let kinds = Set((draft.exercises[id]?.rules.mainMuscles ?? []).map(\.kind))
+        return kinds.contains(.legs) ? "legs" : kinds.contains(.other) ? "core" : "upper body"
     }
 
     // MARK: What to go on with
@@ -249,7 +227,7 @@ private struct LiftImportScreen: View {
     }
 
     @ViewBuilder private var weights: some View {
-        ForEach(starts) { start in
+        ForEach(starts.filter { draft.exercises[$0.exerciseID]?.rules.hasWeight != false }) { start in
             let equipment = draft.exercises[start.exerciseID]?.rules.equipment ?? .barbell
             Section {
                 WeightRows(
@@ -314,7 +292,7 @@ private struct LiftImportScreen: View {
 
 /// What the starting weights depend on.
 private struct Answers: Equatable {
-    let choices: [LiftImportDraft.Name.Choice?]
+    let choices: [LiftImportDraft.Name.Choice]
     let tops: [Bool?]
     let twins: [LiftImportDraft.Twin.Answer?]
     let takesOffers: Bool

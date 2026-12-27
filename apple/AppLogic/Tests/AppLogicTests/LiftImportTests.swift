@@ -23,10 +23,6 @@ extension Phone {
     fileprivate func draft(_ data: Data = example, at time: Date = now) throws -> LiftImportDraft {
         let file = try StrongLiftsFile(data, today: today)
         var draft = try store.read { try LiftImportDraft(file, $0, now: time, in: zone) }
-        for name in draft.names where name.choice == nil {
-            draft.make(
-                SavedExercise(name: name.text, equipment: .machine, mainMuscles: [.quads]), for: name.id)
-        }
         for (index, offer) in draft.offers.enumerated() {
             for (place, slot) in offer.slots.enumerated() where slot.asksAboutTop {
                 draft.offers[index].slots[place].hasTop = false
@@ -334,57 +330,107 @@ private func log(_ lifts: [(day: Int, number: Int, start: String, sets: String)]
     // On the second there is one at another time, on the fourth there are two, and on the sixth the file has no end.
     let all = [health(2, 7), health(4, 9), health(4, 12), health(6, 18, 3), health(6, 7)]
     let file = log([(2, 1, "18:00,18:40", "5,60"), (4, 2, "18:00,18:40", "5,60"), (6, 3, "18:00,", "5,60")])
-    let phone = try Phone()
-    try await phone.read(FakeHealth(all))
-    var draft = try phone.draft(file)
-    #expect(draft.twins.map(\.others.count) == [1, 2] && draft.twins.allSatisfy { $0.answer == nil })
-    draft.answer(.same(RecordID(all[2].id)), for: draft.twins[1].id)
-    #expect(!draft.isReady && draft.apart.count == 1 && draft.apartAreSame == nil)
-    // Another lift than the one in the morning counts too.
-    var both = draft
-    both.answerApart(areSame: false)
-    let apart = try Phone()
-    try await apart.read(FakeHealth(all))
-    try apart.add(both)
-    #expect(try links(apart) == [nil, all[2].id, all[3].id])
-    #expect(try apart.known().history.lifts.count == 6)
+    // Nobody is asked, whichever comes first: the nearest one of the day is it, and the others count too.
+    for isFirst in [true, false] {
+        let phone = try Phone()
+        if isFirst { try await phone.read(FakeHealth(all)) }
+        let draft = try phone.draft(file)
+        #expect(draft.isReady && draft.twins.isEmpty)
+        try phone.add(draft)
+        if !isFirst { try await phone.read(FakeHealth(all)) }
+        #expect(try links(phone) == [all[0].id, all[2].id, all[3].id])
+        #expect(try phone.known().history.lifts.count == 5)
 
-    draft.answerApart(areSame: true)
-    #expect(draft.isReady && draft.apartAreSame == true)
-    try phone.add(draft)
-    #expect(try links(phone) == [all[0].id, all[2].id, all[3].id])
-    #expect(try phone.known().history.lifts.count == 5)
+        // A lift that takes the place of another one has its workout too.
+        let changed = String(decoding: file, as: UTF8.self).replacing("5,60", with: "5,62.5")
+        let later = try phone.draft(Data(changed.utf8), at: now.addingTimeInterval(60))
+        #expect(later.count(.changed) == 3 && later.isReady)
+        try phone.add(later, at: now.addingTimeInterval(60))
+        #expect(try links(phone) == [all[0].id, all[2].id, all[3].id])
+        #expect(try phone.known().history.lifts.count == 5)
+    }
 
-    // A lift that takes the place of another one has its workout too.
-    let changed = String(decoding: file, as: UTF8.self).replacing("5,60", with: "5,62.5")
-    let later = try phone.draft(Data(changed.utf8), at: now.addingTimeInterval(60))
-    #expect(later.count(.changed) == 3 && later.twins.isEmpty)
-    try phone.add(later, at: now.addingTimeInterval(60))
-    #expect(try links(phone) == [all[0].id, all[2].id, all[3].id])
-    #expect(try phone.known().history.lifts.count == 5)
+    // The one at the right time comes to Health last. It takes the place of the other one, which counts by itself.
+    let late = try Phone()
+    let evening = health(2, 18)
+    let source = FakeHealth([all[0]])
+    try await late.read(source)
+    try late.add(late.draft(log([(2, 1, "18:00,18:40", "5,60")])))
+    #expect(try links(late) == [all[0].id])
+    await source.add(evening)
+    // So that all of it is read again.
+    await source.loseBookmark()
+    try? await late.read(source)
+    try await late.read(source)
+    #expect(try links(late) == [evening.id])
+    #expect(try late.known().history.lifts.count == 2)
 
-    // When Health comes after the file, nobody is there to ask. One of the two is it, so it isn't counted too.
-    let other = try Phone()
-    try other.add(other.draft(file))
-    try await other.read(FakeHealth(all))
-    #expect(try links(other) == [nil, nil, all[3].id])
-    #expect(try other.known().history.lifts.count == 5)
-
-    // A file from a time zone 9 hours away, with an hour less while only one of the two has summer time, and a
-    // class of the user's own on the last day. Nobody is asked about the zone, whichever comes first.
-    let far = [health(2, 9), health(4, 9), health(6, 9), health(9, 10), health(11, 7)]
+    // A file from a time zone 9 hours away, with an hour less while only one of the two has summer time. On the last
+    // day there are two, and the one at its time on the other clock is it.
+    let far = [health(2, 9), health(4, 9), health(6, 9), health(9, 10), health(11, 9), health(11, 17)]
     let abroad = log(
         [2, 4, 6, 9, 11].enumerated().map { (day: $1, number: $0 + 1, start: "18:00,18:40", sets: "5,60") })
     for isFirst in [true, false] {
         let phone = try Phone()
         if isFirst { try await phone.read(FakeHealth(far)) }
-        var draft = try phone.draft(abroad)
-        #expect(draft.twins.map(\.day.day) == (isFirst ? [11] : []))
-        draft.answerApart(areSame: false)
-        try phone.add(draft)
+        try phone.add(phone.draft(abroad))
         if !isFirst { try await phone.read(FakeHealth(far)) }
-        #expect(try links(phone) == far.dropLast().map(\.id) + [nil])
-        #expect(try phone.known().history.lifts.count == (isFirst ? 6 : 5))
+        #expect(try links(phone) == far.prefix(5).map(\.id))
+        #expect(try phone.known().history.lifts.count == 6)
+    }
+}
+
+/// Names as another app writes them.
+@Test func aNameFromTheFileNeverStopsTheImport() throws {
+    func names(_ rows: [String]) throws -> LiftImportDraft {
+        let head = "Date,Workout,Workout Name,Exercise,Set 1 (Reps),Set 1 (KG),Set 2 (Reps),Set 2 (KG)"
+        let lines = rows.enumerated().map { "2026/03/02,\($0.offset),A,\($0.element)" }
+        return try Phone().draft(Data(([head] + lines).joined(separator: "\n").utf8))
+    }
+    let known = [
+        "Power Clean", "Sumo Deadlift", "Pause Bench Press", "Wide Grip Bench Press", "Hang Power Clean",
+        "Vertical Jump", "Broad Jump", "Dumbbell Bench Press", "Bench Press (Dumbbell)", "Pullups", "Dips",
+    ]
+    let draft = try names(known.map { "\($0),3,0,3,20" })
+    #expect(draft.isReady && !draft.names.contains(where: \.isMade))
+    func rules(_ name: String) throws -> LiftExercise {
+        let id = try #require(KnownExercise.named(name))
+        return try #require(draft.exercises[id]).rules
+    }
+    #expect(
+        try !rules("Vertical Jump").hasWeight && !rules("Broad Jump").hasWeight && rules("Dips").hasWeight)
+    for name in ["Power Clean", "Sumo Deadlift", "Hang Power Clean", "Vertical Jump", "Broad Jump"] {
+        #expect(try rules(name).isLegs, "\(name)")
+    }
+    #expect(try !rules("Pause Bench Press").isLegs)
+
+    // What nobody knows comes in under its own name, with every set, and the same on every phone.
+    let unknown = try names(["Moon Walk Press,3,0,3,20", "Mystery Pull,3,20,3,20"])
+    #expect(unknown.isReady && unknown.lifts.count == 2 && unknown.names.allSatisfy(\.isMade))
+    #expect(unknown.lifts.flatMap(\.exercises).map(\.sets.count) == [2, 2])
+    #expect(unknown.unread.isEmpty)
+    // Nobody knows what it trains, so it counts for the legs too.
+    #expect(unknown.lifts.flatMap(\.exercises).allSatisfy { unknown.exercises[$0.id]!.rules.isLegs })
+    #expect(
+        try names(["Moon Walk Press,3,0,3,20"]).lifts[0].exercises[0].id == unknown.lifts[0].exercises[0].id)
+}
+
+/// Every rep done, again and again: a jump never gets a weight.
+@Test func aJumpNeverGoesUpInWeight() throws {
+    let jump = KnownExercise.number(140)
+    let loads = LoadableWeights(for: jump.saved.rules, in: .usual(.lb))
+    let slot = LiftSlot(
+        id: "s", exerciseID: jump.id.text, trackID: "t", target: RepTarget(3), scheme: .straight(sets: 3))
+    var track = LiftTrack(weight: Weight(milli: 0, unit: .lb))
+    for day in [2, 4, 6, 30] {
+        let set = LiftSetResult(weight: Weight(milli: 0, unit: .lb), reps: 3)
+        track =
+            try track.recording(
+                LiftExerciseResult(sets: [set, set, set], effort: 5),
+                on: #require(LocalDate(year: 2026, month: 3, day: day)), slot: slot,
+                exercise: jump.saved.rules, loads: loads
+            ).track
+        #expect(track.weight?.milli == 0)
     }
 }
 
