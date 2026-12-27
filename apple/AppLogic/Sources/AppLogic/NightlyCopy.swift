@@ -38,8 +38,9 @@ public struct NightlyCopies: Codable, Equatable, Sendable {
     public internal(set) var folder: String
     /// Those that were saved, checked and not removed since, oldest first. Nothing else is ever removed.
     var copies: [Copy] = []
-    /// After a crash its file goes, or counts if it was good, before the next one is saved.
-    var unfinished: Unfinished?
+    /// After a crash its file goes, or counts if it was good, before the next one is saved. There are more of
+    /// them only while one can't be removed.
+    var unfinished: [Unfinished] = []
     public internal(set) var problem: Problem?
 
     public var last: Date? { copies.last?.at }
@@ -51,9 +52,9 @@ public struct NightlyCopies: Codable, Equatable, Sendable {
     /// A new night begins at this hour, so a copy just after midnight still counts for the one before.
     static let hour = 3
 
-    /// Whether the folder is known to be on this phone, so its copies are lost with it. One that belongs to
-    /// another app can look the same, and then the reminder to save a copy only comes once too often.
-    var isOnThisPhone: Bool {
+    /// Whether a folder or file is known to be on this phone, so a copy there is lost with it. One that belongs
+    /// to another app can look the same, and then the reminder to save a copy only comes once too often.
+    static func isOnThisPhone(_ path: String) -> Bool {
         path.contains("/File Provider Storage") || path.contains("/Containers/Data/Application/")
     }
 
@@ -129,12 +130,12 @@ public struct NightlyCopy: Sendable {
     /// Removes what a copy that was cut off left in a folder that isn't used any more. This can take long, or
     /// not work at all if the folder can't be reached.
     public func clean(_ before: NightlyCopies?) {
-        guard let before, before.id != file.state.nightly?.id, let unfinished = before.unfinished,
+        guard let before, before.id != file.state.nightly?.id, !before.unfinished.isEmpty,
             let folder = open(before)?.url
         else { return }
         let isOpen = folder.startAccessingSecurityScopedResource()
         defer { if isOpen { folder.stopAccessingSecurityScopedResource() } }
-        try? remove(unfinished.name, in: folder)
+        for one in before.unfinished { try? remove(one.name, in: folder) }
     }
 
     /// Writes a new file and reads it back. Only when it is good are our own older than 14 days removed, and
@@ -153,15 +154,18 @@ public struct NightlyCopy: Sendable {
         do { try check(folder) } catch { return try update(id) { $0.problem = .folderRefused } }
         try update(id) { ($0.bookmark, $0.path) = (bookmark ?? $0.bookmark, Self.path(folder)) }
 
-        if let unfinished = nightly.unfinished { try settle(unfinished, id, in: folder) }
+        for one in nightly.unfinished { try settle(one, id, in: folder) }
         do {
             let data = try store.export()
             let name = Store.exportFileName(on: Day(LocalMoment(now, in: timeZone)!.day))
             var unfinished = NightlyCopies.Unfinished(name: "\(name).\(UUID().uuidString)")
             let copy: NightlyCopies.Copy
-            try update(id) { $0.unfinished = unfinished }
+            try update(id) { $0.unfinished.append(unfinished) }
             do {
                 var url = folder.appending(path: unfinished.name)
+                // Up to here a server can have taken long. What is written after the user left the folder
+                // would be a full copy where they no longer want one.
+                guard file.state.nightly?.id == id else { return }
                 try write(data, url)
                 guard try Data(contentsOf: url) == data else { throw CocoaError(.fileReadCorruptFile) }
                 try Store.check(export: data)
@@ -171,7 +175,11 @@ public struct NightlyCopy: Sendable {
                 try? url.setResourceValues(values)
                 copy = .init(name: try freeName(for: name, in: folder), at: now, hash: Self.hash(data))
                 unfinished.copy = copy
-                try update(id) { $0.unfinished = unfinished }
+                try update(id) { nightly in
+                    nightly.unfinished = nightly.unfinished.map {
+                        $0.name == unfinished.name ? unfinished : $0
+                    }
+                }
                 guard file.state.nightly?.id == id else { return try remove(unfinished.name, in: folder) }
                 try rename(unfinished.name, to: copy.name, in: folder)
             } catch {
@@ -179,11 +187,12 @@ public struct NightlyCopy: Sendable {
                 throw error
             }
             try file.update { state in
-                guard state.nightly?.id == id, state.nightly?.unfinished == unfinished else { return }
-                state.nightly?.copies.append(copy)
-                state.nightly?.unfinished = nil
-                state.nightly?.problem = nil
-                if state.nightly?.isOnThisPhone == false { state.lastCopy = now }
+                guard var nightly = state.nightly, nightly.id == id else { return }
+                nightly.copies.append(copy)
+                nightly.unfinished.removeAll { $0 == unfinished }
+                nightly.problem = nil
+                state.nightly = nightly
+                state.copyWasSaved(in: nightly.path, at: now)
             }
         } catch {
             try update(id) { $0.problem = .notSaved }
@@ -201,14 +210,19 @@ public struct NightlyCopy: Sendable {
         }
     }
 
-    /// One that was cut off after it was read back is a copy like the others.
+    /// One that was cut off after it got its name is a copy like the others.
     private func settle(_ unfinished: NightlyCopies.Unfinished, _ id: UUID, in folder: URL) throws {
-        try? remove(unfinished.name, in: folder)
-        let good = unfinished.copy.flatMap { (try? holds($0, in: folder)) == true ? $0 : nil }
+        var good: NightlyCopies.Copy?
+        do {
+            try remove(unfinished.name, in: folder)
+            if let copy = unfinished.copy, try holds(copy, in: folder) { good = copy }
+        } catch {
+            // It is tried again with the next copy.
+            return
+        }
         try update(id) { nightly in
-            guard nightly.unfinished == unfinished else { return }
+            nightly.unfinished.removeAll { $0 == unfinished }
             if let good { nightly.copies.append(good) }
-            nightly.unfinished = nil
         }
     }
 

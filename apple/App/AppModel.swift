@@ -544,9 +544,9 @@ final class AppModel {
 
     var copyName: String { Store.exportFileName(on: Day(known.today)) }
 
-    func copyWasSaved() {
+    func copyWasSaved(at url: URL) {
         _ = attempt("That wasn't saved") {
-            try file.update { $0.lastCopy = .now }
+            try file.update { $0.copyWasSaved(in: url.resolvingSymlinksInPath().path, at: .now) }
             try load(isReading: isBusy)
         }
     }

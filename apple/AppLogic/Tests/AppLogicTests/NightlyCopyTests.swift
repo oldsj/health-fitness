@@ -123,6 +123,62 @@ private final class Nights {
     }
     try nights.save(0)
     let state = try #require(nights.state)
-    #expect(state.folder == other.lastPathComponent && state.copies.isEmpty && state.unfinished == nil)
+    #expect(state.folder == other.lastPathComponent && state.copies.isEmpty && state.unfinished.isEmpty)
     #expect(try nights.names().isEmpty && nights.phone.file.state.lastCopy == nil)
+
+    // Nothing is written if they stop before that.
+    try nights.nightly.pick(nights.folder)
+    nights.nightly.isInCloud = { _ in
+        try second.stop()
+        return false
+    }
+    nights.nightly.write = { _, url in Issue.record("A copy was written to \(url.lastPathComponent)") }
+    try nights.save(1)
+    #expect(try nights.state == nil && nights.names().isEmpty)
+}
+
+/// Cut off after the copy got its name, and before the app remembered that. It counts, so it is removed one day
+/// like the others. What can't be removed now is tried again.
+@Test func aCopyThatWasCutOffAtItsEndCounts() throws {
+    let nights = try Nights()
+    try nights.nightly.pick(nights.folder)
+    try nights.save(0)
+    let copy = try #require(nights.state?.copies.first)
+    let stuck = nights.folder.appending(path: "stuck")
+    try Data("half".utf8).write(to: stuck)
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: stuck.path)
+    defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: stuck.path) }
+    try nights.phone.file.update {
+        $0.nightly?.copies = []
+        $0.nightly?.unfinished = [.init(name: "gone", copy: copy), .init(name: "stuck")]
+    }
+
+    try nights.save(1)
+    #expect(nights.state?.copies.count == 2 && nights.state?.copies.first == copy)
+    #expect(nights.state?.unfinished.map(\.name) == ["stuck"])
+
+    try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: stuck.path)
+    try nights.save(2)
+    #expect(try nights.state?.unfinished.isEmpty == true && nights.names().count == 3)
+}
+
+/// One that is only on this phone is lost with it, whether it was saved at night or by hand.
+@Test func aCopyOnlyOnThisPhoneDoesNotCountForTheReminder() throws {
+    let nights = try Nights()
+    let onPhone = try Nights.folder("/File Provider Storage/Copies")
+    defer { try? FileManager.default.removeItem(at: onPhone) }
+    try nights.nightly.pick(onPhone)
+    try nights.save(20)
+    let later = now.addingTimeInterval(20 * 86_400)
+    var state = nights.phone.file.state
+    #expect(state.nightly?.last == later)
+    state.copyWasSaved(in: onPhone.appending(path: "copy.json").path, at: later)
+    #expect(state.lastCopy == nil && state.needsCopy(now: later))
+
+    state.copyWasSaved(in: nights.folder.appending(path: "copy.json").path, at: later)
+    #expect(!state.needsCopy(now: later.addingTimeInterval(13 * 86_400)))
+    #expect(state.needsCopy(now: later.addingTimeInterval(14 * 86_400)))
+    // Saved while the clock was far ahead.
+    state.copyWasSaved(in: nights.folder.path, at: later.addingTimeInterval(400 * 86_400))
+    #expect(state.needsCopy(now: later))
 }

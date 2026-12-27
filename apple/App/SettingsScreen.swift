@@ -90,8 +90,10 @@ struct SettingsScreen: View {
     }
 
     private var lastCopy: String {
-        guard let last = model.local.lastCopy else { return "You haven't saved a copy yet." }
-        return "Last copy: \(last.formatted(date: .abbreviated, time: .omitted))."
+        guard let last = model.local.lastCopy, last <= .now else {
+            return "No copy is saved outside this iPhone yet."
+        }
+        return "Last copy outside this iPhone: \(last.formatted(date: .abbreviated, time: .omitted))."
     }
 }
 
@@ -257,7 +259,7 @@ private struct CopyExporter: ViewModifier {
             isPresented: Binding(get: { copy != nil }, set: { if !$0 { copy = nil } }), document: copy,
             contentType: .json, defaultFilename: model.copyName
         ) { result in
-            if case .success = result { model.copyWasSaved() }
+            if case .success(let url) = result { model.copyWasSaved(at: url) }
         }
     }
 }
