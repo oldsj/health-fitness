@@ -112,6 +112,10 @@ targets:
           INFOPLIST_KEY_NSHealthShareUsageDescription: Counts what is on this device, for the tests, and shows your heart rate and distance during a test run. Nothing is sent.
           INFOPLIST_KEY_NSHealthUpdateUsageDescription: Saves test workouts, and test runs with their route, all marked as tests. One button removes them.
         PRODUCT_BUNDLE_IDENTIFIER: $(PROBE_BUNDLE_ID)
+        INFOPLIST_KEY_NSCameraUsageDescription: Films your lift from the side so you can check the bar’s path.
+        INFOPLIST_KEY_NSMotionUsageDescription: Shows how to turn your phone to keep the camera level.
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Adds the silent lift video you choose to save to Photos.
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
     dependencies:
