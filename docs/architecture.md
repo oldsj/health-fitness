@@ -245,7 +245,7 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 - **No phone.** The watch holds the routine, equipment, next weights and last time's numbers. After workout A it calculates B itself. The lift settings come with the day, because settings aren't sent as records.
 - **A lift counts for the day from its finish,** from our own log. Once Health has its workout, the two are one by the lift session ID.
 - **Something hurts during a lift.** `Known.ruledOut(in:)` names the exercises with sets left that a sore spot rules out by now, wherever it was reported. The watch offers nothing else until the user has stopped them.
-- **Abandoned workout.** After 60 minutes without a set, notify once. At the next launch, offer to finish it as of the last set.
+- **Abandoned workout.** After 60 minutes without a set, notify once. At the next launch, offer to finish it as of the last set. Planned: [no notification, and a lift stays open for the day](ui.md#a-lift-with-long-breaks).
 
 ### Phone and watch in the same session
 

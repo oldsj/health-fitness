@@ -191,7 +191,7 @@ From ⋯ on Today. It holds everything about the user's week, their data, and no
 
 | Group | Rows |
 | --- | --- |
-| Your week | How many runs, rides, lifts and walks, days you can train, time on those days, "I can't" or "My usual rest day" for each of the others, "After a missed day": "Days can move" or "Keep my days", long run day, two workouts in a day, "Ride instead of running for now". Planned: "How hard": Relaxed, Normal or Aggressive |
+| Your week | How many runs, rides, lifts and walks, days you can train, time on those days, "I can't" or "My usual rest day" for each of the others, "After a missed day": "Days can move" or "Keep my days", long run day, two workouts in a day, "Ride instead of running for now". Planned: "How much": Relaxed, Normal or Aggressive, and for each kind "I like this" or "Only what's needed" |
 | Lifting | Time for a lift, "Lift days always train legs" |
 | Easy runs and rides | Heart rate limit, with where it comes from. Length of a ride or walk. Units |
 | Optional logs | The day, with Protein and Drinks. The week's food question. Keep my words. All off at first, each with "Never show this" |
@@ -201,7 +201,7 @@ From ⋯ on Today. It holds everything about the user's week, their data, and no
 
 What of the week is still the app's guess is said on top. Saving "Change your week" makes all of it the user's own. Rows for a kind that isn't in the week are hidden. A change to the week shows the days left, laid out again, before it's saved. A kind that's new says how it starts: "The first runs are 20 minutes, mostly walking."
 
-**"How hard"** (planned, [step 52](plan.md#52-three-levels-of-intensity)) is one row with [three choices](recommendation.md#how-hard-to-train), each with one line: "Fewer days, and an easy day when recovery is low." "The plan as it is now." "Fewer fixed days off. Your recovery score picks them, and easy extras are offered." Below: "Sore spots and distance limits stay the same." Choosing one shows the days left before it's saved, like any change to the week. Without recovery scores, Aggressive says: "There is no recovery score yet, so your days stay as on Normal until there is."
+**"How much"** (planned, [step 52](plan.md#52-three-levels-of-intensity)) is one row with [three choices](recommendation.md#how-much-to-train), each with one line: "Fewer days, and an easy day when recovery is low." "The plan as it is now." "Fewer fixed days off. Your recovery score picks them, and easy extras are offered." Below: "This is about all your activity together, not how heavy you lift. Sore spots and distance limits stay the same." Choosing one shows the days left before it's saved, like any change to the week. Without recovery scores, Aggressive says: "There is no recovery score yet, so your days stay as on Normal until there is."
 
 "Save a copy" says that sore spots, check-ins and answers are only on this phone, and when the last copy was made. The [files for a spreadsheet](architecture.md#files-for-a-spreadsheet) go to the system's share sheet. The last line is "This is a training aid, not medical advice." There is no setting for pain limits: only a [visit](#stop-and-see-someone) changes them.
 
@@ -605,6 +605,16 @@ The next set comes back by itself when rest ends.
 **Always On.** Same places, thinner and dimmer, no filled areas and no buttons drawn: exercise, weight, reps and plates, or the clock and the next set. The clock is system timer text. Raising the wrist or a tap brings the full screen back, and that tap doesn't log anything. A stop, or being ill, shows here too, in place of the exercise and its weight.
 
 **Not saved.** If the store refuses a set, the button doesn't turn into rest. It says "Not saved. Tap again", with a long haptic. The confirming haptic comes only after the set is on disk.
+
+### A lift with long breaks
+
+Planned, [step 53](plan.md#53-lifting-at-your-own-pace). For someone who lifts at home and does other things in between. It replaces the reminder after 5 minutes, the end after an hour and the question after an hour for everyone.
+
+- **A lift stays open** until the user finishes it or the day ends. No notification says that it is still open. At the end of the day it is saved as of its last set. Opening the app goes straight back to the next set.
+- **Split over the day:** "Go on with this lift" adds sets to one that was finished today. It counts as one lift.
+- **The watch's workout session ends** after an hour without a set, to save the battery, and starts again with the next set. The lift itself goes on.
+- **The rest timer is a choice,** in Settings: "Tap me when rest is over". Without it the rest screen counts up, quietly, with no color, no haptic and no word about being late. The next set is always one tap away.
+- **Rest since the last set** is recorded by itself from the moment each set is logged. The watch shows it small below the clock, and the phone beside the set in the history: "5 × 185, after 3:10". Over 15 minutes it says "after a long break".
 
 ## Taps for the key jobs
 
