@@ -96,6 +96,16 @@ private struct LastDay {
     #expect(after.isDone && after.pick.kind == .rest && after.facts.done == before.facts.done)
     #expect(after.tomorrow.main.kind == .long)
 
+    // One that nobody rated may have been hard. The evening says that already, like the next morning.
+    history.others![0].effort = nil
+    let evening = decide(derive(history, config: config), now, config: config)
+    history.through = saturday.adding(days: 1)
+    var morning = Today(at: LocalMoment(day: history.through, hour: 7), trainingThrough: history.through)
+    morning.wellbeing = [WellbeingDay(day: morning.day, feel: now.wellbeing[0].feel)]
+    let next = decide(derive(history, config: config), morning, config: config).pick.kind
+    #expect(evening.tomorrow.main.kind == next && !next.isHardRun)
+    history.through = saturday
+
     // Loosening up in the water before a race doesn't take the race away.
     now.isRaceDay = true
     #expect(decide(derive(history, config: config), now, config: config).pick.kind == .race)

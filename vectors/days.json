@@ -564,7 +564,7 @@
       "feel": "fine",
       "expect": {
         "pick": "rest", "rule": "R3", "reason": "Done for today.",
-        "week": ["rest", "rest", "run_quality", "lift", "run_easy", "run_long", "lift"]
+        "week": ["rest", "rest", "run_quality", "lift", "rest", "run_long", "lift"]
       }
     },
     {

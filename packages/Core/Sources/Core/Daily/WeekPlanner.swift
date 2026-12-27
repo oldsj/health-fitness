@@ -390,7 +390,8 @@ final class WeekPlanner: Sendable {
                 let kinds = workouts.map(\.kind).filter { $0 != .ride || mix.ride > 0 }
                 return Cell(kinds.first ?? .rest, kinds.dropFirst().first)
             }
-            if let entry = log[date], !done.kinds(on: date).isEmpty {
+            // Another sport is none of the week's kinds, but the days after it count it all the same.
+            if let entry = log[date], entry.isTraining || !done.kinds(on: date).isEmpty {
                 result.done = before(entry, row: 0)
             }
         }

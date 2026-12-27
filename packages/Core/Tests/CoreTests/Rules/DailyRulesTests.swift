@@ -407,6 +407,10 @@ extension DailyRules {
         #expect(!isMore(rules(much, known: 20)))
         #expect(!isMore(rules(much + [lift(20, .none, minutes: nil)])))
         #expect(!isMore(rules([lift(8, .none), lift(1, .none), lift(3, .none)])))
+        // One without a length this week hides nothing of what is known, also on the same day.
+        var second = lift(1, .none, minutes: nil)
+        second.id = "second"
+        #expect(isMore(rules(much + [second])))
         // Yesterday hasn't synced, and what is known is more than usual already.
         var open = input([], [])
         open.log = DayLog(

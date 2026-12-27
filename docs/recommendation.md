@@ -119,7 +119,8 @@ Any other workout, such as a swim, a class or a match, counts as training from `
 - It is a `training_day`, so it counts for `max_days_in_row` and `max_train_days`. Up to `rest_ride_max_min` at an effort of 3 or less it isn't one, as with a ride.
 - With effort ≥ 7 it is a `hard_run` for the days around it, at any length. Without an effort it is one too: the careful answer. A rating in Apple's Fitness app within a week puts that right.
 - It is never one of the week's runs, rides or lifts, adds no distance, and brings up no check-in for a sore spot.
-- After one, today is done. The week still owes a lift, quality or long run that was planned for today. On race day the race stays the pick.
+- After one, today is done, and the days ahead are laid out around it. The week still owes a lift, quality or long run that was planned for today. On race day the race stays the pick.
+- It isn't the easy day that comes first after being ill or after an emergency sign, because nobody knows what it was like. That day still comes.
 - Stretching, yoga, tai chi, mindfulness and cooling down count only with an effort. Health rarely has one for them, and most aren't training.
 
 ### What the app does with ACWR

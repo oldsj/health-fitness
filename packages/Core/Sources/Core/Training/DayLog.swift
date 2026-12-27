@@ -12,6 +12,8 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     public internal(set) var lifts = 0
     /// `training_day`: a run, a lift, a planned, long or harder ride, or another workout that wasn't short and easy.
     public internal(set) var isTraining = false
+    /// All that `isTraining` is from is another sport. `nil` is no.
+    var isOnlyOther: Bool?
     /// `hard_run`, or a ride or another workout as hard as one.
     public internal(set) var hasHardRun = false
     /// All that `hasHardRun` is from is another sport that nobody rated. `nil` is no.
@@ -31,6 +33,8 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     /// Of all that was done, walks left out: effort × minutes. `nil` if nobody knows, as for a lift without a
     /// length, or in a day from before there was one.
     public internal(set) var load: Double? = 0
+    /// What is known of `load` when some of it isn't.
+    var leastLoad: Double?
     /// The IDs of what is in here, so nothing is added twice.
     @Sorted var sessions: Set<String> = []
 
@@ -43,6 +47,8 @@ public struct TrainingDay: Hashable, Codable, Sendable {
         possibleRaceKm = [possibleRaceKm, other.possibleRaceKm].compactMap(\.self).max()
         runs += other.runs
         lifts += other.lifts
+        let trained = [self, other].filter(\.isTraining).map { $0.isOnlyOther == true }
+        isOnlyOther = !trained.isEmpty && !trained.contains(false) ? true : nil
         isTraining = isTraining || other.isTraining
         let guesses = [self, other].filter(\.hasHardRun).map { $0.isHardGuess == true }
         isHardGuess = !guesses.isEmpty && !guesses.contains(false) ? true : nil
@@ -54,9 +60,13 @@ public struct TrainingDay: Hashable, Codable, Sendable {
         steadyKm += other.steadyKm
         steadyMinutes += other.steadyMinutes
         longestRideMinutes = max(longestRideMinutes, other.longestRideMinutes)
+        let least = knownLoad + other.knownLoad
         load = load.flatMap { load in other.load.map { load + $0 } }
+        leastLoad = load == nil ? least : nil
         sessions.formUnion(other.sessions)
     }
+
+    var knownLoad: Double { load ?? leastLoad ?? 0 }
 }
 
 /// A run that matched no plan, and that nobody gave a kind.
@@ -183,6 +193,7 @@ public struct DayLog: Hashable, Codable, Sendable {
                 $0.sessions = [other.id]
                 $0.load = other.load(config).value
                 $0.isTraining = other.isTraining(config)
+                $0.isOnlyOther = $0.isTraining ? true : nil
                 $0.hasHardRun = other.isHard(config)
                 $0.isHardGuess = $0.hasHardRun && other.effort == nil ? true : nil
             }
@@ -329,7 +340,7 @@ extension DayLog {
         guard isKnown(day, from: first, to: 7), !before.contains(nil) else { return nil }
         let usual = before.compactMap(\.self).reduce(0, +) / 3
         guard usual >= config.loadMinUsual else { return nil }
-        return (window(day, from: 6, to: 0).compactMap(\.load).reduce(0, +) + planned) / usual
+        return (window(day, from: 6, to: 0).reduce(planned) { $0 + $1.knownLoad }) / usual
     }
 
     /// `longest_30`: the longest single run in 30 days, races left out. `nil` if none is known.
@@ -567,8 +578,9 @@ extension DayLog {
         return isAnyKnown ? daysInRow(through: day.adding(days: -1)) : 0
     }
 
+    /// Another sport isn't in it. Nobody knows what it was like, so it is no easy day that went well.
     func hasTrained(from first: LocalDate, before last: LocalDate) -> Bool {
-        days.contains { first <= $0.day && $0.day < last && $0.isTraining }
+        days.contains { first <= $0.day && $0.day < last && $0.isTraining && $0.isOnlyOther != true }
     }
 }
 
