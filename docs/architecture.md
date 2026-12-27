@@ -977,7 +977,7 @@ A lift without a time in the file is the only free workout of its day. One with 
 | App expires | [After 7 days](https://developer.apple.com/support/compare-memberships/) | TestFlight builds last [90 days](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/) |
 | TestFlight | No | Yes |
 
-**Use the paid program from the start.** Reinstalling a watch app every week is not workable. Use TestFlight internal testing for the real app and the test app, and direct installs from Xcode only for the test copy. Upload a new build at least every 90 days.
+**Use the paid program from the start.** Reinstalling a watch app every week is not workable. Use TestFlight internal testing for the real app and the test app, and [direct installs](#without-testflight) for the test copy, or while TestFlight is out. Upload a new build at least every 90 days.
 
 ### Uploading to TestFlight
 
@@ -990,6 +990,17 @@ A lift without a time in the file is the only free workout of its day. One with 
 - **Builds are marked internal only,** so none can go to outside testers or the App Store.
 - **Encryption:** the apps use only Apple's own, so `ITSAppUsesNonExemptEncryption` is `NO`. Check that again before adding a library that brings its own.
 - **Privacy manifest:** the test app declares `UserDefaults`. The main app and its watch app have none, because their release builds use no API on the list (checked with `nm -u` on 2026-12-23), and GRDB brings its own. Add one as soon as a release build uses [an API on Apple's list](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
+
+#### Without TestFlight
+
+`make device-build` builds the real app, signed for development. `make device-install` then puts it on the iPhone that is plugged in, and on its watch. Nothing is uploaded, and it needs [the key](#the-upload-key) for signing.
+
+- **It goes over the app that is there** and keeps its data, because the ID and the team are the same. The command never removes an app. If it can't read which apps are on the phone, it stops.
+- **A device that is new to the team** is registered at the install, because Xcode needs it connected for that. The app is signed again for it, and the command checks that Apple's profile names it.
+- **First time:** pair the phone, then the watch, in Xcode's [Device Hub](https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub), and turn on [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) on both. Its switch shows only after pairing has begun.
+- **After that no cable is needed,** if the devices are on the same Wi-Fi as the Mac and IPv6 is on.
+- **If the watch isn't ready,** the phone is done alone. Run it again for the watch.
+- **It ends with the profile,** at most a year later. A TestFlight build goes over it in the same way.
 
 #### The upload key
 
@@ -1176,7 +1187,7 @@ Also check early: how reliable background delivery is, and whether iOS 27 statis
 1. Join or confirm the paid [Apple Developer Program](https://developer.apple.com/programs/).
 2. Install [Xcode 27.3](https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes) from the Mac App Store. It needs an Apple silicon Mac on macOS 26.6 or later. Open it once, accept the license, and add the iOS and watchOS platforms.
 3. Sign in to Xcode with the developer account and put the team ID in `Local.xcconfig`.
-4. Update the iPhone and watch to 27.3. Developer Mode is only for installs by cable, so for the test copy.
+4. Update the iPhone and watch to 27.3. Developer Mode is only for [installs from the Mac](#without-testflight).
 5. Choose the bundle ID prefix before real use. The app's name can wait.
 6. Register the IDs and create both apps in App Store Connect ([list](#what-apple-must-know-before-the-first-upload)).
 7. Set up Cloudflare for [releases](#releasing-the-server), from the private notes. That includes [Access in front of the operator's routes](#operator-access-and-restore). Then approve the scripts that make the [operator keys](#operator-access-and-restore) and the [data keys](#encryption-with-our-own-key).
