@@ -334,7 +334,7 @@ struct LiftSummaryScreen: View {
                     Text("\(lift.start.workoutName) done")
                         .font(.system(.title3, weight: .heavy).width(.expanded))
                         .accessibilityAddTraits(.isHeader)
-                    Text("\(lift.doneSets) of \(lift.plannedSets) sets, \(minutes(lift)) min").font(.footnote)
+                    Text("\(lift.setsDone), \(minutes(lift)) min").font(.footnote)
                     Button("Done") { lifting.close() }
                         .buttonStyle(
                             MainButton(fill: AnyShapeStyle(PieceKind.lift.color), ink: PieceKind.lift.ink)

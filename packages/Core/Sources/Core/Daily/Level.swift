@@ -130,9 +130,11 @@ struct LevelToday: Hashable, Sendable {
             !rules.fired.contains(where: { $0.rule == .restDue })
         else { return }
         offers = true
-        // One day of rest in seven stays, and it has to be one that is known.
+        // One day of rest in seven stays, and it has to be one that is known. So does the load of all six before today,
+        // or nobody can say that one more workout isn't too much.
         opensToday =
             plan.isRestDay(day) && plan.daysCanMove
+            && log.knowsLoad(from: day.adding(days: -6), through: day.adding(days: -1))
             && (1...6).contains { log.wasRest(day.adding(days: -$0), asOf: day) }
     }
 }

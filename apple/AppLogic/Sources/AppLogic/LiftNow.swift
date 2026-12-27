@@ -37,6 +37,24 @@ extension LiftSession.Set {
 }
 
 extension LiftSession {
+    /// "12 sets", "9 of 12 sets and 2 added", "3 added sets"
+    public var setsDone: String { words(done: doneSets, of: plannedSets, all: allDoneSets) }
+}
+
+extension LiftSummary {
+    public var setsDone: String { words(done: doneSets, of: plannedSets, all: allDoneSets) }
+}
+
+/// Sets that the user added aren't of the plan, so they have a number of their own.
+private func words(done: Int, of planned: Int, all: Int) -> String {
+    func sets(_ count: Int) -> String { count == 1 ? "set" : "sets" }
+    let added = all - done
+    if done == 0, added > 0 { return "\(added) added \(sets(added))" }
+    let ofPlan = done == planned ? "\(done) \(sets(done))" : "\(done) of \(planned) \(sets(planned))"
+    return added > 0 ? "\(ofPlan) and \(added) added" : ofPlan
+}
+
+extension LiftSession {
     /// The rest before the next set.
     public struct Break: Hashable, Sendable {
         public let start: Date
