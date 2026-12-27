@@ -92,6 +92,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 34 | Bar speed on the watch | Yes | 20, 31, 32 | 21 to 30 | M3 M7 |
 | 35 | Bar speed with the phone's camera, with a level while filming | Yes | 23, 31, 32 | 24 to 30 | M4 C6 |
 | 36 | Watch and camera together | Yes | 34, 35 | 24 to 30 | M5 M6 |
+| 51 | Jumps with a run-up, off one foot or two | Yes | 33 | | M8 |
 | 37 | A small trained model, only if M2 or M4 fails | Partly | 33 or 35 | | M2 or M4 again |
 
 The shortest path to the wrist:
@@ -619,11 +620,11 @@ Losing or gaining weight comes first, in steps 25 and 26 below, then step 30. Th
 - **Builds:** [test days](records.md#safety): what each needs first, what it takes the place of, and when it drops out. Then the reader for a [file of jump results](records.md#reading-a-jump-file), but only once the owner has looked at a real one. The two can ship apart.
 - **Done when:** a sprint with a sore calf is refused with the reason, a result past the distance cap sets no next mark, and a test on a day made easier is dropped and not moved. Over thousands of random weeks, a test never adds a session, never breaks the distance cap or the spacing, and is never offered in any state on the "not offered" list. An invented jump file read twice adds nothing the second time, and no name from it is stored.
 
-## Measuring: steps 50 and 31 to 37
+## Measuring: steps 50, 51 and 31 to 37
 
 What each does, the invented signals and the pass marks are in [measuring.md](measuring.md). None of these holds up a gate or another step.
 
-**The order:** 50, then the camera (31, 32 and 35), then the watch (34), jumps (33), and both together (36).
+**The order:** 50, then the camera (31, 32 and 35), jumps (33, then 51), the watch (34), and watch and camera together (36). The program from step 50 can take a jump clip early, because it reads frames and their times the same way.
 
 ### 50. Power cleans on video, on a Mac
 
@@ -631,6 +632,12 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
 - **The first video is drawn,** so its true numbers are known. Then the owner's own, at 240 frames a second, also measured as 120 and 60.
 - **Private:** the owner's videos and their numbers stay in a folder outside the repo. The program sends nothing anywhere, and refuses to write into a repo.
 - **Done when:** C1 and C2 pass, a real video gives numbers or a plain reason why not, and three example answers from Claude, for invented reps, keep to [the rules for coaching](measuring.md#coaching).
+
+### 51. Jumps with a run-up
+
+- **Builds:** two new kinds of jump, off one foot and off two, typed in as a touch height first. Then [hip rise from video](measuring.md#jumps-with-a-run-up), with a known length at the takeoff spot, and time in the air as a check.
+- **Early, on the Mac:** the program from step 50 takes a jump clip and shows both numbers side by side. The frames are picked by hand.
+- **Done when:** M8 is answered. An invented jump that lands 15 cm low gets the right hip rise and no height from its time in the air. A jump with an open sore spot in the legs isn't offered.
 
 | Step | Done when |
 |---|---|
