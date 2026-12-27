@@ -151,7 +151,8 @@ extension PainStatus {
         let visit = fold.limits(on: fold.day)
         var limits = Limits()
         if fold.tissue == .boneStress || visit?.noSpeed == true { limits.blockedRuns = .all }
-        limits.maxRunKm = visit?.longestRunKm
+        // For the whole day, so a warm-up counts too.
+        limits.maxRunKm = visit?.longestRunKm.map { context.log.left(of: $0, on: fold.day) }
         limits.runsPerWeek = visit?.runsPerWeek
         if limits.isWeekFull(on: fold.day, context.log) { limits.blockedRuns = .all }
         limits.noHills = visit?.noHills == true

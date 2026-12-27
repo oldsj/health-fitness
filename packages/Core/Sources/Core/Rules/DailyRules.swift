@@ -159,7 +159,8 @@ public struct DailyRules: Hashable, Codable, Sendable {
 
     public init(_ input: DailyInput, config: Config) {
         self.init(asOfNow: input, config: config)
-        // Nobody runs part of a race, and its warm-up is part of it.
+        // Nobody runs part of a race, and its warm-up is part of it. Only what someone qualified said is for the
+        // whole day then too, and that is in `raceLimits`.
         if !input.isRaceDay, input.log.hasRun(from: day, through: day) {
             var morning = input
             morning.log.forget(day)

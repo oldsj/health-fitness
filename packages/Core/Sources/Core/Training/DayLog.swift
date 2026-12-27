@@ -9,6 +9,8 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     /// The run in `raceKm` may have been a race, and nobody has said. `nil` when there is none.
     public internal(set) var possibleRaceKm: Double?
     public internal(set) var runs = 0
+    /// One of the runs has no distance, so `runKm` isn't all of it. `nil` is no.
+    var hasUnknownKm: Bool?
     public internal(set) var lifts = 0
     /// `training_day`: a run, a lift, a planned, long or harder ride, or another workout that wasn't short and easy.
     public internal(set) var isTraining = false
@@ -46,6 +48,7 @@ public struct TrainingDay: Hashable, Codable, Sendable {
         raceKm = max(raceKm, other.raceKm)
         possibleRaceKm = [possibleRaceKm, other.possibleRaceKm].compactMap(\.self).max()
         runs += other.runs
+        hasUnknownKm = hasUnknownKm == true || other.hasUnknownKm == true ? true : nil
         lifts += other.lifts
         let trained = [self, other].filter(\.isTraining).map { $0.isOnlyOther == true }
         isOnlyOther = !trained.isEmpty && !trained.contains(false) ? true : nil
@@ -132,7 +135,13 @@ public struct DayLog: Hashable, Codable, Sendable {
             change(&new)
             byDay[day, default: TrainingDay(day: day)].add(new)
         }
-        for run in runs { add(run.day) { $0.sessions = [run.id] } }
+        // Before runs are joined, or the distance of one part would stand for all of it.
+        for run in runs {
+            add(run.day) {
+                $0.sessions = [run.id]
+                $0.hasUnknownKm = run.km > 0 ? nil : true
+            }
+        }
         let joined = Run.joined(runs, config)
         let possibleRaces = possibleRaces(joined, config)
         for run in joined {
@@ -556,9 +565,13 @@ extension DayLog {
     /// All that was run on that day, races too. `nil` if a run has no distance: unknown is not zero.
     func allKm(on day: LocalDate) -> Double? {
         guard let entry = days.first(where: { $0.day == day }) else { return 0 }
-        let isUnknown = entry.runs > 0 && entry.runKm == 0 || entry.unnamed.contains { $0.km == 0 }
+        // A log from before there was a mark has only the sum.
+        let isUnknown = entry.hasUnknownKm == true || entry.runs > 0 && entry.runKm == 0
         return isUnknown ? nil : entry.runKm
     }
+
+    /// What was run on that day leaves this much of a limit. Nothing if nobody knows how far that was.
+    func left(of km: Double, on day: LocalDate) -> Double { allKm(on: day).map { max(0, km - $0) } ?? 0 }
 
     func hasRun(from first: LocalDate, through last: LocalDate) -> Bool {
         days.contains { first <= $0.day && $0.day <= last && $0.runs > 0 }

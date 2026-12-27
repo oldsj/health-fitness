@@ -224,10 +224,13 @@ public struct DayStory: Decodable, Sendable {
                 let start = midnight.addingTimeInterval(Double(date.days(since: day)) * 86_400 + 61_200)
                 if let kind = session.kind.runKind {
                     let km = session.km ?? 5
+                    // Another one that day is hours later, or it would be the same run recorded twice.
+                    let before = past.runs.count { $0.day == date }
                     past.runs.append(
                         Run(
-                            id: id, day: date, start: start, minutes: session.minutes ?? km * 7, km: km,
-                            kind: kind))
+                            id: before == 0 ? id : "\(id)-\(before + 1)", day: date,
+                            start: start.addingTimeInterval(Double(before) * 10_800),
+                            minutes: session.minutes ?? km * 7, km: km, kind: kind))
                 } else if session.kind == .lift {
                     // From another app, and nobody answered "Did you train legs?".
                     past.lifts.append(

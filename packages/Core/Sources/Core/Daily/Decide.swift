@@ -454,7 +454,8 @@ struct Decision {
     func workout(for choice: Choice) -> Workout? {
         if isEasyDayOver, choice.kind.isTraining { return nil }
         if choice.own != nil { return ownWorkout(for: choice) }
-        if choice.kind == .race, !isRaceDay { return nil }
+        // Nobody runs the same race twice.
+        if choice.kind == .race, !isRaceDay || planner.done.kinds(on: day).contains(.race) { return nil }
         // The extra is never more than it was offered as, whatever was said since. Ruled out, it is gone.
         if !choice.isLight, missedBefore?.kind == choice.kind { return extraWorkout?.workout }
         let limits = byHand(choice.kind)

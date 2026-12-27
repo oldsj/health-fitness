@@ -1027,6 +1027,96 @@
       }
     },
     {
+      "id": "18k",
+      "title": "A race of 5 km after a warm-up, and a physio said no run over 5 km",
+      "today": "2026-03-08",
+      "race": {"km": 5, "weeks": 1, "set_days_ago": 40},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "so_far": [{"weekday": 2, "kind": "run_quality", "km": 6}, {"weekday": 3, "kind": "lift"}, {"weekday": 7, "kind": "run_easy", "km": 1}],
+      "feel": "fine",
+      "spots": [
+        {
+          "opened_days_ago": 12,
+          "story": {
+            "id": "knee",
+            "title": "Seen by a physio",
+            "issue": {"area": "knee", "answer": "yes", "before": {"usual_week_km": 24, "has_run_in_90_days": true, "two_week_average_km": 24, "longest_km": 12}},
+            "check_ins": [{"day": 1, "every": 1, "until": 12, "during": 1, "morning": 1}],
+            "visits": [{"day": 5, "result": "ok", "pain": 1, "longest_run_km": 5, "signs": []}],
+            "expect": []
+          }
+        }
+      ],
+      "expect": {
+        "pick": "rest", "rule": "R3", "verdict": "on_track",
+        "week": ["rest", "run_quality", "lift", "rest", "rest", "rest", "run_easy"],
+        "change_today": [
+          {"kind": "run_easy", "own": true, "most_km": 4.0},
+          {"kind": "run_long", "own": true, "km": 12.0, "rule": "R10"},
+          {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R10"},
+          {"kind": "run_quality", "km": 3.7},
+          {"kind": "run_easy", "km": 4.0},
+          {"kind": "lift", "light": true},
+          {"kind": "ride"},
+          {"kind": "walk"}
+        ]
+      }
+    },
+    {
+      "id": "18l",
+      "title": "After 3 km and a run without a distance, with the same limit of 5 km",
+      "today": "2026-03-05",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [{"weekday": 2, "kind": "run_quality", "km": 6}, {"weekday": 3, "kind": "lift"}, {"weekday": 4, "kind": "run_easy", "km": 3}, {"weekday": 4, "kind": "run_easy", "km": 0, "minutes": 20}],
+      "feel": "fine",
+      "spots": [
+        {
+          "opened_days_ago": 12,
+          "story": {
+            "id": "knee",
+            "title": "Seen by a physio",
+            "issue": {"area": "knee", "answer": "yes", "before": {"usual_week_km": 24, "has_run_in_90_days": true, "two_week_average_km": 24, "longest_km": 12}},
+            "check_ins": [{"day": 1, "every": 1, "until": 12, "during": 1, "morning": 1}],
+            "visits": [{"day": 5, "result": "ok", "pain": 1, "longest_run_km": 5, "signs": []}],
+            "expect": []
+          }
+        }
+      ],
+      "expect": {
+        "pick": "rest", "rule": "R3",
+        "week": ["rest", "run_quality", "lift", "run_easy+run_easy", "lift", "rest", "run_easy"],
+        "change_today": [
+          {"kind": "run_easy", "own": true, "rule": "R10"},
+          {"kind": "run_long", "own": true, "km": 12.0, "rule": "R10"},
+          {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R10"},
+          {"kind": "lift", "own": true, "rule": "R3"},
+          {"kind": "lift", "light": true},
+          {"kind": "ride"},
+          {"kind": "walk"}
+        ],
+        "left_out": [{"kinds": ["run_quality"], "rule": "R10"}]
+      }
+    },
+    {
       "id": "19a",
       "title": "Two planned on the easy day after a warning sign",
       "today": "2026-03-05",
