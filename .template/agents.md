@@ -6,6 +6,14 @@ The app's `AGENTS.md` adds its own, and wins where it says otherwise. This file 
 ## Always
 
 - **Small first.** No new package, service or setting unless the feature needs it.
+- **Sign-in, notifications, AI features, exporting data and TestFlight are built once for all apps.** Before building one, read
+  "What every app shares" in the template's own README, and take what is there.
+- **No sign-in code of our own.** A proven service says who somebody is: Cloudflare Access, unless the owner agreed to another.
+  The app checks that service's signed token with a maintained library, never a plain header, and its own code only decides
+  what that person may do. Passkeys, passwords, sessions, invite codes, device tokens and keys for agents of our own are
+  exceptions, and the owner approves each by name first: say why the service can't do it, and what could go wrong.
+  **This app has sign-in code of its own that the owner hasn't approved.** Don't add to it, and don't release it, before the
+  owner decides. With a yes: `uvx copier update --data own_sign_in_approved="<day>: <what>"`.
 - **Logs hold no names, no addresses and nothing anybody wrote**, not even inside an error message.
 - **Bind only to this app's own storage,** and give it a hostname of its own.
 - **Data about children, health or money** that leaves the person's device needs a sign-in, and is encrypted before it is
