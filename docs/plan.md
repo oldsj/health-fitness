@@ -648,11 +648,12 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
 ### 52. Three levels of intensity
 
 - **Builds:** [Relaxed, Normal and Aggressive](recommendation.md#how-much-to-train): the setting, what each level changes in the week and the day, and the line that says why. Beside it, [what you like and what is only needed](recommendation.md#what-you-like-and-what-is-only-needed). It comes before the rules move to Rust, so that they move once.
+- **What it changes on Normal:** only what follows from the [load of a lift](recommendation.md#lifting-load), which came with it. Hours at home with few sets no longer count as more training than usual, and an imported lift without a length has a load now.
 - **Done when:** the four example weeks are vectors. A level alone never changes the number, length or weight of lifts. Normal gives every pick of today, unchanged. On no level does a pain rule, `run_cap` or a missing score let more through than on Normal. A change of level counts the same day, and nothing that was done is lost.
 
 ### 53. Lifting at your own pace
 
-- **Builds:** [the load of a lift from its sets](recommendation.md#lifting-load), which comes before the rules move to Rust. Then, with the other lifting work, [a lift that stays open for hours or is split over the day](ui.md#a-lift-with-long-breaks), and the rest between sets, kept with each set.
+- **Builds:** [the load of a lift from its sets](recommendation.md#lifting-load), which came with step 52. Then, with the other lifting work, [a lift that stays open for hours or is split over the day](ui.md#a-lift-with-long-breaks), and the rest between sets, kept with each set.
 - **Done when:** the same 13 sets give the same load in 45 minutes and in 3 hours. A lift in two parts on one day is one lift, with no set lost or doubled. An imported lift never gets a rest time. No long break causes a notification.
 
 ### 54. Metrics up front
