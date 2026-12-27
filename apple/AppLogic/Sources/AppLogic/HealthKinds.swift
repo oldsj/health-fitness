@@ -78,9 +78,18 @@ public struct HealthKind: Hashable, Sendable {
     }
 
     enum SleepPart: String, CaseIterable {
-        case SleepCore, SleepDeep, SleepREM, SleepAwake, SleepInBed, SleepNap
+        case core = "SleepCore"
+        case deep = "SleepDeep"
+        case rem = "SleepREM"
+        case awake = "SleepAwake"
+        case inBed = "SleepInBed"
+        case nap = "SleepNap"
     }
-    enum Goal: String, CaseIterable { case MoveGoal, ExerciseGoal, StandGoal }
+    enum Goal: String, CaseIterable {
+        case move = "MoveGoal"
+        case exercise = "ExerciseGoal"
+        case stand = "StandGoal"
+    }
 
     /// `nil` if this version of iOS doesn't have it.
     var type: HKObjectType? {

@@ -108,10 +108,10 @@ public struct HealthKitDays: DaySource {
             else { return [] }
             let goals: [(HealthKind.Goal, HKQuantity?, String)] = [
                 summary.activityMoveMode == .appleMoveTime
-                    ? (.MoveGoal, summary.appleMoveTimeGoal, "min")
-                    : (.MoveGoal, summary.activeEnergyBurnedGoal, "kcal"),
-                (.ExerciseGoal, summary.exerciseTimeGoal, "min"),
-                (.StandGoal, summary.standHoursGoal, "count"),
+                    ? (.move, summary.appleMoveTimeGoal, "min")
+                    : (.move, summary.activeEnergyBurnedGoal, "kcal"),
+                (.exercise, summary.exerciseTimeGoal, "min"),
+                (.stand, summary.standHoursGoal, "count"),
             ]
             return goals.compactMap { goal, quantity, unit in
                 guard let value = quantity?.doubleValue(for: HKUnit(from: unit)), value > 0 else {
@@ -269,9 +269,9 @@ extension HealthKind {
                 Self.minutes(own.filter { $0.stage == stage }.map { ($0.start, $0.end) })
             }
             let parts: [(SleepPart, Double)] = [
-                (.SleepCore, minutes(.core)), (.SleepDeep, minutes(.deep)), (.SleepREM, minutes(.rem)),
-                (.SleepAwake, minutes(.awake)), (.SleepInBed, minutes(.inBed)),
-                (.SleepNap, night.napHours * 60),
+                (.core, minutes(.core)), (.deep, minutes(.deep)), (.rem, minutes(.rem)),
+                (.awake, minutes(.awake)), (.inBed, minutes(.inBed)),
+                (.nap, night.napHours * 60),
             ]
             // A device that doesn't tell the stages apart has none. That isn't zero minutes of them.
             return [HealthDay(kind: name, day: Day(night.day), value: hours * 60, unit: unit)]
