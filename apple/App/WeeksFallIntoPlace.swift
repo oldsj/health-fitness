@@ -14,7 +14,8 @@ struct WeeksFallIntoPlace: View {
     let goOn: () -> Void
     /// How many weeks are on screen. They come one after the other, also when they are all in at once.
     @State private var shown = 0
-    @State private var isThisWeek = false
+    /// Set once "This week" is on screen.
+    @State private var thisWeek: ThisWeek.Content?
     /// The past takes longer than a moment, or has no whole week.
     @State private var isLooking = false
     @Environment(AppModel.self) private var model
@@ -65,8 +66,8 @@ struct WeeksFallIntoPlace: View {
     }
 
     @ViewBuilder private var picture: some View {
-        if isThisWeek {
-            ThisWeek().transition(.opacity)
+        if let thisWeek {
+            ThisWeek(content: thisWeek).transition(.opacity)
         } else if shown > 0 {
             PastWeeks(weeks: Array(weeks.prefix(shown)), most: most).transition(.opacity)
         } else if isLooking {
@@ -89,16 +90,12 @@ struct WeeksFallIntoPlace: View {
                 isLooking = isLooking || start.duration(to: .now) > .seconds(0.6)
             }
         }
-        if shown > 0 {
-            await pause(reduceMotion ? 1 : 0.45)
-            // Last night can change what today is, and that is better seen once. It isn't worth a long wait.
-            for _ in 0..<20 where model.isReadingNights { await pause(0.1) }
-        } else {
-            isLooking = true
-            await pause(1.4)
-        }
+        isLooking = shown == 0
+        await pause(shown == 0 ? 1.4 : reduceMotion ? 1 : 0.45)
+        // Last night can change what today is, so what is here stays until it counts. It isn't worth a long wait.
+        for _ in 0..<30 where model.isReadingNights { await pause(0.1) }
         if model.hasWeekToShow, !Task.isCancelled {
-            withAnimation(.easeOut(duration: 0.2)) { isThisWeek = true }
+            withAnimation(.easeOut(duration: 0.2)) { thisWeek = ThisWeek.Content(model) }
             // These need their own time, so the tap goes on.
             if hasVoiceOver || hasSwitchControl || UIAccessibility.isAssistiveTouchRunning { return }
             await pause(3.2)
@@ -108,8 +105,8 @@ struct WeeksFallIntoPlace: View {
 
     /// What VoiceOver says, one sentence at a time.
     private var sentence: String {
-        guard isThisWeek else { return "Your newest weeks are coming in from Apple Health." }
-        let today = [model.todaysName.lowercased(), model.todaysLength].compactMap(\.self)
+        guard let thisWeek else { return "Your newest weeks are coming in from Apple Health." }
+        let today = [thisWeek.name.lowercased(), thisWeek.length].compactMap(\.self)
         return "Your weeks are in, and today is \(today.joined(separator: ", "))."
     }
 }
@@ -275,15 +272,41 @@ extension HealthWorkout.Kind {
 // MARK: This week
 
 private struct ThisWeek: View {
+    /// Today as it was when this came on screen. What comes in later is on Today, and doesn't change it under the
+    /// user's eyes.
+    struct Content {
+        let week: WeekPiece
+        let weekday: String
+        /// As its piece in the week, which after a workout is what was done.
+        let name: String
+        /// "4 mi" or "45 min"
+        let length: String?
+        let reason: String?
+        let isReadingNights: Bool
+
+        @MainActor init(_ model: AppModel) {
+            let (pick, today) = (model.pick, Weekday(rawValue: model.known.today.weekday)!)
+            week = model.picture()
+            weekday = today.name
+            name = week.days.first { $0.weekday == today }?.name ?? pick.pick.name
+            let unit = model.week?.distanceUnit ?? .km
+            length =
+                pick.isDone
+                ? "Done"
+                : pick.pick.run.map { unit.planned(km: $0.km) } ?? pick.pick.minutes.map { "\($0) min" }
+            reason = pick.isDone ? nil : pick.reason.text
+            isReadingNights = model.isReadingNights
+        }
+    }
+
+    let content: Content
     @State private var isIn = false
-    @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let week = model.picture()
         VStack(alignment: .leading, spacing: 0) {
-            PictureTitle(title: "This week", note: Weekday(rawValue: model.known.today.weekday)!.name)
-            ComingWeek(week, isIn: isIn || reduceMotion)
+            PictureTitle(title: "This week", note: content.weekday)
+            ComingWeek(content.week, isIn: isIn || reduceMotion)
                 .frame(maxWidth: 330, minHeight: 110)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
@@ -300,14 +323,14 @@ private struct ThisWeek: View {
                         length
                     }
                 }
-                if !model.pick.isDone {
-                    Text(model.pick.reason.text)
+                if let reason = content.reason {
+                    Text(reason)
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.mainText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 // A poor night can still change it.
-                if model.isReadingNights {
+                if content.isReadingNights {
                     Text("Your last nights are still coming in").foregroundStyle(.quietText)
                 }
             }
@@ -321,29 +344,15 @@ private struct ThisWeek: View {
     }
 
     private var name: some View {
-        Text(model.todaysName)
+        Text(content.name)
             .font(.system(.largeTitle, weight: .heavy).width(.expanded))
             .tracking(-0.8)
     }
 
     @ViewBuilder private var length: some View {
-        if let length = model.todaysLength {
+        if let length = content.length {
             Text(length).font(.system(.title, weight: .bold).width(.expanded)).tracking(-0.8)
         }
-    }
-}
-
-extension AppModel {
-    /// As its piece in the week, which after a workout is what was done.
-    fileprivate var todaysName: String {
-        picture().days.first { $0.weekday.rawValue == known.today.weekday }?.name ?? pick.pick.name
-    }
-
-    /// "4 mi" or "45 min"
-    fileprivate var todaysLength: String? {
-        if pick.isDone { return "Done" }
-        let unit = week?.distanceUnit ?? .km
-        return pick.pick.run.map { unit.planned(km: $0.km) } ?? pick.pick.minutes.map { "\($0) min" }
     }
 }
 

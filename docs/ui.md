@@ -81,8 +81,8 @@ Past weeks come in release 2. Release 1 shows this week, on Today.
 1. **The first page:** a week with only its icons and one piece about to go in, "Start with your history", "Your recent workouts and sleep help pick your daily workout." and one button, "Use Apple Health". It doesn't promise a pick for today, because nobody knows yet whether there is enough for one. "Bring in a saved copy" is small, below the button.
 2. **Apple's own question** about Health. Our sentence in it asks for all recorded data, not only the last 30 days, because that is where the user chooses.
 3. **"Your weeks":** each of the last four weeks snaps together from its seven pieces as it comes in, the newest first, beside "Last week" and "3 runs · 2 lifts · 14 mi". Below them: "Bringing in your newest weeks first". It goes on as soon as there is a pick, or once the last 90 days are read.
-4. **"This week"** snaps together the same way, large, with today's workout and its reason below it. After about 3 seconds Today opens.
-5. **Today,** with a pick, or [waiting for the past](#waiting-for-the-past). Sleep is read last, and a poor night can still change the pick, so until then a small line says "Your last nights are still coming in", also on "This week".
+4. **"This week"** snaps together the same way, large, with today's workout and its reason below it. After about 3 seconds Today opens. Sleep is read last, and a poor night can change the pick, so "Your weeks" stays until the nights count, for 3 seconds at most. What "This week" says doesn't change while it is on screen.
+5. **Today,** with a pick, or [waiting for the past](#waiting-for-the-past). If the nights take longer, a small line says "Your last nights are still coming in", also on "This week".
 
 **The weeks are only a picture:**
 
