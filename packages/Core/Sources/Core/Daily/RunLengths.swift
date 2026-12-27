@@ -2,6 +2,8 @@
 struct RunLengths {
     /// What the week comes to.
     var weekKm = 0.0
+    /// What it may come to at most: one step more than the usual week. Races don't count.
+    var mostWeekKm = 0.0
     var longKm = 0.0
     var easyKm = 0.0
     /// Minutes a km.
@@ -65,10 +67,11 @@ struct RunLengths {
         }
         week = min(week, limits.maxWeekKm ?? .infinity)
 
+        func grown(_ km: Double) -> Double {
+            km + (limits.weekStep.map { $0 * km } ?? max(km * plan.weekStep, plan.weekStepKm))
+        }
         if startWeek == nil, count > 1 {
-            let grown =
-                week + (limits.weekStep.map { $0 * week } ?? max(week * plan.weekStep, plan.weekStepKm))
-            let most = min(grown, limits.maxWeekKm ?? .infinity)
+            let most = min(grown(week), limits.maxWeekKm ?? .infinity)
             let fits = max(1, Int(most / shortKm + 1e-9))
             if fits < count {
                 week = most
@@ -82,6 +85,10 @@ struct RunLengths {
 
         let runs = Double(max(1, mix.runs))
         weekKm = week
+        // A week for a race or after a break has its step already.
+        let hasStep = targets?.weekKm != nil || back != nil
+        mostWeekKm = min(
+            max(week, (usual ?? (hasStep ? nil : week)).map(grown) ?? 0), limits.maxWeekKm ?? .infinity)
         shareOfKm = week
         qualityKm = week * Self.qualityShare
         // A single run is the whole week. A race also asks for shorter ones than the last.

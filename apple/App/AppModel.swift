@@ -1,4 +1,5 @@
 import AppLogic
+import BackgroundTasks
 import Core
 import Design
 import Foundation
@@ -469,6 +470,7 @@ final class AppModel {
         _ = attempt("Something can't be read") { try load(isReading: local.hasBegun) }
         // The opening goes on where it stopped, also if that was before Apple's question.
         if local.hasBegun { await readHealth(asking: !local.isSetUp, again: true) }
+        await saveNightlyCopy()
     }
 
     /// `nil` in a build that doesn't say when it was made.
@@ -535,13 +537,79 @@ final class AppModel {
         return copy
     }
 
+    /// Each is made when it is shared.
+    var spreadsheets: [SpreadsheetFile] {
+        Spreadsheet.allCases.map { SpreadsheetFile(sheet: $0, store: store, today: known.today) }
+    }
+
     var copyName: String { Store.exportFileName(on: Day(known.today)) }
 
-    func copyWasSaved() {
+    func copyWasSaved(at url: URL) {
         _ = attempt("That wasn't saved") {
-            try file.update { $0.lastCopy = .now }
+            try file.update { $0.copyWasSaved(in: url.resolvingSymlinksInPath().path, at: .now) }
             try load(isReading: isBusy)
         }
+    }
+
+    // MARK: A copy every night
+
+    /// The same as in Info.plist.
+    nonisolated static let nightlyTask = "\(Bundle.main.bundleIdentifier ?? "").nightly"
+    /// The folders that a copy is being saved in. One on a server that doesn't answer can take long, and the
+    /// user can pick another one meanwhile.
+    private var savingNightly: Set<UUID> = []
+    var isSavingNightly: Bool { local.nightly.map { savingNightly.contains($0.id) } ?? false }
+
+    /// The first copy is made at once, so the user sees that it works.
+    func saveNightly(in folder: URL) async {
+        let copy = NightlyCopy(of: store, file: file)
+        let isPicked = changeNightly("This app can't use that folder") { try copy.pick(folder) }
+        if isPicked { await saveNightlyCopy() }
+    }
+
+    func stopNightly() {
+        let copy = NightlyCopy(of: store, file: file)
+        _ = changeNightly("That wasn't saved") { try copy.stop() }
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.nightlyTask)
+    }
+
+    private func changeNightly(_ title: String, _ change: () throws -> Void) -> Bool {
+        let before = file.state.nightly
+        let isDone = attempt(title) {
+            try change()
+            local = file.state
+        }
+        let copy = NightlyCopy(of: store, file: file)
+        if isDone { Task.detached(priority: .utility) { copy.clean(before) } }
+        return isDone
+    }
+
+    /// If this night has none yet. What went wrong is on the Settings page, and the next time tries again.
+    private func saveNightlyCopy() async {
+        guard phase == .ready, let nightly = file.state.nightly, !savingNightly.contains(nightly.id) else {
+            return
+        }
+        // Before the first wait, or a second one could begin beside it.
+        savingNightly.insert(nightly.id)
+        defer { savingNightly.remove(nightly.id) }
+        await askForNextNight()
+        guard nightly.isDue(now: .now, in: .current) else { return }
+        let copy = NightlyCopy(of: store, file: file)
+        _ = await Task.detached(priority: .utility) { try? copy.save(now: .now, in: .current) }.value
+        local = file.state
+    }
+
+    /// The system decides when, and whether at all.
+    private func askForNextNight() async {
+        let request = BGAppRefreshTaskRequest(identifier: Self.nightlyTask)
+        request.earliestBeginDate = NightlyCopies.next(after: .now, in: .current)
+        try? await BGTaskScheduler.shared.submitTaskRequest(request)
+    }
+
+    /// Without a screen. The database opens with the phone locked, once it was unlocked after a restart.
+    func saveInTheNight() async {
+        open()
+        await saveNightlyCopy()
     }
 
     func bringIn(_ url: URL) {
@@ -606,6 +674,12 @@ extension Error {
     /// What the user reads. The place of the problem is in it, and never a value.
     var words: String {
         if let refusal = self as? StrongLiftsFile.Refusal { return refusal.words }
+        if self is NightlyCopy.Refusal {
+            return """
+                It keeps health information out of iCloud, and it can't rule that out there. That can also \
+                happen with a folder of another app. Choose one under On My iPhone or on a server.
+                """
+        }
         return switch self as? StoreError {
         case .notAnExport: "This file isn't a copy that this app made."
         case .fromNewerApp: "It was made by a newer version of the app. Update the app first."

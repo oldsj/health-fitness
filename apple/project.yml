@@ -64,6 +64,8 @@ targets:
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: Saves the workouts you do in this app, so they count in Fitness and your other apps.
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        # Only the background mode and its task. The other keys are made from the settings here.
+        INFOPLIST_FILE: App/Info.plist
     dependencies:
       - package: Core
       - package: Store

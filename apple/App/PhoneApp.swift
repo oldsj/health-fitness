@@ -22,6 +22,7 @@ struct PhoneApp: App {
                 Root(model: model)
             #endif
         }
+        .backgroundTask(.appRefresh(AppModel.nightlyTask)) { await model.saveInTheNight() }
     }
 }
 

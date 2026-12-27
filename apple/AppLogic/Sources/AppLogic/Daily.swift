@@ -10,15 +10,18 @@ import Store
 /// if they did, a day that "Tired" made easy would stay easy after "Fine".
 struct PastPicks: Sendable {
     /// The parts of a `Recommendation` that are needed here.
-    fileprivate struct Pick: Decodable, Sendable {
-        var day: LocalDate
-        var pick: Core::Workout
-        var second: SecondWorkout?
-        var isDone: Bool
-        var isByHand: Bool?
-        var changes: [WorkoutChange]
-        var week: WeekPlan
-        var tomorrow: WeekDay?
+    ///
+    /// A class, though nothing in it changes: `Known` holds several, and copies of whole picks would take up much
+    /// of a background thread's stack.
+    fileprivate final class Pick: Decodable, Sendable {
+        let day: LocalDate
+        let pick: Core::Workout
+        let second: SecondWorkout?
+        let isDone: Bool
+        let isByHand: Bool?
+        let changes: [WorkoutChange]
+        let week: WeekPlan
+        let tomorrow: WeekDay?
 
         /// The user chose "Not today".
         var isNotToday: Bool { isByHand == true && pick.kind == .rest }

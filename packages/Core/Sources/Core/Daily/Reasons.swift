@@ -95,6 +95,8 @@ extension Decision {
         guard let fired else { return nil }
         let cause = cause(fired)
         switch fired.rule {
+        // This says how far the cap lets it go, and the week can leave less.
+        case .distanceCap where size(pick) < size(under: fired.limits) - 0.01: return nil
         case .distanceCap: return capReason(pick)
         default:
             return Reason(
@@ -127,6 +129,17 @@ extension Decision {
     // MARK: The plan's own reason
 
     private func planReason(_ pick: Workout, _ laid: LaidWeek, _ tomorrow: WeekDay) -> Reason {
+        if laid.gaveWayOn == day || isSecondShorter(pick, laid) {
+            let text =
+                switch pick.kind {
+                case .quality: "Your second hard run this week is shorter"
+                case .easy: "An easy run in place of a second hard one"
+                default: "No second hard run this week"
+                }
+            return Reason(
+                text: "\(text), so that the week doesn't grow too fast.", rule: .plan,
+                uses: [.week, .running])
+        }
         switch pick.kind {
         case .rest: return restReason(laid, tomorrow)
         case .quality, .long:
@@ -158,6 +171,18 @@ extension Decision {
             ? "This week's \(pick.kind.isRun ? "run" : pick.kind.name)."
             : "\(Words.ordinals[done]) of \(Words.numbers[all]) \(pick.kind.plural) this week."
         return Reason(text: text, rule: .plan, uses: [.week])
+    }
+
+    /// The week's second hard run, which has no room for its full length. In a week that is held in place it
+    /// was already shorter this morning.
+    private func isSecondShorter(_ pick: Workout, _ laid: LaidWeek) -> Bool {
+        let ahead = laid.days.dropFirst().contains { $0.workouts.contains { $0.kind == .quality } }
+        guard pick.kind == .quality, planner.done.mix.quality > 0, !ahead, let km = pick.run?.km,
+            let full = planner.workout(.quality, on: day, rules.limits, minutes: minutes, log)?.run?.km
+        else { return false }
+        let last = day.weekStart.adding(days: 6)
+        let week = laid.log.km(from: day.weekStart, through: last, races: false)
+        return full > km + 0.01 && week - km + full > planner.lengths.mostWeekKm + 1e-6
     }
 
     private func startReason(week: Int) -> Reason {

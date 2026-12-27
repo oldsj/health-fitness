@@ -19,7 +19,10 @@ public struct LocalState: Codable, Equatable, Sendable {
     public var health = HealthImport.Progress()
     /// On the phone, how far back everything older was read. `nil` before that began.
     public internal(set) var older: OlderImport.Progress?
-    public var lastCopy: Date?
+    /// The last one that isn't only on this phone.
+    public internal(set) var lastCopy: Date?
+    /// On the phone, the copies it saves every night. `nil` until the user picks a folder for them.
+    public internal(set) var nightly: NightlyCopies?
     /// When this database was first opened here. The reminder to save a copy counts from it.
     public var firstOpened: Date
     /// The database on the phone or watch that this one exchanges with.
@@ -54,8 +57,19 @@ public struct LocalState: Codable, Equatable, Sendable {
     /// Reading the past has begun, also in a version that didn't remember the tap.
     public var hasBegun: Bool { isSetUp || isOpeningBegun == true || health.monthsDone > 0 }
 
+    /// A date that is still to come is from a time when the clock was wrong, and says nothing.
     public func needsCopy(now: Date) -> Bool {
-        now.timeIntervalSince(lastCopy ?? firstOpened) >= Double(Self.daysBetweenCopies) * 86_400
+        guard let last = [lastCopy, firstOpened].compactMap(\.self).first(where: { $0 <= now }) else {
+            return true
+        }
+        return now.timeIntervalSince(last) >= Double(Self.daysBetweenCopies) * 86_400
+    }
+
+    /// A copy that is only on this phone is lost with it, so it doesn't count.
+    ///
+    /// - Parameter path: Of the copy, or of its folder.
+    public mutating func copyWasSaved(in path: String, at now: Date) {
+        if !NightlyCopies.isOnThisPhone(path) { lastCopy = now }
     }
 
     /// On the watch, what the user asked of today's lift, there or on the phone.

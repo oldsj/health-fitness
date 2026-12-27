@@ -48,6 +48,9 @@ extension Store {
         try read { ExportFile.write(try $0.records()) }
     }
 
+    /// Throws if the file couldn't be brought in again. It changes nothing.
+    public static func check(export data: Data) throws { _ = try ExportFile.read(data) }
+
     /// Name the file so that git and the personal-data check know it by its name too.
     public static func exportFileName(on day: Day) -> String { "training-app-export-\(day.text).json" }
 

@@ -1,6 +1,7 @@
 import AppLogic
 import Core
 import Design
+import Store
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -34,6 +35,9 @@ struct SettingsScreen: View {
                 LabeledContent("Apple Health read", value: read)
                 Button("Save a copy") { copy = model.makeCopy() }
                 Button("Bring in a copy") { isBringingIn = true }
+                ShareLink(items: model.spreadsheets, preview: { SharePreview($0.name) }) {
+                    Text("Share files for a spreadsheet")
+                }
                 Button("Bring in StrongLifts history") { isBringingInLifts = true }
                 if !model.known.hasPlan || hasNothingOlder {
                     Toggle(
@@ -43,9 +47,17 @@ struct SettingsScreen: View {
             } header: {
                 Text("Your data")
             } footer: {
-                Text("Sore spots, check-ins and answers are only on this phone. \(lastCopy)")
+                Text(
+                    """
+                    Sore spots, check-ins and answers are only on this phone. \(lastCopy)
+
+                    The files for a spreadsheet are your workouts, lift sets, nights and bests, with your \
+                    notes. They also say how you felt, your heart rate and HRV, and which app a workout came \
+                    from. Sore spots are only in a copy.
+                    """)
             }
             LiftImportRows()
+            NightlyRows()
             #if DEBUG
                 TestRows()
             #endif
@@ -78,8 +90,10 @@ struct SettingsScreen: View {
     }
 
     private var lastCopy: String {
-        guard let last = model.local.lastCopy else { return "You haven't saved a copy yet." }
-        return "Last copy: \(last.formatted(date: .abbreviated, time: .omitted))."
+        guard let last = model.local.lastCopy, last <= .now else {
+            return "No copy is saved outside this iPhone yet."
+        }
+        return "Last copy outside this iPhone: \(last.formatted(date: .abbreviated, time: .omitted))."
     }
 }
 
@@ -146,6 +160,61 @@ private struct MissedDayRows: View {
 
 // MARK: Copies
 
+/// A copy every night, in a folder that the user picks. Nothing is saved before that.
+private struct NightlyRows: View {
+    @State private var isPicking = false
+    @Environment(AppModel.self) private var model
+
+    private var nightly: NightlyCopies? { model.local.nightly }
+
+    var body: some View {
+        Section {
+            if let nightly {
+                LabeledContent("Folder", value: nightly.folder)
+                LabeledContent("Last one", value: last)
+                if let problem = nightly.problem { Text(problem.words) }
+            }
+            // Both also work while a copy waits for a server that doesn't answer.
+            Button(nightly == nil ? "Choose a folder" : "Choose another folder") { isPicking = true }
+                .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
+                    if case .success(let folder) = result { Task { await model.saveNightly(in: folder) } }
+                }
+            if nightly != nil {
+                Button("Stop saving every night") { model.stopNightly() }
+            }
+        } header: {
+            Text("A copy every night")
+        } footer: {
+            Text(
+                """
+                The app saves a copy of everything there every night. It removes its own after 14 days, but \
+                never the last 7. A copy holds health information, also about sore spots, for anyone who can \
+                open the folder. One that is only on this iPhone is lost with it, so the app still reminds you \
+                to save one somewhere else.
+                """)
+        }
+    }
+
+    private var last: String {
+        if model.isSavingNightly { return "Saving…" }
+        return nightly?.last?.formatted(date: .abbreviated, time: .shortened) ?? "Not yet"
+    }
+}
+
+extension NightlyCopies.Problem {
+    fileprivate var words: String {
+        switch self {
+        case .folderGone: "The folder is gone, or can't be reached now. Choose it again, or another one."
+        case .folderRefused:
+            """
+            This app can't use the folder any more. It keeps health information out of iCloud, and it can't \
+            rule that out there. Choose one under On My iPhone or on a server.
+            """
+        case .notSaved: "The last try didn't work. Earlier copies are still there."
+        }
+    }
+}
+
 struct CopyFile: FileDocument {
     static let readableContentTypes = [UTType.json]
     let data: Data
@@ -154,6 +223,22 @@ struct CopyFile: FileDocument {
     init(configuration: ReadConfiguration) { data = configuration.file.regularFileContents ?? Data() }
     func fileWrapper(configuration: WriteConfiguration) -> FileWrapper {
         FileWrapper(regularFileWithContents: data)
+    }
+}
+
+/// One file for a spreadsheet, made as soon as an app takes it.
+struct SpreadsheetFile: Transferable {
+    let sheet: Spreadsheet
+    let store: Store
+    let today: LocalDate
+
+    var name: String { sheet.fileName(on: today) }
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .commaSeparatedText) { file in
+            try file.store.read { try file.sheet.file($0, today: file.today) }
+        }
+        .suggestedFileName { $0.name }
     }
 }
 
@@ -174,7 +259,7 @@ private struct CopyExporter: ViewModifier {
             isPresented: Binding(get: { copy != nil }, set: { if !$0 { copy = nil } }), document: copy,
             contentType: .json, defaultFilename: model.copyName
         ) { result in
-            if case .success = result { model.copyWasSaved() }
+            if case .success(let url) = result { model.copyWasSaved(at: url) }
         }
     }
 }

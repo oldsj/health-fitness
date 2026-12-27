@@ -839,7 +839,7 @@ Built and tested with invented data. Nothing is deployed yet.
 ### Privacy, backup and deletion
 
 - **Upload less.** Send daily numbers, workout summaries, pain and feel check-ins, goals, plans and lift logs. Raw heart rate stays in Health, and so do [GPS routes](running.md#where-the-route-is-kept), which our app never keeps. Weight, food answers and the daily log [stay on the phone](food-and-weight.md#privacy). [Video and raw motion](measuring.md#video-and-motion-data) are never uploaded or kept.
-- **No iCloud.** Apps may not store personal health information there ([guideline 5.1.3](https://developer.apple.com/app-store/review/guidelines/)). Don't use CloudKit, and exclude our database from device backups. That is a cautious reading of the rule, and it makes our server the only automatic backup.
+- **No iCloud.** Apps may not store personal health information there ([guideline 5.1.3](https://developer.apple.com/app-store/review/guidelines/)). Don't use CloudKit, and exclude our database from device backups. That is a cautious reading of the rule, and it makes our server the only automatic backup, beside a folder that [the user picks](#before-the-server-ships).
 - **Encryption.** TLS in transit. Cloudflare [encrypts Durable Object data at rest](https://developers.cloudflare.com/durable-objects/reference/data-security/) with its own keys, and the Worker does so first [with ours](#encryption-with-our-own-key). Encrypting on the phone would keep Cloudflare from reading the data but would rule out a web view, and a lost key would mean lost data. Not planned.
 - **On the device,** use file protection "until first unlock". The phone must be able to save sets while locked.
 - **Backup.** The hourly alarm in `Directory` writes a full export to R2 once a night, after 08:00 UTC, sealed, as `<user ID>/<time>.sealed`. A backup is never overwritten. If the store changes while it is written, or R2 has other bytes than were sent (compared by their MD5), it is not kept. Copies older than 30 days are deleted, but only after a new one was saved, so if backups stop, the last ones stay. Don't let the bucket expire them by age, for the same reason. Don't use an R2 bucket lock, because it would also block the user's own delete. Cloudflare can also [restore an object](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) to any point in the last 30 days. Test a restore before StrongLifts is retired.
@@ -854,7 +854,31 @@ Releases 1 and 2 store things Health can't rebuild: pain issues, check-ins and v
 
 From release 1, the phone app can **export everything to one JSON file and import it again**. It is the same format as `GET /v1/export` ([schemas/README.md](../schemas/README.md)), so the restore path is tested early. The app shows how old the last export is and reminds the user every two weeks. The user chooses where the file goes, and the app says that it contains health information.
 
+**A copy every night** (`NightlyCopy` in `AppLogic`) saves that file without being asked, once the user has picked a folder for it, and never before:
+
+- The system wakes the app some time after 3 AM, if it does at all. A night without a copy is made up when the app opens next.
+- Each copy is a new file, under a name of its own until it was read back. Only then does it count. One that was cut off goes before the next one is saved, or when the user picks another folder or stops. If it can't be removed then, the app tries again with each copy.
+- Then our own copies older than 14 days are removed, but never the last 7. Otherwise a long gap, or one night with a wrong clock, would take all the older ones at once. The phone remembers the name and a hash of each copy. A file that isn't the same any more, for example because the user saved one by hand over it, isn't ours any more and stays.
+- A folder in iCloud Drive is refused, for the reason above, when it's picked and again before each copy, because a folder can be moved there. The system answers "in iCloud" with yes, or leaves the answer out. If asking fails, the folder is refused too. For some folders of other apps it may also say yes. Then the app says that "On My iPhone" and a server work.
+- A folder that is gone or refused is said on the Settings page.
+- Each copy is marked to stay out of device backups. A server may not keep that mark, and the copy counts without it.
+- One that is on this phone is lost with it, so it doesn't count for the reminder, and neither does one saved there by hand. The app knows such a folder by its path. A copy from a day that is still to come, saved while the clock was wrong, doesn't count either.
+- Picking another folder and stopping work also while a copy waits for a server that doesn't answer. What was on its way doesn't count for the new folder, and nothing more is written to the old one.
+- The file isn't encrypted. Whoever can open the folder can read it, and Settings says so.
+
 An import is checked in full before anything is written, and then written at once. It merges by the rules above, so a setting that the user saved on a new phone first is newer than the one in the file, and stays. Of [a guessed week](#the-guessed-week) only the parts that they said do. A file is refused, and changes nothing, if the settings that would count after it are looser than [the rules](recommendation.md) allow.
+
+#### Files for a spreadsheet
+
+`Spreadsheet` in `AppLogic` makes four CSV files on the phone, also without signal: `workouts`, `lift-sets`, `nights` and `bests`. They are for the user to look at and add up. The app never reads them back.
+
+- The first row has the names, with the unit in them, such as `distance_km`. Days are `2026-03-01`, and times are local with how far they are from UTC. Lines end with CR LF, and the file begins with the mark that makes Excel read it as UTF-8.
+- Numbers have a point, and are as they are stored. What isn't known is empty, and never 0.
+- `weight_kg` has every weight, exact also for pounds. `weight_lb` has only those that were entered in pounds.
+- Text is in quotes. If it begins with `=`, `+`, `-` or `@`, also after spaces or invisible characters, an apostrophe comes first, so that it can't run as a formula.
+- Each workout is there once: what Health and our own log both have is one row, also if ours is in two parts, and copies from other apps have none. A run that the user left out is there, marked `left_out`. `workout_id` in the other files is the `id` in this one.
+- Notes and how the user felt that day are in them. Sore spots are not, because these files are made to be passed on. They are in the copy.
+- `bests` are the rep bests of each lift, the longest hold at each weight and the longest run. The fastest times of a distance join them once the app keeps [those](records.md).
 
 ### Cost
 
