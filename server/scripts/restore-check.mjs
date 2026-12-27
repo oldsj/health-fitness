@@ -89,7 +89,31 @@ async function main() {
   step("compare", "export before = backup = export after = what a phone gets", pulled.ms);
 
   await stop();
+  await checkRedirect();
   checkLog(phone, code, records);
+}
+
+/**
+ * A Worker that has no keys of Access yet is sent on to somebody else's. Not in the tests, because
+ * their runtime follows a redirect whatever the Worker says.
+ */
+async function checkRedirect() {
+  const forged = await Access.start();
+  try {
+    await start();
+    const { asked } = access;
+    access.answer = (response) =>
+      response.writeHead(302, { location: `${forged.team}/cdn-cgi/access/certs` }).end();
+    const token = forged.token({ iss: access.team, aud: [access.aud] });
+    const { status } = await send("GET", "ops/status", operatorKey, undefined, token);
+    assert.equal(access.asked - asked, 1);
+    assert.equal(forged.asked, 0, "the Worker asked somebody else for Access's keys");
+    assert.equal(status, 401);
+    await stop();
+  } finally {
+    forged.close();
+  }
+  step("sign-in", "forged keys behind a redirect were never asked for, and let nobody in");
 }
 
 /** The files of the database and of R2, as they lie on the disk. */
@@ -248,12 +272,12 @@ async function stop() {
   await gone;
 }
 
-async function send(method, path, key, body) {
+async function send(method, path, key, body, token = signedIn) {
   const response = await fetch(`${url}/v1/${path}`, {
     method,
     headers: {
       ...(key && { authorization: `Bearer ${key}` }),
-      ...(path.startsWith("ops/") && { "cf-access-jwt-assertion": signedIn }),
+      ...(path.startsWith("ops/") && { "cf-access-jwt-assertion": token }),
     },
     ...(body && { body: JSON.stringify(body) }),
   });

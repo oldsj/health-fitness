@@ -103,8 +103,9 @@ async fn need_operator(request: &Request, env: &Env) -> Outcome {
         return Ok(());
     }
     let source = source(request)?;
+    // The directory refuses: with the same 401 as without a sign-in or, after too many wrong keys, 429.
     ask::<()>(env, &Call::WrongKey { source }).await?;
-    refuse(401, "unauthorized") // whatever the directory said
+    refuse(401, "unauthorized") // even if it didn't
 }
 
 async fn for_anyone(route: Open, request: &Request, env: &Env, facts: &mut Facts) -> Answer {

@@ -173,7 +173,8 @@ it("asks only the team for its keys, seldom, and lets nobody in without them", a
   for (const [minutes, answer] of [
     [100, (response) => response.writeHead(500).end()],
     [200, (response) => response.end("{")],
-    [300, (response) => response.end("x".repeat(1_100_000))],
+    // The right keys, and more than we read.
+    [300, (response) => response.end(access.certs() + " ".repeat(1_100_000))],
   ] as [number, NonNullable<Access["answer"]>][]) {
     access.answer = null;
     await at(minutes);
