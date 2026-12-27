@@ -11,6 +11,7 @@ Someone who runs and lifts around a normal life, wears an Apple Watch, and doesn
 1. **Picks today's workout** and gives one plain sentence of why, from recent training, last night's recovery, sore spots and the goal, if there is one.
 2. **Guides and records it on the watch.** Runs come from the plan with their steps. Lifts come with the next weight.
 3. **Shows progress** toward a race, or in personal bests without one.
+4. **Lets people plan the week with Claude,** if they want to. Claude proposes, the app's rules check each day, and one tap puts it on the watch.
 
 ## What makes it good
 

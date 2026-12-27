@@ -49,6 +49,8 @@ final class WeekPlanner: Sendable {
         var limits: Limits?
         var minutes: Int?
         var hasCaution = false
+        /// Today has one workout at most, also on a day with room for two.
+        var hasOne = false
         /// What today holds, whatever the week's own rules say. For what the user chose, a race and
         /// a day that is done.
         var fixed: [Workout]?
@@ -418,6 +420,7 @@ final class WeekPlanner: Sendable {
                 let workout = workout(kind, on: date, limits, minutes: minutes(on: date, ask), log)
                 return workout.map { !moves || !isCutShort($0) } ?? false
             })
+        if isToday, ask.hasOne { result.allowsTwo = false }
         if isToday, let only = ask.only { result.allowed.formIntersection(only) }
         if isToday, result.done != nil {
             result.allowsTwo = false

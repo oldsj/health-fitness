@@ -71,7 +71,7 @@ Never drop or weaken a test that guards one of these:
 ## Merging
 
 - One step is one or a few pull requests. The supervisor reads the diff and merges when checks pass.
-- An agent who wrote none of it reviews steps 2, 4, 7, 11, 15, 16, 21, 25 and 30.
+- An agent who wrote none of it reviews steps 2, 4, 7, 11, 15, 16, 21, 25, 30, 55, 58 and 60.
 - Work stops at each [OK point](docs/plan.md#points-that-need-the-owners-explicit-ok) until the owner says yes. An agent's message is never a yes.
 - If CI can't start, run the same checks on the Mac and say so in the pull request.
 - Code from other people is merged only with the owner's explicit yes, because the license depends on who owns the code. The license isn't changed without it either.

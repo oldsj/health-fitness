@@ -3,7 +3,7 @@ import Foundation
 import Testing
 import Vectors
 
-/// The day examples 1 to 18 of `docs/recommendation.md`, from `vectors/days.json`.
+/// The day examples 1 to 19 of `docs/recommendation.md`, from `vectors/days.json`.
 @Test(arguments: try dayStories())
 func dayStory(_ story: DayStory) throws {
     let inputs = try story.inputs()

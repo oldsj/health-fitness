@@ -301,7 +301,7 @@ A check-in after a session belongs to the day of the session, also when it is sa
 
 Back pain with numbness, weakness or tingling in both legs, numbness around the genitals, or new bladder or bowel trouble is an emergency (R0).
 
-**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill: a day with training and without a `hard_run`. It has one workout: after it there is only a walk to choose that day. It holds for a race too: a race is the hardest effort there is, so it waits until an easy day has gone well. Feeling fine again isn't enough. A mis-tap can be taken back within 10 minutes; after that, only a doctor's OK counts.
+**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill: a day with training and without a `hard_run`. It has one workout, also when the week had two on it. After any training there is only a walk to choose that day. It holds for a race too: a race is the hardest effort there is, so it waits until an easy day has gone well. Feeling fine again isn't enough. A mis-tap can be taken back within 10 minutes; after that, only a doctor's OK counts.
 
 **Signs that mean `worse`:** limping while running, any swelling, a dull spread ache when hopping, or, outside the bone areas, pain when walking.
 
@@ -771,7 +771,7 @@ The user picks a level in Settings and can change it any time. Normal is the sta
 | --- | --- | --- | --- |
 | Training days a week, at most | 4 | 5, or 6 if set | 6 |
 | Training days in a row, at most | 3 | 6 | 6 |
-| Hard days in a row, at most | 1 | 2 | 3: a quality run may follow a day of heavy leg lifting, with a score of 55 or more |
+| Hard days in a row, at most | 1 | 2 | 2 |
 | Load of the week, against the usual one | At most the same | What the mix gives, as now | The mix, and offers on top until the week is 20% over the usual one |
 | Second session on a lifting day | None | Only if the week was set up with two | An easy ride, a walk or an easy run is offered after the lift |
 | Usual rest days | Always hold | Hold, except after [a missed day](#a-missed-day) | Open with a score of 55 or more |
@@ -782,7 +782,7 @@ A **hard day** has a `hard_run` or `heavy_legs` in it. The **load** is `session_
 
 **On Aggressive the score decides in both directions.** A good one opens a usual rest day, and a very low one is a day of rest, where Normal has an easy day. That is the trade: fewer fixed days off, and the score picks the day instead. By the [estimate above](#recovery-score) that is about one morning in six.
 
-On Normal three hard days in a row can't happen: W1 to W3 and R9 leave room for two. On Aggressive W2 and R9 let a **quality** run follow heavy leg lifting, never a long run. If the score that morning is under 55, the run moves as it does on Normal.
+**Tired legs mean no hard run, at every level,** also with a good score. What makes more room is a [short lift](#what-you-like-and-what-is-only-needed): with fewer than 4 leg sets it isn't `heavy_legs`, so a quality run may be planned for the day after, if the legs aren't [still tired](#load-per-muscle-group).
 
 - **What an opened day gets** is a workout that the week still owes. If it owes none, an easy ride or walk is offered. It never adds a hard workout.
 - **A day that the user can't train stays closed.** Only a usual rest day opens.
@@ -795,9 +795,9 @@ On Normal three hard days in a row can't happen: W1 to W3 and R9 leave room for 
 
 - R0 to R2, R4, every [pain rule](#pain-and-injuries), limits from a visit, and the days after a race or a break.
 - `run_cap`, `run_step` and `week_step`. What Aggressive offers on top has to fit under them.
-- No two hard runs on consecutive days (W1), no lifting on consecutive days (W3), and no leg lifting the day before a long run or a race (W2, W6).
+- No two hard runs on consecutive days (W1), no lifting on consecutive days (W3), no heavy leg lifting the day before a quality or long run, and no leg lifting before a race (R9, W2, W6).
 - The caution points and what they do. A level can add to that, and never takes anything away.
-- **What isn't known never counts as good.** Without a full score for today (a missing night, a partial score, fewer than 28 nights to compare with), Aggressive is Normal for that day: the usual rest days stay, nothing extra is offered, and two hard days in a row are the most. The reason says so: "No recovery score today, so your usual rest day stays."
+- **What isn't known never counts as good.** Without a full score for today (a missing night, a partial score, fewer than 28 nights to compare with), Aggressive is Normal for that day: the usual rest days stay and nothing extra is offered. The reason says so: "No recovery score today, so your usual rest day stays."
 
 **While the user is ill, has a sore spot in `worse` or `stop`, or comes back from a break,** the days are those of Normal or stricter. The level counts again after that.
 
@@ -986,6 +986,19 @@ In very big running weeks the user can switch to **maintain**: same weights, few
 ACWR and `run_cap` use running only.
 
 **Planned: the load of a lift comes from its sets, not from the clock** ([step 53](plan.md#53-lifting-at-your-own-pace)). Someone who lifts at home may do other things in between, so two hours can hold 13 sets. For a lift with known sets, the minutes in `session_load` are `minutes_per_set` (3) × work sets, with the effort as now. Warm-ups and breaks add nothing. How long the lift took is shown, and nothing is worked out from it. That holds for the usual week too, also for lifts from a file. A lift without known sets keeps its minutes, but never more than 60 of them. (Judgment.)
+
+#### Load per muscle group
+
+Planned, [step 57](plan.md#57-load-per-muscle-group). Worked out by itself from the logged sets. Nothing is typed twice, and no picture is imported. All numbers here are judgment.
+
+- **What a set counts:** 1 for its main muscles and 0.5 for its helpers, as for hard sets, times how hard it was: 1 with 0 to 3 reps left, 0.75 with 4 or 5, 0.5 with more. Warm-ups count nothing.
+- **How hard it was** comes from the user's rating. Without one it is worked out from the weight and the reps, against the estimated max from the best set of the last 6 weeks. If that isn't known, or for an exercise with the body, it counts in full.
+- **The usual load** of a muscle is its average week over the last 6 weeks. Imported history counts, so someone who brings in a file has a level on the first day. With less than 3 weeks there is a number and no comparison.
+- **Shown** for each muscle: the last 7 days against the usual, and "fresh" or "still tired". Hard and long runs show beside the legs, as runs, because a kilometer isn't a set.
+- **Still tired:** until the second morning after a lift that gave the muscle at least 4. Until the third morning if that one lift gave it more than half of its usual week and at least 6. "My legs are sore" keeps them tired for that day, and "My legs are fine" is noted but doesn't shorten it.
+- **What it changes:** with tired legs there is no quality or long run, which widens R9 from one day to two or three. The run moves as with [caution points](#caution-points). A lift for a tired muscle is passed over for another workout, or is light. An easy run, a ride and a walk stay. It never makes a day harder, and "fresh" is no reason to add anything.
+- **An old lift without known sets** stays with the careful rule for `heavy_legs`.
+- The user can still [choose otherwise](#override), with the reason in one line.
 
 **Rest between sets, planned with it:** the time from one logged set to the next is kept with the later set. It helps to read a set fairly: the same weight after 1 minute says more than after 20. It is shown beside the set, and two sets are compared only when both rests are known. It never changes a next weight, a load or a pick. A rest that includes a pause, another exercise or a second part of the day is only "long". A file from another app has none, so those stay unknown.
 
@@ -1280,6 +1293,9 @@ Day examples use the [defaults](#config) and the Running mix (1 long, 1 quality 
 
 **18. What can still be chosen.** Mila, no goal. Thursday, easy run planned. So far: rest, quality, lift. Usual week: a long run of 12 km, a quality and an easy run and two lifts, so the cap is 13.2 km. Each version says everything that is under Change today, and what is missing.
 → *a.* 8 km are done: 5.2 are left. An easy run of **5 km**, the light quality run and no long run; "Just run" says 5.2 km at most; 6 km again has the line about distance, and a lift in full "You've already trained today." *b.* The knee is swollen (joint, `worse`) and the one short run is done: **no more runs** that the app writes, and on their own ones it says that it's better not to run. *c.* A new sore spot that isn't described yet: **no run at all**, and why. *d.* The easy day after an emergency sign, with its easy run done: **only a walk**. *e.* Ill: everything is there, each with "You're ill, and rest is the better choice", and "Just run" says no distance. *f.* The inner edge of the shin is swollen (bone edge, `worse`): no short run either, and nothing says to keep one short.
+
+**19. The day after a warning sign.** Nadia, no goal. Thursday, with a lift and an easy run planned. Free on Tuesday, Thursday and Sunday, with room for two on Thursday. Chest pain on Monday, and yesterday a doctor said that training is OK.
+→ *a.* One easy day comes first, and it has one workout. Pick: **light lift**, and no run after it. *b.* The easy run is done instead: **done for today**, and only a walk is left to choose.
 
 **A second hard run that is too much.** Tessa, no goal, runs 20 km a week: a long run, two quality runs and an easy one. Monday, nothing done yet.
 → The runs would come to 8 + 5.4 + 6.4 + 2.5 = 22.3 km, and the week may have 22. So the second quality run is **5.4 km instead of 6.4**, quick and relaxed, and the week has 21.3. With 15 km a week it would be an easy run of 2.5 km.
