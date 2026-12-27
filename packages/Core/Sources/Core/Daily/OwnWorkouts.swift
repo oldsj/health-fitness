@@ -3,7 +3,7 @@
 /// Recording works from the first day, so advice never takes a workout away here. It comes with it, to be read
 /// before the start, as with a pick that the user goes past. What protects the body is firm. What is left out
 /// is what compares the day with a plan: that it is done, and the minutes of the day. Instead, a day has one
-/// run and one lift.
+/// run and one lift, and the easy day after an emergency sign one of the two.
 public struct OwnWorkouts: Hashable, Codable, Sendable {
     public struct Run: Hashable, Codable, Sendable {
         /// The furthest it may go. With nothing known it is the shortest limit there is.
@@ -66,6 +66,13 @@ extension Decision {
             own.liftAdvice = advice(against: lift, from: softRules)
         } else {
             own.liftNote = reasonAgainst(lift, isDone: hasLifted)
+        }
+        if isEasyDayOver {
+            let enough = Reason(
+                text: "This is your first day back after a warning sign, so one workout is enough.",
+                rule: .daily(.ill), uses: [.illness])
+            if own.run != nil { (own.run, own.runAdvice, own.runNote) = (nil, nil, enough) }
+            if own.lift != nil { (own.lift, own.liftAdvice, own.liftNote) = (nil, nil, enough) }
         }
         return own
     }

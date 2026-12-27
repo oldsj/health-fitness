@@ -611,6 +611,53 @@
         "pick": "run_quality", "rule": "plan",
         "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"]
       }
+    },
+    {
+      "id": "19a",
+      "title": "Two planned on the easy day after a warning sign",
+      "today": "2026-03-05",
+      "settings": {"two": [4], "free": [2, 4, 7]},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "rest", "rest", "lift+run_easy", "rest", "rest", "run_long"],
+      "feel": "fine",
+      "emergency": {"days_ago": 3, "cleared_days_ago": 1},
+      "expect": {
+        "pick": "lift", "light": true, "rule": "R1",
+        "week": ["rest", "rest", "rest", "lift", "rest", "rest", "run_long"]
+      }
+    },
+    {
+      "id": "19b",
+      "title": "The same day, with the run done",
+      "today": "2026-03-05",
+      "settings": {"two": [4], "free": [2, 4, 7]},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "rest", "rest", "lift+run_easy", "rest", "rest", "run_long"],
+      "so_far": [{"weekday": 4, "kind": "run_easy", "km": 6}],
+      "feel": "fine",
+      "emergency": {"days_ago": 3, "cleared_days_ago": 1},
+      "expect": {
+        "pick": "rest", "rule": "R3",
+        "week": ["rest", "rest", "rest", "run_easy", "rest", "rest", "lift"]
+      }
     }
   ]
 }

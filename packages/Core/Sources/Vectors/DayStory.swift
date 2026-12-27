@@ -92,6 +92,21 @@ public struct DayStory: Decodable, Sendable {
         public let story: PainStory
     }
 
+    /// An emergency sign, and a doctor's OK since then.
+    public struct Emergency: Decodable, Sendable {
+        public let daysAgo: Int
+        public let clearedDaysAgo: Int?
+
+        fileprivate func wellbeing(before day: LocalDate, midnight: Date) -> WellbeingDay {
+            func at(_ ago: Int) -> Date { midnight.addingTimeInterval(Double(-ago) * 86_400 + 18_000) }
+            let cleared = clearedDaysAgo.map {
+                Report.Clearing(.doctor, day: day.adding(days: -$0), at: at($0))
+            }
+            let report = Report(at: at(daysAgo), deviceID: "phone", cleared: cleared)
+            return WellbeingDay(day: day.adding(days: -daysAgo), emergencies: [.chestPain: [report]])
+        }
+    }
+
     public struct Expected: Decodable, Sendable {
         public let pick: WorkoutKind
         public let second: WorkoutKind?
@@ -125,6 +140,7 @@ public struct DayStory: Decodable, Sendable {
     public let night: Night?
     public let feel: Feel?
     public let spots: [Spot]?
+    public let emergency: Emergency?
     /// What the user chose under Change today.
     public let choice: WorkoutKind?
     public let expect: Expected
@@ -207,6 +223,7 @@ public struct DayStory: Decodable, Sendable {
                 midnight: midnight.addingTimeInterval(Double(-spot.openedDaysAgo) * 86_400),
                 through: spot.openedDaysAgo)
         }
+        past.wellbeing.days = emergency.map { [$0.wellbeing(before: day, midnight: midnight)] } ?? []
         past.targets = goal.map {
             var targets = WeekTargets($0.intent)
             targets.weekKm = $0.weekKm

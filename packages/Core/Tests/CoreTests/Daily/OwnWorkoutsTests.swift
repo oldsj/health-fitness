@@ -138,7 +138,7 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
     } else if own.race == nil {
         // Only what is firm takes it away, or a run that was done.
         #expect(own.runNote != nil && own.runAdvice == nil)
-        #expect(hasRun || firm.forbidsRuns || firm.blockedRuns.contains(.easy))
+        #expect(hasRun || day.isEasyDayOver || firm.forbidsRuns || firm.blockedRuns.contains(.easy))
     }
 
     if daysToRace != 0 { #expect(own.race == nil) }
@@ -158,8 +158,15 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
     } else {
         #expect(own.liftNote != nil && own.liftAdvice == nil)
         #expect(
-            firm.forbidsLifts || firm.lift == .none || daysToRace == 0
+            firm.forbidsLifts || firm.lift == .none || daysToRace == 0 || day.isEasyDayOver
                 || knowsTraining && spot.lifts.contains { $0.day == spot.day })
+    }
+
+    // With a pick too, the easy day after an emergency sign has one workout. Then there is a walk.
+    if day.isEasyDayOver {
+        let pick = snapshot.decide(today)
+        #expect(!pick.pick.kind.isTraining)
+        #expect(!(pick.alternatives + pick.somethingElse).contains { $0.choice.kind.isTraining })
     }
 }
 

@@ -168,7 +168,8 @@ struct Decision {
         usualMinutes = plain.config.plan.freeDay(day)?.minutes
         minutes = today.minutes ?? usualMinutes
         (isDone, left) = Self.whatIsLeft(
-            plain.done.kinds(on: day), log[day], saved, today.choice?.kind, day, isRaceDay: isRaceDay)
+            plain.done.kinds(on: day), log[day], saved, today.choice?.kind, day, isRaceDay: isRaceDay,
+            hasOne: first.isBackFromEmergency)
         let kinds = Self.plannedKinds(plain, saved, left, isRaceDay: isRaceDay, isDone: isDone)
         planned = kinds.compactMap { [plain, usualMinutes] in
             plain.workout($0, on: day, Limits(), minutes: usualMinutes, log)
@@ -205,11 +206,14 @@ struct Decision {
     }
 
     /// Whether today's workout is done, and the other one of a day with two if not.
+    ///
+    /// - Parameter hasOne: The easy day after an emergency sign has one workout, whatever it was.
     private static func whatIsLeft(
         _ done: [WorkoutKind], _ entry: TrainingDay?, _ saved: SavedWeek?, _ choice: WorkoutKind?,
-        _ day: LocalDate, isRaceDay: Bool
+        _ day: LocalDate, isRaceDay: Bool, hasOne: Bool
     ) -> (isDone: Bool, left: [WorkoutKind]?) {
         let trained = entry?.isTraining == true
+        if hasOne, trained { return (true, nil) }
         // Only something else than the week has: today has had its training, and the week still owes the rest.
         guard !done.isEmpty else { return (trained && !isRaceDay, nil) }
         if let choice, done.contains(choice) { return (true, nil) }
@@ -288,6 +292,7 @@ struct Decision {
     private static func ask(_ rules: DailyRules, _ minutes: Int?, _ config: Config) -> WeekPlanner.Ask {
         var ask = WeekPlanner.Ask(limits: rules.limits, minutes: minutes)
         ask.hasCaution = rules.caution.points >= config.caution.easy
+        ask.hasOne = rules.isBackFromEmergency
         return ask
     }
 
@@ -410,8 +415,12 @@ struct Decision {
         return limits
     }
 
+    /// The easy day after an emergency sign has one workout. This one has had it.
+    var isEasyDayOver: Bool { normalRules.isBackFromEmergency && isDone }
+
     /// `nil` if the user may not choose it.
     func workout(for choice: Choice) -> Workout? {
+        if isEasyDayOver, choice.kind.isTraining { return nil }
         if choice.kind == .race, !isRaceDay { return nil }
         // The extra is never more than it was offered as, whatever was said since. Ruled out, it is gone.
         if !choice.isLight, missedBefore?.kind == choice.kind { return extraWorkout?.workout }

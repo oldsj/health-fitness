@@ -301,7 +301,7 @@ A check-in after a session belongs to the day of the session, also when it is sa
 
 Back pain with numbness, weakness or tingling in both legs, numbness around the genitals, or new bladder or bowel trouble is an emergency (R0).
 
-**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill, and it holds for a race too: a race is the hardest effort there is, so it waits until an easy day has gone well. Feeling fine again isn't enough. A mis-tap can be taken back within 10 minutes; after that, only a doctor's OK counts.
+**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill: a day with training and without a `hard_run`. It has one workout, also when the week had two on it. After any training there is only a walk to choose that day. It holds for a race too: a race is the hardest effort there is, so it waits until an easy day has gone well. Feeling fine again isn't enough. A mis-tap can be taken back within 10 minutes; after that, only a doctor's OK counts.
 
 **Signs that mean `worse`:** limping while running, any swelling, a dull spread ache when hopping, or, outside the bone areas, pain when walking.
 
@@ -1277,6 +1277,9 @@ Day examples use the [defaults](#config) and the Running mix (1 long, 1 quality 
 
 **17. A big week, but not of running.** Ivo, no goal. Tuesday, quality planned. Usual week: a long, a quality and an easy run and two lifts, a load of about 1,180. This Saturday also had 150 minutes of tennis at effort 5.
 → With today's plan the last 7 days come to 1.6 times the usual week, one point. *a.* Tired too: 2 points, R8. Pick: **easy run**. Reason: "You feel tired and you've trained more than usual this week, so today is easy. Quality moves to tomorrow." *b.* Fine: one point changes nothing, and the quality run stays.
+
+**19. The day after a warning sign.** Nadia, no goal. Thursday, with a lift and an easy run planned. Free on Tuesday, Thursday and Sunday, with room for two on Thursday. Chest pain on Monday, and yesterday a doctor said that training is OK.
+→ *a.* One easy day comes first, and it has one workout. Pick: **light lift**, and no run after it. *b.* The easy run is done instead: **done for today**, and only a walk is left to choose.
 
 **A second hard run that is too much.** Tessa, no goal, runs 20 km a week: a long run, two quality runs and an easy one. Monday, nothing done yet.
 → The runs would come to 8 + 5.4 + 6.4 + 2.5 = 22.3 km, and the week may have 22. So the second quality run is **5.4 km instead of 6.4**, quick and relaxed, and the week has 21.3. With 15 km a week it would be an easy run of 2.5 km.
