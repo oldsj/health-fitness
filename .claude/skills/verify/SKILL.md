@@ -28,13 +28,17 @@ run=.wrangler/verify
 if [ -f $run/pid ] && kill -0 "$(cat $run/pid)" 2>/dev/null; then
   echo "Already running at $(cat $run/url). Stop it first."
 else
-  mkdir -p $run && rm -f $run/url
+  mkdir -p $run && rm -f $run/url $run/access-vars
   if [ ! -f $run/operator-key ]; then
     openssl rand -hex 32 | tr -d '\n' >$run/operator-key
     openssl rand -hex 32 >$run/data-key
-    { echo "OPERATOR_KEY_HASH=$(shasum -a 256 <$run/operator-key | cut -d' ' -f1)"
-      echo "DATA_KEYS=$(cat $run/data-key)"; } >$run/vars
   fi
+  nohup node scripts/access.mjs $run >$run/access.log 2>&1 </dev/null &   # stands in for Cloudflare Access
+  echo $! >$run/access-pid
+  for _ in $(seq 50); do [ -s $run/access-vars ] && break; sleep 0.1; done
+  { echo "OPERATOR_KEY_HASH=$(shasum -a 256 <$run/operator-key | cut -d' ' -f1)"
+    echo "DATA_KEYS=$(cat $run/data-key)"
+    cat $run/access-vars; } >$run/vars
   touch $run/out.log && from=$(wc -l <$run/out.log)   # a restart adds to the log
   WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true \
   WRANGLER_LOG_PATH=$run/wrangler.log WRANGLER_REGISTRY_PATH=$run/registry \
@@ -51,7 +55,7 @@ else
 fi
 ```
 
-`--local` turns off remote bindings; never use `--remote` or `--tunnel`. The operator key and the data key are made up here. The Worker gets a hash of the first and the second itself, in `.wrangler/verify/vars`. If the code needs another secret, put an invented `NAME=value` there before starting. That file is used instead of `.dev.vars`, which may hold real values: don't open it.
+`--local` turns off remote bindings; never use `--remote` or `--tunnel`. The operator key and the data key are made up here. The Worker gets a hash of the first and the second itself, in `.wrangler/verify/vars`. The operator's routes also want a sign-in with Cloudflare Access, so `scripts/access.mjs` plays its part, with a key that is new at each start. The Worker trusts it only because `vars` names its address. If the code needs another secret, put an invented `NAME=value` there before starting. That file is used instead of `.dev.vars`, which may hold real values: don't open it.
 
 **3. Send real requests.** First write these helpers. Each block below starts by reading them, and every request prints its status. What the phone knows is in a file, so it is still there after a restart.
 
@@ -59,8 +63,8 @@ fi
 cat >.wrangler/verify/ask.sh <<'EOF'
 run=.wrangler/verify
 records=../vectors/store/export-5.json   # invented, one of every kind
-ask() { curl -sS -w '%{stderr}\n%{http_code}\n' -X "$1" "$(cat $run/url)/v1/$2" -H "authorization: Bearer $3" -d "${4-}"; }
-ops() { ask "$1" "ops/$2" "$(cat $run/operator-key)" "${3-}"; }
+ask() { curl -sS -w '%{stderr}\n%{http_code}\n' -X "$1" "$(cat $run/url)/v1/$2" -H "authorization: Bearer $3" -H "cf-access-jwt-assertion: ${5-}" -d "${4-}"; }
+ops() { ask "$1" "ops/$2" "$(cat $run/operator-key)" "${3-}" "$(cat $run/access-token)"; }
 phone() { ask "$1" "$2" "$(jq -r .token $run/phone)" "${3-}"; }
 pair() { ask POST pair none "{\"code\":\"$1\",\"name\":\"Phone\"}"; }
 # send_changes <jq filter that makes the changes from the invented file>
@@ -68,11 +72,12 @@ send_changes() { phone POST sync "$(jq -c --slurpfile p $run/phone "{store_id:\$
 EOF
 ```
 
-Pairing. Wrong, right, and used:
+Pairing. Without a sign-in, with a wrong key, with a wrong code, right, and used:
 
 ```sh
 . .wrangler/verify/ask.sh
-ask GET ops/status wrong-key                        # 401
+ask GET ops/status "$(cat $run/operator-key)"       # 401
+ask GET ops/status wrong-key "" "$(cat $run/access-token)"   # 401, the same answer
 ops POST pairing-codes '{}' | jq -r .code >$run/code   # 200
 pair AAAAAAAAAA                                     # 401 wrong_code
 pair "$(cat $run/code)" >$run/phone                 # 200
@@ -139,7 +144,7 @@ nice -n 15 npm run restore-check
 ```sh
 . .wrangler/verify/ask.sh
 sed -n '/Ready on/,$p' $run/out.log
-{ jq -r '.records[]|.id,.edited_at' $records; jq -r .token $run/phone $run/copy-phone; cat $run/code $run/data-key $run/operator-key; echo; } >$run/secrets
+{ jq -r '.records[]|.id,.edited_at' $records; jq -r .token $run/phone $run/copy-phone; cat $run/code $run/data-key $run/operator-key; echo; cat $run/access-token; echo; echo operator@example.com; } >$run/secrets
 wc -l <$run/secrets                                 # what it looks for: must not be 0
 grep -cFf $run/secrets $run/out.log                 # must print 0
 ```
@@ -147,12 +152,16 @@ grep -cFf $run/secrets $run/out.log                 # must print 0
 **5. Stop only what you started.** Never use `pkill` or `killall`: other worktrees run the same program.
 
 ```sh
-pid=$(cat .wrangler/verify/pid)
-if ps -o command= -p "$pid" | grep -qF "$PWD/node_modules/.bin/wrangler"; then
-  kill "$pid"
-  while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
-  echo stopped
-fi
+stop() {   # <file with its number> <what it runs>
+  pid=$(cat ".wrangler/verify/$1")
+  if ps -o command= -p "$pid" | grep -qF "$2"; then
+    kill "$pid"
+    while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
+    echo stopped
+  fi
+}
+stop pid "$PWD/node_modules/.bin/wrangler"
+stop access-pid "scripts/access.mjs .wrangler/verify"
 ```
 
 The data is still there, so run step 2 again to prove that something survives a restart. When you are done, stop it and delete the folder:
