@@ -405,8 +405,11 @@ extension Core::Workout {
     /// How to do it, a line each.
     func how(_ unit: WeekSettings.DistanceUnit) -> [String] {
         if isFree {
-            return ["As far as you like"]
-                + (run?.mostKm.map { ["Up to \(unit.limit(km: $0)) is best today"] } ?? [])
+            let most = run?.mostKm.map { unit.limit(km: $0) }
+            if run?.isAgainstAdvice == true {
+                return [run?.mostKm == 0 ? "No distance left today" : most.map { "\($0) at most" } ?? "Short"]
+            }
+            return ["As far as you like"] + (most.map { ["Up to \($0) is best today"] } ?? [])
         }
         var lines: [String] = []
         // Nothing shortens a race, and it isn't easy.
@@ -442,7 +445,7 @@ extension Option {
 
     /// "6 km, about 36 min, like on Tuesday"
     func line(_ unit: WeekSettings.DistanceUnit, on today: LocalDate) -> String {
-        if workout.isFree { return "As far as you like" }
+        if workout.isFree { return workout.how(unit)[0] }
         let like = choice.own?.like.map { day in
             // The same weekday can be in both weeks.
             "like \(today.days(since: day) < 7 ? day.name(on: today).onDay : "on \(day.shortText())")"

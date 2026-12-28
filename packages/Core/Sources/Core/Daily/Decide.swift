@@ -583,11 +583,14 @@ final class Decision {
         return limits
     }
 
-    /// The furthest for a run without a plan. `nil` if no run is better today: then no distance is good either.
-    var mostOfOwnRun: Double? {
+    /// The furthest for a run without a plan. It holds on every day, also when no run is better.
+    var mostOfOwnRun: Double? { rulesForOwn.compactMap(\.limits.maxRunKm).min() }
+
+    /// No run is better today, or none worth the name is left.
+    var isRunAgainstAdvice: Bool {
+        if let mostOfOwnRun, mostOfOwnRun < RunLengths.shortestKm { return true }
         let against = rulesForOwn.filter { $0.rule != .gettingWorse || !normalRules.isShortRunLeft }
-        guard !Limits.strictest(against.map(\.limits)).allowsNoRun else { return nil }
-        return rulesForOwn.compactMap(\.limits.maxRunKm).min()
+        return Limits.strictest(against.map(\.limits)).allowsNoRun
     }
 
     private func ownWorkout(for choice: Choice) -> Workout? {
@@ -603,6 +606,7 @@ final class Decision {
             workout?.own = own
         } else {
             workout = planner.own(own, choice.kind, on: day, limits, most: mostOfOwnRun, log)
+            if isRunAgainstAdvice, workout?.isFree == true { workout?.run?.isAgainstAdvice = true }
         }
         return workout.flatMap { limits.allows($0) ? $0 : nil }
     }

@@ -562,6 +562,7 @@ const PLANNED: Open = Fields(&[
             // Both can come from what a doctor said.
             ("noHills", Never),
             ("mostKm", Never),
+            ("isAgainstAdvice", Never),
             (
                 "session",
                 Word(&[

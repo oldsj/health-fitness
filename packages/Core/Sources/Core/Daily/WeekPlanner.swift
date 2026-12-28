@@ -868,7 +868,7 @@ final class WeekPlanner: Sendable {
         run.own = own
         run.run = RunDetails(km: km, blocks: [], effort: Int(config.training.easyEffort))
         if own.km == nil {
-            run.run?.mostKm = most.flatMap { $0 >= RunLengths.shortestKm ? $0 : nil }
+            run.run?.mostKm = most
         } else {
             let steady = steady(km, nil, .feel)
             run.run?.blocks = steady.blocks

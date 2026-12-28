@@ -131,7 +131,9 @@ private struct ClaudeText {
 
     private func workout(_ workout: Core::Workout) -> String {
         // The distance in it is only there to lay out the week.
-        if workout.isFree { return "run, as far as I like" }
+        if workout.isFree {
+            return workout.run?.isAgainstAdvice == true ? "run without a plan" : "run, as far as I like"
+        }
         return [
             word(workout.kind), workout.run?.session.map { $0.rawValue.replacing("_", with: " ") },
             workout.run.map { distance($0.km) }, workout.minutes.map { "\($0) min" },

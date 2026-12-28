@@ -568,7 +568,7 @@ extension Decision {
         }
         guard !advice.isEmpty else { return said }
         // There may be no run left today, and the choice is still theirs.
-        let isBetterNot = note != nil && (mostOfOwnRun ?? 0) < RunLengths.shortestKm
+        let isBetterNot = note != nil && isRunAgainstAdvice
         let listed = advice.dropLast().joined(separator: ", ")
         let text =
             (isBetterNot ? "if you run, " : "")
@@ -705,9 +705,8 @@ extension Decision {
         let text =
             switch fired.rule {
             case .spacing: "Legs may still be tired from yesterday."
-            case .ill:
-                fired.reasons.contains(.ill)
-                    ? "You're sick, and rest is the better choice." : "\(cause.text)."
+            case .ill where fired.reasons.contains(.ill):
+                kind.isRun || kind == .lift ? Self.withFever : "You're sick, and rest is the better choice."
             case .gettingWorse where kind.isRun:
                 normalRules.isShortRunLeft
                     ? "\(cause.text). Keep it short, and stop if it hurts."
@@ -716,6 +715,9 @@ extension Decision {
             }
         return Reason(text: text, rule: .daily(fired.rule), uses: cause.uses)
     }
+
+    /// Running with a fever can harm the heart, so it comes with every run and lift that is started all the same.
+    static let withFever = "You're sick. With a fever, don't run, lift hard or race."
 
     // MARK: What would change it
 

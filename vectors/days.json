@@ -94,7 +94,7 @@
         "week": ["lift", "run_easy", "rest", "rest", "lift", "rest", "run_long"],
         "change_today": [
           {"kind": "walk"},
-          {"kind": "run_easy", "own": true, "rule": "R7"},
+          {"kind": "run_easy", "own": true, "most_km": 9.9, "rule": "R7"},
           {"kind": "run_easy", "own": true, "km": 5.0, "rule": "R7"},
           {"kind": "run_long", "own": true, "km": 9.0, "rule": "R7"},
           {"kind": "lift", "own": true, "rule": "R7"},
@@ -710,7 +710,7 @@
         "pick": "rest", "rule": "R3",
         "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "rest"],
         "change_today": [
-          {"kind": "run_easy", "own": true, "rule": "R4"},
+          {"kind": "run_easy", "own": true, "most_km": 0.0, "rule": "R4"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R4"},
           {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R4"},
           {"kind": "lift", "own": true, "rule": "R3"},
@@ -795,7 +795,7 @@
         "pick": "rest", "rule": "R1",
         "week": ["rest", "run_quality", "lift", "rest", "lift", "run_easy", "run_long"],
         "change_today": [
-          {"kind": "run_easy", "own": true, "rule": "R1"},
+          {"kind": "run_easy", "own": true, "most_km": 13.2, "rule": "R1"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R1"},
           {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R1"},
           {"kind": "lift", "own": true, "rule": "R1"},
@@ -841,7 +841,7 @@
         "week": ["rest", "run_quality", "lift", "rest", "lift", "rest", "rest"],
         "change_today": [
           {"kind": "walk"},
-          {"kind": "run_easy", "own": true, "rule": "R4"},
+          {"kind": "run_easy", "own": true, "most_km": 3.0, "rule": "R4"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R4"},
           {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R4"},
           {"kind": "lift"}
@@ -882,7 +882,7 @@
         "pick": "rest", "rule": "R3",
         "week": ["rest", "run_quality", "lift", "run_easy", "lift", "run_easy", "rest"],
         "change_today": [
-          {"kind": "run_easy", "own": true, "rule": "R10"},
+          {"kind": "run_easy", "own": true, "most_km": 0.0, "rule": "R10"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R10"},
           {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R10"},
           {"kind": "lift", "own": true, "rule": "R3"},
@@ -927,7 +927,7 @@
         "pick": "rest", "rule": "R3",
         "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_easy"],
         "change_today": [
-          {"kind": "run_easy", "own": true, "rule": "R10"},
+          {"kind": "run_easy", "own": true, "most_km": 0.0, "rule": "R10"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R10"},
           {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R10"},
           {"kind": "lift", "own": true, "rule": "R3"},
@@ -1106,7 +1106,7 @@
         "pick": "rest", "rule": "R3",
         "week": ["rest", "run_quality", "lift", "run_easy+run_easy", "lift", "rest", "run_easy"],
         "change_today": [
-          {"kind": "run_easy", "own": true, "rule": "R10"},
+          {"kind": "run_easy", "own": true, "most_km": 0.0, "rule": "R10"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R10"},
           {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R10"},
           {"kind": "lift", "own": true, "rule": "R3"},

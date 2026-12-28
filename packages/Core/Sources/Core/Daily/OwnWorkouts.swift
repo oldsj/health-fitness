@@ -106,12 +106,15 @@ extension Decision {
     private func advice(against workout: Workout, from rules: [FiredRule]) -> Reason? {
         guard let fired = rules.first(where: { $0.limits.rulesOut(workout) }) else { return nil }
         let (cause, uses) = cause(fired)
-        let because = fired.reasons.contains(.ill) ? "You're sick" : cause
+        // It is only asked about a run, a race and a lift.
+        if fired.reasons.contains(.ill) {
+            return Reason(text: Self.withFever, rule: .daily(fired.rule), uses: uses)
+        }
         let better =
             fired.limits.blockedRuns.contains(.easy)
             ? "rest is the better choice" : "an easy day is the better choice"
         return Reason(
-            text: "\(because), so \(better)\(because.hasSuffix("today") ? "" : " today").",
+            text: "\(cause), so \(better)\(cause.hasSuffix("today") ? "" : " today").",
             rule: .daily(fired.rule), uses: uses)
     }
 
