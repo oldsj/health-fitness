@@ -177,7 +177,16 @@ private struct PickPage: View {
         )
         .disabled(isStarting)
         .sheet(item: $checking) { CheckIn(spot: $0.spot, ask: $0.ask).environment(model) }
-        .sheet(isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })) {
+        .sheet(
+            isPresented: Binding(
+                get: { asking != nil },
+                set: {
+                    // Closed without an answer. After OK it is `nil` already.
+                    guard !$0, asking != nil else { return }
+                    asking = nil
+                    model.takeBackTap()
+                })
+        ) {
             LiftAccess(lifting: model.lifting) {
                 guard let shown = asking else { return }
                 asking = nil

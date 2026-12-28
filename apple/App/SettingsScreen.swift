@@ -350,6 +350,7 @@ private struct NightlyRows: View {
 
     /// Whether there is a second copy, and from when.
     private var outside: String {
+        if model.local.hasUndatedCopy { return "Date not known" }
         guard let last = model.local.lastCopy, last <= .now else { return "None yet" }
         return last.formatted(date: .abbreviated, time: .omitted)
     }

@@ -799,8 +799,18 @@ final class AppModel {
         _ = attempt("Nothing was brought in") {
             let isOpen = url.startAccessingSecurityScopedResource()
             defer { if isOpen { url.stopAccessingSecurityScopedResource() } }
-            let result = try store.bringIn(Data(contentsOf: url))
-            try file.update { $0.hasCopy = true }
+            let data = try Data(contentsOf: url)
+            let result = try store.bringIn(data)
+            let lifts = try Store.liftCount(inExport: data)
+            let day = Store.exportDay(ofFile: url.lastPathComponent).flatMap {
+                Calendar(identifier: .gregorian).date(
+                    from: DateComponents(year: $0.date.year, month: $0.date.month, day: $0.date.day))
+            }
+            try file.update {
+                $0.hasCopy = true
+                $0.copyWasBroughtIn(
+                    from: url.resolvingSymlinksInPath().path, lifts: lifts, madeOn: day, now: .now)
+            }
             try loadChange()
             problem = Problem(
                 title: "The copy is in",

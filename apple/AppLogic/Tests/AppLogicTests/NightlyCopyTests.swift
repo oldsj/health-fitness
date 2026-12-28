@@ -197,9 +197,28 @@ private final class Nights {
     #expect(state.needsCopy(now: now, lifts: lifts) == .liftsHaveNone, "saved before the first lift")
     state.copyWasSaved(in: "/Server/Copies", at: now, lifts: lifts)
     #expect(state.needsCopy(now: now.addingTimeInterval(13 * 86_400), lifts: lifts + 1) == nil)
+    #expect(state.needsCopy(now: now, lifts: lifts + 5) == .newLifts, "too many to wait")
     let later = now.addingTimeInterval(14 * 86_400)
     #expect(state.needsCopy(now: later, lifts: lifts) == .other)
     #expect(state.needsCopy(now: later, lifts: lifts + 1) == .newLifts)
     state.copiedLifts = nil
     #expect(state.needsCopy(now: now, lifts: lifts) == .liftsMayBeMissing, "unknown is not a yes")
+}
+
+/// The file that a new phone was filled from is a second copy, with the day in its name and never with today's.
+@Test func aCopyThatWasBroughtInCountsForItsLifts() throws {
+    var state = try Phone().file.state
+    let day = now.addingTimeInterval(-3 * 86_400)
+    state.copyWasBroughtIn(from: "/File Provider Storage/copy.json", lifts: 3, madeOn: day, now: now)
+    #expect(state.needsCopy(now: now, lifts: 3) == .liftsHaveNone, "it is only on this phone")
+    state.copyWasBroughtIn(from: "/Server/copy.json", lifts: 3, madeOn: nil, now: now)
+    #expect(state.needsCopy(now: now, lifts: 3) == nil && state.lastCopy == nil && state.hasUndatedCopy)
+    state.copyWasBroughtIn(from: "/Server/copy.json", lifts: 3, madeOn: day, now: now)
+    #expect(state.lastCopy == day && !state.hasUndatedCopy)
+    // An older file changes nothing.
+    state.copyWasBroughtIn(from: "/Server/old.json", lifts: 9, madeOn: day - 86_400, now: now)
+    #expect(state.lastCopy == day && state.needsCopy(now: now, lifts: 8) == .newLifts)
+
+    #expect(Store.exportDay(ofFile: Store.exportFileName(on: Day(today))) == Day(today))
+    #expect(Store.exportDay(ofFile: "copy.json") == nil)
 }

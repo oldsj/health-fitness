@@ -53,6 +53,8 @@ public struct LocalState: Codable, Equatable, Sendable {
     public var liftWishes: LiftWishes?
     /// On the watch, the same in place of what came from the phone.
     var liftChoice: LiftChoice?
+    /// On the watch, what the last tap on Run or Lift beside the pick chose, until it is kept.
+    public internal(set) var tapped: TappedStart?
     /// On the phone, what the user said on the page about Claude. `nil` until they answer it.
     var claudeChoice: ClaudeChoice?
 
@@ -70,6 +72,12 @@ public struct LocalState: Codable, Equatable, Sendable {
     /// "Save a copy" is suggested this long after the last one.
     public static let daysBetweenCopies = 14
 
+    /// So many lifts that are in no copy outside this phone are too many to wait for.
+    static let newLiftsThatDoNotWait = 5
+
+    /// There is a copy outside this phone, but nobody knows from when.
+    public var hasUndatedCopy: Bool { lastCopy == nil && copiedLifts ?? 0 > 0 }
+
     /// Reading the past has begun, also in a version that didn't remember the tap.
     public var hasBegun: Bool { isSetUp || isOpeningBegun == true || health.monthsDone > 0 }
 
@@ -81,7 +89,7 @@ public struct LocalState: Codable, Equatable, Sendable {
         case liftsHaveNone
         /// The copy is from a version that didn't count them, so nobody knows whether it has any.
         case liftsMayBeMissing
-        /// The last copy is old, and lifts came in since.
+        /// The last copy is old and lifts came in since, or many did.
         case newLifts
         case other
     }
@@ -94,8 +102,10 @@ public struct LocalState: Codable, Equatable, Sendable {
     public func needsCopy(now: Date, lifts: Int) -> CopyNeed? {
         let copy = lastCopy.flatMap { $0 <= now ? $0 : nil }
         // A copy from before the first lift has none of them.
-        if lifts > 0, copy == nil || copiedLifts == 0 { return .liftsHaveNone }
+        if lifts > 0, copiedLifts == 0 || copiedLifts == nil && copy == nil { return .liftsHaveNone }
         if lifts > 0, copiedLifts == nil { return .liftsMayBeMissing }
+        // Many at once, such as an import, don't wait either.
+        if let copiedLifts, lifts - copiedLifts >= Self.newLiftsThatDoNotWait { return .newLifts }
         if let last = copy ?? (firstOpened <= now ? firstOpened : nil),
             now.timeIntervalSince(last) < Double(Self.daysBetweenCopies) * 86_400
         {
@@ -111,6 +121,22 @@ public struct LocalState: Codable, Equatable, Sendable {
     ///   - lifts: How many are in it.
     public mutating func copyWasSaved(in path: String, at now: Date, lifts: Int) {
         if !NightlyCopies.isOnThisPhone(path) { (lastCopy, copiedLifts) = (now, lifts) }
+    }
+
+    /// The file of a copy that was brought in is still there, so it counts like one that was saved. Not if it is
+    /// only on this phone, or if one is known that is as new.
+    ///
+    /// - Parameters:
+    ///   - lifts: How many are in the file.
+    ///   - day: The start of the day it was made on, if that is known. Without it the date stays open.
+    public mutating func copyWasBroughtIn(from path: String, lifts: Int, madeOn day: Date?, now: Date) {
+        guard !NightlyCopies.isOnThisPhone(path), lifts >= copiedLifts ?? 0 else { return }
+        if let day, day <= now {
+            guard lastCopy.map({ $0 < day || $0 > now }) ?? true else { return }
+            (lastCopy, copiedLifts) = (day, lifts)
+        } else if lastCopy == nil {
+            copiedLifts = lifts
+        }
     }
 
     /// On the watch, what the user asked of today's lift, there or on the phone.

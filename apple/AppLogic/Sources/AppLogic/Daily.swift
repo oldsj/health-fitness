@@ -306,7 +306,11 @@ extension Writer {
     }
 
     /// Saves what the user chose under Change today. `nil` goes back to the app's own pick.
-    public func choose(_ choice: Core::Choice?, insteadOf pick: Recommendation, _ known: Known) throws {
+    /// Returns the ID of what was saved.
+    @discardableResult
+    public func choose(
+        _ choice: Core::Choice?, insteadOf pick: Recommendation, _ known: Known
+    ) throws -> RecordID {
         let kind: UserOverride.OverrideKind
         switch choice {
         case .some(.notToday): kind = .notToday
@@ -317,7 +321,7 @@ extension Writer {
         case .some: kind = .somethingElse
         case nil: kind = .swap
         }
-        try save(
+        return try save(
             UserOverride(
                 day: Day(known.today), pickID: try reader.lastPick(on: Day(known.today))?.id, kind: kind,
                 from: Core::Choice(pick.pick.kind, isLight: pick.pick.isLight).json(), to: choice?.json()))
@@ -350,11 +354,14 @@ extension Reader {
 
     /// What the user last chose for a day.
     func choice(on day: Day) throws -> Core::Choice? {
-        let last = try all(UserOverride.self, days: day...day).max {
-            ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID)
-        }
-        return try last?.body.to.map {
+        try lastChoice(on: day)?.body.to.map {
             try JSONDecoder().decode(Core::Choice.self, from: Data($0.text.utf8))
+        }
+    }
+
+    func lastChoice(on day: Day) throws -> Saved<UserOverride>? {
+        try all(UserOverride.self, days: day...day).max {
+            ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID)
         }
     }
 }
@@ -454,7 +461,7 @@ extension WeekShift {
 
 /// What a screen says about today's workout at the tap on Start: what it is and, if the user chose it, what the
 /// rules have against it. A new line can come while the workout stays, and it has to be read before the start.
-public struct PickOnScreen: Hashable, Sendable {
+public struct PickOnScreen: Hashable, Codable, Sendable {
     let workout: Core::Workout
     let line: Reason?
 }

@@ -76,6 +76,38 @@ extension Store {
     }
 }
 
+/// A choice that one tap on Run or Lift made. If nothing comes of it, the day is as it was before.
+public struct TappedStart: Codable, Equatable, Sendable {
+    let day: LocalDate
+    /// Of what was saved.
+    let id: String
+    let before: Core::Choice?
+    let onScreen: PickOnScreen
+}
+
+extension Writer {
+    /// Saves it like a choice under Change today.
+    public func choose(
+        _ start: OtherStart, insteadOf pick: Recommendation, _ known: Known
+    ) throws -> TappedStart {
+        let id = try choose(start.option.choice, insteadOf: pick, known)
+        return TappedStart(day: known.today, id: id.text, before: known.choice, onScreen: start.onScreen)
+    }
+
+    /// Goes back to what was chosen before the tap. Changes nothing if the user or the day has moved on since: another
+    /// choice, also the same one under Change today, or something that today says differently now.
+    public func takeBack(_ tapped: TappedStart, _ pick: Recommendation, _ known: Known) throws {
+        guard tapped.day == known.today, tapped.onScreen == pick.onScreen,
+            try reader.lastChoice(on: Day(known.today))?.id.text == tapped.id
+        else { return }
+        try choose(tapped.before, insteadOf: pick, known)
+    }
+}
+
+extension LocalState {
+    public mutating func wasTapped(_ start: TappedStart?) { tapped = start }
+}
+
 extension Known {
     /// `nil` if choosing it would give another workout than the list says.
     fileprivate func start(

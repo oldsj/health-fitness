@@ -99,6 +99,7 @@ extension Pair {
     let there = try pair.phone.store.read { try $0.lifts().map(\.id) }
     #expect(there == [first.id, second.id])
     #expect(try pair.phone.store.read { try $0.liftCount() } == 2)
+    #expect(try Store.liftCount(inExport: pair.phone.store.export()) == 2)
     #expect(try pair.phone.store.read { try $0.lift(second.id) } == second)
 }
 
@@ -730,4 +731,41 @@ private actor FakeLiftHealth: LiftHealth {
 
     try open(.calf, .clotSigns, at: now + 120)
     #expect(try others(at: now + 120).0 == OtherStarts())
+}
+
+/// Nothing came of the tap, so the choice from before it is back. One that the user made since stays.
+@Test func aTapThatStartsNothingIsTakenBack() async throws {
+    let pair = try await Pair().withWorkouts()
+    func day(_ time: Date) throws -> (Recommendation, Known) {
+        let day = try #require(try pair.today(at: time))
+        return (try #require(day.pick), day.known)
+    }
+    func tapRun(at time: Date) throws -> TappedStart {
+        let (pick, known) = try day(time)
+        let others = try pair.watch.store.otherStarts(pick, known, runs: true, wishes: nil, now: time)
+        let run = try #require(others.run)
+        var tapped: TappedStart?
+        try pair.watch.store.write(now: time) { tapped = try $0.choose(run, insteadOf: pick, known) }
+        return try #require(tapped)
+    }
+    func takeBack(_ tapped: TappedStart, at time: Date) throws -> Core::Choice? {
+        // As after a restart in the middle of it.
+        let saved = try JSONDecoder().decode(TappedStart.self, from: JSONEncoder().encode(tapped))
+        let (pick, known) = try day(time)
+        try pair.watch.store.write(now: time) { try $0.takeBack(saved, pick, known) }
+        return try day(time).1.choice
+    }
+    let (first, before) = try day(now)
+    try pair.watch.store.write(now: now) { try $0.choose(.notToday, insteadOf: first, before) }
+
+    let tapped = try tapRun(at: now + 1)
+    #expect(try day(now + 1).0.pick.kind == .easy)
+    #expect(try takeBack(tapped, at: now + 2) == .notToday)
+
+    // The same run again, but under Change today.
+    let again = try tapRun(at: now + 3)
+    let (pick, known) = try day(now + 3)
+    let choice = try #require(known.choice)
+    try pair.watch.store.write(now: now + 4) { try $0.choose(choice, insteadOf: pick, known) }
+    #expect(try takeBack(again, at: now + 5) == choice)
 }
