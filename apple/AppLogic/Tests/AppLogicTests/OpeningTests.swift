@@ -154,6 +154,41 @@ private func weeks(
     }
 }
 
+/// Short walks are a habit on top of any day, and lifting is kept up. A week full of walks with one lift was a mistake.
+@Test func shortWalksTakeNoDayAndLiftsAreTwo() async throws {
+    func guess(
+        _ days: [Int: [HealthWorkout.Kind]], spot: Bool = false
+    ) async throws -> (Phone, WeekSettings) {
+        let phone = try Phone()
+        try await phone.read(FakeHealth(weeks(before: today.weekStart, days)))
+        // As an older version left it, with a sore spot that keeps the week as it is.
+        if spot {
+            try phone.guess()
+            var old = try #require(try phone.settings().week)
+            old.mix = WeekMix(easy: 3, lift: 1, walk: 3)
+            let guess = try #require(try phone.settings().guess)
+            try phone.store.write(now: WeekGuess.savedAt) { [old] in try old.save($0, guess: guess) }
+            _ = try phone.openKnee()
+        }
+        try phone.guess()
+        return (phone, try #require(try phone.settings().week))
+    }
+    let usual: [Int: [HealthWorkout.Kind]] = [
+        1: [.run], 2: [.lift], 3: [.walk], 4: [.run], 5: [.walk], 6: [.run], 7: [.walk],
+    ]
+    let (phone, week) = try await guess(usual)
+    #expect(week.mix == WeekMix(easy: 3, lift: 2))
+    #expect(try phone.settings().guess?.holdsLifts == true)
+    let planned = try phone.known().decide().week.days.map(\.main.kind)
+    #expect(!planned.contains(.walk))
+
+    #expect(try await guess(usual, spot: true).1.mix == WeekMix(easy: 3, lift: 2))
+    // Walks are all the training that this one has beside the lift. And no run goes for a second lift.
+    #expect(try await guess([1: [.walk], 3: [.lift], 5: [.walk]]).1.mix == WeekMix(lift: 2, walk: 2))
+    let runner = try await guess([1: [.run], 2: [.run], 3: [.lift], 4: [.run], 6: [.run]]).1
+    #expect(runner.mix == WeekMix(easy: 4, lift: 1))
+}
+
 /// The week follows what is done, from one Monday to the next. How many days and how many workouts a day there are
 /// never grows by itself, whatever the past shows.
 @Test func aGuessFollowsButNeverAddsDaysOrDoubles() async throws {
@@ -162,7 +197,7 @@ private func weeks(
     let few = weeks(before: monday, [2: [.run], 4: [.lift], 6: [.run]])
     try await phone.read(FakeHealth(few))
     try phone.guess()
-    #expect(try phone.settings().week?.mix == WeekMix(easy: 2, lift: 1))
+    #expect(try phone.settings().week?.mix == WeekMix(easy: 2, lift: 2))
     #expect(try phone.settings().guess?.changed == today)
 
     // Much more, on every day of the week and twice on one. This week it changes nothing.
