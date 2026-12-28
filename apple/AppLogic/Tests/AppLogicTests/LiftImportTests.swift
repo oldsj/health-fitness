@@ -510,8 +510,10 @@ private func log(_ lifts: [(day: Int, number: Int, start: String, sets: String)]
     try open.add(
         open.draft(Data(String(decoding: file, as: UTF8.self).replacing("07:05,09:20", with: ",").utf8)))
     try await open.read(FakeHealth([lifted, second]))
-    #expect(
-        try open.known().liftsToAskAbout.count == 1 && open.known().history.lifts.map(\.sets) == [2, nil])
+    let both = try open.known()
+    // In the order of their IDs, and those are random here.
+    #expect(both.liftsToAskAbout.count == 1)
+    #expect(both.history.lifts.count == 2 && both.history.lifts.compactMap(\.sets) == [2])
 }
 
 @Test func theWeightsShownAreTheOnesPlanned() throws {
