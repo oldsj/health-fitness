@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { main } from "../live/cloud";
 import type { Loose } from "../live/world";
 import { COMMIT, NEWER, StandIns, sha256, TOKEN } from "./cloud-stand-ins";
+import { sealBackup } from "./sealed";
 
 // The release script, against stand-ins for the owner's accounts. In the order of the first day, because
 // each test goes on from where the one before it stopped.
@@ -17,6 +19,25 @@ const run = (...args: string[]) => main(all.world(), args);
 const LAB = "app-server-lab";
 const LIVE = "app-server-live";
 const text = () => all.said.join("\n");
+const invented = readFileSync(
+  new URL("../../vectors/store/export-5.json", import.meta.url),
+  "utf8",
+);
+
+/** What the app takes out of the text that is pasted into it (ServerKey.swift in the app). */
+function phoneOf(name: string): Record<string, string> {
+  const pasted = all.secret(`${name} phone`, "key");
+  const text = pasted.replaceAll(/cf-access-client-(id|secret)/gi, " ");
+  const [id = ""] = text.match(/[0-9A-Za-z]{1,64}\.access/) ?? [];
+  const [secret = ""] = text.replace(id, " ").match(/[0-9A-Za-z_-]{32,256}/) ?? [];
+  return { "cf-access-client-id": id, "cf-access-client-secret": secret };
+}
+const visit = (
+  headers: Record<string, string>,
+  name: string,
+  path: string,
+  init: RequestInit = {},
+) => all.world().fetch(`https://${name}.invented.workers.dev${path}`, { ...init, headers });
 
 it("changes nothing before the owner says yes, or for a commit that GitHub didn't pass", async () => {
   const passed = { name: "apps", status: "completed", conclusion: "success" };
@@ -111,18 +132,47 @@ it("lets a phone in on live only for the owner's own word, and into nothing else
   all.answers["Type real data"] = "real data";
   await run("phone", "live");
 
-  // What the app takes out of the pasted text (ServerKey.swift in the app).
-  const pasted = all
-    .secret(`${LIVE} phone`, "key")
-    .replaceAll(/cf-access-client-(id|secret)/gi, " ");
-  const [id = ""] = pasted.match(/[0-9A-Za-z]{1,64}\.access/) ?? [];
-  const [secret = ""] = pasted.replace(id, " ").match(/[0-9A-Za-z_-]{32,256}/) ?? [];
-  const headers = { "cf-access-client-id": id, "cf-access-client-secret": secret };
-  const visit = async (name: string, path: string) =>
-    (await all.world().fetch(`https://${name}.invented.workers.dev${path}`, { headers })).status;
-  expect(await visit(LIVE, "/v1/devices")).toBe(200);
-  expect(await visit(LIVE, "/v1/ops/status")).toBe(403);
-  expect(await visit(LAB, "/v1/devices")).toBe(403);
+  const status = async (name: string, path: string) =>
+    (await visit(phoneOf(LIVE), name, path)).status;
+  expect(await status(LIVE, "/v1/devices")).toBe(200);
+  expect(await status(LIVE, "/v1/ops/status")).toBe(403);
+  expect(await status(LAB, "/v1/devices")).toBe(403);
+});
+
+it("goes back to a backup only for the owner's own word, and then to exactly that", async () => {
+  const phone = phoneOf(LIVE);
+  const sync = async (body: Loose) =>
+    (await visit(phone, LIVE, "/v1/sync", { method: "POST", body: JSON.stringify(body) })).json();
+  const { store_id } = (await sync({ store_id: "", cursor: 0, changes: [] })) as Loose;
+  const { records } = JSON.parse(invented);
+  const changes = records.map((record: Loose) => ({ base_version: 0, record }));
+  await sync({ store_id, cursor: 0, changes });
+  const exported = async () => (await visit(phone, LIVE, "/v1/export")).text();
+  expect(await exported()).toBe(invented);
+  await run("deploy", "live"); // which makes a backup first
+
+  await all.breakStore(LIVE, store_id);
+  await expect(run("deploy", "live")).rejects.toThrow("nobody answers: Go ahead? Type without a");
+  all.answers["Which backup"] = "1";
+  await expect(run("restore", "live")).rejects.toThrow("nobody answers: Go ahead? Type go back");
+  expect(await exported()).not.toBe(invented);
+  all.answers["Type go back"] = "go back";
+  await run("restore", "live");
+  expect(await exported()).toBe(invented);
+});
+
+it("brings back somebody whom the server has forgotten, with a new phone", async () => {
+  await expect(run("restore", "lab")).rejects.toThrow("there is no backup");
+  // All that is left is a backup, and the key in 1Password.
+  const name = `${randomUUID()}/20260102T080000000Z.sealed`;
+  const sealed = sealBackup(name, invented, all.secret(`${LAB} keys`, "data-keys"));
+  const customMetadata = { records: `${JSON.parse(invented).records.length}`, store_id: "lost" };
+  const bucket = await all.bucket(LAB);
+  await bucket.put(name, new Uint8Array(sealed).buffer, { customMetadata });
+
+  await run("restore", "lab");
+  await run("phone", "lab");
+  expect(await (await visit(phoneOf(LAB), LAB, "/v1/export")).text()).toBe(invented);
 });
 
 it("never goes over real data without a backup, unless the owner says so", async () => {

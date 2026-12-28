@@ -211,8 +211,18 @@ export class StandIns {
     this.workers.set(name, worker);
   }
 
-  async #bucket(name: string): Promise<Loose> {
-    return (await this.workers.get(name)?.harness?.getWorker().getEnv())?.BACKUPS;
+  async #env(name: string): Promise<Loose> {
+    return this.workers.get(name)?.harness?.getWorker().getEnv();
+  }
+  async bucket(name: string): Promise<Loose> {
+    return (await this.#env(name))?.BACKUPS;
+  }
+  /** A store loses everything, and nobody knows of it. */
+  async breakStore(name: string, store_id: string): Promise<void> {
+    const { STORES } = await this.#env(name);
+    const init = { method: "POST", body: '"wipe"\n' };
+    const { status } = await STORES.getByName(store_id).fetch("https://object/", init);
+    if (status !== 200) throw new Error(`the store answered ${status}`);
   }
 
   async #api(pathname: string, search: string, { method = "GET", body, headers }: RequestInit) {
@@ -248,11 +258,16 @@ export class StandIns {
     if (area === "r2") {
       if (!this.buckets.has(name)) return refuse(404, "no such bucket");
       if (!more) return answer({ name });
-      const bucket = await this.#bucket(name);
+      const bucket = await this.bucket(name);
       const key = path.split("/objects/")[1];
       if (key) return new Response(await (await bucket.get(key)).arrayBuffer());
       const prefix = new URLSearchParams(search).get("prefix") ?? "";
-      return answer((await bucket?.list({ prefix }))?.objects.map((one: Loose) => one.key) ?? []);
+      const files = await bucket?.list({ prefix, include: ["customMetadata"] });
+      return answer(
+        (files?.objects ?? []).map(({ key, size, customMetadata }: Loose) => ({
+          ...{ key, size, custom_metadata: customMetadata },
+        })),
+      );
     }
     if (path === "/access/organizations") return answer({ auth_domain: TEAM });
     if (path === "/access/identity_providers")

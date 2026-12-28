@@ -68,8 +68,9 @@ export class Cloudflare {
     return Buffer.from(await response.arrayBuffer());
   }
 
+  /** The first 1000 files, which is all of them for as long as few people use this. */
   async files(bucket: string, prefix = ""): Promise<Loose[]> {
-    const query = new URLSearchParams({ per_page: "10", ...(prefix && { prefix }) });
+    const query = new URLSearchParams({ per_page: "1000", ...(prefix && { prefix }) });
     return this.ask("GET", `/r2/buckets/${bucket}/objects?${query}`);
   }
 }

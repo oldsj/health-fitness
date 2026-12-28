@@ -7,6 +7,7 @@
 //   cloud.ts deploy lab|live     puts the commit in this folder there. Live only after the restore test
 //   cloud.ts restore-test lab    fills, backs up, restores and compares, with invented records
 //   cloud.ts phone lab|live      makes a key for one phone, and lets it in
+//   cloud.ts restore lab|live    goes back to one of the backups. What is there now stays beside it
 //   cloud.ts verify lab|live     tries it signed out, and compares the live settings. Changes nothing
 //
 // Each can be stopped and run again at any point. Nothing changes at Cloudflare before you type "yes".
@@ -39,6 +40,7 @@ import {
   type Settings,
   settingsOf,
 } from "./release.ts";
+import { peopleWithBackups, restore, timeOf } from "./restore.ts";
 import { restoreTest } from "./restore-test.ts";
 import { checkPhone, done, eventually, signedOut, signIn } from "./server.ts";
 import { agree, type Loose, need, parse, realWorld, Stop, stop, type World } from "./world.ts";
@@ -47,7 +49,7 @@ type Session = { world: World; safe: Safe; cloud: Cloudflare; email: string };
 
 /** What this script can do, and whether that needs a place. */
 const COMMANDS: Record<string, boolean> = {
-  ...{ setup: false, deploy: true, "restore-test": true, phone: true, verify: true },
+  ...{ setup: false, deploy: true, "restore-test": true, restore: true, phone: true, verify: true },
 };
 
 export async function main(world: World, args: string[]): Promise<void> {
@@ -61,9 +63,12 @@ export async function main(world: World, args: string[]): Promise<void> {
   if (command === "restore-test" && place !== "lab") stop("that runs in lab and nowhere else.");
 
   await tools(world);
-  if (command === "verify" && place) {
+  // These two put no code there. A restore mustn't have to wait for GitHub.
+  if (place && (command === "verify" || command === "restore")) {
     const commit = await commitHere(world);
-    await check(await start(world, commit), commit, place);
+    const session = await start(world, commit);
+    if (command === "restore") return goBack(session, commit, place);
+    await check(session, commit, place);
     return;
   }
   const commit = await checkedCommit(world);
@@ -437,6 +442,64 @@ async function letIn(session: Session, head: string, place: Place): Promise<void
     throw error;
   }
   world.say(`Done. On the iPhone, open "${title}" in 1Password and copy the key into the app.`);
+}
+
+/** For when the server lost something. It needs no phone, and nothing of what is in use now. */
+async function goBack(session: Session, head: string, place: Place): Promise<void> {
+  const { world, cloud } = session;
+  const settings = await settingsOf(world, head, place);
+  const { host, worker } = await look(cloud, settings);
+  if (worker !== "ours")
+    stop(`no server is live in ${place}. Run this first: deploy ${place}. The backups stay.`);
+  const operator = await signIn(world, host, (await keysOf(session, settings)).operator);
+
+  const people = await peopleWithBackups(operator, cloud, settings.r2_buckets[0].bucket_name);
+  const phones = people.map(({ devices }) => devices.map(({ name }) => name).join(", "));
+  if (!people[0]) stop("there is no backup.");
+  const person =
+    people.length === 1
+      ? people[0]
+      : await choose(world, "Whose backups", people, (_, at) => {
+          return `the person with ${phones[at] || "no phone"}`;
+        });
+  const when = (one: (typeof person.backups)[number]) =>
+    timeOf(one).toLocaleString("en-US", { dateStyle: "full", timeStyle: "short" });
+  const backup = await choose(world, "Which backup", person.backups, (one) => {
+    return `${when(one)}, ${one.records ?? "an unknown number of"} records`;
+  });
+
+  await agree(world, [
+    `Restores the backup of ${when(backup)} into a new place, beside what ${place} uses now`,
+    "Compares it with the backup, and changes nothing else. Then it asks again",
+  ]);
+  await restore(operator, person, backup, () =>
+    agree(
+      world,
+      [
+        `${place.toUpperCase()} GOES BACK to ${when(backup)}, with ${backup.records ?? "all"} records of then`,
+        "Each phone that is let in then sends again what it has. So what is newer there comes back, and also a mistake that is still there",
+        person.store_id
+          ? "What the server uses now stays as it is, beside it, for 30 days"
+          : "This person is there again, who was deleted or lost",
+      ],
+      "go back",
+    ),
+  );
+  world.say(`Done. ${place} is back at ${when(backup)}.`);
+  if (!person.devices.length) world.say(`No phone is let in. For a new one: phone ${place}`);
+}
+
+/** Lets the owner choose by number. */
+async function choose<T>(
+  world: World,
+  what: string,
+  all: T[],
+  describe: (one: T, at: number) => string,
+): Promise<T> {
+  world.say(`\n${all.map((one, at) => `  ${at + 1}. ${describe(one, at)}`).join("\n")}`);
+  const numbers = all.map((_, at) => at + 1).join("|");
+  const answer = await askFor(world, `${what}? Its number`, new RegExp(`^(${numbers})$`));
+  return all[Number(answer) - 1] as T;
 }
 
 // Only when it is run, not when a test loads it.

@@ -104,6 +104,19 @@ You need a build of the app that knows the address of live. If the token has end
 
 The key is good for one phone and one year. To shut a phone out, delete it in the app's list of devices, or delete its token at Cloudflare: **[Service tokens](https://dash.cloudflare.com/?to=/:account/access/service-auth/service-tokens)** ([Cloudflare](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)).
 
+## Going back to a backup
+
+For when the server lost something, or its data is broken. It also works when the phone is lost. About 5 minutes, and 4 more if the token has ended (step 4).
+
+1. Run `./server/live/cloud.ts restore live`. Your browser opens once.
+2. It lists the backups of the last 30 days, with the time and the number of records. Type the number of one, and then `yes`. It restores that one beside what is there now, and compares it.
+3. Type `go back`. From then on the server uses that copy. What it used before stays beside it for 30 days.
+4. If the phone is lost, run `phone live` for the new one. Shut the lost one out [as above](#second-sitting-the-iphone).
+
+A phone that is still let in then sends again what it has. So this brings back what was lost, and doesn't undo a mistake that is still on the phone.
+
+If the whole server is gone from Cloudflare, but its storage is still there, run `setup` first, then the steps above, and then `phone live`.
+
 ## At any time
 
 `./server/live/cloud.ts` alone lists what it can do. `verify live` tries every address signed out, and compares what is live with this repo. It changes nothing at Cloudflare. It needs a token that hasn't ended.
@@ -128,6 +141,7 @@ The key is good for one phone and one year. To shut a phone out, delete it in th
 | Keys are in 1Password twice | The right ones are those that the server answers to. Rename one of the two items, and run `phone lab` or `phone live` up to `Go ahead?`. If it gets there, the item that kept its name is right, and `no` ends it. If it stops with a 401, swap the names and try again. Archive the wrong one, and delete none |
 | You stopped `phone` halfway | Run it again with another name for the phone. Then delete what has the first name, in 1Password and under Service tokens at Cloudflare |
 | `the server refused to …: 401`, or `the phone's key got 401` | Something isn't everywhere yet. Run the same command again after 5 minutes. If it stays, give the line to the agent |
+| `this backup is damaged` | Nothing was changed. Run it again, and take the one before |
 | The restore test stopped | Nothing goes live. Run it again: it cleans up what the first try left. If it stops at the same place, give the line to the agent |
 
 ## What Cloudflare's docs don't confirm

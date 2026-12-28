@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { openBackup } from "../test/sealed.ts";
 import { type Cloudflare, look, tagOf } from "./cloudflare.ts";
 import { type Release, settingsOf } from "./release.ts";
+import { inStorage, peopleWithBackups, restore } from "./restore.ts";
 import { checkPhone, done, type Phone, phone, signIn } from "./server.ts";
 import { agree, type Loose, parse, stop, type World } from "./world.ts";
 
@@ -86,7 +87,8 @@ export async function restoreTest(
     const saved = backups.find((one: Loose) => one.user_id === user_id);
     same(failed, 0, "a backup failed");
     same(saved?.records, records.length, "the backup has another number of records");
-    const sealed = await cloud.file(lab.r2_buckets[0].bucket_name, saved.backup);
+    const bucket = lab.r2_buckets[0].bucket_name;
+    const sealed = await cloud.file(bucket, saved.backup);
     if (sealed.includes(records[0].id)) stop("the backup isn't encrypted. Nothing goes live.");
     same(open(saved.backup, sealed, keys.data), before, "the opened backup differs");
     step("the key in 1Password opens the backup on this Mac, without the server");
@@ -99,17 +101,20 @@ export async function restoreTest(
     await sync(as, { store_id, cursor, changes: [{ base_version, record: gone }] });
     if ((await exported(as)) === before) stop("a record that was deleted is still there.");
 
-    // Restore, look, and only then switch
-    const copy = randomUUID();
-    const restore = { backup: saved.backup, store_id: copy };
-    const restored = await done(operator("POST", "restores", restore), "restore the backup");
-    same(restored.records, records.length, "the restored copy has another number of records");
-    const twice = await operator("POST", "restores", restore);
-    same(twice.status, 409, "it restored over what was there");
-    const swap = (replaces: string) =>
-      operator("PUT", `users/${user_id}/store`, { store_id: copy, replaces });
-    same((await swap(randomUUID())).status, 409, "it switched away from the wrong store");
-    await done(swap(store_id), "switch to the restored copy");
+    // Restore, as the command does it
+    const isOurs = (one: Loose) => one.user_id === user_id;
+    const person = (await peopleWithBackups(operator, cloud, bucket)).find(isOurs);
+    const backup = person?.backups.find((one) => one.backup === saved.backup);
+    if (!person || !backup) return stop("the new backup isn't in the list.");
+    const stored = (await inStorage(cloud, bucket)).find(isOurs)?.backups;
+    same(stored?.[0]?.backup, backup.backup, "Cloudflare's own list doesn't have the new backup");
+    const copy = await restore(operator, person, backup, async (store_id) => {
+      const twice = await operator("POST", "restores", { backup: backup.backup, store_id });
+      same(twice.status, 409, "it restored over what was there");
+      const wrong = { store_id, replaces: randomUUID() };
+      const swapped = await operator("PUT", `users/${user_id}/store`, wrong);
+      same(swapped.status, 409, "it switched away from the wrong store");
+    });
     same(await exported(as), before, "the restored copy differs");
     step("restored into a new store. What was deleted is back, and every byte is the same");
 
@@ -124,7 +129,7 @@ export async function restoreTest(
     step("the phone syncs again, with the restored copy");
 
     await clean();
-    const left = (await cloud.files(lab.r2_buckets[0].bucket_name, `${user_id}/`)).length;
+    const left = (await cloud.files(bucket, `${user_id}/`)).length;
     same(left > 0 && lab.vars.BACKUP_DAYS_AFTER_DELETE === 0, false, "a deleted backup is there");
     step("the invented phone, its records and its backups are gone");
   } finally {
