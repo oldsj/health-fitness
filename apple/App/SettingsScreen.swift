@@ -73,7 +73,8 @@ struct SettingsScreen: View {
             } footer: {
                 Text(
                     """
-                    Sore spots, check-ins and answers are only on this phone. \(lastCopy)
+                    Sets and weights, sore spots, check-ins and answers aren't in Apple Health. A copy has all of \
+                    them.
 
                     The files for a spreadsheet are your workouts, lift sets, nights and bests, with your \
                     notes. They also say how you felt, your heart rate and HRV, and which app a workout came \
@@ -111,13 +112,6 @@ struct SettingsScreen: View {
             "Apple Health", model.liftImports.isEmpty ? nil : "StrongLifts",
             model.local.hasCopy == true ? "a copy" : nil,
         ].compactMap(\.self).joined(separator: ", ") + ", and what you can add"
-    }
-
-    private var lastCopy: String {
-        guard let last = model.local.lastCopy, last <= .now else {
-            return "No copy is saved outside this iPhone yet."
-        }
-        return "Last copy outside this iPhone: \(last.formatted(date: .abbreviated, time: .omitted))."
     }
 }
 
@@ -332,6 +326,7 @@ private struct NightlyRows: View {
                 LabeledContent("Last one", value: last)
                 if let problem = nightly.problem { Text(problem.words) }
             }
+            LabeledContent("Last copy outside this iPhone", value: outside)
             // Both also work while a copy waits for a server that doesn't answer.
             Button(nightly == nil ? "Choose a folder" : "Choose another folder") { isPicking = true }
                 .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
@@ -351,6 +346,13 @@ private struct NightlyRows: View {
                 to save one somewhere else.
                 """)
         }
+    }
+
+    /// Whether there is a second copy, and from when.
+    private var outside: String {
+        if model.local.hasUndatedCopy { return "Date not known" }
+        guard let last = model.local.lastCopy, last <= .now else { return "None yet" }
+        return last.formatted(date: .abbreviated, time: .omitted)
     }
 
     private var last: String {

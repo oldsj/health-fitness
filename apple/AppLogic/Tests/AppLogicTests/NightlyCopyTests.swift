@@ -172,13 +172,53 @@ private final class Nights {
     let later = now.addingTimeInterval(20 * 86_400)
     var state = nights.phone.file.state
     #expect(state.nightly?.last == later)
-    state.copyWasSaved(in: onPhone.appending(path: "copy.json").path, at: later)
-    #expect(state.lastCopy == nil && state.needsCopy(now: later))
+    state.copyWasSaved(in: onPhone.appending(path: "copy.json").path, at: later, lifts: 0)
+    #expect(state.lastCopy == nil && state.needsCopy(now: later, lifts: 0) == .other)
 
-    state.copyWasSaved(in: nights.folder.appending(path: "copy.json").path, at: later)
-    #expect(!state.needsCopy(now: later.addingTimeInterval(13 * 86_400)))
-    #expect(state.needsCopy(now: later.addingTimeInterval(14 * 86_400)))
+    state.copyWasSaved(in: nights.folder.appending(path: "copy.json").path, at: later, lifts: 0)
+    #expect(state.needsCopy(now: later.addingTimeInterval(13 * 86_400), lifts: 0) == nil)
+    #expect(state.needsCopy(now: later.addingTimeInterval(14 * 86_400), lifts: 0) == .other)
     // Saved while the clock was far ahead.
-    state.copyWasSaved(in: nights.folder.path, at: later.addingTimeInterval(400 * 86_400))
-    #expect(state.needsCopy(now: later))
+    state.copyWasSaved(in: nights.folder.path, at: later.addingTimeInterval(400 * 86_400), lifts: 0)
+    #expect(state.needsCopy(now: later, lifts: 0) == .other)
+}
+
+/// Nothing else has the sets and weights. So with the first lift the app says at once that there is no copy, and a copy
+/// that is only on this phone doesn't end that.
+@Test func liftsWithoutACopyDoNotWait() throws {
+    var state = try Phone().file.state
+    let lifts = 3
+    #expect(state.needsCopy(now: now, lifts: 0) == nil)
+    #expect(state.needsCopy(now: now, lifts: lifts) == .liftsHaveNone)
+    state.copyWasSaved(in: "/File Provider Storage/Copies", at: now, lifts: lifts)
+    #expect(state.needsCopy(now: now, lifts: lifts) == .liftsHaveNone)
+
+    state.copyWasSaved(in: "/Server/Copies", at: now, lifts: 0)
+    #expect(state.needsCopy(now: now, lifts: lifts) == .liftsHaveNone, "saved before the first lift")
+    state.copyWasSaved(in: "/Server/Copies", at: now, lifts: lifts)
+    #expect(state.needsCopy(now: now.addingTimeInterval(13 * 86_400), lifts: lifts + 1) == nil)
+    #expect(state.needsCopy(now: now, lifts: lifts + 5) == .newLifts, "too many to wait")
+    let later = now.addingTimeInterval(14 * 86_400)
+    #expect(state.needsCopy(now: later, lifts: lifts) == .other)
+    #expect(state.needsCopy(now: later, lifts: lifts + 1) == .newLifts)
+    state.copiedLifts = nil
+    #expect(state.needsCopy(now: now, lifts: lifts) == .liftsMayBeMissing, "unknown is not a yes")
+}
+
+/// The file that a new phone was filled from is a second copy, with the day in its name and never with today's.
+@Test func aCopyThatWasBroughtInCountsForItsLifts() throws {
+    var state = try Phone().file.state
+    let day = now.addingTimeInterval(-3 * 86_400)
+    state.copyWasBroughtIn(from: "/File Provider Storage/copy.json", lifts: 3, madeOn: day, now: now)
+    #expect(state.needsCopy(now: now, lifts: 3) == .liftsHaveNone, "it is only on this phone")
+    state.copyWasBroughtIn(from: "/Server/copy.json", lifts: 3, madeOn: nil, now: now)
+    #expect(state.needsCopy(now: now, lifts: 3) == nil && state.lastCopy == nil && state.hasUndatedCopy)
+    state.copyWasBroughtIn(from: "/Server/copy.json", lifts: 3, madeOn: day, now: now)
+    #expect(state.lastCopy == day && !state.hasUndatedCopy)
+    // An older file changes nothing.
+    state.copyWasBroughtIn(from: "/Server/old.json", lifts: 9, madeOn: day - 86_400, now: now)
+    #expect(state.lastCopy == day && state.needsCopy(now: now, lifts: 8) == .newLifts)
+
+    #expect(Store.exportDay(ofFile: Store.exportFileName(on: Day(today))) == Day(today))
+    #expect(Store.exportDay(ofFile: "copy.json") == nil)
 }

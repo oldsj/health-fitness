@@ -52,7 +52,23 @@ extension Store {
     public static func check(export data: Data) throws { _ = try ExportFile.read(data) }
 
     /// Name the file so that git and the personal-data check know it by its name too.
-    public static func exportFileName(on day: Day) -> String { "training-app-export-\(day.text).json" }
+    public static func exportFileName(on day: Day) -> String { "\(namePrefix)\(day.text).json" }
+    private static let namePrefix = "training-app-export-"
+
+    /// The day in the name that a file got from `exportFileName`. The file itself doesn't say when it was made.
+    public static func exportDay(ofFile name: String) -> Day? {
+        name.hasPrefix(namePrefix) ? Day(String(name.dropFirst(namePrefix.count).prefix(10))) : nil
+    }
+
+    /// How many lifts with a set are in an export, as `Reader.liftCount` counts them.
+    public static func liftCount(inExport data: Data) throws -> Int {
+        let events = try ExportFile.read(data).filter { $0.kind == .liftEvent }
+            .compactMap(Saved<LiftEvent>.init)
+        return Dictionary(grouping: events, by: \.body.sessionID).count { id, log in
+            guard let lift = LiftSession(id, log), lift.state != .discarded else { return false }
+            return lift.exercises.flatMap(\.sets).contains { $0.state == .done }
+        }
+    }
 
     /// Brings in a file made by `export` or the server. Checks all of it first, then takes it in at
     /// once: if anything is wrong, or the app is killed, nothing changes.

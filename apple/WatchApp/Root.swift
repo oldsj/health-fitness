@@ -172,11 +172,21 @@ private struct PickPage: View {
             day: landing ?? today, notes: notes, reason: pick.reason.text, last: known.lastUpdate,
             isSaved: landing != nil, isIn: isIn, next: next,
             start: onStart.map { start in { start(false) } },
-            startIndoors: isRun ? onStart.map { start in { start(true) } } : nil, check: check
+            startIndoors: isRun ? onStart.map { start in { start(true) } } : nil, check: check,
+            others: others, whyNot: whyNot
         )
         .disabled(isStarting)
         .sheet(item: $checking) { CheckIn(spot: $0.spot, ask: $0.ask).environment(model) }
-        .sheet(isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })) {
+        .sheet(
+            isPresented: Binding(
+                get: { asking != nil },
+                set: {
+                    // Closed without an answer. After OK it is `nil` already.
+                    guard !$0, asking != nil else { return }
+                    asking = nil
+                    model.takeBackTap()
+                })
+        ) {
             LiftAccess(lifting: model.lifting) {
                 guard let shown = asking else { return }
                 asking = nil
@@ -228,16 +238,64 @@ private struct PickPage: View {
         }
     }
 
+    /// Run and Lift, without the one that is the pick. One tap makes it today's workout and starts it.
+    private var others: [TodayScreen.Other] {
+        var result: [TodayScreen.Other] = []
+        if let run = model.others.run {
+            let workout = run.option.workout
+            result.append(
+                other(
+                    "Run", run, [run.option.name, run.option.line(model.unit, on: known.today)],
+                    // As far as the user likes, but how far is best today.
+                    (workout.isFree ? Array(workout.how(model.unit).dropFirst()) : [])
+                        + [
+                            workout.run?.isRunWalk == true ? "With walking breaks" : nil,
+                            workout.run?.noHills == true ? "No hills" : nil,
+                            workout.maxHeartRate.map { "Heart rate under \($0)" }, run.toMind,
+                        ].compactMap(\.self)
+                ) { start(isIndoor: false) })
+        }
+        if let lift = model.others.lift, let next = lift.lift {
+            result.append(
+                other(
+                    "Lift", lift, (lift.option.workout.isLight ? [lift.option.name] : []) + [next.summary],
+                    next.notes + [next.safetyBars].compactMap(\.self), startLift))
+        }
+        return result
+    }
+
+    private func other(
+        _ name: String, _ other: OtherStart, _ line: [String], _ notes: [String],
+        _ start: @escaping () -> Void
+    ) -> TodayScreen.Other {
+        let isShown = pick.safety ?? []
+        return TodayScreen.Other(
+            id: other.option.note == nil ? name : "\(name) anyway", line: line.joined(separator: ", "),
+            against: other.option.note?.text, notes: other.safety.filter { !isShown.contains($0) } + notes
+        ) {
+            if model.choose(other) { start() }
+        }
+    }
+
+    private var whyNot: [String] {
+        // The reason of a day that isn't done is on the screen already.
+        model.others.whyNot.filter { pick.isDone || $0 != pick.reason.text }
+            + (model.others.needsWorkouts ? ["To lift, add your workouts on your phone."] : [])
+    }
+
     private var notes: [String] {
         // What is there on top after a lift, or on a day of rest. Nobody has to do it.
         let offer =
             known.config.plan.level != .aggressive
             ? nil : pick.optional.map { "If you like: \($0.asExtra), \($0.length(model.unit))" }
+        let changed = model.hasChanged ? "Today has changed. Look again before you start." : nil
         if pick.isDone {
             guard let run = known.history.runs.last, run.day == known.today, run.km > 0 else {
-                return [offer].compactMap(\.self)
+                return [offer, changed].compactMap(\.self)
             }
-            return ["\(model.unit.text(km: run.km)) in \(Int(run.minutes.rounded())) min"]
+            return [changed].compactMap(\.self) + [
+                "\(model.unit.text(km: run.km)) in \(Int(run.minutes.rounded())) min"
+            ]
         }
         var lines: [String] = []
         switch kind {
@@ -264,7 +322,7 @@ private struct PickPage: View {
         if let offer { lines.append(offer) }
         // From race week on. On the day itself the pick says it.
         if let goal = pick.goal, (1...7).contains(goal.daysLeft) { lines.append(goal.countdown) }
-        if model.hasChanged { lines.append("Today has changed. Look again before you start.") }
+        if let changed { lines.append(changed) }
         return (pick.safety ?? []) + lines
     }
 

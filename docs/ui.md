@@ -176,6 +176,7 @@ On Plan, parts 6 and 7 stand in for the race and the week. If only a week is mis
 - After a tap the sheet says what happens to the rest of the week, a line for each workout: "The quality run moves to Thursday." It has Undo and Done. Closing the sheet another way keeps the choice too. On the watch it also has Start, for a run or a lift, as long as today still is what the sheet says and no run is out. If today is different: "Today has changed. Look again before you start."
 - If a rule is against it, or asks for walking breaks or no hills, one line under the name says so: "Legs may still be tired from yesterday." It never blocks the choice, and from then on it is today's reason.
 - After a choice, the first line is "Back to the app's pick".
+- **On the watch, Run and Lift are also on the first page,** below the pick and its Start: the one that isn't the pick, or both on a day of rest and once today is done. One tap saves it like a choice under Change today and starts it. If nothing comes of it, because of "Not now", "Drop it" or a closed question about Health, what was chosen before is back. The button says what starts: "Easy run, 3 mi, about 30 min", or "Lift A, 5 exercises". With advice against it, the reason is above it and the button says "Run anyway". What a stop, a possible blood clot, a doctor's limit, a sore spot that is getting worse or being sick rules out isn't there, and one line says why. Rides, walks and classes start in the Workout app.
 - **With a `stop`** the sheet starts with why: "No runs until someone has looked at your knee and you've recorded it here." It names what the user does. Without runs in the week it says "No rides", or "No lifts that load your knee". It ends with "I saw someone". A lift says to skip anything that works the area.
 
 #### A day that's getting worse
@@ -214,7 +215,7 @@ Where the week comes from is said on top. In "Change your week" only what the us
 
 **"Where your data comes from"** has every source in one place, at any time. Apple Health: when it was last read, how far back it goes, whether older history is still being read, what it reads with the number of days and since when, "Let the app read more" while there is something that Apple never asked about, and "Read Apple Health again". Then StrongLifts and "A copy saved by this app", and what came from each StrongLifts file, with Undo.
 
-"Save a copy" says that sore spots, check-ins and answers are only on this phone, and when the last copy was made. The [files for a spreadsheet](architecture.md#files-for-a-spreadsheet) go to the system's share sheet. The last line is "This is a training aid, not medical advice." There is no setting for pain limits: only a [visit](#stop-and-see-someone) changes them.
+"Save a copy" says that sets and weights, sore spots, check-ins and answers aren't in Apple Health. "A copy every night" says when the last copy outside this phone was saved, or "None yet". The [files for a spreadsheet](architecture.md#files-for-a-spreadsheet) go to the system's share sheet. The last line is "This is a training aid, not medical advice." There is no setting for pain limits: only a [visit](#stop-and-see-someone) changes them.
 
 ### Body
 

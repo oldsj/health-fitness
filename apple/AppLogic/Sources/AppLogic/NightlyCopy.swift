@@ -156,6 +156,8 @@ public struct NightlyCopy: Sendable {
 
         for one in nightly.unfinished { try settle(one, id, in: folder) }
         do {
+            // First, so that one that comes in meanwhile counts as new.
+            let lifts = try store.read { try $0.liftCount() }
             let data = try store.export()
             let name = Store.exportFileName(on: Day(LocalMoment(now, in: timeZone)!.day))
             var unfinished = NightlyCopies.Unfinished(name: "\(name).\(UUID().uuidString)")
@@ -192,7 +194,7 @@ public struct NightlyCopy: Sendable {
                 nightly.unfinished.removeAll { $0 == unfinished }
                 nightly.problem = nil
                 state.nightly = nightly
-                state.copyWasSaved(in: nightly.path, at: now)
+                state.copyWasSaved(in: nightly.path, at: now, lifts: lifts)
             }
         } catch {
             try update(id) { $0.problem = .notSaved }
