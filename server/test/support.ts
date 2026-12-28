@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, expect, vi } from "vitest";
 import { createTestHarness, experimental_readRawConfig } from "wrangler";
-import { Access } from "./access";
+import { Access, newClientId } from "./access";
 import { DATA_KEY, openBackup } from "./sealed";
 
 /** An operator key for tests. The real ones are only in the owner's password manager. */
@@ -45,14 +45,17 @@ export function shipped(): Loose {
   return { ...config, vars: { ...config.vars, OPERATOR_KEY_HASH, DATA_KEYS: DATA_KEY } };
 }
 
-/** Signs the operator in. */
+/** Signs the operator and the phones in. */
 export const access = await Access.start();
 
 // Each file of tests has a Worker of its own: the built one, with test/world.js around it.
 const { main, ...settings } = shipped();
 const config = {
   ...settings,
-  vars: { ...settings.vars, ACCESS_TEAM: access.team, ACCESS_AUD: access.aud },
+  vars: {
+    ...settings.vars,
+    ...{ ACCESS_TEAM: access.team, ACCESS_AUD: access.aud, ACCESS_PHONE_AUD: access.phoneAud },
+  },
   main: "test/world.js",
   alias: { "built-worker": `./${main}` },
 };
@@ -238,24 +241,28 @@ export async function operate(route: string, body?: unknown): Promise<Loose> {
   return answer.body;
 }
 
-/** The app on one phone: its token, and what it knows about the server. */
+/** The app on one phone: its service token, and what it knows about the server. */
 export class Phone {
   cursor = 0;
   constructor(
-    readonly token: string,
+    readonly client_id: string,
     readonly device_id: string,
     public store_id: string,
   ) {}
 
-  static async pair(target: { user_id?: string } = {}): Promise<Phone> {
-    const { code } = await operate("POST /v1/ops/pairing-codes", target);
-    const { status, body } = await call("POST /v1/pair", { body: { code, name: "Phone" } });
-    expect(status).toBe(200);
-    return new Phone(body.token, body.device_id, body.store_id);
+  static async register(target: { user_id?: string } = {}): Promise<Phone> {
+    const client_id = newClientId();
+    const body = await operate("POST /v1/ops/devices", { client_id, name: "Phone", ...target });
+    return new Phone(client_id, body.device_id, body.store_id);
+  }
+
+  /** What Access adds to its requests. */
+  get token(): string {
+    return access.phoneToken(this.client_id);
   }
 
   call(route: string, body?: unknown): Promise<Answer> {
-    return call(route, { key: this.token, body });
+    return call(route, { token: this.token, body });
   }
 
   /** Sends one request, and moves the cursor if it worked. */

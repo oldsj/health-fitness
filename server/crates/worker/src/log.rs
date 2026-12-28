@@ -1,5 +1,5 @@
 //! The only place that logs. Pass route names, store, user and device IDs, counts and timings. Never
-//! a body, a record's ID, a code, a token or a sender's address.
+//! a body, a record's ID, a key, a token or a sender's address.
 use serde_json::{Map, Value, json};
 use std::panic::Location;
 

@@ -10,6 +10,7 @@
   "compatibility_date": "2026-12-17",
   // For `node:crypto`, which hashes in one go. `crypto.subtle` would let other requests in between.
   "compatibility_flags": ["nodejs_compat"],
+  // Lab and live have an address on workers.dev, on purpose. This one has none, and no preview has.
   "workers_dev": false,
   "preview_urls": false,
   // Only our own log lines. Cloudflare's line for each request would keep the sender's address, and
@@ -26,7 +27,7 @@
   },
 
   // Bindings are not inherited, so each environment is written out in full. This first one is for
-  // tests and `wrangler dev`. None has a route yet, and nothing deploys before step 21.
+  // tests and `wrangler dev`. Nothing deploys before step 21. test/settings.test.ts knows every binding.
   "durable_objects": {
     "bindings": [
       { "name": "DIRECTORY", "class_name": "Directory" },
@@ -38,15 +39,21 @@
   // sealed with, see crates/worker/src/seal.rs. Neither key is ever here.
   "secrets": { "required": ["OPERATOR_KEY_HASH", "DATA_KEYS"] },
   // BACKUP_DAYS_AFTER_DELETE: how many days backups stay after a user deletes everything. 0 deletes
-  // them at once. ACCESS_TEAM and ACCESS_AUD: Cloudflare Access's address for our team, and the tag of
-  // the application in front of the operator's routes, see crates/worker/src/sign_in.rs. They stay
-  // empty here, which lets no operator in. A release passes the real ones.
-  "vars": { "BACKUP_DAYS_AFTER_DELETE": 0, "ACCESS_TEAM": "", "ACCESS_AUD": "" },
+  // them at once. ACCESS_TEAM: Cloudflare Access's address for our team. ACCESS_AUD and
+  // ACCESS_PHONE_AUD: the tags of its applications in front of the operator's routes and the phones',
+  // see crates/worker/src/sign_in.rs. They stay empty here, which lets nobody in. A release passes the
+  // real ones.
+  "vars": {
+    "BACKUP_DAYS_AFTER_DELETE": 0,
+    "ACCESS_TEAM": "",
+    "ACCESS_AUD": "",
+    "ACCESS_PHONE_AUD": ""
+  },
 
   "env": {
     "lab": {
       "name": "app-server-lab",
-      "workers_dev": false,
+      "workers_dev": true,
       "preview_urls": false,
       "durable_objects": {
         "bindings": [
@@ -56,11 +63,16 @@
       },
       "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "app-server-lab" }],
       "secrets": { "required": ["OPERATOR_KEY_HASH", "DATA_KEYS"] },
-      "vars": { "BACKUP_DAYS_AFTER_DELETE": 0, "ACCESS_TEAM": "", "ACCESS_AUD": "" }
+      "vars": {
+        "BACKUP_DAYS_AFTER_DELETE": 0,
+        "ACCESS_TEAM": "",
+        "ACCESS_AUD": "",
+        "ACCESS_PHONE_AUD": ""
+      }
     },
     "live": {
       "name": "app-server-live",
-      "workers_dev": false,
+      "workers_dev": true,
       "preview_urls": false,
       "durable_objects": {
         "bindings": [
@@ -70,7 +82,12 @@
       },
       "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "app-server-live" }],
       "secrets": { "required": ["OPERATOR_KEY_HASH", "DATA_KEYS"] },
-      "vars": { "BACKUP_DAYS_AFTER_DELETE": 0, "ACCESS_TEAM": "", "ACCESS_AUD": "" }
+      "vars": {
+        "BACKUP_DAYS_AFTER_DELETE": 0,
+        "ACCESS_TEAM": "",
+        "ACCESS_AUD": "",
+        "ACCESS_PHONE_AUD": ""
+      }
     }
   }
 }

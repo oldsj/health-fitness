@@ -151,9 +151,9 @@ It is the home of the whole record: runs, lifts, nights, check-ins, sore spots, 
 | Release 3 | Later |
 |---|---|
 | Backup and restore to a new phone | Web view of history |
-| Sync log for all app data | More users, once phones [sign in with a proven service](#sign-in) |
+| Sync log for all app data | More users, each phone with [a sign-in of its own](#sign-in) |
 | Export and delete | Notifications, coach sharing |
-| Device pairing and revoking | Server-side engine, only if something needs it |
+| Registering and revoking devices | Server-side engine, only if something needs it |
 
 ## Running a planned workout on the watch
 
@@ -744,7 +744,7 @@ A `record` is the same as in the [export file](../schemas/README.md). A deleted 
               { "status": "refused", "reason": "invalid", "at": "#/body/day" }],
   "changes": [{ "version": 1043, "record": {} }],
   "last_backup_at": "…",
-  "notices": [{ "id": "…", "at": "…", "kind": "device_paired", "device_id": "…" }] }
+  "notices": [{ "id": "…", "at": "…", "kind": "device_added", "device_id": "…" }] }
 ```
 
 - IDs are made on the device, so a retry is safe. A change that the server already has is `saved`, whatever its `base_version`.
@@ -758,15 +758,16 @@ A `record` is the same as in the [export file](../schemas/README.md). A deleted 
 - `refused` is about one record, and the others are still taken. `reason` is `invalid`, `too_large` or `newer_app`, which means that the server must be updated first. The phone keeps the record, tells the user, and doesn't send it again until the app or the server has changed.
 - While `more` is true, the phone asks again with the new cursor.
 - The copies for `stale` changes take up to about 4 MB of an answer. After that, the result is only `{ "status": "stale" }`. The phone then sends that change again, with `base_version` as it was, because it hasn't seen the server's copy. Each answer holds at least one copy, so this ends.
-- After a restore the user has a different store, so an old cursor means nothing. If `store_id` is not the current one, or the cursor is one that this store never gave, the server answers 409 with `store_changed` and the current `store_id`. The phone then starts again from cursor 0 and sends whatever the store lacks or holds in an older version. This also puts back anything logged after the backup. So a restore is against loss, and doesn't undo a bad edit: the phone still has that edit, and it is the later one. [Putting an older version back](#server) undoes it.
+- After a restore the user has a different store, so an old cursor means nothing. If `store_id` is not the current one, or the cursor is one that this store never gave, the server answers 409 with `store_changed`, the `user_id` that the phone is registered for, and the current `store_id`. A phone that knows neither yet, because it is new, sends an empty `store_id`, and remembers both from the answer.
+- **The phone starts again by itself only for the user it knows,** or if it knows none yet. It then goes from cursor 0 and sends whatever the store lacks or holds in an older version. If the `user_id` is another one, it stops, sends nothing and asks the person. Otherwise a phone that was registered for the wrong user would put one person's records among another's. Starting again also puts back anything logged after the backup. So a restore is against loss, and doesn't undo a bad edit: the phone still has that edit, and it is the later one. [Putting an older version back](#server) undoes it.
 - One request holds at most 500 changes and 4 MB, and one record at most 1 MB.
-- `notices` are the last 30 days of "a device was paired" and "a backup had fewer records than the one before" (`records_dropped`, with `from` and `to`). The app shows each once, and remembers it as a `notice` record with that ID as its `subject_id`. Deleted records count, so the number only drops if some were lost or an older copy is in use.
+- `notices` are the last 30 days of "a device was added" and "a backup had fewer records than the one before" (`records_dropped`, with `from` and `to`). The app shows each once, and remembers it as a `notice` record with that ID as its `subject_id`. Deleted records count, so the number only drops if some were lost or an older copy is in use.
 
 ## Server
 
 One Worker handles routing, sign-in and limits. It has two SQLite-backed Durable Object classes:
 
-- **`Directory`**, one for the whole server: users, each user's stores and which one is current, hashed device tokens and pairing codes, notices, and a log of operator actions. No health data. Its alarm runs every hour for whatever is due: nightly backups, stores and copies whose time is up, restores that were cut off, and deletes that failed. So a failure is tried again an hour later.
+- **`Directory`**, one for the whole server: users, each user's stores and which one is current, devices with the Client ID of their [service token](#sign-in), notices, and a log of operator actions. No health data. Its alarm runs every hour for whatever is due: nightly backups, stores and copies whose time is up, restores that were cut off, and deletes that failed. So a failure is tried again an hour later.
 - **`UserStore`**: everything about one user. It is named with a random store ID, not the user's ID, so a restore can fill a new store beside the old one. Each user has one store in use. Any other store has a date when it is deleted. Only `Directory` makes one, and it keeps a deleted one on its list for as long as a restore may still write to it, at most an hour, so that what comes late is deleted too. After a delete it takes nothing in, so a sync that was under way can't leave data behind.
 
 ```sql
@@ -800,26 +801,25 @@ One generic table is enough, because sync and backups never look for records by 
 
 | Route | Who | Purpose |
 |---|---|---|
-| `POST /v1/pair` | Anyone with a code | Trade a one-time code for a device token |
 | `POST /v1/sync` | Device | Push and pull |
 | `GET /v1/export` | Device | Everything, as JSON. If a sync changes something meanwhile, the download breaks off, and the app asks again |
-| `GET /v1/devices` | Device | List the user's paired devices |
+| `GET /v1/devices` | Device | List the user's devices |
 | `DELETE /v1/devices/{id}` | Device | Revoke one |
 | `DELETE /v1/account` | Device | Delete the user's data |
-| `GET /v1/health` | Anyone | Up, and when all stores were last backed up. Nothing about users |
+| `GET /v1/health` | Anyone, without a sign-in | Up, and when all stores were last backed up. Nothing about users |
 | `/v1/ops/…` | Operator, signed in with Cloudflare Access and with the key | See [Operator access](#operator-access-and-restore) |
 
-The `/v1` in a path is the API version, not a release.
+**Device** is a phone that [signed in with Cloudflare Access](#sign-in) and that the operator registered. The `/v1` in a path is the API version, not a release.
 
 Conventions:
 
-- `wrangler.jsonc` with separate, fully written environments (bindings are not inherited), `workers_dev: false`, `preview_urls: false`.
+- `wrangler.jsonc` with separate, fully written environments (bindings are not inherited). `workers_dev` is on for lab and live only, and `preview_urls` nowhere. `server/test/settings.test.ts` knows every binding, so one to another app's storage fails in CI.
 - Declare the classes with the current [`exports` setting](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) and `"storage": "sqlite"`, not the older `migrations` list.
 - Write in `transactionSync`, and keep no per-user data in module variables, because objects can share an isolate. `Directory` creates its tables in the constructor. A `UserStore` does so only once it was opened, so that a deleted one stays empty.
 - Log store, user and device IDs, counts and timings. Never log a request body, a record's ID or a sender's address. An error's text can quote them, so the log gets the line of our code where it happened, and no error leaves an object, because the runtime would log its message. Only `log.rs` may write to the log. Cloudflare's own line for each request is off, because it holds the address, and so are its traces, which hold the city.
 - Always end a stream that is written, also after an error. The reader waits for the rest otherwise.
 - An answer that leaves an object can hold 32 MiB at most, so everything in it has a limit.
-- Hash and encrypt with `node:crypto`. It is synchronous, so checking a code and using it up is one step, and so is sealing records inside a transaction. It is also about 14 times as fast on large values as a Rust crate in WebAssembly, and adds nothing to the build. Compare secrets with its `timingSafeEqual`.
+- Hash and encrypt with `node:crypto`. It is synchronous, so sealing records inside a transaction is one step. It is also about 14 times as fast on large values as a Rust crate in WebAssembly, and adds nothing to the build. Compare secrets with its `timingSafeEqual`.
 - A panic can't be caught in WebAssembly, and every request in the same copy of the Worker would hang. So `crash.rs` logs its place and ends that copy, and the next request gets a new one. Clippy refuses `unwrap`, `expect`, `panic!` and indexing.
 - A whole number on its way to or from SQLite passes through floating point, which changes it above 2^53 without a word. `Directory` therefore sends its values, and gets each row, as one JSON text (`database.rs`). `UserStore` can't, because a body may be too long for that, but its own numbers are small.
 - An error inside `transactionSync` has to come out of it as an error, or nothing is undone. `runtime::transaction` takes care of that.
@@ -829,59 +829,67 @@ Conventions:
 
 | Option | Release 3 | Notes |
 |---|---|---|
-| Paired device token | **Use, while the owner is the only user** | The owner makes a one-time code with an [operator script](#operator-access-and-restore) and types it into the phone. A code works once, for 10 minutes. The code is 10 letters and digits (50 random bits), of which the server stores only a hash. The phone gets 32 random bytes, and the server stores only a hash of those too. Each device can be revoked |
-| Sign in with Apple | One choice for phones, before a second person | Needs a paid developer account. Also works on watchOS |
-| Cloudflare Access | **Use** for the [operator](#operator-access-and-restore), and for a web page if there ever is one | Signs people in with a browser. Not for phones: in a native app its service token would be one secret shared by every copy |
+| Cloudflare Access | **Use** for phones, for the [operator](#operator-access-and-restore), and for a web page if there ever is one | Signs people in with a browser, and a phone with a service token of its own |
+| Sign in with Apple | Not needed. One choice if there are ever people for whom the owner can't make a token by hand | Needs a paid developer account. Also works on watchOS |
 
-**No sign-in code of our own** (decided by the owner). A proven service says who somebody is, and a maintained library checks its token. The operator's sign-in works like that. Pairing is still our own code. **Before a second person uses the app, a proven service takes its place.** Which one isn't decided.
+**No sign-in code of our own** (decided by the owner). A proven service says who somebody is, and a maintained library checks its token. There are no passwords, codes or tokens of ours.
 
-Keep the token in the Keychain as `AfterFirstUnlockThisDeviceOnly`. A wrong, used or expired code all get the same answer.
+**How a phone signs in**
 
-**Wrong guesses.** After 10 wrong codes or operator keys from one address in 10 minutes, the answer is 429. A right one always works, even from that address, so nobody can lock the owner out. What stops guessing is the size of the code: at 1,000 guesses a second for 10 minutes, the chance to hit one is about 1 in 2 billion. `Directory` counts them, because the Workers [rate limiter](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) is approximate and counts per location. The hourly alarm deletes old addresses.
+- **A [service token](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/) for each phone,** which the owner makes at Cloudflare. It has a Client ID, which isn't secret, and a Client Secret. It is never built into the app, because then every copy would share it. The Keychain keeps it as `AfterFirstUnlockThisDeviceOnly`.
+- **The phone sends both with each request** that needs a sign-in, in the headers `CF-Access-Client-Id` and `CF-Access-Client-Secret`. Access checks them and adds [its signed token](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/#service-token-authentication), in which `common_name` is the Client ID and `sub` is empty.
+- **The Worker checks that token** exactly like [the operator's](#operator-access-and-restore), but for the phones' application. A token that names a person opens no device route.
+- **A service token is only ever used for one user.** A phone that changes hands, or the test copy for another user, gets a new one.
+- **`Directory` says whose phone it is.** The operator registers the Client ID once, for a user. One that is unknown or revoked gets the same 401 `unauthorized` as no sign-in at all, also if Access lets it in.
+- **Only Access needs the Client Secret.** Whether it takes that header out before the Worker gets the request is **[Not confirmed]**. So the Worker may receive it, but never reads, stores or logs it. The phone doesn't send it to `/v1/health`, where Access doesn't check anything. A secret that is sent in place of a Client ID is refused.
+- **Revoking works at once,** because `Directory` is asked with each request. Deleting the token at Cloudflare as well keeps the phone from getting past Access.
+- **A service token has an end,** a year after it was made unless the owner chooses otherwise. After that the phone gets no further than Access, and syncs again once the owner has refreshed it.
+- **503 `try_again`** means that the Worker doesn't know the key that signed the token and couldn't ask Access for it just now: no good answer came, another request is asking, or it asked less than a minute ago. So it doesn't know whether the sign-in is good. The phone tries again later, and doesn't tell the user that it was shut out.
+- **The phone needs its own care:** it doesn't follow redirects, and takes only JSON for an answer, because [Access may answer instead](#releasing-the-server) of the server.
 
 ### Operator access and restore
 
-Making a pairing code, backing up now and restoring are done by scripts that the owner runs. Every request to these routes needs two things, and neither is enough by itself:
+Registering a phone, backing up now and restoring are done by scripts that the owner runs. Every request to these routes needs two things, and neither is enough by itself:
 
-1. **A person who signed in with [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/),** for this app. Access stands in front of `/v1/ops`, and only there.
-2. **The operator key,** which no device holds. It is separate from device tokens and from the Cloudflare release key.
+1. **A person who signed in with [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/),** for this app. `/v1/ops` has an application of its own in Access, apart from the one for phones.
+2. **The operator key,** which no device holds. It is separate from the phones' service tokens and from the Cloudflare release key.
 
 | Route | Does |
 |---|---|
 | `GET /v1/ops/status` | Lists users with their stores, devices and backups, and the last 50 operator actions. The other routes need these IDs. Someone who deleted their account is listed for as long as it can be undone |
-| `POST /v1/ops/pairing-codes` | Makes a code for a new user, or an existing one (`user_id`) |
+| `POST /v1/ops/devices` | Lets a phone in: the `client_id` of its service token and a `name`, for a new user or an existing one (`user_id`). Never the Client Secret. A Client ID that is registered stays with its user (`already_registered`) until that device is revoked or the account is deleted. After that, register it again only for the same user |
 | `POST /v1/ops/backups` | Backs up every current store now |
 | `POST /v1/ops/restores` | Fills a **new, empty** store from a chosen `backup`, then compares the number of records and the whole file with the backup. The caller makes up the new `store_id`. Refuses a store that holds anything. With `as_copy`, the store gets a new user of its own |
 | `PUT /v1/ops/users/{id}/store` | Makes a checked store (`store_id`) the current one. The caller also names the store it expects to replace (`replaces`), and a mismatch is refused |
 | `DELETE /v1/ops/stores/{id}` | Deletes a store, or a copy with its user and devices. Refuses the store that a real user has in use |
-| `DELETE /v1/ops/devices/{id}` | Revokes a device, for when the only phone is lost |
+| `DELETE /v1/ops/devices/{id}` | Revokes a device, for when the only phone is lost. Then also delete its service token at Cloudflare |
 
 A misspelled or unknown field is refused. A failed restore leaves nothing behind. `bad_backup` means that the file is damaged, so take another. `unknown_key` means that it needs a [data key](#encryption-with-our-own-key) that the Worker doesn't have, so add that one again. `restore_failed` means that something went wrong on the way, so try again.
 
-**A restore never overwrites anything.** Restore and switch are separate commands. The old store is kept for 30 days and then deleted, and so is a restored one that was never switched to. Until then the owner can switch back. Only the store in use gets nightly backups. After a switch it counts as not backed up yet, so it gets one within the hour. Backups hold no tokens, so a new phone is always paired again. Phones that are already paired follow the switch.
+**A restore never overwrites anything.** Restore and switch are separate commands. The old store is kept for 30 days and then deleted, and so is a restored one that was never switched to. Until then the owner can switch back. Only the store in use gets nightly backups. After a switch it counts as not backed up yet, so it gets one within the hour. Backups hold no devices. Phones that are already registered follow the switch.
 
-**To look at a backup on a phone,** restore it with `as_copy`, make a code for the `user_id` in the answer, and pair the test copy of the app with that. The copy is a separate user from then on. Nothing done on that phone reaches the real user, and neither user's store can be switched to the other's. A copy gets no backups. It goes when the operator deletes its store, when the phone deletes the account, when the real user deletes theirs, or after 30 days.
+**To look at a backup on a phone,** restore it with `as_copy`, make a new service token for the test copy of the app, and register that for the `user_id` in the answer. Delete the token at Cloudflare when you are done. The copy is a separate user from then on. Nothing done on that phone reaches the real user, and neither user's store can be switched to the other's. A copy gets no backups. It goes when the operator deletes its store, when the phone deletes the account, when the real user deletes theirs, or after 30 days.
 
-**To undo a delete** while the backups are still there: find the user and the newest backup in the status, restore it, switch to the new store with `"replaces": null`, and pair the phone again.
+**To undo a delete** while the backups are still there: find the user and the newest backup in the status, restore it, switch to the new store with `"replaces": null`, and register the phone again. Its service token can stay the same.
 
 **The sign-in**
 
 - **Checked twice.** Access stops whoever isn't on its list. The Worker checks the [token that Access adds](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) again (`sign_in.rs`), so the routes stay shut if Access is ever missing or set up wrong. It reads only the header that Access sets, never one with just an address in it.
 - **How.** The `jsonwebtoken` crate checks it, not code of ours: signed with RS256 by our team's key, for this application, not expired and not too early. Our clocks may differ by 5 seconds. Nothing in the token chooses how it is checked, apart from which of the team's keys.
-- **The team's keys** come only from the team's own address, and a redirect isn't followed. The Worker keeps them for an hour at most. It asks again for a key it doesn't know, but once a minute at most, or once a second while no answer came. If it can't get them, nobody gets in, and the log says `access_keys_failed`.
-- **People only.** A token that names no person, as Access makes them for [service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/#service-token-authentication), is refused. Who may sign in is set in Access, not here. Who did is in no log, and goes no further than the check.
-- **Access first, then the key.** Without a sign-in nobody learns anything about a key, and no guess is counted. Whatever is missing or wrong, the answer is the same: 401 `unauthorized`. Only someone who did sign in can get another one: 429, after [10 wrong keys](#sign-in).
-- **Settings.** `ACCESS_TEAM` is the team's address and `ACCESS_AUD` the application's tag. They are empty in `wrangler.jsonc`, in every environment, and then no operator gets in. The release script passes the real ones. Lab and live each have an application of their own, so a sign-in for one doesn't open the other.
-- **One request at a time.** While the Worker fetches the team's keys, for the first request and then once an hour, any other operator request gets a 401. So operator scripts never send two at once, and repeat a 401 once, a second later.
+- **The team's keys** come only from the team's own address, and a redirect isn't followed. The Worker keeps them for an hour at most. It asks again for a key it doesn't know, but once a minute at most, or once a second while no answer came. An answer without a usable key counts as none, and never replaces the keys it has. If it can't get them, nobody new gets in, and the log says `access_keys_failed`.
+- **People only.** A token that names no person, as Access makes them for [phones](#sign-in), is refused, also with the operator key. Who may sign in is set in Access, not here. Who did is in no log, and goes no further than the check.
+- **Access first, then the key.** Without a sign-in nobody learns anything about a key, and no guess is counted. Whatever is missing or wrong, the answer is the same: 401 `unauthorized`. Only someone who did sign in can get another one: 429, after 10 wrong keys.
+- **Settings.** `ACCESS_TEAM` is the team's address, `ACCESS_AUD` the tag of the operator's application, and `ACCESS_PHONE_AUD` the tag of the one for phones. They are empty in `wrangler.jsonc`, in every environment, and then nobody gets in. The release script passes the real ones. Lab and live each have applications of their own, so a sign-in for one doesn't open the other.
+- **One request at a time.** While the Worker fetches the team's keys, for the first request and then once an hour, any other operator request gets a 401, and any other phone a [503](#sign-in). So operator scripts never send two at once, and repeat a 401 once, a second later.
 - **No way around it,** also not on this machine. Tests, `npm run restore-check` and the verify skill use a stand-in for Access (`server/test/access.ts`), with a key that is made up at each start.
 
 **The key**
 
 - **What it is.** 32 random bytes, one key for lab and another for live. The Worker holds only the SHA-256 hash, as a [Worker secret](https://developers.cloudflare.com/workers/configuration/secrets/), and compares it with [`timingSafeEqual`](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/). Reading the Worker's settings therefore doesn't reveal the key.
 - **Where it is kept.** Only with the owner, who approves each use. It is never in the repo, GitHub, CI, a file or a command's arguments.
-- **What it can do.** Operator answers contain no records. Someone with the key and the sign-in could still pair a device and read everything that way, so treat it as the master key.
-- **Rotation.** One script makes a new key, saves the owner's copy, sets the new hash with `wrangler secret put`, and checks that the new key works and the old one fails. Devices stay paired. Rotate once a year, and at once if it may have leaked. After a leak, also check the device list and revoke anything unknown.
-- **Trace.** Each use is logged with time, action and IDs. The app lists paired devices, so a new one is visible there. Wrong keys are counted like [wrong codes](#sign-in).
+- **What it can do.** Operator answers contain no records. Someone with the key, the sign-in and a service token could still register a phone and read everything that way, so treat it as the master key.
+- **Rotation.** One script makes a new key, saves the owner's copy, sets the new hash with `wrangler secret put`, and checks that the new key works and the old one fails. Devices stay registered. Rotate once a year, and at once if it may have leaked. After a leak, also check the device list and revoke anything unknown.
+- **Trace.** Each use is logged with time, action and IDs. The app lists the devices, so a new one is visible there. After 10 wrong keys from one address in 10 minutes, the answer is 429. The right one always works, even from that address, so nobody can lock the owner out. `Directory` counts them, because the Workers [rate limiter](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) is approximate and counts per location. The hourly alarm deletes old addresses.
 
 ### Releasing the server
 
@@ -889,10 +897,14 @@ Planned for step 21. Nothing is deployed yet.
 
 - **Released by hand, by the owner,** from a checked commit on `main`. No workflow deploys it, and no key for it is on GitHub, so no pull request or action can reach a release. How the owner's accounts and keys are set up is kept in private notes, not here.
 - **The release script** takes a fresh copy of `main`, checks that all of GitHub's checks passed on that commit, builds without old build files, shows the commit and the environment, and then deploys. Before a live release, a backup must have just finished.
-- **Access covers `/v1/ops` of that address and nothing else.** With more, phones couldn't sync, because they don't sign in there. Cloudflare describes this for [a single path](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-a-specific-hostname-custom-domain-or-path) and for a `workers.dev` name, but not for both together **[Not confirmed]**. So lab tries it first: a phone syncs, and an operator route asks for a sign-in.
-- **Its address** is one that only the owner can change, because whoever can move a name can pose as the server. That is `workers.dev`, turned on for that environment on purpose, or a domain that no automation can edit. It isn't in this repo.
+- **Access covers `/v1` of that address,** with two applications in each environment:
+  - **For phones, on `/v1`:** one policy with the action [Service Auth](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/#service-auth), which names the phones' service tokens. `/v1/health` is a [public path](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/#make-specific-paths-public) in it. "401 Response for Service Auth policies" is on.
+  - **For the operator, on `/v1/ops`:** one policy that allows the owner. The [more specific path wins](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/#policy-inheritance) and inherits nothing, so a phone's token doesn't get in there.
+  - Cloudflare describes this for [a single path](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-a-specific-hostname-custom-domain-or-path) and for a `workers.dev` name, but not for both together **[Not confirmed]**. So lab tries it first.
+- **Without a sign-in, Access answers and not the Worker.** On `/v1/ops` that is a redirect to its login page. For phones it is a 401 with that setting on, and otherwise also the redirect. For a request with a wrong service token it is 401 or 403, if [strict service token authentication](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/#strict-service-token-authentication) is on, as it is for every new team. This is what Cloudflare's docs say, and lab shows whether it is so **[Not confirmed]**. None of these is our JSON, and an unknown path under `/v1` gets the same instead of our 404. So only an answer with `{"error": "unauthorized"}` shows that the Worker itself refuses. The release script checks that in lab before the applications are there, and doesn't follow redirects.
+- **Its address** is one that only the owner can change, because whoever can move a name can pose as the server. That is `workers.dev`, turned on for lab and live on purpose, or a domain that no automation can edit. It isn't in this repo.
 - **Only its own storage.** The Worker binds to its own two classes and its own bucket for each environment. CI checks that.
-- **Every request is checked inside the Worker,** by [device token](#sign-in), or by [sign-in and operator key](#operator-access-and-restore). If there is ever a web page, it gets a Cloudflare Access application of its own, and the Worker checks that the sign-in was meant for it.
+- **Every request is checked inside the Worker,** by [a phone's sign-in](#sign-in), or by [a person's sign-in and the operator key](#operator-access-and-restore). If there is ever a web page, it gets a Cloudflare Access application of its own, and the Worker checks that the sign-in was meant for it.
 
 ### Encryption with our own key
 
@@ -905,7 +917,7 @@ Built and tested with invented data. Nothing is deployed yet.
 - **The secret** is `DATA_KEYS`, a [Worker secret](https://developers.cloudflare.com/workers/configuration/secrets/): 32 random bytes in hex, one for lab and another for live. The owner keeps a copy. It is never in the repo, on GitHub, in a log or on a device. A script makes it, and saves the copy before it sets the secret. That script is part of step 21.
 - **To replace a key,** put the new one before the old one, with a space between them. New writes use the first. A store notes a new key with the first record that it seals with it, so until then the old key alone is still enough. Once a day each store checks for a new one, and seals what it has with the new key, a part at a time. Backups stay as they are. So take the old key out only after 30 days, when no backup needs it any more. A store refuses to work without a key that it still needs.
 - **Without the right key** the server fails: no plain text is ever written instead, no answer has only a part of the data, and the log gets only the place in our code. Deleting needs no key.
-- **What stays readable in a store:** each record's version, its size, how many there are, for an older version the day it goes, the names of the keys, whether the store is ready or still being filled, and when its daily job runs. **In R2:** each backup's name, with the user's ID and the time, its size, the ID of the store and the number of records. Not a checksum of the content, because someone could compare that with a guess. **In `Directory`,** which holds no records: the IDs of users, stores and devices, the names of paired devices, times of pairing and backup, and counts and sizes. From all this someone could tell how much is logged and how often, but not what.
+- **What stays readable in a store:** each record's version, its size, how many there are, for an older version the day it goes, the names of the keys, whether the store is ready or still being filled, and when its daily job runs. **In R2:** each backup's name, with the user's ID and the time, its size, the ID of the store and the number of records. Not a checksum of the content, because someone could compare that with a guess. **In `Directory`,** which holds no records: the IDs of users, stores and devices, the names and Client IDs of devices, when each was added and last used, times of backup, and counts and sizes. From all this someone could tell how much is logged and how often, but not what.
 - **What it doesn't do.** The Worker has the key, so Cloudflare could still read the data, and so could anyone who can release a new version of this Worker. Someone who can write to the stored data can't change a record, but could remove one, or put a whole store or backup back as it was before.
 - **If the key is lost,** the server's copy and all its backups are lost. The data is still on the phone and in the exported file. So the restore test also runs once from the owner's saved copy of the key.
 
@@ -916,7 +928,7 @@ Built and tested with invented data. Nothing is deployed yet.
 - **Encryption.** TLS in transit. Cloudflare [encrypts Durable Object data at rest](https://developers.cloudflare.com/durable-objects/reference/data-security/) with its own keys, and the Worker does so first [with ours](#encryption-with-our-own-key). Encrypting on the phone would keep Cloudflare from reading the data but would rule out a web view, and a lost key would mean lost data. Not planned.
 - **On the device,** use file protection "until first unlock". The phone must be able to save sets while locked.
 - **Backup.** The hourly alarm in `Directory` writes a full export to R2 once a night, after 08:00 UTC, sealed, as `<user ID>/<time>.sealed`. A backup is never overwritten. If the store changes while it is written, or R2 has other bytes than were sent (compared by their MD5), it is not kept. Copies older than 30 days are deleted, but only after a new one was saved, so if backups stop, the last ones stay. Don't let the bucket expire them by age, for the same reason. Don't use an R2 bucket lock, because it would also block the user's own delete. Cloudflare can also [restore an object](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) to any point in the last 30 days. Test a restore before StrongLifts is retired.
-- **Export and delete** are in the app. Deleting clears all of the user's stores, with [older versions](#server), copies and tokens at once, and then the backups. Deleting a single record leaves its last version on the server for 90 days. If something fails, the tokens are already gone and the rest is tried again every hour. The answer says what is left. Whether Cloudflare's own restore history outlives a delete is **[Not confirmed]**.
+- **Export and delete** are in the app. Deleting clears all of the user's stores, with [older versions](#server), copies and devices at once, and then the backups. Deleting a single record leaves its last version on the server for 90 days. If something fails, the devices are already shut out and the rest is tried again every hour. The answer says what is left. Whether Cloudflare's own restore history outlives a delete is **[Not confirmed]**.
 - **How long backups stay after a delete** is `BACKUP_DAYS_AFTER_DELETE` in `server/wrangler.jsonc`, for each environment. It is 0, so they go at once. The owner hasn't decided yet. With more days, the operator can [undo a delete](#operator-access-and-restore), but the backups of whoever deletes also stay that long. Whatever was restored meanwhile and never switched to goes with them.
 
 For a public App Store release, add a privacy policy, in-app account deletion, an explanation of how picks are made, a reminder to ask a doctor, and no ads or data sale. TestFlight for the owner alone doesn't need all of it, but nothing here blocks it.
@@ -1197,7 +1209,7 @@ Goals come before lifting because a race date is a deadline and planning is most
 | Server in Rust (decided by the owner) | TypeScript, as it was at first | The compiler catches more mistakes. It costs us our own JSON reader, and care with panics |
 | Generic server records | Typed tables | Only the devices query the data |
 | Watch syncs through the phone | Watch talks to the server | One uploader, no token on the watch |
-| Paired token, for the owner alone | Sign in with Apple now | Smallest safe option for one user. A proven service replaces it before a second person |
+| A service token of Cloudflare Access for each phone | Pairing codes and device tokens of our own, as at first. Sign in with Apple | No sign-in code of our own, which is the owner's rule. It costs a few steps at Cloudflare for each phone |
 | Operator routes need a sign-in with Cloudflare Access and a key (decided by the owner) | The key alone, as at first. Access alone | A stolen key opens nothing, and neither does a mistake in Access |
 | Releases by hand (decided by the owner) | A deploy job on GitHub | No pull request can reach a release |
 | Records and backups encrypted by the Worker | Only Cloudflare's own encryption | Stored data is useless without our key |
@@ -1258,6 +1270,6 @@ Also check early: how reliable background delivery is, and whether iOS 27 statis
 4. Update the iPhone and watch to 27.3. Developer Mode is only for [installs from the Mac](#without-testflight).
 5. Choose the bundle ID prefix before real use. The app's name can wait.
 6. Register the IDs and create both apps in App Store Connect ([list](#what-apple-must-know-before-the-first-upload)).
-7. Set up Cloudflare for [releases](#releasing-the-server), from the private notes. That includes [Access in front of the operator's routes](#operator-access-and-restore). Then approve the scripts that make the [operator keys](#operator-access-and-restore) and the [data keys](#encryption-with-our-own-key).
+7. Set up Cloudflare for [releases](#releasing-the-server), from the private notes. That includes [the two applications of Access](#releasing-the-server), one for phones and one for the operator, each for lab and live, and a [service token for each phone](#sign-in). Then approve the scripts that make the [operator keys](#operator-access-and-restore) and the [data keys](#encryption-with-our-own-key).
 8. At first launch, allow Health access to **all** recorded data, not only the past 30 days.
 9. Export the StrongLifts CSV and keep it on the phone.

@@ -1,15 +1,20 @@
 // Stands in for Cloudflare Access, for tests and scripts: its public keys at an address on this
-// machine, and the tokens it adds for whoever signed in. The key is made up at each start. A Worker
+// machine, and the tokens it adds for whoever signed in, a person or a phone. The key is made up at each start. A Worker
 // trusts it only if its settings name this address, and no Worker on Cloudflare can reach it.
-import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
+import { generateKeyPairSync, type KeyObject, randomBytes, sign } from "node:crypto";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
 const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const newKey = () => generateKeyPairSync("rsa", { modulusLength: 2048 });
 
+/** The Client ID of a new service token. */
+export const newClientId = (): string => `${randomBytes(16).toString("hex")}.access`;
+
 export class Access {
   readonly aud = "invented-application";
+  /** The application for phones. */
+  readonly phoneAud = "invented-application-for-phones";
   /** Who signs in, and must be in no log. */
   readonly email = "operator@example.com";
   /** How often someone asked for the keys. */
@@ -62,6 +67,12 @@ export class Access {
     };
     const signed = `${part({ alg: "RS256", kid: `${this.#id}`, typ: "JWT", ...head })}.${part(body)}`;
     return `${signed}.${sign(digest, Buffer.from(signed), key).toString("base64url")}`;
+  }
+
+  /** The token of a phone, which has a service token. As Access makes them: no address, and no `nbf`. */
+  phoneToken(client_id: string, claims = {}, head = {}, key = this.#keys.privateKey): string {
+    const phone = { aud: [this.phoneAud], common_name: client_id, sub: "" };
+    return this.token({ ...phone, email: undefined, nbf: undefined, ...claims }, head, key);
   }
 
   close(): void {

@@ -55,7 +55,7 @@ else
 fi
 ```
 
-`--local` turns off remote bindings; never use `--remote` or `--tunnel`. The operator key and the data key are made up here. The Worker gets a hash of the first and the second itself, in `.wrangler/verify/vars`. The operator's routes also want a sign-in with Cloudflare Access, so `scripts/access.mjs` plays its part, with a key that is new at each start. The Worker trusts it only because `vars` names its address. If the code needs another secret, put an invented `NAME=value` there before starting. That file is used instead of `.dev.vars`, which may hold real values: don't open it.
+`--local` turns off remote bindings; never use `--remote` or `--tunnel`. The operator key and the data key are made up here. The Worker gets a hash of the first and the second itself, in `.wrangler/verify/vars`. Every route but health wants a sign-in with Cloudflare Access, a person's or a phone's, so `scripts/access.mjs` plays its part, with a key that is new at each start. The Worker trusts it only because `vars` names its address. If the code needs another secret, put an invented `NAME=value` there before starting. That file is used instead of `.dev.vars`, which may hold real values: don't open it.
 
 **3. Send real requests.** First write these helpers. Each block below starts by reading them, and every request prints its status. What the phone knows is in a file, so it is still there after a restart.
 
@@ -63,28 +63,32 @@ fi
 cat >.wrangler/verify/ask.sh <<'EOF'
 run=.wrangler/verify
 records=../vectors/store/export-5.json   # invented, one of every kind
-ask() { curl -sS -w '%{stderr}\n%{http_code}\n' -X "$1" "$(cat $run/url)/v1/$2" -H "authorization: Bearer $3" -H "cf-access-jwt-assertion: ${5-}" -d "${4-}"; }
-ops() { ask "$1" "ops/$2" "$(cat $run/operator-key)" "${3-}" "$(cat $run/access-token)"; }
-phone() { ask "$1" "$2" "$(jq -r .token $run/phone)" "${3-}"; }
-pair() { ask POST pair none "{\"code\":\"$1\",\"name\":\"Phone\"}"; }
+# ask <method> <path> <token from Access> [body] [operator key]
+ask() { curl -sS -w '%{stderr}\n%{http_code}\n' -X "$1" "$(cat $run/url)/v1/$2" -H "cf-access-jwt-assertion: $3" -d "${4-}" -H "authorization: Bearer ${5-}"; }
+ops() { ask "$1" "ops/$2" "$(cat $run/access-token)" "${3-}" "$(cat $run/operator-key)"; }
+phone() { ask "$1" "$2" "$(cat $run/phone-token)" "${3-}"; }
+copy_phone() { ask "$1" "$2" "$(cat $run/copy-phone-token)" "${3-}"; }
+# register <file with its Client ID> [user ID]
+register() { ops POST devices "$(jq -nc --arg id "$(cat "$1")" --arg user "${2-}" '{client_id:$id,name:"Phone"} + if $user == "" then {} else {user_id:$user} end')"; }
 # send_changes <jq filter that makes the changes from the invented file>
 send_changes() { phone POST sync "$(jq -c --slurpfile p $run/phone "{store_id:\$p[0].store_id,cursor:0,changes:[$1]}" $records)"; }
 EOF
 ```
 
-Pairing. Without a sign-in, with a wrong key, with a wrong code, right, and used:
+Registering a phone. Without a sign-in, with a wrong key, as a phone, before, right, and twice:
 
 ```sh
 . .wrangler/verify/ask.sh
-ask GET ops/status "$(cat $run/operator-key)"       # 401
-ask GET ops/status wrong-key "" "$(cat $run/access-token)"   # 401, the same answer
-ops POST pairing-codes '{}' | jq -r .code >$run/code   # 200
-pair AAAAAAAAAA                                     # 401 wrong_code
-pair "$(cat $run/code)" >$run/phone                 # 200
-pair "$(cat $run/code)"                             # 401 wrong_code
+ask GET ops/status "" "" "$(cat $run/operator-key)" # 401
+ask GET ops/status "$(cat $run/access-token)" "" wrong-key   # 401, the same answer
+ask GET ops/status "$(cat $run/phone-token)" "" "$(cat $run/operator-key)"   # 401
+phone GET devices                                   # 401
+register $run/phone-id >$run/phone                  # 200
+register $run/phone-id                              # 409 already_registered
+phone GET devices                                   # 200
 ```
 
-Sync and export. The same twice, a stale change, one that breaks its schema, and the wrong token:
+Sync and export. The same twice, a stale change, one that breaks its schema, and a person in place of a phone:
 
 ```sh
 . .wrangler/verify/ask.sh
@@ -96,7 +100,7 @@ send_changes "$all" | jq -c "$count"                # 200, the same cursor
 send_changes "$one|.edited_at=\"2020-01-01T00:00:00.000Z\"|{base_version:0,record:.}" | jq -c '.results[0]|{status,version}'
 send_changes "$one|.body.invented=1|{base_version:0,record:.}" | jq -c '.results[0]'
 phone GET export | cmp - $records && echo "same file"   # so the stale and the refused one changed nothing
-ask GET export wrong-token                          # 401
+ask GET export "$(cat $run/access-token)"           # 401
 ```
 
 Backup and restore. First a copy to look at: a second phone deletes it, and the real user keeps everything. Then a restore for the user, which gives the same file and can't be filled again:
@@ -108,9 +112,9 @@ wc -c <$records                                     # the same as the backup's b
 user=$(jq -r '.backups[0].user_id' $run/backup); file=$(jq -r '.backups[0].backup' $run/backup)
 copy=$(node -p 'crypto.randomUUID()')
 ops POST restores "{\"backup\":\"$file\",\"store_id\":\"$copy\",\"as_copy\":true}" >$run/copy   # 200
-pair "$(ops POST pairing-codes "$(jq -c '{user_id}' $run/copy)" | jq -r .code)" >$run/copy-phone      # 200, 200
-ask DELETE account "$(jq -r .token $run/copy-phone)"          # 200, all of the copy
-ask GET export "$(jq -r .token $run/copy-phone)"              # 401
+register $run/copy-phone-id "$(jq -r .user_id $run/copy)"   # 200
+copy_phone DELETE account                           # 200, all of the copy
+copy_phone GET export                               # 401
 phone GET export | cmp - $records && echo "still the same file"
 old=$(jq -r .store_id $run/phone); new=$(node -p 'crypto.randomUUID()')
 restore="{\"backup\":\"$file\",\"store_id\":\"$new\"}"
@@ -139,12 +143,12 @@ If you changed something else, send requests for that too: one that must work, a
 nice -n 15 npm run restore-check
 ```
 
-**4. Read the logs.** There should be a line for each request you sent, no errors, and nothing from a request: no text, no record's ID, no code, token or key.
+**4. Read the logs.** There should be a line for each request you sent, no errors, and nothing from a request: no text, no record's ID, no token, Client ID or key.
 
 ```sh
 . .wrangler/verify/ask.sh
 sed -n '/Ready on/,$p' $run/out.log
-{ jq -r '.records[]|.id,.edited_at' $records; jq -r .token $run/phone $run/copy-phone; cat $run/code $run/data-key $run/operator-key; echo; cat $run/access-token; echo; echo operator@example.com; } >$run/secrets
+{ jq -r '.records[]|.id,.edited_at' $records; cat $run/data-key; for file in operator-key access-token phone-token phone-id copy-phone-token copy-phone-id; do cat $run/$file; echo; done; echo operator@example.com; } >$run/secrets
 wc -l <$run/secrets                                 # what it looks for: must not be 0
 grep -cFf $run/secrets $run/out.log                 # must print 0
 ```

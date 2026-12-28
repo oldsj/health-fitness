@@ -17,7 +17,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { Access } from "../test/access.ts";
+import { Access, newClientId } from "../test/access.ts";
 
 const { values: options } = parseArgs({
   options: {
@@ -32,7 +32,7 @@ const operatorKey = randomBytes(32).toString("base64url");
 const dataKey = randomBytes(32).toString("hex");
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
-/** Stands in for Cloudflare Access, which signs the operator in. */
+/** Stands in for Cloudflare Access, which signs the operator and the phone in. */
 const access = await Access.start();
 const signedIn = access.token();
 
@@ -46,8 +46,10 @@ async function main() {
   await start();
 
   // Fill
-  const { code } = await operate("POST", "pairing-codes", {});
-  const phone = await call("POST", "pair", null, { code, name: "Invented phone" });
+  const client_id = newClientId();
+  const token = access.phoneToken(client_id);
+  const device = await operate("POST", "devices", { client_id, name: "Invented phone" });
+  const phone = { ...device, client_id, token };
   const filled = await timed(() => push(phone, records));
   const before = await timed(() => call("GET", "export", phone.token));
   assert.equal(JSON.parse(before.result).records.length, records.length);
@@ -76,7 +78,7 @@ async function main() {
   const restored = await timed(() => operate("POST", "restores", { backup, store_id }));
   assert.equal(restored.result.records, facts.records);
   assert.equal(restored.result.bytes, facts.bytes);
-  const twice = await send("POST", "ops/restores", operatorKey, { backup, store_id });
+  const twice = await send("POST", "ops/restores", signedIn, { backup, store_id }, operatorKey);
   assert.equal(twice.status, 409);
   await operate("PUT", `users/${user_id}/store`, { store_id, replaces: phone.store_id });
   step("restore", "into a new store, and a second restore into it was refused", restored.ms);
@@ -90,7 +92,7 @@ async function main() {
 
   await stop();
   await checkRedirect();
-  checkLog(phone, code, records);
+  checkLog(phone, records);
 }
 
 /**
@@ -105,7 +107,7 @@ async function checkRedirect() {
     access.answer = (response) =>
       response.writeHead(302, { location: `${forged.team}/cdn-cgi/access/certs` }).end();
     const token = forged.token({ iss: access.team, aud: [access.aud] });
-    const { status } = await send("GET", "ops/status", operatorKey, undefined, token);
+    const { status } = await send("GET", "ops/status", token, undefined, operatorKey);
     assert.equal(access.asked - asked, 1);
     assert.equal(forged.asked, 0, "the Worker asked somebody else for Access's keys");
     assert.equal(status, 401);
@@ -118,7 +120,13 @@ async function checkRedirect() {
 
 /** The files of the database and of R2, as they lie on the disk. */
 function checkDisk({ token, store_id }, records) {
-  const secrets = [token, operatorKey, dataKey, "xxxxxxxxxxxxxxxx"];
+  const secrets = [
+    ...token.split("."),
+    ...signedIn.split("."),
+    operatorKey,
+    dataKey,
+    "xxxxxxxxxxxxxxxx",
+  ];
   for (const { id, edited_at, body } of records.slice(0, 100))
     secrets.push(id, edited_at, ...texts(body));
   const files = readdirSync(join(folder, "state"), { recursive: true, withFileTypes: true })
@@ -133,15 +141,15 @@ function checkDisk({ token, store_id }, records) {
 }
 
 /** The Worker's whole output, which has lines from the runtime too. */
-function checkLog(phone, code, records) {
+function checkLog(phone, records) {
   assert.ok(output.includes('"route":"POST /v1/sync"'), "there is no log to check");
-  const secrets = [phone.token, code, operatorKey, dataKey, "Invented phone"];
-  secrets.push(access.email, ...signedIn.split("."));
+  const secrets = [phone.client_id, operatorKey, dataKey, "Invented phone", access.email];
+  secrets.push(...phone.token.split("."), ...signedIn.split("."));
   for (const { id, edited_at, body } of records) secrets.push(id, edited_at, ...texts(body));
   const found = [...new Set(secrets)].filter((secret) => output.includes(secret)).length;
   assert.equal(found, 0, `${found} things in the log that must not be there`);
   const lines = output.split("\n").filter((line) => line.includes('{"event"')).length;
-  step("log", `${lines} lines, none with a record, its ID, a token or a code`);
+  step("log", `${lines} lines, none with a record, its ID, a token or a key`);
 }
 
 // The phone
@@ -229,6 +237,7 @@ async function start() {
     DATA_KEYS: dataKey,
     ACCESS_TEAM: access.team,
     ACCESS_AUD: access.aud,
+    ACCESS_PHONE_AUD: access.phoneAud,
   };
   const lines = Object.entries(settings).map(([name, value]) => `${name}=${value}\n`);
   writeFileSync(vars, lines.join(""));
@@ -272,12 +281,13 @@ async function stop() {
   await gone;
 }
 
-async function send(method, path, key, body, token = signedIn) {
+/** A request with what Access adds for whoever sends it, and the operator's key if it has one. */
+async function send(method, path, token, body, key) {
   const response = await fetch(`${url}/v1/${path}`, {
     method,
     headers: {
       ...(key && { authorization: `Bearer ${key}` }),
-      ...(path.startsWith("ops/") && { "cf-access-jwt-assertion": token }),
+      "cf-access-jwt-assertion": token,
     },
     ...(body && { body: JSON.stringify(body) }),
   });
@@ -285,14 +295,14 @@ async function send(method, path, key, body, token = signedIn) {
 }
 
 /** The answer to a request that has to work. An export stays text, to compare every byte. */
-async function call(method, path, key, body) {
-  const { status, text } = await send(method, path, key, body);
+async function call(method, path, token, body, key) {
+  const { status, text } = await send(method, path, token, body, key);
   assert.equal(status, 200, `${method} ${path.split("/")[0]} answered ${status}`);
   return path === "export" ? text : JSON.parse(text);
 }
 
 function operate(method, path, body) {
-  return call(method, `ops/${path}`, operatorKey, body);
+  return call(method, `ops/${path}`, signedIn, body, operatorKey);
 }
 
 // Small things

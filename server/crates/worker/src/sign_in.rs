@@ -1,17 +1,20 @@
-//! Whether a person signed in with Cloudflare Access: the token it adds to each request, checked again
-//! here.
+//! Who signed in with Cloudflare Access, a person or a phone: the token it adds to each request, checked
+//! again here.
 //!
-//! Access itself stops whoever isn't on its list. We check its token too, so that the operator's routes
-//! stay shut if Access is ever missing or set up wrong. The check is the `jsonwebtoken` crate's: write
-//! no sign-in code here, and no way around it, not even for this machine. Tests and scripts have a
-//! stand-in for Access with a key of its own, see test/access.ts.
+//! A person signs in for the operator's routes. A phone has a service token of its own, which the owner
+//! makes at Cloudflare. Each has an application there, and a token for one never opens the other.
+//!
+//! Access itself stops whoever isn't on its list. We check its token too, so that the routes stay shut
+//! if Access is ever missing or set up wrong. The check is the `jsonwebtoken` crate's: write no sign-in
+//! code here, and no way around it, not even for this machine. Tests and scripts have a stand-in for
+//! Access with a key of its own, see test/access.ts.
 use crate::{
     fault::{Fault, Outcome, refuse},
     log, outgoing,
 };
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header, jwk::Jwk};
 use serde::Deserialize;
-use std::cell::RefCell;
+use std::{cell::RefCell, panic::Location};
 use worker::{Date, Env, Request};
 
 const KEEP_KEYS_MS: u64 = 60 * 60 * 1000;
@@ -21,7 +24,11 @@ const WAIT_FOR_ANSWER_MS: u64 = 1000;
 
 #[derive(Deserialize)]
 struct Claims {
+    /// Only a person has one.
     email: Option<String>,
+    /// The Client ID, if it was a service token. `sub` is empty then.
+    common_name: Option<String>,
+    sub: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -41,17 +48,34 @@ thread_local! {
     static KNOWN: RefCell<Known> = const { RefCell::new(Known { keys: Vec::new(), fetched: 0, ask_again: 0 }) };
 }
 
+/// The header that Access sets. Never the ones with only an address or an ID in them, which anyone could
+/// write.
+const TOKEN: &str = "Cf-Access-Jwt-Assertion";
+
 /// Refuses a request that Access didn't let in for a person. Who it was goes no further than this, and
 /// the answer doesn't say what was wrong.
 pub async fn need_person(request: &Request, env: &Env) -> Outcome {
-    // The header that Access sets. Never the one with only an address in it, which anyone could write.
-    if let Some(token) = request.headers().get("Cf-Access-Jwt-Assertion")?
-        && let Some(email) = check(&token, env).await
-        && email.contains('@')
+    if let Some(token) = request.headers().get(TOKEN)?
+        && let Ok(claims) = check(&token, env, "ACCESS_AUD").await
+        && claims.email.is_some_and(|email| email.contains('@'))
     {
         return Ok(());
     }
     refuse(401, "unauthorized")
+}
+
+/// The Client ID of the phone that Access let in. Whose phone that is, if anyone's, is for the directory
+/// to say. The Client Secret is only for Access: never read or log its header.
+pub async fn need_phone(request: &Request, env: &Env) -> Outcome<String> {
+    let Some(token) = request.headers().get(TOKEN)? else {
+        return refuse(401, "unauthorized");
+    };
+    let claims = check(&token, env, "ACCESS_PHONE_AUD").await?;
+    let is_person = claims.email.is_some() || claims.sub.is_some_and(|sub| !sub.is_empty());
+    match claims.common_name {
+        Some(client_id) if !is_person && !client_id.is_empty() => Ok(client_id),
+        _ => refuse(401, "unauthorized"),
+    }
 }
 
 /// A setting's value. One that is missing counts as empty.
@@ -60,14 +84,17 @@ fn setting(env: &Env, name: &str) -> String {
         .map_or(String::new(), |value| value.to_string())
 }
 
-/// The address in a valid token, or `None` for any other. A program's token has no address.
-async fn check(token: &str, env: &Env) -> Option<String> {
-    let (team, audience) = (setting(env, "ACCESS_TEAM"), setting(env, "ACCESS_AUD"));
+/// What a valid token says. `application` names the setting with the tag of the one it has to be for.
+/// 401 for any other token, and 503 if we couldn't check it, so that a phone doesn't take that for a no.
+async fn check(token: &str, env: &Env, application: &str) -> Outcome<Claims> {
+    let (team, audience) = (setting(env, "ACCESS_TEAM"), setting(env, application));
     if team.is_empty() || audience.is_empty() {
-        return None; // not set up yet, so nobody gets in
+        return refuse(401, "unauthorized"); // not set up yet, so nobody gets in
     }
     // All we take from the token before it is checked, and only to choose among the team's own keys.
-    let id = decode_header(token).ok()?.kid?;
+    let Some(id) = decode_header(token).ok().and_then(|head| head.kid) else {
+        return refuse(401, "unauthorized");
+    };
     let key = key(&id, &team, Date::now().as_millis()).await?;
     let mut wanted = Validation::new(Algorithm::RS256);
     wanted.set_required_spec_claims(&["exp", "iss", "aud"]);
@@ -75,12 +102,16 @@ async fn check(token: &str, env: &Env) -> Option<String> {
     wanted.set_audience(&[&audience]);
     wanted.validate_nbf = true;
     wanted.leeway = 5; // our clocks may differ a little
-    decode::<Claims>(token, &key, &wanted).ok()?.claims.email
+    match decode::<Claims>(token, &key, &wanted) {
+        Ok(token) => Ok(token.claims),
+        Err(_) => refuse(401, "unauthorized"),
+    }
 }
 
 /// The team's key with this ID. An unknown ID may be a new key, but made-up ones must not make us ask
-/// each time, and neither must many at once, or Access when it doesn't answer.
-async fn key(id: &str, team: &str, now: u64) -> Option<DecodingKey> {
+/// each time, and neither must many at once, or Access when it doesn't answer. So only an answer from
+/// just now says that there is no such key: 401. Without one we don't know: 503.
+async fn key(id: &str, team: &str, now: u64) -> Outcome<DecodingKey> {
     let find = || {
         KNOWN.with_borrow(|known| {
             let is_kept = now.saturating_sub(known.fetched) < KEEP_KEYS_MS;
@@ -88,23 +119,28 @@ async fn key(id: &str, team: &str, now: u64) -> Option<DecodingKey> {
             Some(key.clone())
         })
     };
-    let found = find();
-    if found.is_some() || now < KNOWN.with_borrow(|known| known.ask_again) {
-        return found;
+    if let Some(key) = find() {
+        return Ok(key);
+    }
+    if now < KNOWN.with_borrow(|known| known.ask_again) {
+        return refuse(503, "try_again");
     }
     KNOWN.with_borrow_mut(|known| known.ask_again = now + WAIT_FOR_ANSWER_MS);
     let fetched = fetch_keys(team).await;
-    KNOWN.with_borrow_mut(|known| {
-        known.ask_again = now + ASK_AT_MOST_EVERY_MS;
-        match fetched {
-            Ok(keys) => (known.keys, known.fetched) = (keys, now),
-            Err(Fault::Broken(at)) => log::failed("access_keys_failed", at),
-            Err(Fault::Refused(..)) => {}
+    KNOWN.with_borrow_mut(|known| known.ask_again = now + ASK_AT_MOST_EVERY_MS);
+    match fetched {
+        Ok(keys) => KNOWN.with_borrow_mut(|known| (known.keys, known.fetched) = (keys, now)),
+        Err(fault) => {
+            if let Fault::Broken(at) = fault {
+                log::failed("access_keys_failed", at);
+            }
+            return refuse(503, "try_again");
         }
-    });
-    find()
+    }
+    find().map_or_else(|| refuse(401, "unauthorized"), Ok)
 }
 
+/// At least one key. An answer without any is no better than none, and must not replace those we have.
 async fn fetch_keys(team: &str) -> Outcome<Vec<(String, DecodingKey)>> {
     let answer = outgoing::get(&format!("{team}/cdn-cgi/access/certs")).await?;
     let mut keys = Vec::new();
@@ -116,6 +152,9 @@ async fn fetch_keys(team: &str) -> Outcome<Vec<(String, DecodingKey)>> {
         {
             keys.push((id, key));
         }
+    }
+    if keys.is_empty() {
+        return Err(Fault::Broken(Location::caller()));
     }
     Ok(keys)
 }

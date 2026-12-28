@@ -38,7 +38,11 @@ pub enum Call {
     Open,
     /// Takes in what the device changed, and returns what is newer than its cursor. Its request comes
     /// after this line, as it was sent.
-    Sync { store_id: String, news: News },
+    Sync {
+        user_id: String,
+        store_id: String,
+        news: News,
+    },
     /// The export file.
     Export,
     /// Writes a backup, see backup.rs. `None` if there is no store.
@@ -72,7 +76,7 @@ pub enum Filled {
     UnknownKey,
 }
 
-/// Its name is a random store ID, so that a restore can fill a new one beside it. Tokens and users
+/// Its name is a random store ID, so that a restore can fill a new one beside it. Users and devices
 /// are in `Directory`, which decides who gets here.
 pub fn store(env: &Env, store_id: &str) -> Result<worker::Stub> {
     env.durable_object("STORES")?.get_by_name(store_id)
@@ -82,6 +86,7 @@ pub fn store(env: &Env, store_id: &str) -> Result<worker::Stub> {
 pub async fn sync(env: &Env, caller: Caller, request: &Request, facts: &mut Facts) -> Answer {
     let stub = store(env, &caller.store_id);
     let mut body = object::line(&Call::Sync {
+        user_id: caller.user_id,
         store_id: caller.store_id,
         news: caller.news,
     })?;
@@ -167,9 +172,13 @@ impl DurableObject for UserStore {
                     }
                     answer(json!(null))
                 }
-                Call::Sync { store_id, news } => {
+                Call::Sync {
+                    user_id,
+                    store_id,
+                    news,
+                } => {
                     self.need_ready()?;
-                    let (text, counted) = self.sync(store_id, news, sent)?;
+                    let (text, counted) = self.sync(&user_id, store_id, news, sent)?;
                     counts = Some(serde_json::to_string(&counted)?);
                     Ok(ResponseBody::Body(text.into_bytes()))
                 }
@@ -242,7 +251,7 @@ impl UserStore {
         Ok(self.status()?.as_deref() == Some(READY))
     }
 
-    /// If it isn't, it was deleted since the token was checked.
+    /// If it isn't, it was deleted since the sign-in was checked.
     fn need_ready(&self) -> Outcome {
         if self.is_ready()? {
             Ok(())
@@ -257,16 +266,23 @@ impl UserStore {
         Rows::of(&self.state, &self.env)
     }
 
-    fn sync(&self, store_id: String, news: News, sent: &[u8]) -> Outcome<(String, Counts)> {
+    fn sync(
+        &self,
+        user_id: &str,
+        store_id: String,
+        news: News,
+        sent: &[u8],
+    ) -> Outcome<(String, Counts)> {
         let request = json::parse(str::from_utf8(sent).unwrap_or_default());
         let request = request.unwrap_or(Value::Null);
         let (cursor, changes) = read_sync(&request)?;
         let rows = self.rows()?;
         let before = rows.last_version()?;
-        // A cursor from another store means nothing here, and neither does one this store never gave.
+        // A cursor from another store means nothing here, and neither does one this store never gave. The
+        // phone must not start again by itself for another user, or it would send its records to them.
         let is_ours = request.get("store_id").and_then(Value::as_text) == Some(&store_id);
         if !is_ours || cursor > before {
-            let why = json!({ "error": "store_changed", "store_id": store_id });
+            let why = json!({ "error": "store_changed", "user_id": user_id, "store_id": store_id });
             return Err(Fault::Refused(409, why));
         }
 

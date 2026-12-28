@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { newClientId } from "./access";
 import { DATA_KEY } from "./sealed";
 import {
   access,
@@ -26,10 +27,16 @@ it("logs IDs, counts and times, and nothing that a device or operator sent", asy
   secrets.push(...token.split("."));
 
   // Everything that works.
-  const { code } = await operate("POST /v1/ops/pairing-codes", {});
-  const paired = await call("POST /v1/pair", { body: { code, name: marker }, from });
-  const phone = new Phone(paired.body.token, paired.body.device_id, paired.body.store_id);
-  secrets.push(code, phone.token);
+  const client_id = newClientId();
+  const { device_id, store_id: first } = await operate("POST /v1/ops/devices", {
+    client_id,
+    name: marker,
+  });
+  const phone = new Phone(client_id, device_id, first);
+  // As the phone sends them. Access may or may not take them out.
+  const headers = { "cf-access-client-id": client_id, "cf-access-client-secret": marker };
+  expect((await call("GET /v1/devices", { token: phone.token, headers, from })).status).toBe(200);
+  secrets.push(client_id, ...phone.token.split("."));
   const answer = inventedOne("answer");
   const record = { ...answer, body: { ...answer.body, value: marker } };
   secrets.push(record.id, record.edited_at, String(answer.body?.question));
@@ -51,8 +58,11 @@ it("logs IDs, counts and times, and nothing that a device or operator sent", asy
   await asOperator(`DELETE /v1/ops/devices/${marker}`);
   await call("GET /v1/ops/status", { key: marker, token, from });
   await call("GET /v1/ops/status", { key: OPERATOR_KEY, token: `${token}${marker}`, from });
-  await call("POST /v1/pair", { body: { code: marker, name: marker }, from });
-  await call("POST /v1/pair", { body: marker, from });
+  await call("GET /v1/devices", { token: `${phone.token}${marker}`, headers, from });
+  await call("GET /v1/devices", { token: access.phoneToken(marker), headers, from });
+  await asOperator("POST /v1/ops/devices", { client_id: marker, name: marker });
+  await asOperator("POST /v1/ops/devices", { client_id, name: marker });
+  await asOperator("POST /v1/ops/devices", marker);
   await fail("put", marker);
   expect((await operate("POST /v1/ops/backups")).failed).toBe(1);
   await fail("head", `${marker}\n${marker}`);

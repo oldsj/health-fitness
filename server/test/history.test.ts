@@ -33,7 +33,7 @@ const deleted = ({ body: _, ...record }: Item, edited_at: string) => ({
 afterEach(resetWorld);
 
 it("keeps what was replaced or deleted for 90 days, and shows it to nobody", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const start = Date.parse("2026-05-01T18:00:00.000Z");
   await setClock(start);
   const marker = "INVENTED-MARKER";
@@ -70,8 +70,8 @@ it("keeps what was replaced or deleted for 90 days, and shows it to nobody", asy
 });
 
 it("lists what changed, and puts a version back as an edit that every phone takes", async () => {
-  const phone = await Phone.pair();
-  const other = await Phone.pair({ user_id: (await userOf(phone)).user_id });
+  const phone = await Phone.register();
+  const other = await Phone.register({ user_id: (await userOf(phone)).user_id });
   const day = inventedOne("availability");
   const feel = { ...inventedOne("day_feel"), edited_at: "2026-04-01T00:00:00.000Z" };
   const pick = inventedOne("pick_start");
