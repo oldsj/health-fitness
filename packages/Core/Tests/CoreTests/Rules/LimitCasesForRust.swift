@@ -287,9 +287,31 @@ private struct LimitCase: Encodable {
         if random.chance(0.12) {
             let day = -random.int(0...6)
             let sign = random.pick(EmergencySign.allCases)
-            days.append(
-                WellbeingDay(day: today.adding(days: day), emergencies: [sign: reports(day, &random)]))
-            if random.chance(0.3) { days.append(days.last!) }
+            var said = reports(day, &random)
+            for index in said.indices where random.chance(0.4) {
+                said[index].easyOnlySince = today.adding(days: random.int(day...1))
+            }
+            days.append(WellbeingDay(day: today.adding(days: day), emergencies: [sign: said]))
+            if random.chance(0.3) {
+                // The other device may know less.
+                days.append(days.last!)
+                if random.chance(0.5) { days[days.count - 1].emergencies[sign]?[0].easyOnlySince = nil }
+            }
+        }
+        if random.chance(0.15) {
+            // Sick for a few days, not all of them said, and over since then or not yet.
+            let last = -random.pick([0, 1, 2, 3, 6, 27, 28, random.int(0...100)])
+            let end = last + random.int(0...2)
+            let cleared = Report.Clearing(.passed, day: today.adding(days: end), at: moment(end, 9))
+            for day in (last - random.int(0...9))...last where random.chance(0.6) {
+                let feel = random.pick([nil, Feel.ill, .ill, .ill, .tired, .fine])
+                let report = Report(
+                    at: moment(day), deviceID: "phone", cleared: random.pick([cleared, cleared, nil]))
+                days.append(
+                    WellbeingDay(
+                        day: today.adding(days: day), feel: feel.map { FeelAnswer($0, at: moment(day)) },
+                        ill: random.chance(0.6) ? [report] : []))
+            }
         }
         return days
     }

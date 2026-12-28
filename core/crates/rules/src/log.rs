@@ -33,6 +33,10 @@ pub struct TrainingDay {
     pub quality_runs: i64,
     /// The runs of a kind that nobody knows.
     pub unnamed: Vec<UnnamedRun>,
+    /// Of the runs that say something about the usual pace: no races, no quality runs, and none
+    /// without a distance.
+    pub steady_km: f64,
+    pub steady_minutes: f64,
     /// Of all that was done, walks left out: effort × minutes. `None` if nobody knows.
     pub load: Option<f64>,
     /// What is known of `load` when some of it isn't.
@@ -67,6 +71,8 @@ impl TrainingDay {
             has_heavy_legs: false,
             quality_runs: 0,
             unnamed: Vec::new(),
+            steady_km: 0.0,
+            steady_minutes: 0.0,
             load: Some(0.0),
             least_load: None,
             sessions: BTreeSet::new(),
@@ -93,6 +99,8 @@ impl TrainingDay {
         self.has_hard_run |= other.has_hard_run;
         self.has_heavy_legs |= other.has_heavy_legs;
         self.quality_runs += other.quality_runs;
+        self.steady_km += other.steady_km;
+        self.steady_minutes += other.steady_minutes;
         let least = self.known_load() + other.known_load();
         self.load = self.load.zip(other.load).map(|(a, b)| a + b);
         self.least_load = self.load.is_none().then_some(least);
@@ -162,7 +170,7 @@ impl DayLog {
         let known = self.days.iter().flat_map(|it| it.sessions.iter().cloned());
         let mut seen: BTreeSet<String> = known.collect();
         let runs = sessions.runs.iter().filter(|it| !seen.contains(&it.id));
-        let runs: Vec<&Run> = runs.collect();
+        let runs: Vec<Run> = runs.map(Run::as_possible).collect();
         let joined = Run::joined(&runs, config);
         // Before any of them is in here.
         let possible_races = self.possible_races(&joined, config);
@@ -173,7 +181,7 @@ impl DayLog {
         };
 
         // Before runs are joined, or the distance of one part would stand for all of it.
-        for run in runs {
+        for run in &runs {
             self.add_day(TrainingDay {
                 has_unknown_km: run.km <= 0.0,
                 ..entry(&run.id, run.day)
@@ -280,10 +288,16 @@ impl DayLog {
 /// stands for one in everything that follows from how far they run.
 fn run_day(run: &Run, may_be_race: bool, config: &TrainingConfig) -> TrainingDay {
     let is_race = run.kind == Some(RunKind::Race) || may_be_race;
+    let is_hard = run.is_rated_hard(config);
     let unnamed = UnnamedRun {
         km: run.km,
-        is_hard: run.is_rated_hard(config),
+        is_hard,
     };
+    // Minutes without a distance say nothing about the pace.
+    let is_steady = run.km > 0.0
+        && !is_race
+        && run.kind != Some(RunKind::Quality)
+        && (run.kind.is_some() || is_hard != Some(true));
     TrainingDay {
         run_km: run.km,
         longest_run_km: if is_race { 0.0 } else { run.km },
@@ -295,6 +309,8 @@ fn run_day(run: &Run, may_be_race: bool, config: &TrainingConfig) -> TrainingDay
         has_hard_run: run.is_hard(config) || may_be_race,
         quality_runs: i64::from(run.kind == Some(RunKind::Quality)),
         unnamed: run.kind.is_none().then_some(unnamed).into_iter().collect(),
+        steady_km: if is_steady { run.km } else { 0.0 },
+        steady_minutes: if is_steady { run.minutes } else { 0.0 },
         ..TrainingDay::new(run.day)
     }
 }

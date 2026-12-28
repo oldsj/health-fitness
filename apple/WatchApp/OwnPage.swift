@@ -24,6 +24,7 @@ struct OwnPage: View {
                 if known.needsWeek { small("On your phone, say what you want in it.") }
                 if let wait = known.waitForPlan { small(wait.words.capitalizedFirst) }
                 if model.hasChanged { small("Today has changed. Look again before you start.") }
+                ForEach(own.safety ?? [], id: \.self) { small($0) }
                 if model.runs { run }
                 if model.lifting.next != nil || known.config.plan.mix.lift > 0 || !known.hasWeek { lift }
                 if let (spot, ask) = known.spotToAskAbout(now: .now) {
@@ -101,7 +102,9 @@ struct OwnPage: View {
                 Button("Start \(next.name)\(advice == nil ? "" : " anyway")", action: startLift)
                     .buttonStyle(.quiet)
             }
-            ForEach([next.summary] + next.notes, id: \.self) { small($0) }
+            ForEach([next.summary] + next.notes + [next.safetyBars].compactMap(\.self), id: \.self) {
+                small($0)
+            }
         } else if let note = own.liftNote {
             // The same words once.
             if !model.runs || note.text != own.runNote?.text { small(note.text) }

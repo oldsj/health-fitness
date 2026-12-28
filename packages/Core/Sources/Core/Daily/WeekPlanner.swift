@@ -76,8 +76,10 @@ final class WeekPlanner: Sendable {
         var later = Limits()
         /// Caps on 7 days, and the day each began.
         var weekCaps: [(km: Double, from: LocalDate?)] = []
-        /// A day that has to be easy.
-        var easyDay: LocalDate?
+        /// How many easy days come before a hard one, counted from a day on: after being ill.
+        var easyDays: (count: Int, from: LocalDate)?
+        /// How far the first run goes then.
+        var firstRunKm: Double?
         /// The usual week when a sore joint was logged.
         var jointWeekKm: Double?
         /// A healing bone starts the run-walk table at its first week.
@@ -376,6 +378,8 @@ final class WeekPlanner: Sendable {
             layout.before.hasHeavyLegs = false
         }
         if ask.isAfterRest { layout.before = WeekLayout.Before() }
+        layout.easyDays = easyDays(before: day, log)
+        layout.easyFrom = bounds.easyDays?.from
         layout.trainedDays = weekDays.filter { $0 < day }.count { log[$0]?.isTraining == true }
         layout.intent = targets?.intent.map { $0 == .target ? .target : .finish } ?? .none
         layout.raceDay = targets?.raceDay
@@ -525,8 +529,16 @@ final class WeekPlanner: Sendable {
 
     // MARK: Limits and lengths
 
+    /// The easy days that are left before a day.
+    private func easyDays(before date: LocalDate, _ log: DayLog) -> Int {
+        bounds.easyDays.map { max(0, $0.count - log.easyDays(from: $0.from, before: date)) } ?? 0
+    }
+
     /// What a day after today allows, if everything goes as planned until then.
-    func limits(on date: LocalDate, _ log: DayLog) -> Limits {
+    ///
+    /// - Parameter isLaid: The log has the days before it as they are laid out. Before that nobody knows how many of
+    ///   them are easy, and the layout itself counts them.
+    func limits(on date: LocalDate, _ log: DayLog, isLaid: Bool = false) -> Limits {
         var limits = bounds.later
         var cap = Limits()
         cap.maxRunKm = log.runCapKm(
@@ -538,7 +550,10 @@ final class WeekPlanner: Sendable {
             cap.maxRunKm = min(cap.maxRunKm!, log.kmLeft(on: date, of: week.km, since: week.from))
         }
         limits.tighten(with: cap)
-        if date == bounds.easyDay { limits.tighten(with: .easy) }
+        if isLaid, easyDays(before: date, log) > 0 { limits.tighten(with: .easy) }
+        if isLaid, let km = bounds.firstRunKm, !log.hasRun(from: day, through: date.adding(days: -1)) {
+            limits.maxRunKm = Limits.lowest(limits.maxRunKm, km)
+        }
         if let after = log.afterRace(on: date, config: config.training) {
             limits.tighten(with: after.isRest ? .rest : .easy)
         }
@@ -562,7 +577,10 @@ final class WeekPlanner: Sendable {
             let cellSlots = slots.prefix(cell.kinds.count)
             slots = slots.dropFirst(cell.kinds.count)
             log.plan(from: day, through: date)
-            let limits = date == day ? ask.limits ?? self.limits(on: date, log) : self.limits(on: date, log)
+            let limits =
+                date == day
+                ? ask.limits ?? self.limits(on: date, log, isLaid: true)
+                : self.limits(on: date, log, isLaid: true)
             let fixed = date == day ? ask.fixed : nil
             var workouts = fixed ?? []
             for (kind, slot) in zip(cell.kinds, cellSlots) where kind != .rest && fixed == nil {
@@ -623,7 +641,10 @@ final class WeekPlanner: Sendable {
         for index in days.indices {
             let date = days[index].date
             log.plan(from: day, through: date)
-            let limits = date == day ? ask.limits ?? self.limits(on: date, log) : self.limits(on: date, log)
+            let limits =
+                date == day
+                ? ask.limits ?? self.limits(on: date, log, isLaid: true)
+                : self.limits(on: date, log, isLaid: true)
             days[index].workouts = days[index].workouts.compactMap { workout in
                 guard workout.kind == .ride || workout.kind.isRun, date > day || ask.fixed == nil else {
                     return workout
@@ -661,7 +682,9 @@ final class WeekPlanner: Sendable {
             log.plan(from: day, through: date)
             if date >= second {
                 let limits =
-                    date == day ? ask.limits ?? self.limits(on: date, log) : self.limits(on: date, log)
+                    date == day
+                    ? ask.limits ?? self.limits(on: date, log, isLaid: true)
+                    : self.limits(on: date, log, isLaid: true)
                 let minutes = minutes(on: date, ask)
                 days[index].workouts = days[index].workouts.compactMap { workout in
                     guard let km = workout.run?.km, workout.kind != .race else { return workout }
@@ -839,13 +862,13 @@ final class WeekPlanner: Sendable {
             lift.minutes = min(config.lifting.minutes, limits.maxMinutes ?? config.lifting.minutes)
             return lift
         }
-        let km = own.km ?? max(rounded(lengths.easyKm), RunLengths.shortestKm)
+        let km = own.km ?? easyRunKm
         guard km >= RunLengths.shortestKm else { return nil }
         var run = Workout(kind, title: own.km == nil ? "Run" : kind == .long ? "Long run" : "Easy run")
         run.own = own
         run.run = RunDetails(km: km, blocks: [], effort: Int(config.training.easyEffort))
         if own.km == nil {
-            run.run?.mostKm = most.flatMap { $0 >= RunLengths.shortestKm ? $0 : nil }
+            run.run?.mostKm = most
         } else {
             let steady = steady(km, nil, .feel)
             run.run?.blocks = steady.blocks
@@ -853,6 +876,9 @@ final class WeekPlanner: Sendable {
         }
         return run
     }
+
+    /// How far an easy run of this week goes.
+    var easyRunKm: Double { max(rounded(lengths.easyKm), RunLengths.shortestKm) }
 
     /// Up to 3 runs of the last two weeks to do again, the newest first and each length once. Not a race or a hard
     /// one: nobody knows its steps. One that nobody named is what it looks like.

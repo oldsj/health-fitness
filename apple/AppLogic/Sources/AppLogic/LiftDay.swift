@@ -15,6 +15,10 @@ public struct LiftToday: Equatable, Sendable {
     public let others: [NamedWorkout]
     /// Not if everything in it is ruled out for today.
     public var canStart: Bool { !lift.plan.exercises.isEmpty }
+    /// Said before Start, once.
+    public var safetyBars: String? {
+        lift.needSafetyBars { names[$0] ?? "" }.isEmpty ? nil : NextLift.safetyBars
+    }
 }
 
 extension Store {

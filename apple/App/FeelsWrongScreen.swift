@@ -155,8 +155,8 @@ struct NoTraining: View {
                 if model.known.wellbeing.isCleared {
                     Text("Tomorrow starts with an easy day.").font(.headline)
                 } else {
-                    Text("Talk to a doctor before you train again, even if you feel fine now.")
-                        .font(.headline)
+                    Text("Get this checked today, even if it has passed.").font(.headline)
+                    Text("Talk to a doctor before you train again.")
                     Button("A doctor says I can train") { isSure = true }.buttonStyle(.main).padding(.top, 20)
                 }
             }
@@ -167,6 +167,41 @@ struct NoTraining: View {
         .background(.paper)
         .confirmationDialog(
             "Did a doctor say that you can train again?", isPresented: $isSure, titleVisibility: .visible
+        ) {
+            Button("Yes, a doctor said so") {
+                model.save {
+                    try $0.takeBack(
+                        model.known.reports.filter { $0.what != .ill }, because: .doctor, undoMinutes: 0,
+                        today: Day(model.known.today))
+                }
+            }
+            Button("Yes, but only easy for now") {
+                model.save {
+                    try $0.allowOnlyEasy(after: model.known.reports, today: Day(model.known.today))
+                }
+            }
+        }
+    }
+}
+
+/// After an emergency sign a doctor allowed only easy training. It stays that way until they allow everything, which
+/// is said here.
+struct OnlyEasy: View {
+    @State private var isSure = false
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Only easy for now").font(.headline)
+            Text("Easy runs, light lifts and no race, until a doctor allows everything.")
+            Button("A doctor allows everything") { isSure = true }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quietFill, in: .rect(cornerRadius: 16))
+        .confirmationDialog(
+            "Did a doctor say that you can train as before?", isPresented: $isSure, titleVisibility: .visible
         ) {
             Button("Yes, a doctor said so") {
                 model.save {

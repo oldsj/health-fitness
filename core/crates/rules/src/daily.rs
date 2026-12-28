@@ -6,9 +6,11 @@ use alloc::vec::Vec;
 
 use crate::caution::{Caution, CautionSign, Recovery, RecoveryCaution, RecoveryStatus};
 use crate::limits::lower;
-use crate::pain::{BodyArea, PainCause, PainRecord, PainState, PainStatus};
+use crate::pain::{BodyArea, PainCause, PainRecord, PainSign, PainState, PainStatus};
 use crate::running::{AfterRace, RunBreak};
-use crate::wellbeing::{EmergencySign, Feel, Wellbeing, WellbeingDay};
+use crate::wellbeing::{
+    EmergencySign, FIRST_RUN_MINUTES, Feel, LONG_ILL_DAYS, Wellbeing, WellbeingDay,
+};
 use crate::{Config, Day, DayLog, LiftLimit, Limits, RideLimit, RunKinds, TrainingLevel};
 
 /// The daily rules, in the order of the table.
@@ -58,6 +60,8 @@ pub enum RuleReason {
     Ill,
     EasyDayAfterIll,
     EasyDayAfterEmergency,
+    /// A doctor allowed only easy training after an emergency sign.
+    EasyOnly,
     SoreSpot {
         issue_id: String,
         area: BodyArea,
@@ -196,6 +200,12 @@ pub struct DailyRules {
     pub start_week: Option<i64>,
     /// The easy day after an emergency sign is still to come. No race before that.
     pub is_back_from_emergency: bool,
+    /// Every day is easy, also by hand, until a doctor allows everything.
+    pub is_easy_only: bool,
+    /// Being ill, the easy days after it, and how the user feels.
+    pub wellbeing: Wellbeing,
+    /// How far the first run after being ill for days may go, until there was one.
+    pub first_run_km: Option<f64>,
     /// R4 leaves one short easy run a day at most, for someone who chooses it, and there was none yet.
     pub is_short_run_left: bool,
     pub caution: Caution,
@@ -209,8 +219,11 @@ pub struct DailyRules {
     pub missing: Vec<MissingInput>,
 }
 
-/// The first day after being ill or after an emergency sign. For someone who is or was ill a race is
-/// still their choice.
+/// Running and walking in turns, in minutes a kilometer.
+const WALK_PACE: f64 = 12.0;
+
+/// The first day after being ill or after an emergency sign, and every day while a doctor allows
+/// nothing more. For someone who is or was ill a race is still their choice.
 fn easy_day() -> Limits {
     let mut limits = Limits::easy();
     limits.blocked_runs.add(RunKinds::RACE);
@@ -235,6 +248,7 @@ impl DailyRules {
     /// day.
     fn hold_to(&mut self, morning: &DailyRules) {
         for rule in [
+            RuleId::Ill,
             RuleId::GettingWorse,
             RuleId::PainLimits,
             RuleId::DistanceCap,
@@ -298,10 +312,18 @@ impl DailyRules {
                     self.by_hand.tighten(&limits);
                 }
                 // The easy day after an emergency sign is the end of that, also for someone who is
-                // ill by now. Being ill is advice.
-                RuleId::Ill if self.is_back_from_emergency => self.by_hand.tighten(&easy_day()),
-                RuleId::Ill
-                | RuleId::AlreadyTrained
+                // ill by now, and so is what a doctor said. Being ill is advice, but for how far the
+                // first run after it goes.
+                RuleId::Ill => {
+                    let mut limits = if self.is_back_from_emergency || self.is_easy_only {
+                        easy_day()
+                    } else {
+                        Limits::default()
+                    };
+                    limits.max_run_km = it.limits.max_run_km;
+                    self.by_hand.tighten(&limits);
+                }
+                RuleId::AlreadyTrained
                 | RuleId::AfterRace
                 | RuleId::RestDue
                 | RuleId::RunDown
@@ -334,6 +356,9 @@ impl DailyRules {
             config,
         );
 
+        let away = log.run_break(day, training);
+        let start_week = log.run_walk_start(day, &input.pain, &pain, config);
+
         let mut fired: Vec<FiredRule> = Vec::new();
         let mut fire = |rule, reasons, limits| {
             fired.push(FiredRule {
@@ -359,28 +384,59 @@ impl DailyRules {
             allows_walk: false,
             ..Limits::rest()
         };
-        let emergency = (!wellbeing.emergencies.is_empty()).then(|| Limits {
+        // A possible blood clot is one too, until someone has looked at it: the pain rules only stop
+        // what loads the calf.
+        let clots: Vec<&PainStatus> = pain
+            .iter()
+            .filter(|it| it.stop_signs.contains(&PainSign::ClotSigns))
+            .collect();
+        let has_sign = !wellbeing.emergencies.is_empty();
+        let emergency = (has_sign || !clots.is_empty()).then(|| Limits {
             forbids_runs: true,
             forbids_lifts: true,
             ..nothing.clone()
         });
         if let Some(limits) = &emergency {
-            let reason = RuleReason::Emergency {
+            let signs = has_sign.then(|| RuleReason::Emergency {
                 signs: wellbeing.emergencies.clone(),
                 is_cleared: wellbeing.is_cleared,
-            };
-            fire(RuleId::Emergency, vec![reason], limits.clone());
+            });
+            let reasons = signs.into_iter().chain(sore(&clots)).collect();
+            fire(RuleId::Emergency, reasons, limits.clone());
         }
         // R1
+        let is_long_ill = wellbeing.is_ill && wellbeing.days_ill >= LONG_ILL_DAYS;
+        let first_run_km = (wellbeing.is_first_run_short || is_long_ill).then(|| {
+            let is_run_walk = start_week.is_some()
+                || away.is_some_and(|it| it.is_run_walk)
+                || pain.iter().any(|it| it.limits.is_run_walk);
+            let pace = if is_run_walk {
+                WALK_PACE
+            } else {
+                log.pace_minutes(day, &config.plan)
+            };
+            FIRST_RUN_MINUTES / pace
+        });
+        let is_easy = wellbeing.needs_easy_day() || wellbeing.is_easy_only;
         if wellbeing.is_ill {
             fire(RuleId::Ill, vec![RuleReason::Ill], nothing);
-        } else if wellbeing.needs_easy_day {
+        } else if is_easy || wellbeing.is_first_run_short {
             let reason = if wellbeing.was_emergency {
                 RuleReason::EasyDayAfterEmergency
+            } else if wellbeing.is_easy_only {
+                RuleReason::EasyOnly
             } else {
                 RuleReason::EasyDayAfterIll
             };
-            fire(RuleId::Ill, vec![reason], easy_day());
+            let limits = Limits {
+                max_run_km: first_run_km,
+                ..if is_easy {
+                    easy_day()
+                } else {
+                    Limits::default()
+                }
+            };
+            fire(RuleId::Ill, vec![reason], limits);
         }
         // R2
         let stopped = in_state(&[PainState::Stop]);
@@ -429,8 +485,6 @@ impl DailyRules {
         let cap = log.run_cap_km(day, step, training);
 
         // R12, for today and for the days after it.
-        let away = log.run_break(day, training);
-        let start_week = log.run_walk_start(day, &input.pain, &pain, config);
         let (start, start_reasons) = start_limits(log, day, away, start_week, config);
 
         // A race is not shortened by anything below, but for a healing bone and what someone qualified
@@ -605,7 +659,8 @@ impl DailyRules {
             && !log.has_run(day, day);
 
         let later = pain.iter().map(|it| &it.later_limits);
-        let later = Limits::strictest(later.chain([&start]).chain(&emergency));
+        let easy = wellbeing.is_easy_only.then(easy_day);
+        let later = Limits::strictest(later.chain([&start]).chain(&emergency).chain(&easy));
         DailyRules {
             day,
             fired,
@@ -615,8 +670,11 @@ impl DailyRules {
             start,
             start_week,
             is_back_from_emergency: wellbeing.was_emergency,
+            is_easy_only: wellbeing.is_easy_only,
+            first_run_km,
             is_short_run_left,
             missing: missing(log, day, recovery, wellbeing.feel, &pain),
+            wellbeing,
             caution,
             pain,
             run_cap_km: cap,

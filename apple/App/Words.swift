@@ -197,7 +197,7 @@ extension PainStatus {
         }
         switch state {
         case .stop:
-            if stopSigns.contains(.clotSigns) { return "Get this checked today" }
+            if isPossibleClot { return "Get this checked today" }
             if tissue == .boneStress, runs { return "See someone before you run" }
             return runs ? "Stop running for now" : "Stop and see someone"
         case .worse: return runs ? "No run today" : "Leave it alone today"
@@ -214,7 +214,12 @@ extension PainStatus {
     func allowed(in week: WeekSettings, runs: Bool, _ lifting: Lifting) -> [String] {
         guard state != .resolved else { return [] }
         var lines: [String] = []
-        if stopSigns.contains(.clotSigns) { lines.append("Call a doctor now. Don't wait until tomorrow.") }
+        if isPossibleClot {
+            return [
+                PainStatus.possibleClot,
+                "No training of any kind until someone has looked at it and you've recorded it here.",
+            ]
+        }
         let runs = runs && area.affectsRunning
         switch state {
         case .stop where runs:
@@ -278,15 +283,26 @@ extension PainStatus.Suggestion {
     }
 }
 
+extension BodyArea {
+    /// Pain from the heart can be felt here.
+    var canBeHeart: Bool { [.upperBack, .shoulder, .elbow, .wrist].contains(self) }
+    static let canBeHeart = "Comes with effort, goes with rest? It can be your heart. Call a doctor today."
+}
+
 extension EmergencySign {
     /// What the phone asks about, one by one.
-    static let phoneChoices: [EmergencySign] = [.chestPain, .fainted, .shortOfBreath, .backNerves]
+    static let phoneChoices: [EmergencySign] = [
+        .chestPain, .painWithEffort, .fainted, .almostFainted, .shortOfBreath, .racingHeart, .backNerves,
+    ]
 
     var choice: String {
         switch self {
         case .chestPain: "Chest pain or pressure"
+        case .painWithEffort: "Pain in an arm, the jaw, neck or upper back with effort"
         case .fainted: "Fainted"
+        case .almostFainted: "Almost fainted"
         case .shortOfBreath: "Very short of breath"
+        case .racingHeart: "Racing heart with dizziness"
         case .chestFaintOrBreath: "Chest pain, fainted or very short of breath"
         case .backNerves: "Back pain with numb, weak or tingling legs"
         }
@@ -400,8 +416,11 @@ extension Core::Workout {
     /// How to do it, a line each.
     func how(_ unit: WeekSettings.DistanceUnit) -> [String] {
         if isFree {
-            return ["As far as you like"]
-                + (run?.mostKm.map { ["Up to \(unit.limit(km: $0)) is best today"] } ?? [])
+            let most = run?.mostKm.map { unit.limit(km: $0) }
+            if run?.isAgainstAdvice == true {
+                return [run?.mostKm == 0 ? "No distance left today" : most.map { "\($0) at most" } ?? "Short"]
+            }
+            return ["As far as you like"] + (most.map { ["Up to \($0) is best today"] } ?? [])
         }
         var lines: [String] = []
         // Nothing shortens a race, and it isn't easy.
@@ -437,7 +456,7 @@ extension Option {
 
     /// "6 km, about 36 min, like on Tuesday"
     func line(_ unit: WeekSettings.DistanceUnit, on today: LocalDate) -> String {
-        if workout.isFree { return "As far as you like" }
+        if workout.isFree { return workout.how(unit)[0] }
         let like = choice.own?.like.map { day in
             // The same weekday can be in both weeks.
             "like \(today.days(since: day) < 7 ? day.name(on: today).onDay : "on \(day.shortText())")"

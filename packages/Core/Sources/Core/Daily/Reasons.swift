@@ -6,7 +6,8 @@ extension Decision {
     ) -> Reason {
         // These have the first word, whatever the plan had.
         for fired in rules.fired where fired.rule == .emergency || fired.reasons.contains(.ill) {
-            return Reason(text: cause(fired).text, rule: .daily(fired.rule), uses: [.illness])
+            let cause = cause(fired)
+            return Reason(text: cause.text, rule: .daily(fired.rule), uses: cause.uses)
         }
         if isDone { return Reason(text: "Done for today.", rule: .daily(.alreadyTrained), uses: [.week]) }
         if pick.kind == .race { return Reason(text: "Race day.", rule: .plan, uses: [.race]) }
@@ -153,7 +154,9 @@ extension Decision {
                 return Reason(text: "This is your long run day.", rule: .plan, uses: [.week])
             }
             // Sleep alone can't say that.
-            let isReady = recovery?.score?.band == .ready && recovery?.score?.heartBand != nil
+            let isReady =
+                recovery?.score?.band == .ready && recovery?.score?.heartBand != nil
+                && normalRules.wellbeing.feel != .tired
             return Reason(
                 text: isReady
                     ? "You're recovered, and this is your quality day." : "This is your quality day.",
@@ -286,9 +289,16 @@ extension Decision {
                         : "Stop. Call 911 or your local emergency number.", [.illness]
                 )
             case .ill: return ("You're sick, so rest until it has passed.", [.illness])
-            case .easyDayAfterIll: return ("This is your first day back after being sick", [.illness])
+            case .easyDayAfterIll:
+                return (
+                    normalRules.wellbeing.isFirstDayBack
+                        ? "This is your first day back after being sick"
+                        : "You're only just back from being sick",
+                    [.illness]
+                )
             case .easyDayAfterEmergency:
                 return ("This is your first day back after a warning sign", [.illness])
+            case .easyOnly: return ("Your doctor said only easy for now", [.illness])
             case .soreSpot(let id, _, let state, _):
                 guard let spot = rules.pain.first(where: { $0.issueID == id }) else { continue }
                 if state == .managed, fired.reasons.contains(.noCheckIn(issueID: id)) { continue }
@@ -371,6 +381,7 @@ extension Decision {
         let yours = spot.area.yours.sentence
         switch spot.state {
         case .stop:
+            if spot.isPossibleClot { return PainStatus.possibleClot }
             let next = hasRuns ? "before you run again" : "before you load it again"
             if spot.tissue == .boneStress {
                 return "This pattern can be a bone stress injury. Please see a doctor or physio \(next)."
@@ -471,8 +482,17 @@ extension Decision {
             planner.workout(kind, on: day, byHand(kind), minutes: nil, log) ?? Workout(kind, title: "")
         let rules = kind == .race ? rules : normalRules
         // Whoever wants one more knows that they trained today.
-        return rules.fired.first { $0.rule != .alreadyTrained && $0.limits.rulesOut(workout) }
-            .map { note(kind, $0) }
+        let against = rules.fired.first { $0.rule != .alreadyTrained && $0.limits.rulesOut(workout) }
+        return secondHardRun(kind, against) ?? against.map { note(kind, $0) }
+    }
+
+    /// Two hard runs on one day are too much, whatever yesterday was. Only what the body says comes before it.
+    private func secondHardRun(_ kind: WorkoutKind, _ against: FiredRule?) -> Reason? {
+        guard [.long, .quality].contains(kind), log.hasHardRun(on: day),
+            against.map({ $0.rule > .alreadyTrained && ![.gettingWorse, .painLimits].contains($0.rule) })
+                ?? true
+        else { return nil }
+        return Reason(text: "You've already trained today.", rule: .daily(.alreadyTrained), uses: [.week])
     }
 
     /// What a workout of the user's own is held against. That the day is done and its minutes are only about the plan.
@@ -482,7 +502,8 @@ extension Decision {
 
     /// The one thing that today's rules have against a workout of the user's own, and how they would have a run.
     func note(own workout: Workout) -> Reason? {
-        let note = noteAgainst(own: workout)
+        let against = rulesForOwn.first { $0.limits.rulesOut(workout) }
+        let note = secondHardRun(workout.kind, against) ?? noteAgainst(own: workout)
         // The app writes a quality run, so that one has all of it.
         guard workout.kind.isRun, workout.kind != .quality else { return note ?? noteInFull(workout) }
         return withAdvice(note, for: workout)
@@ -496,13 +517,18 @@ extension Decision {
             return note(workout.kind, first)
         }
         // Only how far. In a run without a plan the watch says that once, on the way, unless nothing is left.
-        guard workout.kind.isRun, workout.run?.mostKm == nil else { return nil }
+        guard workout.kind.isRun, workout.run?.mostKm ?? 0 < RunLengths.shortestKm else { return nil }
         let km = workout.own?.km ?? RunLengths.shortestKm
         let tooFar = rulesForOwn.filter { $0.limits.maxRunKm.map { $0 + 1e-6 < km } ?? false }
         if tooFar.contains(where: { $0.rule == .painLimits }) {
             return Reason(
                 text: "That's further than \(shortestSpot) is ready for.", rule: .daily(.painLimits),
                 uses: [.pain, .running])
+        }
+        if tooFar.contains(where: { $0.rule == .ill }) {
+            return Reason(
+                text: "Your first run after being sick should be a short one.", rule: .daily(.ill),
+                uses: [.illness, .running])
         }
         return tooFar.first.map {
             Reason(
@@ -528,6 +554,11 @@ extension Decision {
             guard note == nil, fired.rule == .painLimits, fired.limits.plannedShare < 1 else { return false }
             let written = planner.workout(.easy, on: day, fired.limits, minutes: nil, log)?.run?.km ?? 0
             return run.own?.km.map { $0 > written + 1e-6 } ?? true
+        }
+        if normalRules.isEasyOnly, note == nil, run.isFree {
+            return Reason(
+                text: "Your doctor said only easy for now, so keep it easy.", rule: .daily(.ill),
+                uses: [.illness])
         }
         let told = normalRules.pain.first { run.isFree && $0.isToldNoSpeed == true }
         var advice: [String] = []
@@ -555,7 +586,7 @@ extension Decision {
         }
         guard !advice.isEmpty else { return said }
         // There may be no run left today, and the choice is still theirs.
-        let isBetterNot = note != nil && (mostOfOwnRun ?? 0) < RunLengths.shortestKm
+        let isBetterNot = note != nil && isRunAgainstAdvice
         let listed = advice.dropLast().joined(separator: ", ")
         let text =
             (isBetterNot ? "if you run, " : "")
@@ -587,12 +618,17 @@ extension Decision {
             let cause = cause(fired)
             return Reason(text: line(cause), rule: .daily(fired.rule), uses: cause.uses)
         }
-        if normalRules.isBackFromEmergency, let back = fired.first(where: { $0.rule == .ill }) {
+        if normalRules.isBackFromEmergency || normalRules.isEasyOnly,
+            let back = fired.first(where: { $0.rule == .ill })
+        {
             return say(back)
         }
         // The ones that hold for a choice by hand too.
         let holding: Set<RuleID> = [.stop, .gettingWorse, .painLimits, .distanceCap, .backFromBreak, .time]
-        let firm = fired.filter { holding.contains($0.rule) }
+        // After being ill it is only how far the first run goes.
+        let firm = fired.filter {
+            holding.contains($0.rule) || $0.rule == .ill && $0.limits.maxRunKm != nil
+        }
         if let first = firm.first(where: { $0.limits.rulesOut(Workout(kind, title: "")) }) {
             return say(first)
         }
@@ -648,7 +684,9 @@ extension Decision {
             let cause = cause(fired)
             return Reason(text: line(cause), rule: .daily(fired.rule), uses: cause.uses)
         }
-        if normalRules.isBackFromEmergency, let back = fired.first(where: { $0.rule == .ill }) {
+        if normalRules.isBackFromEmergency || normalRules.isEasyOnly,
+            let back = fired.first(where: { $0.rule == .ill })
+        {
             return say(back)
         }
         if let stop = fired.first(where: { $0.rule == .stop && $0.limits.allowsNoRun }) { return say(stop) }
@@ -689,9 +727,8 @@ extension Decision {
         let text =
             switch fired.rule {
             case .spacing: "Legs may still be tired from yesterday."
-            case .ill:
-                fired.reasons.contains(.ill)
-                    ? "You're sick, and rest is the better choice." : "\(cause.text)."
+            case .ill where fired.reasons.contains(.ill):
+                kind.isRun || kind == .lift ? Self.withFever : "You're sick, and rest is the better choice."
             case .gettingWorse where kind.isRun:
                 normalRules.isShortRunLeft
                     ? "\(cause.text). Keep it short, and stop if it hurts."
@@ -700,6 +737,9 @@ extension Decision {
             }
         return Reason(text: text, rule: .daily(fired.rule), uses: cause.uses)
     }
+
+    /// Running with a fever can harm the heart, so it comes with every run and lift that is started all the same.
+    static let withFever = "You're sick. With a fever, don't run, lift hard or race."
 
     // MARK: What would change it
 
@@ -712,6 +752,8 @@ extension Decision {
                 case .soreSpot(let id, let area, let state, _):
                     guard let spot = rules.pain.first(where: { $0.issueID == id }) else { continue }
                     switch state {
+                    // A possible clot is in two rules.
+                    case .stop where fired.rule == .emergency: continue
                     case .stop: lines.append("What a doctor or physio says about \(area.yours).")
                     case .worse:
                         lines.append(

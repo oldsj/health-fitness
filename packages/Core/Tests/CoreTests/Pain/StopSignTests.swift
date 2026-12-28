@@ -47,7 +47,8 @@ import Testing
     private func check(_ rules: DailyRules, _ area: BodyArea, _ state: PainState, _ place: String) {
         #expect(rules.pain[0].state == state, "\(place)")
         #expect(rules.limits.areas == [area: state == .stop ? .stop : .avoid], "\(place)")
-        let isArm = areas(Self.arms).contains(area)
+        // A possible clot rules out all training, wherever the spot is.
+        let isArm = areas(Self.arms).contains(area) && !rules.pain[0].isPossibleClot
         #expect(rules.limits.allowsNoRun == !isArm, "\(place)")
         #expect(rules.limits.forbidsRuns == (state == .stop && !isArm), "\(place)")
         #expect(rules.limits.blockedRuns.contains(.race) == !isArm, "\(place)")
@@ -114,7 +115,10 @@ import Testing
 
     /// Each of them rules out everything until a doctor says it's OK.
     @Test func everyEmergencySignEndsTraining() {
-        let signs = ["chest_pain", "fainted", "short_of_breath", "chest_faint_or_breath", "back_nerves"]
+        let signs = [
+            "chest_pain", "fainted", "short_of_breath", "chest_faint_or_breath", "back_nerves",
+            "pain_with_effort", "almost_fainted", "racing_heart",
+        ]
         #expect(signs == EmergencySign.allCases.map(\.rawValue))
         for name in signs {
             for daysAgo in [0, 1, 40] {

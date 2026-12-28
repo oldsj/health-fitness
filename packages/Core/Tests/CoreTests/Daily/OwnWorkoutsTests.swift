@@ -178,7 +178,13 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
     let hasNoRun = rules.contains {
         $0.rule != .alreadyTrained && $0.limits.allowsNoRun && !($0.rule == .gettingWorse && mayRunShort)
     }
-    #expect(!hasNoRun || options.allSatisfy { !$0.workout.isFree || $0.workout.run?.mostKm == nil })
+    // The furthest distance holds on every day, also when no run is better: then nothing sounds like leave to go far.
+    let furthest = day.mostOfOwnRun ?? .infinity
+    #expect(furthest <= day.normalRules.runCapKm)
+    for run in options.map(\.workout) where run.isFree {
+        #expect(run.run?.mostKm == furthest)
+        #expect(!hasNoRun || run.run?.isAgainstAdvice == true)
+    }
     #expect(mayRunShort || !options.contains { $0.note?.text.contains("Keep it short,") == true })
     #expect(
         worse.isEmpty || !hasRun
@@ -220,7 +226,7 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
     let there = ([pick.pick] + written + options.map(\.workout)).map(\.kind)
     let missing = [WorkoutKind.easy, .long, .quality].filter { !there.contains($0) }
     #expect(
-        health == .emergency
+        rules.contains { $0.rule == .emergency }
             || missing.allSatisfy { kind in pick.leftOut?.contains { $0.kinds.contains(kind) } == true })
 }
 

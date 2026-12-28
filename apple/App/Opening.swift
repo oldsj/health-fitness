@@ -45,12 +45,13 @@ struct Opening: View {
 private struct FirstPage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var size
+    @State private var pictureWidth = 300.0
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 28) {
+            VStack(spacing: 24) {
                 // Very large text needs the room.
-                if !size.isAccessibilitySize { WeekCover().frame(maxWidth: 300) }
+                if !size.isAccessibilitySize { WeekCover().frame(maxWidth: pictureWidth) }
                 VStack(spacing: 12) {
                     ScreenTitle("Start with your history")
                     Text("Your recent workouts and sleep help pick your daily workout.")
@@ -58,12 +59,25 @@ private struct FirstPage: View {
                         .foregroundStyle(.quietText)
                         .multilineTextAlignment(.center)
                 }
+                // No question: it holds nobody up.
+                Text(
+                    "Heart or kidney disease, or pregnant? Ask your doctor before you train. This is not medical advice."
+                )
+                .font(.subheadline)
+                .foregroundStyle(.quietText)
+                .multilineTextAlignment(.center)
             }
             .padding(.horizontal, 22)
             .padding(.vertical, 24)
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
+        // Smaller where the screen is short, so that the line about a doctor isn't below the edge.
+        .onGeometryChange(for: Double.self) {
+            min(300, max(150, ($0.size.height - 290) / 1.1))
+        } action: {
+            pictureWidth = $0
+        }
         // Not with very large text: after closing an iPhone Duo, the title would be above the edge.
         .defaultScrollAnchor(size.isAccessibilitySize ? .top : .center, for: .alignment)
         .safeAreaInset(edge: .bottom) {

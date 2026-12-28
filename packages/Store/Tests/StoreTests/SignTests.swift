@@ -79,6 +79,34 @@ func aCorrectedMisTapLeavesTheOtherDevicesEmergencyOn(time: String) throws {
     #expect(flag?.reports.map(\.cleared?.reason) == [.doctor, .mistake, .doctor])
 }
 
+/// The signs stay on, so a version of the app that doesn't know the answer allows no training.
+@Test func onlyEasyForNowCoversWhatWasShownAndStaysInSyncAndExport() throws {
+    let pair = try Pair()
+    try pair.phone.write(now: at("04T07:00")) { try $0.reportEmergency("chest_pain", on: today) }
+    try pair.phone.write(now: at("04T09:00")) {
+        try $0.allowOnlyEasy(after: $0.reader.openReports(), today: today)
+    }
+    try pair.sync()
+    let covered = try #require(try pair.phone.reports.first?.flag.reports.first?.key)
+    let copy = try pair.folder.store("copy")
+    _ = try copy.importFile(pair.phone.export())
+    for store in [pair.phone, pair.watch, copy] {
+        #expect(try store.read { try $0.easyOnlyDays() } == [covered: today])
+        #expect(try store.reports.map(\.what) == [.emergency("chest_pain")])
+    }
+
+    // One that comes later isn't covered, whoever reports it.
+    try pair.watch.write(now: at("04T10:00")) { try $0.reportEmergency("chest_pain", on: today) }
+    try pair.sync()
+    #expect(try pair.phone.reports[0].flag.open.count == 2)
+    #expect(try pair.phone.read { try $0.easyOnlyDays() }.count == 1)
+    // A doctor who allows everything ends both.
+    try pair.phone.write(now: at("04T11:00")) {
+        try $0.takeBack($0.reader.openReports(), because: .doctor, undoMinutes: 0, today: today)
+    }
+    #expect(try pair.phone.reports.isEmpty)
+}
+
 @Test func aSignThatIsStillTickedIsReportedAgain() throws {
     let pair = try Pair()
     try pair.phone.check("04T07:00", ["pop"])

@@ -93,7 +93,7 @@ struct VisitScreen: View {
             }
             .onAppear { longest = limits.longestKm.map(unit.value) }
             .navigationTitle("I saw someone")
-            .sheetButtons(isReady: isReady) { model.save(save) }
+            .sheetButtons(isReady: isReady, staysInSight: true) { model.save(save) }
             .confirmationDialog(
                 "Take this visit back?", isPresented: $isWithdrawing, titleVisibility: .visible
             ) {

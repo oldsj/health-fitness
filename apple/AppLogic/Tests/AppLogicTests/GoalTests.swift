@@ -79,7 +79,9 @@ extension Phone {
 /// Nobody said that the run was the race, and the next one is set the day after.
 @Test func anOldRaceIsNotTheLongestTrainingRun() async throws {
     /// - Parameter answer: To "Was it a race?", which the app asks about a run this long.
-    func longestKm(removedAfter days: Int, answer: Bool? = nil) async throws -> Double {
+    func longestKm(
+        removedAfter days: Int, answer: Bool? = nil, to question: String = Question.wasRace
+    ) async throws -> Double {
         let phone = try await Phone.runner()
         let race = RaceGoal(km: 21.1, day: today, setOn: today.adding(days: -70))
         try phone.store.write(now: now.addingTimeInterval(-10 * 86_400)) { try $0.setRace(race) }
@@ -98,7 +100,7 @@ extension Phone {
                 try known.openQuestions(phone.store.read { try WeekSettings($0)! }).first
                     == .wasRace(race))
             try phone.store.write(now: later) {
-                try $0.answer(Question.wasRace, .bool(answer), on: today.adding(days: 20), about: race.id)
+                try $0.answer(question, .bool(answer), on: today.adding(days: 20), about: race.id)
             }
             known = try phone.known(at: later)
             #expect(known.possibleRace == nil)
@@ -110,6 +112,8 @@ extension Phone {
     #expect(try await longestKm(removedAfter: -2) < 12)
     #expect(try await longestKm(removedAfter: -2, answer: true) < 12)
     #expect(try await longestKm(removedAfter: -2, answer: false) == 21.3)
+    // A distance that isn't right is no training run of that length either.
+    #expect(try await longestKm(removedAfter: -2, answer: true, to: Question.wrongDistance) < 12)
 }
 
 @Test func aMoveByHandStays() async throws {

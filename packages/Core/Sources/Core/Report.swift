@@ -43,11 +43,15 @@ public struct Report: Hashable, Codable, Sendable {
     public var deviceID: String
     /// What each reason ends depends on what was reported.
     public var cleared: Clearing?
+    /// The user's local day when they said that a doctor allows easy training and nothing more. Only an emergency
+    /// sign has it, and it stays on. A version of the app that doesn't know this sees a sign that nobody cleared.
+    public var easyOnlySince: LocalDate?
 
-    public init(at: Date, deviceID: String, cleared: Clearing? = nil) {
+    public init(at: Date, deviceID: String, cleared: Clearing? = nil, easyOnlySince: LocalDate? = nil) {
         self.at = at
         self.deviceID = deviceID
         self.cleared = cleared
+        self.easyOnlySince = easyOnlySince
     }
 
     var isMistake: Bool { cleared?.reason == .mistake }
@@ -71,6 +75,7 @@ extension [Report] {
         let merged = copies.map { report, copies in
             var report = report
             report.cleared = copies.reduce(nil) { .stronger($0, $1.cleared) }
+            report.easyOnlySince = copies.compactMap(\.easyOnlySince).min()
             return report
         }
         return merged.sorted { ($0.at, $0.deviceID) < ($1.at, $1.deviceID) }

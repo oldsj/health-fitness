@@ -31,6 +31,8 @@ public struct OwnWorkouts: Hashable, Codable, Sendable {
     public var liftNote: Reason?
     /// What speaks against the lift, like `runAdvice`.
     public var liftAdvice: Reason?
+    /// The same as in a pick.
+    public var safety: [String]?
 }
 
 extension Decision {
@@ -49,8 +51,9 @@ extension Decision {
         } else if !hasRun, let run, limits.allows(run), let km = run.run?.km {
             let most = run.run?.mostKm ?? normalRules.runCapKm
             own.run = OwnWorkouts.Run(
-                // After an emergency sign the first run is a short one, not only an easy one.
-                mostKm: normalRules.isBackFromEmergency ? min(most, km) : most,
+                // After an emergency sign the first run is a short one, not only an easy one, and so is every run
+                // while a doctor allows nothing more.
+                mostKm: normalRules.isBackFromEmergency || normalRules.isEasyOnly ? min(most, km) : most,
                 isEasyOnly: !limits.allows(.quality), isRunWalk: limits.isRunWalk, noHills: limits.noHills)
             if own.run?.isEasyOnly == true { own.run?.maxHeartRate = run.maxHeartRate }
             own.runAdvice = advice(against: run, from: softRules)
@@ -67,6 +70,7 @@ extension Decision {
         } else {
             own.liftNote = reasonAgainst(lift, isDone: hasLifted)
         }
+        own.safety = safety(for: [own.race].compactMap(\.self))
         if isEasyDayOver {
             let enough = Reason(
                 text: "This is your first day back after a warning sign, so one workout is enough.",
@@ -103,12 +107,15 @@ extension Decision {
     private func advice(against workout: Workout, from rules: [FiredRule]) -> Reason? {
         guard let fired = rules.first(where: { $0.limits.rulesOut(workout) }) else { return nil }
         let (cause, uses) = cause(fired)
-        let because = fired.reasons.contains(.ill) ? "You're sick" : cause
+        // It is only asked about a run, a race and a lift.
+        if fired.reasons.contains(.ill) {
+            return Reason(text: Self.withFever, rule: .daily(fired.rule), uses: uses)
+        }
         let better =
             fired.limits.blockedRuns.contains(.easy)
             ? "rest is the better choice" : "an easy day is the better choice"
         return Reason(
-            text: "\(because), so \(better)\(because.hasSuffix("today") ? "" : " today").",
+            text: "\(cause), so \(better)\(cause.hasSuffix("today") ? "" : " today").",
             rule: .daily(fired.rule), uses: uses)
     }
 
@@ -183,6 +190,11 @@ extension RuleID {
 }
 
 extension PainStatus {
+    /// Wherever it says why there is no training.
+    public static let possibleClot = """
+        This can be a blood clot. Call a doctor now. Short of breath or chest pain: call 911 or your local \
+        emergency number.
+        """
     /// For a running area in `worse`, wherever it says that there is no run.
     public static let wayBackFromWorse =
         "Two settled mornings in a row bring back one short, easy run."

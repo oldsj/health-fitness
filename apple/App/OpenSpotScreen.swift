@@ -21,6 +21,7 @@ struct OpenSpotScreen: View {
                         }
                     }
                     .onChange(of: area) { if let area { draft = SpotDraft(area: area) } }
+                    if area?.canBeHeart == true { Section { Text(BodyArea.canBeHeart).font(.headline) } }
                     if area != nil {
                         ForEach(draft.questions, id: \.self) { ask($0).id($0) }.id(draft.area)
                         if draft.isComplete, let status { result(status).id("result") }
@@ -34,7 +35,7 @@ struct OpenSpotScreen: View {
                 }
             }
             .navigationTitle("What's sore?")
-            .sheetButtons(isReady: area != nil && draft.isComplete) { model.save(save) }
+            .sheetButtons(isReady: area != nil && draft.isComplete, staysInSight: true) { model.save(save) }
         }
     }
 

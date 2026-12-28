@@ -93,6 +93,7 @@ struct SpotScreen: View {
                 ForEach(model.allowed(status), id: \.self) { Text($0) }
                 ForEach(status.suggestions, id: \.self) { Text($0.words).foregroundStyle(.quietText) }
             }
+            if isOpen, status.area.canBeHeart { Section { Text(BodyArea.canBeHeart) } }
             if isOpen {
                 Section {
                     Button("Check in") { sheet = .checkIn(spot.asks(model.known, now: .now)) }

@@ -105,7 +105,7 @@ struct CheckInScreen: View {
             }
             .onChange(of: ask) { answers = CheckInAnswers(ask.shown?.body) }
             .navigationTitle(spot.name.capitalizedFirst)
-            .sheetButtons(isReady: answers.isComplete(for: ask)) { model.save(save) }
+            .sheetButtons(isReady: answers.isComplete(for: ask), staysInSight: true) { model.save(save) }
         }
     }
 

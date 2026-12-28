@@ -77,6 +77,9 @@ pub struct Report {
     pub at: Moment,
     pub device_id: String,
     pub cleared: Option<Clearing>,
+    /// The user's own day when they said that a doctor allows easy training and nothing more. Only an
+    /// emergency sign has it, and it stays on.
+    pub easy_only_since: Option<Day>,
 }
 
 impl Report {
@@ -109,6 +112,8 @@ pub(crate) fn merged(reports: impl IntoIterator<Item = Report>) -> Vec<Report> {
                     .into_iter()
                     .flatten()
                     .max_by_key(|it| (it.reason, Reverse(it.at), Reverse(it.day)));
+                let since = [known.easy_only_since, report.easy_only_since];
+                known.easy_only_since = since.into_iter().flatten().min();
             }
             None => all.push(report),
         }

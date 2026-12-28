@@ -320,9 +320,14 @@ final class Decision {
             let hasOldWeek = log.runBreak(on: rules.day, config: config.training)?.maxWeekKm != nil
             bounds.weekCaps.append((km, hasOldWeek ? nil : log.from))
         }
-        if rules.fired.contains(where: { $0.reasons.contains(.ill) }) {
-            bounds.easyDay = rules.day.adding(days: 1)
+        let wellbeing = rules.wellbeing
+        if wellbeing.isIll {
+            // Today isn't one of the easy days yet.
+            bounds.easyDays = (WellbeingLog.easyDays(after: wellbeing.daysIll), rules.day.adding(days: 1))
+        } else if wellbeing.needsEasyDay {
+            bounds.easyDays = (wellbeing.easyDaysLeft, rules.day)
         }
+        bounds.firstRunKm = rules.firstRunKm
         return bounds
     }
 
@@ -408,7 +413,7 @@ final class Decision {
             wouldChange: chosen == nil ? wouldChange(pick, changes) : [],
             alternatives: options.near, somethingElse: options.other, yourOwn: yourOwn,
             leftOut: leftOut(from: offered),
-            facts: facts, goal: goal,
+            safety: safety(for: workouts), facts: facts, goal: goal,
             rulesFired: rulesFired,
             limits: limits, pain: rules.pain, confidence: confidence, missing: missing, week: week,
             tomorrow: tomorrow)
@@ -487,7 +492,9 @@ final class Decision {
         // qualified said hold.
         let firm = normalRules.fired.filter { $0.rule == .emergency || $0.rule == .stop }.map(\.limits)
         limits = .strictest(firm + normalRules.pain.map(\.raceLimits))
-        if today.hasNewSoreSpot || normalRules.isBackFromEmergency { limits.blockedRuns = .all }
+        if today.hasNewSoreSpot || normalRules.isBackFromEmergency || normalRules.isEasyOnly {
+            limits.blockedRuns = .all
+        }
         return limits
     }
 
@@ -574,15 +581,28 @@ final class Decision {
         var limits = Limits.strictest(firm + normalRules.pain.map(\.limits.liftPart))
         // The first day after an emergency sign has what the app gives it. A new sore spot could be one to stop for.
         if today.hasNewSoreSpot || normalRules.isBackFromEmergency { limits.blockedRuns = .all }
-        if normalRules.isBackFromEmergency { limits.lift = .none }
+        // What a doctor said holds too: easy runs, and no lift in full.
+        if normalRules.isEasyOnly {
+            limits.blockedRuns.formUnion([.long, .quality, .race])
+            limits.maxRunKm = planner.easyRunKm
+        }
+        if normalRules.isBackFromEmergency || normalRules.isEasyOnly { limits.lift = .none }
         return limits
     }
 
-    /// The furthest for a run without a plan. `nil` if no run is better today: then no distance is good either.
+    /// The furthest for a run without a plan. It holds on every day, also when no run is better. While a doctor allows
+    /// only easy ones it is an easy run, because a long easy run is still a long one.
     var mostOfOwnRun: Double? {
+        (rulesForOwn.map(\.limits.maxRunKm) + [normalRules.isEasyOnly ? planner.easyRunKm : nil])
+            .compactMap(\.self).min()
+    }
+
+    /// No run is better today, none worth the name is left, or a doctor allows only easy ones.
+    var isRunAgainstAdvice: Bool {
+        if normalRules.isEasyOnly { return true }
+        if let mostOfOwnRun, mostOfOwnRun < RunLengths.shortestKm { return true }
         let against = rulesForOwn.filter { $0.rule != .gettingWorse || !normalRules.isShortRunLeft }
-        guard !Limits.strictest(against.map(\.limits)).allowsNoRun else { return nil }
-        return rulesForOwn.compactMap(\.limits.maxRunKm).min()
+        return Limits.strictest(against.map(\.limits)).allowsNoRun
     }
 
     private func ownWorkout(for choice: Choice) -> Workout? {
@@ -598,6 +618,7 @@ final class Decision {
             workout?.own = own
         } else {
             workout = planner.own(own, choice.kind, on: day, limits, most: mostOfOwnRun, log)
+            if isRunAgainstAdvice, workout?.isFree == true { workout?.run?.isAgainstAdvice = true }
         }
         return workout.flatMap { limits.allows($0) ? $0 : nil }
     }
@@ -806,6 +827,34 @@ final class Decision {
     }
 
     // MARK: Facts
+
+    /// What to watch for, the most serious first. Not in the reason, which says why today is what it is. `nil` if there
+    /// is nothing.
+    func safety(for workouts: [Workout]) -> [String]? {
+        let wellbeing = normalRules.wellbeing
+        // The reason has all that matters then.
+        guard normalRules.fired.first?.rule != .emergency, !wellbeing.isIll else { return nil }
+        var lines: [String] = []
+        if wellbeing.isFirstDayBack {
+            lines.append("Stop with chest pain, a racing heart, dizziness or odd shortness of breath.")
+        }
+        let isRace = workouts.contains { $0.kind == .race }
+        // It can be a sign of being sick before anything is felt.
+        if isRace, let rate = recovery?.score?.heartRate, rate.z <= config.recovery.veryBadZ {
+            lines.append(
+                "Your heart rate was far above normal last night. If you feel sick or have a fever, don't race."
+            )
+        }
+        if wellbeing.daysIll > WellbeingLog.askDoctorAfterDays {
+            lines.append("Ask a doctor before you train hard.")
+        }
+        if isRace || workouts.contains(where: { $0.kind == .long }) {
+            lines.append(
+                "Hot? Go early and slow down. Dizzy, confused or staggering: stop, cool off, get help.")
+        }
+        // More than two, and nobody reads them.
+        return lines.isEmpty ? nil : Array(lines.prefix(2))
+    }
 
     private var facts: Facts {
         var done: [WorkoutKind: Int] = [:]

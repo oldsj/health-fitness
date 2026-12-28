@@ -235,6 +235,14 @@ public final class Writer {
         }
     }
 
+    /// A doctor allows easy training and nothing more, after the emergency signs that the user was shown. They stay
+    /// on, until `takeBack` says that a doctor allows everything. A sign that comes later isn't covered.
+    public func allowOnlyEasy(after reports: [OpenReport], today: Day) throws {
+        let open = reports.filter { $0.what != .ill }.flatMap(\.flag.open)
+        guard !open.isEmpty else { return }
+        try save(Answer(day: today, question: Answer.doctorAllowsEasy, value: open.json))
+    }
+
     private func editFeel(_ day: Day, _ change: (inout DayFeel, Moment) throws -> Void) throws {
         let id = DayFeel.id(day: day)
         let old = try reader.record(.dayFeel, id)

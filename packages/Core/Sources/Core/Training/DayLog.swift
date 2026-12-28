@@ -133,7 +133,7 @@ public struct DayLog: Hashable, Codable, Sendable {
     ) {
         var byDay = Dictionary(uniqueKeysWithValues: days.map { ($0.day, $0) })
         var seen = days.reduce(into: Set()) { $0.formUnion($1.sessions) }
-        let runs = runs.filter { !seen.contains($0.id) }
+        let runs = runs.filter { !seen.contains($0.id) }.map(\.asPossible)
         func add(_ day: LocalDate, _ change: (inout TrainingDay) -> Void) {
             var new = TrainingDay(day: day)
             change(&new)
@@ -629,7 +629,11 @@ extension DayLog {
     /// Whether there was a day with training and without a hard run. Another sport alone isn't one, because nobody
     /// knows what it was like. An easy run is, also with such a class on the same day.
     func hasEasyDay(from first: LocalDate, before last: LocalDate) -> Bool {
-        days.contains { entry in
+        easyDays(from: first, before: last) > 0
+    }
+
+    func easyDays(from first: LocalDate, before last: LocalDate) -> Int {
+        days.count { entry in
             first <= entry.day && entry.day < last && entry.isTraining && entry.isOnlyOther != true
                 && (entry.isHardGuess == true || !hasHardRun(on: entry.day))
         }

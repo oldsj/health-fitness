@@ -8,7 +8,10 @@ use std::fmt::{Debug, Display};
 use std::fs;
 
 use rules::pain::{Change, PainCause};
-use rules::{Config, DailyInput, DailyRules, DayLog, Limits, RunKind, WorkoutKind};
+use rules::{
+    Config, DailyInput, DailyRules, DayLog, FiredRule, Limits, RuleId, RuleReason, RunKind,
+    WorkoutKind,
+};
 use serde_json::Value;
 use support::gate;
 use support::saved::{
@@ -122,12 +125,17 @@ fn sore_spots() {
 #[ignore = "needs the file that `make core-rust` makes"]
 fn training_logs() {
     let mut answers = Answers::default();
+    // Runs that nobody can run.
+    let mut too_fast = 0;
     for line in lines("logs") {
         let case = Object::new(&line);
         let seed = case.get("seed", int);
         let config = case.get("training", training);
+        let first = case.get("sessions", sessions);
+        let is_too_fast = |it: &&rules::Run| it.minutes > 0.0 && it.minutes < it.km * 2.5;
+        too_fast += first.runs.iter().filter(is_too_fast).count();
         let mut mine = DayLog::new(
-            &case.get("sessions", sessions),
+            &first,
             case.maybe("from", day),
             case.get("through", day),
             case.maybe("statedLongestKm", number),
@@ -155,6 +163,7 @@ fn training_logs() {
         }
     }
     answers.are_the_same(6 * 1_500);
+    assert!(too_fast > 100, "only {too_fast}");
 }
 
 /// Two ways to work out the same distance can differ by less than this, for the rules in Swift too.
@@ -222,6 +231,19 @@ fn days() {
                 let name = name.split([' ', '(']).next().unwrap_or_default().to_owned();
                 *fired.entry(name).or_insert(0) += 1;
             }
+            let is_clot = |it: &FiredRule| {
+                it.rule == RuleId::Emergency
+                    && it
+                        .reasons
+                        .iter()
+                        .any(|it| matches!(it, RuleReason::SoreSpot { .. }))
+            };
+            if swift.fired.iter().any(is_clot) {
+                *fired.entry("a possible blood clot".into()).or_insert(0) += 1;
+            }
+            if swift.first_run_km.is_some() {
+                *fired.entry("a short first run".into()).or_insert(0) += 1;
+            }
             let mut mine = DailyRules::new(&input, &config);
             answers.compare(&place, &mine, &swift);
 
@@ -280,15 +302,16 @@ fn days() {
             let misses_some = gate::misses_some(&today);
             let cap = gate::cap_km(today);
             is_no_more("a run", cap, swift.run_cap_km);
-            if cap < swift.run_cap_km - 0.002 {
+            // Up to 3 m less only comes from rounding the longest run and the step on it down.
+            if cap < swift.run_cap_km - 0.003 {
                 gate_answers.stricter += 1;
                 // Only then may the longest run of this week be missing.
                 assert!(misses_some, "{place}: {cap} km, not {}", swift.run_cap_km);
             }
         }
     }
-    // Every reason had its turn.
-    assert_eq!(fired.len(), 23, "{fired:?}");
+    // Every reason had its turn, and two of the limits that have none of their own.
+    assert_eq!(fired.len(), 24 + 2, "{fired:?}");
     let wrong = &gate_answers.wrong;
     assert!(
         wrong.is_empty(),

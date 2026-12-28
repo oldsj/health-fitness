@@ -98,6 +98,7 @@ struct TodayPage: View {
         ScrollView {
             VStack(spacing: 24) {
                 ProgressView("Reading your last workouts…").frame(minHeight: 160)
+                possibleClot
                 rows
             }
             .padding(.horizontal, 22)
@@ -109,11 +110,17 @@ struct TodayPage: View {
     private var waiting: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                possibleClot
+                SafetyLines(model.own.safety)
+                if known.wellbeing.isEasyOnly { OnlyEasy() }
                 if isAboutSoreSpots { rows }
-                if known.needsWeek { WeekWanted() } else { RecordYourOwn() }
+                if known.needsWeek { WeekWanted() } else if !known.hasPossibleClot { RecordYourOwn() }
                 VStack(spacing: 10) {
                     if !isAboutSoreSpots { rows }
-                    if model.runs {
+                    if known.hasPossibleClot {
+                        // The line above says why.
+                        fact("No training today", nil)
+                    } else if model.runs {
                         fact(
                             model.own.race != nil
                                 ? "Race day"
@@ -124,7 +131,7 @@ struct TodayPage: View {
                     }
                     if let nextLift = model.nextLift {
                         LiftCard(next: nextLift, advice: model.own.liftAdvice?.text)
-                    } else if model.lifts {
+                    } else if model.lifts, !known.hasPossibleClot {
                         fact(
                             "Record a lift",
                             model.own.liftNote?.text
@@ -146,6 +153,11 @@ struct TodayPage: View {
         }
         .background(.paper)
         .safeAreaInset(edge: .bottom) { feel }
+    }
+
+    /// With a pick its reason says it.
+    @ViewBuilder private var possibleClot: some View {
+        if known.hasPossibleClot { Text(PainStatus.possibleClot).font(.headline).foregroundStyle(.stop) }
     }
 
     /// A stop, a check-in or a new sore spot is among the rows. That comes before anything else.
@@ -172,13 +184,15 @@ struct TodayPage: View {
         let (week, weekday) = (model.picture(), Weekday(rawValue: known.today.weekday)!)
         let now = Shown(
             day: known.today, week: week, how: how(pick.pick) + night,
-            reason: week.hasReason(on: weekday) ? pick.reason.text : nil, next: next,
+            // A possible blood clot also says it after today's workout.
+            reason: week.hasReason(on: weekday) || known.hasPossibleClot ? pick.reason.text : nil, next: next,
             missed: pick.missedDay)
         let shown = landing ?? now
         return TodayScreen(
             week: shown.week, today: weekday, how: (above ?? shown).how, rest: rest,
             reason: (above ?? shown).reason, next: shown.next, isIn: isIn
         ) {
+            SafetyLines(pick.safety)
             if let missed = (above ?? shown).missed { missedDay(missed) }
         } more: {
             more
@@ -233,6 +247,7 @@ struct TodayPage: View {
 
     /// Below the name of a day of rest.
     private var rest: String {
+        if known.hasPossibleClot { return "No training until someone has looked at it." }
         if let optional = pick.optional {
             return "Nothing to do. If you like, \(optional.asExtra) of \(optional.length(unit))."
         }
@@ -275,6 +290,7 @@ struct TodayPage: View {
 
     @ViewBuilder private var more: some View {
         VStack(spacing: 10) {
+            if known.wellbeing.isEasyOnly { OnlyEasy() }
             if let second = pick.second {
                 fact(
                     "Then \(second.workout.name.lowercased())",
@@ -644,6 +660,19 @@ private struct FeelSheet: View {
                 Button("Something feels wrong", action: onWrong).buttonStyle(.main)
             }
             .padding(22)
+        }
+    }
+}
+
+/// What to watch for in the body: one or two lines, the most serious first.
+struct SafetyLines: View {
+    let lines: [String]
+
+    init(_ lines: [String]?) { self.lines = lines ?? [] }
+
+    var body: some View {
+        ForEach(lines, id: \.self) {
+            Text($0).font(.callout.weight(.semibold)).multilineTextAlignment(.center)
         }
     }
 }

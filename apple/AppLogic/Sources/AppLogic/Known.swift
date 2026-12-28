@@ -8,6 +8,8 @@ public enum Question {
     public static let wasRace = "was_race"
     /// About a workout: it doesn't count.
     public static let leftOut = "left_out"
+    /// About a run: its distance isn't right, so nobody knows how far it went.
+    public static let wrongDistance = "wrong_distance"
     /// About a lift from another app.
     public static let trainedLegs = "trained_legs"
     /// In kilometers. 0 is "I haven't run".
@@ -49,6 +51,8 @@ public struct Known: Sendable {
     /// left out.
     public let workouts: [Saved<Store::Workout>]
     public let races: Set<RecordID>
+    /// Runs whose distance the user called wrong, so it is unknown.
+    public let wrongDistance: Set<RecordID>
     public let leftOut: [Saved<Store::Workout>]
     /// Lifts of today and yesterday from another app that may have trained legs. Nobody has said yet, and nobody
     /// logged its sets.
@@ -91,6 +95,9 @@ public struct Known: Sendable {
     /// What sore spots rule out during a run or a lift, which can't wait until both have arrived: whatever
     /// either of the two says, until they agree. The pick doesn't look at this.
     let limitsNow: [Core::Limits]
+    /// A calf that can be a blood clot, whichever of the two says so. No training of any kind until someone has
+    /// looked at it.
+    public let hasPossibleClot: Bool
     let past: PastPicks
     var inputCounter: Int
     /// What an answer about a run is kept under: its workout in Health, or else our own record of it.
@@ -163,6 +170,11 @@ public struct Known: Sendable {
                 wasRace(id, recorded.first { $0.workout?.id == id }) == true
             })
         self.races = races
+        func isWrong(_ id: RecordID, _ ours: RecordedRun?) -> Bool {
+            reply(Question.wrongDistance, about: id, or: ours?.session.id) == .bool(true)
+        }
+        wrongDistance = Set(
+            workouts.map(\.id).filter { id in isWrong(id, recorded.first { $0.workout?.id == id }) })
         /// The pick says what kind of run it was meant to be. That is no word on one that went much further, also
         /// if it was started from there.
         func mayBeRace(_ said: Bool?, _ kind: RunKind?, on day: LocalDate, km: Double?) -> Bool? {
@@ -177,7 +189,7 @@ public struct Known: Sendable {
             // was meant.
             let ours = recorded.first { $0.workout?.id == run.id }
             // Health may have it without a distance. Ours isn't 0 then.
-            let km = run.body.km ?? ours?.session.body.km
+            let km = isWrong(run.id, ours) ? nil : run.body.km ?? ours?.session.body.km
             let started = (run.body.plannedSessionID ?? ours?.session.body.pickID).flatMap(past.kind(ofPlan:))
             // One of ours that was started without a plan is none, however long it was.
             let isFree = ours.map { $0.session.body.pickID == nil } ?? false
@@ -195,11 +207,12 @@ public struct Known: Sendable {
             let (session, id) = (run.session.body, run.id(in: sentLog))
             let (said, day) = (wasRace(run.session.id, nil), session.day.date)
             let kind = session.pickID.flatMap(past.kind(ofPlan:))
+            let km = isWrong(run.session.id, nil) ? nil : session.km
             runRecords[id] = run.session.id
             return Run(
                 id: id, day: day, start: session.startedAt.date, minutes: session.activeSeconds / 60,
-                km: session.km ?? 0, kind: said == true ? .race : kind,
-                mayBeRace: mayBeRace(said, kind, on: day, km: session.km))
+                km: km ?? 0, kind: said == true ? .race : kind,
+                mayBeRace: mayBeRace(said, kind, on: day, km: km))
         }
         self.runRecords = runRecords
         // The races that nobody named count as races for the distance, and not as results.
@@ -333,9 +346,11 @@ public struct Known: Sendable {
         let onlySent = sentPain.values.filter { !here.contains($0.issue.id) }.map {
             PainRecord(issue: $0.issue, checkIns: $0.checkIns, visits: $0.visits + coreVisits)
         }
-        limitsNow =
-            spots.map(\.status.limits)
-            + (openedHere + onlySent).map { $0.status(on: today, log: log, config: config).limits }
+        let statuses =
+            spots.map(\.status)
+            + (openedHere + onlySent).map { $0.status(on: today, log: log, config: config) }
+        limitsNow = statuses.map(\.limits)
+        hasPossibleClot = statuses.contains(where: \.isPossibleClot)
 
         // One that is described again keeps its ID, so the ID alone isn't enough.
         isBehind =
@@ -344,9 +359,10 @@ public struct Known: Sendable {
 
         // How the user feels.
         reports = try reader.openReports()
+        let easyOnly = try reader.easyOnlyDays()
         let feel = WellbeingLog(
             days: (sent?.snapshot.derived.wellbeing.days ?? [])
-                + (try reader.all(DayFeel.self).map(WellbeingDay.init)))
+                + (try reader.all(DayFeel.self).map { try WellbeingDay($0, easyOnly: easyOnly) }))
         wellbeing = feel.status(on: today, training: log, config: config.pain)
         hasNewSoreSpot =
             try reader.answer(to: Answer.newSoreSpot, on: Day(today))?.body.value == .bool(true)
@@ -536,37 +552,41 @@ extension Ride {
 }
 
 extension Core::Report {
-    fileprivate init(_ saved: Store::Report) {
+    fileprivate init(_ saved: Store::Report, easyOnly: [Store::Report.Key: Day] = [:]) {
         // Closing a sore spot takes back what was in it. That only matters while it is closed.
         let cleared = saved.cleared.flatMap { cleared in
             Clearing.Reason(rawValue: cleared.reason.rawValue).map {
                 Clearing($0, day: cleared.on.date, at: cleared.at.date)
             }
         }
-        self.init(at: saved.at.date, deviceID: saved.deviceID.text, cleared: cleared)
+        self.init(
+            at: saved.at.date, deviceID: saved.deviceID.text, cleared: cleared,
+            easyOnlySince: easyOnly[saved.key]?.date)
     }
 }
 
 extension WellbeingDay {
-    fileprivate init(_ saved: Saved<DayFeel>) throws {
+    fileprivate init(_ saved: Saved<DayFeel>, easyOnly: [Store::Report.Key: Day]) throws {
         let feel = saved.body
         self.init(
             day: feel.day.date,
             feel: feel.feel.map { answer in
                 FeelAnswer(Feel(rawValue: answer.value.rawValue)!, at: answer.at.date)
             },
-            ill: feel.ill?.reports.map(Core::Report.init) ?? [],
-            emergencies: try feel.emergency.known())
+            ill: feel.ill?.reports.map { Core::Report($0) } ?? [],
+            emergencies: try feel.emergency.known(easyOnly: easyOnly))
     }
 }
 
 extension [String: Flag] {
     /// With the names the rules know. One they don't know was saved by a newer version of the app, and
     /// must not be ignored.
-    fileprivate func known<Name: RawRepresentable<String>>() throws -> [Name: [Core::Report]] {
+    fileprivate func known<Name: RawRepresentable<String>>(
+        easyOnly: [Store::Report.Key: Day] = [:]
+    ) throws -> [Name: [Core::Report]] {
         try reduce(into: [:]) { result, sign in
             guard let name = Name(rawValue: sign.key) else { throw StoreError.fromNewerApp }
-            result[name] = sign.value.reports.map(Core::Report.init)
+            result[name] = sign.value.reports.map { Core::Report($0, easyOnly: easyOnly) }
         }
     }
 }

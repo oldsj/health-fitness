@@ -161,6 +161,11 @@ public struct RaceConfig: Hashable, Codable, Sendable {
         return loose
     }
 
+    /// The race is far longer than the training before it: the app advises not to start.
+    public func isFar(km: Double, longestKm: Double) -> Bool {
+        longestKm <= 0 || km / longestKm > ratioAdvise(km: km)
+    }
+
     func ratioAdvise(km: Double) -> Double { km >= 21 ? ratioAdviseHalf : ratioAdviseShorter }
 }
 

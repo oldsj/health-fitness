@@ -378,6 +378,38 @@ private func aStopTakesTheRunAwayOnBoth(_ stop: Stop, isOnWatch: Bool) async thr
     #expect(try !hasRun(#require(try pair.today(at: later)?.pick)))
 }
 
+/// "Yes, but only easy for now": every day is easy on both, also by hand, until the doctor allows everything.
+@Test func onlyEasyForNowHoldsOnBoth() async throws {
+    let pair = try await Pair()
+    let before = now.addingTimeInterval(-3 * 86_400)
+    try pair.phone.store.write(now: before) {
+        try $0.reportEmergency(EmergencySign.fainted.rawValue, on: Day(today.adding(days: -3)))
+    }
+    #expect(try pair.phone.known().decide().limits.allowsNoRun)
+    try pair.phone.store.write(now: now) {
+        try $0.allowOnlyEasy(after: $0.reader.openReports(), today: Day(today))
+    }
+    try pair.sendDay()
+    for known in [try pair.phone.known(), try #require(try pair.today()).known] {
+        #expect(known.wellbeing.emergencies.isEmpty && known.wellbeing.isEasyOnly)
+        #expect(!known.decide().limits.allowsNoRun)
+        for kind in [WorkoutKind.quality, .long, .race] {
+            #expect(known.decide(choosing: Choice(kind)).pick.kind != kind)
+        }
+    }
+
+    // A new sign ends all training again, and a doctor who allows everything ends that too.
+    try pair.watch.store.write(now: now) {
+        try $0.reportEmergency(EmergencySign.racingHeart.rawValue, on: Day(today))
+    }
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: now)
+    #expect(try pair.phone.known().wellbeing.emergencies == [.racingHeart])
+    try pair.phone.store.write(now: now) {
+        try $0.takeBack($0.reader.openReports(), because: .doctor, undoMinutes: 0, today: Day(today))
+    }
+    #expect(try !pair.phone.known().wellbeing.isEasyOnly)
+}
+
 /// A lock hides advice, never a limit. Here nothing is known of the past, so everything is locked.
 @Test(arguments: Stop.allCases, [true, false])
 private func aStopHoldsWhileEverythingIsLocked(_ stop: Stop, isOnWatch: Bool) async throws {
@@ -464,6 +496,18 @@ private func aStopHoldsWhileEverythingIsLocked(_ stop: Stop, isOnWatch: Bool) as
     #expect(between.spots.isEmpty && between.endsSteps)
     try pair.send(pair.phoneSide, to: pair.watchSide, at: time)
     #expect(try #require(try pair.today(at: time)).known.endsSteps)
+}
+
+/// The watch says so in full, and in place of a lift that is going on.
+@Test func aPossibleClotIsKnownFromTheDayAlone() async throws {
+    let pair = try await Pair()
+    var draft = SpotDraft(area: .calf)
+    (draft.side, draft.isNew, draft.signs) = (.left, true, [.clotSigns])
+    let before = try pair.phone.known()
+    try pair.phone.store.write(now: now) { _ = try $0.openSpot(draft, before) }
+    try pair.sendDay()
+    let known = try #require(try pair.today()).known
+    #expect(known.spots.isEmpty && known.hasPossibleClot)
 }
 
 /// Closed as a mistake, it is over for the watch too, also while the other half still has it.
@@ -792,13 +836,13 @@ private func easyRunToday() throws -> UserOverride {
 
 /// A run that the recorder saved for a pick.
 private func recorded(
-    _ pick: UUID?, km: Double, parts: [PartResult] = [], daysAgo: Double = 0
+    _ pick: UUID?, km: Double, minutes: Double = 24, parts: [PartResult] = [], daysAgo: Double = 0
 ) -> RunRecord {
     let start = now.addingTimeInterval(-daysAgo * 86_400)
     return RunRecord(
         id: UUID(), pickID: pick, title: "Run", kind: .easy, startedAt: start,
-        endedAt: start.addingTimeInterval(1_500),
-        timeZone: zone.identifier, isIndoor: false, activeSeconds: 1_440, km: km, mostKm: 6, end: .done,
+        endedAt: start.addingTimeInterval(minutes * 60 + 60), timeZone: zone.identifier, isIndoor: false,
+        activeSeconds: minutes * 60, km: km, mostKm: 6, end: .done,
         parts: parts, splits: [Split(km: 1, seconds: 360)])
 }
 
@@ -864,8 +908,8 @@ private func recorded(
     let before = try #require(state.known.log.longestKm(on: today))
     let id = try pair.watch.store.startRun(pick, state.known, file: pair.watch.file, now: now)
     let km = try isRace ? 21.1 : #require(pick.pick.run?.km)
-    let run = recorded(id, km: km)
-    let end = now.addingTimeInterval(1_600)
+    let run = recorded(id, km: km, minutes: isRace ? 130 : 24)
+    let end = run.endedAt.addingTimeInterval(100)
     try pair.watch.store.write(now: end) { try $0.save(run) }
 
     func check(_ known: Known) throws {
@@ -877,7 +921,7 @@ private func recorded(
     try check(pair.phone.known(at: end))
     let ours = HealthWorkout(
         id: UUID(), kind: .run, start: run.startedAt, end: run.endedAt, timeZone: zone,
-        source: "com.example.app.watchkitapp", km: km, activeMinutes: 24)
+        source: "com.example.app.watchkitapp", km: km, activeMinutes: run.activeSeconds / 60)
     try await HealthImport(
         into: pair.phone.store, from: FakeHealth([ours]), file: pair.phone.file, own: "com.example.app"
     ).run(now: end, in: zone)

@@ -122,6 +122,10 @@ struct RandomTraining: Encodable {
             km: km(&random),
             kind: kind(&random), mayBeRace: random.pick([nil, nil, nil, true, false]),
             effort: Self.effort(says, &random))
+        // As fast as anyone can run, or in a car. A saved one can still say so.
+        if random.chance(0.05) {
+            run.km = (run.minutes / random.pick([2.4, 2.5, 2.6]) * 100).rounded() / 100
+        }
         runs.append(run)
         guard random.chance(0.12) else { return }
         // A second part, or the same run from another device. Just close enough to be one, and just not.

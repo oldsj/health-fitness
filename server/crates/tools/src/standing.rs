@@ -121,6 +121,7 @@ const SICK: Named = &[
     ("emergency", Fields(&[])),
     ("easyDayAfterIll", Fields(&[])),
     ("easyDayAfterEmergency", Fields(&[])),
+    ("easyOnly", Fields(&[])),
     ("soreSpotNotDescribed", Fields(&[])),
 ];
 

@@ -78,7 +78,7 @@ Past weeks come in release 2. Release 1 shows this week, on Today.
 
 **Purpose:** from the first launch to Today with one tap of ours, and something of the user's own on the way. No forms. Nothing assumes that they run.
 
-1. **The first page:** a week with only its icons and one piece about to go in, "Start with your history", "Your recent workouts and sleep help pick your daily workout." and one button, "Use Apple Health". It doesn't promise a pick for today, because nobody knows yet whether there is enough for one. One small line below the button: "Next you can add lifts from StrongLifts, or a copy saved by this app."
+1. **The first page:** a week with only its icons and one piece about to go in, "Start with your history", "Your recent workouts and sleep help pick your daily workout." and one button, "Use Apple Health". It doesn't promise a pick for today, because nobody knows yet whether there is enough for one. One small line below the button: "Next you can add lifts from StrongLifts, or a copy saved by this app." Above the button, not a question: "Heart or kidney disease, or pregnant? Ask your doctor before you train. This is not medical advice."
 2. **Apple's own question** about Health. Our sentence in it asks for all recorded data, not only the last 30 days, because that is where the user chooses. It also says to scroll to the end, because the button to go on comes after more than 150 rows.
 3. **"Your weeks":** each of the last four weeks snaps together from its seven pieces as it comes in, the newest first, beside "Last week" and "3 runs · 2 lifts · 14 mi". Below them: "Bringing in your newest weeks first". It goes on as soon as there is a pick, or once the last 90 days are read. At the bottom, from the start and on "This week" too: "Go to Today", which waits until the 90 days are in, and "Add another source".
 4. **"This week"** snaps together the same way, large, with today's workout and its reason below it. After about 3 seconds Today opens. Sleep is read last, and a poor night can change the pick, so "Your weeks" stays until the nights count, for 3 seconds at most. What "This week" says doesn't change while it is on screen.
@@ -103,7 +103,7 @@ Closing the app before the past is in loses nothing. The next launch goes on whe
 
 The app asks only what a limit follows from, below today's workout, one question at a time. Nothing waits for an answer: until there is one, the careful side holds.
 
-1. **"Was your 13 mi run on Sun, Apr 5 a race?"** Yes or No, for a run that is [much longer than any other](recommendation.md#race-day), with "The most to run follows from it." It is asked in any week, and without one too.
+1. **"Was your 13 mi run on Sun, Apr 5 a race?"** Yes, No or "It isn't right", which makes its distance unknown, for a run that is [much longer than any other](recommendation.md#race-day), with "The most to run follows from it." It is asked in any week, and without one too.
 2. **"What was your longest run this month?"**, with "I haven't run", only if the known days go back less than 30 days. Its answer stays on Today, with "Change", for as long as it counts, because the most to run follows from it. Above 45 km the app asks once more: "85 km, is that right?"
 
 None is asked while the last 90 days are still coming in, or while a sore spot, a stop, "Did you train legs today?" or a rest day that a missed one opened waits for the user.
@@ -139,10 +139,14 @@ From top to bottom:
 | Getting worse | No run. The reason says which spot, with the user's own numbers. See [below](#a-day-thats-getting-worse) |
 | Stop | No run anywhere, and no ride unless a visit allows it. A red sign, the reason and "I saw someone" |
 | Emergency | Only the [stop screen](#something-feels-wrong) |
+| First day back after being sick | Below the reason, and first on the watch: "Stop with chest pain, a racing heart, dizziness or odd shortness of breath." After more than 7 days also "Ask a doctor before you train hard." There are never more than two such lines, the most serious first |
+| Long run or race | Below the reason: "Hot? Go early and slow down. Dizzy, confused or staggering: stop, cool off, get help." It comes after the two lines for being just back, because there are never more than two |
+| Possible blood clot | Rest, also once a workout is done: "This can be a blood clot. Call a doctor now. Short of breath or chest pain: call 911 or your local emergency number." Below it "No training until someone has looked at it.", then the sore spot and "I saw someone". On the watch the same line under "No training", without the day's piece, so that the number to call is on the first screen. It takes the place of a lift that is going on |
 | Done | "Done for today", what was done, and tomorrow's pick |
 | Something on top, on [Aggressive](recommendation.md#how-much-to-train) | Below a lift, and after it: "If you like, an easy ride. 40 min, after the lift. It's no part of the plan." The watch has it as its last line. Skipping it is never mentioned |
+| A lift with a barbell bench press or squat | At the first of each on the phone, and once before Start on the watch: "Alone? Set the safety bars to catch the bar." During the lift it is on the watch before the first set of each, and after a missed one |
 | A lift with only what's needed | "Only what's needed: the same weights, fewer sets." If a main lift got weaker: "About 7% weaker than 6 weeks ago. One more set of it may help: add it during the lift." |
-| Race day | The race, its shape and the race plan. Last night is not mentioned, because it changes nothing |
+| Race day | The race, its shape and the race plan. Last night is not mentioned, because it changes nothing, except a heart rate far above normal: "Your heart rate was far above normal last night. If you feel sick or have a fever, don't race." |
 | [Waiting for the past](#waiting-for-the-past) | No pick, no week and no Change today |
 
 **The log card** comes [after release 1](plan.md#steps), and only for someone who turned on an [optional log](food-and-weight.md#optional-logs). From 6 PM it sits under "What went into this": "How was today?", with Good, Okay and Rough. After a tap it becomes one line, "Today: Good", with Protein and Drinks below it if they are on, and "Say more". Tapping an answer again changes it. An answered card, an unanswered one and no card look equally calm: no color for an answer, no count, no reminder.
@@ -166,7 +170,7 @@ On Plan, parts 6 and 7 stand in for the race and the week. If only a week is mis
 
 **Change today** opens a sheet: Easier, up to two swaps, Not today, then **Your own** and **Something else**. One tap each, no reason asked, nothing to confirm. With a `stop` there is no run in any of them. Once today is done it is called "Another workout".
 
-- **Your own** starts with "Just run, as far as you like". Then up to three runs of the last two weeks, "Easy run, 6 km, about 36 min, like on Tuesday", the full quality run on a day that only has a light one, and a lift in full if the list has none or only a light one.
+- **Your own** starts with "Just run, as far as you like". On a day when no run is better it says "8 mi at most" in its place, or "No distance left today". Then up to three runs of the last two weeks, "Easy run, 6 km, about 36 min, like on Tuesday", the full quality run on a day that only has a light one, and a lift in full if the list has none or only a light one.
 - **What is missing says why,** in a quiet line at the end: "No quality runs today. Your knee isn't ready for hard running yet." Without runs because of a new sore spot, "Describe the sore spot" is right below it. The watch says to do it on the phone.
 - Each line has the icon, the name and one line of what: "2.5 mi, about 27 min".
 - After a tap the sheet says what happens to the rest of the week, a line for each workout: "The quality run moves to Thursday." It has Undo and Done. Closing the sheet another way keeps the choice too. On the watch it also has Start, for a run or a lift, as long as today still is what the sheet says and no run is out. If today is different: "Today has changed. Look again before you start."
@@ -416,7 +420,7 @@ A red sign, "Stop running for now" (without runs in the week: "Stop and see some
 - "I saw someone", which opens the visit form
 - "Change this check-in", for a mis-tap. It is there on the day of the check-in and the day after. Later only a visit ends a stop
 
-For the calf signs the title is "Get this checked today" and the text says to call a doctor now. For a possible bone injury the title is "See someone before you run".
+For the calf signs the title is "Get this checked today", the text says to call a doctor now, and nothing else is allowed either: "No training of any kind until someone has looked at it and you've recorded it here." For a possible bone injury the title is "See someone before you run".
 
 **I saw someone:** one page.
 
@@ -474,9 +478,12 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 
 | Phone | Watch, no scrolling |
 | --- | --- |
-| Chest pain or pressure | Chest pain, fainted or very short of breath |
+| Chest pain or pressure | Chest pain, fainted or very short of breath. *Or almost fainted, a racing heart and dizzy, or pain in arm, jaw or neck with effort* |
+| Pain in an arm, the jaw, neck or upper back with effort | (same button) |
 | Fainted | (same button) |
+| Almost fainted | (same button) |
 | Very short of breath | (same button) |
+| Racing heart with dizziness | (same button) |
 | Back pain with numb, weak or tingling legs. *Or numb between the legs, or new bladder or bowel trouble* | Back pain with numb or weak legs, with the same small text |
 | A sore spot | A sore spot |
 | Just sick | Just sick |
@@ -485,9 +492,10 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 
 - Rest timers and haptics stop. Logged sets are saved, and the lift is paused. A run is ended and saved, without asking.
 - No run or lift is offered on either device, the complication included. "It has passed" closes this screen but doesn't bring training back.
-- After "It has passed": "No more today. Talk to a doctor before you train again, even if you feel fine now." Today then shows no workout, only "A doctor says I can train". After that, one easy day comes first.
+- After "It has passed": "No more today. Get this checked today, even if it has passed. Talk to a doctor before you train again." Today then shows no workout, only "A doctor says I can train". It asks "Did a doctor say that you can train again?", with "Yes, a doctor said so" and "Yes, but only easy for now". After that, one easy day comes first.
+- After "only easy for now", Today on the phone has a card below the pick: "Only easy for now. Easy runs, light lifts and no race, until a doctor allows everything.", with "A doctor allows everything", which asks once more. The reason says it too, on both devices: "Your doctor said only easy for now, so today is easy."
 
-**A sore spot.** On Today it opens the check-in, or a new issue. On the watch a new spot can't be described, so running is off for today: "Describe it on your phone when you can." During a run: "Stop running", with End the run or Keep recording. During a lift: "Stop front squat. Carry on with the rest?" It isn't a miss, and the check-in comes in the evening.
+**A sore spot.** On Today it opens the check-in, or a new issue. One in the wrist, elbow, shoulder or upper back has a line of its own, when it is added and on its page: "Comes with effort, goes with rest? It can be your heart. Call a doctor today." On the watch a new spot can't be described, so running is off for today: "Describe it on your phone when you can." During a run: "Stop running", with End the run or Keep recording. During a lift: "Stop front squat. Carry on with the rest?" It isn't a miss, and the check-in comes in the evening.
 
 **Just sick** sets the feel to Sick.
 
@@ -805,7 +813,7 @@ These came up while drawing the screens. Points 1 to 3 are now in recommendation
 
 | # | Point | Answer |
 | --- | --- | --- |
-| 1 | After an emergency sign "has passed" | No training until the user confirms a doctor says it's OK, then an easy day first |
+| 1 | After an emergency sign "has passed" | No training until the user confirms a doctor says it's OK, then an easy day first. Only easy days while the doctor allows nothing more |
 | 2 | "Just finish" on the same day | Its own option with its own verdict, when a target time was set |
 | 3 | Rounding for miles | Down to the nearest quarter mile, for runs and limits |
 | 4 | A dull spread ache when hopping, in a bone area | Still `worse`. Both hop questions are asked |

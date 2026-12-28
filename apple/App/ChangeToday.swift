@@ -146,6 +146,7 @@ struct ChangeToday: View {
     private func line(_ option: Option) -> String { option.line(unit, on: model.known.today) }
 
     private func ruledOut(_ spot: Known.Spot) -> String {
+        if spot.status.isPossibleClot { return "No training" }
         guard spot.status.area.affectsRunning else { return "No lifts that load it" }
         if model.runs { return "No runs" }
         return model.week.map { $0.mix.ride > 0 } == true ? "No rides" : "No lifts that load it"

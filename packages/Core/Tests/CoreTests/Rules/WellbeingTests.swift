@@ -43,19 +43,41 @@ private func emergency(
         #expect(status([ill(9), said(3, .tired), said(0, .fine)]).isIll, "the app has to ask")
         #expect(!status([ill(9, clear(.passed, 0))]).isIll)
         // One easy day first, and it has to be a day with training.
-        #expect(status([ill(9, clear(.passed, 0))]).needsEasyDay)
-        #expect(status([ill(9, clear(.passed, 4))]).needsEasyDay)
-        #expect(!status([ill(9, clear(.passed, 4))], runs: [run(2, 5)]).needsEasyDay)
-        #expect(status([ill(9, clear(.passed, 4))], runs: [run(5, 5)]).needsEasyDay)
-        #expect(status([ill(9, clear(.passed, 4))], runs: [run(0, 5)]).needsEasyDay)
+        #expect(status([ill(1, clear(.passed, 0))]).easyDaysLeft == 1)
+        #expect(status([ill(5, clear(.passed, 4))]).needsEasyDay)
+        #expect(!status([ill(5, clear(.passed, 4))], runs: [run(2, 5)]).needsEasyDay)
+        #expect(status([ill(5, clear(.passed, 4))], runs: [run(5, 5)]).needsEasyDay)
+        #expect(status([ill(5, clear(.passed, 4))], runs: [run(0, 5)]).needsEasyDay)
         #expect(status([ill(9, clear(.mistake, 9))]) == Wellbeing(), "as if it was never said")
         #expect(status([said(0, .ill)]).isIll, "without a report to clear")
         #expect(status([said(1, .ill)]).isIll && status([said(9, .ill), said(0, .fine)]).isIll)
-        #expect(!status([said(9, .ill), ill(9, hour: 8, clear(.passed, 4))]).isIll)
-        #expect(status([said(9, .ill), ill(9, hour: 8, clear(.passed, 4))]).needsEasyDay)
+        #expect(!status([said(5, .ill), ill(5, hour: 8, clear(.passed, 4))]).isIll)
+        #expect(status([said(5, .ill), ill(5, hour: 8, clear(.passed, 4))]).needsEasyDay)
         let passed = ill(0, hour: 8, clear(.passed, 0, hour: 12))
         #expect(!status([passed, said(0, .ill, hour: 8)]).isIll)
         #expect(status([passed, said(0, .ill, hour: 18)]).isIll, "ill again in the evening")
+    }
+
+    /// Three days or more take three easy days and a short first run.
+    @Test func moreEasyDaysAfterBeingIllForDays() {
+        let long = ill(8, clear(.passed, 5))
+        #expect(status([ill(7, clear(.passed, 5))]).easyDaysLeft == 1)
+        #expect(!status([ill(7, clear(.passed, 5))]).isFirstRunShort)
+        #expect(status([long]).easyDaysLeft == 3 && status([long]).daysIll == 3)
+        #expect(status([long]).isFirstRunShort && status([long]).isFirstDayBack)
+        let second = status([long], runs: [run(4, 3)])
+        #expect(second.easyDaysLeft == 2 && !second.isFirstRunShort && !second.isFirstDayBack)
+        #expect(!status([long], runs: [run(4, 3), run(3, 5), run(1, 5)]).needsEasyDay)
+        // A hard run is none of them.
+        #expect(status([long], runs: [run(4, 3), run(3, 5), run(1, 5, .quality)]).easyDaysLeft == 1)
+        // Two reports are one time of being ill, and the days that nobody knows in between are part of it.
+        #expect(status([ill(8, clear(.passed, 5)), ill(6, clear(.passed, 5))]).daysIll == 3)
+        #expect(status([ill(9, clear(.passed, 0))]).daysIll == 9 && status([ill(9)]).daysIll == 10)
+        // A day that felt fine isn't, unless they never said that it had passed.
+        #expect(status([ill(3, clear(.passed, 0)), said(2, .fine)]).easyDaysLeft == 1)
+        #expect(status([ill(4, clear(.passed, 0)), said(3, .fine), ill(1, clear(.passed, 0))]).daysIll == 3)
+        // Another time that was short takes nothing from the easy days that are left.
+        #expect(status([long, ill(3, clear(.passed, 2))]).easyDaysLeft == 3)
     }
 
     @Test func theLatestFeelOfADayCounts() {
@@ -89,6 +111,27 @@ private func emergency(
         #expect(!status([emergency(5, clear(.doctor, 3))], runs: [run(1, 5)]).needsEasyDay)
     }
 
+    @Test func aDoctorCanAllowOnlyEasyDays() {
+        func only(_ daysAgo: Int, since: Int, _ cleared: Report.Clearing? = nil) -> WellbeingDay {
+            var day = emergency(daysAgo, cleared)
+            day.emergencies[.chestPain]![0].easyOnlySince = today.adding(days: -since)
+            return day
+        }
+        let first = status([only(5, since: 3)])
+        #expect(first.emergencies.isEmpty && first.isEasyOnly && first.wasEmergency)
+        // It has no end of its own, however many easy days there were.
+        let later = status([only(50, since: 48)], runs: (1...9).map { run($0, 5) })
+        #expect(later.isEasyOnly && !later.needsEasyDay)
+        // A copy that doesn't know the answer changes nothing, and neither does another sign's.
+        #expect(status([only(5, since: 3), emergency(5)]).isEasyOnly)
+        #expect(status([only(5, since: 3), emergency(2)]).emergencies == [.chestPain])
+        // Still nothing on the day itself.
+        #expect(status([only(0, since: 0)]).emergencies == [.chestPain])
+        // Everything is allowed again, and the easy day was one of those.
+        let over = status([only(9, since: 7, clear(.doctor, 1))], runs: [run(3, 5)])
+        #expect(!over.isEasyOnly && !over.needsEasyDay && over.emergencies.isEmpty)
+    }
+
     /// Nobody knows how hard a class was, so it isn't the easy day.
     @Test func anotherSportIsNoEasyDay() {
         var training = log([])
@@ -100,7 +143,7 @@ private func emergency(
         }
         let back = status(emergency(5, clear(.doctor, 3)))
         #expect(back.needsEasyDay && back.wasEmergency)
-        #expect(status(ill(9, clear(.passed, 4))).needsEasyDay)
+        #expect(status(ill(5, clear(.passed, 4))).needsEasyDay)
         // A run on that day is one, whatever came with it.
         training.add(runs: [run(1, 5)], config: config)
         #expect(!status(emergency(5, clear(.doctor, 3))).needsEasyDay)
@@ -109,7 +152,7 @@ private func emergency(
     /// The easy day has to have been one. Until then no race comes, and nothing hard.
     @Test(arguments: [RunKind.quality, .long, .race])
     func aHardRunIsNoEasyDay(kind: RunKind) {
-        for day in [emergency(5, clear(.doctor, 3)), ill(9, clear(.passed, 4))] {
+        for day in [emergency(5, clear(.doctor, 3)), ill(5, clear(.passed, 4))] {
             #expect(status([day], runs: [run(1, 5, kind)]).needsEasyDay)
             #expect(status([day], runs: [run(2, 5, kind)]).wasEmergency == !day.emergencies.isEmpty)
             #expect(!status([day], runs: [run(2, 5, kind), run(1, 5)]).needsEasyDay)

@@ -240,8 +240,12 @@ private struct VerdictPage: View {
                             .font(.subheadline).foregroundStyle(.quietText)
                     } else if isChosen, let risk {
                         Text(risk).font(.subheadline)
-                        Text("The plan is to finish comfortably, with walking breaks from the start.")
-                            .font(.subheadline).foregroundStyle(.quietText)
+                        Text(
+                            model.known.config.race.isFar(km: offer.goal.km, longestKm: offer.longestKm)
+                                ? RacePlan.farTooShort
+                                : "The plan is to finish comfortably, with walking breaks from the start."
+                        )
+                        .font(.subheadline).foregroundStyle(.quietText)
                     }
                 }
                 Spacer(minLength: 0)
@@ -259,6 +263,9 @@ struct VerdictRows: View {
     @Environment(AppModel.self) private var model
 
     private var unit: WeekSettings.DistanceUnit { model.week?.distanceUnit ?? .km }
+    private var isFar: Bool {
+        model.known.config.race.isFar(km: plan.goal.km, longestKm: plan.reached.longKm)
+    }
 
     var body: some View {
         let verdict = VerdictWords(plan.verdict, isBestEffort: plan.isBestEffort)
@@ -266,7 +273,8 @@ struct VerdictRows: View {
             Label(verdict.text, systemImage: verdict.symbol).font(.headline)
             Text(
                 plan.isBestEffort
-                    ? "A plan to finish comfortably, with walking breaks. Your longest run before the race would be about \(unit.text(km: plan.reached.longKm))."
+                    ? (isFar ? RacePlan.farTooShort : "A plan to finish comfortably, with walking breaks.")
+                        + " Your longest run before the race would be about \(unit.text(km: plan.reached.longKm))."
                     : plan.sentence(unit))
         }
         if let weeks = plan.weeksNeeded { Text(weeks) }

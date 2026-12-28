@@ -36,6 +36,8 @@ struct Root: View {
                     NoTraining()
                 } else if showsRun {
                     RunScreens(recorder: model.recorder, isWrong: $isWrong)
+                } else if model.isPossibleClot, model.lifting.lift?.state == .live {
+                    PossibleClot { isWrong = true }
                 } else if model.lifting.isOn {
                     LiftScreens(lifting: model.lifting, isWrong: $isWrong, isSore: $isSore)
                 } else if model.explainsRun {
@@ -152,6 +154,20 @@ private struct PickPage: View {
     private var isRun: Bool { kind.isRun && !pick.isDone }
 
     var body: some View {
+        if known.hasPossibleClot { possibleClot } else { page }
+    }
+
+    /// Without the piece, so that the number to call is on the first screen. Nothing starts here.
+    private var possibleClot: some View {
+        Message(title: "No training", text: PainStatus.possibleClot, style: .stop) {
+            if let check { Button(check.name, action: check.action).buttonStyle(.quiet) }
+        }
+        .navigationTitle(today.weekday.short)
+        .toolbarTitleDisplayMode(.inline)
+        .sheet(item: $checking) { CheckIn(spot: $0.spot, ask: $0.ask).environment(model) }
+    }
+
+    private var page: some View {
         TodayScreen(
             day: landing ?? today, notes: notes, reason: pick.reason.text, last: known.lastUpdate,
             isSaved: landing != nil, isIn: isIn, next: next,
@@ -233,7 +249,8 @@ private struct PickPage: View {
                     .joined(separator: ", ")
             ]
         case .lift where model.lifting.next != nil:
-            lines = model.lifting.next.map { [$0.summary] + $0.notes } ?? []
+            lines =
+                model.lifting.next.map { [$0.summary] + $0.notes + [$0.safetyBars].compactMap(\.self) } ?? []
         case .lift, .ride, .walk: lines = pick.pick.how(model.unit)
         // The steps are on the next page, unless there are none or the user has to start the run by hand.
         default: lines = model.couldNotStart || pick.pick.isFree ? pick.pick.how(model.unit) : []
@@ -248,7 +265,7 @@ private struct PickPage: View {
         // From race week on. On the day itself the pick says it.
         if let goal = pick.goal, (1...7).contains(goal.daysLeft) { lines.append(goal.countdown) }
         if model.hasChanged { lines.append("Today has changed. Look again before you start.") }
-        return lines
+        return (pick.safety ?? []) + lines
     }
 
     private var next: [String] {

@@ -94,7 +94,7 @@
         "week": ["lift", "run_easy", "rest", "rest", "lift", "rest", "run_long"],
         "change_today": [
           {"kind": "walk"},
-          {"kind": "run_easy", "own": true, "rule": "R7"},
+          {"kind": "run_easy", "own": true, "most_km": 9.9, "rule": "R7"},
           {"kind": "run_easy", "own": true, "km": 5.0, "rule": "R7"},
           {"kind": "run_long", "own": true, "km": 9.0, "rule": "R7"},
           {"kind": "lift", "own": true, "rule": "R7"},
@@ -710,7 +710,7 @@
         "pick": "rest", "rule": "R3",
         "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "rest"],
         "change_today": [
-          {"kind": "run_easy", "own": true, "rule": "R4"},
+          {"kind": "run_easy", "own": true, "most_km": 0.0, "rule": "R4"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R4"},
           {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R4"},
           {"kind": "lift", "own": true, "rule": "R3"},
@@ -795,7 +795,7 @@
         "pick": "rest", "rule": "R1",
         "week": ["rest", "run_quality", "lift", "rest", "lift", "run_easy", "run_long"],
         "change_today": [
-          {"kind": "run_easy", "own": true, "rule": "R1"},
+          {"kind": "run_easy", "own": true, "most_km": 13.2, "rule": "R1"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R1"},
           {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R1"},
           {"kind": "lift", "own": true, "rule": "R1"},
@@ -841,7 +841,7 @@
         "week": ["rest", "run_quality", "lift", "rest", "lift", "rest", "rest"],
         "change_today": [
           {"kind": "walk"},
-          {"kind": "run_easy", "own": true, "rule": "R4"},
+          {"kind": "run_easy", "own": true, "most_km": 3.0, "rule": "R4"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R4"},
           {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R4"},
           {"kind": "lift"}
@@ -882,7 +882,7 @@
         "pick": "rest", "rule": "R3",
         "week": ["rest", "run_quality", "lift", "run_easy", "lift", "run_easy", "rest"],
         "change_today": [
-          {"kind": "run_easy", "own": true, "rule": "R10"},
+          {"kind": "run_easy", "own": true, "most_km": 0.0, "rule": "R10"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R10"},
           {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R10"},
           {"kind": "lift", "own": true, "rule": "R3"},
@@ -927,7 +927,7 @@
         "pick": "rest", "rule": "R3",
         "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_easy"],
         "change_today": [
-          {"kind": "run_easy", "own": true, "rule": "R10"},
+          {"kind": "run_easy", "own": true, "most_km": 0.0, "rule": "R10"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R10"},
           {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R10"},
           {"kind": "lift", "own": true, "rule": "R3"},
@@ -1106,7 +1106,7 @@
         "pick": "rest", "rule": "R3",
         "week": ["rest", "run_quality", "lift", "run_easy+run_easy", "lift", "rest", "run_easy"],
         "change_today": [
-          {"kind": "run_easy", "own": true, "rule": "R10"},
+          {"kind": "run_easy", "own": true, "most_km": 0.0, "rule": "R10"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R10"},
           {"kind": "run_easy", "own": true, "km": 6.0, "rule": "R10"},
           {"kind": "lift", "own": true, "rule": "R3"},
@@ -1172,6 +1172,171 @@
           {"kind": "walk"}
         ],
         "left_out": [{"kinds": ["run_easy", "run_long", "run_quality", "lift", "ride"], "rule": "R1"}]
+      }
+    },
+    {
+      "id": "19c",
+      "title": "A doctor allowed only easy training",
+      "today": "2026-03-05",
+      "settings": {"free": [2, 3, 4, 6, 7]},
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_easy", "lift", "run_quality", "rest", "lift", "run_long"],
+      "so_far": [{"weekday": 2, "kind": "run_easy", "km": 6}, {"weekday": 3, "kind": "lift"}],
+      "feel": "fine",
+      "emergency": {"days_ago": 9, "easy_only_days_ago": 7},
+      "expect": {
+        "pick": "run_easy", "rule": "R1",
+        "reason": "Your doctor said only easy for now, so today is easy.",
+        "week": ["rest", "run_easy", "lift", "run_easy", "rest", "lift", "run_easy"],
+        "change_today": [
+          {"kind": "run_easy", "km": 4.0, "light": true},
+          {"kind": "run_easy", "own": true, "most_km": 6.5, "rule": "R1"},
+          {"kind": "run_easy", "own": true, "km": 6.0},
+          {"kind": "lift", "light": true},
+          {"kind": "ride"},
+          {"kind": "walk"}
+        ],
+        "left_out": [{"kinds": ["run_long", "run_quality"], "rule": "R1"}]
+      }
+    },
+    {
+      "id": "20",
+      "title": "A possible blood clot",
+      "today": "2026-03-04",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [{"weekday": 2, "kind": "run_quality", "km": 6}],
+      "feel": "fine",
+      "spots": [
+        {
+          "opened_days_ago": 0,
+          "story": {
+            "id": "calf",
+            "title": "One calf sore and swollen",
+            "issue": {
+              "area": "calf", "signs": ["clot_signs"],
+              "before": {"usual_week_km": 24, "has_run_in_90_days": true, "two_week_average_km": 24, "longest_km": 12}
+            },
+            "expect": []
+          }
+        }
+      ],
+      "expect": {
+        "pick": "rest", "rule": "R0",
+        "reason": "This can be a blood clot. Call a doctor now. Short of breath or chest pain: call 911 or your local emergency number.",
+        "week": ["rest", "run_quality", "rest", "rest", "rest", "rest", "rest"],
+        "change_today": []
+      }
+    },
+    {
+      "id": "21a",
+      "title": "The first day back after three days sick",
+      "today": "2026-03-05",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "feel": "fine",
+      "sick": {"days_ago": 3, "passed_days_ago": 0},
+      "expect": {
+        "pick": "lift", "light": true, "rule": "R1",
+        "reason": "This is your first day back after being sick, so today's lift is light.",
+        "safety": ["Stop with chest pain, a racing heart, dizziness or odd shortness of breath."],
+        "week": ["rest", "rest", "rest", "lift", "rest", "lift", "run_easy"],
+        "change_today": [
+          {"kind": "run_easy", "km": 2.5},
+          {"kind": "run_easy", "own": true, "most_km": 2.86},
+          {"kind": "run_long", "own": true, "km": 12, "rule": "R1"},
+          {"kind": "run_easy", "own": true, "km": 6, "rule": "R1"},
+          {"kind": "lift", "own": true, "rule": "R1"},
+          {"kind": "ride"},
+          {"kind": "walk"}
+        ],
+        "left_out": [{"kinds": ["run_quality"], "rule": "R1"}]
+      }
+    },
+    {
+      "id": "21b",
+      "title": "The third easy day after it",
+      "today": "2026-03-08",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [{"weekday": 4, "kind": "run_easy", "km": 2.8}, {"weekday": 5, "kind": "lift"}],
+      "feel": "fine",
+      "sick": {"days_ago": 6, "passed_days_ago": 3},
+      "expect": {
+        "pick": "rest", "rule": "R1",
+        "reason": "You're only just back from being sick, so rest today.",
+        "safety": [],
+        "week": ["rest", "rest", "rest", "run_easy", "lift", "rest", "rest"]
+      }
+    },
+    {
+      "id": "22",
+      "title": "After a car ride that was recorded as a run",
+      "today": "2026-03-05",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ],
+        "also": [{"days_ago": 10, "kind": "run_easy", "km": 38, "minutes": 35}]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [{"weekday": 2, "kind": "run_quality", "km": 6}, {"weekday": 3, "kind": "lift"}],
+      "feel": "fine",
+      "expect": {
+        "pick": "run_easy",
+        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+        "change_today": [
+          {"kind": "run_easy", "km": 4.0, "light": true},
+          {"kind": "run_easy", "own": true, "most_km": 13.2},
+          {"kind": "run_long", "own": true, "km": 12.0, "rule": "R9"},
+          {"kind": "run_easy", "own": true, "km": 6.0},
+          {"kind": "run_quality", "km": 4.6, "rule": "R9"},
+          {"kind": "run_long", "km": 12.0, "rule": "R9"},
+          {"kind": "lift"},
+          {"kind": "ride"},
+          {"kind": "walk"}
+        ]
       }
     }
   ]

@@ -131,7 +131,9 @@ private struct ClaudeText {
 
     private func workout(_ workout: Core::Workout) -> String {
         // The distance in it is only there to lay out the week.
-        if workout.isFree { return "run, as far as I like" }
+        if workout.isFree {
+            return workout.run?.isAgainstAdvice == true ? "run without a plan" : "run, as far as I like"
+        }
         return [
             word(workout.kind), workout.run?.session.map { $0.rawValue.replacing("_", with: " ") },
             workout.run.map { distance($0.km) }, workout.minutes.map { "\($0) min" },
@@ -152,8 +154,8 @@ private struct ClaudeText {
                 .shortOfTime, .oldData:
                 false
             case .recoveryForLevel, .nothingSaysFine: !allowed.allows(.recoveryScore)
-            case .emergency, .ill, .easyDayAfterIll, .easyDayAfterEmergency, .soreSpot, .soreSpotNotDescribed,
-                .noCheckIn:
+            case .emergency, .ill, .easyDayAfterIll, .easyDayAfterEmergency, .easyOnly, .soreSpot,
+                .soreSpotNotDescribed, .noCheckIn:
                 !allowed.allows(.soreSpots)
             case .caution(_, let signs):
                 signs.contains { sign in
@@ -243,7 +245,9 @@ private struct ClaudeText {
         let now =
             !known.wellbeing.emergencies.isEmpty
             ? "a warning sign is on, so no training until a doctor says it's fine"
-            : known.wellbeing.isIll ? "ill today" : "not ill today"
+            : known.wellbeing.isIll
+                ? "ill today"
+                : known.wellbeing.isEasyOnly ? "a doctor said only easy training for now" : "not ill today"
         let past = known.history.wellbeing.days.filter { $0.feel?.feel == .ill && days.contains($0.day) }
             .map(\.day.text)
         return say(

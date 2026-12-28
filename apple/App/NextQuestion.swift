@@ -18,6 +18,12 @@ struct NextQuestion: View {
                 ) {
                     button("Yes") { save(run, wasRace: true) }
                     button("No") { save(run, wasRace: false) }
+                    button("It isn't right") {
+                        model.save {
+                            try $0.answer(
+                                Question.wrongDistance, .bool(true), on: model.known.today, about: run.id)
+                        }
+                    }
                 }
             case .longestRun: LongestRunQuestion()
             }
