@@ -7,6 +7,7 @@ It is at an early stage, and there is nothing to install yet. Every example here
 | Folder | What it holds |
 |---|---|
 | `packages/Core` | The rules, in pure Swift |
+| `core/` | The same rules in Rust, [moved one by one](docs/architecture.md#the-rust-core). The apps don't use them yet |
 | `packages/Store` | The database, with GRDB |
 | `apple/` | The phone and watch apps |
 | `server/` | The Worker, in Rust. Its tests are in TypeScript |
@@ -16,7 +17,7 @@ It is at an early stage, and there is nothing to install yet. Every example here
 
 ## Build
 
-You need a Mac with Swift 6.4 or later and Node 24 or later. Xcode is needed only for the apps. The Worker needs [rustup](https://rustup.rs), which fetches the right Rust by itself, and builds on Linux too. There, `worker-build` also needs `build-essential`, `pkg-config` and `libssl-dev`.
+You need a Mac with Swift 6.4 or later and Node 24 or later. Xcode is needed only for the apps. `core/` and the Worker need [rustup](https://rustup.rs), which fetches the right Rust by itself, and both build on Linux too. There, `worker-build` also needs `build-essential`, `pkg-config` and `libssl-dev`.
 
 ```sh
 brew install gitleaks actionlint shellcheck xcodegen ffmpeg

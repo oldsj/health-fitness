@@ -59,7 +59,22 @@ flowchart LR
 - **It must work with no network.** Early morning, on a trail, or in a gym basement.
 - **The rules are small and deterministic.** They need no server compute.
 
-What this costs: rule changes ship as app updates, not server deploys. With one user on TestFlight that is acceptable. If a server or web page needs the engine later, compile the Swift package to WebAssembly or port it to Rust, and check it against the same [test vectors](#testing). Don't keep two versions before there is a need.
+What this costs: rule changes ship as app updates, not server deploys. With one user on TestFlight that is acceptable.
+
+### The Rust core
+
+The owner decided that all rules move to one core in Rust, which the phone, the watch, the server and later Android share. It is in `core/`, joined to Swift with [UniFFI](https://mozilla.github.io/uniffi-rs/). **For now the apps use only the Swift rules in `packages/Core`.** A rule goes over in three steps: it is written in Rust, both give the same answers until they never differ, and only then do the apps use the Rust one and the Swift one goes. Until that last step, a change to a rule that is in both goes into both, in the same pull request.
+
+| In `core/crates/rules` | Still only in Swift |
+|---|---|
+| What a sore spot allows today (R2, R4 and R10): merging check-ins from two devices, which visits count, the state of each day with its cause, and the limits on runs, rides, walks and lifts that follow | Putting those limits together with every other rule for the day (`DailyRules`), and the last check that a workout passes (`Limits.allows`) |
+| What those limits need of the running around it: days off and unknown days, the week, the last run that felt fine, the way back after a break | Making that log out of single workouts (`DayLog`): joined parts of a run, possible races, and what an issue keeps of the running before it (`RunningBefore`) |
+| The settings of the pain rules | The bounds that no saved setting may pass (`ConfigBounds.swift`). So the Rust rules may only get settings that Swift has checked |
+
+- **Pure, and the compiler sees to it.** The crate has no dependencies, no unsafe code and no standard library (`no_std`), so there is no clock, file or network to reach. The day and every time come in as input.
+- **The same numbers, to the last digit.** Distances and averages are 64-bit floating point in both, and some of them decide something. Both only add, subtract, multiply, divide and compare, in the same order, and every device rounds those alike. An average is a sum of whole numbers, divided once. The comparison allows no difference at all.
+- **How both are compared:** `make core-rust` runs the [pain stories](../vectors/README.md#painjson) in Rust too. Then a Swift test writes 1,500 invented sore spots with three questions each to a file, in the format that the app saves, and Rust has to give the same status, limits and history for all 4,500. They have edits from two devices, signs taken back, corrected and future visits, unknown days, runs without a distance, breaks, and in half of the questions other settings. The file is about 40 MB, so it is made each time and not committed.
+- **A field that is new in Swift fails the comparison** until Rust reads it or the test says why it doesn't need to.
 
 ### The engine in two steps
 
@@ -1105,13 +1120,15 @@ apple/
   RunRecorder/            package, from step 44: following a run's steps, and recording it
   Probe/                  the test app of steps 5 and 18
 packages/Core/            Engine, Planner, Lifting, Records. Foundation only
+core/                     the same rules in Rust, one by one. The apps don't use them yet
+  crates/rules/           so far what a sore spot allows today
 packages/Measure/         from step 31: the math for jump video and bar speed. Foundation only
 packages/Store/           GRDB database and queries
 server/                   Worker and Durable Objects, in Rust, with tests in TypeScript
   crates/records/         which records it takes, and their exact text
   crates/tools/           what Claude can look up in them. Nothing calls it yet
   crates/worker/          requests, sign-in, stores and backups
-schemas/  vectors/        shared by the Swift code and the server
+schemas/  vectors/        shared by the Swift code, the Rust core and the server
 docs/
 ```
 
@@ -1121,7 +1138,7 @@ docs/
 
 **CI,** on GitHub-hosted runners:
 
-- `ubuntu-24.04`: Swift core tests (the image has Swift 6.4), the server built and tested, lint, secret scan.
+- `ubuntu-24.04`: Swift core tests (the image has Swift 6.4), the [Rust core](#the-rust-core) compared with them, the server built and tested, lint, secret scan.
 - `xcode-27`: database tests and unsigned builds. The [image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) defaults to Xcode 27.1, so select 27.3.
 - Pin actions by commit. Never use `pull_request_target`.
 - CI never deploys the Worker and holds no key for Cloudflare. [Releases](#releasing-the-server) are made by the owner, by hand.
@@ -1142,7 +1159,8 @@ Goals come before lifting because a race date is a deadline and planning is most
 
 | Decision | Alternatives | Why |
 |---|---|---|
-| Engine on phone and watch, in Swift | On the server, or both | Works offline and with the phone locked. One version of the rules |
+| Engine on phone and watch | On the server, or both | Works offline and with the phone locked |
+| The rules in one [Rust core](#the-rust-core) (decided by the owner), Swift until each has moved | Swift for good, as at first. Everything at once | One version for phone, watch, server and Android. Moving rule by rule, each compared with the old one, means that no limit changes on the way |
 | Engine in two steps, `derive` and `decide` | Whole engine on both devices | The watch lacks 60 days of history, and the phone may be locked in the morning |
 | Pain as issues with their own check-ins | One pain note per day | Limits depend on the tissue, and states depend on each issue's history |
 | Goals before lifting | Lifting first | A race date is a deadline, and StrongLifts works until ours is ready |
