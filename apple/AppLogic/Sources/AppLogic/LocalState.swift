@@ -118,6 +118,8 @@ public struct LocalState: Codable, Equatable, Sendable {
         {
             return nil
         }
+        // The server can be away, or not take the key any more. Then the newest ones are only here.
+        if onServer > 0, lifts > max(copiedLifts ?? 0, onServer) { return .newLifts }
         if let server, onServer > 0 || server.sentAllAt != nil || server.hasReadAll && !server.hasNew {
             return .fileIsOld
         }

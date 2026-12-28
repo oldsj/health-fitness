@@ -324,12 +324,21 @@ func anAnswerToAnOlderKeyNeverCountsForTheNextOne(cut: FakeServer.Cut?, after go
     func live() throws -> Set<RecordID> {
         try store.read { Set(try $0.lifts().filter { $0.state == .live }.map(\.id)) }
     }
+    // The watch would finish it too, so it doesn't get it yet.
+    let other = try Phone().store.deviceID.text
+    try client.phone.file.update { $0.peer = other }
+    let watch = Exchange(store, file: client.phone.file)
+    func liftsForTheWatch(_ now: Date) throws -> Set<RecordID> {
+        let records = try watch.unsent(now: now).flatMap { try Message($0).records }
+        return Set(records.compactMap { Exchange.lift(of: $0) })
+    }
     await client.run()
     let id = try #require(try live().first)
     #expect(try !client.link.hasReadAll)
     // Left open on the watch.
     let own = try anotherLift().prefix(16)
     try store.write(now: now) { _ = try $0.merge(Array(own)) }
+    #expect(try liftsForTheWatch(after(1)) == live().subtracting([id]))
     try store.endLiftsLeftOpen(now: after(1), in: zone)
     #expect(try live() == [id])
 
@@ -340,7 +349,7 @@ func anAnswerToAnOlderKeyNeverCountsForTheNextOne(cut: FakeServer.Cut?, after go
     #expect(try live() == [id] && ends(id) == 0)
 
     await client.run(at: after(4))
-    #expect(try client.link.hasReadAll)
+    #expect(try client.link.hasReadAll && liftsForTheWatch(after(4)).contains(id))
     try store.endLiftsLeftOpen(now: after(5), in: zone)
     #expect(try live().isEmpty && ends(id) == (isFinished ? 2 : 1))
 }
@@ -536,6 +545,8 @@ private func answer(
     #expect(try state.needsCopy(now: twoWeeks, lifts: lifts, server: client.link) == .fileIsOld)
     try client.phone.store.write(now: twoWeeks) { try $0.saveFeel(.tired, on: Day(today)) }
     #expect(try state.needsCopy(now: twoWeeks, lifts: lifts, server: client.link) == .fileIsOld, "one waits")
+    // The server can be away for long. What came in since is only here.
+    #expect(try state.needsCopy(now: twoWeeks, lifts: lifts + 1, server: client.link) == .newLifts)
     #expect(try client.link.warnings(now: after(47 * 60)).isEmpty)
     #expect(try client.link.warnings(now: after(49 * 60)) == [.notAllSent, .noBackup])
     try client.sync.stop(now: now)
