@@ -77,7 +77,7 @@ extension Phone {
                     .sorted(),
                 lifts: lifts.map { "\($0.id.text) \($0.doneSets)" }.sorted(),
                 links: Dictionary(
-                    uniqueKeysWithValues: workouts.compactMap { workout in
+                    uniqueKeysWithValues: workouts.filter(\.body.counts).compactMap { workout in
                         workout.body.liftSessionID.map { ($0, workout.body.startedAt) }
                     }))
         }

@@ -37,11 +37,13 @@ extension Store {
 
 extension Writer {
     /// Goes through all workouts as `HealthImport` does with those it reads: one that is there twice counts once,
-    /// and each lift from a file has its workout.
+    /// and each lift from a file has its workout. Those are tied anew, because two phones can have tied one lift to
+    /// two workouts, and each of them would take the other's place.
     fileprivate func settleWorkouts(own: String?) throws {
         let all = try reader.all(Store::Workout.self)
         guard let first = all.first?.body.day.date, let last = all.last?.body.day.date else { return }
         let days = Dictionary(grouping: all, by: \.body.day.date)
+        let fromFiles = Set(try reader.importedSpans().map(\.id))
         // Copies are at most two days apart, so a month at a time is enough.
         for start in stride(from: 0, through: last.days(since: first), by: 30) {
             let from = first.adding(days: start)
@@ -50,6 +52,8 @@ extension Writer {
             for (id, workout) in countingOnce(
                 Dictionary(uniqueKeysWithValues: workouts.map { ($0.id, $0.body) }), own: own)
             where range.contains(workout.day) {
+                var workout = workout
+                if let lift = workout.liftSessionID, fromFiles.contains(lift) { workout.liftSessionID = nil }
                 try save(workout, id: id)
             }
         }
