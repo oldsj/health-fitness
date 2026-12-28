@@ -157,6 +157,11 @@ private struct SetScreen: View {
             small("That wasn't saved", .stop)
         } else if lifting.recorder?.wasTakenOver == true {
             small("Heart rate stopped. Your sets are saved.", .quietText)
+        } else if lifting.lift?.needsSafetyBars(at: set) == true {
+            // Two lines where there is room for them.
+            Text(hasLast ? NextLift.safetyBars : "Alone? Set the safety bars.")
+                .font(.footnote).foregroundStyle(.mainText).lineLimit(hasLast ? 2 : 1).minimumScaleFactor(0.7)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         } else if set.weight == nil {
             small("Start light, up to 7 out of 10", .quietText)
         } else if isResting, let drop {

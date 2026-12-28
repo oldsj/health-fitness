@@ -66,6 +66,7 @@ struct LiftCard: View {
                 if equipment == .barbell, let plates = plates(planned) {
                     Text(plates).foregroundStyle(.quietText)
                 }
+                if next.needSafetyBars(lifting.name).contains(planned.slotID) { Text(NextLift.safetyBars) }
                 if next.needs.mostSets == nil { why(planned, equipment) }
                 if let lost = next.strengthLost[planned.exerciseID] {
                     Text(

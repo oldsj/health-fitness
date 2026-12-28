@@ -102,7 +102,9 @@ struct OwnPage: View {
                 Button("Start \(next.name)\(advice == nil ? "" : " anyway")", action: startLift)
                     .buttonStyle(.quiet)
             }
-            ForEach([next.summary] + next.notes, id: \.self) { small($0) }
+            ForEach([next.summary] + next.notes + [next.safetyBars].compactMap(\.self), id: \.self) {
+                small($0)
+            }
         } else if let note = own.liftNote {
             // The same words once.
             if !model.runs || note.text != own.runNote?.text { small(note.text) }

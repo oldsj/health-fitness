@@ -76,6 +76,56 @@ public struct NextLift: Equatable, Sendable {
     public let strengthLost: [String: Double]
 }
 
+/// An exercise where the bar can pin someone who lifts alone. By name, because the user can add exercises too.
+enum PinningLift: CaseIterable {
+    case bench, squat
+
+    init?(_ name: String, _ equipment: LiftEquipment?) {
+        guard equipment == .barbell else { return nil }
+        let name = name.lowercased()
+        if name.contains("bench") {
+            self = .bench
+        } else if name.contains("squat") {
+            self = .squat
+        } else {
+            return nil
+        }
+    }
+}
+
+extension NextLift {
+    public static let safetyBars = "Alone? Set the safety bars to catch the bar."
+
+    /// The first bench press with a barbell, and the first squat. By slot.
+    ///
+    /// - Parameter name: The name of an exercise, by its ID.
+    public func needSafetyBars(_ name: (String) -> String) -> Set<String> {
+        let kinds = plan.exercises.map { planned in
+            PinningLift(name(planned.exerciseID), book.exercises[planned.exerciseID]?.equipment)
+        }
+        return Set(
+            PinningLift.allCases.compactMap { kind in
+                kinds.firstIndex(of: kind).map { plan.exercises[$0].slotID }
+            })
+    }
+}
+
+extension LiftSession {
+    /// Before the first set of the first bench press and the first squat, and after a missed set of one.
+    public func needsSafetyBars(at set: LiftSession.Set) -> Bool {
+        func kind(_ exercise: Exercise) -> PinningLift? {
+            PinningLift(exercise.plan.name, exercise.plan.exercise.equipment)
+        }
+        guard let exercise = exercise(of: set.id), let pinning = kind(exercise) else { return false }
+        if let lastLogged, lastLogged.isMissed, self.exercise(of: lastLogged.id)?.id == exercise.id {
+            return true
+        }
+        return !exercises.contains { other in
+            kind(other) == pinning && other.sets.contains { $0.state == .done }
+        }
+    }
+}
+
 extension Reader {
     /// The lift for a day, or `nil` without workouts or if the day allows no lift.
     ///

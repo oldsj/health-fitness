@@ -143,6 +143,7 @@ From top to bottom:
 | Possible blood clot | Rest, also once a workout is done: "This can be a blood clot. Call a doctor now. Short of breath or chest pain: call 911 or your local emergency number." Below it "No training until someone has looked at it.", then the sore spot and "I saw someone". On the watch the same line, and it takes the place of a lift that is going on |
 | Done | "Done for today", what was done, and tomorrow's pick |
 | Something on top, on [Aggressive](recommendation.md#how-much-to-train) | Below a lift, and after it: "If you like, an easy ride. 40 min, after the lift. It's no part of the plan." The watch has it as its last line. Skipping it is never mentioned |
+| A lift with a barbell bench press or squat | At the first of each on the phone, and once before Start on the watch: "Alone? Set the safety bars to catch the bar." During the lift it is on the watch before the first set of each, and after a missed one |
 | A lift with only what's needed | "Only what's needed: the same weights, fewer sets." If a main lift got weaker: "About 7% weaker than 6 weeks ago. One more set of it may help: add it during the lift." |
 | Race day | The race, its shape and the race plan. Last night is not mentioned, because it changes nothing, except a heart rate far above normal: "Your heart rate was far above normal last night. If you feel sick or have a fever, don't race." |
 | [Waiting for the past](#waiting-for-the-past) | No pick, no week and no Change today |

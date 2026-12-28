@@ -236,7 +236,8 @@ private struct PickPage: View {
                     .joined(separator: ", ")
             ]
         case .lift where model.lifting.next != nil:
-            lines = model.lifting.next.map { [$0.summary] + $0.notes } ?? []
+            lines =
+                model.lifting.next.map { [$0.summary] + $0.notes + [$0.safetyBars].compactMap(\.self) } ?? []
         case .lift, .ride, .walk: lines = pick.pick.how(model.unit)
         // The steps are on the next page, unless there are none or the user has to start the run by hand.
         default: lines = model.couldNotStart || pick.pick.isFree ? pick.pick.how(model.unit) : []
