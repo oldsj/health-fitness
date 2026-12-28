@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { main } from "../live/cloud";
-import { COMMIT, StandIns, sha256, TOKEN } from "./cloud-stand-ins";
+import type { Loose } from "../live/world";
+import { COMMIT, NEWER, StandIns, sha256, TOKEN } from "./cloud-stand-ins";
 
 // The release script, against stand-ins for the owner's accounts. In the order of the first day, because
 // each test goes on from where the one before it stopped.
@@ -18,9 +19,15 @@ const LIVE = "app-server-live";
 const text = () => all.said.join("\n");
 
 it("changes nothing before the owner says yes, or for a commit that GitHub didn't pass", async () => {
-  all.checks.push({ name: "apps", status: "completed", conclusion: "failure" });
+  const passed = { name: "apps", status: "completed", conclusion: "success" };
+  for (const bad of [{ conclusion: "cancelled" }, { status: "queued" }, { head_sha: NEWER }]) {
+    all.checks.push({ ...passed, ...bad });
+    await expect(run("deploy", "lab")).rejects.toThrow("haven't all passed");
+    all.checks.pop();
+  }
+  all.allChecks = 2; // and it lists one
   await expect(run("deploy", "lab")).rejects.toThrow("haven't all passed");
-  all.checks.pop();
+  all.allChecks = undefined;
 
   all.answers["Type yes"] = "y";
   await expect(run("setup")).rejects.toThrow("nothing was changed");
@@ -40,10 +47,9 @@ it("takes the place of an empty app, but not when the real one was there before"
   const empty = { id: "empty", tag: "", config: { vars: { EMPTY_APP: "1" } }, secrets: {} };
   const real = { ...empty, id: "real", secrets: { DATA_KEYS: "invented" } };
   all.workers.set(LIVE, { versions: [empty, real], about: {} });
-  await expect(run("check")).rejects.toThrow("the real one was there before");
+  await expect(run("verify", "live")).rejects.toThrow("the real one was there before");
   all.workers.get(LIVE)?.versions.pop();
-  await run("check");
-  expect(text()).toContain("an empty app at https://app-server-live.invented.workers.dev");
+  await expect(run("verify", "live")).rejects.toThrow("nothing is live");
   expect(all.changes).toEqual([]);
 });
 
@@ -56,6 +62,7 @@ it("sets up lab, proves a restore there, and then live, empty and closed", async
   const steps = (name: string) => [bucket, `deploy ${name}`, app, app, `deploy ${name}`];
   expect(upTo).toEqual([...steps(LAB), ...steps(LIVE)]);
   expect(text()).toContain("every byte is the same");
+  expect(text()).toContain(`Takes the place of the app ${LIVE}`);
 
   // Each has keys of its own, the Worker has what 1Password has, and nobody is let in.
   for (const name of [LAB, LIVE]) {
@@ -81,7 +88,12 @@ it("makes the same keys only once, and none in place of a lost one", async () =>
   const { items } = all;
   all.items = items.filter(({ title }) => title !== `${LIVE} keys`);
   await expect(run("deploy", "live")).rejects.toThrow("never makes new ones");
+  // A vault that seems empty, and isn't.
   all.items = items;
+  all.listsNothing = true;
+  await expect(run("deploy", "live")).rejects.toThrow("doesn't say clearly");
+  all.listsNothing = false;
+  expect(all.items).toHaveLength(before);
 });
 
 it("doesn't put another commit live on the strength of an older proof", async () => {
@@ -113,6 +125,38 @@ it("lets a phone in on live only for the owner's own word, and into nothing else
   expect(await visit(LAB, "/v1/devices")).toBe(403);
 });
 
+it("never goes over real data without a backup, unless the owner says so", async () => {
+  const deploys = () => all.changes.filter((change) => change === `deploy ${LIVE}`).length;
+  const before = deploys();
+  // Somebody removed one application, so nobody can sign in for the backup.
+  const { apps } = all;
+  all.apps = apps.filter(({ name }) => name !== `${LIVE} operator`);
+  await expect(run("deploy", "live")).rejects.toThrow("nobody answers: Go ahead? Type without a");
+  expect(deploys()).toBe(before);
+  all.apps = apps;
+  await run("deploy", "live");
+  expect(text()).toContain("ok  backed up");
+  expect(deploys()).toBe(before + 1);
+});
+
+it("goes on after a change by hand, but not back in time", async () => {
+  const { versions = [] } = all.workers.get(LIVE) ?? {};
+  const byHand = () => versions.unshift({ ...(versions[0] as Loose), id: "by-hand", tag: "" });
+  byHand();
+  await expect(run("verify", "live")).rejects.toThrow("changed it by hand");
+  versions.splice(1, 0, { ...(versions[1] as Loose), id: "newer", tag: NEWER });
+  await expect(run("deploy", "live")).rejects.toThrow("has a newer version");
+  versions.splice(1, 1);
+  await run("deploy", "live");
+  expect(text()).toContain(`Somebody changed ${COMMIT.slice(0, 7)} by hand`);
+  await run("verify", "live");
+
+  const known = versions.splice(0);
+  versions.push({ ...(known[0] as Loose), id: "unknown", tag: "" });
+  await expect(run("deploy", "live")).rejects.toThrow("nobody answers: Go ahead? Type replace it");
+  versions.splice(0, 1, ...known);
+});
+
 it("sees when a server is open, or not as the repo says", async () => {
   await run("verify", "live");
   const [phones, operator] = all.apps.filter(({ name }) => name.startsWith(LIVE));
@@ -121,14 +165,30 @@ it("sees when a server is open, or not as the repo says", async () => {
   phones.service_auth_401_redirect = false;
   await expect(run("verify", "live")).rejects.toThrow("GET /v1/devices answered 302");
   phones.service_auth_401_redirect = true;
+  const { include } = operator.policies[0];
   operator.policies[0].include = [{ everyone: {} }];
   await expect(run("verify", "live")).rejects.toThrow(`${operator.name} policies include`);
+  operator.policies[0].include = include;
   all.apps = all.apps.filter((app) => app !== operator);
   await expect(run("verify", "live")).rejects.toThrow(`"${operator.name}" isn't in Access`);
   all.apps.push(operator);
-  all.apps.push({ ...phones, name: "Another", domain: `${phones.domain}/sync` });
-  await expect(run("verify", "live")).rejects.toThrow('another application in Access, "Another"');
-  all.apps.pop();
+  for (const another of [
+    { domain: `${phones.domain}/sync`, destinations: [{ type: "public" }] },
+    { destinations: [{ type: "worker", worker_id: `id-of-${LIVE}` }] },
+    { destinations: [{ type: "all_workers" }] },
+    { destinations: [{ type: "public", uri: "*.invented.workers.dev/v1/sync" }] },
+  ]) {
+    all.apps.push({ name: "Another", policies: phones.policies, ...another });
+    await expect(run("verify", "live")).rejects.toThrow('another application in Access, "Another"');
+    all.apps.pop();
+  }
+  // Fields that nobody asked for, and that let more through.
+  operator.destinations[0].overrides = [{ path_pattern: "/v1/ops/status", behavior: "public" }];
+  await expect(run("verify", "live")).rejects.toThrow(`${operator.name} destinations`);
+  operator.destinations[0].overrides = [];
+  operator.policies[0].session_duration = "24h";
+  await expect(run("verify", "live")).rejects.toThrow(`${operator.name} policies session_duration`);
+  operator.policies[0].session_duration = "30m";
 
   Object.assign(live?.about.observability.logs, { invocation_logs: true });
   await expect(run("verify", "live")).rejects.toThrow("observability logs invocation_logs");
@@ -146,6 +206,8 @@ it("never shows a secret, and gives each only to who needs it", () => {
       .map((entry) => join(folder, entry.name));
   });
   expect(files.length).toBeGreaterThan(0);
+  const own = readdirSync(all.folder).filter((name) => name.startsWith("empty-"));
+  expect(own.flatMap((name) => readdirSync(join(all.folder, name)))).toEqual([]);
   const written = [kept, ...files].map((file) => readFileSync(file, "utf8"));
   for (const secret of secrets.filter(
     (secret) => secret.length > 30 && !secret.endsWith(".access"),

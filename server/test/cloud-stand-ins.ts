@@ -2,7 +2,7 @@
 // a server, 1Password, GitHub, wrangler, the owner's browser and the owner. A server that it "deploys" is
 // the real built Worker, on this machine. Everything here is invented, and nothing leaves the machine.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,8 +17,16 @@ export const EMAIL = "owner@example.com";
 const TEAM = "invented.cloudflareaccess.com";
 const DOMAIN = "invented.workers.dev";
 export const COMMIT = "c".repeat(40);
+/** Not in the folder's history. */
+export const NEWER = "e".repeat(40);
 
-type Version = { id: string; tag: string; config: Loose; secrets: Record<string, string> };
+type Version = {
+  id: string;
+  tag: string;
+  message?: string;
+  config: Loose;
+  secrets: Record<string, string>;
+};
 type Worker = { versions: Version[]; about: Loose; harness?: ReturnType<typeof createTestHarness> };
 type Call = { program: string; args: string[] } & Run;
 
@@ -41,7 +49,11 @@ export class StandIns {
 
   // The owner's side
   items: { id: string; title: string; fields: Loose[] }[] = [];
+  /** 1Password lists nothing, whatever is in it. */
+  listsNothing = false;
   checks: Loose[] = [{ name: "server", status: "completed", conclusion: "success" }];
+  /** How many checks GitHub says there are, if that isn't what it lists. */
+  allChecks: number | undefined;
   commit = COMMIT;
   /** What the owner answers, by a part of the question. */
   answers: Record<string, string> = {
@@ -83,6 +95,12 @@ export class StandIns {
       },
       fetch: (url, init = {}) => {
         const { host, pathname, search } = new URL(url);
+        if (host === "api.github.com") {
+          const known = pathname === `/repos/example/app/commits/${this.commit}/check-runs`;
+          const check_runs = this.checks.map((run) => ({ head_sha: this.commit, ...run }));
+          const total_count = this.allChecks ?? check_runs.length;
+          return Promise.resolve(Response.json({ total_count, check_runs: known && check_runs }));
+        }
         if (host === "api.cloudflare.com") return this.#api(pathname, search, init);
         if (host.endsWith(DOMAIN)) return this.#visit(host, pathname, init);
         throw new Error(`nobody stands in for ${host}`);
@@ -107,8 +125,10 @@ export class StandIns {
     };
     const [first = "", second = ""] = args;
     if (program === "op") return good(this.#op(args, input));
-    if (program === "gh") return good({ check_runs: this.checks });
-    if (program === "cloudflared") return good(`${this.#session}\n`);
+    if (program === "cloudflared") {
+      writeFileSync(join(env?.HOME as string, "token"), this.#session);
+      return good(`${this.#session}\n`);
+    }
     if (program === "tar") {
       // The fresh copy: the server as it is here, with the Worker that the tests built.
       const copy = join(args.at(-1) as string, "server");
@@ -120,6 +140,8 @@ export class StandIns {
     }
     if (program === "git") {
       const command = args.slice(2);
+      if (command[0] === "remote") return good("https://github.com/example/app.git\n");
+      if (command[0] === "merge-base" && command[2] === NEWER) return { ...good(), code: 1 };
       if (command[0] === "rev-parse") return good(`${this.commit}\n`);
       if (command[0] === "show") return good(readFileSync(join(server, "wrangler.jsonc"), "utf8"));
       return good();
@@ -128,8 +150,10 @@ export class StandIns {
       if (args.includes("--dry-run")) return good();
       const config = JSON.parse(readFileSync(args[args.indexOf("--config") + 1] as string, "utf8"));
       if (first !== "deploy" || env?.CLOUDFLARE_API_TOKEN !== TOKEN) throw new Error("no sign-in");
-      const tag = args[args.indexOf("--tag") + 1] as string;
-      await this.deploy(config, tag, input ? JSON.parse(input) : {});
+      const [tag = "", message = ""] = ["--tag", "--message"].map(
+        (it) => args[args.indexOf(it) + 1],
+      );
+      await this.deploy(config, { tag, message }, input ? JSON.parse(input) : {});
       return good();
     }
     if (["npm", "rustup", "/usr/bin/which"].includes(program) || program.endsWith(".sh"))
@@ -140,8 +164,11 @@ export class StandIns {
   #op(args: string[], input?: string): unknown {
     const command = args.slice(0, 2).join(" ");
     if (command === "account list") return [{ url: "invented.1password.com" }];
-    if (command === "vault get") return { id: "vault1" };
-    if (command === "item list") return this.items.map(({ id, title }) => ({ id, title }));
+    if (command === "vault get") return { id: "vault1", items: this.items.length };
+    if (command === "item list")
+      return this.items.length && !this.listsNothing
+        ? this.items.map(({ id, title }) => ({ id, title }))
+        : "";
     if (command === "item create") {
       const item = { id: `item${this.items.length}`, ...JSON.parse(input as string) };
       this.items.push(item);
@@ -155,15 +182,20 @@ export class StandIns {
 
   // MARK: Cloudflare
 
-  async deploy(config: Loose, tag: string, secrets: Record<string, string>): Promise<void> {
+  async deploy(
+    config: Loose,
+    note: { tag: string; message: string },
+    secrets: Record<string, string>,
+  ): Promise<void> {
     const { name, vars, workers_dev, preview_urls, observability } = config;
     this.changes.push(`deploy ${name}`);
     if (!this.buckets.has(config.r2_buckets[0].bucket_name)) throw new Error("no such bucket");
     const worker = this.workers.get(name) ?? { versions: [], about: {} };
     const all = { ...worker.versions[0]?.secrets, ...secrets };
     for (const needed of config.secrets.required) if (!all[needed]) throw new Error("no secret");
-    worker.versions.unshift({ id: randomUUID(), tag, config, secrets: all });
+    worker.versions.unshift({ id: randomUUID(), ...note, config, secrets: all });
     worker.about = {
+      id: `id-of-${name}`,
       subdomain: { enabled: workers_dev, previews_enabled: preview_urls },
       observability: { head_sampling_rate: 1, ...observability },
     };
@@ -204,7 +236,9 @@ export class StandIns {
       const [live] = worker.versions;
       if (more === "deployments")
         return answer({ deployments: [{ versions: [{ version_id: live?.id, percentage: 100 }] }] });
-      if (!id) return answer({ items: worker.versions.map((version) => ({ id: version.id })) });
+      // The oldest first, because the docs don't name an order.
+      const items = worker.versions.map(({ id }, at) => ({ id, number: 100 - at })).reverse();
+      if (!id) return answer({ items });
       return answer(describe(worker.versions.find((version) => version.id === id) as Version));
     }
     if (path === "/r2/buckets") {
@@ -286,7 +320,7 @@ export class StandIns {
 }
 
 /** A version, as Cloudflare's API describes it. */
-function describe({ id, tag, config, secrets }: Version): Loose {
+function describe({ id, tag, message, config, secrets }: Version): Loose {
   const { compatibility_date, compatibility_flags, durable_objects, r2_buckets, vars } = config;
   const bindings = [
     ...(durable_objects?.bindings ?? []).map((it: Loose) => ({
@@ -303,7 +337,8 @@ function describe({ id, tag, config, secrets }: Version): Loose {
     ...Object.keys(secrets).map((name) => ({ type: "secret_text", name })),
   ];
   const script_runtime = { compatibility_date, compatibility_flags };
-  return { id, annotations: { "workers/tag": tag }, resources: { bindings, script_runtime } };
+  const annotations = { ...(tag && { "workers/tag": tag, "workers/message": message }) };
+  return { id, annotations, resources: { bindings, script_runtime } };
 }
 
 export const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");

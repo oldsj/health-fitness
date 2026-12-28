@@ -22,9 +22,10 @@ export async function restoreTest(
   keysOfLab: () => Promise<{ operator: string; data: string }>,
 ): Promise<void> {
   const lab = await settingsOf(world, release.commit, "lab");
-  const { host, commit, vars } = await look(cloud, lab);
-  if (commit !== release.commit || !vars.ACCESS_AUD || !vars.ACCESS_PHONE_AUD)
-    stop("lab doesn't have this commit, or nobody can sign in there yet. Run: deploy lab");
+  const { host, commit, built, vars } = await look(cloud, lab);
+  const isThis = commit === release.commit && built === release.built;
+  if (!isThis || !vars.ACCESS_AUD || !vars.ACCESS_PHONE_AUD)
+    stop("lab doesn't have these files, or nobody can sign in there yet. Run: deploy lab");
   await agree(world, [
     `In lab only, at https://${host}: makes an invented phone with invented records`,
     "Backs them up, deletes one, restores the backup, and compares every byte",

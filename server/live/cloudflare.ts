@@ -78,10 +78,15 @@ export class Cloudflare {
 
 export type Seen = {
   host: string;
-  /** `empty` is an app without a secret or storage, which only holds the name. */
+  /** `empty` is an app without a secret, storage or a setting of ours, which only holds the name. */
   worker: "none" | "empty" | "ours";
-  /** The commit it was built from, if this script or another release put it there. */
-  commit?: string;
+  /** What Cloudflare calls it, whatever its name is. */
+  id?: string;
+  /** The commit it was built from, and a checksum of its files. A change by hand leaves both out. */
+  commit?: string | undefined;
+  built?: string | undefined;
+  /** The last commit that was put there, if somebody changed it by hand since. */
+  before?: string | undefined;
   /** The names of its secrets. Nobody can read what is in them. */
   secrets: string[];
   bucket: "none" | "empty" | "used";
@@ -92,6 +97,12 @@ export type Seen = {
 };
 
 const isSecret = (binding: Loose) => binding.type === "secret_text";
+
+const commitIn = (version: Loose): string | undefined =>
+  /^[0-9a-f]{40}$/.exec(version.annotations?.["workers/tag"] ?? "")?.[0];
+
+/** What `ship` in cloud.ts writes beside a version, with a checksum of what lab proved. */
+export const messageFor = (built: string) => `Files ${built}`;
 
 export async function look(cloud: Cloudflare, settings: Settings): Promise<Seen> {
   const { name } = settings;
@@ -110,6 +121,7 @@ export async function look(cloud: Cloudflare, settings: Settings): Promise<Seen>
   };
   const about = await cloud.find(`/workers/workers/${name}`);
   if (!about) return seen;
+  seen.id = about.id;
   const script = `/workers/scripts/${name}`;
   const live = (await cloud.ask("GET", `${script}/deployments`)).deployments?.[0]?.versions ?? [];
   if (!live.length) return seen; // it has a name, and never had any code
@@ -117,13 +129,19 @@ export async function look(cloud: Cloudflare, settings: Settings): Promise<Seen>
     stop(`two versions of ${name} are live at once. This script never does that.`);
   const version = await cloud.ask("GET", `${script}/versions/${live[0].version_id}`);
   const bindings: Loose[] = version.resources.bindings ?? [];
+  const older = async () => {
+    const { items = [] } = await cloud.ask("GET", `${script}/versions?deployable=true`);
+    const all: Loose[] = [];
+    for (const { id } of items.sort((a: Loose, b: Loose) => (b.number ?? 0) - (a.number ?? 0)))
+      all.push(await cloud.ask("GET", `${script}/versions/${id}`));
+    return all;
+  };
 
   seen.secrets = bindings.filter(isSecret).map((binding) => binding.name);
-  if (!seen.secrets.length && !bindings.some((binding) => binding.type !== "plain_text")) {
+  const expected = expectedBindings(settings);
+  if (bindings.every(({ type, name }) => type === "plain_text" && !(name in expected))) {
     // Only the name is taken, unless an empty app was put in front of the real one.
-    const all = (await cloud.ask("GET", `${script}/versions?deployable=true`)).items ?? [];
-    for (const { id } of all) {
-      const old = await cloud.ask("GET", `${script}/versions/${id}`);
+    for (const old of await older()) {
       if ((old.resources.bindings ?? []).some(isSecret))
         stop(
           `an empty app is live as ${name}, but the real one was there before. Its data may be too.`,
@@ -132,12 +150,14 @@ export async function look(cloud: Cloudflare, settings: Settings): Promise<Seen>
     return { ...seen, worker: "empty" };
   }
 
-  const tag = version.annotations?.["workers/tag"] ?? "";
-  if (/^[0-9a-f]{40}$/.test(tag)) seen.commit = tag;
+  seen.commit = commitIn(version);
+  seen.built = /^Files ([0-9a-f]{64})$/.exec(version.annotations?.["workers/message"] ?? "")?.[1];
+  // A change in the dashboard or of one secret makes a version of its own.
+  if (!seen.commit) seen.before = (await older()).map(commitIn).find((commit) => commit);
   for (const { name, text } of bindings)
     if (name.startsWith("ACCESS_") && text) seen.vars[name] = text;
   seen.different = [
-    ...differences(expectedBindings(settings), readable(bindings), "binding"),
+    ...differences(expected, readable(bindings), "binding"),
     ...differences(
       {
         date: settings.compatibility_date,
@@ -161,7 +181,7 @@ export async function look(cloud: Cloudflare, settings: Settings): Promise<Seen>
       "setting",
     ),
   ];
-  const strange = bindings.filter(({ name }) => !(name in expectedBindings(settings)));
+  const strange = bindings.filter(({ name }) => !(name in expected));
   seen.different.push(...strange.map(({ name }) => `binding ${name}, which isn't in the repo`));
   return { ...seen, worker: "ours" };
 }
@@ -225,7 +245,7 @@ export const tagOf = (server: string) => ({ server });
 export async function lookAtAccess(
   cloud: Cloudflare,
   { name }: Settings,
-  host: string,
+  { host, id: worker }: Seen,
   email: string,
 ): Promise<Access> {
   const team = (await cloud.find("/access/organizations"))?.auth_domain;
@@ -254,7 +274,8 @@ export async function lookAtAccess(
       setting: "ACCESS_AUD",
       what: "the operator: you alone, signed in to Cloudflare, for 30 minutes each time",
       want: application(`${name} operator`, `${host}/v1/ops`, {
-        policy: { decision: "allow", include: [{ email: { email } }] },
+        // A policy can have a longer session of its own.
+        policy: { decision: "allow", include: [{ email: { email } }], session_duration: "30m" },
         more: {
           session_duration: "30m",
           allowed_idps: [login],
@@ -275,17 +296,35 @@ export async function lookAtAccess(
       continue;
     }
     const app = await cloud.ask("GET", `/access/apps/${same[0].id}`);
-    const [{ decision, include }] = policies;
-    const different = differences({ ...rest, policies: [{ decision, include }] }, app, name);
+    const [{ name: _, precedence: __, ...policy }] = policies;
+    // Another public path would be in here, and a longer session in the policy.
+    const have = { ...app, destinations: app.destinations?.map(withOverrides) };
+    const want = {
+      ...rest,
+      destinations: rest.destinations.map(withOverrides),
+      policies: [policy],
+    };
+    const different = differences(want, have, name);
+    const own = app.policies?.[0]?.session_duration;
+    if (!policy.session_duration && own && own !== app.session_duration)
+      different.push(`${name} policies session_duration`);
     applications.push({ ...one, id: app.id, aud: app.aud, different });
   }
-  // A more specific one would win over ours, and could let anybody through.
+  // It could win over ours and let anybody through: by address, for this Worker, or for all of them.
   const names = wanted.map((one) => one.want.name);
+  const isForUs = (app: Loose) => {
+    const text = JSON.stringify(app);
+    const isForAll = app.destinations?.some((one: Loose) => one.type === "all_workers");
+    const isHere = text.includes(host) || (worker !== undefined && text.includes(worker));
+    return isHere || isForAll || /\*[^"/]*\.workers\.dev/.test(text);
+  };
   const strange = there
-    .filter((app) => !names.includes(app.name) && JSON.stringify(app).includes(host))
+    .filter((app) => !names.includes(app.name) && isForUs(app))
     .map((app) => `another application in Access, "${app.name}"`);
   return { team: `https://${team}`, applications, strange };
 }
+
+const withOverrides = (one: Loose) => ({ ...one, overrides: one.overrides ?? [] });
 
 type Rules = { overrides?: Loose[]; policy: Loose; more: Loose };
 

@@ -8,22 +8,22 @@
 //   cloud.ts restore-test lab    fills, backs up, restores and compares, with invented records
 //   cloud.ts phone lab|live      makes a key for one phone, and lets it in
 //   cloud.ts verify lab|live     tries it signed out, and compares the live settings. Changes nothing
-//   cloud.ts check               is everything here, and what is live? Changes nothing at Cloudflare
 //
 // Each can be stopped and run again at any point. Nothing changes at Cloudflare before you type "yes".
 //
 // Where the secrets are: in 1Password, and in this script's memory until it ends. The Cloudflare token is
-// in the environment of one command at a time. No secret is ever printed, in a file, or in a command's
-// arguments, which other programs can see.
+// in the environment of one command at a time. No secret is ever printed, or in a command's arguments,
+// which other programs can see. Only one is in a file: Cloudflare's program writes the sign-in of the
+// browser to a folder of its own, which is deleted right after it.
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  type Access,
   Cloudflare,
   look,
   lookAtAccess,
+  messageFor,
   type Seen,
   tagOf,
   varsOf,
@@ -32,6 +32,7 @@ import { askFor, facts, keep, Safe } from "./owner.ts";
 import {
   build,
   checkedCommit,
+  commitHere,
   isBefore,
   type Place,
   type Release,
@@ -46,7 +47,7 @@ type Session = { world: World; safe: Safe; cloud: Cloudflare; email: string };
 
 /** What this script can do, and whether that needs a place. */
 const COMMANDS: Record<string, boolean> = {
-  ...{ setup: false, check: false, deploy: true, "restore-test": true, phone: true, verify: true },
+  ...{ setup: false, deploy: true, "restore-test": true, phone: true, verify: true },
 };
 
 export async function main(world: World, args: string[]): Promise<void> {
@@ -60,14 +61,13 @@ export async function main(world: World, args: string[]): Promise<void> {
   if (command === "restore-test" && place !== "lab") stop("that runs in lab and nowhere else.");
 
   await tools(world);
-  const commit = await checkedCommit(world);
-  if (!["setup", "deploy", "restore-test"].includes(command)) {
-    const session = await start(world, commit);
-    if (command === "phone" && place) await letIn(session, commit, place);
-    else if (place) await check(session, commit, place);
-    else for (const one of ["lab", "live"] as const) await describe(session, commit, one);
+  if (command === "verify" && place) {
+    const commit = await commitHere(world);
+    await check(await start(world, commit), commit, place);
     return;
   }
+  const commit = await checkedCommit(world);
+  if (command === "phone" && place) return letIn(await start(world, commit), commit, place);
 
   // The build comes first: it needs nobody, and there is no secret yet that it could read.
   const release = await build(world, commit);
@@ -92,7 +92,7 @@ async function tools(world: World): Promise<void> {
   const [major] = process.versions.node.split(".");
   if (Number(major) < 24) stop(`node is ${process.version}, and has to be 24 or newer.`);
   const missing: string[] = [];
-  for (const tool of ["git", "gh", "op", "cloudflared", "npm", "rustup", "curl"])
+  for (const tool of ["git", "op", "cloudflared", "npm", "rustup", "curl"])
     if ((await world.run("/usr/bin/which", [tool])).code !== 0) missing.push(tool);
   // Homebrew doesn't put this one where others look.
   const rustup = missing.indexOf("rustup");
@@ -192,23 +192,6 @@ async function keysOf({ safe }: Session, settings: Settings) {
   return { operator, data };
 }
 
-async function describe(session: Session, commit: string, place: Place): Promise<void> {
-  const { world, cloud, email } = session;
-  const settings = await settingsOf(world, commit, place);
-  const seen = await look(cloud, settings);
-  const access = await lookAtAccess(cloud, settings, seen.host, email);
-  await cloud.list("/access/service_tokens"); // only to see that the token may
-  const what = {
-    none: "nothing",
-    empty: "an empty app",
-    ours: seen.commit ?? "an unknown version",
-  };
-  world.say(
-    `${place.padEnd(8)} ${what[seen.worker]} at https://${seen.host}. Storage: ${seen.bucket}. ` +
-      `Sign-in: ${isSetUp(access, seen) ? "set up" : "not set up, so nobody gets in"}`,
-  );
-}
-
 // MARK: Deploying
 
 // wrangler writes no log, reports nothing and asks nothing.
@@ -230,7 +213,8 @@ async function ship(
   const file = join(release.server, `deploy.${settings.name}.json`);
   writeFileSync(file, JSON.stringify({ ...settings, vars: { ...settings.vars, ...vars } }));
   const { commit } = release;
-  const args = ["deploy", "--config", file, "--tag", commit, "--message", `Commit ${commit}`];
+  const message = messageFor(release.built);
+  const args = ["deploy", "--config", file, "--tag", commit, "--message", message];
   if (secrets) args.push("--secrets-file", "/dev/stdin");
   if (isDry) args.push("--dry-run");
   const key = { CLOUDFLARE_API_TOKEN: cloud.token, CLOUDFLARE_ACCOUNT_ID: cloud.account };
@@ -246,9 +230,6 @@ async function ship(
 
 const SECRETS = ["OPERATOR_KEY_HASH", "DATA_KEYS"];
 
-const isSetUp = (access: Access, seen: Seen) =>
-  access.applications.every(({ aud, setting }) => aud && aud === seen.vars[setting]);
-
 async function deploy(session: Session, release: Release, place: Place): Promise<void> {
   const { world, safe, cloud, email } = session;
   const settings = await settingsOf(world, release.commit, place);
@@ -258,9 +239,11 @@ async function deploy(session: Session, release: Release, place: Place): Promise
     );
   const seen = await look(cloud, settings);
   const isOurs = seen.worker === "ours";
-  if (isOurs && !(seen.commit && (await isBefore(world, seen.commit, release.commit))))
+  const last = seen.commit ?? seen.before;
+  if (last && !(await isBefore(world, last, release.commit)))
     stop(`${place} has a newer version than this folder, or an unknown one. Nothing was changed.`);
-  const access = await lookAtAccess(cloud, settings, seen.host, email);
+  const isUnknown = isOurs && !last;
+  const access = await lookAtAccess(cloud, settings, seen, email);
   if (access.strange.length) stop(`${access.strange.join(", ")} is for this address too.`);
 
   const title = titleOf(settings);
@@ -272,14 +255,26 @@ async function deploy(session: Session, release: Release, place: Place): Promise
     );
   // Access comes only after the Worker itself was seen to refuse everybody.
   const isNew = access.applications.every((one) => !one.id);
-  const isInUse = place === "live" && isOurs && isSetUp(access, seen);
+  // Data can be there if anybody could ever get in, also when that is broken now. The backup then fails,
+  // and the owner decides.
+  const couldGetIn = Object.keys(seen.vars).length > 0 || !seen.commit || seen.bucket === "used";
+  const isInUse = place === "live" && isOurs && couldGetIn;
   await ship(session, release, settings, { vars: {}, isDry: true });
 
   const changes = access.applications.flatMap(({ id, what, want, different }) => {
     if (!id) return [`Makes "${want.name}" in Cloudflare Access: ${what}`];
     return different.length ? [`Puts "${want.name}" in Access back to what the repo says`] : [];
   });
-  await agree(world, [
+  const what = [
+    ...(seen.worker === "empty"
+      ? [`Takes the place of the app ${settings.name}, which is there now and holds nothing`]
+      : []),
+    ...(isUnknown
+      ? [`REPLACES A VERSION THAT NOBODY CAN NAME: ${place} has none that came from here`]
+      : []),
+    ...(seen.before
+      ? [`Puts the repo's version back. Somebody changed ${seen.before.slice(0, 7)} by hand there`]
+      : []),
     ...(isInUse ? ["Makes a backup first. Your browser opens for that"] : []),
     ...(seen.bucket === "none" ? [`Makes the storage ${settings.r2_buckets[0].bucket_name}`] : []),
     ...(hasKeys ? [] : [`Makes two keys for ${place}, and saves them in 1Password as "${title}"`]),
@@ -288,7 +283,8 @@ async function deploy(session: Session, release: Release, place: Place): Promise
     ...changes,
     `Backups stay ${settings.vars.BACKUP_DAYS_AFTER_DELETE} days after somebody deletes everything`,
     "Lets no phone in, and sends nobody's data",
-  ]);
+  ];
+  await agree(world, what, isUnknown ? "replace it" : "yes");
 
   if (isInUse) await backUp(session, settings, seen.host);
   if (seen.bucket === "none")
@@ -323,11 +319,12 @@ async function deploy(session: Session, release: Release, place: Place): Promise
     if (!id) await cloud.ask("POST", "/access/apps", want);
     else if (different.length) await cloud.ask("PUT", `/access/apps/${id}`, want);
   }
-  const vars = varsOf(await lookAtAccess(cloud, settings, seen.host, email));
+  const vars = varsOf(await lookAtAccess(cloud, settings, seen, email));
   if (!Object.values(vars).every((value) => value)) stop("Access didn't name its applications.");
   await ship(session, release, settings, { vars, ...(secrets && { secrets }) });
-  const { commit } = await check(session, release.commit, place);
-  if (commit !== release.commit) stop(`${place} doesn't have this commit. Run it again.`);
+  const { commit, built } = await check(session, release.commit, place);
+  if (commit !== release.commit || built !== release.built)
+    stop(`${place} doesn't have these files. Run it again.`);
 }
 
 async function backUp(session: Session, settings: Settings, host: string): Promise<void> {
@@ -358,7 +355,7 @@ async function isProved({ world, cloud }: Session, release: Release): Promise<bo
   const { proved } = facts(world);
   if (proved?.commit !== release.commit || proved.built !== release.built) return false;
   const lab = await look(cloud, await settingsOf(world, release.commit, "lab"));
-  return lab.commit === release.commit;
+  return lab.commit === release.commit && lab.built === release.built;
 }
 
 // MARK: After it
@@ -373,10 +370,11 @@ async function check({ world, cloud, email }: Session, head: string, place: Plac
     seen = await look(cloud, settings);
   }
   const { host, vars } = seen;
-  const access = await lookAtAccess(cloud, settings, host, email);
+  const access = await lookAtAccess(cloud, settings, seen, email);
   const isOpen = Object.keys(vars).length > 0;
   const wanted: Loose = isOpen ? varsOf(access) : {};
   const wrong = [
+    ...(seen.commit ? [] : ["somebody changed it by hand at Cloudflare"]),
     ...seen.different,
     ...access.strange,
     ...access.applications.flatMap((one) =>

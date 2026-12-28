@@ -87,8 +87,19 @@ export class Safe {
 
   /** The titles of what is there, with the ID of each. If 1Password doesn't answer, the script stops. */
   async list(): Promise<{ id: string; title: string }[]> {
+    const closed = "1Password didn't answer.";
     const args = ["item", "list", "--vault", this.#vault, "--format", "json"];
-    return parse(await this.#op("1Password didn't answer.", args), "1Password's list");
+    const said = (await this.#op(closed, args)).trim();
+    const items = said ? parse(said, "1Password's list") : null;
+    if (Array.isArray(items)) return items;
+    // It can say nothing about an empty vault. If that were a mistake, the script would make second
+    // keys, so 1Password has to say it in another way too.
+    const about = ["vault", "get", this.#vault, "--format", "json"];
+    const { items: count } = parse(await this.#op(closed, about), "1Password's answer");
+    if (items === null && count === 0) return [];
+    return stop(
+      "1Password doesn't say clearly what is in the vault. If it is empty, put any note in it. Then run this again.",
+    );
   }
 
   /** The item with this title, if there is one. */

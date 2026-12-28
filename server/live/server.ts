@@ -1,4 +1,5 @@
 // Talks to a server that is live: as nobody, as the operator, and as a phone.
+import { rmSync } from "node:fs";
 import { type Loose, need, parse, Stop, stop, type World } from "./world.ts";
 
 type Request = { method?: string; body?: unknown; headers?: Record<string, string> };
@@ -80,17 +81,18 @@ export async function eventually(world: World, look: () => Promise<string[]>): P
 export type Operator = (method: string, path: string, body?: unknown) => Promise<Answer>;
 
 /**
- * Signs the owner in through their browser, as Cloudflare's own program does it. Nothing of it stays on
- * this Mac.
+ * Signs the owner in through their browser, as Cloudflare's own program does it. That program writes the
+ * sign-in to its home folder, so it gets one of its own, which is deleted right after it.
  */
 export async function signIn(world: World, host: string, key: string): Promise<Operator> {
   world.say("\nYour browser opens now. Sign in to Cloudflare there, and come back here.");
   const url = `https://${host}/v1/ops/status`;
   const why = "you weren't signed in. README.md, the table at the end.";
   const args = ["access", "login", "--no-verbose", "--auto-close", url];
-  // It keeps what it gets in its home folder.
-  const env = { HOME: world.folder() };
-  const said = await need(world, why, "cloudflared", args, { env, aloud: true });
+  const HOME = world.folder();
+  const said = await need(world, why, "cloudflared", args, { env: { HOME }, aloud: true }).finally(
+    () => rmSync(HOME, { recursive: true, force: true }),
+  );
   const token = said.trim();
   if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)) stop(why);
   world.hide(token);

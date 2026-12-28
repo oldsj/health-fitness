@@ -2,8 +2,10 @@
 
 For the owner, at their own Mac. One script does the work, and this page has the clicks around it.
 
-- **First sitting, about 25 minutes:** lab goes live with invented data, a restore is tested there, and then the real server goes live, empty and closed to everybody.
-- **Second sitting, about 5 minutes, on another day if you like:** your iPhone is let in, and real data starts.
+- **First sitting, 30 to 40 minutes:** lab goes live with invented data, a restore is tested there, and then the real server goes live, empty and closed to everybody.
+- **Second sitting, about 5 minutes, on another day:** your iPhone is let in, and real data starts.
+
+**If lab shows that something doesn't work at Cloudflare, the sitting ends there.** Nothing is live then, and nothing is lost. Give the last lines to the agent, and go on another day.
 
 The script changes nothing at Cloudflare before you type `yes`, and says first what will happen. You can stop it with Control-C at any point and run it again: it sees what is there and goes on. It makes the keys, and saves them in 1Password before it uses them. No secret is ever shown.
 
@@ -11,41 +13,38 @@ Real names and addresses never go in this repo. The script asks for them once an
 
 ## First sitting
 
-### 1. Tools (3 minutes)
+### 1. Tools (5 minutes)
 
 In Terminal:
 
 ```sh
-brew install node gh rustup cloudflared 1password-cli
-gh auth login
+brew install node rustup cloudflared 1password-cli
 ```
 
-Skip the second line if you are signed in to GitHub there. In the 1Password app, open **Settings > Developer** and turn on **Integrate with 1Password CLI** ([1Password](https://developer.1password.com/docs/cli/app-integration/)). If you want the keys in a vault of their own, make it now.
+In the 1Password app, open **Settings > Developer** and turn on **Integrate with 1Password CLI** ([1Password](https://developer.1password.com/docs/cli/app-integration/)). If you want the keys in a vault of their own, make it now.
 
-### 2. Start the script (1 minute)
+### 2. Start the script (2 minutes)
 
-In your clone of this repo:
+The agent names the commit to use, after every check on GitHub passed for it. The script asks GitHub again, and takes no other. In your clone of this repo:
 
 ```sh
-git switch main && git pull
+git fetch && git switch --detach <commit>
 ./server/live/cloud.ts setup
 ```
 
-First it checks that every check on GitHub passed for this commit, and builds the server from a fresh copy. That takes 3 to 10 minutes and needs nobody, so do steps 3 and 4 meanwhile. If the newest commit hasn't passed, take the last one that did: `git switch --detach <commit>`.
+First it builds the server from a fresh copy. That takes 3 to 10 minutes and needs nobody, so do steps 3 and 4 meanwhile.
 
-### 3. The account at Cloudflare (10 minutes)
+### 3. The account at Cloudflare (8 minutes)
 
-Be sure that the right account is open. Everything here is free up to its limits, but Cloudflare asks for a way to pay in b and c.
+Be sure that the right account is open. Everything here is free up to its limits, but Cloudflare asks for a way to pay in a and b.
 
 | | What | Where |
 |---|---|---|
-| a | Your login gets a passkey (Touch ID), and you save the backup codes in 1Password | [Dashboard](https://dash.cloudflare.com/), your profile icon > **My Profile > Authentication > Security Key Authentication > Add** ([Cloudflare](https://developers.cloudflare.com/fundamentals/user-profiles/2fa/)) |
-| b | Storage for the backups | **[R2 > Overview](https://dash.cloudflare.com/?to=/:account/r2/overview)**, and finish the checkout. Make no bucket ([Cloudflare](https://developers.cloudflare.com/r2/get-started/)) |
-| c | The sign-in | **Zero Trust**, choose a team name, the **Free** plan, and the way to pay. Add no application and no login method ([Cloudflare](https://developers.cloudflare.com/cloudflare-one/setup/)). Take a name that says nothing about you: whoever finds the server's address can see it |
-| d | The account's name on `workers.dev` | **[Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages)**. If it shows **Your subdomain**, it is done ([Cloudflare](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)) |
-| e | An email when it starts to cost money, for example at $5 | **[Billing](https://dash.cloudflare.com/?to=/:account/billing) > Billable Usage > Create budget alert** ([Cloudflare](https://developers.cloudflare.com/billing/manage/budget-alerts/)). It warns and stops nothing |
+| a | Storage for the backups | **[R2 > Overview](https://dash.cloudflare.com/?to=/:account/r2/overview)**, and finish the checkout. Make no bucket ([Cloudflare](https://developers.cloudflare.com/r2/get-started/)) |
+| b | The sign-in | **Zero Trust**, choose a team name, the **Free** plan, and the way to pay. Add no application and no login method ([Cloudflare](https://developers.cloudflare.com/cloudflare-one/setup/)). Take a name that says nothing about you: whoever finds the server's address can see it |
+| c | The account's name on `workers.dev` | **[Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages)**. If it shows **Your subdomain**, it is done ([Cloudflare](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)) |
 
-### 4. A token for one day (3 minutes)
+### 4. A token for one day (4 minutes)
 
 It lets the script do the rest. Open [this form](https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22access%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22access_acct%22%2C%22type%22%3A%22read%22%7D%5D&name=app-server-setup), which has most of it filled in ([Cloudflare](https://developers.cloudflare.com/fundamentals/api/how-to/account-owned-token-template/)). If it opens empty: **Manage account > Settings > Access management > Account API tokens > Create token > Start from scratch** ([Cloudflare](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/)).
 
@@ -62,7 +61,7 @@ It lets the script do the rest. Open [this form](https://dash.cloudflare.com/?to
 2. **Token expiration > Custom:** tomorrow.
 3. **Review token > Create token.** Copy it, and paste it only into the script.
 
-### 5. Back to the script (8 minutes, mostly waiting)
+### 5. Back to the script (12 minutes, mostly waiting)
 
 It asks, once:
 
@@ -76,20 +75,23 @@ Then it says three times what will happen, and waits for `yes`:
 
 1. **Lab.** It puts the server there, sees it refuse everybody by itself, and only then puts the sign-in in front.
 2. **The restore test.** Your browser opens once for the sign-in. An invented phone syncs invented records, they are backed up, one is deleted, and the backup brings it back. It also opens the backup on your Mac with the key from 1Password. Then it cleans up.
-3. **Live.** The same files that lab just proved, with keys of its own. It stays empty, and no phone gets in.
+3. **Live.** The same files that lab just proved, with keys of its own. If an empty app holds the name already, the list says that it is replaced. Live stays empty, and no phone gets in.
 
 It ends with `All done`, or with `Stopped:` and what to do.
 
-### 6. Afterwards (1 minute)
+### 6. Afterwards (2 minutes)
 
 - Delete the token on the page of step 4, unless you do the second sitting today. It ends tomorrow anyway.
 - The next morning, open `https://<address of live>/v1/health`. `last_backup_at` has a time from last night, after 08:00 UTC, so the nightly backup runs.
 
 ## Before real data
 
-Two things to settle first, because from then on Cloudflare holds a copy of your training data:
+From then on Cloudflare holds a copy of your training data. So first, in about 10 minutes:
 
-- **How long backups stay after somebody deletes everything:** `BACKUP_DAYS_AFTER_DELETE` in [wrangler.jsonc](../wrangler.jsonc). It is 0 now, so a delete can't be undone. With 30, it can be for 30 days, and the backups stay that long too. A change needs a commit, then `deploy lab`, `restore-test lab` and `deploy live`.
+- **Your login** gets a passkey (Touch ID), and the backup codes go in 1Password: [Dashboard](https://dash.cloudflare.com/), your profile icon > **My Profile > Authentication > Security Key Authentication > Add** ([Cloudflare](https://developers.cloudflare.com/fundamentals/user-profiles/2fa/)).
+- **Nobody else is in the account:** **Manage account > Members** shows only you ([Cloudflare](https://developers.cloudflare.com/fundamentals/manage-members/manage/)). A member could read what the server can.
+- **An email when it starts to cost money,** for example at $5: **[Billing](https://dash.cloudflare.com/?to=/:account/billing) > Billable Usage > Create budget alert** ([Cloudflare](https://developers.cloudflare.com/billing/manage/budget-alerts/)). It warns and stops nothing.
+- **Decide how long backups stay after somebody deletes everything:** `BACKUP_DAYS_AFTER_DELETE` in [wrangler.jsonc](../wrangler.jsonc). It is 0 now, so a delete can't be undone. With 30, it can be for 30 days, and the backups stay that long too. A change needs a commit, then `deploy lab`, `restore-test lab` and `deploy live`.
 - **Your yes to real data** ([OK 5](../../docs/plan.md#points-that-need-the-owners-explicit-ok)). The script asks for the words `real data`.
 
 ## Second sitting: the iPhone
@@ -104,13 +106,13 @@ The key is good for one phone and one year. To shut a phone out, delete it in th
 
 ## At any time
 
-`./server/live/cloud.ts` alone lists what it can do. `check` shows what is live. `verify live` tries every address signed out and compares the live settings with this repo. Neither changes anything at Cloudflare. Both need a token that hasn't ended.
+`./server/live/cloud.ts` alone lists what it can do. `verify live` tries every address signed out, and compares what is live with this repo. It changes nothing at Cloudflare. It needs a token that hasn't ended.
 
 ## When something is different
 
 | What you see | What to do |
 |---|---|
-| The checks haven't all passed | Wait for them, or take the last commit that passed (step 2) |
+| The checks haven't all passed | Use exactly the commit that the agent named (step 2). If it is that one, tell the agent |
 | The build failed | Run it again. If it fails twice, give the agent the last lines. Nothing was sent |
 | Cloudflare refused something, and it isn't allowed | A permission is missing. Compare the token with the list in step 4. You can edit it and run the script again |
 | `the team has no login method "Cloudflare"` | An older team can lack it: **Zero Trust > Integrations > Identity providers > Add new identity provider > Cloudflare** ([Cloudflare](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/cloudflare/)) |
@@ -120,8 +122,11 @@ The key is good for one phone and one year. To shut a phone out, delete it in th
 | `answered 302` for `/v1/devices` | A phone would get a login page. The setting "401 Response for Service Auth policies" isn't on. Run the deploy again, which sets it |
 | `answered 403` with error 1010 | Cloudflare takes the script for a bot. Give it to the agent |
 | `isn't as it should be`, with a setting | Somebody changed it in the dashboard, or Cloudflare calls it something else than we expected. Run the deploy again. If it stays, give the line to the agent, and let no phone in |
+| Somebody changed it by hand | A change in the dashboard, or of one secret, makes a version that this script didn't put there. The deploy puts the repo's version back, and names the last commit from here. It asks for the words `replace it` if there is none |
+| It wants to go on `without a backup` | The backup before a new version failed, for example because nobody can sign in. Type it only if the phone still has everything |
 | The keys aren't in 1Password, but the server has some | Look in your other vaults, and in 1Password under **Recently Deleted** and **Archive**. The script never makes new ones, because what the old ones sealed would be lost. If they are gone for good, the phone still has everything: ask the agent for a clean start |
-| An item is in 1Password twice | Open both. If a server is live already, keep the older one, and archive the other instead of deleting it |
+| Keys are in 1Password twice | The right ones are those that the server answers to. Rename one of the two items, and run `phone lab` or `phone live` up to `Go ahead?`. If it gets there, the item that kept its name is right, and `no` ends it. If it stops with a 401, swap the names and try again. Archive the wrong one, and delete none |
+| You stopped `phone` halfway | Run it again with another name for the phone. Then delete what has the first name, in 1Password and under Service tokens at Cloudflare |
 | `the server refused to …: 401`, or `the phone's key got 401` | Something isn't everywhere yet. Run the same command again after 5 minutes. If it stays, give the line to the agent |
 | The restore test stopped | Nothing goes live. Run it again: it cleans up what the first try left. If it stops at the same place, give the line to the agent |
 

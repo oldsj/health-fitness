@@ -25,27 +25,42 @@ export async function isBefore(world: World, old: string, next: string): Promise
   return (await world.run("git", args)).code === 0;
 }
 
-/** The commit in this folder. Only one on `main` that passed every check on GitHub may go on. */
-export async function checkedCommit(world: World): Promise<string> {
+/** The commit in this folder. It has to be on `main`. */
+export async function commitHere(world: World): Promise<string> {
   const changes = await git(world, "git doesn't work here.", "status", "--porcelain");
   if (changes.trim()) stop("there are changes in this folder that aren't in a commit.");
-  await git(world, "it can't get main from GitHub.", "fetch", "--quiet", "origin", "main");
+  // If GitHub doesn't answer, what this Mac knows of main is enough.
+  const env = { GIT_HTTP_LOW_SPEED_LIMIT: "1000", GIT_HTTP_LOW_SPEED_TIME: "20" };
+  await world.run("git", ["-C", world.root, "fetch", "--quiet", "origin", "main"], { env });
   const commit = (await git(world, "there is no commit.", "rev-parse", "HEAD")).trim();
   if (!/^[0-9a-f]{40}$/.test(commit)) stop("git didn't name the commit.");
   if (!(await isBefore(world, commit, "origin/main")))
-    stop("this folder isn't on main. Run: git switch main && git pull");
-
-  const path = `repos/{owner}/{repo}/commits/${commit}/check-runs?per_page=100`;
-  const why = "GitHub didn't answer. If you aren't signed in, run: gh auth login";
-  const answer = await need(world, why, "gh", ["api", path], { cwd: world.root });
-  const runs: Loose[] = parse(answer, "GitHub's answer").check_runs ?? [];
-  const bad = runs.filter((run) => run.status !== "completed" || run.conclusion !== "success");
-  if (bad.length || !runs.some((run) => run.name === "server"))
-    stop(
-      `the checks on GitHub haven't all passed for this commit${bad.length ? ` (${bad.map((run) => run.name).join(", ")})` : ""}. Wait, or take one that did: README.md, step 2.`,
-    );
+    stop("this folder isn't on main. README.md, step 2.");
   const title = ["log", "-1", "--format=%h, %s (%ad)", "--date=format:%b %e, %H:%M", commit];
   world.say(`Commit:  ${(await git(world, "there is no commit.", ...title)).trim()}`);
+  return commit;
+}
+
+/** The same, if it also passed every check on GitHub. Only such a commit may go to Cloudflare. */
+export async function checkedCommit(world: World): Promise<string> {
+  const commit = await commitHere(world);
+  const origin = await git(world, "this folder has no origin.", "remote", "get-url", "origin");
+  const [, repo] = /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(origin.trim()) ?? [];
+  // The repo is public, so this needs no sign-in. Whatever isn't a clear yes is a no.
+  const url = `https://api.github.com/repos/${repo}/commits/${commit}/check-runs?per_page=100`;
+  const answer = await world.fetch(url, { headers: { "user-agent": "app-server-release/1.0" } });
+  if (answer.status !== 200)
+    stop(`GitHub didn't say whether the checks passed (${answer.status}). Try again in an hour.`);
+  const { total_count, check_runs } = parse(await answer.text(), "GitHub's answer");
+  const runs: Loose[] = Array.isArray(check_runs) ? check_runs : [];
+  const bad = runs.filter(
+    ({ status, conclusion, head_sha }) =>
+      status !== "completed" || conclusion !== "success" || head_sha !== commit,
+  );
+  if (bad.length || total_count !== runs.length || !runs.some((run) => run.name === "server"))
+    stop(
+      `the checks on GitHub haven't all passed for this commit${bad.length ? ` (${bad.map((run) => run.name).join(", ")})` : ""}. README.md, step 2.`,
+    );
   return commit;
 }
 
