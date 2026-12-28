@@ -73,8 +73,8 @@ private struct ClaudeText {
             add(
                 lift.day,
                 [
-                    say(.kindOfWorkout, "lift"), say(.minutes, lift.minutes.flatMap(minutes)),
-                    say(.effort, effort(lift.effort)),
+                    // Without minutes: how long a lift took says nothing about how much it was.
+                    say(.kindOfWorkout, "lift"), say(.effort, effort(lift.effort)),
                     say(.liftSets, sets.flatMap { $0.isEmpty ? nil : $0.joined(separator: "; ") }),
                 ])
         }
