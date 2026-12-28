@@ -13,6 +13,7 @@ import {
   root,
   rows,
   shared,
+  userOf,
 } from "./support";
 
 const MAX_SYNC_BYTES = 4 * 1024 * 1024;
@@ -391,9 +392,10 @@ it("never lets one user reach another's records", async () => {
     cursor: 0,
     changes: [change(inventedOne("answer"))],
   });
+  const { user_id } = await userOf(ben);
   expect([wrongStore.status, wrongStore.body]).toEqual([
     409,
-    { error: "store_changed", store_id: ben.store_id },
+    { error: "store_changed", user_id, store_id: ben.store_id },
   ]);
   expect((await ben.call(`DELETE /v1/devices/${ana.device_id}`)).status).toBe(404);
   expect(await ana.export()).toBe(exportFile);

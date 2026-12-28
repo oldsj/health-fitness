@@ -67,7 +67,7 @@ it("gives the same file from export, backup and restore", async () => {
 
   // The phone's cursor is from the lost store, so it starts over.
   const { status, body } = await phone.sync();
-  expect([status, body]).toEqual([409, { error: "store_changed", store_id }]);
+  expect([status, body]).toEqual([409, { error: "store_changed", user_id, store_id }]);
   phone.cursor = 0;
   phone.store_id = store_id;
   expect((await phone.sync()).body.changes).toHaveLength(records);

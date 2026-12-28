@@ -1,13 +1,15 @@
 import { generateKeyPairSync } from "node:crypto";
-import { afterEach, expect, it } from "vitest";
+import type { ServerResponse } from "node:http";
+import { afterEach, expect, it, vi } from "vitest";
 import { createTestHarness } from "wrangler";
 import { newClientId } from "./access";
 import {
   access,
   asOperator,
   call,
-  exportFile,
+  invented,
   type Loose,
+  newChanges,
   OPERATOR_KEY,
   operate,
   Phone,
@@ -171,19 +173,6 @@ it("takes no Client Secret for a Client ID", async () => {
   expect([more.status, more.body.at]).toEqual([400, "#/client_secret"]);
 });
 
-it("gives a phone only its own user's records", async () => {
-  const [phone, other] = [await Phone.register(), await Phone.register()];
-  await phone.fill();
-  // It asks for the other's store by its ID, and gets its own.
-  const body = { store_id: phone.store_id, cursor: 0, changes: [] };
-  const { status, body: answer } = await other.call("POST /v1/sync", body);
-  expect([status, answer]).toEqual([409, { error: "store_changed", store_id: other.store_id }]);
-  expect(JSON.parse(await other.export()).records).toEqual([]);
-  expect((await other.call(`DELETE /v1/devices/${phone.device_id}`)).status).toBe(404);
-  expect((await other.call("DELETE /v1/account")).status).toBe(200);
-  expect(await phone.export()).toBe(exportFile);
-});
-
 it("limits wrong keys by where they come from, and never the right one", async () => {
   const from = "203.0.113.7";
   const guesses = [];
@@ -249,21 +238,82 @@ it("stops a revoked device, and tells the others that a device was added", async
   expect((await phone.sync()).status).toBe(401);
 });
 
-// Last, because the clock goes past the hour for which the Worker keeps Access's keys.
+it("tells a phone when its service token now belongs to another user", async () => {
+  const [phone, other] = [await Phone.register(), await Phone.register()];
+  await phone.fill();
+  const [{ user_id }, { user_id: otherUser }] = [await userOf(phone), await userOf(other)];
+  const again = async (user_id: string) => {
+    const { devices } = (await phone.call(DEVICES)).body;
+    const { id } = devices.find((d: Loose) => d.this_device);
+    await operate(`DELETE /v1/ops/devices/${id}`);
+    expect((await phone.sync()).status).toBe(401);
+    expect((await register(phone.client_id, { user_id })).status).toBe(200);
+  };
+
+  // For the same user it goes on where it was.
+  await again(user_id);
+  expect((await phone.sync()).status).toBe(200);
+  // For another it hears who that is, and what it sent is nowhere.
+  await again(otherUser);
+  const { status, body } = await phone.sync(newChanges(invented()));
+  const changed = { error: "store_changed", user_id: otherUser, store_id: other.store_id };
+  expect([status, body]).toEqual([409, changed]);
+  expect(JSON.parse(await other.export()).records).toEqual([]);
+});
+
+// Last, because they change Access's keys and the clock.
 it("tells a phone to try again when it can't check its sign-in, and not that it is unknown", async () => {
   const phone = await Phone.register();
   const start = Date.now();
-  access.answer = (response) => response.writeHead(500).end();
+  const at = (minutes: number) => setClock(start + minutes * MINUTE);
+  const unsure = [503, { error: "try_again" }];
   try {
-    await setClock(start + 30 * MINUTE);
+    // The keys we have still count while Access is down, for an hour.
+    access.answer = (response) => response.writeHead(500).end();
+    await at(30);
     expect((await phone.sync()).status).toBe(200);
-    await setClock(start + 120 * MINUTE);
-    expect(await ask(phone.token)).toEqual([503, { error: "try_again" }]);
+    await at(120);
+    expect(await ask(phone.token)).toEqual(unsure);
     expect(await ask()).toEqual(REFUSED);
     expect((await call("GET /v1/health")).status).toBe(200);
+
+    access.answer = null;
+    await at(130);
+    expect((await phone.sync()).status).toBe(200);
+    // A new key, and no good answer from Access. The keys from before stay.
+    const before = phone.token;
+    access.changeKey();
+    for (const [minutes, text] of [
+      [132, "nonsense"],
+      [134, '{"keys":[]}'],
+      [136, '{"keys":[{"kid":"1","kty":"unknown"}]}'],
+    ] as const) {
+      access.answer = (response) => response.end(text);
+      await at(minutes);
+      const { asked } = access;
+      expect(await ask(phone.token), text).toEqual(unsure);
+      expect((await ask(before))[0], text).toBe(200);
+      // Made-up keys don't make us ask again.
+      for (let i = 0; i < 5; i++)
+        await ask(access.phoneToken(phone.client_id, {}, { kid: `${i}x` }));
+      expect(access.asked - asked, text).toBe(1);
+    }
+
+    // While one request asks, another one isn't told no.
+    const waiting: ServerResponse[] = [];
+    access.answer = (response) => waiting.push(response);
+    await at(138);
+    const first = ask(phone.token);
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    expect(await ask(phone.token)).toEqual(unsure);
+    waiting[0]?.end(access.certs());
+    expect((await first)[0]).toBe(200);
+    // Only now is it sure that there is no other key.
+    access.answer = null;
+    const madeUp = access.phoneToken(phone.client_id, {}, { kid: "made up" });
+    await at(140);
+    expect(await ask(madeUp)).toEqual(REFUSED);
   } finally {
     access.answer = null;
   }
-  await setClock(start + 122 * MINUTE);
-  expect((await phone.sync()).status).toBe(200);
 });

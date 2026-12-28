@@ -14,7 +14,7 @@ use crate::{
 };
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header, jwk::Jwk};
 use serde::Deserialize;
-use std::cell::RefCell;
+use std::{cell::RefCell, panic::Location};
 use worker::{Date, Env, Request};
 
 const KEEP_KEYS_MS: u64 = 60 * 60 * 1000;
@@ -40,12 +40,6 @@ struct Known {
     keys: Vec<(String, DecodingKey)>,
     fetched: u64,
     ask_again: u64,
-}
-
-impl Known {
-    fn is_kept(&self, now: u64) -> bool {
-        now.saturating_sub(self.fetched) < KEEP_KEYS_MS
-    }
 }
 
 thread_local! {
@@ -101,13 +95,7 @@ async fn check(token: &str, env: &Env, application: &str) -> Outcome<Claims> {
     let Some(id) = decode_header(token).ok().and_then(|head| head.kid) else {
         return refuse(401, "unauthorized");
     };
-    let now = Date::now().as_millis();
-    let Some(key) = key(&id, &team, now).await else {
-        return match KNOWN.with_borrow(|known| known.is_kept(now)) {
-            true => refuse(401, "unauthorized"),
-            false => refuse(503, "try_again"),
-        };
-    };
+    let key = key(&id, &team, Date::now().as_millis()).await?;
     let mut wanted = Validation::new(Algorithm::RS256);
     wanted.set_required_spec_claims(&["exp", "iss", "aud"]);
     wanted.set_issuer(&[&team]);
@@ -121,32 +109,38 @@ async fn check(token: &str, env: &Env, application: &str) -> Outcome<Claims> {
 }
 
 /// The team's key with this ID. An unknown ID may be a new key, but made-up ones must not make us ask
-/// each time, and neither must many at once, or Access when it doesn't answer.
-async fn key(id: &str, team: &str, now: u64) -> Option<DecodingKey> {
+/// each time, and neither must many at once, or Access when it doesn't answer. So only an answer from
+/// just now says that there is no such key: 401. Without one we don't know: 503.
+async fn key(id: &str, team: &str, now: u64) -> Outcome<DecodingKey> {
     let find = || {
         KNOWN.with_borrow(|known| {
-            let is_kept = known.is_kept(now);
+            let is_kept = now.saturating_sub(known.fetched) < KEEP_KEYS_MS;
             let (_, key) = known.keys.iter().find(|(kid, _)| is_kept && kid == id)?;
             Some(key.clone())
         })
     };
-    let found = find();
-    if found.is_some() || now < KNOWN.with_borrow(|known| known.ask_again) {
-        return found;
+    if let Some(key) = find() {
+        return Ok(key);
+    }
+    if now < KNOWN.with_borrow(|known| known.ask_again) {
+        return refuse(503, "try_again");
     }
     KNOWN.with_borrow_mut(|known| known.ask_again = now + WAIT_FOR_ANSWER_MS);
     let fetched = fetch_keys(team).await;
-    KNOWN.with_borrow_mut(|known| {
-        known.ask_again = now + ASK_AT_MOST_EVERY_MS;
-        match fetched {
-            Ok(keys) => (known.keys, known.fetched) = (keys, now),
-            Err(Fault::Broken(at)) => log::failed("access_keys_failed", at),
-            Err(Fault::Refused(..)) => {}
+    KNOWN.with_borrow_mut(|known| known.ask_again = now + ASK_AT_MOST_EVERY_MS);
+    match fetched {
+        Ok(keys) => KNOWN.with_borrow_mut(|known| (known.keys, known.fetched) = (keys, now)),
+        Err(fault) => {
+            if let Fault::Broken(at) = fault {
+                log::failed("access_keys_failed", at);
+            }
+            return refuse(503, "try_again");
         }
-    });
-    find()
+    }
+    find().map_or_else(|| refuse(401, "unauthorized"), Ok)
 }
 
+/// At least one key. An answer without any is no better than none, and must not replace those we have.
 async fn fetch_keys(team: &str) -> Outcome<Vec<(String, DecodingKey)>> {
     let answer = outgoing::get(&format!("{team}/cdn-cgi/access/certs")).await?;
     let mut keys = Vec::new();
@@ -158,6 +152,9 @@ async fn fetch_keys(team: &str) -> Outcome<Vec<(String, DecodingKey)>> {
         {
             keys.push((id, key));
         }
+    }
+    if keys.is_empty() {
+        return Err(Fault::Broken(Location::caller()));
     }
     Ok(keys)
 }
