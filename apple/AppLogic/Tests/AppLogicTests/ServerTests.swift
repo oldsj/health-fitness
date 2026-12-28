@@ -1,0 +1,388 @@
+import Foundation
+import Testing
+
+@testable import AppLogic
+@testable import Store
+
+/// A phone that is turned on for a server.
+private struct Client {
+    let phone: Phone
+    let vault = FakeVault()
+    let sync: ServerSync
+
+    init(
+        _ server: FakeServer, on phone: Phone? = nil, build: String = "1", isOn: Bool = true,
+        sends: Set<Kind> = Set(Kind.allCases)
+    ) throws {
+        self.phone = try phone ?? Phone()
+        sync = ServerSync(
+            self.phone.store, address: ServerAddress(host: server.host)!, vault: vault, build: build,
+            session: FakeNet.session, sends: sends)
+        if isOn { try sync.turnOn(FakeServer.invented, now: now) }
+    }
+
+    /// The invented file with one of every kind.
+    func fill() throws {
+        let file = URL(filePath: #filePath).appending(path: "../../../../../vectors/store/export-7.json")
+        _ = try phone.store.bringIn(
+            Data(contentsOf: file.standardized), now: now, in: zone, own: "com.example.app")
+    }
+    @discardableResult
+    func run(at time: Date = now) async -> Bool {
+        await sync.run(now: { time }, in: zone, own: "com.example.app")
+    }
+    var link: ServerLink { get throws { try #require(try phone.store.read { try $0.server() }) } }
+    var records: [String] {
+        get throws { try phone.store.read { try $0.records().map(\.json.text) }.sorted() }
+    }
+    var waiting: [Record] { get throws { try phone.store.read { try $0.unsent(to: ServerLink.peer) } } }
+}
+
+/// A record of another phone.
+private func fromElsewhere(_ save: (Writer) throws -> Void) throws -> JSON {
+    let phone = try Phone()
+    try phone.store.write(now: now, save)
+    return try #require(try phone.store.read { try $0.records() }.last).json
+}
+private func after(_ minutes: Double) -> Date { now.addingTimeInterval(minutes * 60) }
+
+/// The connection ends at each point of the way, and the app is closed after it.
+@Test(arguments: [FakeServer.Cut.beforeTheServer, .beforeTheAnswer], 0..<4)
+func aCutConnectionLosesAndDoublesNothing(cut: FakeServer.Cut, after good: Int) async throws {
+    let server = FakeServer()
+    server.set { $0.cuts = Array(repeating: nil, count: good) + [cut] }
+    let first = try Client(server)
+    try first.fill()
+    for pass in 0..<4 {
+        await first.run()
+        try first.phone.store.write(now: after(Double(pass))) {
+            try $0.save(Answer(day: Day(today), question: "was_race", value: .number(Double(pass))))
+        }
+    }
+    await first.run(at: after(9))
+    #expect(try first.waiting.isEmpty && first.link.waiting == 0 && first.link.sentAllAt == after(9))
+    #expect(try server.records == first.records)
+
+    // An empty phone gets all of it back, in parts and with a cut too.
+    server.set {
+        $0.page = 20
+        $0.cuts = Array(repeating: nil, count: good) + [cut]
+    }
+    let second = try Client(server)
+    await second.run()
+    await second.run()
+    #expect(try second.records == first.records && server.records == first.records)
+    #expect(try second.waiting.isEmpty)
+}
+
+/// Two phones say something about the same day. Each keeps what the other said, and then they are done.
+@Test func aStaleAnswerIsMergedAndEnds() async throws {
+    let server = FakeServer()
+    let (first, second) = (try Client(server), try Client(server))
+    let day = Day(today)
+    try first.phone.store.write(now: now) { try $0.saveFeel(.ill, on: day) }
+    await first.run()
+    try second.phone.store.write(now: after(1)) { try $0.saveFeel(.tired, on: day) }
+    #expect(await second.run(at: after(2)))
+    await first.run(at: after(3))
+    #expect(try first.records == second.records && server.records == first.records)
+    #expect(try first.waiting.isEmpty && second.waiting.isEmpty && second.link.problem == nil)
+    let feel = try first.phone.store.read { try $0.all(DayFeel.self) }
+    #expect(feel.count == 1 && feel[0].body.feel?.value == .tired && feel[0].body.ill?.isOn == true)
+
+    // An edit while the answer to an older version is on its way is still sent.
+    let store = first.phone.store
+    try store.write(now: after(4)) { try $0.saveFeel(.fine, on: day) }
+    server.set { state in
+        state.cuts = [.beforeTheAnswer]
+    }
+    await first.run(at: after(5))
+    try store.write(now: after(6)) { try $0.saveFeel(.tired, on: day) }
+    await first.run(at: after(7))
+    #expect(try first.waiting.isEmpty && server.records == first.records)
+}
+
+/// A server that keeps saying stale to something it has in the same version would be asked forever.
+@Test func aServerThatDisagreesIsNotAskedForever() async throws {
+    let server = FakeServer()
+    let client = try Client(server)
+    try client.phone.store.write(now: now) { try $0.saveFeel(.fine, on: Day(today)) }
+    await client.run()
+    let old = try #require(server.state.withLock { $0.rows.values.first })
+    try client.phone.store.write(now: after(1)) { try $0.saveFeel(.tired, on: Day(today)) }
+    let store = server.state.withLock { $0.store.text }
+    let answer = """
+        {"store_id":"\(store)","cursor":\(old.version),"more":false,"last_backup_at":null,"notices":[],"changes":[],
+        "results":[{"status":"stale","version":\(old.version),"record":\(old.record.text)}]}
+        """
+    server.set { $0.says = { (200, ["Content-Type": "application/json"], answer) } }
+    let before = server.requests.count
+    await client.run(at: after(2))
+    #expect(server.requests.count - before <= 2)
+    #expect(try client.waiting.count == 1 && client.link.refused.map(\.kind) == [.dayFeel])
+}
+
+@Test func aRefusedRecordIsKeptAndNamedAndHoldsUpNothing() async throws {
+    let server = FakeServer()
+    server.set { $0.refuses = .gym }
+    let client = try Client(server)
+    try client.fill()
+    let all = try client.records
+    await client.run()
+    #expect(try client.link.refused.map(\.reason) == ["newer_app"])
+    #expect(try client.link.refused.map(\.kind) == [.gym] && client.waiting.map(\.kind) == [.gym])
+    #expect(try client.records == all && client.link.sentAllAt == nil)
+    // All lifts are there, whatever else isn't.
+    #expect(try client.link.liftsSent == client.phone.store.read { try $0.liftCount() })
+
+    // It isn't sent again and again, and goes once the server was updated.
+    server.set { $0.refuses = nil }
+    await client.run(at: after(60))
+    #expect(try client.waiting.count == 1)
+    await client.run(at: after(25 * 60))
+    #expect(try client.waiting.isEmpty && client.link.refused.isEmpty && server.records == all)
+}
+
+/// After a restore the store is another one, and may be empty.
+@Test func anotherStoreOfTheSameUserIsFilledAgain() async throws {
+    let server = FakeServer()
+    let client = try Client(server)
+    try client.fill()
+    await client.run()
+    let all = try client.records
+    server.set { state in
+        (state.store, state.rows, state.last) = (.new(), [:], 0)
+    }
+    await client.run(at: after(1))
+    #expect(try server.records == all && client.records == all && client.waiting.isEmpty)
+}
+
+/// A key that was used again for someone else must not bring two people's records together. That is also so after
+/// "Stop sending", and if the server doesn't say whose data it has.
+@Test(arguments: [true, false]) func theDataOfAnotherUserStaysApart(isNamed: Bool) async throws {
+    let server = FakeServer()
+    let client = try Client(server)
+    try client.phone.store.write(now: now) { try $0.saveFeel(.fine, on: Day(today)) }
+    await client.run()
+    let user = server.state.withLock { $0.user }
+    let (other, store) = (RecordID.new(), RecordID.new())
+    server.set { state in
+        (state.user, state.store, state.rows, state.last) = (other, store, [:], 0)
+        if !isNamed {
+            let answer = #"{"error":"store_changed","store_id":"\#(store.text)"}"#
+            state.says = { (409, ["Content-Type": "application/json"], answer) }
+        }
+    }
+    try client.phone.store.write(now: after(1)) { try $0.saveFeel(.tired, on: Day(today)) }
+    let all = try client.records
+    await client.run(at: after(2))
+    #expect(try client.link.problem == ServerProblem.otherUser.rawValue && client.link.userID == user)
+    let asked = server.requests.count
+    try client.sync.stop(now: after(3))
+    try client.sync.turnOn(FakeServer.invented, now: after(4))
+    await client.run(at: after(5))
+    await client.run(at: after(6))
+    #expect(try client.link.problem == ServerProblem.otherUser.rawValue && client.link.userID == user)
+    #expect(server.requests.dropFirst(asked).allSatisfy { $0.contains(#""changes":[]"#) })
+    #expect(server.records.isEmpty)
+    #expect(try client.records == all && client.waiting.count == 1)
+
+    // It was put right at the server, so it goes on by itself.
+    server.set { state in (state.user, state.says) = (user, nil) }
+    await client.run(at: after(7))
+    #expect(try client.link.problem == nil && client.waiting.isEmpty && server.records == all)
+}
+
+/// Weight goals, food answers and the daily log will be such kinds.
+@Test func aKindThatStaysOnThePhoneNeitherGoesNorComes() async throws {
+    let server = FakeServer()
+    let client = try Client(server, sends: Set(Kind.allCases).subtracting([.goal, .answer]))
+    try client.fill()
+    let all = try client.records
+    server.put(
+        try fromElsewhere { try $0.save(Answer(day: Day(today), question: "was_race", value: .bool(true))) })
+    await client.run()
+    let sent = server.requests.joined()
+    #expect(sent.contains(#""kind":"lift_event""#))
+    #expect(!sent.contains(#""kind":"goal""#) && !sent.contains(#""kind":"answer""#))
+    #expect(try client.records == all && client.waiting.isEmpty && client.link.sentAllAt == now)
+    #expect(Set(Kind.allCases.filter(\.goesToServer)) == Set(Kind.allCases), "say here which one stays")
+}
+
+/// Something from a newer version of the app waits for an update of this one, and holds up nothing.
+@Test func whatThisVersionCannotReadComesAgainAfterAnUpdate() async throws {
+    let server = FakeServer()
+    let source = try Client(server)
+    try source.phone.store.write(now: now) { try $0.saveFeel(.fine, on: Day(today)) }
+    let feel = try #require(try source.waiting.first)
+    guard case .object(var fields) = feel.json else { return }
+    fields["schema"] = 99.json
+    server.put(.object(fields))
+    let other = try fromElsewhere {
+        try $0.save(Availability(date: Day(today), minutes: 30, twoSessionsOK: false))
+    }
+    server.put(other)
+
+    let client = try Client(server)
+    await client.run()
+    #expect(try client.records == [other.text] && client.link.hasUnread)
+    server.set { state in
+        for (key, row) in state.rows where row.version == 1 { state.rows[key] = (1, feel.json) }
+    }
+    await client.run(at: after(1))
+    #expect(try client.records.count == 1)
+    let updated = ServerSync(
+        client.phone.store, address: ServerAddress(host: server.host)!, vault: client.vault, build: "2",
+        session: FakeNet.session, sends: Set(Kind.allCases))
+    _ = await updated.run(now: { after(2) }, in: zone, own: nil)
+    #expect(try client.records.count == 2 && !client.link.hasUnread)
+}
+
+private struct Odd: Sendable, CustomTestStringConvertible {
+    var testDescription: String
+    var status = 200
+    var headers = ["Content-Type": "application/json"]
+    var body = ""
+    var problem = ServerProblem.oddAnswer
+}
+
+private let odd = [
+    Odd(testDescription: "login page", headers: ["Content-Type": "text/html"], body: "<html>Sign in</html>"),
+    Odd(testDescription: "redirect", status: 302, headers: ["Location": "https://login.example.com/"]),
+    Odd(testDescription: "empty"),
+    Odd(testDescription: "empty object", body: "{}"),
+    Odd(testDescription: "another store", body: answer(store: "0c0c0c0c-0000-4000-8000-0000000000aa")),
+    Odd(testDescription: "cursor goes back", body: answer(cursor: 0)),
+    Odd(testDescription: "no result for the change", body: answer(results: "")),
+    Odd(testDescription: "more without an end", body: answer(more: true)),
+    Odd(testDescription: "not JSON", headers: ["Content-Type": "text/html"], body: answer()),
+    Odd(
+        testDescription: "blocked", status: 403, headers: ["Content-Type": "text/html"], body: "<html></html>"
+    ),
+    Odd(testDescription: "not found", status: 404, body: #"{"error":"not_found"}"#),
+    Odd(testDescription: "bad request", status: 400, body: #"{"error":"bad_request"}"#),
+    Odd(testDescription: "bare 409", status: 409, body: #"{"error":"store_changed"}"#),
+    Odd(testDescription: "try again", status: 503, body: #"{"error":"try_again"}"#, problem: .notNow),
+    Odd(testDescription: "server error", status: 500, body: #"{"error":"internal"}"#, problem: .notNow),
+    Odd(
+        testDescription: "unknown phone", status: 401, body: #"{"error":"unauthorized"}"#,
+        problem: .unknownPhone),
+]
+private let knownStore = "0c0c0c0c-0000-4000-8000-0000000000bb"
+
+private func answer(
+    store: String = knownStore, cursor: Int = 1, more: Bool = false,
+    results: String = #"{"status":"saved","version":2}"#
+) -> String {
+    #"{"store_id":"\#(store)","cursor":\#(cursor),"more":\#(more),"last_backup_at":null,"notices":[],"changes":[],"#
+        + #""results":[\#(results)]}"#
+}
+
+/// Whatever comes back, nothing here changes, and all of it goes once the server answers again.
+@Test(arguments: odd) private func anOddAnswerChangesNothing(_ odd: Odd) async throws {
+    let server = FakeServer()
+    server.set { $0.store = RecordID(knownStore)! }
+    let client = try Client(server)
+    try client.phone.store.write(now: now) { try $0.saveFeel(.fine, on: Day(today)) }
+    await client.run()
+    try client.phone.store.write(now: after(1)) { try $0.saveFeel(.tired, on: Day(today)) }
+    let (all, waiting, link) = try (client.records, client.waiting, client.link)
+    server.set { $0.says = { (odd.status, odd.headers, odd.body) } }
+    let asked = server.requests.count
+    #expect(await client.run(at: after(2)) == false)
+    #expect(try client.link.problem == odd.problem.rawValue)
+    #expect(try client.records == all && client.waiting == waiting)
+    #expect(try client.link.cursor == link.cursor && client.link.sentAllAt == link.sentAllAt)
+    #expect(try client.vault.read() == FakeServer.invented)
+    #expect(server.requests.count == asked + 1)
+
+    server.set { $0.says = nil }
+    await client.run(at: after(3))
+    #expect(try client.waiting.isEmpty && client.link.problem == nil && server.records == all)
+}
+
+/// The key goes to one route of one server over HTTPS, and is in nothing that leaves the phone another way.
+@Test func theKeyIsOnlyInItsHeaders() async throws {
+    let server = FakeServer()
+    let client = try Client(server, isOn: false)
+    try client.fill()
+    await client.run()
+    #expect(server.requests.isEmpty, "not turned on")
+    try client.sync.turnOn(FakeServer.invented, now: now)
+    await client.run()
+    let key = FakeServer.invented
+    server.set { state in
+        for (request, body) in state.requests {
+            #expect(request.url?.scheme == "https" && request.url?.path() == "/v1/sync")
+            #expect(request.value(forHTTPHeaderField: "CF-Access-Client-Secret") == key.clientSecret)
+            #expect(!body.contains(key.clientSecret) && !body.contains(key.clientID))
+        }
+    }
+    try client.phone.file.update { $0.isSetUp = true }
+    let folder = client.phone.url.deletingLastPathComponent()
+    for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) {
+        let data = try Data(contentsOf: folder.appending(path: name))
+        #expect(
+            data.range(of: Data(key.clientSecret.utf8)) == nil
+                && data.range(of: Data(key.clientID.utf8)) == nil)
+    }
+    let export = String(decoding: try client.phone.store.export(), as: UTF8.self)
+    #expect(!export.contains(key.clientSecret) && !export.contains(server.host))
+    #expect("\(key) \(String(reflecting: key))" == "ServerKey ServerKey")
+    var dumped = ""
+    dump(key, to: &dumped)
+    #expect(!dumped.contains(key.clientSecret) && !dumped.contains(key.clientID))
+
+    // "Stop sending" forgets it, and keeps the records on both sides. So does a key that was left over.
+    let all = try client.records
+    try client.sync.stop(now: after(1))
+    let asked = server.requests.count
+    await client.run(at: after(2))
+    #expect(try client.vault.read() == nil && server.requests.count == asked && client.link.waiting == 0)
+    #expect(try client.records == all && server.records == all)
+    try client.vault.keep(key)
+    try client.sync.forgetLeftoverKey()
+    #expect(try client.vault.read() == nil)
+
+    #expect(ServerAddress(host: "") == nil && ServerAddress(host: nil) == nil)
+    #expect(
+        ServerAddress(host: "http://a.example.com") == nil && ServerAddress(host: "a.example.com/x") == nil)
+}
+
+@Test func readsWhatCloudflaresPageGives() {
+    let key = FakeServer.invented
+    let (id, secret) = (key.clientID, key.clientSecret)
+    for text in [
+        "CF-Access-Client-Id: \(id)\nCF-Access-Client-Secret: \(secret)", "\(id) \(secret)",
+        "\(secret)\n\(id)\n",
+        "CF-Access-Client-Id: \(id)CF-Access-Client-Secret: \(secret)",
+        #"{"cf-access-client-id": "\#(id)", "cf-access-client-secret": "\#(secret)"}"#,
+        "curl -H \"CF-Access-Client-Id: \(id)\" -H \"CF-Access-Client-Secret: \(secret)\" https://a.example.com",
+    ] { #expect(ServerKey(pasted: text) == key, "\(text.prefix(30))") }
+    for text in ["", id, secret, "\(id) \(id)", "\(id) \(secret) \(String(secret.reversed()))"] {
+        #expect(ServerKey(pasted: text) == nil)
+    }
+}
+
+/// Lifts that the server confirmed have a second copy. Not before that, and not after "Stop sending".
+@Test func liftsOnTheServerHaveASecondCopy() async throws {
+    let server = FakeServer()
+    let client = try Client(server)
+    try client.fill()
+    let state = client.phone.file.state
+    let lifts = try client.phone.store.read { try $0.liftCount() }
+    #expect(try lifts > 0 && state.needsCopy(now: now, lifts: lifts, server: client.link) == .liftsHaveNone)
+    server.set { $0.cuts = [nil, .beforeTheAnswer] }
+    await client.run()
+    #expect(try state.needsCopy(now: now, lifts: lifts, server: client.link) == .liftsHaveNone)
+    await client.run()
+    #expect(try state.needsCopy(now: now, lifts: lifts, server: client.link) == nil)
+    let twoWeeks = after(14 * 24 * 60)
+    #expect(try state.needsCopy(now: twoWeeks, lifts: lifts, server: client.link) == .fileIsOld)
+    try client.phone.store.write(now: twoWeeks) { try $0.saveFeel(.tired, on: Day(today)) }
+    #expect(try state.needsCopy(now: twoWeeks, lifts: lifts, server: client.link) == .other, "one waits")
+    #expect(try client.link.warnings(now: after(47 * 60)).isEmpty)
+    #expect(try client.link.warnings(now: after(49 * 60)) == [.notAllSent, .noBackup])
+    try client.sync.stop(now: now)
+    #expect(try state.needsCopy(now: now, lifts: lifts, server: client.link) == .liftsHaveNone)
+}

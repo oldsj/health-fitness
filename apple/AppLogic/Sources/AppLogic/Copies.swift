@@ -21,17 +21,29 @@ extension Store {
         return try importFile(copy) {
             here = try SaidHere($0)
         } after: { writer, records in
-            try here?.save(writer)
-            do {
-                _ = try Core::Config(writer.reader.config()?.body, writer.reader.profile()?.body)
-            } catch is DecodingError {
-                throw StoreError.damaged("the settings")
-            }
-            let hasWorkouts = records.contains { $0.kind == .workout || $0.kind == .liftEvent }
-            guard role == .phone, hasWorkouts else { return }
-            try writer.settleWorkouts(own: own)
-            try writer.linkCheckIns(today: Day(LocalMoment(now, in: timeZone)!.day))
+            try writer.settle(after: records, here, now: now, in: timeZone, own: own)
         }
+    }
+}
+
+extension Writer {
+    /// Has everything fit together again after records came in from a copy or the server. Throws if the rules refuse
+    /// the settings, because the app couldn't open with them.
+    ///
+    /// - Parameter here: What the user had said about their week on this phone before that, if it has to stay.
+    func settle(after records: [Record], _ here: SaidHere?, now: Date, in timeZone: TimeZone, own: String?)
+        throws
+    {
+        try here?.save(self)
+        do {
+            _ = try Core::Config(reader.config()?.body, reader.profile()?.body)
+        } catch is DecodingError {
+            throw StoreError.damaged("the settings")
+        }
+        let hasWorkouts = records.contains { $0.kind == .workout || $0.kind == .liftEvent }
+        guard role == .phone, hasWorkouts else { return }
+        try settleWorkouts(own: own)
+        try linkCheckIns(today: Day(LocalMoment(now, in: timeZone)!.day))
     }
 }
 

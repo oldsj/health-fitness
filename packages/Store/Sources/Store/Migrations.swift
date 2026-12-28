@@ -13,6 +13,7 @@ enum Migrations {
         migrator.registerMigration("4") { db in try db.execute(sql: RunSession.table) }
         migrator.registerMigration("5") { db in try db.execute(sql: Goal.table) }
         migrator.registerMigration("6") { db in try db.execute(sql: HealthDay.table) }
+        migrator.registerMigration("7") { db in try db.execute(sql: ServerLink.tables) }
         return migrator
     }
 

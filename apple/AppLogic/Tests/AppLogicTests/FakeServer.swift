@@ -1,0 +1,196 @@
+import Foundation
+import Synchronization
+import Testing
+
+@testable import AppLogic
+@testable import Store
+
+/// Plays the server and the network, by the rules in docs/architecture.md, "Between phone and server". Each has a host
+/// of its own. The real server is tried with the app itself: see the verify skill.
+final class FakeServer: Sendable {
+    enum Cut { case beforeTheServer, beforeTheAnswer }
+
+    struct State {
+        var user = RecordID.new()
+        var store = RecordID.new()
+        var last = 0
+        var rows: [String: (version: Int, record: JSON)] = [:]
+        /// The Client IDs that are registered.
+        var phones: Set<String> = []
+        var backupAt: String?
+        /// A kind that this version of the server doesn't know.
+        var refuses: Kind?
+        var page = 500
+        /// What happens to the next requests. `nil` is nothing special.
+        var cuts: [Cut?] = []
+        /// In place of the answer.
+        var says: (@Sendable () -> (status: Int, headers: [String: String], body: String))?
+        /// What came in, whole.
+        var requests: [(URLRequest, body: String)] = []
+    }
+    let state = Mutex(State())
+    let host = "\(UUID().uuidString.lowercased()).example.com"
+
+    init(phones: [ServerKey] = [invented]) {
+        state.withLock { $0.phones = Set(phones.map(\.clientID)) }
+        FakeNet.servers.withLock { $0[host] = self }
+    }
+
+    static let invented = ServerKey(
+        clientID: String(repeating: "1a", count: 16) + ".access",
+        clientSecret: "invented-" + String(repeating: "2b", count: 32))
+
+    func set(_ change: (inout sending State) -> Void) { state.withLock { change(&$0) } }
+    var requests: [String] { state.withLock { $0.requests.map(\.body) } }
+    /// The records in it, as an export has them.
+    var records: [String] { state.withLock { $0.rows.values.map(\.record.text) }.sorted() }
+
+    static func key(_ record: JSON) -> String {
+        guard case .object(let fields) = record else { return "" }
+        return "\(fields["kind"]?.text ?? "") \(fields["id"]?.text ?? "")"
+    }
+
+    /// As an edit from another phone, or from a newer version of the app.
+    func put(_ record: JSON) {
+        state.withLock { state in
+            state.last += 1
+            state.rows[Self.key(record)] = (state.last, record)
+        }
+    }
+
+    // MARK: Answering
+
+    fileprivate func answer(_ request: URLRequest, _ body: Data) -> (HTTPURLResponse, Data)? {
+        state.withLock { state in
+            state.requests.append((request, String(decoding: body, as: UTF8.self)))
+            let cut = state.cuts.isEmpty ? nil : state.cuts.removeFirst()
+            if cut == .beforeTheServer { return nil }
+            var said: (status: Int, headers: [String: String], body: String)
+            if let says = state.says {
+                said = says()
+            } else {
+                let (status, answer) = Self.sync(request, body, &state)
+                said = (status, ["Content-Type": "application/json"], answer.text)
+            }
+            if cut == .beforeTheAnswer { return nil }
+            return (
+                HTTPURLResponse(
+                    url: request.url!, statusCode: said.status, httpVersion: nil, headerFields: said.headers)!,
+                Data(said.body.utf8)
+            )
+        }
+    }
+
+    private static func sync(_ request: URLRequest, _ body: Data, _ state: inout State) -> (Int, JSON) {
+        func error(_ name: String) -> JSON { .object(["error": .string(name)]) }
+        guard request.httpMethod == "POST", request.url?.path() == "/v1/sync",
+            request.value(forHTTPHeaderField: "CF-Access-Client-Secret") != nil,
+            state.phones.contains(request.value(forHTTPHeaderField: "CF-Access-Client-Id") ?? "")
+        else { return (401, error("unauthorized")) }
+        guard case .object(let fields)? = try? JSON(parsing: body), body.count <= 4 * 1_048_576,
+            let cursor = fields["cursor"].flatMap(Int.init(json:)),
+            case .array(let changes) = fields["changes"],
+            changes.count <= 500
+        else { return (400, error("bad_request")) }
+        guard fields["store_id"] == .string(state.store.text), cursor <= state.last else {
+            return (
+                409,
+                .object([
+                    "error": .string("store_changed"), "store_id": state.store.json,
+                    "user_id": state.user.json,
+                ])
+            )
+        }
+        let before = state.last
+        let results = changes.map { change -> JSON in
+            guard case .object(let fields) = change, let json = fields["record"],
+                let base = fields["base_version"].flatMap(Int.init(json:))
+            else { return .null }
+            return take(json, base, &state)
+        }
+        let newer = state.rows.values.filter { cursor < $0.version && $0.version <= before }
+            .sorted { $0.version < $1.version }
+        let page = newer.prefix(state.page)
+        let hasMore = page.count < newer.count
+        return (
+            200,
+            .object([
+                "store_id": state.store.json, "cursor": (hasMore ? page.last!.version : state.last).json,
+                "more": .bool(hasMore), "results": .array(results),
+                "changes": .array(
+                    page.map { .object(["version": $0.version.json, "record": $0.record]) }),
+                "last_backup_at": state.backupAt.map(JSON.string) ?? .null, "notices": .array([]),
+            ])
+        )
+    }
+
+    private static func take(_ json: JSON, _ base: Int, _ state: inout State) -> JSON {
+        guard let next = try? Record(json: json), next.kind != state.refuses else {
+            return .object([
+                "status": .string("refused"), "reason": .string("newer_app"), "at": .string("#/kind"),
+            ])
+        }
+        if let old = state.rows[key(json)] {
+            if old.record.isIdentical(to: json) {
+                return .object(["status": .string("saved"), "version": old.version.json])
+            }
+            let merged = try? Record(json: old.record).merged(with: next)
+            guard base == old.version, merged?.json.isIdentical(to: json) == true else {
+                return .object([
+                    "status": .string("stale"), "version": old.version.json, "record": old.record,
+                ])
+            }
+        }
+        state.last += 1
+        state.rows[key(json)] = (state.last, json)
+        return .object(["status": .string("saved"), "version": state.last.json])
+    }
+}
+
+/// Every connection of these tests ends here, whatever its host is. Nothing goes to the real network.
+final class FakeNet: URLProtocol {
+    static let servers = Mutex<[String: FakeServer]>([:])
+
+    static var session: URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [FakeNet.self]
+        return ServerCall.session(configuration)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        var body = Data()
+        if let stream = request.httpBodyStream {
+            stream.open()
+            var buffer = [UInt8](repeating: 0, count: 65_536)
+            while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 {
+                body.append(contentsOf: buffer[..<count])
+            }
+            stream.close()
+        }
+        let server = Self.servers.withLock { $0[request.url?.host() ?? ""] }
+        guard request.url?.scheme == "https", let (response, data) = server?.answer(request, body) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            return
+        }
+        if let to = response.value(forHTTPHeaderField: "Location").flatMap(URL.init) {
+            var next = request
+            next.url = to
+            client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: response)
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+/// In memory, in place of the Keychain.
+final class FakeVault: KeyVault {
+    private let key = Mutex<ServerKey?>(nil)
+    func read() throws -> ServerKey? { key.withLock { $0 } }
+    func keep(_ key: ServerKey) throws { self.key.withLock { $0 = key } }
+    func remove() throws { key.withLock { $0 = nil } }
+}

@@ -486,6 +486,12 @@ run_effort     -- best stretches of each run. Release 2, see records.md
 health_day     (kind, day, value, min, max, unit)                 -- key: kind and day. On the phone only
                -- no record: never synced, exported or in a copy, see health.md
 
+-- what the phone knows of the server. No records either, and never in an export. The key isn't here
+server         (is_on, user_id, store_id, cursor, has_read_all, began_at, sent_all_at,
+                lifts_sent, backup_at, problem, app_build, unread_from)                  -- one row
+server_version (kind, id, version)                                -- the version last seen there
+server_refused (kind, id, hash, reason, at)                       -- hash: of the version that was refused
+
 -- recorded by our app
 run_session    (pick_id, started_at, ended_at, day, tz, indoor, active_s, km, most_km,
                 ended_as, parts_json, splits_json)                -- id: the run's, as in Health
@@ -755,13 +761,26 @@ A `record` is the same as in the [export file](../schemas/README.md). A deleted 
   - A check-in, a sore spot or a day's feel must hold every sign report, every report taken back and every newer answer that the stored version has. After the phone has merged, it does, so sending again comes to an end.
   - A kind marked "only added" never changes. One that two devices can both make has an ID worked out from its content (a first plan, a notice, a started pick, the events of a merged lift), and of those the first version stays. Any other ID was drawn at random on one device, so another version of that visit, set or answer is `stale` if it is later, and `refused` at `#/id` if it claims to be earlier. The app has the same rule for what comes from the server, the other device or a file: it keeps the version it has. It also takes the record off its list for whoever sent the other version, so neither side sends it again, and the rest of the file or message comes in as usual.
 - Deletes are tombstones, and only work for kinds where the latest edit wins. A pain issue, a check-in or a pick can't be deleted.
-- `refused` is about one record, and the others are still taken. `reason` is `invalid`, `too_large` or `newer_app`, which means that the server must be updated first. The phone keeps the record, tells the user, and doesn't send it again until the app or the server has changed.
+- `refused` is about one record, and the others are still taken. `reason` is `invalid`, `too_large` or `newer_app`, which means that the server must be updated first. The phone keeps the record and names it in Settings. It can't see that the server was updated, so it sends the same version again once a day, and at once after an update of the app or an edit.
 - While `more` is true, the phone asks again with the new cursor.
 - The copies for `stale` changes take up to about 4 MB of an answer. After that, the result is only `{ "status": "stale" }`. The phone then sends that change again, with `base_version` as it was, because it hasn't seen the server's copy. Each answer holds at least one copy, so this ends.
 - After a restore the user has a different store, so an old cursor means nothing. If `store_id` is not the current one, or the cursor is one that this store never gave, the server answers 409 with `store_changed`, the `user_id` that the phone is registered for, and the current `store_id`. A phone that knows neither yet, because it is new, sends an empty `store_id`, and remembers both from the answer.
 - **The phone starts again by itself only for the user it knows,** or if it knows none yet. It then goes from cursor 0 and sends whatever the store lacks or holds in an older version. If the `user_id` is another one, it stops, sends nothing and asks the person. Otherwise a phone that was registered for the wrong user would put one person's records among another's. Starting again also puts back anything logged after the backup. So a restore is against loss, and doesn't undo a bad edit: the phone still has that edit, and it is the later one. [Putting an older version back](#server) undoes it.
 - One request holds at most 500 changes and 4 MB, and one record at most 1 MB.
 - `notices` are the last 30 days of "a device was added" and "a backup had fewer records than the one before" (`records_dropped`, with `from` and `to`). The app shows each once, and remembers it as a `notice` record with that ID as its `subject_id`. Deleted records count, so the number only drops if some were lost or an older copy is in use.
+
+**On the phone,** `ServerSync` in `apple/AppLogic` does this, `ServerCall` makes the request and reads the answer, and `ServerLink` in `Store` keeps where it stands. The rest is up to these rules:
+
+- **Nothing goes out before the user pasted this phone's key in Settings and tapped the button** that says what goes where. A build without an address has no such section. The address is `SERVER_HOST_LIVE` in `apple/Config`, and `SERVER_HOST_LAB` for the test copy, so the test copy can't reach the real data.
+- **The first request holds no records.** It only asks whose data the server has, and in which store. The answer's `user_id` stays on the phone, also after "Stop sending", so a key that belongs to someone else is noticed later too. An answer without a `user_id` counts as someone else's.
+- **An answer counts only as a whole.** Another store than the one asked for, fewer results than changes, versions out of order, a cursor that goes back, or anything but our JSON is no answer: nothing is taken from it and nothing is confirmed. A good one is taken in with one transaction: what it saved, what is new, and the cursor. If the app ends before that, all of it comes again.
+- **Only a 401 says that the server doesn't know this phone.** 429, 503 and any other 5xx mean later. A redirect, a web page or a 403 comes from something in between. None of them deletes or forgets anything, and neither does the 401.
+- **What this version can't read is never lost.** A record from a newer version of the app, or one that can't be merged, is left out, and the others come in. The phone remembers from where, and reads from there again after an update of the app. It never sends its own version over one that it couldn't read.
+- **To send another kind,** say so in `Kind.goesToServer`. A kind that doesn't go is refused here too if it comes. After an update with a new kind, the phone connects again by itself.
+- **When:** as the app comes to the front, 10 seconds after a save, so that what belongs together goes together, and once a night in the same background task as [the copy](#before-the-server-ships), if the system gives it time. During a lift at most every 15 minutes, because the sets are on the watch and the phone already. After a failure 5 minutes later. If the user has to put something right, only when the app comes to the front and at night.
+- **Nothing waits for it.** It runs beside the rest, and what goes wrong is only in Settings. Taking in 500 records held the database for about a quarter of a second on a Mac, which happens on a new phone and after a restore. **[Not confirmed]** on an iPhone.
+- **Settings warn** if not everything was sent for 2 days, or if the server has finished no backup for 2 days.
+- **Not built yet:** showing the `notices`.
 
 ## Server
 

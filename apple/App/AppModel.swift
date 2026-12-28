@@ -93,6 +93,8 @@ final class AppModel {
     @ObservationIgnored private var store: Store!
     @ObservationIgnored private var file: LocalStateFile!
     @ObservationIgnored private var exchange: Exchange!
+    /// `nil` in a build without the address of a server.
+    private(set) var server: ServerModel?
     @ObservationIgnored private let link = Link()
     @ObservationIgnored private var older: Task<Void, Never>?
     @ObservationIgnored private var isReadingOlder = false
@@ -109,6 +111,7 @@ final class AppModel {
             store = try Store(url: url, as: .phone)
             file = LocalStateFile(beside: url, of: store, now: .now)
             exchange = Exchange(store, file: file)
+            server = ServerModel(store) { [weak self] in self?.serverHadNews() }
             try load(isReading: true)
             phase = .ready
         } catch {
@@ -144,13 +147,21 @@ final class AppModel {
             try store.write(now: .now) { try $0.keep(pick, known) }
         }
         sendToWatch(day: !isReading)
+        server?.look(isLifting: liftGoingOn != nil)
         if !isReading { hasOpenChange = false }
     }
 
     /// After a change here or on the watch. During a read, the end of that read keeps the pick.
-    private func loadChange() throws {
+    private func loadChange(isUnseen: Bool = false) throws {
         if isBusy { hasOpenChange = true }
-        try load(isReading: isBusy)
+        try load(isReading: isBusy, isUnseen: isUnseen)
+    }
+
+    /// After much came in at once.
+    private func loadMany(isUnseen: Bool = false) throws {
+        try loadChange(isUnseen: isUnseen)
+        // Lifts from a file can be a past with a usual week, or another one.
+        if local.isSetUp, week?.isOpen == true || guess != nil { try guessWeek() }
     }
 
     /// The week that a pick belongs to, as a picture.
@@ -280,11 +291,7 @@ final class AppModel {
     /// The same for work that takes a while, such as years of lifts. The screen goes on meanwhile.
     func change(_ title: String, _ change: @escaping @Sendable (Writer) throws -> Void) async -> Bool {
         guard await away(title, { try $0.write(now: .now, change) }) != nil else { return false }
-        return attempt("Something can't be read") {
-            try loadChange()
-            // Lifts from a file can be a past with a usual week, or another one.
-            if local.isSetUp, week?.isOpen == true || guess != nil { try guessWeek() }
-        }
+        return attempt("Something can't be read") { try loadMany() }
     }
 
     /// Reads or writes away from the screen. `nil` if it didn't work, and then the user reads why.
@@ -643,8 +650,11 @@ final class AppModel {
         open()
         guard phase == .ready else { return }
         _ = attempt("Something can't be read") { try load(isReading: local.hasBegun) }
+        // Beside the rest. Nothing waits for the server.
+        server?.activate()
         // The opening goes on where it stopped, also if that was before Apple's question.
         if local.hasBegun { await readHealth(asking: !local.isSetUp, again: true) }
+        await askForNextNight()
         await saveNightlyCopy()
     }
 
@@ -704,10 +714,41 @@ final class AppModel {
         }
     }
 
+    // MARK: The server
+
+    /// Something came from it. It goes on to the watch from here.
+    private func serverHadNews() {
+        let isUnseen = UIApplication.shared.applicationState == .background
+        _ = attempt("Something can't be read") { try loadMany(isUnseen: isUnseen) }
+    }
+
+    /// What is worked out from Health goes to the server too, once the user turned that on.
+    var whereHealthStays: String {
+        server?.link?.isOn == true
+            ? "It stays on this iPhone, your watch and your own server."
+            : "It stays on this iPhone and your watch."
+    }
+
+    func startSending(with key: ServerKey) async {
+        guard let server else { return }
+        guard await server.turnOn(key) else {
+            problem = Problem(title: "Nothing was sent", text: "The key couldn't be saved. Try again.")
+            return
+        }
+        await askForNextNight()
+    }
+
+    func stopSending() {
+        _ = attempt("That wasn't saved") { try server?.stop() }
+        cancelNight()
+    }
+
     // MARK: Copies
 
     /// `nil` as long as it can wait.
-    var needsCopy: LocalState.CopyNeed? { local.needsCopy(now: .now, lifts: liftCount) }
+    var needsCopy: LocalState.CopyNeed? {
+        local.needsCopy(now: .now, lifts: liftCount, server: server?.link)
+    }
 
     func makeCopy() -> CopyFile? {
         var copy: CopyFile?
@@ -747,13 +788,15 @@ final class AppModel {
     func saveNightly(in folder: URL) async {
         let copy = NightlyCopy(of: store, file: file)
         let isPicked = changeNightly("This app can't use that folder") { try copy.pick(folder) }
-        if isPicked { await saveNightlyCopy() }
+        guard isPicked else { return }
+        await askForNextNight()
+        await saveNightlyCopy()
     }
 
     func stopNightly() {
         let copy = NightlyCopy(of: store, file: file)
         _ = changeNightly("That wasn't saved") { try copy.stop() }
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.nightlyTask)
+        cancelNight()
     }
 
     private func changeNightly(_ title: String, _ change: () throws -> Void) -> Bool {
@@ -775,15 +818,22 @@ final class AppModel {
         // Before the first wait, or a second one could begin beside it.
         savingNightly.insert(nightly.id)
         defer { savingNightly.remove(nightly.id) }
-        await askForNextNight()
         guard nightly.isDue(now: .now, in: .current) else { return }
         let copy = NightlyCopy(of: store, file: file)
         _ = await Task.detached(priority: .utility) { try? copy.save(now: .now, in: .current) }.value
         local = file.state
     }
 
+    /// The app has something to do every night: a copy to save, or something to send.
+    private var hasNights: Bool { file.state.nightly != nil || server?.link?.isOn == true }
+
+    private func cancelNight() {
+        if !hasNights { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.nightlyTask) }
+    }
+
     /// The system decides when, and whether at all.
     private func askForNextNight() async {
+        guard phase == .ready, hasNights else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.nightlyTask)
         request.earliestBeginDate = NightlyCopies.next(after: .now, in: .current)
         try? await BGTaskScheduler.shared.submitTaskRequest(request)
@@ -792,7 +842,11 @@ final class AppModel {
     /// Without a screen. The database opens with the phone locked, once it was unlocked after a restart.
     func saveInTheNight() async {
         open()
+        await askForNextNight()
+        // A folder on a server that doesn't answer must not hold up the other one.
+        async let isSent: Void? = server?.send()
         await saveNightlyCopy()
+        _ = await isSent
     }
 
     func bringIn(_ url: URL) {
@@ -890,7 +944,8 @@ final class AppModel {
         /// gets a day from the new one.
         func startOver() {
             older?.cancel()
-            (exchange, store, file, phase) = (nil, nil, nil, .opening)
+            try? server?.stop()
+            (exchange, server, store, file, phase) = (nil, nil, nil, nil, .opening)
             try? FileManager.default.removeItem(at: DataFolder.url)
             open()
         }

@@ -1,0 +1,148 @@
+import AppLogic
+import Foundation
+import Observation
+import Security
+import Store
+
+/// Sending to the user's own server, and what Settings says about it. The app does the same without it, and never waits
+/// for it. What goes wrong is only in Settings.
+@Observable @MainActor
+final class ServerModel {
+    /// `nil` if sending was never turned on.
+    private(set) var link: ServerLink?
+    private(set) var isSending = false
+
+    @ObservationIgnored private let store: Store
+    @ObservationIgnored private let sync: ServerSync
+    @ObservationIgnored private let onNews: () -> Void
+    @ObservationIgnored private var lastTry: Date?
+    @ObservationIgnored private var next: (at: Date, task: Task<Void, Never>)?
+    @ObservationIgnored private var isLifting = false
+
+    /// `nil` in a build without an address.
+    ///
+    /// - Parameter onNews: Something here changed by what came from the server.
+    init?(_ store: Store, onNews: @escaping () -> Void) {
+        let host = Bundle.main.object(forInfoDictionaryKey: "ServerHost") as? String
+        guard let address = ServerAddress(host: host) else { return nil }
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        self.store = store
+        self.onNews = onNews
+        sync = ServerSync(store, address: address, vault: KeychainVault(), build: build ?? "")
+        try? sync.forgetLeftoverKey()
+        look(isLifting: false)
+    }
+
+    /// Reads how far it is, and sends what is new a little later. Call it after every change.
+    func look(isLifting: Bool) {
+        self.isLifting = isLifting
+        link = try? store.read { try $0.server() }
+        let problem = link?.problem.flatMap(ServerProblem.init)
+        guard let link, link.isOn, link.hasNew, problem?.needsUser != true else { return }
+        plan(
+            at: ServerTimes.next(after: lastTry, isLifting: isLifting, hasFailed: problem != nil, now: .now))
+    }
+
+    /// The app comes to the front.
+    func activate() {
+        guard let link, link.isOn, ServerTimes.isDue(after: lastTry, hasNew: link.hasNew, now: .now) else {
+            return
+        }
+        Task { await send() }
+    }
+
+    /// Sends and receives now, also after something that the user has to put right. It ends early if the time in the
+    /// background is over or its task is canceled, and nothing is lost by that.
+    func send() async {
+        guard !isSending, link?.isOn == true else { return }
+        (isSending, lastTry) = (true, .now)
+        next?.task.cancel()
+        next = nil
+        let run = Task { [sync] in await sync.run() }
+        let time = BackgroundTime { run.cancel() }
+        let hasNews = await withTaskCancellationHandler {
+            await run.value
+        } onCancel: {
+            run.cancel()
+        }
+        isSending = false
+        // This looks too.
+        if hasNews { onNews() } else { look(isLifting: isLifting) }
+        time.end()
+    }
+
+    private func plan(at date: Date) {
+        if let next, next.at <= date { return }
+        next?.task.cancel()
+        let wait = date.timeIntervalSinceNow
+        next = (
+            date,
+            Task { [weak self] in
+                // The user can leave right after a save, or the watch woke the app for one.
+                let time = wait < 20 ? BackgroundTime() : nil
+                defer { time?.end() }
+                do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+                // Its own task goes on, so it must not be the one that `send` cancels.
+                self?.next = nil
+                await self?.send()
+            }
+        )
+    }
+
+    // MARK: On and off
+
+    /// The user pasted the key and tapped the button that says what goes where. Returns whether it is on.
+    func turnOn(_ key: ServerKey) async -> Bool {
+        let isOn = await Task.detached { [sync] in (try? sync.turnOn(key, now: .now)) != nil }.value
+        look(isLifting: isLifting)
+        if isOn { Task { await send() } }
+        return isOn
+    }
+
+    /// What is here stays, and so does what is there.
+    func stop() throws {
+        defer {
+            next?.task.cancel()
+            next = nil
+            look(isLifting: isLifting)
+        }
+        try sync.stop(now: .now)
+    }
+}
+
+/// The key in this phone's Keychain. It can be read once the phone was unlocked after a restart, so that sending works
+/// in the night, and it goes to no other device: not with a backup, not with iCloud and not to the watch.
+struct KeychainVault: KeyVault {
+    struct Failure: Error { let status: OSStatus }
+
+    private var item: [CFString: Any] {
+        [
+            kSecClass: kSecClassGenericPassword, kSecAttrService: "server", kSecAttrAccount: "key",
+            kSecAttrSynchronizable: false,
+        ]
+    }
+
+    func read() throws -> ServerKey? {
+        var found: CFTypeRef?
+        let query = item.merging([kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne]) { $1 }
+        let status = SecItemCopyMatching(query as CFDictionary, &found)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = found as? Data else { throw Failure(status: status) }
+        return ServerKey(pasted: String(decoding: data, as: UTF8.self))
+    }
+
+    func keep(_ key: ServerKey) throws {
+        try remove()
+        let value = Data("\(key.clientID) \(key.clientSecret)".utf8)
+        let new = item.merging([
+            kSecValueData: value, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]) { $1 }
+        let status = SecItemAdd(new as CFDictionary, nil)
+        guard status == errSecSuccess else { throw Failure(status: status) }
+    }
+
+    func remove() throws {
+        let status = SecItemDelete(item as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure(status: status) }
+    }
+}

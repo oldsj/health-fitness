@@ -71,6 +71,18 @@ public enum Kind: String, CaseIterable, Sendable {
         }
     }
 
+    /// Whether it goes to the user's own server, and is taken from there. Weight goals, food answers and the daily log
+    /// won't. There is no `default`, so that every new kind has to say it.
+    public var goesToServer: Bool {
+        switch self {
+        case .profile, .config, .availability, .goal, .planWeek, .plannedSession, .firstPlan, .handMove,
+            .issuedPlan, .notice, .dailyMetric, .workout, .runSession, .dayFeel, .painIssue, .painCheck,
+            .visit, .answer, .userOverride, .gym, .exercise, .routineVersion, .trackEvent, .liftEvent, .pick,
+            .pickStart:
+            true
+        }
+    }
+
     /// The version of the body's format that this app writes. Raise it with a new schema file, and
     /// teach `upToDate` about the older one.
     public var schema: Int { self == .dailyMetric ? 2 : 1 }

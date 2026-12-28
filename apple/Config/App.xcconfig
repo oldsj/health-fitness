@@ -14,4 +14,11 @@ APP_BUNDLE_ID = $(BUNDLE_ID_PREFIX).app$(BUNDLE_ID_SUFFIX)
 PROBE_BUNDLE_ID = $(BUNDLE_ID_PREFIX).app.probe
 APP_GROUP = group.$(APP_BUNDLE_ID)
 
+// The user's own server, as a host without https://, such as training.example.com. Empty: the app has no server and
+// doesn't mention one. The test copy has another one, so it never reaches the real data.
+SERVER_HOST_LIVE =
+SERVER_HOST_LAB =
+SERVER_HOST = $(SERVER_HOST_LIVE)
+SERVER_HOST[config=Debug] = $(SERVER_HOST_LAB)
+
 #include? "Local.xcconfig"
