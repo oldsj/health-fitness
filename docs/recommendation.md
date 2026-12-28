@@ -131,7 +131,7 @@ Any other workout, such as a swim, a class or a match, counts as training from `
 - With effort ≥ 7 it is a `hard_run` for the days around it, at any length. Without an effort it is one too: the careful answer. A rating in Apple's Fitness app within a week puts that right.
 - It is never one of the week's runs, rides or lifts, adds no distance, and brings up no check-in for a sore spot.
 - After one, today is done, and the days ahead are laid out around it. The week still owes a lift, quality or long run that was planned for today. On race day the race stays the pick.
-- It isn't the easy day that comes first after being ill or after an emergency sign, because nobody knows what it was like. That day still comes. The same goes for a `hard_run`: only a day with training and without one is an easy day.
+- It isn't the easy day that comes first after being ill or after an emergency sign, because nobody knows what it was like. That day still comes. The same goes for a walk, however long, and for a `hard_run`: only a day with other training and without one is an easy day.
 - Stretching, yoga, tai chi, mindfulness and cooling down count only with an effort. Health rarely has one for them, and most aren't training.
 
 ### What the app does with ACWR
@@ -312,7 +312,7 @@ A check-in after a session belongs to the day of the session, also when it is sa
 
 Back pain with numbness, weakness or tingling in both legs, numbness around the genitals, or new bladder or bowel trouble is an emergency (R0).
 
-**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill: a day with training and without a `hard_run`. It has one workout, also when the week had two on it. After any training there is only a walk to choose that day. It holds for a race too: a race is the hardest effort there is, so it waits until an easy day has gone well. Feeling fine again isn't enough. A mis-tap can be taken back within 10 minutes; after that, only a doctor's OK counts.
+**After an emergency sign** there is no training, that day or later, until the user confirms that a doctor says it's OK. Then one easy day comes first, as after being ill: a day with training and without a `hard_run`, and not only [another sport](#other-sports) or a walk. It has one workout, also when the week had two on it. After any training there is only a walk to choose that day. It holds for a race too: a race is the hardest effort there is, so it waits until an easy day has gone well. Feeling fine again isn't enough. A mis-tap can be taken back within 10 minutes; after that, only a doctor's OK counts.
 
 **<a id="only-easy"></a>A doctor can also allow only easy training:** "Yes, but only easy for now". Then the first easy day comes the same way, and every day after it stays easy until the user says that a doctor allows everything: no hard or long run, no race, and light lifts. That holds by hand too. A run of the user's own goes no further than an easy run of that week, and there is no lift in full. The weeks ahead are laid out like that as well. It has no end of its own, because only a doctor knows it. A new sign ends all training again. An easy day in that time counts as the one that comes first, so once everything is allowed the plan goes on.
 
@@ -324,7 +324,7 @@ Back pain with numbness, weakness or tingling in both legs, numbness around the 
 | 3 days or more | 3 | The first run is 20 minutes at most, at the user's own pace, or 12 minutes a km with walking breaks |
 | More than 7 days | 3 | "Ask a doctor before you train hard." as long as one of them is left |
 
-- An easy day is a day with training and without a `hard_run`, as after an emergency sign. A day of rest in between is fine and counts for none, so the week has its first hard run after the third.
+- An easy day is a day with training and without a `hard_run`, as after an emergency sign. [Another sport](#other-sports) or a walk alone is none. A day of rest in between is fine and counts for none, so the week has its first hard run after the third.
 - On the first day back, always: "Stop with chest pain, a racing heart, dizziness or odd shortness of breath."
 - **Unknown isn't fine.** A day in between that nobody answered for counts as sick, and so does "tired". Only "fine" doesn't.
 - The 20 minutes hold for every run that the app writes, also when it is chosen by hand, and last until there was a run, for 4 weeks at most. A run of the user's own has them as "best today".

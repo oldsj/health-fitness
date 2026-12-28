@@ -74,6 +74,8 @@ struct WeekLayout {
         /// Training days in a row, this one included.
         var row = 0
         var trained = false
+        /// All of that was another sport or a walk.
+        var isOnlyOther = false
     }
 
     enum Intent { case none, finish, target }
@@ -259,7 +261,8 @@ struct WeekLayout {
         if let second = cell.second { add(second) }
         let trained = days[index].trains(cell) || done?.trained == true
         if trained { state.trained += 1 }
-        if trained, !cell.hasHardRun, done?.hasHardRun != true,
+        let isEasyDay = cell.first.isTraining || done?.trained == true && done?.isOnlyOther != true
+        if isEasyDay, !cell.hasHardRun, done?.hasHardRun != true,
             easyFrom.map({ $0 <= days[index].date }) ?? true
         {
             state.easyDays = max(0, state.easyDays - 1)

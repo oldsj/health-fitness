@@ -442,7 +442,7 @@ final class WeekPlanner: Sendable {
             kinds: Set(entry.kinds.keys).union(
                 entry.unnamed.filter { $0.isShort != true }.map { log.look(of: $0, on: entry.day) }),
             row: row,
-            trained: entry.isTraining)
+            trained: entry.isTraining, isOnlyOther: entry.isOnlyOther == true)
     }
 
     private func layoutDay(
@@ -1066,6 +1066,7 @@ extension DayLog {
         var entry = TrainingDay(day: day)
         entry.kinds = [workout.kind: 1]
         entry.isTraining = workout.isTraining(config)
+        entry.isOnlyOther = entry.isTraining && workout.kind == .walk ? true : nil
         entry.hasHardRun = workout.kind.isHardRun
         entry.load = workout.load(config, usualSets: usualLiftSets)
         if workout.kind.isRun {

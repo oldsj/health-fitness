@@ -15,7 +15,8 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     /// `training_day`: a run or a lift, a planned ride, a long or harder ride or walk, or another workout that wasn't
     /// short and easy. Not a short run that nobody planned.
     public internal(set) var isTraining = false
-    /// All that `isTraining` is from is another sport. `nil` is no.
+    /// All that `isTraining` is from is another sport or a walk, so it isn't the easy day that has to come after being
+    /// sick. `nil` is no.
     var isOnlyOther: Bool?
     /// `hard_run`, or a ride, a walk or another workout as hard as one.
     public internal(set) var hasHardRun = false
@@ -212,6 +213,7 @@ public struct DayLog: Hashable, Codable, Sendable {
                 $0.sessions = [walk.id]
                 $0.kinds = [.walk: 1]
                 $0.isTraining = walk.isTraining(config)
+                $0.isOnlyOther = $0.isTraining ? true : nil
                 $0.hasHardRun = walk.isHard(config)
                 $0.load = walk.load(config).value
             }
@@ -641,7 +643,8 @@ extension DayLog {
     }
 
     /// Whether there was a day with training and without a hard run. Another sport alone isn't one, because nobody
-    /// knows what it was like. An easy run is, also with such a class on the same day.
+    /// knows what it was like, and neither is a walk, however long. An easy run is, also with one of those on the same
+    /// day.
     func hasEasyDay(from first: LocalDate, before last: LocalDate) -> Bool {
         easyDays(from: first, before: last) > 0
     }

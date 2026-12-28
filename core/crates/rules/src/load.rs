@@ -64,8 +64,8 @@ impl DayLog {
     }
 
     /// Whether there was a day with training and without a hard run, from `first` until before
-    /// `last`. Another sport alone isn't one, because nobody knows what it was like. An easy run is,
-    /// also with such a class on the same day.
+    /// `last`. Another sport alone isn't one, because nobody knows what it was like, and neither is a
+    /// walk, however long. An easy run is, also with one of those on the same day.
     pub(crate) fn has_easy_day(&self, first: Day, last: Day) -> bool {
         self.easy_days(first, last) > 0
     }

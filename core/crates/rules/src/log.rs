@@ -24,7 +24,8 @@ pub struct TrainingDay {
     /// A run or a lift, a planned ride, a long or harder ride or walk, or another workout that wasn't
     /// short and easy. Not a short run that nobody planned.
     pub is_training: bool,
-    /// All that `is_training` is from is another sport.
+    /// All that `is_training` is from is another sport or a walk, so it isn't the easy day that has to
+    /// come after being sick.
     pub is_only_other: bool,
     /// A hard run, or a ride, a walk or another workout as hard as one.
     pub has_hard_run: bool,
@@ -228,8 +229,10 @@ impl DayLog {
         }
         for walk in &sessions.walks {
             if walk.counts(config) && is_new(&walk.id) {
+                let is_training = walk.is_training(config);
                 self.add_day(TrainingDay {
-                    is_training: walk.is_training(config),
+                    is_training,
+                    is_only_other: is_training,
                     has_hard_run: walk.is_hard(config),
                     load: Some(walk.load(config)),
                     ..entry(&walk.id, walk.day)
