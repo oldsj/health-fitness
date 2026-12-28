@@ -74,7 +74,7 @@ struct RandomPerson {
     /// Hikes, strolls and jogs that nobody planned, on top of the rest. The week has walks too, mostly long ones.
     mutating func addWalksAndJogs(seed: Int) {
         var random = SeededRandom(seed + 2_000)
-        (config.plan.mix.walk, config.plan.walkMinutes) = (random.int(1...4), random.pick([30, 90, 90]))
+        (config.plan.mix.walk, config.plan.walkMinutes) = (random.int(1...4), random.pick([30, 120, 120]))
         for number in -60...day.days(since: RandomHistory.opened) where random.chance(0.2) {
             let day = RandomHistory.day(number)
             let effort = random.pick([nil, 2, 5, 8]).map { Effort($0) }

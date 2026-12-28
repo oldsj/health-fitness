@@ -321,7 +321,7 @@ impl Walk {
     /// easy, if it isn't very short. Any other one is rest, planned or not.
     pub(crate) fn is_training(&self, config: &TrainingConfig) -> bool {
         let is_harder = self.own_effort().is_some_and(|it| it > config.easy_effort);
-        self.minutes > config.rest_ride_max_minutes
+        self.minutes > config.long_walk_minutes
             || (is_harder && self.minutes >= config.counts_from_minutes)
     }
 

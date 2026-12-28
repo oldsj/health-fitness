@@ -240,6 +240,8 @@ pub struct TrainingConfig {
     pub max_days_in_row: i64,
     /// A ride or another sport for longer than this is training, however easy.
     pub rest_ride_max_minutes: f64,
+    /// A walk for longer than this is training, however easy.
+    pub long_walk_minutes: f64,
     /// Easy effort goes up to here.
     pub easy_effort: f64,
     pub long_effort: f64,
@@ -311,6 +313,7 @@ impl Default for TrainingConfig {
             load_min_usual: 300.0,
             max_days_in_row: 6,
             rest_ride_max_minutes: 60.0,
+            long_walk_minutes: 90.0,
             easy_effort: 3.0,
             long_effort: 4.0,
             quality_effort: 7.0,

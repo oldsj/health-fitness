@@ -238,15 +238,23 @@ func log(
                 isPlanned: isPlanned)
             return DayLog(walks: [walk], from: today, through: today, config: TrainingConfig())[today]!
         }
-        #expect(walk(nil, minutes: 61).isTraining && walk(4, minutes: 15).isTraining)
-        for rest in [walk(nil, minutes: 60, isPlanned: true), walk(3, minutes: 60), walk(8, minutes: 14)] {
+        #expect(walk(nil, minutes: 91).isTraining && walk(4, minutes: 15).isTraining)
+        for rest in [walk(nil, minutes: 90, isPlanned: true), walk(3, minutes: 90), walk(8, minutes: 14)] {
             #expect(!rest.isTraining && !rest.hasHardRun && rest.load == 0)
         }
         #expect(walk(7, minutes: 90).hasHardRun && !walk(6, minutes: 90).hasHardRun)
         // Apple's estimate makes no walk a workout, and none a hard one.
-        #expect(!walk(9, by: .apple, minutes: 60).isTraining && walk(9, by: .apple, minutes: 60).load == 0)
-        #expect(walk(9, by: .apple, minutes: 61).isTraining && !walk(9, by: .apple, minutes: 61).hasHardRun)
+        #expect(!walk(9, by: .apple, minutes: 90).isTraining && walk(9, by: .apple, minutes: 90).load == 0)
+        #expect(walk(9, by: .apple, minutes: 91).isTraining && !walk(9, by: .apple, minutes: 91).hasHardRun)
         #expect(walk(nil, minutes: 100).load == 300 && walk(5, minutes: 100).load == 500)
+        // It uses up a training day only if the user rated it hard, or if there was something else that day.
+        #expect(!walk(6, minutes: 300).usesTrainingDay && walk(7, minutes: 300).usesTrainingDay)
+        var walks = log((2...6).map { run($0, 5) })
+        let yesterday = today.adding(days: -1)
+        walks.add(walks: [Walk(id: "walk", day: yesterday, minutes: 300)], config: TrainingConfig())
+        #expect(walks.daysInRow(through: yesterday) == 0 && walks[yesterday]?.isTraining == true)
+        walks.add(lifts: [lift(1, .none)], config: TrainingConfig())
+        #expect(walks.daysInRow(through: yesterday) == 6)
         #expect(walk(8, minutes: 300).runs == 0 && walk(8, minutes: 300).runKm == 0)
     }
 

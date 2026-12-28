@@ -18,6 +18,11 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     /// All that `isTraining` is from is another sport or a walk, so it isn't the easy day that has to come after being
     /// sick. `nil` is no.
     var isOnlyOther: Bool?
+    /// All that `isTraining` is from is a walk that the user didn't rate hard. `nil` is no.
+    var isOnlyWalk: Bool?
+    /// Whether it is one of the week's training days, and of the days in a row. A day with only a walk isn't, or
+    /// someone who walks a lot every day would never get a run or a lift. It was no day of rest either.
+    var usesTrainingDay: Bool { isTraining && isOnlyWalk != true }
     /// `hard_run`, or a ride, a walk or another workout as hard as one.
     public internal(set) var hasHardRun = false
     /// All that `hasHardRun` is from is another sport that nobody rated. `nil` is no.
@@ -54,6 +59,8 @@ public struct TrainingDay: Hashable, Codable, Sendable {
         lifts += other.lifts
         let trained = [self, other].filter(\.isTraining).map { $0.isOnlyOther == true }
         isOnlyOther = !trained.isEmpty && !trained.contains(false) ? true : nil
+        let walked = [self, other].filter(\.isTraining).map { $0.isOnlyWalk == true }
+        isOnlyWalk = !walked.isEmpty && !walked.contains(false) ? true : nil
         isTraining = isTraining || other.isTraining
         let guesses = [self, other].filter(\.hasHardRun).map { $0.isHardGuess == true }
         isHardGuess = !guesses.isEmpty && !guesses.contains(false) ? true : nil
@@ -215,6 +222,7 @@ public struct DayLog: Hashable, Codable, Sendable {
                 $0.isTraining = walk.isTraining(config)
                 $0.isOnlyOther = $0.isTraining ? true : nil
                 $0.hasHardRun = walk.isHard(config)
+                $0.isOnlyWalk = $0.isTraining && !$0.hasHardRun ? true : nil
                 $0.load = walk.load(config).value
             }
         }
@@ -506,11 +514,12 @@ extension DayLog {
     }
 
     /// Training days in a row, up to and including `day`. A day that hasn't synced yet counts,
-    /// because it could have been one. Before the first known day only what was seen counts.
+    /// because it could have been one. Before the first known day only what was seen counts. A day with only a walk
+    /// ends the row (`usesTrainingDay`).
     public func daysInRow(through day: LocalDate) -> Int {
         var count = 0
         var current = day
-        while isOpen(current) || self[current]?.isTraining ?? false {
+        while isOpen(current) || self[current]?.usesTrainingDay ?? false {
             count += 1
             current = current.adding(days: -1)
         }

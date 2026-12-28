@@ -11,13 +11,11 @@ func expectWeekRules(
     #expect(days.map(\.day) == (0..<7).map { today.weekStart.adding(days: $0) })
 
     var log = log
-    var trained = days.count { $0.day < today && log[$0.day]?.isTraining == true }
+    var trained = days.count { $0.day < today && log[$0.day]?.usesTrainingDay == true }
     for day in days where day.day >= today {
         log.through = max(log.through, day.day)
         let kinds = [day.main.kind, day.second?.workout.kind].compactMap(\.self).filter { $0 != .rest }
         guard !kinds.isEmpty else { continue }
-        // A long walk too.
-        let trains = day.workouts.contains { $0.isTraining(config.training) }
         let place = "\(day.day), \(kinds)"
         let before = log[day.day.adding(days: -1)]!
         let isHard = kinds.contains { $0.isHardRun }
@@ -39,7 +37,7 @@ func expectWeekRules(
                 #expect(!(0...2).contains(race.days(since: day.day)), "W6 \(place)")
             }
         }
-        if trains, !isRace, log[day.day]?.isTraining != true {
+        if kinds.contains(where: \.isTraining), !isRace, log[day.day]?.usesTrainingDay != true {
             #expect(log.daysInRow(through: before.day) < config.training.maxDaysInRow, "W5 \(place)")
             #expect(trained < config.plan.maxTrainDays, "W5 \(place)")
             trained += 1
@@ -54,7 +52,7 @@ func expectWeekRules(
         }
         for kind in kinds {
             var entry = TrainingDay(day: day.day)
-            entry.isTraining = trains
+            entry.isTraining = kind.isTraining
             entry.hasHardRun = kind.isHardRun
             entry.hasHeavyLegs = kind == .lift
             entry.lifts = kind == .lift ? 1 : 0
@@ -240,7 +238,7 @@ private func fine(_ day: LocalDate = today) -> Today {
         #expect(!rest.isEmpty && rest.allSatisfy { $0.optional?.kind == .ride })
     }
 
-    /// A longer one on a day off is training, and the app itself never plans one there.
+    /// The app itself never offers a longer one there.
     @Test func aWalkOnADayOffStaysShort() {
         var config = Config()
         (config.plan.restActivity, config.plan.walkMinutes) = (.walk, 120)

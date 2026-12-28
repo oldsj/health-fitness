@@ -327,7 +327,7 @@ public struct Walk: Hashable, Codable, Sendable {
     /// A long walk uses up a training day, and so does a shorter one that the user rated harder than easy, if it
     /// isn't very short. Any other one is rest, planned or not.
     public func isTraining(_ config: TrainingConfig = TrainingConfig()) -> Bool {
-        minutes > config.restRideMaxMinutes
+        minutes > config.longWalkMinutes
             || minutes >= config.countsFromMinutes && ownEffort > config.easyEffort
     }
 

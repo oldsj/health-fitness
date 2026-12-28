@@ -327,7 +327,7 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
         let open = MissedDay(rested: on(6), restDay: on(2, week: 1), isOpen: true)
         #expect(diary.pick().missedDay == open)
         // A long hike that day was no rest. A stroll was.
-        for (minutes, missed) in [(150.0, nil), (30, open)] {
+        for (minutes, missed) in [(300.0, nil), (90, open)] {
             var walked = diary
             walked.history.walks = [Walk(id: "walk", day: on(6), minutes: minutes)]
             #expect(walked.pick().missedDay == missed)
@@ -347,6 +347,26 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
         asPlanned.go(to: on(1, week: 1))
         #expect(asPlanned.pick().missedDay == nil)
         #expect(asPlanned.pick().week[on(2, week: 1)]?.workouts.isEmpty == true)
+    }
+
+    /// 95 minutes each evening, for as long as the app looks back: the week still has all its runs and lifts.
+    @Test func aLongWalkEveryDayTakesNothingFromTheWeek() {
+        var diary = runner()
+        let start = diary.day
+        for ago in 1...80 {
+            diary.history.walks.append(Walk(id: "before \(ago)", day: start.adding(days: -ago), minutes: 95))
+        }
+        for week in 1...3 {
+            var done: [WorkoutKind] = []
+            for _ in 1...7 {
+                let (day, pick) = (diary.day, diary.pick())
+                if pick.pick.kind.isTraining { done.append(pick.pick.kind) }
+                diary.end(pick, isDone: true)
+                diary.history.walks.append(Walk(id: "walk \(day)", day: day, minutes: 95))
+            }
+            #expect(done.count(where: \.isRun) == 3 && done.contains(.long), "week \(week): \(done)")
+            #expect(done.count { $0 == .lift } == 2, "week \(week): \(done)")
+        }
     }
 
     @Test func aDayThatNobodyKnowsIsNoRest() {

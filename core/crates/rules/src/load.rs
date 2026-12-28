@@ -42,7 +42,8 @@ impl DayLog {
 
     /// Training days in a row up to yesterday, for the rest that is due. A day that hasn't synced yet
     /// counts, because it could have been one. When none of the last days is known there is no row to
-    /// go by, or it would be rest every day until the next sync.
+    /// go by, or it would be rest every day until the next sync. A day with only a walk ends the row, or
+    /// someone who walks a lot every day would never get a run or a lift.
     pub(crate) fn days_in_row(&self, day: Day, config: &TrainingConfig) -> i64 {
         let is_any_known = (1..=config.max_days_in_row.max(1)).any(|ago| {
             let day = day.plus(-ago);
@@ -58,7 +59,10 @@ impl DayLog {
         };
         let is_training = |ago: &i64| {
             let day = day.plus(-ago);
-            self.is_open(day) || self.entry(day).is_some_and(|it| it.is_training)
+            self.is_open(day)
+                || self
+                    .entry(day)
+                    .is_some_and(|it| it.is_training && !it.is_only_walk)
         };
         (1..=day.since(first)).take_while(is_training).count() as i64
     }

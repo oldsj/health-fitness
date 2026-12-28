@@ -456,7 +456,7 @@ final class Decision {
         }
     }
 
-    /// A longer ride or walk would use up a training day.
+    /// A longer ride would use up a training day, and a longer walk is more than something for a day off.
     func restMinutes(_ minutes: Int?) -> Int {
         min(minutes ?? .max, Int(config.training.restRideMaxMinutes))
     }

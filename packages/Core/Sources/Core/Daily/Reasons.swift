@@ -200,7 +200,7 @@ extension Decision {
     }
 
     private func restReason(_ laid: LaidWeek, _ tomorrow: WeekDay) -> Reason {
-        let trained = planner.weekDays.count { $0 < day && log[$0]?.isTraining == true }
+        let trained = planner.weekDays.count { $0 < day && log[$0]?.usesTrainingDay == true }
         let open = leftOver(laid)
         let text: String
         if minutes.map({ Double($0) < config.plan.runMinutes }) == true {

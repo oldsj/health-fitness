@@ -1381,13 +1381,13 @@
       "feel": "fine",
       "expect": {
         "pick": "run_quality", "rule": "plan",
-        "week": ["walk", "run_quality", "lift", "rest", "lift", "rest", "run_long"]
+        "week": ["walk", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"]
       }
     },
     {
       "id": "23c",
-      "title": "After a short easy walk",
-      "today": "2026-03-03",
+      "title": "An easy walk on the morning of a lift",
+      "today": "2026-03-04",
       "history": {
         "weeks": 10,
         "week": [
@@ -1399,15 +1399,18 @@
         ]
       },
       "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
-      "so_far": [{"weekday": 1, "kind": "walk", "minutes": 40, "effort": 2, "unplanned": true}],
+      "so_far": [
+        {"weekday": 2, "kind": "run_quality", "km": 6},
+        {"weekday": 3, "kind": "walk", "minutes": 80, "unplanned": true}
+      ],
       "feel": "fine",
       "expect": {
-        "pick": "run_quality", "rule": "plan",
-        "week": ["walk", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"]
+        "pick": "lift", "rule": "plan",
+        "week": ["rest", "run_quality", "walk+lift", "run_easy", "lift", "rest", "run_long"]
       }
     },
     {
-      "id": "24",
+      "id": "24a",
       "title": "A short jog before the lift",
       "today": "2026-03-06",
       "history": {
@@ -1441,6 +1444,32 @@
           {"kind": "ride"},
           {"kind": "walk"}
         ]
+      }
+    },
+    {
+      "id": "24b",
+      "title": "The same jog, and nobody knows how hard",
+      "today": "2026-03-06",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [
+        {"weekday": 2, "kind": "run_quality", "km": 6}, {"weekday": 3, "kind": "lift"},
+        {"weekday": 4, "kind": "run_easy", "km": 6},
+        {"weekday": 5, "kind": "run_easy", "km": 1.5, "minutes": 10, "unplanned": true}
+      ],
+      "feel": "fine",
+      "expect": {
+        "pick": "rest", "rule": "R3", "reason": "Done for today.",
+        "week": ["rest", "run_quality", "lift", "run_easy", "run_easy", "lift", "rest"]
       }
     }
   ]

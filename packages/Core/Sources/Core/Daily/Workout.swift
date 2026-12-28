@@ -11,7 +11,7 @@ public enum WorkoutKind: String, Hashable, Codable, Sendable, CaseIterable, Codi
     public var isRun: Bool { runKind != nil }
     /// A quality run, a long run or a race. Two of them never come on two days in a row.
     public var isHardRun: Bool { self == .quality || self == .long || self == .race }
-    /// Uses up a training day. Rest doesn't, and a walk only if it is long (`Workout.isTraining`).
+    /// Uses up a training day. Walks and rest don't.
     public var isTraining: Bool { self != .walk && self != .rest }
 
     public var runKind: RunKind? {
@@ -66,9 +66,9 @@ public struct Workout: Hashable, Codable, Sendable {
 
     static let rest = Workout(.rest, title: "Rest")
 
-    /// Uses up a training day if it is done as planned. A walk does when it is a long one.
+    /// Whether the day has training if it is done as planned. A long walk is that too, but uses up no training day.
     func isTraining(_ config: TrainingConfig) -> Bool {
-        kind.isTraining || kind == .walk && Double(minutes ?? 0) > config.restRideMaxMinutes
+        kind.isTraining || kind == .walk && Double(minutes ?? 0) > config.longWalkMinutes
     }
 
     /// What it adds to the load of the week if it is done as planned.

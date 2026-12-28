@@ -27,6 +27,8 @@ pub struct TrainingDay {
     /// All that `is_training` is from is another sport or a walk, so it isn't the easy day that has to
     /// come after being sick.
     pub is_only_other: bool,
+    /// All that `is_training` is from is a walk that the user didn't rate hard.
+    pub is_only_walk: bool,
     /// A hard run, or a ride, a walk or another workout as hard as one.
     pub has_hard_run: bool,
     /// All that `has_hard_run` is from is another sport that nobody rated.
@@ -69,6 +71,7 @@ impl TrainingDay {
             lifts: 0,
             is_training: false,
             is_only_other: false,
+            is_only_walk: false,
             has_hard_run: false,
             is_hard_guess: false,
             has_heavy_legs: false,
@@ -95,6 +98,9 @@ impl TrainingDay {
         self.is_only_other = (self.is_training || other.is_training)
             && (!self.is_training || self.is_only_other)
             && (!other.is_training || other.is_only_other);
+        self.is_only_walk = (self.is_training || other.is_training)
+            && (!self.is_training || self.is_only_walk)
+            && (!other.is_training || other.is_only_walk);
         self.is_training |= other.is_training;
         self.is_hard_guess = (self.has_hard_run || other.has_hard_run)
             && (!self.has_hard_run || self.is_hard_guess)
@@ -230,10 +236,12 @@ impl DayLog {
         for walk in &sessions.walks {
             if walk.counts(config) && is_new(&walk.id) {
                 let is_training = walk.is_training(config);
+                let has_hard_run = walk.is_hard(config);
                 self.add_day(TrainingDay {
                     is_training,
                     is_only_other: is_training,
-                    has_hard_run: walk.is_hard(config),
+                    is_only_walk: is_training && !has_hard_run,
+                    has_hard_run,
                     load: Some(walk.load(config)),
                     ..entry(&walk.id, walk.day)
                 });

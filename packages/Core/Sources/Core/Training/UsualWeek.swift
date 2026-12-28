@@ -20,7 +20,7 @@ public struct UsualWeek: Hashable, Sendable {
     public var lifts: Part?
     public var rides: Part?
     public var walks: Part?
-    /// On how many days a week they run, lift, ride or go for a long walk.
+    /// On how many days a week they run, lift, ride or go for a walk that they rate hard.
     public var trainingDays = 0
     /// On how many of those they do two of these.
     public var doubleDays = 0
@@ -63,8 +63,8 @@ extension History {
         struct Session {
             var day: LocalDate
             var minutes: Double?
-            /// Only a walk can be none.
-            var isTraining = true
+            /// Only a walk can use none, as in the log.
+            var usesTrainingDay = true
         }
         // One that is too short for a day is none of the week's runs there either.
         let runs = Run.joined(runs, config).filter { !$0.isShort(config) }
@@ -85,7 +85,7 @@ extension History {
                 Session(day: $0.day, minutes: $0.minutes)
             },
             .walk: walks.filter { $0.countsForWeek(config) }.map {
-                Session(day: $0.day, minutes: $0.minutes, isTraining: $0.isTraining(config))
+                Session(day: $0.day, minutes: $0.minutes, usesTrainingDay: $0.isHard(config))
             },
         ]
 
@@ -117,7 +117,7 @@ extension History {
         // By weekday, because a week here has each of them once.
         let training = used.map { week in
             [WorkoutKind.easy, .lift, .ride, .walk].map {
-                Set((week[$0] ?? []).filter(\.isTraining).map(\.day))
+                Set((week[$0] ?? []).filter(\.usesTrainingDay).map(\.day))
             }
         }
         func usual(_ counts: [Int]) -> Int { counts.sorted()[(counts.count - 1) / 2] }

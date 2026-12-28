@@ -47,9 +47,7 @@ struct UsualWeeks {
                 return WeekLayout.Day(
                     date: date, allowed: free == nil ? [] : Set(WorkoutKind.allCases.filter { mix[$0] > 0 }),
                     isFree: free != nil, allowsTwo: free?.allowsTwo == true && level != .relaxed,
-                    isLongRunDay: longRunDays.contains(date),
-                    isWalkLong: config.isWalkLong(minutes: free?.minutes),
-                    unusual: config.plan.unusual(on: date))
+                    isLongRunDay: longRunDays.contains(date), unusual: config.plan.unusual(on: date))
             }, maxTrainDays: config.plan.maxTrainDays, maxDaysInRow: config.training.maxDaysInRow)
         layout.owed = mix
         layout.hasNeededLifts = config.plan.hasNeededLifts
@@ -382,7 +380,7 @@ final class WeekPlanner: Sendable {
         if ask.isAfterRest { layout.before = WeekLayout.Before() }
         layout.easyDays = easyDays(before: day, log)
         layout.easyFrom = bounds.easyDays?.from
-        layout.trainedDays = weekDays.filter { $0 < day }.count { log[$0]?.isTraining == true }
+        layout.trainedDays = weekDays.filter { $0 < day }.count { log[$0]?.usesTrainingDay == true }
         layout.intent = targets?.intent.map { $0 == .target ? .target : .finish } ?? .none
         layout.raceDay = targets?.raceDay
         layout.restDayBetweenRuns = bounds.later.restDayBetweenRuns
@@ -442,7 +440,7 @@ final class WeekPlanner: Sendable {
             kinds: Set(entry.kinds.keys).union(
                 entry.unnamed.filter { $0.isShort != true }.map { log.look(of: $0, on: entry.day) }),
             row: row,
-            trained: entry.isTraining, isOnlyOther: entry.isOnlyOther == true)
+            trained: entry.usesTrainingDay, isOnlyOther: entry.isOnlyOther == true)
     }
 
     private func layoutDay(
@@ -459,7 +457,6 @@ final class WeekPlanner: Sendable {
             && (free != nil || (isToday && ask.minutes ?? 0 > 0)
                 || (ask.isByHand && config.plan.isRestDay(date)))
         result.isLongRunDay = longRunDays.contains(date)
-        result.isWalkLong = config.isWalkLong(minutes: minutes(on: date, ask))
         result.unusual = config.plan.unusual(on: date)
         result.allowsTwo =
             free?.allowsTwo == true && level.week != .relaxed && held?.hasTwo(on: date) != false
@@ -1066,7 +1063,8 @@ extension DayLog {
         var entry = TrainingDay(day: day)
         entry.kinds = [workout.kind: 1]
         entry.isTraining = workout.isTraining(config)
-        entry.isOnlyOther = entry.isTraining && workout.kind == .walk ? true : nil
+        entry.isOnlyWalk = entry.isTraining && workout.kind == .walk ? true : nil
+        entry.isOnlyOther = entry.isOnlyWalk
         entry.hasHardRun = workout.kind.isHardRun
         entry.load = workout.load(config, usualSets: usualLiftSets)
         if workout.kind.isRun {
