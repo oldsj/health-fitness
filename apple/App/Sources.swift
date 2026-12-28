@@ -168,8 +168,8 @@ struct HealthKindsScreen: View {
                     } footer: {
                         Text(
                             """
-                            Health doesn't tell an app whether it may read a kind, so this can also mean that \
-                            there is nothing in it.
+                            Either there is nothing in Health, or the app may not read it. Health doesn't tell an \
+                            app which of the two.
                             """)
                     }
                 }
