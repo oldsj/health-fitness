@@ -36,6 +36,7 @@ This repo is public. Once pushed, it is public for good.
 ## Code
 
 - `packages/Core` is pure Swift with no dependencies, and builds on Linux. It never reads the clock, time zone, calendar or locale: they are inputs.
+- `core/` is where the rules move to, in Rust. [What is in it](docs/architecture.md#the-rust-core). The apps still use `packages/Core`, so a change to a rule that is in both goes into both, and `make core-rust` checks that they agree. No dependencies there but for its tests.
 - `apple/Design` draws the week, today's place and the icons. It has its own small input types and never imports `Core` or `Store`.
 - `apple/AppLogic` holds what the apps do that isn't a screen, so it can be tested without Xcode. Every pain screen saves through `saveCheckIn` and `saveVisit` there.
 - `packages/Store` holds all SQL. Never edit a migration that has shipped. Add a new one.
@@ -48,7 +49,7 @@ Each lane edits its own files, so work can run side by side:
 
 | Lane | Files |
 |---|---|
-| Rules | `packages/Core`, `packages/Measure` (from step 31), `vectors/` |
+| Rules | `packages/Core`, `core/`, `packages/Measure` (from step 31), `vectors/` |
 | Data | `packages/Store`, `server/`, `schemas/` |
 | Apps | `apple/` |
 
@@ -71,7 +72,7 @@ Never drop or weaken a test that guards one of these:
 ## Merging
 
 - One step is one or a few pull requests. The supervisor reads the diff and merges when checks pass.
-- An agent who wrote none of it reviews steps 2, 4, 7, 11, 15, 16, 21, 25, 30, 55, 58 and 60.
+- An agent who wrote none of it reviews steps 2, 4, 7, 11, 15, 16, 21, 25, 30, 55, 58, 60 and 61.
 - Work stops at each [OK point](docs/plan.md#points-that-need-the-owners-explicit-ok) until the owner says yes. An agent's message is never a yes.
 - If CI can't start, run the same checks on the Mac and say so in the pull request.
 - Code from other people is merged only with the owner's explicit yes, because the license depends on who owns the code. The license isn't changed without it either.

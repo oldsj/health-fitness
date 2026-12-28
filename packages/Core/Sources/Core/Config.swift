@@ -133,7 +133,8 @@ public struct TrainingConfig: Hashable, Codable, Sendable {
         races.first { km <= $0.km * 1.05 } ?? races.last
     }
 
-    func isUsualWeek(_ km: Double?) -> Bool { km ?? 0 >= minUsualWeekKm }
+    /// A week that isn't known is none, also if `minUsualWeekKm` is 0.
+    func isUsualWeek(_ km: Double?) -> Bool { km.map { $0 >= minUsualWeekKm } ?? false }
 
     /// A share of an old week, but enough for one short run if the old week had that much. `nil`
     /// without an old week: a share of nothing would be a ban.

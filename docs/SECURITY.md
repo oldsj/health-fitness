@@ -52,7 +52,7 @@ In this order:
 
 | Rule | Enforced by |
 |---|---|
-| The rules that pick a workout run on the devices. The server may read records to answer [questions](questions.md), and never makes or changes a pick | Now, by design: `packages/Core` has no network code, and `server/crates/tools` can only read |
+| The rules that pick a workout run on the devices. The server may read records to answer [questions](questions.md), and never makes or changes a pick | Now, by design: `packages/Core` has no network code, `core/crates/rules` can't have any (`no_std`), and `server/crates/tools` can only read |
 | An [answer to a question](questions.md) holds only what is on a list of what may go out. Sleep and heart, pain and illness, and weight and food each have a switch, off by default. All of it is off until the person says yes on [the page that asks](questions.md#the-page-that-asks), and off again with one switch. Never typed text, IDs or clock times | The tools and their tests are in `server/crates/tools`. Nothing calls them yet, so no answer leaves the server |
 | Upload daily numbers, summaries, check-ins, goals, plans and lift logs. Raw heart rate and GPS routes stay in Apple Health | Now: `server/crates/records` takes only kinds that have a schema, and `server/test/sync.test.ts` checks it |
 | The app reads [pretty much everything in Apple Health](health.md), and keeps one value a day of it on the phone, no single sample. It never goes to the watch, the server, its tools, a log, a spreadsheet file or a copy. Doctor's records, medications, cycle and sexual health, and mood aren't asked for | Now: `health_day` is no `Kind`, so sync and the export can't reach it, and the watch refuses it. `HealthDayTests.swift` and `DayTests.swift` |
@@ -110,7 +110,7 @@ In this order:
 | Nothing private in the repo, its history, or its pull requests. Everything is invented | Now: the [personal-data check](plan.md#personal-data-check) refuses the push, and a reviewer looks at each example. CI repeats all of it except the private word list |
 | No real route, start or place of a run. Invented routes lie around latitude 0, longitude 0 | Now: the check refuses route files outside `vectors/`. A reviewer looks at each one there |
 | Real IDs and secrets live only in files that git ignores | Now: `.gitignore` and the same check |
-| Dependencies are pinned to exact versions, and npm install scripts don't run | Now: the lock files and `server/.npmrc`. A new version of a Rust crate has to be a week old: `server/.cargo/config.toml` |
+| Dependencies are pinned to exact versions, and npm install scripts don't run | Now: the lock files and `server/.npmrc`. A new version of a Rust crate has to be a week old: `.cargo/config.toml` in `server/` and `core/` |
 | GitHub actions are pinned to commits, CI can only read the repo, and `pull_request_target` is never used | Now: `.github/workflows/ci.yml`, kept by review |
 | The server is released only by the owner, by hand, from `main`. No key for it is on GitHub, and no pull request can reach a release | Now: there is no key, and no workflow deploys. The release script is in step 21 |
 | A release key can change only this app's Workers, and can't create or delete any. Lab and live have their own | Step 21 |

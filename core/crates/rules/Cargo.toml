@@ -1,0 +1,16 @@
+[package]
+name = "rules"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "The rules of the app, for the phone, the watch and the server. So far only pain"
+
+# None on purpose: these rules guard somebody's safety, and they need no more than the language.
+[dependencies]
+
+[dev-dependencies]
+# To read the examples. `float_roundtrip` reads a number as exactly the one that Swift wrote.
+serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

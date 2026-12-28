@@ -13,7 +13,7 @@ SWIFT_FILES = packages/*/Package.swift packages/*/Sources packages/*/Tests apple
 	apple/Probe/Logic/Package.swift apple/Probe/Logic/Sources apple/Probe/Logic/Tests \
 	apple/Probe/Shared apple/Probe/Phone apple/Probe/Watch tools/apple/stubs
 
-CHECKS = core store design app-logic run-plan run-recorder probe-logic apps bar server lint-rust types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
+CHECKS = core core-rust store design app-logic run-plan run-recorder probe-logic apps bar server lint-rust types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
 MAC_CHECKS = store design app-logic run-plan run-recorder probe-logic apps project
 
 # The Mac is shared, so one part at a time.
@@ -58,6 +58,10 @@ check-mac:
 
 core:
 	@$(STEP) $@ swift test --package-path packages/Core
+
+# The rules in Rust, and that they say the same as the ones in Swift. Needs Rust, from rustup.
+core-rust:
+	@$(STEP) $@ tools/core-rust.sh
 
 store:
 	@$(STEP) $@ swift test --package-path packages/Store

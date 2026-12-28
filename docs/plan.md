@@ -71,8 +71,9 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 55 | **Health data to a place of your own,** by itself and without gaps | Yes | 54 | 11 to 29 | |
 | 56 | Cardio load, long trends, the day as a line, two ages. **Then Bevel can go** | Yes | 54 | 11 to 29 | |
 | 57 | **Load per muscle group,** and which are still tired | Partly | 17, 53 | 24 to 29 | |
+| 61 | **The rules in one Rust core,** for phone, watch, server and later Android | No | 52 | 14 to 29 | |
 | 58 | **Plan with Claude by copy and paste,** and paste a plan you already have | Partly | 7, 45 | 14 to 29 | |
-| 59 | **Plan with Claude inside the app,** with the person's own key | Yes | 58, the rules in Rust | 14 to 29 | |
+| 59 | **Plan with Claude inside the app,** with the person's own key | Yes | 58, 61 | 14 to 29 | |
 | 41 | Optional logs: rules, and storage that stays on the phone | No | Gate 1, 4, 24 | 11 to 23 | |
 | 42 | Optional logs on the phone | Yes | 8, 12, 41 | 13 to 23 | |
 | 43 | "Say more": typed words become suggested taps | Yes | 42 | 13 to 26 | 40 sentences |
@@ -285,11 +286,11 @@ None of them stops the first wrist version.
 
 | Lane | Files | Steps |
 |---|---|---|
-| Rules | `packages/Core`, `packages/Measure`, `vectors/` | 2, 3, 8 (math), 11, 14, 24, 25, 27, 30 (rules), 31, 41 (rules), 45 and 46 (rules) |
+| Rules | `packages/Core`, `core/`, `packages/Measure`, `vectors/` | 2, 3, 8 (math), 11, 14, 24, 25, 27, 30 (rules), 31, 41 (rules), 45 and 46 (rules), 61 |
 | Data | `packages/Store`, `server/`, `schemas/` | 4, 15, 16, 17, 21 (server), 28, 30 (file), 41 (storage), 44 (storage) |
 | Apps | `apple/` | 5, 6, 7, 8 (reading), 9, 10, 12, 18 to 23, 26, 29, 30 (screens), 32 to 37, 42 to 48 |
 
-- **Reviewed by a second agent that wrote none of it:** steps 2, 4, 7, 11, 15, 16, 21, 25, 30, 44, 45, 55, 58 and 60. These cover pain stops, data loss, location, sign-in, deletion and the limits on losing weight.
+- **Reviewed by a second agent that wrote none of it:** steps 2, 4, 7, 11, 15, 16, 21, 25, 30, 44, 45, 55, 58, 60 and 61. These cover pain stops, data loss, location, sign-in, deletion and the limits on losing weight.
 - **Build in parallel what can be.** The owner chose this over finishing one release at a time. A step starts when what it needs is done, whatever release it is in. Gates still decide what the owner relies on, and every OK point still waits for the owner.
 - **Share the main Mac.** Other projects run there. At most about 5 agents at once, builds at low priority with few jobs, one heavy job at a time, and none while the 1-minute load is 60 or more. [Which checks to run when](../AGENTS.md#commands).
 - **Three copies of the app**, each with its own bundle ID and its own icon color, so a test can never touch real data:
@@ -679,6 +680,19 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
 - **Order:** the rule goes straight into the Rust core, after the load rules have moved and with step 53. The page comes with step 56.
 - **Builds:** [the load, the usual and "still tired"](recommendation.md#load-per-muscle-group), from logged and imported sets.
 - **Done when:** an imported history gives a level on the first day. The same sets give the same load, however long the lift took. With tired legs no quality or long run is picked at any level. No pick gets harder than without this step. A set without a rating never counts as easy only because the rating is missing.
+
+### 61. The rules in one Rust core
+
+- **Builds:** [the core](architecture.md#the-rust-core), one rule at a time: pain first, then the daily plan and the load rules, then the rest.
+- **Order of the parts for pain:** the rules in Rust beside the Swift ones, which is done. Then joined to Swift with UniFFI and built for the watch and phone, first in a simulator. Then the apps use them, and the Swift ones go.
+- **Done when,** for each rule: the stories and the many invented cases give the same in both, on Linux and on a watch. No limit changes on the way: a mistake found in the Swift rules is fixed in both, as a change of its own.
+- **Before the Swift pain rules go,** the comparison also needs:
+  - two sore spots at once, in both orders, with different caps and with the same area
+  - every day of a story in place of three, so that a cap lifted a day early shows
+  - the exact edges: a visit that ends yesterday, today and tomorrow, a quiet sign as it runs out, and days off, worse days and unsettled days one below and one at their limit
+  - an error for every field in the file that Rust doesn't read, also inside a list of cases
+  - each of the 89 planted mistakes that nothing noticed: caught, or shown to change nothing.
+- **To settle in Swift first:** `suggestVisitDays` of 0 divides by zero, counting on the last day of the calendar never ends, and two visits with the same ID and time have no fixed order. No setting or screen of the app leads there today.
 
 ### 58. Plan with Claude by copy and paste
 
