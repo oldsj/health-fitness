@@ -27,7 +27,16 @@ private struct ServerSection: View {
 
     var body: some View {
         Section {
-            if let link {
+            if let user = link?.asksAbout {
+                Text("Is the training on this server yours?").font(.headline)
+                Text(
+                    """
+                    The server has lifts, and none of them are on this iPhone. So this can be the key of somebody else. \
+                    Nothing was sent, and nothing was taken from there.
+                    """)
+                Button("It's mine. Bring them together") { model.bringTogether(with: user) }
+                Button("It isn't mine. Stop sending") { model.stopSending() }
+            } else if let link {
                 LabeledContent("Sent everything", value: server.isSending ? "Sending…" : link.sentAllAt.words)
                 LabeledContent("Still to send", value: link.waiting == 0 ? "Nothing" : "\(link.waiting)")
                 LabeledContent("Last backup there", value: link.backupAt.words)
@@ -46,20 +55,29 @@ private struct ServerSection: View {
                 }
             }
             if needsKey { KeyRows() }
-            if link != nil { Button("Stop sending") { model.stopSending() } }
+            if let link, link.asksAbout == nil { Button("Stop sending") { model.stopSending() } }
         } header: {
             Text("Your server")
         } footer: {
-            Text(link == nil ? Self.before : Self.after)
+            Text(link.map { $0.asksAbout == nil ? Self.after : Self.asking } ?? Self.before)
         }
     }
 
     private static let before = """
-        A second copy of your training, on a server of your own at Cloudflare, sent as you go. Your nights with \
-        heart rate and HRV, how you felt, your notes, your week and your goals go too. Body weight, routes and \
-        every other reading from Apple Health stay on this iPhone. Nothing is sent before you tap the button.
+        A second copy of your training, on a server of your own at Cloudflare, sent as you go. These go there:
+
+        Your workouts, with times, distance, splits, average heart rate and effort. Every set you lift. Your \
+        nights, with sleep, heart rate and HRV. How you feel, your sore spots, and what a doctor or physio said \
+        about them. Your answers and notes, your week, your goals, and what the app picked for each day.
+
+        Body weight, routes and every other reading from Apple Health stay on this iPhone. Nothing is sent before \
+        you tap the button.
 
         The key is the service token that was made for this iPhone. It stays on this iPhone and isn't shown again.
+        """
+    private static let asking = """
+        It's yours if you logged lifts with this app before, on another iPhone or before you installed it again. \
+        Once the two are together, they can't be taken apart.
         """
     private static let after = """
         "Stop sending" forgets the key. What is on this iPhone stays, and so does what is on the server.
@@ -93,7 +111,7 @@ private struct KeyRows: View {
             Text("It needs both, the Client ID and the Client Secret. Paste one after the other.")
                 .foregroundStyle(.quietText)
         }
-        Button("Send my training, lifts, sore spots and answers to my own server at Cloudflare") {
+        Button("Send my training, nights, sore spots and answers to my own server at Cloudflare") {
             guard let key else { return }
             (text, isStarting) = ("", true)
             Task {
@@ -137,6 +155,11 @@ extension ServerProblem {
             """
             Something else answered in place of the server, such as a sign-in page. Nothing was taken from it, \
             and everything is still here. If this stays, the key may have ended: stop sending, and paste a new one.
+            """
+        case .notUnderstood:
+            """
+            The server couldn't use what this app sent. One of the two probably has to be updated. Everything is \
+            still on this iPhone.
             """
         case .noKey: "The key isn't on this iPhone any more. Paste it again to go on."
         case .notSaved: "What came from the server couldn't be saved. The app tries again by itself."

@@ -111,6 +111,24 @@ extension Phone {
     #expect(try phone.known().nights?.count == 80)
 }
 
+/// After the app was installed again, the nights came back from the server or a copy, and this phone is another device.
+@Test func aNightThatThisPhoneDidNotReadIsNeverDeleted() async throws {
+    let (first, second) = (try Phone(), try Phone())
+    let health = FakeNights(at: now)
+    try await first.read(health)
+    _ = try second.store.bringIn(first.store.export(), now: now, in: zone, own: nil)
+    await health.cut(31, to: 0)
+    try await second.read(health)
+    #expect(try second.night(31) != nil && second.known().nights?.count == 80)
+
+    // One that it read itself still goes with the one in Health.
+    await health.cut(30, to: 4)
+    try await second.read(health)
+    await health.cut(30, to: 0)
+    try await second.read(health)
+    #expect(try second.night(30) == nil)
+}
+
 /// A Tuesday with a quality run.
 @Test func waitsForLastNightAndSaysWhatItChanged() async throws {
     let phone = try Phone()

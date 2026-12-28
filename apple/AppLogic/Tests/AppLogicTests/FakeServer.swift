@@ -25,6 +25,10 @@ final class FakeServer: Sendable {
         var cuts: [Cut?] = []
         /// In place of the answer.
         var says: (@Sendable () -> (status: Int, headers: [String: String], body: String))?
+        /// Happens once, while the next request is on its way.
+        var meanwhile: (@Sendable () -> Void)?
+        /// What the keys of other users reach, by their Client IDs.
+        var others: [String: FakeServer] = [:]
         /// What came in, whole.
         var requests: [(URLRequest, body: String)] = []
     }
@@ -39,6 +43,10 @@ final class FakeServer: Sendable {
     static let invented = ServerKey(
         clientID: String(repeating: "1a", count: 16) + ".access",
         clientSecret: "invented-" + String(repeating: "2b", count: 32))
+    /// Of another user.
+    static let another = ServerKey(
+        clientID: String(repeating: "3c", count: 16) + ".access",
+        clientSecret: "invented-" + String(repeating: "4d", count: 32))
 
     func set(_ change: (inout sending State) -> Void) { state.withLock { change(&$0) } }
     var requests: [String] { state.withLock { $0.requests.map(\.body) } }
@@ -61,7 +69,14 @@ final class FakeServer: Sendable {
     // MARK: Answering
 
     fileprivate func answer(_ request: URLRequest, _ body: Data) -> (HTTPURLResponse, Data)? {
-        state.withLock { state in
+        let id = request.value(forHTTPHeaderField: "CF-Access-Client-Id") ?? ""
+        if let other = state.withLock({ $0.others[id] }) { return other.answer(request, body) }
+        let meanwhile = state.withLock { state in
+            defer { state.meanwhile = nil }
+            return state.meanwhile
+        }
+        meanwhile?()
+        return state.withLock { state in
             state.requests.append((request, String(decoding: body, as: UTF8.self)))
             let cut = state.cuts.isEmpty ? nil : state.cuts.removeFirst()
             if cut == .beforeTheServer { return nil }

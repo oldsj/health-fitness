@@ -3,6 +3,7 @@ import Store
 
 /// The one address of the user's server that the app uses.
 public struct ServerAddress: Hashable, Sendable {
+    let host: String
     let sync: URL
 
     /// - Parameter host: From the build settings, such as `training.example.com`, without `https://`: there is no other
@@ -11,7 +12,7 @@ public struct ServerAddress: Hashable, Sendable {
         guard let host, host.wholeMatch(of: /[0-9A-Za-z]([0-9A-Za-z.\-]*[0-9A-Za-z])?(:[0-9]{1,5})?/) != nil,
             let sync = URL(string: "https://\(host)/v1/sync")
         else { return nil }
-        self.sync = sync
+        (self.host, self.sync) = (host.lowercased(), sync)
     }
 }
 
@@ -27,6 +28,8 @@ public enum ServerProblem: String, Error, Sendable {
     case otherUser
     /// Something that isn't our server's answer, such as a login page, a redirect or an empty page.
     case oddAnswer
+    /// 400, 404 or 413 from our own server. The app and the server don't fit together.
+    case notUnderstood
     /// Sending is on, and the key isn't there any more.
     case noKey
     /// Something here couldn't be read or saved.
@@ -37,7 +40,7 @@ public enum ServerProblem: String, Error, Sendable {
     public var needsUser: Bool {
         switch self {
         case .noConnection, .notNow, .notSaved: false
-        case .unknownPhone, .otherUser, .oddAnswer, .noKey: true
+        case .unknownPhone, .otherUser, .oddAnswer, .notUnderstood, .noKey: true
         }
     }
 }
@@ -118,13 +121,18 @@ struct ServerCall: Sendable {
         _ data: Data, _ response: HTTPURLResponse, sent: Int, store: RecordID?, cursor: Int
     ) throws -> Reply {
         switch response.statusCode {
-        case 200, 409: break
         case 401: throw ServerProblem.unknownPhone
         case 429, 500...: throw ServerProblem.notNow
-        default: throw ServerProblem.oddAnswer
+        default: break
         }
         guard response.mimeType == "application/json", case .object(let fields)? = try? JSON(parsing: data)
         else { throw ServerProblem.oddAnswer }
+        switch (response.statusCode, fields["error"]) {
+        case (200, _), (409, _): break
+        case (400, .string("bad_request")), (404, .string("not_found")), (413, .string("too_large")):
+            throw ServerProblem.notUnderstood
+        default: throw ServerProblem.oddAnswer
+        }
         let said = fields["store_id"].flatMap(RecordID.init(json:))
         if response.statusCode == 409 {
             guard fields["error"] == .string("store_changed"), let said else {

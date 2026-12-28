@@ -738,6 +738,11 @@ final class AppModel {
         await askForNextNight()
     }
 
+    /// The user said that what is on the server is their own.
+    func bringTogether(with user: RecordID) {
+        _ = attempt("That wasn't saved") { try server?.isOwn(user) }
+    }
+
     func stopSending() {
         _ = attempt("That wasn't saved") { try server?.stop() }
         cancelNight()

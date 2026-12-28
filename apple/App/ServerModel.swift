@@ -18,6 +18,9 @@ final class ServerModel {
     @ObservationIgnored private var lastTry: Date?
     @ObservationIgnored private var next: (at: Date, task: Task<Void, Never>)?
     @ObservationIgnored private var isLifting = false
+    @ObservationIgnored private var running: Task<Bool, Never>?
+    /// The user turned it on while a try with an older key was on its way out.
+    @ObservationIgnored private var startsAgain = false
 
     /// `nil` in a build without an address.
     ///
@@ -29,7 +32,7 @@ final class ServerModel {
         self.store = store
         self.onNews = onNews
         sync = ServerSync(store, address: address, vault: KeychainVault(), build: build ?? "")
-        try? sync.forgetLeftoverKey()
+        try? sync.forgetLeftoverKey(now: .now)
         look(isLifting: false)
     }
 
@@ -38,7 +41,9 @@ final class ServerModel {
         self.isLifting = isLifting
         link = try? store.read { try $0.server() }
         let problem = link?.problem.flatMap(ServerProblem.init)
-        guard let link, link.isOn, link.hasNew, problem?.needsUser != true else { return }
+        guard let link, link.isOn, link.asksAbout == nil, link.hasNew, problem?.needsUser != true else {
+            return
+        }
         plan(
             at: ServerTimes.next(after: lastTry, isLifting: isLifting, hasFailed: problem != nil, now: .now))
     }
@@ -59,16 +64,20 @@ final class ServerModel {
         next?.task.cancel()
         next = nil
         let run = Task { [sync] in await sync.run() }
+        running = run
         let time = BackgroundTime { run.cancel() }
         let hasNews = await withTaskCancellationHandler {
             await run.value
         } onCancel: {
             run.cancel()
         }
-        isSending = false
+        (isSending, running) = (false, nil)
         // This looks too.
         if hasNews { onNews() } else { look(isLifting: isLifting) }
         time.end()
+        guard startsAgain else { return }
+        startsAgain = false
+        Task { await send() }
     }
 
     private func plan(at date: Date) {
@@ -93,17 +102,27 @@ final class ServerModel {
 
     /// The user pasted the key and tapped the button that says what goes where. Returns whether it is on.
     func turnOn(_ key: ServerKey) async -> Bool {
+        running?.cancel()
         let isOn = await Task.detached { [sync] in (try? sync.turnOn(key, now: .now)) != nil }.value
         look(isLifting: isLifting)
-        if isOn { Task { await send() } }
-        return isOn
+        guard isOn else { return false }
+        if isSending { startsAgain = true } else { Task { await send() } }
+        return true
+    }
+
+    /// The user said that the data they were asked about is their own.
+    func isOwn(_ user: RecordID) throws {
+        try sync.isOwn(user, now: .now)
+        look(isLifting: isLifting)
+        Task { await send() }
     }
 
     /// What is here stays, and so does what is there.
     func stop() throws {
         defer {
+            running?.cancel()
             next?.task.cancel()
-            next = nil
+            (next, startsAgain) = (nil, false)
             look(isLifting: isLifting)
         }
         try sync.stop(now: .now)

@@ -279,12 +279,14 @@ CREATE TABLE health_day (
 ) STRICT, WITHOUT ROWID;
 INSERT INTO health_day VALUES('bodyMass','2026-03-02',70.0,NULL,NULL,'kg');
 CREATE TABLE server (
-    one INTEGER PRIMARY KEY CHECK (one = 1), is_on INTEGER NOT NULL, user_id TEXT, store_id TEXT,
-    cursor INTEGER NOT NULL, has_read_all INTEGER NOT NULL, began_at TEXT NOT NULL, sent_all_at TEXT, lifts_sent INTEGER NOT NULL,
-    backup_at TEXT, problem TEXT, app_build TEXT NOT NULL, unread_from INTEGER
+    one INTEGER PRIMARY KEY CHECK (one = 1), is_on INTEGER NOT NULL, host TEXT NOT NULL, turn TEXT NOT NULL,
+    user_id TEXT, asks_about TEXT, store_id TEXT, cursor INTEGER NOT NULL, has_read_all INTEGER NOT NULL,
+    began_at TEXT NOT NULL, sent_all_at TEXT, lifts_sent INTEGER NOT NULL, backup_at TEXT, problem TEXT,
+    app_build TEXT NOT NULL, unread_from INTEGER
 ) STRICT;
 CREATE TABLE server_version (
-    kind TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL, PRIMARY KEY (kind, id)
+    kind TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL, came_from_there INTEGER NOT NULL,
+    PRIMARY KEY (kind, id)
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE server_refused (
     kind TEXT NOT NULL, id TEXT NOT NULL, hash TEXT NOT NULL, reason TEXT NOT NULL, at TEXT NOT NULL,

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import AppLogic
@@ -23,9 +24,7 @@ private struct Client {
 
     /// The invented file with one of every kind.
     func fill() throws {
-        let file = URL(filePath: #filePath).appending(path: "../../../../../vectors/store/export-7.json")
-        _ = try phone.store.bringIn(
-            Data(contentsOf: file.standardized), now: now, in: zone, own: "com.example.app")
+        _ = try phone.store.bringIn(invented(), now: now, in: zone, own: "com.example.app")
     }
     @discardableResult
     func run(at time: Date = now) async -> Bool {
@@ -36,6 +35,25 @@ private struct Client {
         get throws { try phone.store.read { try $0.records().map(\.json.text) }.sorted() }
     }
     var waiting: [Record] { get throws { try phone.store.read { try $0.unsent(to: ServerLink.peer) } } }
+}
+
+private func invented() throws -> Data {
+    let file = URL(filePath: #filePath).appending(path: "../../../../../vectors/store/export-7.json")
+    return try Data(contentsOf: file.standardized)
+}
+
+/// The first lift of the invented file, as if it had been logged somewhere else. It is finished with entry 17, taken up
+/// again, and finished with the last one.
+private func anotherLift() throws -> [Record] {
+    let events = try ExportFile.read(invented()).filter { $0.kind == .liftEvent }
+        .compactMap { try Saved<LiftEvent>($0) }
+    let old = try #require(events.first { $0.body.counter == 25 }?.body.sessionID)
+    let lift = RecordID.new()
+    return events.filter { $0.body.sessionID == old }.sorted { $0.body.counter < $1.body.counter }.map {
+        Record(
+            kind: .liftEvent, id: .new(), editedAt: $0.editedAt, deviceID: $0.deviceID,
+            body: LiftEvent(sessionID: lift, counter: $0.body.counter, $0.body.what).json)
+    }
 }
 
 /// A record of another phone.
@@ -193,6 +211,140 @@ func aCutConnectionLosesAndDoublesNothing(cut: FakeServer.Cut, after good: Int) 
     #expect(try client.link.problem == nil && client.waiting.isEmpty && server.records == all)
 }
 
+/// The answer to an older key comes after the user stopped, and began again with the right one. All at the same moment,
+/// so that only what was drawn for each start can tell them apart.
+@Test(arguments: [nil, FakeServer.Cut.beforeTheAnswer], [0, 1])
+func anAnswerToAnOlderKeyNeverCountsForTheNextOne(cut: FakeServer.Cut?, after good: Int) async throws {
+    let (server, other) = (FakeServer(), FakeServer(phones: [FakeServer.another]))
+    server.set { $0.others = [FakeServer.another.clientID: other] }
+    other.put(try anotherLift()[0].json)
+    let client = try Client(server, isOn: false)
+    try client.fill()
+    let all = try client.records
+    try client.sync.turnOn(FakeServer.another, now: now)
+    let sync = client.sync
+    let isChanged = Mutex(false)
+    @Sendable func changeKey() {
+        isChanged.withLock { $0 = true }
+        try? sync.stop(now: now)
+        try? sync.turnOn(FakeServer.invented, now: now)
+    }
+    other.set { state in
+        state.cuts = Array(repeating: nil, count: good) + [cut]
+        state.meanwhile = good == 0 ? changeKey : { other.set { $0.meanwhile = changeKey } }
+    }
+    #expect(await client.run() == false)
+    #expect(isChanged.withLock { $0 } && other.requests.count == good + 1)
+    var link = try client.link
+    #expect(link.isOn && link.userID == nil && link.asksAbout == nil && link.storeID == nil)
+    #expect(try link.problem == nil && client.records == all)
+
+    await client.run()
+    link = try client.link
+    #expect(link.userID == server.state.withLock { $0.user } && link.waiting == 0)
+    #expect(try server.records == all && client.records == all)
+    #expect(other.requests.allSatisfy { $0.contains(#""changes":[]"#) } && other.records.count == 1)
+}
+
+/// The first key that a phone gets can be somebody else's. Nothing is brought together before the user said that both are
+/// theirs, and if not, the next key starts as the first one.
+@Test(arguments: [true, false]) func liftsThatShareNothingStayApartUnasked(isOwn: Bool) async throws {
+    let server = FakeServer()
+    let source = try Client(server)
+    try source.fill()
+    await source.run()
+    server.set { $0.page = 20 }
+    let (there, asked) = (server.records, server.requests.count)
+    let client = try Client(server)
+    let lift = try anotherLift()
+    try client.phone.store.write(now: now) { _ = try $0.merge(lift) }
+    let here = try client.records
+
+    #expect(await client.run() == false)
+    let user = try #require(try client.link.asksAbout)
+    #expect(try user == server.state.withLock { $0.user } && client.link.userID == nil)
+    let looked = server.requests.count
+    #expect(server.requests.dropFirst(asked).allSatisfy { $0.contains(#""changes":[]"#) })
+    // Nobody has answered yet.
+    await client.run(at: after(1))
+    #expect(server.requests.count == looked)
+    #expect(try client.records == here && server.records == there && client.waiting.count == lift.count)
+
+    if isOwn {
+        try client.sync.isOwn(user, now: after(2))
+        #expect(await client.run(at: after(2)))
+        #expect(try client.link.userID == user && client.waiting.isEmpty)
+        #expect(try client.records == server.records)
+        #expect(Set(server.records).isSuperset(of: there + here))
+        return
+    }
+    try client.sync.stop(now: after(2))
+    #expect(try client.link.asksAbout == nil && client.link.userID == nil && client.vault.read() == nil)
+    let right = RecordID.new()
+    server.set { state in (state.user, state.store, state.rows, state.last) = (right, .new(), [:], 0) }
+    try client.sync.turnOn(FakeServer.invented, now: after(3))
+    await client.run(at: after(3))
+    #expect(try client.link.userID == right && server.records == here && client.records == here)
+}
+
+/// One lift entry in both places is enough, wherever it is there.
+@Test func aPhoneWithALiftThatIsThereIsNotAsked() async throws {
+    let server = FakeServer()
+    let source = try Client(server)
+    try source.fill()
+    let lift = try anotherLift()
+    try source.phone.store.write(now: now) { _ = try $0.merge(lift) }
+    await source.run()
+    server.set { $0.page = 20 }
+    let client = try Client(server)
+    try client.phone.store.write(now: now) { _ = try $0.merge([lift[24]]) }
+    await client.run()
+    #expect(try client.link.asksAbout == nil && client.link.problem == nil)
+    #expect(try client.records == source.records)
+}
+
+/// On a new phone, the first part of what the server has ends in the middle of a lift, and the rest takes a while. The
+/// phone must not finish it. A lift that nobody finished still ends, and so does one that was here before.
+@Test(arguments: [true, false]) func aLiftThatIsStillComingIsNotEnded(isFinished: Bool) async throws {
+    let server = FakeServer()
+    let lift = try anotherLift().prefix(isFinished ? 25 : 16)
+    for record in lift { server.put(record.json) }
+    server.put(try fromElsewhere { try $0.saveFeel(.fine, on: Day(today)) })
+    server.set { state in
+        state.page = 16
+        state.cuts = [nil, nil, .beforeTheServer]
+    }
+    let client = try Client(server)
+    let store = client.phone.store
+    func ends(_ lift: RecordID) throws -> Int {
+        try store.read { try $0.saved(LiftEvent.self) }.count {
+            if case .finished = $0.body.what { $0.body.sessionID == lift } else { false }
+        }
+    }
+    func live() throws -> Set<RecordID> {
+        try store.read { Set(try $0.lifts().filter { $0.state == .live }.map(\.id)) }
+    }
+    await client.run()
+    let id = try #require(try live().first)
+    #expect(try !client.link.hasReadAll)
+    // Left open on the watch.
+    let own = try anotherLift().prefix(16)
+    try store.write(now: now) { _ = try $0.merge(Array(own)) }
+    try store.endLiftsLeftOpen(now: after(1), in: zone)
+    #expect(try live() == [id])
+
+    // The server stays away.
+    server.set { $0.cuts = [.beforeTheServer] }
+    await client.run(at: after(2))
+    try store.endLiftsLeftOpen(now: after(3), in: zone)
+    #expect(try live() == [id] && ends(id) == 0)
+
+    await client.run(at: after(4))
+    #expect(try client.link.hasReadAll)
+    try store.endLiftsLeftOpen(now: after(5), in: zone)
+    #expect(try live().isEmpty && ends(id) == (isFinished ? 2 : 1))
+}
+
 /// Weight goals, food answers and the daily log will be such kinds.
 @Test func aKindThatStaysOnThePhoneNeitherGoesNorComes() async throws {
     let server = FakeServer()
@@ -259,8 +411,10 @@ private let odd = [
     Odd(
         testDescription: "blocked", status: 403, headers: ["Content-Type": "text/html"], body: "<html></html>"
     ),
-    Odd(testDescription: "not found", status: 404, body: #"{"error":"not_found"}"#),
-    Odd(testDescription: "bad request", status: 400, body: #"{"error":"bad_request"}"#),
+    Odd(testDescription: "not found", status: 404, body: #"{"error":"not_found"}"#, problem: .notUnderstood),
+    Odd(
+        testDescription: "bad request", status: 400, body: #"{"error":"bad_request"}"#,
+        problem: .notUnderstood),
     Odd(testDescription: "bare 409", status: 409, body: #"{"error":"store_changed"}"#),
     Odd(testDescription: "try again", status: 503, body: #"{"error":"try_again"}"#, problem: .notNow),
     Odd(testDescription: "server error", status: 500, body: #"{"error":"internal"}"#, problem: .notNow),
@@ -341,7 +495,7 @@ private func answer(
     #expect(try client.vault.read() == nil && server.requests.count == asked && client.link.waiting == 0)
     #expect(try client.records == all && server.records == all)
     try client.vault.keep(key)
-    try client.sync.forgetLeftoverKey()
+    try client.sync.forgetLeftoverKey(now: after(3))
     #expect(try client.vault.read() == nil)
 
     #expect(ServerAddress(host: "") == nil && ServerAddress(host: nil) == nil)
@@ -372,7 +526,8 @@ private func answer(
     let state = client.phone.file.state
     let lifts = try client.phone.store.read { try $0.liftCount() }
     #expect(try lifts > 0 && state.needsCopy(now: now, lifts: lifts, server: client.link) == .liftsHaveNone)
-    server.set { $0.cuts = [nil, .beforeTheAnswer] }
+    // After whose data it is, and whether it has other lifts.
+    server.set { $0.cuts = [nil, nil, .beforeTheAnswer] }
     await client.run()
     #expect(try state.needsCopy(now: now, lifts: lifts, server: client.link) == .liftsHaveNone)
     await client.run()
@@ -380,7 +535,7 @@ private func answer(
     let twoWeeks = after(14 * 24 * 60)
     #expect(try state.needsCopy(now: twoWeeks, lifts: lifts, server: client.link) == .fileIsOld)
     try client.phone.store.write(now: twoWeeks) { try $0.saveFeel(.tired, on: Day(today)) }
-    #expect(try state.needsCopy(now: twoWeeks, lifts: lifts, server: client.link) == .other, "one waits")
+    #expect(try state.needsCopy(now: twoWeeks, lifts: lifts, server: client.link) == .fileIsOld, "one waits")
     #expect(try client.link.warnings(now: after(47 * 60)).isEmpty)
     #expect(try client.link.warnings(now: after(49 * 60)) == [.notAllSent, .noBackup])
     try client.sync.stop(now: now)

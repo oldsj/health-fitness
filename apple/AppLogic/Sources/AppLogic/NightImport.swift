@@ -155,7 +155,8 @@ struct NightReader {
 
     /// Returns whether there was a night.
     ///
-    /// - Parameter deletes: A saved night that Health doesn't have goes.
+    /// - Parameter deletes: A saved night that Health doesn't have goes, if this phone read it from Health. One that
+    ///   came from the server or a copy stays: this phone's Health may never have had it.
     func read(
         _ days: ClosedRange<LocalDate>, hasDeleted: Bool = false, deletes: Bool = true
     ) async throws -> Bool {
@@ -186,7 +187,7 @@ struct NightReader {
             let here = Set(found.map(\.day))
             for old in try writer.reader.all(
                 DailyMetric.self, days: Day(days.lowerBound)...Day(days.upperBound))
-            where !here.contains(old.body.day)
+            where !here.contains(old.body.day) && old.deviceID == store.deviceID
                 && sharedFrom.map({ old.body.day.date > $0 }) ?? true
             {
                 try writer.delete(DailyMetric.self, old.id)

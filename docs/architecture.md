@@ -350,6 +350,7 @@ The day has to be right before anyone opens the app, on the watch too. So on the
 - **The first time** it reads the last 80 nights, 10 at a time and newest first, and can stop at any point. No night counts before all of them are in, so the usual never comes from a few. The baseline needs 60 days, and the Body screen shows it for the last 14.
 - **After that** it reads last night and the one before each time, because heart readings can arrive after the sleep, and any night that an anchored query names. Health doesn't say from when a deleted sample was, so after one all 80 are read again, last night first.
 - **What isn't there is left out** and named in `missing`: `asleep` if part of the night wasn't recorded, `hrv` and `sleeping_hr`. If Health shows no sleep at all, nothing is deleted here, because the permission may be gone.
+- **A night that is gone from Health goes here too, but only if this phone read it.** One from the server or a copy stays, because this phone's Health may never have had it. After the app was installed again, its old nights count as such: one that the user then deletes in Health stays in the app. That is the safe side, because the delete would go to the server too.
 - **The score isn't in `daily_metric`.** It depends on the 60 days before it, so it is worked out when it's needed. Each pick keeps the one it was made with.
 - **An app that was set up before it read sleep** has to ask first: reading a type that the user was never asked about is an error. `statusForAuthorizationRequest` tells, and then Today shows a card with a button.
 
@@ -487,9 +488,10 @@ health_day     (kind, day, value, min, max, unit)                 -- key: kind a
                -- no record: never synced, exported or in a copy, see health.md
 
 -- what the phone knows of the server. No records either, and never in an export. The key isn't here
-server         (is_on, user_id, store_id, cursor, has_read_all, began_at, sent_all_at,
-                lifts_sent, backup_at, problem, app_build, unread_from)                  -- one row
-server_version (kind, id, version)                                -- the version last seen there
+server         (is_on, host, turn, user_id, asks_about, store_id, cursor, has_read_all, began_at,
+                sent_all_at, lifts_sent, backup_at, problem, app_build, unread_from)     -- one row
+               -- turn: drawn each time sending is turned on. asks_about: the user it asks about
+server_version (kind, id, version, came_from_there)               -- the version last seen there
 server_refused (kind, id, hash, reason, at)                       -- hash: of the version that was refused
 
 -- recorded by our app
@@ -773,8 +775,11 @@ A `record` is the same as in the [export file](../schemas/README.md). A deleted 
 
 - **Nothing goes out before the user pasted this phone's key in Settings and tapped the button** that says what goes where. A build without an address has no such section. The address is `SERVER_HOST_LIVE` in `apple/Config`, and `SERVER_HOST_LAB` for the test copy, so the test copy can't reach the real data.
 - **The first request holds no records.** It only asks whose data the server has, and in which store. The answer's `user_id` stays on the phone, also after "Stop sending", so a key that belongs to someone else is noticed later too. An answer without a `user_id` counts as someone else's.
+- **The first key on a phone can be someone else's,** and what was brought together once can't be taken apart. So a phone that knows no user yet looks through the store first, and takes nothing from it. If there are lifts here and there, and no `lift_event` is in both, it stops and asks whether the data is the user's own. Until they answer, nothing is sent, taken in or remembered as theirs. **What it can't recognize:** a store without lifts, such as an empty one of someone else, or a phone without lifts. Then it goes on without a question. So check which user a phone is registered for before its key is pasted. If it went wrong, the phone keeps that user and refuses the right key. The way out is to save a copy, install the app again, and bring the copy in **[Not confirmed]**. The look reads the store once more, which is 10 answers for 5,000 records, and only the first time.
+- **Each time sending is turned on counts by itself** (`turn`). An answer that comes after the user stopped, or after they began again with another key, changes nothing. A new address in the build counts as off until the user turns it on again, and nothing is known of its users yet.
 - **An answer counts only as a whole.** Another store than the one asked for, fewer results than changes, versions out of order, a cursor that goes back, or anything but our JSON is no answer: nothing is taken from it and nothing is confirmed. A good one is taken in with one transaction: what it saved, what is new, and the cursor. If the app ends before that, all of it comes again.
-- **Only a 401 says that the server doesn't know this phone.** 429, 503 and any other 5xx mean later. A redirect, a web page or a 403 comes from something in between. None of them deletes or forgets anything, and neither does the 401.
+- **Only a 401 says that the server doesn't know this phone.** 429, 503 and any other 5xx mean later. A redirect, a web page or a 403 comes from something in between. None of them deletes or forgets anything, and neither does the 401. Our own 400, 404 or 413 means that the app and the server don't fit together, and Settings says that.
+- **A lift that is still coming isn't ended.** The phone saves a lift that was [left open](ui.md#a-lift-with-long-breaks) as of its last set. While it reads a store for the first time, one that came from there can only look open, so that waits until everything was read, or for a day. A lift that was here before isn't affected.
 - **What this version can't read is never lost.** A record from a newer version of the app, or one that can't be merged, is left out, and the others come in. The phone remembers from where, and reads from there again after an update of the app. It never sends its own version over one that it couldn't read.
 - **To send another kind,** say so in `Kind.goesToServer`. A kind that doesn't go is refused here too if it comes. After an update with a new kind, the phone connects again by itself.
 - **When:** as the app comes to the front, 10 seconds after a save, so that what belongs together goes together, and once a night in the same background task as [the copy](#before-the-server-ships), if the system gives it time. During a lift at most every 15 minutes, because the sets are on the watch and the phone already. After a failure 5 minutes later. If the user has to put something right, only when the app comes to the front and at night.

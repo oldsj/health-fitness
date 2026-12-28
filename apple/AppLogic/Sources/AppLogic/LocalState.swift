@@ -91,7 +91,7 @@ public struct LocalState: Codable, Equatable, Sendable {
         case liftsMayBeMissing
         /// The last copy is old and lifts came in since, or many did.
         case newLifts
-        /// The user's server has everything, and only the file is old or missing.
+        /// The user's server has a copy, also if a little still waits, and only the file is old or missing.
         case fileIsOld
         case other
     }
@@ -118,7 +118,9 @@ public struct LocalState: Codable, Equatable, Sendable {
         {
             return nil
         }
-        if let server, server.sentAllAt != nil, server.waiting == 0 { return .fileIsOld }
+        if let server, onServer > 0 || server.sentAllAt != nil || server.hasReadAll && !server.hasNew {
+            return .fileIsOld
+        }
         return copiedLifts.map { lifts > $0 } == true ? .newLifts : .other
     }
 
