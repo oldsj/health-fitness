@@ -68,6 +68,8 @@ struct AddSources: View {
                     )
                 }
             }
+            // There is no bar above it.
+            .contentMargins(.top, 28, for: .scrollContent)
         }
         .problemAlert($problem)
         .onChange(of: model.problem?.id) {
@@ -226,10 +228,15 @@ struct MoreHealth: View {
                         "It doesn't ask for doctor's records, medications, cycle and sexual health, or mood.")
                 } footer: {
                     Text(
-                        "On Apple's page, turn on what you like, and choose all data, not only the last 30 days."
+                        """
+                        On Apple's page, turn on what you like and scroll to the end. Then choose all data, not only \
+                        the last 30 days.
+                        """
                     )
                 }
-                Section { Button("Not now") { dismiss() }.frame(maxWidth: .infinity) }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Not now") { dismiss() } }
             }
         }
         // Apple's page can't come up while this one is still going.
