@@ -14,6 +14,8 @@ struct Opening: View {
         Group {
             if model.local.hasBegun { WeeksFallIntoPlace(goOn: goOn) } else { FirstPage() }
         }
+        // On a wide screen, such as an open iPhone Duo, a column in the middle that is easy to read.
+        .frame(maxWidth: 560)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.paper)
     }

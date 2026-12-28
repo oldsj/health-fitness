@@ -92,6 +92,8 @@ struct WeeksFallIntoPlace: View {
             Button("Add another source") { (isAdding, staysHere, model.isAddingSource) = (true, true, true) }
                 .frame(minHeight: 44)
         }
+        // The largest text would leave no room for the weeks.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 22)
         .padding(.top, 8)
         .background(.paper)
