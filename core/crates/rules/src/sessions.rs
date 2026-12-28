@@ -310,20 +310,26 @@ impl Walk {
         self.is_planned || self.minutes >= config.counts_from_minutes
     }
 
-    /// A long walk uses up a training day, and so does a harder one that isn't very short. Any other one
-    /// is rest, planned or not.
+    /// The user's own rating. Apple's estimate decides nothing here: a brisk walk to the store is no
+    /// workout.
+    fn own_effort(&self) -> Option<f64> {
+        value(self.effort.filter(|it| it.is_own))
+    }
+
+    /// A long walk uses up a training day, and so does a shorter one that the user rated harder than
+    /// easy, if it isn't very short. Any other one is rest, planned or not.
     pub(crate) fn is_training(&self, config: &TrainingConfig) -> bool {
-        let is_harder = value(self.effort).is_some_and(|it| it > config.easy_effort);
+        let is_harder = self.own_effort().is_some_and(|it| it > config.easy_effort);
         self.minutes > config.rest_ride_max_minutes
             || (is_harder && self.minutes >= config.counts_from_minutes)
     }
 
     /// Counts like a hard run for the days around it.
     pub(crate) fn is_hard(&self, config: &TrainingConfig) -> bool {
-        self.is_training(config) && value(self.effort).is_some_and(|it| it >= config.hard_effort)
+        self.is_training(config) && self.own_effort().is_some_and(|it| it >= config.hard_effort)
     }
 
-    /// None if it is rest.
+    /// None if it is rest. A long one takes Apple's estimate too, as a ride does.
     pub(crate) fn load(&self, config: &TrainingConfig) -> f64 {
         if self.is_training(config) {
             value(self.effort).unwrap_or(config.easy_effort) * self.minutes

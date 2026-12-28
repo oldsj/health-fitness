@@ -320,19 +320,22 @@ public struct Walk: Hashable, Codable, Sendable {
         self.isPlanned = isPlanned
     }
 
-    /// A long walk uses up a training day, and so does a harder one that isn't very short. Any other one is rest,
-    /// planned or not.
+    /// The user's own rating. Apple's estimate decides nothing here: a brisk walk to the store is no workout.
+    private var ownEffort: Double { effort?.source == .user ? effort?.value ?? 0 : 0 }
+
+    /// A long walk uses up a training day, and so does a shorter one that the user rated harder than easy, if it
+    /// isn't very short. Any other one is rest, planned or not.
     public func isTraining(_ config: TrainingConfig = TrainingConfig()) -> Bool {
         minutes > config.restRideMaxMinutes
-            || minutes >= config.countsFromMinutes && (effort?.value ?? 0) > config.easyEffort
+            || minutes >= config.countsFromMinutes && ownEffort > config.easyEffort
     }
 
     /// Counts as a `hard_run` for the days around it.
     public func isHard(_ config: TrainingConfig = TrainingConfig()) -> Bool {
-        isTraining(config) && (effort?.value ?? 0) >= config.hardEffort
+        isTraining(config) && ownEffort >= config.hardEffort
     }
 
-    /// None if it is rest.
+    /// None if it is rest. A long one takes Apple's estimate too, as a ride does.
     public func load(_ config: TrainingConfig = TrainingConfig()) -> SessionLoad {
         SessionLoad(
             value: isTraining(config) ? (effort?.value ?? config.easyEffort) * minutes : 0,

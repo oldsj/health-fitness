@@ -212,6 +212,12 @@ struct RandomTraining: Encodable {
             let km = race.km * random.pick([0.99, 1, 1.05, 1.06])
             runs.append(run("race", -max(0, days), km, random.pick([.race, .race, nil])))
         }
+        // A walk of an hour or just more or less, that the user or only Apple called hard.
+        if random.chance(0.25) {
+            let minutes = config.restRideMaxMinutes + random.pick([-10, 0, 1])
+            let effort = Effort(config.hardEffort, by: random.pick([.user, .apple]))
+            walks.append(Walk(id: "hike", day: day(-random.int(0...3)), minutes: minutes, effort: effort))
+        }
         if random.chance(0.25) {
             let row = config.maxDaysInRow + random.int(-1...1)
             for ago in 0..<max(1, row) where random.chance(0.98) {

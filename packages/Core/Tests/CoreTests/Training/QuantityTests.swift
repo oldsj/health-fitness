@@ -230,9 +230,11 @@ func log(
 
     /// Like a ride, but it is no distance, and a short easy one is rest also when it was planned.
     @Test func aWalkCountsByItsSize() {
-        func walk(_ effort: Double?, minutes: Double, isPlanned: Bool = false) -> TrainingDay {
+        func walk(
+            _ effort: Double?, by source: Effort.Source = .user, minutes: Double, isPlanned: Bool = false
+        ) -> TrainingDay {
             let walk = Walk(
-                id: "walk", day: today, minutes: minutes, effort: effort.map { Effort($0) },
+                id: "walk", day: today, minutes: minutes, effort: effort.map { Effort($0, by: source) },
                 isPlanned: isPlanned)
             return DayLog(walks: [walk], from: today, through: today, config: TrainingConfig())[today]!
         }
@@ -241,6 +243,9 @@ func log(
             #expect(!rest.isTraining && !rest.hasHardRun && rest.load == 0)
         }
         #expect(walk(7, minutes: 90).hasHardRun && !walk(6, minutes: 90).hasHardRun)
+        // Apple's estimate makes no walk a workout, and none a hard one.
+        #expect(!walk(9, by: .apple, minutes: 60).isTraining && walk(9, by: .apple, minutes: 60).load == 0)
+        #expect(walk(9, by: .apple, minutes: 61).isTraining && !walk(9, by: .apple, minutes: 61).hasHardRun)
         #expect(walk(nil, minutes: 100).load == 300 && walk(5, minutes: 100).load == 500)
         #expect(walk(8, minutes: 300).runs == 0 && walk(8, minutes: 300).runKm == 0)
     }
