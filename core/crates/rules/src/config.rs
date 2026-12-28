@@ -1,0 +1,180 @@
+use alloc::vec;
+use alloc::vec::Vec;
+
+/// The settings that the rules here use. docs/recommendation.md has the table of all of them.
+///
+/// Swift still checks that a saved setting is no looser than the rules allow
+/// (`ConfigBounds.swift`). Nothing here does that yet, so take these only from there.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Config {
+    pub pain: PainConfig,
+    pub training: TrainingConfig,
+}
+
+/// The pain rules. Changing one of these can let someone run on an injury.
+#[derive(Clone, PartialEq, Debug)]
+pub struct PainConfig {
+    // Pain that is fine during a session, by tissue. A healing bone allows none.
+    pub tendon_max: i64,
+    pub joint_max: i64,
+    pub muscle_max: i64,
+    pub bone_edge_max: i64,
+    /// The most a doctor or physio can allow.
+    pub ceiling: i64,
+    /// `stop`, whatever else is true.
+    pub severe: i64,
+    /// Settled by morning. A healing bone has to be at 0.
+    pub settled_max: i64,
+
+    // States
+    pub worse_days_to_stop: i64,
+    pub watch_days_to_stop: i64,
+    /// How far a 7-day average has to fall to count as better. Less is noise.
+    pub better_by: f64,
+    /// The 7-day average of morning pain is up by this much on the week before: `worse`.
+    pub average_up_to_worse: f64,
+    /// Up by more than this: no longer `managed`.
+    pub average_up_to_watch: f64,
+    pub settled_mornings: i64,
+    pub muscle_strain_days: i64,
+    pub managed_after_days: i64,
+    /// Days with a check-in in the last 7, below which there is too little to tell.
+    pub min_check_ins: usize,
+    pub resolved_after_days: i64,
+    pub resolved_max: i64,
+
+    // An issue the user already had
+    pub known_min_days: i64,
+    /// Days with a run in each of the last 2 weeks.
+    pub known_min_runs: i64,
+    /// The same for lifts, for an arm or shoulder.
+    pub known_min_lifts: i64,
+    pub known_hold_days: i64,
+
+    // Visits
+    pub review_quiet_days: i64,
+    /// A quiet sign counts again when pain is this much above its level at the visit.
+    pub review_extra_pain: i64,
+    pub suggest_visit_days: i64,
+    /// Groin and deep hip pain that lasts longer than this should be looked at.
+    pub deep_hip_suggest_days: i64,
+
+    // Running
+    /// How much the longest run and the week may grow with an open issue.
+    pub step: f64,
+    /// Growth back toward the old week after a stop of at least `time_off_days`.
+    pub return_step: f64,
+    pub time_off_days: i64,
+    pub watch_share: f64,
+    /// First run after `worse`: this share of the last one that felt fine. Never under the same
+    /// share of `run_cap_floor_km`, or a few bad first runs would end at 0 km.
+    pub after_worse_share: f64,
+    /// Runs within limits before quality runs return.
+    pub runs_before_quality: i64,
+    /// No speed or hills on a tendon above this.
+    pub tendon_quiet_max: i64,
+    pub joint_max_share_of_week: f64,
+    pub bone_edge_week_share: f64,
+    /// Bone edge and healing bone.
+    pub bone_return_step: f64,
+    /// Also how long a healing bone is `managed` before it closes when there is no old week to come
+    /// back to.
+    pub bone_edge_quality_after_days: i64,
+    /// After a run over the limit, the next ones are this share of it.
+    pub bone_edge_after_over_share: f64,
+    pub bone_edge_runs_after_over: i64,
+    pub bone_stress_week_share: f64,
+    /// No quality and no closing of the issue until the week is back to this share.
+    pub bone_stress_quality_share: f64,
+}
+
+impl Default for PainConfig {
+    fn default() -> PainConfig {
+        PainConfig {
+            tendon_max: 4,
+            joint_max: 2,
+            muscle_max: 2,
+            bone_edge_max: 3,
+            ceiling: 5,
+            severe: 7,
+            settled_max: 2,
+            worse_days_to_stop: 14,
+            watch_days_to_stop: 21,
+            better_by: 0.5,
+            average_up_to_worse: 1.0,
+            average_up_to_watch: 0.5,
+            settled_mornings: 2,
+            muscle_strain_days: 5,
+            managed_after_days: 7,
+            min_check_ins: 3,
+            resolved_after_days: 14,
+            resolved_max: 1,
+            known_min_days: 14,
+            known_min_runs: 2,
+            known_min_lifts: 1,
+            known_hold_days: 7,
+            review_quiet_days: 28,
+            review_extra_pain: 2,
+            suggest_visit_days: 42,
+            deep_hip_suggest_days: 7,
+            step: 0.05,
+            return_step: 0.20,
+            time_off_days: 7,
+            watch_share: 0.8,
+            after_worse_share: 0.5,
+            runs_before_quality: 3,
+            tendon_quiet_max: 2,
+            joint_max_share_of_week: 0.4,
+            bone_edge_week_share: 0.5,
+            bone_return_step: 0.10,
+            bone_edge_quality_after_days: 21,
+            bone_edge_after_over_share: 0.8,
+            bone_edge_runs_after_over: 2,
+            bone_stress_week_share: 0.3,
+            bone_stress_quality_share: 0.5,
+        }
+    }
+}
+
+/// What the pain rules need of the settings for running.
+#[derive(Clone, PartialEq, Debug)]
+pub struct TrainingConfig {
+    /// The furthest somebody may run about whom nothing is known.
+    pub run_cap_floor_km: f64,
+    /// Under this there is no usual week to take a share of.
+    pub min_usual_week_km: f64,
+    /// The most runs in 7 days for someone without a usual week.
+    pub start_runs_per_week: i64,
+    /// From how many full days without a run it is a break. Swift has more than one kind of break,
+    /// each with its own rule. Here only the fact counts.
+    pub breaks: Vec<i64>,
+}
+
+impl Default for TrainingConfig {
+    fn default() -> TrainingConfig {
+        TrainingConfig {
+            run_cap_floor_km: 3.0,
+            min_usual_week_km: 1.0,
+            start_runs_per_week: 3,
+            breaks: vec![7, 14, 28],
+        }
+    }
+}
+
+impl TrainingConfig {
+    /// The old week, if it is one to take a share of. Unknown is no.
+    pub(crate) fn usual_week(&self, km: Option<f64>) -> Option<f64> {
+        km.filter(|km| *km >= self.min_usual_week_km)
+    }
+
+    /// A share of an old week, but enough for one short run if the old week had that much. `None`
+    /// without an old week: a share of nothing would be a ban.
+    pub(crate) fn week_km(&self, share: f64, old: Option<f64>) -> Option<f64> {
+        self.usual_week(old)
+            .map(|old| (old * share).max(old.min(self.run_cap_floor_km)))
+    }
+
+    pub(crate) fn is_break(&self, days_off: i64) -> bool {
+        self.breaks.iter().any(|days| *days <= days_off)
+    }
+}
