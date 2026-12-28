@@ -36,6 +36,8 @@ final class AppModel {
     private(set) var local: LocalState!
     /// The user's workouts, gym and lifts.
     private(set) var lifting: Lifting!
+    /// The lift under way on the watch, with the sets that have come in so far. Each is sent as soon as it is logged.
+    private(set) var liftGoingOn: LiftSession?
     /// Today's lift. `nil` without workouts, or when no lift is allowed.
     private(set) var nextLift: NextLift?
     /// How much of Health was read, from 0 to 1, while it is being read.
@@ -117,12 +119,15 @@ final class AppModel {
     ///   - isUnseen: The app does this by itself in the background.
     private func load(isReading: Bool = false, isUnseen: Bool = false) throws {
         local = file.state
+        // If that fails, the next look tries again.
+        try? store.endLiftsLeftOpen(now: .now, in: .current)
         known = try store.refresh(health: local.health, now: .now, in: .current)
         (week, guess) = try store.read { (try WeekSettings($0), try $0.weekGuess()) }
         pick = known.decide()
         own = known.ownWorkouts()
         try store.read { reader in
             lifting = try Lifting(reader)
+            liftGoingOn = try reader.liveLift()
             nextLift =
                 known.hasPlan
                 ? try reader.nextLift(lifting, for: pick, wishes: local.liftWishes, now: .now)
@@ -242,6 +247,14 @@ final class AppModel {
     /// The user's own word on whether there are workouts from before the ones that are here.
     func sayNothingOlder(_ isSo: Bool) {
         save { try $0.answer(Question.nothingOlder(.workouts), .bool(isSo), on: known.today) }
+    }
+
+    /// "Tap me when rest is over". The watch gets it with the day.
+    func setRestTap(_ isOn: Bool) {
+        _ = attempt("That wasn't saved") {
+            try file.update { $0.tapsWhenRestIsOver = isOn ? true : nil }
+            try loadChange()
+        }
     }
 
     /// What the rules would say after a change, without saving it.
@@ -664,7 +677,7 @@ final class AppModel {
         #endif
         return try exchange.day(
             known.snapshot, lastNight: known.lastNight, wishes: local.liftWishes, past: known.pastFacts,
-            again: again, now: .now)
+            tapsWhenRestIsOver: local.tapsWhenRestIsOver == true, again: again, now: .now)
     }
 
     private func receive(_ message: Data) {
@@ -836,9 +849,15 @@ final class AppModel {
         }
 
         /// As if the next lift had been done, with every rep or with the last set short.
-        func doNextLift(missing: Bool) {
+        ///
+        /// - Parameter sets: Only so many, and it goes on, as if on the watch.
+        func doNextLift(missing: Bool, sets: Int? = nil) {
             guard let next = nextLift else { return }
-            save { try $0.doLift(next, missing: missing, day: Day(known.today)) }
+            _ = attempt("That wasn't saved") {
+                try store.doLift(
+                    next, missing: missing, stopsAfter: sets, day: Day(known.today), now: .now)
+                try loadChange()
+            }
         }
 
         /// Sends the watch another day, after `TestData.dayAge` changed.

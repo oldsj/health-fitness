@@ -256,6 +256,107 @@ func aLiftWithOnlyAddedSetsIsKept(sets: Int) async throws {
     }
 }
 
+/// Hours between two sets, a crash in between, and nobody taps Finish.
+@Test func aLiftWithLongBreaksKeepsEverySetOnce() async throws {
+    let pair = try await Pair().withWorkouts()
+    let (plan, pick, known) = try pair.liftDay(at: now)
+    var lift = try pair.watch.store.startLift(plan, pick, known, now: now, in: zone).lift
+    var time = now
+    var logged: [RecordID] = []
+    while let set = lift.current {
+        time += logged.count == 6 ? 3 * 3_600 : 200
+        #expect(!lift.isLeftOpen(at: time, in: zone))
+        lift = try #require(try Store(url: pair.watch.url, as: .watch).read { try $0.liveLift() })
+        try pair.watch.store.write(now: time) { lift = try $0.log(set, reps: set.goal, in: lift) }
+        logged.append(set.id)
+        try pair.send(pair.watchSide, to: pair.phoneSide, at: time)
+    }
+    #expect(lift.rests.values.filter { $0 > LiftSession.longRest } == [3 * 3_600])
+    let last = lift.lastActivity
+    let midnight = calendar.startOfDay(for: time) + 86_400
+    #expect(!lift.isLeftOpen(at: midnight - 1, in: zone) && lift.isLeftOpen(at: midnight + 3_600, in: zone))
+
+    // The phone may still wait for sets, so it is later. Then both end it, without knowing of each other.
+    let morning = midnight + 7 * 3_600
+    try pair.phone.store.endLiftsLeftOpen(now: last.date + 3 * 3_600, in: zone)
+    #expect(try pair.phone.store.read { try $0.liveLift() } != nil)
+    try pair.phone.store.endLiftsLeftOpen(now: morning, in: zone)
+    try pair.watch.store.write(now: morning) { lift = try $0.endLift(lift, now: morning) }
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: morning)
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: morning)
+    for store in [pair.phone.store, pair.watch.store] {
+        let all = try store.read { try $0.lifts() }
+        let there = try #require(try store.read { try $0.lift(lift.id) })
+        #expect(all.count == 1 && there.state == .finished && there.endedAt == last)
+        let done = there.exercises.flatMap(\.sets).filter { $0.state == .done }.map(\.id)
+        #expect(done.count == logged.count && Set(done) == Set(logged))
+    }
+
+    // The breaks are no load.
+    let quick = try await Pair().withWorkouts()
+    try quick.send(quick.watchSide, to: quick.phoneSide, at: quick.doLift(at: now).lastActivity.date)
+    let loads = try [pair, quick].map { try $0.phone.known(at: morning).log[today]?.load }
+    #expect(loads[0] != nil && loads[0] == loads[1])
+}
+
+@Test func aLiftPastMidnightGoesOn() async throws {
+    let pair = try await Pair().withWorkouts()
+    let midnight = calendar.startOfDay(for: now) + 86_400
+    let (plan, pick, known) = try pair.liftDay(at: midnight - 600)
+    var lift = try pair.watch.store.startLift(plan, pick, known, now: midnight - 600, in: zone).lift
+    try pair.watch.store.write(now: midnight - 300) {
+        lift = try $0.log(#require(lift.current), reps: 5, in: lift)
+    }
+    #expect(!lift.isLeftOpen(at: midnight + 1_200, in: zone))
+    try pair.watch.store.write(now: midnight + 1_200) {
+        lift = try $0.log(#require(lift.current), reps: 5, in: lift)
+    }
+    #expect(!lift.isLeftOpen(at: midnight + 8 * 3_600, in: zone))
+}
+
+@Test func onlyASetThatWasLoggedAtItsTimeHasARest() async throws {
+    let pair = try await Pair().withWorkouts()
+    let (plan, pick, known) = try pair.liftDay(at: now)
+    var lift = try pair.watch.store.startLift(plan, pick, known, now: now, in: zone).lift
+    let sets = Array(lift.exercises[0].sets.map(\.id).prefix(5))
+    func log(_ index: Int, at seconds: Double, reps: Int = 5) throws {
+        try pair.watch.store.write(now: now + seconds) {
+            lift = try $0.logSet(sets[index], in: lift.id, reps: reps)
+        }
+    }
+    for (index, seconds) in [100.0, 290, 500].enumerated() { try log(index, at: seconds) }
+    // A correction during the rest keeps the time of the set.
+    try log(2, at: 560, reps: 4)
+    #expect(lift.rests == [sets[1]: 190, sets[2]: 210])
+    // Two that were logged together: nobody knows when the first of them was done.
+    try log(3, at: 900)
+    try log(4, at: 903)
+    #expect(lift.rests == [sets[1]: 190, sets[2]: 210])
+
+    // The second is taken back later, and then filled in again. The third rested after that one.
+    let end = now + 5_000
+    try pair.watch.store.write(now: end) {
+        _ = try $0.finishLift(lift.id)
+        let set = lift.exercises[0].sets[1]
+        _ = try $0.reopenSet(set, in: lift.id)
+        lift = try $0.logSet(set.id, in: lift.id, reps: 5)
+    }
+    #expect(lift.exercises[0].sets[1].state == .done && lift.rests.isEmpty)
+}
+
+@Test func theTapAfterARestIsOffUntilItIsTurnedOn() async throws {
+    let pair = try await Pair().withWorkouts()
+    // As before the update.
+    #expect(pair.phone.file.state.tapsWhenRestIsOver == nil)
+    #expect(try pair.days.day()?.tapsWhenRestIsOver == nil)
+    let snapshot = try pair.phone.known().snapshot
+    let on = try #require(try pair.phoneSide.day(snapshot, tapsWhenRestIsOver: true, now: now))
+    #expect(try SentDay(on.data).tapsWhenRestIsOver == true)
+    try pair.phoneSide.sent(on.sent)
+    let off = try #require(try pair.phoneSide.day(snapshot, now: now), "Turning it off is news too")
+    #expect(try SentDay(off.data).tapsWhenRestIsOver == nil)
+}
+
 @Test func theRestGrowsWhenRepsAreTakenOff() async throws {
     let pair = try await Pair().withWorkouts()
     let (plan, pick, known) = try pair.liftDay(at: now)

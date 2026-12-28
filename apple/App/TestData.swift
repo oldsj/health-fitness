@@ -183,6 +183,7 @@
                 if model.nextLift != nil {
                     Button("Do the next lift, every rep") { model.doNextLift(missing: false) }
                     Button("Do the next lift, and miss a rep") { model.doNextLift(missing: true) }
+                    Button("Begin the next lift") { model.doNextLift(missing: false, sets: 5) }
                 }
                 Button("Delete everything and start over", role: .destructive) { model.startOver() }
             }
