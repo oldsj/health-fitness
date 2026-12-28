@@ -183,6 +183,11 @@ extension RuleID {
 }
 
 extension PainStatus {
+    /// Wherever it says why there is no training.
+    public static let possibleClot = """
+        This can be a blood clot. Call a doctor now. Short of breath or chest pain: call 911 or your local \
+        emergency number.
+        """
     /// For a running area in `worse`, wherever it says that there is no run.
     public static let wayBackFromWorse =
         "Two settled mornings in a row bring back one short, easy run."

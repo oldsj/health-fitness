@@ -6,7 +6,8 @@ extension Decision {
     ) -> Reason {
         // These have the first word, whatever the plan had.
         for fired in rules.fired where fired.rule == .emergency || fired.reasons.contains(.ill) {
-            return Reason(text: cause(fired).text, rule: .daily(fired.rule), uses: [.illness])
+            let cause = cause(fired)
+            return Reason(text: cause.text, rule: .daily(fired.rule), uses: cause.uses)
         }
         if isDone { return Reason(text: "Done for today.", rule: .daily(.alreadyTrained), uses: [.week]) }
         if pick.kind == .race { return Reason(text: "Race day.", rule: .plan, uses: [.race]) }
@@ -371,6 +372,7 @@ extension Decision {
         let yours = spot.area.yours.sentence
         switch spot.state {
         case .stop:
+            if spot.isPossibleClot { return PainStatus.possibleClot }
             let next = hasRuns ? "before you run again" : "before you load it again"
             if spot.tissue == .boneStress {
                 return "This pattern can be a bone stress injury. Please see a doctor or physio \(next)."
@@ -712,6 +714,8 @@ extension Decision {
                 case .soreSpot(let id, let area, let state, _):
                     guard let spot = rules.pain.first(where: { $0.issueID == id }) else { continue }
                     switch state {
+                    // A possible clot is in two rules.
+                    case .stop where fired.rule == .emergency: continue
                     case .stop: lines.append("What a doctor or physio says about \(area.yours).")
                     case .worse:
                         lines.append(

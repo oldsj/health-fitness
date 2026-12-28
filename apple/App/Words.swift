@@ -197,7 +197,7 @@ extension PainStatus {
         }
         switch state {
         case .stop:
-            if stopSigns.contains(.clotSigns) { return "Get this checked today" }
+            if isPossibleClot { return "Get this checked today" }
             if tissue == .boneStress, runs { return "See someone before you run" }
             return runs ? "Stop running for now" : "Stop and see someone"
         case .worse: return runs ? "No run today" : "Leave it alone today"
@@ -214,7 +214,12 @@ extension PainStatus {
     func allowed(in week: WeekSettings, runs: Bool, _ lifting: Lifting) -> [String] {
         guard state != .resolved else { return [] }
         var lines: [String] = []
-        if stopSigns.contains(.clotSigns) { lines.append("Call a doctor now. Don't wait until tomorrow.") }
+        if isPossibleClot {
+            return [
+                PainStatus.possibleClot,
+                "No training of any kind until someone has looked at it and you've recorded it here.",
+            ]
+        }
         let runs = runs && area.affectsRunning
         switch state {
         case .stop where runs:

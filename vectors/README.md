@@ -24,7 +24,7 @@ Days are numbers counted from the day the spot was opened, which is day 0, so a 
 
 ## days.json
 
-The day examples 1 to 19 of [recommendation.md](../docs/recommendation.md#days): what is known one morning, and the pick and week it must give. `DayStory` in `packages/Core/Sources/Vectors` reads the file. To see the picks, all or by ID:
+The day examples 1 to 20 of [recommendation.md](../docs/recommendation.md#days): what is known one morning, and the pick and week it must give. `DayStory` in `packages/Core/Sources/Vectors` reads the file. To see the picks, all or by ID:
 
 ```
 cd packages/Core

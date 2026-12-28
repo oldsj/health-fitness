@@ -99,8 +99,12 @@ final class WatchModel {
         known.map { !$0.wellbeing.emergencies.isEmpty } ?? reports.contains { $0.what != .ill }
     }
 
+    /// The words for a calf that can be a blood clot come before everything else too. The way to take back a mis-tap
+    /// stays, as for every sore spot.
+    var isPossibleClot: Bool { known?.hasPossibleClot == true }
+
     var isOutOnRun: Bool {
-        guard let known, pick?.isDone != true, !isBack else { return false }
+        guard let known, !isPossibleClot, pick?.isDone != true, !isBack else { return false }
         return known.isOutOnRun(since: file.state.runStarted, now: .now)
     }
 
@@ -149,7 +153,7 @@ final class WatchModel {
         }
         // Both can also come from the phone.
         if isEmergency { recorder.stop() } else if known?.endsSteps == true { recorder.somethingFeelsWrong() }
-        try lifting.update(today, isEmergency: isEmergency)
+        try lifting.update(today, isEmergency: isEmergency || isPossibleClot)
         link.send(try exchange.unsent())
     }
 
@@ -169,7 +173,7 @@ final class WatchModel {
         if case .saved(let run, _) = recorder.phase, LocalDate(run.endedAt) != LocalDate(.now) {
             recorder.done()
         }
-        if lifting.lift?.state == .live, !isEmergency {
+        if lifting.lift?.state == .live, !isEmergency, !isPossibleClot {
             lifting.look()
             // Unless it was yesterday's.
             if lifting.lift != nil { return }

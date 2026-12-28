@@ -139,6 +139,7 @@ From top to bottom:
 | Getting worse | No run. The reason says which spot, with the user's own numbers. See [below](#a-day-thats-getting-worse) |
 | Stop | No run anywhere, and no ride unless a visit allows it. A red sign, the reason and "I saw someone" |
 | Emergency | Only the [stop screen](#something-feels-wrong) |
+| Possible blood clot | Rest, also once a workout is done: "This can be a blood clot. Call a doctor now. Short of breath or chest pain: call 911 or your local emergency number." Below it "No training until someone has looked at it.", then the sore spot and "I saw someone". On the watch the same line, and it takes the place of a lift that is going on |
 | Done | "Done for today", what was done, and tomorrow's pick |
 | Something on top, on [Aggressive](recommendation.md#how-much-to-train) | Below a lift, and after it: "If you like, an easy ride. 40 min, after the lift. It's no part of the plan." The watch has it as its last line. Skipping it is never mentioned |
 | A lift with only what's needed | "Only what's needed: the same weights, fewer sets." If a main lift got weaker: "About 7% weaker than 6 weeks ago. One more set of it may help: add it during the lift." |
@@ -416,7 +417,7 @@ A red sign, "Stop running for now" (without runs in the week: "Stop and see some
 - "I saw someone", which opens the visit form
 - "Change this check-in", for a mis-tap. It is there on the day of the check-in and the day after. Later only a visit ends a stop
 
-For the calf signs the title is "Get this checked today" and the text says to call a doctor now. For a possible bone injury the title is "See someone before you run".
+For the calf signs the title is "Get this checked today", the text says to call a doctor now, and nothing else is allowed either: "No training of any kind until someone has looked at it and you've recorded it here." For a possible bone injury the title is "See someone before you run".
 
 **I saw someone:** one page.
 

@@ -1173,6 +1173,44 @@
         ],
         "left_out": [{"kinds": ["run_easy", "run_long", "run_quality", "lift", "ride"], "rule": "R1"}]
       }
+    },
+    {
+      "id": "20",
+      "title": "A possible blood clot",
+      "today": "2026-03-04",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [{"weekday": 2, "kind": "run_quality", "km": 6}],
+      "feel": "fine",
+      "spots": [
+        {
+          "opened_days_ago": 0,
+          "story": {
+            "id": "calf",
+            "title": "One calf sore and swollen",
+            "issue": {
+              "area": "calf", "signs": ["clot_signs"],
+              "before": {"usual_week_km": 24, "has_run_in_90_days": true, "two_week_average_km": 24, "longest_km": 12}
+            },
+            "expect": []
+          }
+        }
+      ],
+      "expect": {
+        "pick": "rest", "rule": "R0",
+        "reason": "This can be a blood clot. Call a doctor now. Short of breath or chest pain: call 911 or your local emergency number.",
+        "week": ["rest", "run_quality", "rest", "rest", "rest", "rest", "rest"],
+        "change_today": []
+      }
     }
   ]
 }

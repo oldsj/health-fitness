@@ -109,6 +109,11 @@ public struct SpotDraft: Hashable, Sendable {
     }
 }
 
+extension Known {
+    /// A calf that can be a blood clot. No training of any kind until someone has looked at it.
+    public var hasPossibleClot: Bool { spots.contains(where: \.status.isPossibleClot) }
+}
+
 extension BodyArea {
     public var hasSides: Bool { self != .lowerBack && self != .upperBack }
 

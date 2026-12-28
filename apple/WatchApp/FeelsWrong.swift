@@ -204,6 +204,18 @@ private struct StopNow: View {
     }
 }
 
+/// In place of a lift that is going on, when a calf can be a blood clot. Its sets stay as they are.
+struct PossibleClot: View {
+    let onWrong: () -> Void
+
+    var body: some View {
+        Message(title: "Stop now.", text: PainStatus.possibleClot, style: .stop) {
+            Text("Your sets are saved. No training until someone has looked at it.").font(.footnote)
+            Button("Something feels wrong", action: onWrong).buttonStyle(.quiet)
+        }
+    }
+}
+
 /// In place of everything after an emergency sign, that day or later, until a doctor says it's OK.
 struct NoTraining: View {
     @State private var isSure = false

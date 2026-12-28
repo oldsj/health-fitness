@@ -36,6 +36,8 @@ struct Root: View {
                     NoTraining()
                 } else if showsRun {
                     RunScreens(recorder: model.recorder, isWrong: $isWrong)
+                } else if model.isPossibleClot, model.lifting.lift?.state == .live {
+                    PossibleClot { isWrong = true }
                 } else if model.lifting.isOn {
                     LiftScreens(lifting: model.lifting, isWrong: $isWrong, isSore: $isSore)
                 } else if model.explainsRun {
@@ -217,6 +219,7 @@ private struct PickPage: View {
         let offer =
             known.config.plan.level != .aggressive
             ? nil : pick.optional.map { "If you like: \($0.asExtra), \($0.length(model.unit))" }
+        if known.hasPossibleClot { return kind == .rest && !pick.isDone ? [] : [pick.reason.text] }
         if pick.isDone {
             guard let run = known.history.runs.last, run.day == known.today, run.km > 0 else {
                 return [offer].compactMap(\.self)

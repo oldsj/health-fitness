@@ -56,6 +56,11 @@ public enum RuleReason: Hashable, Codable, Sendable {
     case oldData(days: Int)
 }
 
+extension PainStatus {
+    /// A calf that is swollen, warm or red, and nobody has looked at it yet.
+    public var isPossibleClot: Bool { stopSigns.contains(.clotSigns) }
+}
+
 extension RuleReason {
     static func soreSpot(_ status: PainStatus) -> RuleReason {
         .soreSpot(
@@ -257,16 +262,20 @@ public struct DailyRules: Hashable, Codable, Sendable {
                 .strictest(statuses.map(\.limits) + (extra.map { [$0] } ?? [])))
         }
 
-        // R0
-        if !wellbeing.emergencies.isEmpty {
+        // R0. A possible blood clot is one too, until someone has looked at it: the pain rules only stop what loads
+        // the calf.
+        let clots = pain.filter(\.isPossibleClot)
+        if !wellbeing.emergencies.isEmpty || !clots.isEmpty {
             var limits = Limits.rest
             limits.blockedRuns = .all
             limits.forbidsRuns = true
             limits.forbidsLifts = true
             limits.ride = .none
             limits.allowsWalk = false
-            fire(
-                .emergency, [.emergency(wellbeing.emergencies, isCleared: wellbeing.isCleared)], limits)
+            let signs: [RuleReason] =
+                wellbeing.emergencies.isEmpty
+                ? [] : [.emergency(wellbeing.emergencies, isCleared: wellbeing.isCleared)]
+            fire(.emergency, signs + clots.map(RuleReason.soreSpot), limits)
         }
         // R1
         if wellbeing.isIll {
@@ -452,7 +461,7 @@ public struct DailyRules: Hashable, Codable, Sendable {
         self.fired = fired
         self.isShortRunLeft = isShortRunLeft
         var later = Limits.strictest(pain.map(\.laterLimits) + [startLimits])
-        if !wellbeing.emergencies.isEmpty { later.tighten(with: fired[0].limits) }
+        if let first = fired.first, first.rule == .emergency { later.tighten(with: first.limits) }
         self.later = later
         self.start = startLimits
         self.startWeek = startWeek

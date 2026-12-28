@@ -85,6 +85,7 @@ struct ChangePage: View {
     }
 
     private func ruledOut(_ spot: Known.Spot) -> String {
+        if spot.status.isPossibleClot { return "No training" }
         guard spot.status.area.affectsRunning else { return "No lifts that load it" }
         return model.runs ? "No runs" : "Nothing that loads it"
     }
