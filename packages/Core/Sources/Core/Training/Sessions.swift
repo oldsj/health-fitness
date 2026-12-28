@@ -91,10 +91,11 @@ public struct Run: Hashable, Codable, Sendable {
     }
 
     /// Too short to make a day of it. Only one that nobody planned, because a planned one is as long as it should
-    /// be. How far it was counts all the same. A length of 0 is one that nobody knows.
+    /// be, and only if it is known not to have been hard. How far it was counts all the same. A length of 0 is one
+    /// that nobody knows.
     func isShort(_ config: TrainingConfig) -> Bool {
-        kind == nil && minutes > 0 && minutes < config.countsFromMinutes
-            && (effort?.value ?? 0) < config.hardEffort
+        guard kind == nil, let effort else { return false }
+        return minutes > 0 && minutes < config.countsFromMinutes && effort.value < config.hardEffort
     }
 
     public func load(_ config: TrainingConfig = TrainingConfig()) -> SessionLoad {

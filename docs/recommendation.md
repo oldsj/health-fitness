@@ -113,10 +113,10 @@ A run in two parts less than 15 minutes apart is one run. Runs include treadmill
 
 #### A short run
 
-A run that nobody planned, under `counts_from_min` (15 minutes) and not rated hard, is not a `training_day`. (Judgment.)
+A run that nobody planned, under `counts_from_min` (15 minutes) and with a known effort under 7, is not a `training_day`. (Judgment.) The effort is the user's rating or Apple's estimate. Without one it may have been hard, so it counts as any other run.
 
 - It doesn't end the day, and it is none of the week's runs. A lift that was planned for today stays today.
-- **It loosens no limit on running.** Its distance counts for the cap, the longest run, the week, days since a run, the pain rules and the run-walk start. If nobody rated it, it may have been hard, so the day after has no hard run.
+- **It loosens no limit on running.** Its distance counts for the cap, the longest run, the week, days since a run, the pain rules and the run-walk start.
 - Parts of one run count together. A race always counts, and so does a run that may have been one.
 - One that was today's plan counts, however short, such as the first run of a run-walk start. One without a known length counts too.
 - After an emergency sign, a short run is all there is on that day, as any other workout is. It isn't the easy day that has to come first, so that day still comes.

@@ -95,12 +95,13 @@ impl Run {
     }
 
     /// Too short to make a day of it. Only one that nobody planned, because a planned one is as long as
-    /// it should be. How far it was counts all the same. A length of 0 is one that nobody knows.
+    /// it should be, and only if it is known not to have been hard. How far it was counts all the same.
+    /// A length of 0 is one that nobody knows.
     pub(crate) fn is_short(&self, config: &TrainingConfig) -> bool {
         self.kind.is_none()
             && self.minutes > 0.0
             && self.minutes < config.counts_from_minutes
-            && self.is_rated_hard(config) != Some(true)
+            && self.is_rated_hard(config) == Some(false)
     }
 
     pub(crate) fn load(&self, config: &TrainingConfig) -> f64 {
