@@ -90,6 +90,13 @@ public struct Run: Hashable, Codable, Sendable {
         return kind == nil
     }
 
+    /// Too short to make a day of it. Only one that nobody planned, because a planned one is as long as it should
+    /// be. How far it was counts all the same. A length of 0 is one that nobody knows.
+    func isShort(_ config: TrainingConfig) -> Bool {
+        kind == nil && minutes > 0 && minutes < config.countsFromMinutes
+            && (effort?.value ?? 0) < config.hardEffort
+    }
+
     public func load(_ config: TrainingConfig = TrainingConfig()) -> SessionLoad {
         let usual =
             switch kind {
@@ -293,18 +300,43 @@ public struct OtherWorkout: Hashable, Codable, Sendable {
     }
 }
 
-/// A walk that was recorded as a workout. It never counts as training.
+/// A walk or a hike that was recorded as a workout. It counts by its size, like a ride, but adds no distance and is
+/// never one of the week's runs or rides.
 public struct Walk: Hashable, Codable, Sendable {
     public var id: String
     public var day: LocalDate
     public var minutes: Double
+    /// `nil` counts as easy.
+    public var effort: Effort?
     public var isPlanned: Bool
 
-    public init(id: String, day: LocalDate, minutes: Double, isPlanned: Bool = false) {
+    public init(
+        id: String, day: LocalDate, minutes: Double, effort: Effort? = nil, isPlanned: Bool = false
+    ) {
         self.id = id
         self.day = day
         self.minutes = minutes
+        self.effort = effort
         self.isPlanned = isPlanned
+    }
+
+    /// A long walk uses up a training day, and so does a harder one that isn't very short. Any other one is rest,
+    /// planned or not.
+    public func isTraining(_ config: TrainingConfig = TrainingConfig()) -> Bool {
+        minutes > config.restRideMaxMinutes
+            || minutes >= config.countsFromMinutes && (effort?.value ?? 0) > config.easyEffort
+    }
+
+    /// Counts as a `hard_run` for the days around it.
+    public func isHard(_ config: TrainingConfig = TrainingConfig()) -> Bool {
+        isTraining(config) && (effort?.value ?? 0) >= config.hardEffort
+    }
+
+    /// None if it is rest.
+    public func load(_ config: TrainingConfig = TrainingConfig()) -> SessionLoad {
+        SessionLoad(
+            value: isTraining(config) ? (effort?.value ?? config.easyEffort) * minutes : 0,
+            isEstimate: effort?.source != .user)
     }
 
     func countsForWeek(_ config: TrainingConfig) -> Bool { isPlanned || minutes >= config.countsFromMinutes }

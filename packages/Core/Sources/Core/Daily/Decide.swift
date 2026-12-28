@@ -194,9 +194,14 @@ final class Decision {
         // A rest day that is open has the time of the day that was missed.
         usualMinutes = plain.config.plan.freeDay(day)?.minutes
         minutes = today.minutes ?? usualMinutes
-        (isDone, left) = Self.whatIsLeft(
-            plain.done.kinds(on: day), log[day], saved, today.choice?.kind, day, isRaceDay: isRaceDay,
-            hasOne: first.isBackFromEmergency || level.week == .relaxed && !isRaceDay)
+        // The one workout of the easy day after an emergency sign can have been a short run too.
+        let isEasyDayOver = first.isBackFromEmergency && log.hasRun(from: day, through: day)
+        (isDone, left) =
+            isEasyDayOver
+            ? (true, nil)
+            : Self.whatIsLeft(
+                plain.done.kinds(on: day), log[day], saved, today.choice?.kind, day, isRaceDay: isRaceDay,
+                hasOne: first.isBackFromEmergency || level.week == .relaxed && !isRaceDay)
         let kinds = Self.plannedKinds(plain, saved, left, isRaceDay: isRaceDay, isDone: isDone)
         planned = kinds.compactMap { [plain, usualMinutes] in
             plain.workout($0, on: day, Limits(), minutes: usualMinutes, log)
@@ -260,8 +265,9 @@ final class Decision {
     ) -> (isDone: Bool, left: [WorkoutKind]?) {
         let trained = entry?.isTraining == true
         if hasOne, trained { return (true, nil) }
-        // Only something else than the week has: today has had its training, and the week still owes the rest.
-        guard !done.isEmpty else { return (trained && !isRaceDay, nil) }
+        // Only something else than the week has: today has had its training, and the week still owes the rest. A walk
+        // is no race either.
+        guard done.contains(where: { $0 != .walk || !isRaceDay }) else { return (trained && !isRaceDay, nil) }
         if let choice, done.contains(choice) { return (true, nil) }
         let planned = saved?.latest.filter { $0.day == day }.map(\.kind) ?? []
         guard planned.count == 2 else { return (trained || planned.first.map(done.contains) ?? false, nil) }
@@ -439,17 +445,20 @@ final class Decision {
     /// - Parameter load: The minutes that the week has room for on this level.
     private func restActivity(on date: LocalDate, atMost load: Int? = nil) -> Workout? {
         let limits = date == day ? rules.limits : planner.limits(on: date, log)
-        let minutes = date == day ? minutes : config.plan.freeDay(date)?.minutes
+        let minutes = restMinutes(date == day ? minutes : config.plan.freeDay(date)?.minutes)
         switch config.plan.restActivity {
         case .nothing: return nil
         case .walk:
             return limits.allowsWalk ? planner.workout(.walk, on: date, limits, minutes: minutes, log) : nil
         case .ride:
-            // A longer one would use up a training day.
-            let most = min(minutes ?? .max, Int(config.training.restRideMaxMinutes), load ?? .max)
             return limits.ride != .none
-                ? planner.workout(.ride, on: date, limits, minutes: most, log) : nil
+                ? planner.workout(.ride, on: date, limits, minutes: min(minutes, load ?? .max), log) : nil
         }
+    }
+
+    /// A longer ride or walk would use up a training day.
+    func restMinutes(_ minutes: Int?) -> Int {
+        min(minutes ?? .max, Int(config.training.restRideMaxMinutes))
     }
 
     // MARK: By hand
@@ -461,8 +470,10 @@ final class Decision {
         return isOver || (isDone && choice.kind == .rest) ? nil : choice
     }
 
+    /// With the short runs: who chose a run and had one has done what they chose, also if the day isn't over.
     private func doneToday(like kind: WorkoutKind) -> Int {
-        planner.done.kinds(on: day).count { $0 == kind || $0.isRun && kind.isRun }
+        let short = kind.isRun ? log[day]?.unnamed.count { $0.isShort == true } ?? 0 : 0
+        return short + planner.done.kinds(on: day).count { $0 == kind || $0.isRun && kind.isRun }
     }
 
     /// What the user gets to choose. After one of its kind it says so, or it would count as done.

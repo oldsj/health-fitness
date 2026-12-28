@@ -71,6 +71,25 @@ struct RandomPerson {
             lastWeek: before)
     }
 
+    /// Hikes, strolls and jogs that nobody planned, on top of the rest. The week has walks too, mostly long ones.
+    mutating func addWalksAndJogs(seed: Int) {
+        var random = SeededRandom(seed + 2_000)
+        (config.plan.mix.walk, config.plan.walkMinutes) = (random.int(1...4), random.pick([30, 90, 90]))
+        for number in -60...day.days(since: RandomHistory.opened) where random.chance(0.2) {
+            let day = RandomHistory.day(number)
+            let effort = random.pick([nil, 2, 5, 8]).map { Effort($0) }
+            if random.chance(0.5) {
+                history.walks.append(
+                    Walk(id: "walk\(number)", day: day, minutes: random.pick([10, 40, 150]), effort: effort))
+            } else {
+                history.runs.append(
+                    Run(
+                        id: "jog\(number)", day: day, start: RandomHistory.moment(number, 20), minutes: 12,
+                        km: 2, effort: effort))
+            }
+        }
+    }
+
     var today: Today {
         var today = Today(at: LocalMoment(day: day, hour: 7), trainingThrough: day)
         today.wellbeing = [WellbeingDay(day: day, feel: FeelAnswer(feel, at: RandomHistory.start))]

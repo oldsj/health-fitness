@@ -16,6 +16,8 @@ func expectWeekRules(
         log.through = max(log.through, day.day)
         let kinds = [day.main.kind, day.second?.workout.kind].compactMap(\.self).filter { $0 != .rest }
         guard !kinds.isEmpty else { continue }
+        // A long walk too.
+        let trains = day.workouts.contains { $0.isTraining(config.training) }
         let place = "\(day.day), \(kinds)"
         let before = log[day.day.adding(days: -1)]!
         let isHard = kinds.contains { $0.isHardRun }
@@ -37,7 +39,7 @@ func expectWeekRules(
                 #expect(!(0...2).contains(race.days(since: day.day)), "W6 \(place)")
             }
         }
-        if kinds.contains(where: \.isTraining), !isRace, log[day.day]?.isTraining != true {
+        if trains, !isRace, log[day.day]?.isTraining != true {
             #expect(log.daysInRow(through: before.day) < config.training.maxDaysInRow, "W5 \(place)")
             #expect(trained < config.plan.maxTrainDays, "W5 \(place)")
             trained += 1
@@ -52,7 +54,7 @@ func expectWeekRules(
         }
         for kind in kinds {
             var entry = TrainingDay(day: day.day)
-            entry.isTraining = kind.isTraining
+            entry.isTraining = trains
             entry.hasHardRun = kind.isHardRun
             entry.hasHeavyLegs = kind == .lift
             entry.lifts = kind == .lift ? 1 : 0
@@ -63,9 +65,10 @@ func expectWeekRules(
 
 /// "Never broken", for random people: the seven rules of the week, only kinds from the mix, and
 /// nothing outside today's limits, also when chosen by hand.
-@Test(arguments: 1...40)
-func neverBroken(seed: Int) throws {
-    let person = RandomPerson(seed: seed)
+@Test(arguments: 1...40, [false, true])
+func neverBroken(seed: Int, walksAndJogs: Bool) throws {
+    var person = RandomPerson(seed: seed)
+    if walksAndJogs { person.addWalksAndJogs(seed: seed) }
     let config = person.config
     let derived = derive(person.history, config: config)
     let pick = decide(derived, person.today, config: config)
@@ -235,6 +238,31 @@ private func fine(_ day: LocalDate = today) -> Today {
         #expect(derive(history, config: config).log[today.adding(days: -4)]?.isTraining == false)
         let rest = pick.week.days.filter { $0.day >= today && $0.main.kind == .rest }
         #expect(!rest.isEmpty && rest.allSatisfy { $0.optional?.kind == .ride })
+    }
+
+    /// A longer one on a day off is training, and the app itself never plans one there.
+    @Test func aWalkOnADayOffStaysShort() {
+        var config = Config()
+        (config.plan.restActivity, config.plan.walkMinutes) = (.walk, 120)
+        let pick = decide(derive(steadyRunner(), config: config), fine(), config: config)
+        let rest = pick.week.days.filter { $0.day >= today && $0.main.kind == .rest }
+        #expect(!rest.isEmpty && rest.allSatisfy { $0.optional?.minutes == 60 })
+    }
+
+    /// Today's lift stays, but the run that was chosen by hand is over, and so is the easy day after an emergency.
+    @Test func aShortJogEndsOnlyWhatItWasFor() {
+        let jog = run(0, 1.5, nil, minutes: 10, effort: Effort(3))
+        var history = steadyRunner()
+        #expect(pick(history).pick.kind == .lift)
+        history.runs.append(jog)
+        #expect(pick(history).pick.kind == .lift && !pick(history).isDone)
+        #expect(pick(history).week[today]?.done.isEmpty == true)
+
+        var (back, now) = backFromFainting()
+        #expect(!pick(back, nil, now).isDone)
+        back.runs.append(jog)
+        let after = pick(back, nil, now)
+        #expect(after.isDone && after.pick.kind == .rest && after.second == nil)
     }
 
     @Test func aPastMorningNeedsOnlyWhatWasKnown() {

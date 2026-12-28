@@ -235,6 +235,8 @@ fn training_day(value: &Value) -> TrainingDay {
     it.skip(&["easyRuns", "longestRideMinutes"]);
     let unnamed = |value: &Value| {
         let it = Object::new(value);
+        // For planning a week too.
+        it.skip(&["isShort"]);
         UnnamedRun {
             km: it.get("km", number),
             is_hard: it.maybe("isHard", yes),
@@ -345,6 +347,7 @@ fn walk(value: &Value) -> Walk {
         id: it.get("id", text),
         day: it.get("day", day),
         minutes: it.get("minutes", number),
+        effort: it.maybe("effort", effort),
         is_planned: it.get("isPlanned", yes),
     }
 }

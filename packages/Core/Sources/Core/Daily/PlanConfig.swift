@@ -194,3 +194,10 @@ public struct PlanConfig: Hashable, Codable, Sendable {
         return Set(free.filter { $0.minutes == most }.map(\.date))
     }
 }
+
+extension Config {
+    /// Whether the walk of a day with so much time is one that uses up a training day.
+    func isWalkLong(minutes: Int?) -> Bool {
+        Double(min(plan.walkMinutes, minutes ?? .max)) > training.restRideMaxMinutes
+    }
+}

@@ -94,6 +94,15 @@ impl Run {
         value(self.effort).map(|it| it >= config.hard_effort)
     }
 
+    /// Too short to make a day of it. Only one that nobody planned, because a planned one is as long as
+    /// it should be. How far it was counts all the same. A length of 0 is one that nobody knows.
+    pub(crate) fn is_short(&self, config: &TrainingConfig) -> bool {
+        self.kind.is_none()
+            && self.minutes > 0.0
+            && self.minutes < config.counts_from_minutes
+            && self.is_rated_hard(config) != Some(true)
+    }
+
     pub(crate) fn load(&self, config: &TrainingConfig) -> f64 {
         let usual = match self.kind {
             Some(RunKind::Easy) | None => config.easy_effort,
@@ -283,13 +292,45 @@ impl OtherWorkout {
     }
 }
 
-/// A walk that was recorded as a workout. It never counts as training.
+/// A walk or a hike that was recorded as a workout. It counts by its size, like a ride, but adds no
+/// distance and is never one of the week's runs or rides.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Walk {
     pub id: String,
     pub day: Day,
     pub minutes: f64,
+    /// `None` counts as easy.
+    pub effort: Option<Effort>,
     pub is_planned: bool,
+}
+
+impl Walk {
+    /// Whether it is in the log at all.
+    pub(crate) fn counts(&self, config: &TrainingConfig) -> bool {
+        self.is_planned || self.minutes >= config.counts_from_minutes
+    }
+
+    /// A long walk uses up a training day, and so does a harder one that isn't very short. Any other one
+    /// is rest, planned or not.
+    pub(crate) fn is_training(&self, config: &TrainingConfig) -> bool {
+        let is_harder = value(self.effort).is_some_and(|it| it > config.easy_effort);
+        self.minutes > config.rest_ride_max_minutes
+            || (is_harder && self.minutes >= config.counts_from_minutes)
+    }
+
+    /// Counts like a hard run for the days around it.
+    pub(crate) fn is_hard(&self, config: &TrainingConfig) -> bool {
+        self.is_training(config) && value(self.effort).is_some_and(|it| it >= config.hard_effort)
+    }
+
+    /// None if it is rest.
+    pub(crate) fn load(&self, config: &TrainingConfig) -> f64 {
+        if self.is_training(config) {
+            value(self.effort).unwrap_or(config.easy_effort) * self.minutes
+        } else {
+            0.0
+        }
+    }
 }
 
 /// Workouts of every sort, in the order that they were read.

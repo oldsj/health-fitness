@@ -122,6 +122,11 @@ struct RandomTraining: Encodable {
             km: km(&random),
             kind: kind(&random), mayBeRace: random.pick([nil, nil, nil, true, false]),
             effort: Self.effort(says, &random))
+        // Too short for a day, or just not, and one whose length nobody knows.
+        if random.chance(0.1) {
+            let counts = config.countsFromMinutes
+            run.minutes = random.pick([0, 5, counts - 1, counts, counts + 1])
+        }
         // As fast as anyone can run, or in a car. A saved one can still say so.
         if random.chance(0.05) {
             run.km = (run.minutes / random.pick([2.4, 2.5, 2.6]) * 100).rounded() / 100
@@ -164,7 +169,10 @@ struct RandomTraining: Encodable {
                     id: "ride\(number)", day: day, minutes: minutes, effort: effort,
                     isPlanned: random.chance(0.4)))
         case 6:
-            walks.append(Walk(id: "walk\(number)", day: day, minutes: minutes, isPlanned: random.chance(0.3)))
+            walks.append(
+                Walk(
+                    id: "walk\(number)", day: day, minutes: minutes, effort: effort,
+                    isPlanned: random.chance(0.3)))
         default:
             others.append(OtherWorkout(id: "other\(number)", day: day, minutes: minutes, effort: effort))
         }

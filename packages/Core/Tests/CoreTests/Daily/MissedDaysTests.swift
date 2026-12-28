@@ -326,6 +326,12 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
         // Sunday already says so, for a day of the next week.
         let open = MissedDay(rested: on(6), restDay: on(2, week: 1), isOpen: true)
         #expect(diary.pick().missedDay == open)
+        // A long hike that day was no rest. A stroll was.
+        for (minutes, missed) in [(150.0, nil), (30, open)] {
+            var walked = diary
+            walked.history.walks = [Walk(id: "walk", day: on(6), minutes: minutes)]
+            #expect(walked.pick().missedDay == missed)
+        }
 
         diary.go(to: on(1, week: 1))
         let pick = diary.pick()

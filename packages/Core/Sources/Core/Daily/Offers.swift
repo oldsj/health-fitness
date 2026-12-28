@@ -10,7 +10,7 @@ extension Decision {
             })
         {
             return rules.limits.allowsWalk
-                ? planner.workout(.walk, on: day, rules.limits, minutes: minutes, log) : nil
+                ? planner.workout(.walk, on: day, rules.limits, minutes: restMinutes(minutes), log) : nil
         }
         // The sign of much more training than usual counts what today's plan adds, so it is asked again here.
         guard level.offers, rules.caution.points == 0 else { return nil }

@@ -1338,6 +1338,110 @@
           {"kind": "walk"}
         ]
       }
+    },
+    {
+      "id": "23a",
+      "title": "The day after a hard hike",
+      "today": "2026-03-03",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [{"weekday": 1, "kind": "walk", "minutes": 180, "effort": 8, "unplanned": true}],
+      "feel": "fine",
+      "expect": {
+        "pick": "lift", "rule": "R9",
+        "reason": "Yesterday was a hard one, so lift today. Quality moves to Thursday.",
+        "week": ["walk", "lift", "rest", "run_quality", "lift", "rest", "run_long"]
+      }
+    },
+    {
+      "id": "23b",
+      "title": "After the same hike, an easy one",
+      "today": "2026-03-03",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [{"weekday": 1, "kind": "walk", "minutes": 180, "unplanned": true}],
+      "feel": "fine",
+      "expect": {
+        "pick": "run_quality", "rule": "plan",
+        "week": ["walk", "run_quality", "lift", "rest", "lift", "rest", "run_long"]
+      }
+    },
+    {
+      "id": "23c",
+      "title": "After a short easy walk",
+      "today": "2026-03-03",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [{"weekday": 1, "kind": "walk", "minutes": 40, "effort": 2, "unplanned": true}],
+      "feel": "fine",
+      "expect": {
+        "pick": "run_quality", "rule": "plan",
+        "week": ["walk", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"]
+      }
+    },
+    {
+      "id": "24",
+      "title": "A short jog before the lift",
+      "today": "2026-03-06",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [
+        {"weekday": 2, "kind": "run_quality", "km": 6}, {"weekday": 3, "kind": "lift"},
+        {"weekday": 4, "kind": "run_easy", "km": 6},
+        {"weekday": 5, "kind": "run_easy", "km": 1.5, "minutes": 10, "effort": 3, "unplanned": true}
+      ],
+      "feel": "fine",
+      "expect": {
+        "pick": "lift", "rule": "plan",
+        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+        "change_today": [
+          {"kind": "lift", "light": true},
+          {"kind": "run_easy", "own": true, "most_km": 11.7},
+          {"kind": "run_easy", "own": true, "km": 6.0},
+          {"kind": "run_long", "own": true, "km": 12.0, "rule": "R11"},
+          {"kind": "run_quality", "km": 4.6},
+          {"kind": "run_long", "km": 11.5},
+          {"kind": "run_easy", "km": 6.5},
+          {"kind": "ride"},
+          {"kind": "walk"}
+        ]
+      }
     }
   ]
 }

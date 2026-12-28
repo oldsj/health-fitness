@@ -21,11 +21,12 @@ pub struct TrainingDay {
     /// One of the runs has no distance, so `run_km` isn't all of it.
     pub has_unknown_km: bool,
     pub lifts: i64,
-    /// A run, a lift, a planned, long or harder ride, or another workout that wasn't short and easy.
+    /// A run or a lift, a planned ride, a long or harder ride or walk, or another workout that wasn't
+    /// short and easy. Not a short run that nobody planned.
     pub is_training: bool,
     /// All that `is_training` is from is another sport.
     pub is_only_other: bool,
-    /// A hard run, or a ride or another workout as hard as one.
+    /// A hard run, or a ride, a walk or another workout as hard as one.
     pub has_hard_run: bool,
     /// All that `has_hard_run` is from is another sport that nobody rated.
     pub is_hard_guess: bool,
@@ -37,7 +38,8 @@ pub struct TrainingDay {
     /// without a distance.
     pub steady_km: f64,
     pub steady_minutes: f64,
-    /// Of all that was done, walks left out: effort × minutes. `None` if nobody knows.
+    /// Of all that was done, but for walks that are no training: effort × minutes. `None` if nobody
+    /// knows.
     pub load: Option<f64>,
     /// What is known of `load` when some of it isn't.
     pub least_load: Option<f64>,
@@ -187,8 +189,21 @@ impl DayLog {
                 ..entry(&run.id, run.day)
             });
         }
+        // Whether one of its parts has a kind. The whole run may have none.
+        let has_planned_part = |run: &Run| {
+            let starts = |it: &Run, part: &Run| (it.start, &it.id) <= (part.start, &part.id);
+            runs.iter().filter(|it| it.kind.is_some()).any(|part| {
+                let whole = joined.iter().rev().find(|it| starts(it, part));
+                whole.is_some_and(|it| it.id == run.id)
+            })
+        };
         for run in &joined {
-            self.add_day(run_day(run, possible_races.contains(&run.id), config));
+            let may_be_race = possible_races.contains(&run.id);
+            let is_short = run.is_short(config) && !may_be_race && !has_planned_part(run);
+            self.add_day(TrainingDay {
+                is_training: !is_short,
+                ..run_day(run, may_be_race, config)
+            });
         }
         for lift in &sessions.lifts {
             if lift.counts(config) && is_new(&lift.id) {
@@ -212,9 +227,13 @@ impl DayLog {
             }
         }
         for walk in &sessions.walks {
-            let counts = walk.is_planned || walk.minutes >= config.counts_from_minutes;
-            if counts && is_new(&walk.id) {
-                self.add_day(entry(&walk.id, walk.day));
+            if walk.counts(config) && is_new(&walk.id) {
+                self.add_day(TrainingDay {
+                    is_training: walk.is_training(config),
+                    has_hard_run: walk.is_hard(config),
+                    load: Some(walk.load(config)),
+                    ..entry(&walk.id, walk.day)
+                });
             }
         }
         for other in &sessions.others {
@@ -284,8 +303,9 @@ impl DayLog {
     }
 }
 
-/// What a whole run adds to its day. Until the user says otherwise, one that may have been a race
-/// stands for one in everything that follows from how far they run.
+/// What a whole run adds to its day, but for whether that makes it a training day. Until the user says
+/// otherwise, one that may have been a race stands for one in everything that follows from how far they
+/// run.
 fn run_day(run: &Run, may_be_race: bool, config: &TrainingConfig) -> TrainingDay {
     let is_race = run.kind == Some(RunKind::Race) || may_be_race;
     let is_hard = run.is_rated_hard(config);
@@ -305,7 +325,6 @@ fn run_day(run: &Run, may_be_race: bool, config: &TrainingConfig) -> TrainingDay
         possible_race_km: may_be_race.then_some(run.km),
         runs: 1,
         load: Some(run.load(config)),
-        is_training: true,
         has_hard_run: run.is_hard(config) || may_be_race,
         quality_runs: i64::from(run.kind == Some(RunKind::Quality)),
         unnamed: run.kind.is_none().then_some(unnamed).into_iter().collect(),

@@ -9,7 +9,6 @@ struct Cell: Hashable {
     }
 
     var kinds: [WorkoutKind] { [first] + (second.map { [$0] } ?? []) }
-    var trains: Bool { first.isTraining }
     // The search asks these thousands of times, so none of them makes an array.
     var hasHardRun: Bool { first.isHardRun || second?.isHardRun == true }
     var hasRun: Bool { first.isRun || second?.isRun == true }
@@ -40,6 +39,8 @@ struct WeekLayout {
         var isFree = true
         var allowsTwo = false
         var isLongRunDay = false
+        /// A walk here is so long that it uses up a training day.
+        var isWalkLong = false
         /// What the user mostly does on other weekdays.
         var unusual: Set<WorkoutKind> = []
         /// Moved here by hand, and moved away from here.
@@ -58,6 +59,8 @@ struct WeekLayout {
         var done: Before?
         /// The hard run that a workout made up for may not take away.
         var hardRun: WorkoutKind?
+
+        func trains(_ cell: Cell) -> Bool { cell.first.isTraining || isWalkLong && cell.first == .walk }
     }
 
     /// What the day before means for a day.
@@ -222,7 +225,7 @@ struct WeekLayout {
         if cell.hasHardRun, state.easyDays > 0 { broken.append(.dailyRules) }
         if cell.hasLift, state.before.hasLift { broken.append(.liftsApart) }
         if cell.hasLift, cell.has(.long) { broken.append(.noLiftOnLongRun) }
-        if cell.trains, day.done?.trained != true {
+        if day.trains(cell), day.done?.trained != true {
             if state.before.row >= maxDaysInRow || state.trained >= maxTrainDays { broken.append(.restDays) }
         }
         if cell.hasLift, let toRace, (0...2).contains(toRace) { broken.append(.beforeRace) }
@@ -254,7 +257,7 @@ struct WeekLayout {
         }
         add(cell.first)
         if let second = cell.second { add(second) }
-        let trained = cell.trains || done?.trained == true
+        let trained = days[index].trains(cell) || done?.trained == true
         if trained { state.trained += 1 }
         if trained, !cell.hasHardRun, done?.hasHardRun != true,
             easyFrom.map({ $0 <= days[index].date }) ?? true
@@ -409,7 +412,7 @@ struct WeekLayout {
             cost.daily[0] +=
                 day.wished.count { !cell.has($0) } + day.unwished.count(where: cell.has)
             cost.daily[1] += day.kept.count { !cell.has($0) }
-            if let wants = layout.wants, cell.trains, day.done?.trained != true {
+            if let wants = layout.wants, day.trains(cell), day.done?.trained != true {
                 cost.level[1] += state.trained >= wants.trainDays ? 1 : 0
                 cost.level[1] += state.before.row >= wants.daysInRow ? 1 : 0
                 let isHard = cell.hasHardRun || cell.hasLift && !layout.hasNeededLifts
