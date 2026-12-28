@@ -116,6 +116,12 @@ extension Reader {
         return try (mine ?? live.last).flatMap { try lift($0.id) }
     }
 
+    /// How many lifts have a set in them, logged or imported.
+    public func liftCount() throws -> Int {
+        try Int.fetchOne(
+            db, sql: "SELECT COUNT(*) FROM lift_session WHERE state <> 'discarded' AND logged_sets > 0") ?? 0
+    }
+
     /// Every lift that wasn't discarded, oldest first, or those of some days.
     public func lifts(days: ClosedRange<Day>? = nil) throws -> [LiftSummary] {
         guard let days else { return try lifts(where: "1") }

@@ -31,6 +31,8 @@ public struct LocalState: Codable, Equatable, Sendable {
     }
     /// The last one that isn't only on this phone.
     public internal(set) var lastCopy: Date?
+    /// How many lifts were in it. `nil` from a version that didn't count them.
+    var copiedLifts: Int?
     /// On the phone, the copies it saves every night. `nil` until the user picks a folder for them.
     public internal(set) var nightly: NightlyCopies?
     /// When this database was first opened here. The reminder to save a copy counts from it.
@@ -71,19 +73,41 @@ public struct LocalState: Codable, Equatable, Sendable {
     /// Reading the past has begun, also in a version that didn't remember the tap.
     public var hasBegun: Bool { isSetUp || isOpeningBegun == true || health.monthsDone > 0 }
 
+    /// Why it is time to save a copy.
+    public enum CopyNeed: Equatable, Sendable {
+        /// There are lifts, and no copy of them outside this phone. Sets and weights are in no other place that would
+        /// bring them back: Health doesn't have them, and the watch has only some, and is erased when the phone is
+        /// lost.
+        case liftsHaveNone
+        /// The last copy is old, and lifts came in since.
+        case newLifts
+        case other
+    }
+
+    /// `nil` as long as it can wait. For lifts without any copy it can't.
+    ///
     /// A date that is still to come is from a time when the clock was wrong, and says nothing.
-    public func needsCopy(now: Date) -> Bool {
-        guard let last = [lastCopy, firstOpened].compactMap(\.self).first(where: { $0 <= now }) else {
-            return true
+    ///
+    /// - Parameter lifts: `Reader.liftCount`.
+    public func needsCopy(now: Date, lifts: Int) -> CopyNeed? {
+        let copy = lastCopy.flatMap { $0 <= now ? $0 : nil }
+        // A copy from before the first lift has none of them.
+        if lifts > 0, copy == nil || copiedLifts == 0 { return .liftsHaveNone }
+        if let last = copy ?? (firstOpened <= now ? firstOpened : nil),
+            now.timeIntervalSince(last) < Double(Self.daysBetweenCopies) * 86_400
+        {
+            return nil
         }
-        return now.timeIntervalSince(last) >= Double(Self.daysBetweenCopies) * 86_400
+        return copiedLifts.map { lifts > $0 } == true ? .newLifts : .other
     }
 
     /// A copy that is only on this phone is lost with it, so it doesn't count.
     ///
-    /// - Parameter path: Of the copy, or of its folder.
-    public mutating func copyWasSaved(in path: String, at now: Date) {
-        if !NightlyCopies.isOnThisPhone(path) { lastCopy = now }
+    /// - Parameters:
+    ///   - path: Of the copy, or of its folder.
+    ///   - lifts: How many are in it.
+    public mutating func copyWasSaved(in path: String, at now: Date, lifts: Int) {
+        if !NightlyCopies.isOnThisPhone(path) { (lastCopy, copiedLifts) = (now, lifts) }
     }
 
     /// On the watch, what the user asked of today's lift, there or on the phone.

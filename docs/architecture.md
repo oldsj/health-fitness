@@ -935,6 +935,7 @@ From release 1, the phone app can **export everything to one JSON file and impor
 - A folder in iCloud Drive is refused, for the reason above, when it's picked and again before each copy, because a folder can be moved there. The system answers "in iCloud" with yes, or leaves the answer out. If asking fails, the folder is refused too. For some folders of other apps it may also say yes. Then the app says that "On My iPhone" and a server work.
 - A folder that is gone or refused is said on the Settings page.
 - Each copy is marked to stay out of device backups. A server may not keep that mark, and the copy counts without it.
+- **Lifts don't wait.** With the first lift, logged or imported, and no copy outside this phone, Today says so at once: Health has no sets or weights. The watch holds some of them, but it never counts as a copy, because Apple says to erase it when the phone is lost. After a copy, the reminder comes every 14 days, and names lifts if new ones came in.
 - One that is on this phone is lost with it, so it doesn't count for the reminder, and neither does one saved there by hand. The app knows such a folder by its path. A copy from a day that is still to come, saved while the clock was wrong, doesn't count either.
 - Picking another folder and stopping work also while a copy waits for a server that doesn't answer. What was on its way doesn't count for the new folder, and nothing more is written to the old one.
 - The file isn't encrypted. Whoever can open the folder can read it, and Settings says so.

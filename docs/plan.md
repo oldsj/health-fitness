@@ -255,7 +255,7 @@ None of them stops the first wrist version.
 | A rule bug offers a run on an injury | Pain rules come first, with every example as a test, a second agent's review, and a check on the real watch at gate 1 |
 | **The pain rules are built as written, and the page is wrong.** Agents wrote the rules, the code and the tests from the same pages, and most settings are judgment | The owner compares the [last 30 mornings](#6-phone-app) with real life. Before anyone but the owner trains by the app, a sports physio or doctor reads the [pain rules](recommendation.md#pain-and-injuries) |
 | Personal data ends up in the public repo | A check before every push, not after. Real data stays on the owner's devices and server |
-| The phone is lost, or the app deleted, before the server is live | File export from step 6, with a reminder every two weeks. The test copy has its own ID, so deleting it is harmless |
+| The phone is lost, or the app deleted, before the server is live | File export from step 6, with a reminder every two weeks, and at once for lifts that were never copied. The test copy has its own ID, so deleting it is harmless |
 | A run is lost, or its distance or battery use is bad | A log on disk, crash recovery and test S10. Going back to the Workout app is one line |
 | Our logger is slower than StrongLifts | Tested on the watch early, in step 18, and again at gate 3. StrongLifts stays until it passes |
 | Steps pile up waiting on the owner | Device tests are grouped, and work without Xcode continues beside them |

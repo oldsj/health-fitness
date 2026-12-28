@@ -98,6 +98,7 @@ extension Pair {
     try pair.send(pair.watchSide, to: pair.phoneSide, at: later)
     let there = try pair.phone.store.read { try $0.lifts().map(\.id) }
     #expect(there == [first.id, second.id])
+    #expect(try pair.phone.store.read { try $0.liftCount() } == 2)
     #expect(try pair.phone.store.read { try $0.lift(second.id) } == second)
 }
 

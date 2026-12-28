@@ -214,7 +214,7 @@ Where the week comes from is said on top. In "Change your week" only what the us
 
 **"Where your data comes from"** has every source in one place, at any time. Apple Health: when it was last read, how far back it goes, whether older history is still being read, what it reads with the number of days and since when, "Let the app read more" while there is something that Apple never asked about, and "Read Apple Health again". Then StrongLifts and "A copy saved by this app", and what came from each StrongLifts file, with Undo.
 
-"Save a copy" says that sore spots, check-ins and answers are only on this phone, and when the last copy was made. The [files for a spreadsheet](architecture.md#files-for-a-spreadsheet) go to the system's share sheet. The last line is "This is a training aid, not medical advice." There is no setting for pain limits: only a [visit](#stop-and-see-someone) changes them.
+"Save a copy" says that sets and weights, sore spots, check-ins and answers aren't in Apple Health. "A copy every night" says when the last copy outside this phone was saved, or "None yet". The [files for a spreadsheet](architecture.md#files-for-a-spreadsheet) go to the system's share sheet. The last line is "This is a training aid, not medical advice." There is no setting for pain limits: only a [visit](#stop-and-see-someone) changes them.
 
 ### Body
 

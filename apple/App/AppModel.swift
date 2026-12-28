@@ -40,6 +40,10 @@ final class AppModel {
     private(set) var liftGoingOn: LiftSession?
     /// Today's lift. `nil` without workouts, or when no lift is allowed.
     private(set) var nextLift: NextLift?
+    /// All of them, for the reminder to save a copy.
+    private var liftCount = 0
+    /// How many are in the copy that is being saved by hand.
+    @ObservationIgnored private var liftsInCopy = 0
     /// How much of Health was read, from 0 to 1, while it is being read.
     private(set) var reading: Double?
     /// How far back it got with everything older, while that is being read. The app works meanwhile.
@@ -128,6 +132,7 @@ final class AppModel {
         try store.read { reader in
             lifting = try Lifting(reader)
             liftGoingOn = try reader.liveLift()
+            liftCount = try reader.liftCount()
             nextLift =
                 known.hasPlan
                 ? try reader.nextLift(lifting, for: pick, wishes: local.liftWishes, now: .now)
@@ -701,9 +706,15 @@ final class AppModel {
 
     // MARK: Copies
 
+    /// `nil` as long as it can wait.
+    var needsCopy: LocalState.CopyNeed? { local.needsCopy(now: .now, lifts: liftCount) }
+
     func makeCopy() -> CopyFile? {
         var copy: CopyFile?
-        _ = attempt("No copy was made") { copy = CopyFile(data: try store.export()) }
+        _ = attempt("No copy was made") {
+            liftsInCopy = try store.read { try $0.liftCount() }
+            copy = CopyFile(data: try store.export())
+        }
         return copy
     }
 
@@ -716,7 +727,9 @@ final class AppModel {
 
     func copyWasSaved(at url: URL) {
         _ = attempt("That wasn't saved") {
-            try file.update { $0.copyWasSaved(in: url.resolvingSymlinksInPath().path, at: .now) }
+            try file.update {
+                $0.copyWasSaved(in: url.resolvingSymlinksInPath().path, at: .now, lifts: liftsInCopy)
+            }
             try loadChange()
         }
     }

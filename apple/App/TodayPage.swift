@@ -517,8 +517,8 @@ struct TodayPage: View {
             if known.hasNewSoreSpot {
                 row("Something new is sore", "Describe it", "plus.circle") { sheet = .openSpot }
             }
-            if model.local.needsCopy(now: .now) {
-                row("Save a copy", "Sore spots and answers are only on this phone", "square.and.arrow.down") {
+            if let need = model.needsCopy {
+                row(need.title, need.text, "square.and.arrow.down") {
                     copy = model.makeCopy()
                 }
             }
@@ -549,6 +549,21 @@ struct TodayPage: View {
             .background(.quietFill, in: .rect(cornerRadius: 16))
         }
         .buttonStyle(.plain)
+    }
+}
+
+extension LocalState.CopyNeed {
+    fileprivate var title: String {
+        self == .liftsHaveNone ? "Your lifts have no second copy" : "Save a copy"
+    }
+
+    fileprivate var text: String {
+        switch self {
+        case .liftsHaveNone:
+            "Sets and weights aren't in Apple Health. Save a copy, or they are lost if you lose this iPhone."
+        case .newLifts: "Your last copy doesn't have your newest lifts"
+        case .other: "Sore spots and answers are only on this phone"
+        }
     }
 }
 
