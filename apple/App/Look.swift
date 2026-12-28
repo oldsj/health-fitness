@@ -13,10 +13,16 @@ struct MainButton: ButtonStyle {
             .foregroundStyle(.paper)
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, minHeight: 52)
+            // On a wide screen, such as an open iPhone Duo, it would go from edge to edge.
+            .frame(maxWidth: .widestButton, minHeight: 52)
             .background(fill, in: .rect(cornerRadius: 16))
             .opacity(!isEnabled ? 0.3 : configuration.isPressed ? 0.7 : 1)
     }
+}
+
+extension CGFloat {
+    /// A button, or a row of answers, is never wider than this.
+    static let widestButton: CGFloat = 440
 }
 
 extension ButtonStyle where Self == MainButton {
@@ -49,12 +55,15 @@ struct Page<Content: View>: View {
             }
             content
         }
+        // Or what scrolls up would be readable behind Cancel, and Cancel wouldn't.
+        .scrollEdgeEffectStyle(.hard, for: .top)
         .safeAreaInset(edge: .bottom) {
             Button(button, action: action)
                 .buttonStyle(.main)
                 .disabled(!isReady)
                 .padding(.horizontal, 22)
                 .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
                 .background(.bar)
         }
         .navigationBarTitleDisplayMode(.inline)

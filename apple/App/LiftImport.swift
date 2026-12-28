@@ -62,8 +62,6 @@ private struct LiftImportScreen: View {
                 notRead
             }
             .closesKeyboard()
-            // Without it the text scrolls up behind Cancel.
-            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.disabled(isAdding)

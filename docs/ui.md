@@ -609,7 +609,7 @@ The next set comes back by itself when rest ends.
 
 **The last set.** After its changeover comes "All sets done", with Finish the lift, Undo, and Take one up again if an exercise was skipped or stopped. The changeover has Finish too. A notification reminds after 5 minutes. A lift finished more than 10 minutes after its last set ends at that set, and after an hour it finishes by itself. With sets left, the app asks after an hour whether to finish as of the last one.
 
-**Summary.** Sets, minutes, [the piece going in](#a-piece-goes-in), "How hard was it?" with the four answers of a hard run, next time's weight for each exercise, and one line if there was a [new best](records.md#where-it-shows).
+**Summary.** Sets, [the piece going in](#a-piece-goes-in), "How hard was it?" with the four answers of a hard run, next time's weight for each exercise, and one line if there was a [new best](records.md#where-it-shows).
 
 **Always On.** Same places, thinner and dimmer, no filled areas and no buttons drawn: exercise, weight, reps and plates, or the clock and the next set. The clock is system timer text. Raising the wrist or a tap brings the full screen back, and that tap doesn't log anything. A stop, or being sick, shows here too, in place of the exercise and its weight.
 
