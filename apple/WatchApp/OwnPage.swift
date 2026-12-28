@@ -24,6 +24,7 @@ struct OwnPage: View {
                 if known.needsWeek { small("On your phone, say what you want in it.") }
                 if let wait = known.waitForPlan { small(wait.words.capitalizedFirst) }
                 if model.hasChanged { small("Today has changed. Look again before you start.") }
+                ForEach(own.safety ?? [], id: \.self) { small($0) }
                 if model.runs { run }
                 if model.lifting.next != nil || known.config.plan.mix.lift > 0 || !known.hasWeek { lift }
                 if let (spot, ask) = known.spotToAskAbout(now: .now) {

@@ -54,6 +54,16 @@ public struct WellbeingLog: Hashable, Codable, Sendable {
 
     public init(days: [WellbeingDay] = []) { self.days = days }
 
+    /// Being sick for this many days takes `easyDaysAfterLong` easy days and a first run of `firstRunMinutes` at
+    /// most. After fewer, one easy day.
+    static let longIllDays = 3
+    static let easyDaysAfterLong = 3
+    static let firstRunMinutes = 20.0
+    /// Past this many days, someone should look before hard training.
+    static let askDoctorAfterDays = 7
+    /// How many easy days come after that many days.
+    static func easyDays(after daysIll: Int) -> Int { daysIll >= longIllDays ? easyDaysAfterLong : 1 }
+
     /// Everything in the log counts as known on `day`.
     public func status(
         on day: LocalDate, training: DayLog, config: PainConfig
@@ -86,10 +96,7 @@ public struct WellbeingLog: Hashable, Codable, Sendable {
                     status.isIll = true
                 }
             }
-            // At the same moment, the more careful answer.
-            let answer = versions.compactMap(\.feel).max {
-                $0.at == $1.at ? $0.feel.rank < $1.feel.rank : $0.at < $1.at
-            }
+            let answer = versions.compactMap(\.feel).max(by: FeelAnswer.isLess)
             if entryDay == day { status.feel = answer?.feel }
             // The answer counts by itself too, also on the days after, unless that was cleared since.
             if let answer, answer.feel == .ill,
@@ -104,13 +111,89 @@ public struct WellbeingLog: Hashable, Codable, Sendable {
         status.emergencies = EmergencySign.allCases.filter(signs.contains)
         if let last = easyFrom.max(by: { $0.day < $1.day }) {
             // It is over once there was one. A hard run on the way back doesn't count as that.
-            status.needsEasyDay = !training.hasEasyDay(from: last.day, before: day)
+            if !training.hasEasyDay(from: last.day, before: day) { status.easyDaysLeft = 1 }
             // Being ill since then doesn't stand in for it.
             status.wasEmergency = easyFrom.contains {
                 $0.isEmergency && !training.hasEasyDay(from: $0.day, before: day)
             }
         }
+        let illnesses = illnesses(on: day)
+        if !status.isIll, let last = illnesses.last {
+            status.isFirstDayBack = !training.hasEasyDay(from: last.end, before: day)
+        }
+        status.daysIll = illnesses.last.flatMap { $0.end > day ? $0.days : nil } ?? 0
+        // Before what the log keeps, nobody can count the easy days since.
+        let kept = day.adding(days: 1 - DayLog.daysKept)
+        for illness in illnesses where illness.end <= day && illness.end >= kept {
+            guard illness.days >= Self.longIllDays else { continue }
+            let left = Self.easyDays(after: illness.days) - training.easyDays(from: illness.end, before: day)
+            status.easyDaysLeft = max(status.easyDaysLeft, left)
+            if left > 0 { status.daysIll = max(status.daysIll, illness.days) }
+            // Without a run for that long, a break has limits of its own.
+            if day.days(since: illness.end) < DayLog.usualWeekDays,
+                !training.hasRun(from: illness.end, through: day)
+            {
+                status.isFirstRunShort = true
+            }
+        }
         return status
+    }
+
+    /// Each time that they were sick, oldest first.
+    ///
+    /// It goes from the first word of it to the day that it had passed, which was a day without it. A day in between
+    /// that nobody knows counts as sick, and only "Fine" doesn't: tired can still be part of it.
+    private func illnesses(on day: LocalDate) -> [(end: LocalDate, days: Int)] {
+        let byDay = Dictionary(grouping: days, by: \.day)
+        let answers = byDay.compactMapValues { $0.compactMap(\.feel).max(by: FeelAnswer.isLess) }
+        let passed = days.flatMap(\.ill).compactMap(\.cleared).filter { $0.reason != .mistake }
+        // `end` is the first day that training was allowed again.
+        var times: [(first: LocalDate, end: LocalDate)] = []
+        var said: Set<LocalDate> = []
+        for (date, versions) in byDay where date <= day {
+            func add(until cleared: Report.Clearing?) {
+                said.insert(date)
+                times.append((date, cleared.map { max(date, min($0.day, day)) } ?? day.adding(days: 1)))
+            }
+            for report in versions.flatMap(\.ill).merged() where !report.isMistake {
+                add(until: report.cleared)
+            }
+            // An answer counts by itself too, unless it was a mistake.
+            if let answer = answers[date], answer.feel == .ill,
+                !versions.flatMap(\.ill).contains(where: { report in
+                    report.isMistake && report.cleared.map { $0.at >= answer.at } == true
+                })
+            {
+                add(until: passed.filter { $0.at >= answer.at }.min { $0.at < $1.at })
+            }
+        }
+        var joined: [(first: LocalDate, end: LocalDate)] = []
+        for time in times.sorted(by: { $0.first < $1.first }) {
+            if let last = joined.last, time.first <= last.end {
+                joined[joined.count - 1].end = max(last.end, time.end)
+            } else {
+                joined.append(time)
+            }
+        }
+        return joined.map { time in
+            // Days that nobody knows after a fine one only count if they were sick again.
+            var (count, open, isFine) = (0, 0, false)
+            for offset in 0...time.end.days(since: time.first) {
+                let date = time.first.adding(days: offset)
+                // Sick in the morning and fine by noon is a day too.
+                guard date < time.end || said.contains(date) else { break }
+                if said.contains(date) {
+                    (count, open, isFine) = (count + open + 1, 0, false)
+                } else if answers[date]?.feel == .fine {
+                    isFine = true
+                } else if isFine {
+                    open += 1
+                } else {
+                    count += 1
+                }
+            }
+            return (time.end, count)
+        }
     }
 }
 
@@ -148,12 +231,26 @@ public struct Wellbeing: Hashable, Codable, Sendable {
     /// A doctor said it's OK, but the sign was today.
     public var isCleared = true
     public var isIll = false
-    /// One easy day comes first, after being ill or after an emergency sign.
-    public var needsEasyDay = false
+    /// How many easy days still come first, after being ill or after an emergency sign.
+    public var easyDaysLeft = 0
+    public var needsEasyDay: Bool { easyDaysLeft > 0 }
+    /// How long they have been ill, today included, or were before the easy days that are left. 0 after a short time.
+    public var daysIll = 0
+    /// Nobody has run since being ill for days, so the first run is a short one.
+    public var isFirstRunShort = false
+    /// The day after being ill, until there was an easy one.
+    public var isFirstDayBack = false
     /// The easy day is because of an emergency sign, whether or not the user has been ill since.
     public var wasEmergency = false
     /// Today's answer. `nil` when nobody asked yet. Yesterday's is never used.
     public var feel: Feel?
+}
+
+extension FeelAnswer {
+    /// The latest counts. At the same moment, the more careful one.
+    fileprivate static func isLess(_ one: FeelAnswer, _ other: FeelAnswer) -> Bool {
+        one.at == other.at ? one.feel.rank < other.feel.rank : one.at < other.at
+    }
 }
 
 extension Feel {

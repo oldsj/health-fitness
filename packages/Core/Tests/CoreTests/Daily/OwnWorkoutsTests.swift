@@ -220,7 +220,7 @@ func withoutAPickLimitsHoldAndAdviceIsSaid(seed: Int) throws {
     let there = ([pick.pick] + written + options.map(\.workout)).map(\.kind)
     let missing = [WorkoutKind.easy, .long, .quality].filter { !there.contains($0) }
     #expect(
-        health == .emergency
+        rules.contains { $0.rule == .emergency }
             || missing.allSatisfy { kind in pick.leftOut?.contains { $0.kinds.contains(kind) } == true })
 }
 

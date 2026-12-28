@@ -107,6 +107,22 @@ public struct DayStory: Decodable, Sendable {
         }
     }
 
+    /// Sick from a day on, and the day that it had passed.
+    public struct Sick: Decodable, Sendable {
+        public let daysAgo: Int
+        public let passedDaysAgo: Int?
+
+        fileprivate func wellbeing(before day: LocalDate, midnight: Date) -> WellbeingDay {
+            func at(_ ago: Int) -> Date { midnight.addingTimeInterval(Double(-ago) * 86_400 + 18_000) }
+            let cleared = passedDaysAgo.map {
+                Report.Clearing(.passed, day: day.adding(days: -$0), at: at($0))
+            }
+            return WellbeingDay(
+                day: day.adding(days: -daysAgo), feel: FeelAnswer(.ill, at: at(daysAgo)),
+                ill: [Report(at: at(daysAgo), deviceID: "phone", cleared: cleared)])
+        }
+    }
+
     /// One line of Change today.
     public struct Offered: Decodable, Hashable, Sendable {
         public let kind: WorkoutKind
@@ -154,6 +170,8 @@ public struct DayStory: Decodable, Sendable {
         /// All of Change today, in the app's order.
         public let changeToday: [Offered]?
         public let leftOut: [LeftOut]?
+        /// What to watch for in the body.
+        public let safety: [String]?
     }
 
     public let id: String
@@ -175,6 +193,7 @@ public struct DayStory: Decodable, Sendable {
     /// A sore spot was reported on the watch this morning, and isn't described yet.
     public let newSoreSpot: Bool?
     public let emergency: Emergency?
+    public let sick: Sick?
     /// What the user chose under Change today.
     public let choice: WorkoutKind?
     public let expect: Expected
@@ -260,7 +279,11 @@ public struct DayStory: Decodable, Sendable {
                 midnight: midnight.addingTimeInterval(Double(-spot.openedDaysAgo) * 86_400),
                 through: spot.openedDaysAgo)
         }
-        past.wellbeing.days = emergency.map { [$0.wellbeing(before: day, midnight: midnight)] } ?? []
+        past.wellbeing.days =
+            [
+                emergency?.wellbeing(before: day, midnight: midnight),
+                sick?.wellbeing(before: day, midnight: midnight),
+            ].compactMap(\.self)
         past.targets = goal.map {
             var targets = WeekTargets($0.intent)
             targets.weekKm = $0.weekKm

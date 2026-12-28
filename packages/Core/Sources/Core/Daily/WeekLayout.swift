@@ -92,6 +92,9 @@ struct WeekLayout {
     var hasNeededLifts = false
     /// What a level asks for. `nil` on Normal.
     var wants: Wants?
+    /// How many days of training without a hard run come before one, and the first day that counts as one.
+    var easyDays = 0
+    var easyFrom: LocalDate?
     var restDayBetweenRuns = false
     var runsPerWeek: Int?
     var qualityPerWeek: Int?
@@ -171,10 +174,7 @@ struct WeekLayout {
     /// Whether a workout of this kind may be today's, as far as the week's own rules go.
     func fitsToday(_ kind: WorkoutKind) -> Bool {
         !days.isEmpty
-            && problems(
-                Cell(kind), on: 0, after: State(remaining: owed, before: before, trained: trainedDays)
-            )
-            .isEmpty
+            && problems(Cell(kind), on: 0, after: start).isEmpty
     }
 
     struct Broken: Hashable {
@@ -185,7 +185,7 @@ struct WeekLayout {
 
     /// The rules that a week breaks, in their order. For telling why a move doesn't fit.
     func brokenRules(_ cells: [Cell]) -> [Broken] {
-        var state = State(remaining: owed, before: before, trained: trainedDays)
+        var state = start
         var broken: [Broken] = []
         for (index, cell) in cells.enumerated() {
             if days[index].fixed == nil {
@@ -205,7 +205,12 @@ struct WeekLayout {
         var remaining: Mix
         var before: Before
         var trained: Int
+        var easyDays: Int
         var usedLightLegs = false
+    }
+
+    fileprivate var start: State {
+        State(remaining: owed, before: before, trained: trainedDays, easyDays: easyDays)
     }
 
     private func problems(_ cell: Cell, on index: Int, after state: State) -> [WeekRule] {
@@ -214,6 +219,7 @@ struct WeekLayout {
         let toRace = raceDay.map { $0.days(since: day.date) }
         if cell.hasHardRun, state.before.hasHardRun || toRace == 1 { broken.append(.hardRunsApart) }
         if cell.hasHardRun, state.before.hasHeavyLegs { broken.append(.freshLegs) }
+        if cell.hasHardRun, state.easyDays > 0 { broken.append(.dailyRules) }
         if cell.hasLift, state.before.hasLift { broken.append(.liftsApart) }
         if cell.hasLift, cell.has(.long) { broken.append(.noLiftOnLongRun) }
         if cell.trains, day.done?.trained != true {
@@ -250,6 +256,11 @@ struct WeekLayout {
         if let second = cell.second { add(second) }
         let trained = cell.trains || done?.trained == true
         if trained { state.trained += 1 }
+        if trained, !cell.hasHardRun, done?.hasHardRun != true,
+            easyFrom.map({ $0 <= days[index].date }) ?? true
+        {
+            state.easyDays = max(0, state.easyDays - 1)
+        }
         state.before = Before(
             hasHardRun: cell.hasHardRun || done?.hasHardRun == true,
             hasRun: cell.hasRun || done?.hasRun == true,
@@ -261,7 +272,7 @@ struct WeekLayout {
 
     /// What these days leave for the day after them.
     func before(after cells: [Cell]) -> Before {
-        cells.enumerated().reduce(State(remaining: owed, before: before, trained: trainedDays)) {
+        cells.enumerated().reduce(start) {
             next($1.element, on: $1.offset, after: $0)
         }.before
     }
@@ -345,7 +356,8 @@ struct WeekLayout {
         }
 
         mutating func best(after before: Before) -> Result? {
-            let state = State(remaining: layout.owed, before: before, trained: layout.trainedDays)
+            var state = layout.start
+            state.before = before
             return best(from: 0, state).map {
                 Result(cells: $0.cells, dropped: $0.cost.dropped, lightLegsOn: $0.lightLegsOn)
             }

@@ -111,6 +111,7 @@ struct TodayPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 possibleClot
+                SafetyLines(model.own.safety)
                 if isAboutSoreSpots { rows }
                 if known.needsWeek { WeekWanted() } else if !known.hasPossibleClot { RecordYourOwn() }
                 VStack(spacing: 10) {
@@ -190,6 +191,7 @@ struct TodayPage: View {
             week: shown.week, today: weekday, how: (above ?? shown).how, rest: rest,
             reason: (above ?? shown).reason, next: shown.next, isIn: isIn
         ) {
+            SafetyLines(pick.safety)
             if let missed = (above ?? shown).missed { missedDay(missed) }
         } more: {
             more
@@ -656,6 +658,19 @@ private struct FeelSheet: View {
                 Button("Something feels wrong", action: onWrong).buttonStyle(.main)
             }
             .padding(22)
+        }
+    }
+}
+
+/// What to watch for in the body: one or two lines, the most serious first.
+struct SafetyLines: View {
+    let lines: [String]
+
+    init(_ lines: [String]?) { self.lines = lines ?? [] }
+
+    var body: some View {
+        ForEach(lines, id: \.self) {
+            Text($0).font(.callout.weight(.semibold)).multilineTextAlignment(.center)
         }
     }
 }

@@ -287,7 +287,13 @@ extension Decision {
                         : "Stop. Call 911 or your local emergency number.", [.illness]
                 )
             case .ill: return ("You're sick, so rest until it has passed.", [.illness])
-            case .easyDayAfterIll: return ("This is your first day back after being sick", [.illness])
+            case .easyDayAfterIll:
+                return (
+                    normalRules.wellbeing.isFirstDayBack
+                        ? "This is your first day back after being sick"
+                        : "You're only just back from being sick",
+                    [.illness]
+                )
             case .easyDayAfterEmergency:
                 return ("This is your first day back after a warning sign", [.illness])
             case .soreSpot(let id, _, let state, _):
@@ -506,6 +512,11 @@ extension Decision {
                 text: "That's further than \(shortestSpot) is ready for.", rule: .daily(.painLimits),
                 uses: [.pain, .running])
         }
+        if tooFar.contains(where: { $0.rule == .ill }) {
+            return Reason(
+                text: "Your first run after being sick should be a short one.", rule: .daily(.ill),
+                uses: [.illness, .running])
+        }
         return tooFar.first.map {
             Reason(
                 text: "That's further than your last month has prepared you for.", rule: .daily($0.rule),
@@ -594,7 +605,10 @@ extension Decision {
         }
         // The ones that hold for a choice by hand too.
         let holding: Set<RuleID> = [.stop, .gettingWorse, .painLimits, .distanceCap, .backFromBreak, .time]
-        let firm = fired.filter { holding.contains($0.rule) }
+        // After being ill it is only how far the first run goes.
+        let firm = fired.filter {
+            holding.contains($0.rule) || $0.rule == .ill && $0.limits.maxRunKm != nil
+        }
         if let first = firm.first(where: { $0.limits.rulesOut(Workout(kind, title: "")) }) {
             return say(first)
         }

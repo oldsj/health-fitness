@@ -3,7 +3,7 @@ import Foundation
 import Testing
 import Vectors
 
-/// The day examples 1 to 20 of `docs/recommendation.md`, from `vectors/days.json`.
+/// The day examples 1 to 21 of `docs/recommendation.md`, from `vectors/days.json`.
 @Test(arguments: try dayStories())
 func dayStory(_ story: DayStory) throws {
     let inputs = try story.inputs()
@@ -16,6 +16,7 @@ func dayStory(_ story: DayStory) throws {
     if let light = expect.light { #expect(pick.pick.isLight == light) }
     if let reason = expect.reason { #expect(pick.reason.text == reason) }
     if let rule = expect.rule { #expect(pick.reason.rule.name == rule) }
+    if let safety = expect.safety { #expect(pick.safety ?? [] == safety) }
     #expect(pick.goal?.verdict == expect.verdict)
     if let score = expect.score { #expect(pick.facts.recovery?.score?.value == score) }
 

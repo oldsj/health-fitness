@@ -251,7 +251,7 @@ private struct PickPage: View {
         // From race week on. On the day itself the pick says it.
         if let goal = pick.goal, (1...7).contains(goal.daysLeft) { lines.append(goal.countdown) }
         if model.hasChanged { lines.append("Today has changed. Look again before you start.") }
-        return lines
+        return (pick.safety ?? []) + lines
     }
 
     private var next: [String] {

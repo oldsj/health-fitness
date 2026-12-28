@@ -629,7 +629,11 @@ extension DayLog {
     /// Whether there was a day with training and without a hard run. Another sport alone isn't one, because nobody
     /// knows what it was like. An easy run is, also with such a class on the same day.
     func hasEasyDay(from first: LocalDate, before last: LocalDate) -> Bool {
-        days.contains { entry in
+        easyDays(from: first, before: last) > 0
+    }
+
+    func easyDays(from first: LocalDate, before last: LocalDate) -> Int {
+        days.count { entry in
             first <= entry.day && entry.day < last && entry.isTraining && entry.isOnlyOther != true
                 && (entry.isHardGuess == true || !hasHardRun(on: entry.day))
         }

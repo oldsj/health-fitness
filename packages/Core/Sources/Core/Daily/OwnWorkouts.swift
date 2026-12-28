@@ -31,6 +31,8 @@ public struct OwnWorkouts: Hashable, Codable, Sendable {
     public var liftNote: Reason?
     /// What speaks against the lift, like `runAdvice`.
     public var liftAdvice: Reason?
+    /// The same as in a pick.
+    public var safety: [String]?
 }
 
 extension Decision {
@@ -38,6 +40,7 @@ extension Decision {
     func ownWorkouts() -> OwnWorkouts {
         let limits = ownLimits
         var own = OwnWorkouts()
+        own.safety = safety(for: [])
 
         // One of a kind a day, as with a pick.
         let (hasRun, hasLifted) = (log[day]?.runs ?? 0 > 0, log[day]?.lifts ?? 0 > 0)

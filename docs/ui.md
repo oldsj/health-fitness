@@ -139,6 +139,7 @@ From top to bottom:
 | Getting worse | No run. The reason says which spot, with the user's own numbers. See [below](#a-day-thats-getting-worse) |
 | Stop | No run anywhere, and no ride unless a visit allows it. A red sign, the reason and "I saw someone" |
 | Emergency | Only the [stop screen](#something-feels-wrong) |
+| First day back after being sick | Below the reason, and first on the watch: "Stop with chest pain, a racing heart, dizziness or odd shortness of breath." After more than 7 days also "Ask a doctor before you train hard." There are never more than two such lines, the most serious first |
 | Possible blood clot | Rest, also once a workout is done: "This can be a blood clot. Call a doctor now. Short of breath or chest pain: call 911 or your local emergency number." Below it "No training until someone has looked at it.", then the sore spot and "I saw someone". On the watch the same line, and it takes the place of a lift that is going on |
 | Done | "Done for today", what was done, and tomorrow's pick |
 | Something on top, on [Aggressive](recommendation.md#how-much-to-train) | Below a lift, and after it: "If you like, an easy ride. 40 min, after the lift. It's no part of the plan." The watch has it as its last line. Skipping it is never mentioned |

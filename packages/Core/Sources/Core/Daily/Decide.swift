@@ -320,9 +320,14 @@ final class Decision {
             let hasOldWeek = log.runBreak(on: rules.day, config: config.training)?.maxWeekKm != nil
             bounds.weekCaps.append((km, hasOldWeek ? nil : log.from))
         }
-        if rules.fired.contains(where: { $0.reasons.contains(.ill) }) {
-            bounds.easyDay = rules.day.adding(days: 1)
+        let wellbeing = rules.wellbeing
+        if wellbeing.isIll {
+            // Today isn't one of the easy days yet.
+            bounds.easyDays = (WellbeingLog.easyDays(after: wellbeing.daysIll), rules.day.adding(days: 1))
+        } else if wellbeing.needsEasyDay {
+            bounds.easyDays = (wellbeing.easyDaysLeft, rules.day)
         }
+        bounds.firstRunKm = rules.firstRunKm
         return bounds
     }
 
@@ -408,7 +413,7 @@ final class Decision {
             wouldChange: chosen == nil ? wouldChange(pick, changes) : [],
             alternatives: options.near, somethingElse: options.other, yourOwn: yourOwn,
             leftOut: leftOut(from: offered),
-            facts: facts, goal: goal,
+            safety: safety(for: workouts), facts: facts, goal: goal,
             rulesFired: rulesFired,
             limits: limits, pain: rules.pain, confidence: confidence, missing: missing, week: week,
             tomorrow: tomorrow)
@@ -806,6 +811,22 @@ final class Decision {
     }
 
     // MARK: Facts
+
+    /// Not in the reason, which says why today is what it is. `nil` if there is nothing.
+    func safety(for workouts: [Workout]) -> [String]? {
+        let wellbeing = normalRules.wellbeing
+        // The reason has all that matters then.
+        guard normalRules.fired.first?.rule != .emergency, !wellbeing.isIll else { return nil }
+        var lines: [String] = []
+        if wellbeing.isFirstDayBack {
+            lines.append("Stop with chest pain, a racing heart, dizziness or odd shortness of breath.")
+        }
+        if wellbeing.daysIll > WellbeingLog.askDoctorAfterDays {
+            lines.append("Ask a doctor before you train hard.")
+        }
+        // More than two, and nobody reads them.
+        return lines.isEmpty ? nil : Array(lines.prefix(2))
+    }
 
     private var facts: Facts {
         var done: [WorkoutKind: Int] = [:]

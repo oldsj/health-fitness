@@ -39,6 +39,9 @@ public struct Recommendation: Hashable, Codable, Sendable {
     public var yourOwn: [Option]?
     /// What is in none of the lists today, with why. `nil` if nothing is missing.
     public var leftOut: [LeftOut]?
+    /// What to watch for in the body today, such as when to stop: up to 2 lines, the most serious first. `nil` if
+    /// there is nothing.
+    public var safety: [String]?
 
     public var facts: Facts
     /// The race the user trains for, until its day is over.

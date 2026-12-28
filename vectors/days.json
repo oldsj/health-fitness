@@ -1211,6 +1211,65 @@
         "week": ["rest", "run_quality", "rest", "rest", "rest", "rest", "rest"],
         "change_today": []
       }
+    },
+    {
+      "id": "21a",
+      "title": "The first day back after three days sick",
+      "today": "2026-03-05",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "feel": "fine",
+      "sick": {"days_ago": 3, "passed_days_ago": 0},
+      "expect": {
+        "pick": "lift", "light": true, "rule": "R1",
+        "reason": "This is your first day back after being sick, so today's lift is light.",
+        "safety": ["Stop with chest pain, a racing heart, dizziness or odd shortness of breath."],
+        "week": ["rest", "rest", "rest", "lift", "rest", "lift", "run_easy"],
+        "change_today": [
+          {"kind": "run_easy", "km": 2.5},
+          {"kind": "run_easy", "own": true, "most_km": 2.86},
+          {"kind": "run_long", "own": true, "km": 12, "rule": "R1"},
+          {"kind": "run_easy", "own": true, "km": 6, "rule": "R1"},
+          {"kind": "lift", "own": true, "rule": "R1"},
+          {"kind": "ride"},
+          {"kind": "walk"}
+        ],
+        "left_out": [{"kinds": ["run_quality"], "rule": "R1"}]
+      }
+    },
+    {
+      "id": "21b",
+      "title": "The third easy day after it",
+      "today": "2026-03-08",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [{"weekday": 4, "kind": "run_easy", "km": 2.8}, {"weekday": 5, "kind": "lift"}],
+      "feel": "fine",
+      "sick": {"days_ago": 6, "passed_days_ago": 3},
+      "expect": {
+        "pick": "rest", "rule": "R1",
+        "reason": "You're only just back from being sick, so rest today.",
+        "safety": [],
+        "week": ["rest", "rest", "rest", "run_easy", "lift", "rest", "rest"]
+      }
     }
   ]
 }

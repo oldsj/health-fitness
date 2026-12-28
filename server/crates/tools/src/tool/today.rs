@@ -256,7 +256,7 @@ fn reason(name: &'static str, inside: &Seen, units: Units) -> Option<Part> {
     let says = match name {
         "emergency" => "a warning sign was reported, so no training",
         "ill" => "being ill",
-        "easyDayAfterIll" => "first day back after being ill",
+        "easyDayAfterIll" => "just back after being ill",
         "easyDayAfterEmergency" => "first day back after a warning sign",
         "soreSpot" => {
             part.maybe("where", inside.word("area").map(super::sore_spots::place));

@@ -47,7 +47,8 @@ import Testing
     private func check(_ rules: DailyRules, _ area: BodyArea, _ state: PainState, _ place: String) {
         #expect(rules.pain[0].state == state, "\(place)")
         #expect(rules.limits.areas == [area: state == .stop ? .stop : .avoid], "\(place)")
-        let isArm = areas(Self.arms).contains(area)
+        // A possible clot rules out all training, wherever the spot is.
+        let isArm = areas(Self.arms).contains(area) && !rules.pain[0].isPossibleClot
         #expect(rules.limits.allowsNoRun == !isArm, "\(place)")
         #expect(rules.limits.forbidsRuns == (state == .stop && !isArm), "\(place)")
         #expect(rules.limits.blockedRuns.contains(.race) == !isArm, "\(place)")
