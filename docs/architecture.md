@@ -252,7 +252,7 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 | [Straight, top and back-off, and ramp sets](https://support.stronglifts.com/article/77-sets-reps) | Keep | Back-off weights also follow the actual top set |
 | [Weight increases and deloads](https://support.stronglifts.com/article/71-progression) per exercise | Keep | Rules are in `recommendation.md` |
 | Alternating workouts, [switch which is next](https://support.stronglifts.com/article/191-switch-workout) | Keep | Next is the one done longest ago, so a switch evens out by itself |
-| [Fixed training days](https://support.stronglifts.com/article/181-schedule) | Change | The daily pick decides, within the week's protected lifting minimum |
+| [Fixed training days](https://support.stronglifts.com/article/181-schedule) | Change | The daily pick decides. In a full week the first lift is the last to go |
 | [Skip by leaving sets unlogged](https://support.stronglifts.com/article/209-apple-watch-switch-exercise) | Change | Skipped, stopped early and forgotten mean different things to the rules |
 | Exercises in any order | Keep | |
 | [Watch works without the phone](https://support.stronglifts.com/article/198-apple-watch-without-iphone) | Keep | Our watch also works out the workout after this one, so it never waits for the phone |

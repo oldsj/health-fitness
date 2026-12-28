@@ -103,6 +103,9 @@ extension Reader {
 }
 
 extension WeekSettings {
+    /// A guess never goes below so many lifts a week if they were in it.
+    static let liftsKept = 2
+
     /// The minutes that a day can have in the settings.
     public static let timesOffered = [20, 30, 45, 60, 75, 90, 120, 150, 180]
 
@@ -124,7 +127,12 @@ extension WeekSettings {
     /// there are, or how many workouts a day.
     mutating func follow(_ usual: UsualWeek, except said: Set<WeekGuess.Part>, locale: Locale) {
         let new = WeekSettings(usual, locale: locale)
-        if !said.contains(.mix) { mix = new.mix }
+        if !said.contains(.mix) {
+            // Two lifts stay, also after weeks without one. Only the user takes them out.
+            let lifts = min(mix.lift, Self.liftsKept)
+            mix = new.mix
+            mix.lift = max(mix.lift, lifts)
+        }
         if !said.contains(.longRunDay) { longRunDays = new.longRunDays }
         usualDays = new.usualDays
         if !said.contains(.lengths) {

@@ -242,7 +242,7 @@ func aGuessComesBackAfterWhatWasInTheWay(_ what: String) async throws {
         var (runs, lifts, runKind) = (mix.runs, mix.lift, HealthWorkout.Kind.run)
         switch what {
         case "really more": runs = 4
-        case "really less": (runs, lifts) = (2, 1)
+        case "really less": (runs, lifts) = (2, number < 4 ? 1 : 0)
         case _ where number > 5: break
         case "ill": (runs, lifts) = (0, 1)
         case "relaxed": (runs, lifts) = (runs - 1, lifts - 1)
@@ -280,7 +280,13 @@ func aGuessComesBackAfterWhatWasInTheWay(_ what: String) async throws {
     switch what {
     case "really more": #expect(last.mix.runs == 4 && last.mix.lift == 2 && last.closedDays == [1])
     // More days without anything open none of the two that were off.
-    case "really less": #expect(last.mix.runs == 2 && last.mix.lift == 1 && last.closedDays == [1, 5])
+    // The two lifts stay, and have a day each, until the user says something else.
+    case "really less":
+        #expect(last.mix.runs == 2 && last.mix.lift == 2 && last.closedDays == [1, 5])
+        #expect(last.workoutsTooMany == 0)
+        try change { $0.mix.lift = 0 }
+        try phone.store.guessWeek(phone.known(at: now.addingTimeInterval(68 * 86_400)), locale: locale)
+        #expect(try phone.settings().week?.mix.lift == 0)
     default: break
     }
 }

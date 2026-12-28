@@ -876,7 +876,7 @@ The loads are effort × minutes: quality 7 × 45, long 4 × 90, easy run 3 × 40
 
 Lifts are planned, run and logged in the app. The user builds their own workouts; no program is built in. Where nothing below says otherwise, behavior follows StrongLifts, which is the baseline for features and speed.
 
-Most mixes have **2 lifts a week of about 30–40 minutes**. A crowded week keeps at least 1 (`lift_floor_per_week`), and does so for at most 2 weeks in a row. With no lifts in the mix the app plans none. Settings says then that two short ones a week are worth it for anyone. Strength holds for months on one session a week if the weights stay heavy, so the app cuts **sets before weight**. The target is 4 hard sets per muscle group a week. If someone doesn't enjoy lifting, that is the whole ask, and the app never pushes for more.
+Most mixes have **2 lifts a week of about 30–40 minutes**. When the week follows [the past](#the-usual-week-from-the-past), 2 stay in it, also after weeks without a lift (`lift_floor_per_week`). Only the user takes them out. In a crowded week the first lift is the last thing [to go](#laying-out-the-week), and the second one goes late. The app doesn't count how often that happens, so nothing makes up for it. With no lifts in the mix the app plans none. Settings says then that two short ones a week are worth it for anyone. Strength holds for months on one session a week if the weights stay heavy, so the app cuts **sets before weight**. The target is 4 hard sets per muscle group a week. If someone doesn't enjoy lifting, that is the whole ask, and the app never pushes for more.
 
 ### Which workout today
 
@@ -1130,6 +1130,7 @@ What needs the past opens in steps, and only once all 90 days that the rules loo
 - **More than the app plans by itself:** it starts with 5 days a week and one workout a day. If the middle one of the weeks has more days, or days with two workouts, Settings says so, and only the user turns it on, with one day off at least. How many workouts there are can grow with what they do, but they share those 5 days until then.
 - **A weekday** is named if the kind is on it in at least half of the weeks. The plan prefers it for that kind, but only between weeks that are as good in every other way: no limit, no day off, no level and no wish of the user gives way to it.
 - **Days off:** the weekdays with a run, a lift, a ride or a long walk in at most one of these weeks, if there are one or two of them. Nothing is planned there, and the user can open them in Settings. They close only while as many days stay open as the week may have, and the long run keeps one. With a third such weekday no more are closed, and one that was closed stays so while it is still unused. On Aggressive they are usual rest days, because there the recovery score opens those.
+- **Two lifts stay:** if the week had 2 or more, a new guess never has fewer than 2, and if it had 1, that one stays. More than 2 follow what they do, up and down. Otherwise a few weeks without a lift would take lifting out of the plan, and nothing would bring it back. The first guess has nothing to keep, and what the user sets can be lower. If the week then holds more than its days, something is left out, [the least protected first](#laying-out-the-week).
 - **When something was in the way,** how many of each kind, the days off and the day of the long run stay exactly as they were. That is so while any of these is in the 8 weeks: a sore spot, being ill or a warning sign, the level Relaxed, or rides instead of runs. What someone couldn't do, or held back from, says nothing about what they usually do. The very first guess has nothing to keep, so it takes what is there.
 - **One kind in place of another:** if the kinds add up to fewer workouts than the middle one of the weeks had in all, how many of each kind stays as it was, until the weeks agree.
 - **What it can't know, it doesn't say:** the time on the days, and whether a fast run was meant to be one.
@@ -1268,7 +1269,7 @@ Marks: **E** supported by a study cited below, **S** StrongLifts' default, **J**
 | Race needs, taper sizes, days after a race | Tables above | E/J |
 | `target_gain` | 0.3% a week, 5% at most | E/J |
 | Runs a race adds | Table above | J |
-| `lift_floor_per_week` | 1, or 0 with no lifts in the mix. At 1 for at most 2 weeks | E/J |
+| `lift_floor_per_week` | 2, for a week that follows the past, if 2 were in it. With 1 in it, 1. What the user sets can be lower | E/J |
 | `min_sets_per_group` | 4 a week | E |
 | `minutes_per_set`, `unknown_lift_sets`, `lift_max_min` | 3, 15, 60 | J |
 | `lift_minutes` | 40. What the week is planned with. It never shortens a workout | J |
