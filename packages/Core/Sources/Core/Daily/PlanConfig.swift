@@ -84,6 +84,9 @@ public struct PlanConfig: Hashable, Codable, Sendable {
     public var daysCanMove = true
     /// `long_run_days`, a wish. 1 is Monday.
     public var longRunDays = [6, 7]
+    /// `usual_days`: the weekdays on which the user mostly does each kind, from their past. A wish too, and the
+    /// smallest one. A kind that isn't in it goes anywhere. The long run has its own.
+    public var usualDays: [WorkoutKind: [Int]] = [:]
     public var maxTrainDays = 5
     /// `rest_activity`
     public var restActivity = RestActivity.nothing
@@ -176,6 +179,11 @@ public struct PlanConfig: Hashable, Codable, Sendable {
     }
 
     func freeDay(_ day: LocalDate) -> FreeDay? { freeDays.first { $0.weekday == day.weekday } }
+
+    /// The kinds that the user mostly does on other weekdays.
+    func unusual(on day: LocalDate) -> Set<WorkoutKind> {
+        Set(usualDays.filter { !$0.value.isEmpty && !$0.value.contains(day.weekday) }.keys)
+    }
 
     /// Of the preferred days for the long run, the free ones with the most time.
     func longRunDays(among dates: [LocalDate]) -> Set<LocalDate> {

@@ -40,6 +40,8 @@ struct WeekLayout {
         var isFree = true
         var allowsTwo = false
         var isLongRunDay = false
+        /// What the user mostly does on other weekdays.
+        var unusual: Set<WorkoutKind> = []
         /// Moved here by hand, and moved away from here.
         var wished: [WorkoutKind] = []
         var unwished: [WorkoutKind] = []
@@ -306,13 +308,14 @@ struct WeekLayout {
     }
 
     /// Compared from the first number to the last: what the level asks for, sessions dropped, a week arranged by
-    /// hand that isn't kept, hard days in a row on Relaxed, days with two, long runs on another day than wished, the
-    /// same kind on two days in a row, and then day by day the order of `Cell.all`.
+    /// hand that isn't kept, hard days in a row on Relaxed, days with two, long runs on another day than wished,
+    /// workouts on another weekday than usual, the same kind on two days in a row, and then day by day the order of
+    /// `Cell.all`.
     private struct Cost: Comparable {
         /// Lifts that Normal has, and days over what the level has. Both 0 on Normal.
         var level = [0, 0]
         var dropped: [Int] = []
-        var daily = [0, 0, 0, 0, 0, 0]
+        var daily = [0, 0, 0, 0, 0, 0, 0]
         var ranks: [Int] = []
 
         static func < (a: Cost, b: Cost) -> Bool {
@@ -403,7 +406,8 @@ struct WeekLayout {
             }
             cost.daily[3] += cell.second == nil ? 0 : 1
             cost.daily[4] += cell.first == .long && !day.isLongRunDay ? 1 : 0
-            cost.daily[5] += state.before.kinds.count(where: cell.has)
+            cost.daily[5] += day.unusual.count(where: cell.has)
+            cost.daily[6] += state.before.kinds.count(where: cell.has)
             cost.ranks.insert(rank, at: 0)
             return cost
         }
