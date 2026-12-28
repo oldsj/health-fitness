@@ -77,6 +77,10 @@ public struct ImportedLift: Hashable, Sendable {
     public static func slotID(of exercise: RecordID, in workout: RecordID) -> RecordID {
         .made(from: "imported_slot", workout.text, exercise.text)
     }
+    /// The exercise that a name in the file is if nobody here knows it.
+    public static func exerciseID(named name: String, from source: String) -> RecordID {
+        .made(from: "imported_exercise", source, name.folded)
+    }
 }
 
 /// Where an imported lift came from. Saved with each of its exercises.

@@ -927,11 +927,13 @@ An import on the phone, as often as the user likes. They export in StrongLifts u
 
 | From the file | To our data | If unclear |
 |---|---|---|
-| Exercise name | The user's exercise of that name, or one that the app knows. Only case, spaces, punctuation and a plural may differ. The answer is remembered for the next file | The user picks one, makes one, or leaves it out |
+| Exercise name | The user's exercise of that name, or one that the app knows, also by the names that other apps give it. Only case, punctuation, a plural and the order of the words may differ. What the user chooses is remembered for the next file | A new exercise of that name, the same on every phone. What it trains is read from its name, and counts as legs if the name doesn't say. If a set has no weight, it is one with the body, so that no set is lost. The same goes for an exercise that the app knows with a weight, and that never has one in the file. The user can pick another one or leave it out |
+| "Assisted" in the name | The weight is help, whichever way the file writes it | |
+| Vertical, broad and box jumps | Sets of reps, never with a weight to go up in. The file has no height or distance | |
 | Workout name | The user's workout of that name | A past workout of its own. It changes no routine |
 | Reps, weight or time per set | A `done` set with role `work`, planned as what was done | Counted in the preview |
 | A set of 0 reps, or without a weight | Not imported | Counted in the preview |
-| Heavier first set, then lighter equal sets, in most of the last 5 | The user is asked if the workout to go on with has a top set and lighter ones | History stays `work` |
+| Heavier first set, then lighter equal sets, in most of the last 5 | The workout to go on with has a top set and lighter ones, and the user can say no | History stays `work` |
 | Exercise row with no sets | Left out | Counted in the preview |
 | Fewer sets than usual | Only the sets that were done | Not marked as `dropped`, since the file doesn't say why |
 | Bodyweight exercise | Reps plus added weight, 0 if empty | The exercise it is matched with says whether it is one **[S9]** |
@@ -956,7 +958,7 @@ Lifts from an earlier file that this one doesn't have stay, and the preview says
 
 **Duplicates with Apple Health.** StrongLifts already [saves each workout to Health](https://support.stronglifts.com/article/32-apple-health) as traditional strength training. `Writer.linkImports` ties the lift to that workout, whichever comes in first: by time if they share at least half of the shorter one, or if a lift without an end began during the workout or up to 5 minutes from it. The file has the time on the clock and no time zone. If most of its lifts are at the time of a workout once they are all moved by the same half hours, up to 14 hours, the file is from another time zone, and they are tied without a question. An hour more or less is right too, because summer time doesn't begin everywhere at once.
 
-A lift without a time in the file is the only free workout of its day. One with a time that fits no workout of its day can be another lift or one from a trip, so the preview asks, with nothing chosen, and "Add" waits. It asks once for all of them if there are more than three with one workout to choose. When Health comes in later there is nobody to ask: then the lift isn't tied, and isn't counted next to the free workouts of its day. Imported history is never written to Health.
+A lift that fits none by its time is the nearest free workout of its day, and nobody is asked. Two of a day are two only if both sides have two. If the one at the right time comes to Health later, it takes the place of the other one, which then counts by itself. Imported history is never written to Health.
 
 **After the import,** each exercise goes on with the heaviest weight of its latest imported session, or with the user's own if that is newer. Nothing before it moves a weight: an imported lift from before a lift or a weight of the user's own counts for the next weight only if it was already here by then, on whichever device the lift was logged. `Reader.importsThatMove` decides that each time a track is worked out. A lift in which the user skipped the exercise is no word on its weight. For a user without workouts, the preview offers those that the last 45 days of the file have. The weights are on the same screen, to confirm or change. For a user with workouts, it shows what the next lift is planned with, after the [cut for a gap](recommendation.md#next-weight), and says why. A weight that they leave alone stays the file's, and goes with an undo.
 

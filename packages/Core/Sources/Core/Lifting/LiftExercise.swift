@@ -69,6 +69,9 @@ public struct LiftExercise: Hashable, Codable, Sendable {
         self.warmsUp = warmsUp
     }
 
+    /// A jump has none: it only counts reps, and never goes up in weight. Saved as body weight with steps of 0.
+    public var hasWeight: Bool { equipment != .added || step?.milli != 0 }
+
     public var isLegs: Bool { kinds.contains(.legs) }
 
     var kinds: Set<MuscleKind> { Set(mainMuscles.map(\.kind)) }

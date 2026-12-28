@@ -23,7 +23,9 @@ struct RuleRows: View {
 
     var body: some View {
         Section {
-            if rules.equipment == .barbell || rules.equipment == .added {
+            if !rules.hasWeight {
+                LabeledContent("Goes up by", value: "Reps only, no weight")
+            } else if rules.equipment == .barbell || rules.equipment == .added {
                 LabeledContent("Goes up by") {
                     HStack(spacing: 12) {
                         NumberField(
