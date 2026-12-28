@@ -106,7 +106,7 @@ impl TrainingDay {
 }
 
 /// The longer of two distances. `None` is an unknown one.
-fn longest(a: Option<f64>, b: Option<f64>) -> Option<f64> {
+pub(crate) fn longest(a: Option<f64>, b: Option<f64>) -> Option<f64> {
     a.into_iter().chain(b).reduce(f64::max)
 }
 
@@ -260,6 +260,13 @@ impl DayLog {
             }
         }
         found
+    }
+
+    /// Without what was done on one day.
+    pub(crate) fn without(&self, day: Day) -> DayLog {
+        let mut log = self.clone();
+        log.days.retain(|it| it.day != day);
+        log
     }
 
     /// Leaves out what is older, so that it makes no difference how old the log is.

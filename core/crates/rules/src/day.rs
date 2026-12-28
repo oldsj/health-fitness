@@ -55,6 +55,11 @@ impl Day {
     pub fn since(self, other: Day) -> i64 {
         self.0 - other.0
     }
+
+    /// The Monday of this date's week.
+    pub(crate) fn week_start(self) -> Day {
+        self.plus(-((self.0 + 2) % 7))
+    }
 }
 
 impl fmt::Display for Day {

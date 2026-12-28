@@ -33,9 +33,10 @@ private struct LogCase: Encodable {
         var random = SeededRandom(seed &+ 3_000_000)
         var config = TrainingConfig()
         if random.chance(0.4) { config.change(&random) }
-        var all = RandomTraining(&random, config)
+        let today = LocalDate("2026-03-05")!
+        var all = RandomTraining(&random, config, today: today)
         more = all.split(&random)
-        let (from, through) = RandomTraining.known(&random)
+        let (from, through) = all.known(&random)
         let stated = random.pick([nil, nil, 0, 4, 12.5])
         var log = DayLog(
             runs: all.runs, lifts: all.lifts, rides: all.rides, walks: all.walks, others: all.others,
@@ -47,7 +48,7 @@ private struct LogCase: Encodable {
             config: config)
         self.log = log
         running = [0, random.int(-20...0), random.int(-40...3), random.pick([-1, -6, -7, -13])].map {
-            let day = RandomTraining.day($0)
+            let day = today.adding(days: $0)
             return Running(
                 day: day, before: log.runningBefore(day, config: config),
                 break: log.runBreak(on: day, config: config))
@@ -59,17 +60,17 @@ private struct LogCase: Encodable {
 
 /// Invented workouts of every sort from the 90 days up to `today`, which is day 0.
 struct RandomTraining: Encodable {
-    static let today = LocalDate("2026-03-05")!
-
+    let today: LocalDate
     var runs: [Run] = []
     var lifts: [Lift] = []
     var rides: [Ride] = []
     var walks: [Walk] = []
     var others: [OtherWorkout] = []
 
-    static func day(_ number: Int) -> LocalDate { today.adding(days: number) }
+    func day(_ number: Int) -> LocalDate { today.adding(days: number) }
 
-    init(_ random: inout SeededRandom, _ config: TrainingConfig) {
+    init(_ random: inout SeededRandom, _ config: TrainingConfig, today: LocalDate) {
+        self.today = today
         let often = random.pick([0.15, 0.4, 0.7, 0.95])
         let runs = random.pick([0, 0.3, 0.6, 1])
         // Some never say how it was or what it was for.
@@ -84,10 +85,11 @@ struct RandomTraining: Encodable {
             if random.chance(0.5) { addOther(number, says, &random) }
         }
         breaks(&random, config)
+        edges(&random, config)
     }
 
     /// What anyone knows of it: usually all, and often just enough or one day short of what a rule needs.
-    static func known(_ random: inout SeededRandom) -> (from: LocalDate?, through: LocalDate) {
+    func known(_ random: inout SeededRandom) -> (from: LocalDate?, through: LocalDate) {
         let from = random.pick([
             -89, -89, -89, -60, -30, -29, -28, -27, -26, -14, -13, -12, -7, -6, -5, random.int(-40...0), nil,
         ])
@@ -116,7 +118,7 @@ struct RandomTraining: Encodable {
                 ? random.pick([.easy, .easy, .easy, .long, .quality, random.pick([.race, .easy])]) : nil
         }
         var run = Run(
-            id: id, day: Self.day(number), start: start, minutes: Double(random.int(10...120)),
+            id: id, day: day(number), start: start, minutes: Double(random.int(10...120)),
             km: km(&random),
             kind: kind(&random), mayBeRace: random.pick([nil, nil, nil, true, false]),
             effort: Self.effort(says, &random))
@@ -141,7 +143,7 @@ struct RandomTraining: Encodable {
     }
 
     private mutating func addOther(_ number: Int, _ says: Double, _ random: inout SeededRandom) {
-        let day = Self.day(number)
+        let day = self.day(number)
         let minutes = Double(random.pick([5, 10, 14, 15, 16, 30, 45, 59, 60, 61, 90, 180]))
         let effort = Self.effort(says, &random)
         switch random.int(0...7) {
@@ -169,14 +171,45 @@ struct RandomTraining: Encodable {
         guard random.chance(0.5) else { return }
         let days = random.pick(config.breaks.map(\.daysOff) + [28, 7]) + random.int(-1...1)
         let last = random.pick([0, 0, -1, -2, -5, -6, -7, -8, -14, -20])
-        runs.removeAll { (last - days..<last).contains($0.day.days(since: Self.today)) }
+        runs.removeAll { (last - days..<last).contains($0.day.days(since: today)) }
         guard random.chance(0.6) else { return }
         // The run before and the one after it.
         for number in [last - days - 1, last] where number >= -89 && number <= 0 && random.chance(0.8) {
             let start = Date(timeIntervalSinceReferenceDate: 800_000_000 + Double(number) * 86_400)
             runs.append(
-                Run(id: "back\(number)", day: Self.day(number), start: start, minutes: 30, km: 5, kind: .easy)
+                Run(id: "back\(number)", day: day(number), start: start, minutes: 30, km: 5, kind: .easy)
             )
+        }
+    }
+
+    /// Long runs, races and days in a row that end just when a rule does, or one day before or after it.
+    private mutating func edges(_ random: inout SeededRandom, _ config: TrainingConfig) {
+        func run(_ id: String, _ number: Int, _ km: Double, _ kind: RunKind?) -> Run {
+            Run(
+                id: id, day: day(number),
+                start: Date(timeIntervalSinceReferenceDate: 800_050_000 + Double(number) * 86_400),
+                minutes: km * 6, km: km, kind: kind)
+        }
+        if random.chance(0.3) {
+            let most = runs.map(\.km).max() ?? 5
+            runs.append(run("far", -random.pick([0, 1, 5, 6, 7, 8, 28, 29, 30]), most * 1.2, .easy))
+        }
+        if random.chance(0.25), let race = config.races.randomElement(using: &random) {
+            let days = random.pick([race.restDays, race.easyUntilDay]) + random.int(-1...1)
+            // The distance itself, 5% over, and more than that.
+            let km = race.km * random.pick([0.99, 1, 1.05, 1.06])
+            runs.append(run("race", -max(0, days), km, random.pick([.race, .race, nil])))
+        }
+        if random.chance(0.25) {
+            let row = config.maxDaysInRow + random.int(-1...1)
+            for ago in 0..<max(1, row) where random.chance(0.98) {
+                lifts.append(Lift(id: "row\(ago)", day: day(-1 - ago), minutes: 45, sets: 8, legs: .none))
+            }
+            let before = day(-1 - row)
+            runs.removeAll { $0.day == before }
+            lifts.removeAll { $0.day == before }
+            rides.removeAll { $0.day == before }
+            others.removeAll { $0.day == before }
         }
     }
 
@@ -184,7 +217,8 @@ struct RandomTraining: Encodable {
     mutating func split(_ random: inout SeededRandom) -> RandomTraining {
         var more = self
         let first = random.pick([0, -1, -3, -10, -40])
-        func isLater(_ day: LocalDate) -> Bool { day >= Self.day(first) }
+        let start = day(first)
+        func isLater(_ day: LocalDate) -> Bool { day >= start }
         let both = random.pick([0, 0.5])
         runs.removeAll { isLater($0.day) && !random.chance(both) }
         lifts.removeAll { isLater($0.day) && !random.chance(both) }

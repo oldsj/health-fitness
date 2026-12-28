@@ -3,7 +3,7 @@ name = "rules"
 version = "0.0.0"
 edition = "2024"
 publish = false
-description = "The rules of the app, for the phone, the watch and the server. So far the training log and pain"
+description = "The rules of the app, for the phone, the watch and the server. So far the training log, pain and the limits of a day"
 
 # None on purpose: these rules guard somebody's safety, and they need no more than the language.
 [dependencies]

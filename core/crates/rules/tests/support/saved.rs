@@ -7,9 +7,13 @@ use rules::pain::{
     TissueAnswer, Trend, Visit, VisitLimits, VisitResult,
 };
 use rules::{
-    AreaLimit, Break, Cleared, Clearing, DayLog, Effort, LegWork, Lift, Limits, Moment,
-    OtherWorkout, PainConfig, Report, Ride, Run, RunBreak, RunKind, RunKinds, Sessions,
-    TrainingConfig, TrainingDay, UnnamedRun, Walk,
+    AfterRace, AreaLimit, Break, Caution, CautionConfig, CautionSign, Cleared, Clearing,
+    DailyRules, DayLog, DistanceUnit, EarlierPlan, Effort, EmergencySign, Feel, FiredRule, LegWork,
+    Lift, LiftLimit, Limits, MissingInput, Moment, OtherWorkout, PainConfig, PlanConfig,
+    PlannedLift, PlannedRun, RaceRecovery, Recovery, RecoveryBand, RecoveryCaution, RecoveryScore,
+    RecoveryStatus, Report, Ride, RuleId, RuleReason, Run, RunBreak, RunKind, RunKinds, Sessions,
+    TrainingConfig, TrainingDay, TrainingLevel, UnnamedRun, Walk, WellbeingDay, Workout,
+    WorkoutKind,
 };
 use serde_json::Value;
 
@@ -23,27 +27,28 @@ pub fn moment(value: &Value) -> Moment {
     Moment::new(number(value)).unwrap()
 }
 
-pub fn reports(value: &Value) -> BTreeMap<PainSign, Vec<Report>> {
-    let report = |value: &Value| {
-        let it = Object::new(value);
-        Report {
-            at: it.get("at", moment),
-            device_id: it.get("deviceID", text),
-            cleared: it.maybe("cleared", |value| {
-                let it = Object::new(value);
-                let reasons = [
-                    ("mistake", Cleared::Mistake),
-                    ("passed", Cleared::Passed),
-                    ("doctor", Cleared::Doctor),
-                ];
-                Clearing {
-                    reason: it.get("reason", |it| word(it, &reasons)),
-                    day: it.get("day", day),
-                    at: it.get("at", moment),
-                }
-            }),
-        }
-    };
+fn report(value: &Value) -> Report {
+    let it = Object::new(value);
+    Report {
+        at: it.get("at", moment),
+        device_id: it.get("deviceID", text),
+        cleared: it.maybe("cleared", |value| {
+            let it = Object::new(value);
+            let reasons = [
+                ("mistake", Cleared::Mistake),
+                ("passed", Cleared::Passed),
+                ("doctor", Cleared::Doctor),
+            ];
+            Clearing {
+                reason: it.get("reason", |it| word(it, &reasons)),
+                day: it.get("day", day),
+                at: it.get("at", moment),
+            }
+        }),
+    }
+}
+
+fn reports(value: &Value) -> BTreeMap<PainSign, Vec<Report>> {
     by_name(sign, list(report))(value)
 }
 
@@ -264,6 +269,7 @@ fn training_day(value: &Value) -> TrainingDay {
 
 pub fn sessions(value: &Value) -> Sessions {
     let it = Object::new(value);
+    it.skip(&["today"]);
     Sessions {
         runs: it.get("runs", list(run)),
         lifts: it.get("lifts", list(lift)),
@@ -357,8 +363,6 @@ fn other(value: &Value) -> OtherWorkout {
 
 pub fn pain(value: &Value) -> PainConfig {
     let it = Object::new(value);
-    // About an emergency sign, which isn't pain.
-    it.skip(&["emergencyUndoMinutes"]);
     PainConfig {
         tendon_max: it.get("tendonMax", int),
         joint_max: it.get("jointMax", int),
@@ -401,28 +405,26 @@ pub fn pain(value: &Value) -> PainConfig {
         bone_edge_runs_after_over: it.get("boneEdgeRunsAfterOver", int),
         bone_stress_week_share: it.get("boneStressWeekShare", number),
         bone_stress_quality_share: it.get("boneStressQualityShare", number),
+        emergency_undo_minutes: it.get("emergencyUndoMinutes", number),
     }
 }
 
 pub fn training(value: &Value) -> TrainingConfig {
     let it = Object::new(value);
-    // For questions, and for rules that aren't here yet.
-    it.skip(&[
-        "longestRunAsksAgainKm",
-        "runStep",
-        "runStepRiskAccepted",
-        "acwrHigh",
-        "acwrMinUsualKm",
-        "loadMinUsual",
-        "maxDaysInRow",
-        "races",
-    ]);
+    // Only for a question.
+    it.skip(&["longestRunAsksAgainKm"]);
     TrainingConfig {
+        run_step: it.get("runStep", number),
+        run_step_risk_accepted: it.get("runStepRiskAccepted", number),
         run_cap_floor_km: it.get("runCapFloorKm", number),
         race_asks_above: it.get("raceAsksAbove", number),
         race_asks_from_km: it.get("raceAsksFromKm", number),
         min_usual_week_km: it.get("minUsualWeekKm", number),
         join_runs_within_minutes: it.get("joinRunsWithinMinutes", number),
+        acwr_high: it.get("acwrHigh", number),
+        acwr_min_usual_km: it.get("acwrMinUsualKm", number),
+        load_min_usual: it.get("loadMinUsual", number),
+        max_days_in_row: it.get("maxDaysInRow", int),
         rest_ride_max_minutes: it.get("restRideMaxMinutes", number),
         easy_effort: it.get("easyEffort", number),
         long_effort: it.get("longEffort", number),
@@ -448,6 +450,155 @@ pub fn training(value: &Value) -> TrainingConfig {
                 }
             }),
         ),
+        races: it.get(
+            "races",
+            list(|value| {
+                let it = Object::new(value);
+                RaceRecovery {
+                    km: it.get("km", number),
+                    rest_days: it.get("restDays", int),
+                    easy_until_day: it.get("easyUntilDay", int),
+                }
+            }),
+        ),
+    }
+}
+
+pub fn caution(value: &Value) -> CautionConfig {
+    let it = Object::new(value);
+    CautionConfig {
+        easy: it.get("easy", int),
+        rest: it.get("rest", int),
+    }
+}
+
+fn level(value: &Value) -> TrainingLevel {
+    let words = [
+        ("relaxed", TrainingLevel::Relaxed),
+        ("normal", TrainingLevel::Normal),
+        ("aggressive", TrainingLevel::Aggressive),
+    ];
+    word(value, &words)
+}
+
+/// Most of it is for planning a week.
+pub fn plan(value: &Value) -> PlanConfig {
+    let mix = &value["mix"];
+    PlanConfig {
+        level: level(&value["level"]),
+        runs: ["long", "quality", "easy"].map(|kind| int(&mix[kind])),
+        is_mix_guessed: yes(&value["isMixGuessed"]),
+        long_share_max: number(&value["longShareMax"]),
+        run_walk_weeks: value["runWalkWeeks"].as_array().unwrap().len() as i64,
+        derived_max_days: int(&value["derivedMaxDays"]),
+    }
+}
+
+pub fn wellbeing(value: &Value) -> WellbeingDay {
+    let it = Object::new(value);
+    let feels = [
+        ("fine", Feel::Fine),
+        ("tired", Feel::Tired),
+        ("ill", Feel::Ill),
+    ];
+    WellbeingDay {
+        day: it.get("day", day),
+        feel: it.maybe("feel", |value| {
+            let it = Object::new(value);
+            (it.get("at", moment), it.get("feel", |it| word(it, &feels)))
+        }),
+        ill: it.get("ill", list(report)),
+        emergencies: it.get("emergencies", by_name(emergency, list(report))),
+    }
+}
+
+fn emergency(value: &Value) -> EmergencySign {
+    let words = [
+        ("chest_pain", EmergencySign::ChestPain),
+        ("fainted", EmergencySign::Fainted),
+        ("short_of_breath", EmergencySign::ShortOfBreath),
+        ("chest_faint_or_breath", EmergencySign::ChestFaintOrBreath),
+        ("back_nerves", EmergencySign::BackNerves),
+    ];
+    word(value, &words)
+}
+
+pub fn recovery(value: &Value) -> Recovery {
+    let it = Object::new(value);
+    // What the cautions come from.
+    it.skip(&["missedSleep", "trend"]);
+    Recovery {
+        day: it.get("day", day),
+        status: it.get("status", |value| match case(value) {
+            ("scored", it) => RecoveryStatus::Scored(score(&it["_0"])),
+            ("waiting", _) => RecoveryStatus::Waiting,
+            ("calibrating" | "noNight" | "noReadings", _) => RecoveryStatus::Unknown,
+            _ => panic!("unknown status: {value}"),
+        }),
+        knows_sleep: it.maybe("hoursAsleep", number).is_some(),
+        cautions: it.get("cautions", list(recovery_caution)),
+    }
+}
+
+fn score(value: &Value) -> RecoveryScore {
+    let bands = [
+        ("ready", RecoveryBand::Ready),
+        ("low", RecoveryBand::Low),
+        ("veryLow", RecoveryBand::VeryLow),
+    ];
+    let has = |name: &str| value.get(name).is_some_and(|it| !it.is_null());
+    RecoveryScore {
+        band: word(&value["band"], &bands),
+        has_heart: has("heartBand"),
+        is_full: has("hrv") && has("heartRate") && !yes(&value["isProvisional"]),
+    }
+}
+
+fn recovery_caution(value: &Value) -> RecoveryCaution {
+    let words = [
+        ("recoveryLow", RecoveryCaution::Low),
+        ("recoveryVeryLow", RecoveryCaution::VeryLow),
+        ("veryLowTwoMornings", RecoveryCaution::VeryLowTwoMornings),
+        ("sleptShort", RecoveryCaution::SleptShort),
+        ("hrvTrendLow", RecoveryCaution::HrvTrendLow),
+    ];
+    word(value, &words)
+}
+
+pub fn workout(value: &Object) -> Workout {
+    let runs = [
+        ("run_easy", RunKind::Easy),
+        ("run_long", RunKind::Long),
+        ("run_quality", RunKind::Quality),
+        ("race", RunKind::Race),
+    ];
+    let run = value.maybe("run", |value| {
+        let it = Object::new(value);
+        PlannedRun {
+            km: it.get("km", number),
+            effort: it.get("effort", int),
+            no_hills: it.get("noHills", yes),
+            is_run_walk: it.get("isRunWalk", yes),
+        }
+    });
+    let lift = value.maybe("lift", |value| {
+        let it = Object::new(value);
+        PlannedLift {
+            is_light: it.get("isLight", yes),
+            avoid: it.get("avoid", list(area)).into_iter().collect(),
+            go_easy: it.get("goEasy", list(area)).into_iter().collect(),
+        }
+    });
+    Workout {
+        kind: match value.get("kind", text).as_str() {
+            "lift" => WorkoutKind::Lift(lift),
+            "ride" => WorkoutKind::Ride,
+            "walk" => WorkoutKind::Walk,
+            "rest" => WorkoutKind::Rest,
+            kind => WorkoutKind::Run(word(&kind.into(), &runs), run),
+        },
+        minutes: value.maybe("minutes", int),
+        is_light: value.get("isLight", yes),
     }
 }
 
@@ -538,9 +689,11 @@ pub fn suggestion(value: &Value) -> Suggestion {
 
 pub fn limits(value: &Value) -> Limits {
     let it = Object::new(value);
-    // No pain rule sets these, so the limits here don't have them.
-    assert_eq!(it.get("lift", text), "normal");
-    assert!(!it.get("forbidsLifts", yes) && it.maybe("maxMinutes", int).is_none());
+    let lifts = [
+        ("normal", LiftLimit::Normal),
+        ("light", LiftLimit::Light),
+        ("none", LiftLimit::None),
+    ];
     let area_limit = |value: &Value| match int(value) {
         0 => AreaLimit::NoIncrease,
         1 => AreaLimit::GoEasy,
@@ -566,7 +719,179 @@ pub fn limits(value: &Value) -> Limits {
         week_step: it.maybe("weekStep", number),
         ride: it.get("ride", ride),
         allows_walk: it.get("allowsWalk", yes),
+        lift: it.get("lift", |it| word(it, &lifts)),
+        forbids_lifts: it.get("forbidsLifts", yes),
         areas: it.get("areas", by_name(area, area_limit)),
+        max_minutes: it.maybe("maxMinutes", int),
         avoid_exercises: it.get("avoidExercises", list(text)).into_iter().collect(),
     }
+}
+
+pub fn rules(value: &Value) -> DailyRules {
+    let it = Object::new(value);
+    let fired = |value: &Value| {
+        let it = Object::new(value);
+        FiredRule {
+            rule: it.get("rule", rule),
+            reasons: it.get("reasons", list(reason)),
+            limits: it.get("limits", limits),
+        }
+    };
+    DailyRules {
+        day: it.get("day", day),
+        fired: it.get("fired", list(fired)),
+        limits: it.get("limits", limits),
+        by_hand: it.get("byHand", limits),
+        later: it.get("later", limits),
+        start: it.get("start", limits),
+        start_week: it.maybe("startWeek", int),
+        is_back_from_emergency: it.get("isBackFromEmergency", yes),
+        is_short_run_left: it.get("isShortRunLeft", yes),
+        caution: it.get("caution", |value| {
+            let it = Object::new(value);
+            Caution {
+                signs: it.get("signs", list(caution_sign)),
+                has_run_more: it.get("hasRunMore", yes),
+                has_trained_more: it.get("hasTrainedMore", yes),
+            }
+        }),
+        pain: it.get("pain", list(status)),
+        run_cap_km: it.get("runCapKm", number),
+        km_today: it.maybe("kmToday", number),
+        running_ratio: it.maybe("acwr", number),
+        missing: it.get("missing", list(missing)),
+    }
+}
+
+fn rule(value: &Value) -> RuleId {
+    let words = [
+        ("R0", RuleId::Emergency),
+        ("R1", RuleId::Ill),
+        ("R2", RuleId::Stop),
+        ("R3", RuleId::AlreadyTrained),
+        ("R4", RuleId::GettingWorse),
+        ("R5", RuleId::AfterRace),
+        ("R6", RuleId::RestDue),
+        ("R7", RuleId::RunDown),
+        ("R8", RuleId::TakeItEasy),
+        ("R9", RuleId::Spacing),
+        ("R10", RuleId::PainLimits),
+        ("R11", RuleId::DistanceCap),
+        ("R12", RuleId::BackFromBreak),
+        ("R13", RuleId::RaceWeek),
+        ("R14", RuleId::Time),
+        ("old", RuleId::OldData),
+    ];
+    word(value, &words)
+}
+
+fn reason(value: &Value) -> RuleReason {
+    let (name, inside) = case(value);
+    let it = Object::new(inside);
+    match name {
+        "emergency" => RuleReason::Emergency {
+            signs: it.get("_0", list(emergency)),
+            is_cleared: it.get("isCleared", yes),
+        },
+        "ill" => RuleReason::Ill,
+        "easyDayAfterIll" => RuleReason::EasyDayAfterIll,
+        "easyDayAfterEmergency" => RuleReason::EasyDayAfterEmergency,
+        "soreSpot" => RuleReason::SoreSpot {
+            issue_id: it.get("issueID", text),
+            area: it.get("area", area),
+            state: it.get("state", state),
+            cause: it.get("cause", cause),
+        },
+        "soreSpotNotDescribed" => RuleReason::SoreSpotNotDescribed,
+        "noCheckIn" => RuleReason::NoCheckIn {
+            issue_id: it.get("issueID", text),
+        },
+        "doneForToday" => RuleReason::DoneForToday,
+        "afterRace" => RuleReason::AfterRace(it.get("_0", |value| {
+            let it = Object::new(value);
+            AfterRace {
+                days_since: it.get("daysSince", int),
+                km: it.get("km", number),
+                is_rest: it.get("isRest", yes),
+                is_only_possible: it.get("isOnlyPossible", yes),
+            }
+        })),
+        "daysInRow" => RuleReason::DaysInRow(it.get("_0", int)),
+        "caution" => RuleReason::Caution {
+            points: it.get("points", int),
+            signs: it.get("_1", list(caution_sign)),
+        },
+        "recoveryForLevel" => {
+            RuleReason::RecoveryForLevel(it.get("_0", recovery_caution), it.get("_1", level))
+        }
+        "nothingSaysFine" => RuleReason::NothingSaysFine,
+        "hardRunYesterday" => RuleReason::HardRunYesterday,
+        "heavyLegsYesterday" => RuleReason::HeavyLegsYesterday,
+        "yesterdayUnknown" => RuleReason::YesterdayUnknown,
+        "runCap" => RuleReason::RunCap {
+            km: it.get("km", number),
+            longest_km: it.maybe("longestKm", number),
+        },
+        "backFromBreak" => RuleReason::BackFromBreak(it.get("_0", run_break)),
+        "longestRunNotSaid" => RuleReason::LongestRunNotSaid,
+        "runWalkStart" => RuleReason::RunWalkStart {
+            week: it.get("week", int),
+        },
+        "raceSoon" => RuleReason::RaceSoon {
+            days: it.get("days", int),
+        },
+        "shortOfTime" => RuleReason::ShortOfTime {
+            minutes: it.get("minutes", int),
+            needed: it.get("needed", int),
+        },
+        "oldData" => RuleReason::OldData {
+            days: it.get("days", int),
+        },
+        _ => panic!("unknown reason: {value}"),
+    }
+}
+
+fn caution_sign(value: &Value) -> CautionSign {
+    match case(value) {
+        ("recovery", it) => CautionSign::Recovery(Object::new(it).get("_0", recovery_caution)),
+        ("tired", _) => CautionSign::Tired,
+        ("highRatio", it) => CautionSign::HighRatio(Object::new(it).get("_0", number)),
+        ("soreSpot", _) => CautionSign::SoreSpot,
+        _ => panic!("unknown sign: {value}"),
+    }
+}
+
+fn missing(value: &Value) -> MissingInput {
+    match case(value) {
+        ("recoveryScore", _) => MissingInput::RecoveryScore,
+        ("hoursAsleep", _) => MissingInput::HoursAsleep,
+        ("feel", _) => MissingInput::Feel,
+        ("painCheckIn", it) => MissingInput::PainCheckIn {
+            issue_id: Object::new(it).get("issueID", text),
+        },
+        ("training", _) => MissingInput::Training,
+        ("longestRun", _) => MissingInput::LongestRun,
+        _ => panic!("unknown input: {value}"),
+    }
+}
+
+/// What a workout takes the place of.
+pub fn earlier_plan(value: &Value) -> EarlierPlan {
+    let it = Object::new(value);
+    it.skip(&["day", "kind"]);
+    EarlierPlan {
+        minutes: it.maybe("minutes", int),
+        km: it.maybe("km", number),
+        effort: it.maybe("effort", int),
+        is_light: it.maybe("isLight", yes),
+    }
+}
+
+/// A rounded distance, as Rust and as Swift have it.
+pub fn distance(value: &Value) -> (f64, f64) {
+    let it = Object::new(value);
+    let units = [("km", DistanceUnit::Km), ("miles", DistanceUnit::Miles)];
+    let unit = it.get("unit", |it| word(it, &units));
+    let mine = unit.rounded_down(it.get("km", number), it.get("isGrowing", yes));
+    (mine, it.get("rounded", number))
 }

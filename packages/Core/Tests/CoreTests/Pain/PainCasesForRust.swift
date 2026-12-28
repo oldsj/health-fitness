@@ -242,7 +242,7 @@ extension RandomHistory {
 }
 
 extension Config {
-    /// Other numbers for all that the pain rules use, so that two settings that are usually the same can't be
+    /// Other numbers for all that the rules for a day use, so that two settings that are usually the same can't be
     /// mixed up. Not all of them are ones that the app would accept.
     mutating func change(_ random: inout SeededRandom) {
         func share(_ random: inout SeededRandom) -> Double { Double(random.int(1...19)) / 20 }
@@ -286,13 +286,14 @@ extension Config {
         pain.boneEdgeRunsAfterOver = random.int(1...4)
         pain.boneStressWeekShare = share(&random)
         pain.boneStressQualityShare = share(&random)
-        training.runCapFloorKm = Double(random.int(2...5)) + share(&random)
-        training.minUsualWeekKm = Double(random.int(0...12))
-        training.startRunsPerWeek = random.int(1...4)
-        let shortest = random.int(5...12)
-        training.breaks = [
-            .init(daysOff: shortest, share: share(&random)),
-            .init(daysOff: 2 * shortest, share: share(&random)),
-        ]
+        pain.emergencyUndoMinutes = random.pick([5, 10, 15])
+        training.change(&random)
+        caution.easy = random.int(1...3)
+        caution.rest = random.int(2...5)
+        plan.mix = Mix(long: random.int(0...1), quality: random.int(0...1), easy: random.int(0...3))
+        plan.isMixGuessed = random.chance(0.2)
+        plan.longShareMax = share(&random)
+        plan.runWalkWeeks.removeLast(random.int(0...3))
+        plan.derivedMaxDays = random.int(3...9)
     }
 }

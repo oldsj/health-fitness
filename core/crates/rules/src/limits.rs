@@ -47,6 +47,16 @@ pub enum RideLimit {
     None,
 }
 
+/// How much of a lift today holds. Mildest first.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
+pub enum LiftLimit {
+    #[default]
+    Normal,
+    Light,
+    /// No lift today.
+    None,
+}
+
 /// What a lift may do with a sore area. Mildest first.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum AreaLimit {
@@ -63,9 +73,7 @@ pub enum AreaLimit {
 /// What a rule still allows today. The default allows everything the plan has.
 ///
 /// Rules never loosen each other: `tighten` takes the lower number, the longer list of what is
-/// ruled out, and the more serious state of each area. Swift's `Limits` also has the time the user
-/// has, and whether to lift at all. No pain rule sets those, so they come here with the rules that
-/// do.
+/// ruled out, and the more serious state of each area.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Limits {
     pub blocked_runs: RunKinds,
@@ -92,11 +100,16 @@ pub struct Limits {
     pub ride: RideLimit,
     /// A walk, planned or offered on a day off.
     pub allows_walk: bool,
+    pub lift: LiftLimit,
+    /// No choice of the user's brings a lift back.
+    pub forbids_lifts: bool,
     /// What the lift rules get for each sore area. A `managed` one that takes more weight well
     /// isn't in here.
     pub areas: BTreeMap<BodyArea, AreaLimit>,
     /// IDs of the exercises that a doctor or physio said to avoid.
     pub avoid_exercises: BTreeSet<String>,
+    /// The time the user has.
+    pub max_minutes: Option<i64>,
 }
 
 impl Default for Limits {
@@ -117,8 +130,11 @@ impl Default for Limits {
             week_step: None,
             ride: RideLimit::Planned,
             allows_walk: true,
+            lift: LiftLimit::Normal,
+            forbids_lifts: false,
             areas: BTreeMap::new(),
             avoid_exercises: BTreeSet::new(),
+            max_minutes: None,
         }
     }
 }
@@ -136,6 +152,30 @@ fn fewer(a: Option<i64>, b: Option<i64>) -> Option<i64> {
 }
 
 impl Limits {
+    pub(crate) fn rest() -> Limits {
+        Limits {
+            blocked_runs: RunKinds::TRAINING,
+            ride: RideLimit::Optional,
+            lift: LiftLimit::None,
+            ..Limits::default()
+        }
+    }
+
+    pub(crate) fn easy() -> Limits {
+        Limits {
+            blocked_runs: RunKinds::HARD,
+            lift: LiftLimit::Light,
+            ..Limits::default()
+        }
+    }
+
+    /// The strictest of all of them.
+    pub(crate) fn strictest<'a>(all: impl IntoIterator<Item = &'a Limits>) -> Limits {
+        let mut limits = Limits::default();
+        all.into_iter().for_each(|it| limits.tighten(it));
+        limits
+    }
+
     /// No training run of any kind.
     pub fn allows_no_run(&self) -> bool {
         self.blocked_runs.has(RunKinds::TRAINING)
@@ -157,12 +197,15 @@ impl Limits {
         self.week_step = lower(self.week_step, other.week_step);
         self.ride = self.ride.max(other.ride);
         self.allows_walk &= other.allows_walk;
+        self.lift = self.lift.max(other.lift);
+        self.forbids_lifts |= other.forbids_lifts;
         for (area, limit) in &other.areas {
             let mine = self.areas.entry(*area).or_insert(*limit);
             *mine = (*mine).max(*limit);
         }
         self.avoid_exercises
             .extend(other.avoid_exercises.iter().cloned());
+        self.max_minutes = fewer(self.max_minutes, other.max_minutes);
     }
 
     pub(crate) fn at_most_km(&mut self, km: f64) {

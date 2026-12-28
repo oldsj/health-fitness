@@ -3,15 +3,18 @@
 //! make the files, and `make core-rust` runs both.
 mod support;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{Debug, Display};
 use std::fs;
 
 use rules::pain::{Change, PainCause};
-use rules::{Config, DayLog};
+use rules::{Config, DailyInput, DailyRules, DayLog};
 use serde_json::Value;
-use support::saved::{before, cause, log, pain, record, run_break, sessions, status, training};
-use support::{Object, day, int, list, number, state};
+use support::saved::{
+    before, cause, caution, distance, earlier_plan, log, pain, plan, record, recovery, rules,
+    run_break, sessions, status, training, wellbeing, workout,
+};
+use support::{Object, day, int, list, number, state, text, yes};
 
 /// Every line of a file that `make core-rust` makes.
 fn lines(name: &str) -> Vec<Value> {
@@ -46,7 +49,7 @@ impl Answers {
     }
 
     /// The number is there so that a file that was cut short is noticed.
-    fn are_the_same(self, count: usize) {
+    fn are_the_same(self, least: usize) {
         let Answers {
             count: found,
             wrong,
@@ -57,8 +60,8 @@ impl Answers {
             wrong.len(),
             wrong[..wrong.len().min(5)].join("\n")
         );
-        assert_eq!(found, count);
-        println!("{count} answers are the same");
+        assert!(found >= least, "only {found} answers");
+        println!("{found} answers are the same");
     }
 }
 
@@ -80,6 +83,7 @@ fn sore_spots() {
                 let config = Config {
                     pain: it.get("pain", pain),
                     training: it.get("training", training),
+                    ..Config::default()
                 };
                 let status = it.get("status", status);
                 let change = |value: &Value| {
@@ -150,4 +154,79 @@ fn training_logs() {
         }
     }
     answers.are_the_same(6 * 1_500);
+}
+
+#[test]
+#[ignore = "needs the file that `make core-rust` makes"]
+fn days() {
+    let mut answers = Answers::default();
+    // How often each rule had its turn.
+    let mut fired = BTreeMap::new();
+    for line in lines("limits") {
+        let case = Object::new(&line);
+        let place = case.get("place", text);
+        let log = case.get("log", log);
+        let pain_records = case.get("pain", list(record));
+        let wellbeing = case.get("wellbeing", list(wellbeing));
+        for question in case.get("questions", list(Value::clone)) {
+            let it = Object::new(&question);
+            let config = Config {
+                pain: it.get("pain", pain),
+                training: it.get("training", training),
+                caution: it.get("caution", caution),
+                plan: it.get("plan", plan),
+            };
+            let input = DailyInput {
+                day: it.get("day", day),
+                log: log.clone(),
+                wellbeing: wellbeing.clone(),
+                pain: pain_records.clone(),
+                has_new_sore_spot: it.get("hasNewSoreSpot", yes),
+                planned_km: it.get("plannedKm", number),
+                planned_load: it.get("plannedLoad", number),
+                recovery: it.maybe("recovery", recovery),
+                is_race_day: it.get("isRaceDay", yes),
+                is_done: it.get("isDone", yes),
+                risk_accepted: it.get("riskAccepted", yes),
+                days_to_race: it.maybe("daysToRace", int),
+                minutes_available: it.maybe("minutesAvailable", int),
+                minutes_needed: it.maybe("minutesNeeded", int),
+                days_since_derived: it.get("daysSinceDerived", int),
+            };
+            let place = format!("{place} on {}", input.day);
+            for (rust, swift) in it.get("distances", list(distance)) {
+                answers.compare(&place, &rust, &swift);
+            }
+            let swift = it.get("rules", rules);
+            for reason in swift.fired.iter().flat_map(|it| &it.reasons) {
+                let name = format!("{reason:?}");
+                let name = name.split([' ', '(']).next().unwrap_or_default().to_owned();
+                *fired.entry(name).or_insert(0) += 1;
+            }
+            let mut mine = DailyRules::new(&input, &config);
+            answers.compare(&place, &mine, &swift);
+
+            mine.set_week(it.get("weekKm", number), it.get("leastKm", number));
+            let swift = it.get("rulesInWeek", rules);
+            answers.compare(format!("{place} in its week"), &mine, &swift);
+
+            for asked in it.get("workouts", list(Value::clone)) {
+                let it = Object::new(&asked);
+                let workout = workout(&it);
+                let mine = (
+                    swift.limits.allows(&workout, false),
+                    swift.by_hand.allows(&workout, true),
+                    list(|earlier| workout.is_more_than(&earlier_plan(earlier)))(&asked["earlier"]),
+                );
+                let is_more = it.get("isMore", list(yes));
+                it.skip(&["earlier"]);
+                let is_allowed = it.get("isAllowed", yes);
+                let answer = (is_allowed, it.get("isAllowedByHand", yes), is_more);
+                answers.compare(format!("{place} {workout:?}"), &mine, &answer);
+            }
+        }
+    }
+    // Every reason had its turn.
+    assert_eq!(fired.len(), 23, "{fired:?}");
+    answers.are_the_same(25_000);
 }
