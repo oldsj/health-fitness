@@ -24,6 +24,22 @@ struct TodayScreen: View {
     var startIndoors: (() -> Void)?
     /// The check-in of a sore spot. After the workout it is the main button.
     var check: (name: String, action: () -> Void)?
+    /// A run or a lift in place of this one, or on top of what is done.
+    var others: [Other] = []
+    /// Why one of them isn't there.
+    var whyNot: [String] = []
+
+    struct Other: Identifiable {
+        /// "Run", "Lift anyway"
+        let id: String
+        /// What starts: "Easy run, 5 km, about 30 min"
+        let line: String
+        /// What the rules have against it.
+        var against: String?
+        /// What to know before it starts.
+        var notes: [String] = []
+        let start: () -> Void
+    }
 
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -34,7 +50,12 @@ struct TodayScreen: View {
             page(
                 FlatPlace(day: day, isIn: isIn || day.state == .done)
                     .frame(minHeight: check == nil ? 56 : 36, maxHeight: 110))
-            ScrollView { page(FlatPlace(day: day, isIn: isIn || day.state == .done).frame(height: 80)) }
+            // Smaller above Run and Lift, so that they are close.
+            ScrollView {
+                page(
+                    FlatPlace(day: day, isIn: isIn || day.state == .done)
+                        .frame(height: others.isEmpty || isSaved ? 80 : 44))
+            }
         }
         .navigationTitle(day.weekday.short)
         .toolbarTitleDisplayMode(.inline)
@@ -53,6 +74,7 @@ struct TodayScreen: View {
                 if let check, isSaved || day.state == .done {
                     Button(check.name, action: check.action).buttonStyle(.main)
                 }
+                if !isSaved { otherStarts }
             }
             .multilineTextAlignment(.center)
             .scenePadding(.horizontal)
@@ -94,10 +116,34 @@ struct TodayScreen: View {
             }
             ForEach(next, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
             if let check { Button(check.name, action: check.action).buttonStyle(.quiet) }
+            otherStarts
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .scenePadding(.horizontal)
+    }
+
+    @ViewBuilder private var otherStarts: some View {
+        ForEach(others) { other in
+            VStack(spacing: 4) {
+                if let against = other.against { line(against) }
+                Button(action: other.start) {
+                    VStack(spacing: 0) {
+                        Text(other.id)
+                        Text(other.line).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .buttonStyle(.quiet)
+                ForEach(other.notes, id: \.self) { line($0) }
+            }
+            .padding(.top, 4)
+        }
+        ForEach(whyNot, id: \.self) { line($0) }
+    }
+
+    private func line(_ text: String) -> some View {
+        Text(text).font(.footnote).fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var small: some View {

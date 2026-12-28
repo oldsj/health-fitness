@@ -679,3 +679,55 @@ private actor FakeLiftHealth: LiftHealth {
     }
     #expect(going.current?.id == lift.current?.id && known.resumable(in: going).isEmpty)
 }
+
+// MARK: Beside the pick
+
+/// One tap starts it, so what a sore spot, a possible blood clot or being sick rules out isn't there, with why.
+@Test func theRunAndTheLiftBesideThePickKeepToTheStops() async throws {
+    let pair = try await Pair().withWorkouts()
+    func others(at time: Date) throws -> (OtherStarts, Recommendation, Known) {
+        let day = try #require(try pair.today(at: time))
+        let pick = try #require(day.pick)
+        let others = try pair.watch.store.otherStarts(pick, day.known, runs: true, wishes: nil, now: time)
+        return (others, pick, day.known)
+    }
+
+    // Each is today's workout once it is chosen, as the screen said.
+    let first = try #require(try pair.today())
+    try pair.watch.store.write(now: now) {
+        try $0.choose(.notToday, insteadOf: #require(first.pick), first.known)
+    }
+    let (rest, pick, known) = try others(at: now)
+    #expect(rest.run != nil && rest.lift?.lift?.name == "Lift A" && rest.whyNot.isEmpty)
+    let run = try #require(rest.run)
+    try pair.watch.store.write(now: now + 1) { try $0.choose(run.option.choice, insteadOf: pick, known) }
+    let (withRun, chosen, _) = try others(at: now + 1)
+    #expect(chosen.onScreen == run.onScreen && chosen.pick.kind == .easy)
+    #expect(withRun.run == nil && withRun.lift != nil, "only the one that isn't the pick")
+
+    // Sick, and well again.
+    try pair.watch.store.write(now: now + 2) { try $0.saveFeel(.ill, on: Day(today)) }
+    let sick = try others(at: now + 2).0
+    #expect(sick.run == nil && sick.lift == nil && sick.whyNot.count == 1)
+    try pair.watch.store.write(now: now + 3) {
+        let reports = try $0.reader.openReports()
+        try $0.takeBack(reports, because: .passed, undoMinutes: 60, today: Day(today))
+        try $0.saveFeel(.fine, on: Day(today))
+    }
+    #expect(try others(at: now + 3).0.lift != nil)
+
+    func open(_ area: BodyArea, _ sign: PainSign, at time: Date) throws {
+        var draft = SpotDraft(area: area)
+        (draft.side, draft.isNew, draft.signs) = (.left, true, [sign])
+        let known = try pair.phone.known(at: time)
+        try pair.phone.store.write(now: time) { _ = try $0.openSpot(draft, known) }
+        try pair.sendDay(at: time)
+        try pair.send(pair.phoneSide, to: pair.watchSide, at: time)
+    }
+    try open(.knee, .cantBearWeight, at: now + 60)
+    let (stopped, _, _) = try others(at: now + 60)
+    #expect(stopped.run == nil && !stopped.whyNot.isEmpty)
+
+    try open(.calf, .clotSigns, at: now + 120)
+    #expect(try others(at: now + 120).0 == OtherStarts())
+}

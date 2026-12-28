@@ -22,6 +22,8 @@ final class WatchModel {
     private(set) var today: WatchToday?
     /// The phone's app is newer than this one, so its day can't be read.
     private(set) var isTooOld = false
+    /// The run and the lift that can start beside the pick.
+    private(set) var others = OtherStarts()
     /// Emergency signs and being ill that still count.
     private(set) var reports: [OpenReport] = []
     /// The run didn't start, so the user starts one by hand.
@@ -154,13 +156,21 @@ final class WatchModel {
         // Both can also come from the phone.
         if isEmergency { recorder.stop() } else if known?.endsSteps == true { recorder.somethingFeelsWrong() }
         try lifting.update(today, isEmergency: isEmergency || isPossibleClot)
+        others = try otherStarts()
         link.send(try exchange.unsent())
+    }
+
+    /// Not during a lift, which has the whole screen and gets many messages.
+    private func otherStarts() throws -> OtherStarts {
+        guard let known, let pick, !isEmergency, lifting.lift?.state != .live else { return OtherStarts() }
+        return try store.otherStarts(
+            pick, known, runs: runs, wishes: file.state.wishes(known), now: .now)
     }
 
     private func reload() {
         do { try load() } catch {
             // What can't be read could be a stop, so there is no pick.
-            today = nil
+            (today, others) = (nil, OtherStarts())
             if isEmergency { recorder.stop() }
             phase = .failed(error as? StoreError)
         }
@@ -351,6 +361,20 @@ final class WatchModel {
     func isStillToday(_ shown: PickOnScreen) -> Bool {
         startsNow = nil
         hasChanged = pick?.onScreen != shown
+        return !hasChanged
+    }
+
+    /// Makes the run or lift that was `shown` beside the pick today's workout, saved like a choice under Change
+    /// today. `false` if it can't start, because today isn't what the screen said anymore or it wasn't saved.
+    func choose(_ shown: OtherStart) -> Bool {
+        // An answer, a message or midnight may have come since.
+        reload()
+        guard phase == .ready, let known, let pick, [others.run, others.lift].contains(shown) else {
+            hasChanged = true
+            return false
+        }
+        guard save({ try $0.choose(shown.option.choice, insteadOf: pick, known) }) else { return false }
+        hasChanged = self.pick?.onScreen != shown.onScreen || lifting.next != shown.lift
         return !hasChanged
     }
 
