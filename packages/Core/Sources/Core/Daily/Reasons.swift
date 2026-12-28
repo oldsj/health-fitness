@@ -154,7 +154,9 @@ extension Decision {
                 return Reason(text: "This is your long run day.", rule: .plan, uses: [.week])
             }
             // Sleep alone can't say that.
-            let isReady = recovery?.score?.band == .ready && recovery?.score?.heartBand != nil
+            let isReady =
+                recovery?.score?.band == .ready && recovery?.score?.heartBand != nil
+                && normalRules.wellbeing.feel != .tired
             return Reason(
                 text: isReady
                     ? "You're recovered, and this is your quality day." : "This is your quality day.",

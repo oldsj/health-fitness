@@ -824,6 +824,8 @@ A **hard day** has a `hard_run` or `heavy_legs` in it. The **load** is `session_
 
 **While the user is ill, has a sore spot in `worse` or `stop`, or comes back from a break,** the days are those of Normal or stricter. So they are in the taper, in race week and in the easy days after a race. The level counts again after that.
 
+**"You're recovered" is never said on a day the user feels tired.** The day may still be a hard one, and then the reason is only "This is your quality day."
+
 **The reason names the level only where it changed the day:** "You're recovered and on Aggressive, so your usual rest day has room for your quality run." "Recovery is low and you're on Relaxed, so today's lift is light." A new level counts the same day, and what was done stays done.
 
 Doing something else is possible at every level, as [now](#override).
