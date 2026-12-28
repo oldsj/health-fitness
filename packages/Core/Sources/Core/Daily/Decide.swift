@@ -848,6 +848,10 @@ final class Decision {
         if wellbeing.daysIll > WellbeingLog.askDoctorAfterDays {
             lines.append("Ask a doctor before you train hard.")
         }
+        if isRace || workouts.contains(where: { $0.kind == .long }) {
+            lines.append(
+                "Hot? Go early and slow down. Dizzy, confused or staggering: stop, cool off, get help.")
+        }
         // More than two, and nobody reads them.
         return lines.isEmpty ? nil : Array(lines.prefix(2))
     }

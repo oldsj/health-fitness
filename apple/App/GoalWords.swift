@@ -104,6 +104,12 @@ extension RacePlan {
     }
 }
 
+extension RacePlan {
+    /// For a race that is far longer than the training before it. Finishing it isn't comfortable.
+    static let farTooShort =
+        "A plan to get to the finish. It's far less training than this distance asks for."
+}
+
 extension RaceAdvice {
     var words: String {
         switch self {

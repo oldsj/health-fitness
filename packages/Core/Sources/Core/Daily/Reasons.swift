@@ -482,8 +482,17 @@ extension Decision {
             planner.workout(kind, on: day, byHand(kind), minutes: nil, log) ?? Workout(kind, title: "")
         let rules = kind == .race ? rules : normalRules
         // Whoever wants one more knows that they trained today.
-        return rules.fired.first { $0.rule != .alreadyTrained && $0.limits.rulesOut(workout) }
-            .map { note(kind, $0) }
+        let against = rules.fired.first { $0.rule != .alreadyTrained && $0.limits.rulesOut(workout) }
+        return secondHardRun(kind, against) ?? against.map { note(kind, $0) }
+    }
+
+    /// Two hard runs on one day are too much, whatever yesterday was. Only what the body says comes before it.
+    private func secondHardRun(_ kind: WorkoutKind, _ against: FiredRule?) -> Reason? {
+        guard [.long, .quality].contains(kind), log.hasHardRun(on: day),
+            against.map({ $0.rule > .alreadyTrained && ![.gettingWorse, .painLimits].contains($0.rule) })
+                ?? true
+        else { return nil }
+        return Reason(text: "You've already trained today.", rule: .daily(.alreadyTrained), uses: [.week])
     }
 
     /// What a workout of the user's own is held against. That the day is done and its minutes are only about the plan.
@@ -493,7 +502,8 @@ extension Decision {
 
     /// The one thing that today's rules have against a workout of the user's own, and how they would have a run.
     func note(own workout: Workout) -> Reason? {
-        let note = noteAgainst(own: workout)
+        let against = rulesForOwn.first { $0.limits.rulesOut(workout) }
+        let note = secondHardRun(workout.kind, against) ?? noteAgainst(own: workout)
         // The app writes a quality run, so that one has all of it.
         guard workout.kind.isRun, workout.kind != .quality else { return note ?? noteInFull(workout) }
         return withAdvice(note, for: workout)
