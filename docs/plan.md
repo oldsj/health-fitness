@@ -684,6 +684,7 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
 ### 61. The rules in one Rust core
 
 - **Builds:** [the core](architecture.md#the-rust-core), one rule at a time: pain first, then the log and the limits of a day, which are both done, then the bounds of the settings, the recovery score and the plan of a week, then the rest.
+- **Also built:** [a last gate for runs](architecture.md#what-is-proved), with proofs for distance, load, missing data and missed days. Before the app asks it, the code that fills it in needs its own tests, and the owner decides about the one place where it is stricter than the app.
 - **Order of the parts for pain:** the rules in Rust beside the Swift ones, which is done. Then joined to Swift with UniFFI and built for the watch and phone, first in a simulator. Then the apps use them, and the Swift ones go.
 - **Done when,** for each rule: the stories and the many invented cases give the same in both, on Linux and on a watch. No limit changes on the way: a mistake found in the Swift rules is fixed in both, as a change of its own.
 - **Before the Swift pain rules go,** the comparison also needs:

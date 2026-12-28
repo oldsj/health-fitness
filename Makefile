@@ -24,12 +24,13 @@ XCODE_PARTS = build-apps probe-build probe-phone probe-watch testflight testflig
 DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
 $(XCODE_PARTS): export DEVELOPER_DIR := $(DEVELOPER_DIR)
 
-.PHONY: help setup hooks check check-mac $(CHECKS) $(XCODE_PARTS) check-text check-history
+.PHONY: help setup hooks check check-mac $(CHECKS) $(XCODE_PARTS) prove check-text check-history
 
 help:
 	@echo "make setup          install server packages and the pre-push hook"
 	@echo "make check          everything that works without Xcode, one part at a time (JOBS=4 for more)"
 	@echo "make check-mac      only what CI skips while the repo is private: $(MAC_CHECKS)"
+	@echo "make prove          prove the last gate in core/crates/gate (installs the prover the first time)"
 	@echo "make check-text     personal-data check of a pull request text: FILE=path, or stdin"
 	@echo "make check-history  personal-data check of every commit on this branch"
 	@echo "make bar            measure drawn power cleans (needs ffmpeg and ffprobe)"
@@ -62,6 +63,11 @@ core:
 # The rules in Rust, and that they say the same as the ones in Swift. Needs Rust, from rustup.
 core-rust:
 	@$(STEP) $@ tools/core-rust.sh
+
+# That the last gate keeps its promises, for every input. Installs the prover the first time (150 MB, and 600 MB for
+# its Rust if it isn't there yet), so it isn't part of `make check`.
+prove:
+	@$(STEP) $@ core/prover/prove
 
 store:
 	@$(STEP) $@ swift test --package-path packages/Store

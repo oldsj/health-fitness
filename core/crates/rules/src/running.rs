@@ -14,7 +14,7 @@ const MONTH: i64 = 29;
 impl DayLog {
     /// What the user said, while it still counts. An old answer must not come back when the last
     /// days haven't synced.
-    pub(crate) fn stated_km(&self, day: Day) -> Option<f64> {
+    pub fn stated_km(&self, day: Day) -> Option<f64> {
         self.stated_longest_km.filter(|_| !self.has_month(day))
     }
 

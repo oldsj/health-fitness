@@ -9,6 +9,8 @@ description = "The rules of the app, for the phone, the watch and the server. So
 [dependencies]
 
 [dev-dependencies]
+# The proved last gate has to be at least as strict as these rules.
+gate = { path = "../gate" }
 # To read the examples. `float_roundtrip` reads a number as exactly the one that Swift wrote.
 serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
 

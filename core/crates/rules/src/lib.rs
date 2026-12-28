@@ -21,6 +21,7 @@ mod day;
 mod limits;
 mod load;
 mod log;
+mod meters;
 pub mod pain;
 mod report;
 mod running;
@@ -40,6 +41,7 @@ pub use daily::{DailyInput, DailyRules, FiredRule, MissingInput, RuleId, RuleRea
 pub use day::Day;
 pub use limits::{AreaLimit, LiftLimit, Limits, RideLimit, RunKinds};
 pub use log::{DayLog, TrainingDay, UnnamedRun};
+pub use meters::{meters_at_least, meters_at_most};
 pub use report::{Cleared, Clearing, Moment, Report};
 pub use running::{AfterRace, DistanceUnit, RunBreak};
 pub use sessions::{Effort, LegWork, Lift, OtherWorkout, Ride, Run, RunKind, Sessions, Walk};

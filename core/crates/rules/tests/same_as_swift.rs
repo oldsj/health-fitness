@@ -8,8 +8,9 @@ use std::fmt::{Debug, Display};
 use std::fs;
 
 use rules::pain::{Change, PainCause};
-use rules::{Config, DailyInput, DailyRules, DayLog};
+use rules::{Config, DailyInput, DailyRules, DayLog, Limits, RunKind, WorkoutKind};
 use serde_json::Value;
+use support::gate;
 use support::saved::{
     before, cause, caution, distance, earlier_plan, log, pain, plan, record, recovery, rules,
     run_break, sessions, status, training, wellbeing, workout,
@@ -156,10 +157,28 @@ fn training_logs() {
     answers.are_the_same(6 * 1_500);
 }
 
+/// Two ways to work out the same distance can differ by less than this, for the rules in Swift too.
+const NO_KM: f64 = 1e-6;
+
+/// What the proved gate let through, next to what the rules of Swift allow.
+#[derive(Default, Debug)]
+struct GateAnswers {
+    /// Runs with a distance that the rules allow, races and race days left out, and how many of them got
+    /// through, some of them shorter.
+    asked: usize,
+    passed: usize,
+    /// Days on which it lets no run go as far as the rules do.
+    stricter: usize,
+    weeks: usize,
+    /// It let something through that the rules don't.
+    wrong: Vec<String>,
+}
+
 #[test]
 #[ignore = "needs the file that `make core-rust` makes"]
 fn days() {
     let mut answers = Answers::default();
+    let mut gate_answers = GateAnswers::default();
     // How often each rule had its turn.
     let mut fired = BTreeMap::new();
     for line in lines("limits") {
@@ -210,6 +229,7 @@ fn days() {
             let swift = it.get("rulesInWeek", rules);
             answers.compare(format!("{place} in its week"), &mine, &swift);
 
+            let today = gate::today(&input, &swift, &config);
             for asked in it.get("workouts", list(Value::clone)) {
                 let it = Object::new(&asked);
                 let workout = workout(&it);
@@ -223,10 +243,61 @@ fn days() {
                 let is_allowed = it.get("isAllowed", yes);
                 let answer = (is_allowed, it.get("isAllowedByHand", yes), is_more);
                 answers.compare(format!("{place} {workout:?}"), &mine, &answer);
+
+                let has_length = match &workout.kind {
+                    WorkoutKind::Run(kind, Some(run)) => *kind != RunKind::Race && run.km >= 0.001,
+                    _ => false,
+                };
+                let is_ordinary = is_allowed && has_length && !input.is_race_day;
+                gate_answers.asked += usize::from(is_ordinary);
+                if let Some(passed) = gate::passed(&workout, &today) {
+                    // Whatever else is wrong with it isn't about its length.
+                    let limits = Limits {
+                        max_minutes: None,
+                        no_hills: false,
+                        is_run_walk: false,
+                        ..swift.limits.clone()
+                    };
+                    let is_fine = limits.allows(&passed, false);
+                    gate_answers.passed += usize::from(is_ordinary);
+                    if !is_fine {
+                        gate_answers
+                            .wrong
+                            .push(format!("{place}: {passed:?} of {workout:?}"));
+                    }
+                }
+            }
+            let mut is_no_more = |what, km: f64, swift_km: f64| {
+                if km > swift_km + NO_KM {
+                    let wrong = format!("{place}: {what} of {km} km, not {swift_km}");
+                    gate_answers.wrong.push(wrong);
+                }
+            };
+            if let Some((left, swift_left)) = gate::week_left(&log, &swift) {
+                gate_answers.weeks += 1;
+                is_no_more("a rest of the week", left, swift_left);
+            }
+            let misses_some = gate::misses_some(&today);
+            let cap = gate::cap_km(today);
+            is_no_more("a run", cap, swift.run_cap_km);
+            if cap < swift.run_cap_km - 0.002 {
+                gate_answers.stricter += 1;
+                // Only then may the longest run of this week be missing.
+                assert!(misses_some, "{place}: {cap} km, not {}", swift.run_cap_km);
             }
         }
     }
     // Every reason had its turn.
     assert_eq!(fired.len(), 23, "{fired:?}");
+    let wrong = &gate_answers.wrong;
+    assert!(
+        wrong.is_empty(),
+        "{}",
+        wrong[..wrong.len().min(9)].join("\n")
+    );
+    println!("the proved gate: {gate_answers:?}");
+    // It isn't safe just because it lets nothing through.
+    assert!(gate_answers.asked > 300);
+    assert_eq!(gate_answers.passed, gate_answers.asked);
     answers.are_the_same(25_000);
 }
