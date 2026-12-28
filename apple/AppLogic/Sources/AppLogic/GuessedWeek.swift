@@ -38,6 +38,9 @@ public struct WeekGuess: Hashable, Sendable {
     public internal(set) var daysOff: [Int] = []
     /// The day on which the app last changed how many of each kind there are. Today says so on that day.
     public internal(set) var changed: LocalDate?
+    /// The Monday of the last week in which they were on Relaxed or rode instead of running. The settings have no
+    /// date of their own while a part is a guess.
+    var eased: LocalDate?
 
     /// When a week with a guess in it is saved, whatever the clock says. Of two settings the later one counts, so
     /// one that the user made themselves always does, wherever it comes from: a saved copy, or another phone.
@@ -66,6 +69,7 @@ extension WeekGuess {
             daysOff = days.compactMap(Int.init(json:)).filter((1...7).contains)
         }
         changed = fields["changed"].flatMap(String.init(json:)).flatMap { LocalDate($0) }
+        eased = fields["eased"].flatMap(String.init(json:)).flatMap { LocalDate($0) }
         // Before 2027 the time could be said without the days off.
         if said.contains(.time) { say(.daysOff) }
     }
@@ -79,6 +83,7 @@ extension WeekGuess {
         if doublesUp { fields["two"] = .bool(true) }
         if !daysOff.isEmpty { fields["off"] = daysOff.json }
         if let changed { fields["changed"] = Day(changed).text.json }
+        if let eased { fields["eased"] = Day(eased).text.json }
         return .object(fields)
     }
 
@@ -132,12 +137,15 @@ extension WeekSettings {
             return
         }
         restDays = []
-        for day in usual.daysOff where freeDays > daysAWeek {
+        // With a third day unused, the ones that were off stay so.
+        let off = usual.daysOff.isEmpty ? closed.filter(usual.unusedDays.contains) : usual.daysOff
+        for day in off where freeDays > daysAWeek {
             // The long run keeps a day. One that they chose stays open.
             let others = longRunDays.filter { $0 != day && minutes[$0 - 1] > 0 }
             if longRunDays.contains(day), others.isEmpty, mix.long > 0 {
-                if said.contains(.longRunDay) { continue }
-                longRunDays = [(1...7).last { !usual.daysOff.contains($0) }!]
+                guard !said.contains(.longRunDay), let other = (1...7).last(where: { !off.contains($0) })
+                else { continue }
+                longRunDays = [other]
             }
             // On Aggressive the recovery score opens usual rest days, and only those.
             close([day], asRestDays: level == .aggressive)
@@ -167,20 +175,16 @@ extension WeekSettings {
     }
 }
 
-extension WeekMix {
-    /// No less of anything than in `other`. Runs count together, because the past tells few of them apart.
-    fileprivate mutating func keep(_ other: WeekMix) {
-        if runs < other.runs { (long, quality, easy) = (other.long, other.quality, other.easy) }
-        (ride, lift, walk) = (max(ride, other.ride), max(lift, other.lift), max(walk, other.walk))
-    }
-}
-
 extension Known {
-    fileprivate func hadSoreSpot(in weeks: Int) -> Bool {
-        let first = today.adding(days: -7 * weeks)
-        return spots.contains { spot in
-            spot.status.state != .resolved || spot.checks.contains { $0.body.day.date >= first }
-        }
+    /// Something in the weeks looked at kept them from their usual week, so those say nothing about how many of each
+    /// kind they do, on which days.
+    fileprivate func wasKeptFromUsual(eased: LocalDate?) -> Bool {
+        let first = today.weekStart.adding(days: -7 * UsualWeek.lookedAt)
+        return history.wellbeing.wasUnwell(since: first, config: config.pain)
+            || eased.map { $0 >= first } == true
+            || spots.contains { spot in
+                spot.status.state != .resolved || spot.checks.contains { $0.body.day.date >= first }
+            }
     }
 }
 
@@ -211,9 +215,17 @@ extension Store {
             }
             let said = before?.said ?? []
             let mix = week.mix
-            week.follow(usual, except: said, locale: locale)
-            // What a sore spot kept them from says nothing about their week.
-            if !isOpen, !said.contains(.mix), known.hadSoreSpot(in: UsualWeek.lookedAt) { week.mix.keep(mix) }
+            let eased = week.level == .relaxed || week.ridesForRuns ? known.today.weekStart : before?.eased
+            // The first guess has nothing to keep.
+            var kept: Set<WeekGuess.Part> = []
+            if !isOpen {
+                if known.wasKeptFromUsual(eased: eased) {
+                    kept = [.mix, .daysOff, .longRunDay]
+                } else if usual.isMixUnclear {
+                    kept = [.mix]
+                }
+            }
+            week.follow(usual, except: said.union(kept), locale: locale)
             let namesDay = usual.longRun?.weekdays.isEmpty == false
             var guess = WeekGuess(
                 parts: Set([.mix, .daysOff, .time, .lengths] + (namesDay ? [.longRunDay] : [])).subtracting(
@@ -221,6 +233,7 @@ extension Store {
                 weeks: usual.weeks)
             guess.said = said
             guess.daysOff = before?.daysOff ?? []
+            guess.eased = eased
             // All that is left was the day of the long run, and the past doesn't name one any more.
             guard !guess.parts.isEmpty else { return }
             if min(WeekSettings.mostDaysAWeek, usual.trainingDays) > week.daysAWeek {

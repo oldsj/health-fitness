@@ -24,9 +24,17 @@ public struct UsualWeek: Hashable, Sendable {
     public var trainingDays = 0
     /// On how many of those they do two of these.
     public var doubleDays = 0
-    /// The one or two weekdays on which they run, lift or ride in at most one of the weeks. 1 is Monday. With more
-    /// than two it is empty: someone who trains little has no days off to speak of.
-    public var daysOff: [Int] = []
+    /// How many workouts there are in a week, walks too.
+    public var workouts = 0
+    /// The weekdays on which they run, lift or ride in at most one of the weeks. 1 is Monday.
+    public var unusedDays: [Int] = []
+    /// The same if there are one or two. With more it is empty: someone who trains little has no days off to speak of.
+    public var daysOff: [Int] { unusedDays.count > 2 ? [] : unusedDays }
+    /// The kinds add up to less than the weeks held, so one took the place of another in some of them. Then they
+    /// don't say how many of each kind are usual.
+    public var isMixUnclear: Bool {
+        [runs, lifts, rides, walks].reduce(0) { $0 + ($1?.count ?? 0) } < workouts
+    }
     /// How many weeks it is from.
     public var weeks: Int
 
@@ -108,7 +116,7 @@ extension History {
             [WorkoutKind.easy, .lift, .ride].map { Set((week[$0] ?? []).map(\.day)) }
         }
         func usual(_ counts: [Int]) -> Int { counts.sorted()[(counts.count - 1) / 2] }
-        let daysOff = (1...7).filter { weekday in
+        let unusedDays = (1...7).filter { weekday in
             training.count { $0.contains { $0.contains { $0.weekday == weekday } } } <= 1
         }
         let week = UsualWeek(
@@ -118,7 +126,11 @@ extension History {
             doubleDays: usual(
                 training.map { kinds in
                     kinds.reduce(Set()) { $0.union($1) }.count { day in kinds.count { $0.contains(day) } > 1 }
-                }), daysOff: daysOff.count > 2 ? [] : daysOff, weeks: used.count)
+                }),
+            workouts: usual(
+                used.map { week in
+                    [WorkoutKind.easy, .lift, .ride, .walk].reduce(0) { $0 + (week[$1] ?? []).count }
+                }), unusedDays: unusedDays, weeks: used.count)
         guard week.runs ?? week.lifts ?? week.rides ?? week.walks != nil else {
             return .unknown(weeks: used.count)
         }

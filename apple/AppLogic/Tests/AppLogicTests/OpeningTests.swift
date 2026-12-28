@@ -134,9 +134,11 @@ private func own(_ start: StartingMix) -> WeekSettings {
     #expect(try other.settings().week == guessed && other.settings().guess == nil)
 }
 
-/// Workouts on the same weekdays in each of the 12 weeks before a Monday. 1 is Monday.
-private func weeks(before monday: LocalDate, _ days: [Int: [HealthWorkout.Kind]]) -> [HealthWorkout] {
-    (1...12).flatMap { week in
+/// Workouts on the same weekdays in each of the weeks before a Monday. 1 is Monday.
+private func weeks(
+    before monday: LocalDate, _ days: [Int: [HealthWorkout.Kind]], count: Int = 12
+) -> [HealthWorkout] {
+    (1...count).flatMap { week in
         days.flatMap { weekday, kinds in
             kinds.enumerated().map { index, kind in
                 let day = monday.adding(days: weekday - 1 - 7 * week)
@@ -208,24 +210,78 @@ private func weeks(before monday: LocalDate, _ days: [Int: [HealthWorkout.Kind]]
     #expect(try all.settings().guess?.parts.contains(.mix) == true)
 }
 
-/// Whoever can't run for weeks still runs in their usual week.
-@Test func aSoreSpotTakesNothingOutOfAGuess() async throws {
-    let later = now.addingTimeInterval(49 * 86_400)
-    for hasSpot in [true, false] {
-        let phone = try Phone()
-        let usual = weeks(before: today.weekStart, [2: [.run], 4: [.lift], 6: [.run]])
-        try await phone.read(FakeHealth(usual))
-        try phone.guess()
-        if hasSpot { _ = try phone.openKnee() }
-        let lifts = weeks(before: today.weekStart.adding(days: 49), [4: [.lift]]).filter { $0.start > now }
+/// Ten weeks played forward from 3 runs and 2 lifts, by someone who does just what the week holds. For the first 5 of
+/// them something is in the way, and the week has to come out of that as it was.
+@Test(arguments: ["rides for runs", "sore spot", "ill", "relaxed", "really more", "really less"])
+func aGuessComesBackAfterWhatWasInTheWay(_ what: String) async throws {
+    let phone = try Phone()
+    var done = weeks(before: today.weekStart, [2: [.run], 3: [.lift], 4: [.run], 6: [.lift], 7: [.run]])
+    try await phone.read(FakeHealth(done))
+    try phone.guess()
+    let first = try #require(try phone.settings().week)
+    #expect(first.mix.runs == 3 && first.mix.lift == 2 && first.closedDays == [1, 5])
+
+    func change(_ edit: (inout WeekSettings) -> Void) throws {
+        let before = try #require(try phone.settings().week)
+        var week = before
+        edit(&week)
+        try phone.store.write(now: now) { [week] in try $0.save(week, changedFrom: before) }
+    }
+    switch what {
+    case "rides for runs": try change { $0.ridesForRuns = true }
+    case "relaxed": try change { $0.level = .relaxed }
+    case "sore spot": _ = try phone.openKnee()
+    case "ill": try phone.store.write(now: now) { try $0.saveFeel(.ill, on: Day(today)) }
+    default: break
+    }
+    for number in 1...10 {
+        let mix = try #require(try phone.settings().week).mix
+        var (runs, lifts, runKind) = (mix.runs, mix.lift, HealthWorkout.Kind.run)
+        switch what {
+        case "really more": runs = 4
+        case "really less": (runs, lifts) = (2, 1)
+        case _ where number > 5: break
+        case "ill": (runs, lifts) = (0, 1)
+        case "relaxed": (runs, lifts) = (runs - 1, lifts - 1)
+        default: runKind = .ride
+        }
+        var days: [Int: [HealthWorkout.Kind]] = [:]
+        for day in [2, 4, 7, 5, 1].prefix(runs) { days[day, default: []].append(runKind) }
+        for day in [3, 6, 1].prefix(lifts) { days[day, default: []].append(.lift) }
+        let monday = today.weekStart.adding(days: 7 * number)
+        done += weeks(before: monday, days, count: 1)
+
+        let time = now.addingTimeInterval(Double(7 * number - 2) * 86_400)
+        if number == 5 {
+            switch what {
+            case "rides for runs": try change { $0.ridesForRuns = false }
+            case "relaxed": try change { $0.level = .normal }
+            case "ill":
+                try phone.store.write(now: time) {
+                    try $0.takeBack(
+                        $0.reader.openReports(), because: .passed, undoMinutes: 5, today: Day(monday))
+                }
+            default: break
+            }
+        }
         try phone.file.update { $0.health.readAgain() }
-        try await phone.read(FakeHealth(usual + lifts), at: later)
-        try phone.store.guessWeek(phone.known(at: later), locale: locale)
-        #expect(try phone.settings().week?.mix.runs == (hasSpot ? 2 : 0))
+        try await phone.read(FakeHealth(done), at: time)
+        try phone.store.guessWeek(phone.known(at: time), locale: locale)
+        guard !what.hasPrefix("really") else { continue }
+        let week = try #require(try phone.settings().week)
+        #expect(
+            week.mix == first.mix && week.closedDays == first.closedDays
+                && week.longRunDays == first.longRunDays, "week \(number)")
+    }
+    let last = try #require(try phone.settings().week)
+    switch what {
+    case "really more": #expect(last.mix.runs == 4 && last.mix.lift == 2 && last.closedDays == [1])
+    // More days without anything open none of the two that were off.
+    case "really less": #expect(last.mix.runs == 2 && last.mix.lift == 1 && last.closedDays == [1, 5])
+    default: break
     }
 }
 
-/// Each part that the user changed on the page of their week stays as they set it. The rest follows.
 @Test func whatTheUserSetWinsOverAGuess() async throws {
     let changes: [(WeekGuess.Part, (inout WeekSettings) -> Void)] = [
         (.mix, { $0.mix = WeekMix(easy: 1, lift: 1) }),

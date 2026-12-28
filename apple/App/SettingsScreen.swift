@@ -128,7 +128,7 @@ private struct WeekEditor: View {
                 LevelRows(week: $week)
                 MixRows(week: $week)
                 MarkRows(week: $week)
-                if week.mix.runs > 0 {
+                if week.mix.runs > 0 || week.ridesForRuns || before.ridesForRuns {
                     Section { Toggle("Ride instead of running for now", isOn: $week.ridesForRuns) }
                 }
                 DayRows(week: $week)

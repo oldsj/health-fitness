@@ -1098,8 +1098,9 @@ What needs the past opens in steps, and only once all 90 days that the rules loo
 - **How many:** the middle one of the weeks, and of two the lower. A long run is one at least 1.2 times as long as the user's usual run, at most one a week.
 - **More than the app plans by itself:** it starts with 5 days a week and one workout a day. If the middle one of the weeks has more days, or days with two workouts, Settings says so, and only the user turns it on, with one day off at least. How many workouts there are can grow with what they do, but they share those 5 days until then.
 - **A weekday** is named if the kind is on it in at least half of the weeks.
-- **Days off:** the weekdays with a run, a lift or a ride in at most one of these weeks, if there are one or two of them. Nothing is planned there, and the user can open them in Settings. They close only while as many days stay open as the week may have, and the long run keeps one. On Aggressive they are usual rest days, because there the recovery score opens those.
-- **After a sore spot** in these weeks it takes nothing away: what someone couldn't do says nothing about what they usually do.
+- **Days off:** the weekdays with a run, a lift or a ride in at most one of these weeks, if there are one or two of them. Nothing is planned there, and the user can open them in Settings. They close only while as many days stay open as the week may have, and the long run keeps one. With a third such weekday no more are closed, and one that was closed stays so while it is still unused. On Aggressive they are usual rest days, because there the recovery score opens those.
+- **When something was in the way,** how many of each kind, the days off and the day of the long run stay exactly as they were. That is so while any of these is in the 8 weeks: a sore spot, being ill or a warning sign, the level Relaxed, or rides instead of runs. What someone couldn't do, or held back from, says nothing about what they usually do. The very first guess has nothing to keep, so it takes what is there.
+- **One kind in place of another:** if the kinds add up to fewer workouts than the middle one of the weeks had in all, how many of each kind stays as it was, until the weeks agree.
 - **What it can't know, it doesn't say:** the time on the days, and whether a fast run was meant to be one.
 
 ## Override

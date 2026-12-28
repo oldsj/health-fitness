@@ -114,6 +114,26 @@ public struct WellbeingLog: Hashable, Codable, Sendable {
     }
 }
 
+extension WellbeingLog {
+    /// Whether they were ill or had an emergency sign on `day` or later, also if it began before. What counts and
+    /// when it ends is the same as in `status`.
+    public func wasUnwell(since day: LocalDate, config: PainConfig) -> Bool {
+        Dictionary(grouping: days, by: \.day).values.contains { versions in
+            versions.flatMap(\.ill).merged().contains { report in
+                !report.isMistake && report.cleared.map { $0.day >= day } ?? true
+            }
+                || EmergencySign.allCases.contains { sign in
+                    versions.flatMap { $0.emergencies[sign] ?? [] }.merged().contains { report in
+                        guard !report.wasTakenBack(withinMinutes: config.emergencyUndoMinutes) else {
+                            return false
+                        }
+                        return report.cleared.map { $0.reason != .doctor || $0.day >= day } ?? true
+                    }
+                }
+        }
+    }
+}
+
 extension Report {
     fileprivate func wasTakenBack(withinMinutes minutes: Double) -> Bool {
         guard isMistake, let cleared else { return false }
