@@ -339,7 +339,7 @@ fn run_limits(fold: &PainFold, context: &Context, today: Option<Today>) -> Limit
     // Whether to run at all.
     if today.is_some() {
         if let Some(week) = limits.max_week_km {
-            limits.at_most_km(log.km_left(day, week, week_cap_from(fold, context)));
+            limits.at_most_km(log.km_left(day, week, Some(week_cap_from(fold, context))));
         }
         if limits.max_run_km == Some(0.0) {
             limits.blocked_runs.add(RunKinds::TRAINING);

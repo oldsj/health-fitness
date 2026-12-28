@@ -206,6 +206,9 @@ fn tell(value: &Value) {
         days: Vec::new(),
         from: None,
         through: opened(),
+        stated_longest_km: None,
+        usual_lift_sets: None,
+        has_empty_start: false,
         gap: None,
     };
 

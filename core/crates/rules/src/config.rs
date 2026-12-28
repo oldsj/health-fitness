@@ -136,32 +136,106 @@ impl Default for PainConfig {
     }
 }
 
-/// What the pain rules need of the settings for running.
+/// Running load, the distance cap, breaks and races.
 #[derive(Clone, PartialEq, Debug)]
 pub struct TrainingConfig {
     /// The furthest somebody may run about whom nothing is known.
     pub run_cap_floor_km: f64,
+    /// A run this many times as long as any other of its month may have been a race.
+    pub race_asks_above: f64,
+    /// A shorter one isn't asked about.
+    pub race_asks_from_km: f64,
     /// Under this there is no usual week to take a share of.
     pub min_usual_week_km: f64,
+    /// Two parts closer together than this are one run.
+    pub join_runs_within_minutes: f64,
+
+    /// A ride or another sport for longer than this is training, however easy.
+    pub rest_ride_max_minutes: f64,
+    /// Easy effort goes up to here.
+    pub easy_effort: f64,
+    pub long_effort: f64,
+    pub quality_effort: f64,
+    pub lift_effort: f64,
+    /// Of another sport that nobody rated, only for the load.
+    pub other_effort: f64,
+    /// A session is hard from here, whatever kind it is.
+    pub hard_effort: f64,
+    /// This many hard leg sets make a lift heavy on the legs.
+    pub heavy_leg_sets: i64,
+    /// What one work set of a lift counts for in the load, with its rest.
+    pub minutes_per_set: f64,
+    /// What a lift without known sets counts for, for someone without any lift that has them.
+    pub unknown_lift_sets: i64,
+    /// A lift without known sets counts for at most this many minutes.
+    pub lift_max_minutes: f64,
+    /// A strength workout from another app counts from this length.
+    pub other_app_lift_minutes: f64,
+    /// A walk that wasn't planned, or another sport, counts from this length.
+    pub counts_from_minutes: f64,
+
     /// The most runs in 7 days for someone without a usual week.
     pub start_runs_per_week: i64,
-    /// From how many full days without a run it is a break. Swift has more than one kind of break,
-    /// each with its own rule. Here only the fact counts.
-    pub breaks: Vec<i64>,
+    /// What is left of the old week after a break, shortest break first.
+    pub breaks: Vec<Break>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Break {
+    /// From how many full days without a run.
+    pub days_off: i64,
+    pub share: f64,
+    pub is_run_walk: bool,
 }
 
 impl Default for TrainingConfig {
     fn default() -> TrainingConfig {
+        let rest = |days_off, share, is_run_walk| Break {
+            days_off,
+            share,
+            is_run_walk,
+        };
         TrainingConfig {
             run_cap_floor_km: 3.0,
+            race_asks_above: 1.25,
+            race_asks_from_km: 4.5,
             min_usual_week_km: 1.0,
+            join_runs_within_minutes: 15.0,
+            rest_ride_max_minutes: 60.0,
+            easy_effort: 3.0,
+            long_effort: 4.0,
+            quality_effort: 7.0,
+            lift_effort: 5.0,
+            other_effort: 5.0,
+            hard_effort: 7.0,
+            heavy_leg_sets: 4,
+            minutes_per_set: 3.0,
+            unknown_lift_sets: 15,
+            lift_max_minutes: 60.0,
+            other_app_lift_minutes: 20.0,
+            counts_from_minutes: 15.0,
             start_runs_per_week: 3,
-            breaks: vec![7, 14, 28],
+            breaks: vec![
+                rest(7, 0.75, false),
+                rest(14, 0.5, false),
+                rest(28, 0.3, true),
+            ],
         }
     }
 }
 
 impl TrainingConfig {
+    /// The minutes that so many work sets count for in the load.
+    pub(crate) fn lift_minutes(&self, sets: i64) -> f64 {
+        self.minutes_per_set * sets as f64
+    }
+
+    /// The same for a lift whose sets nobody knows.
+    pub(crate) fn unknown_lift_minutes(&self, usual_sets: Option<i64>) -> f64 {
+        let sets = usual_sets.unwrap_or(self.unknown_lift_sets);
+        self.lift_max_minutes.min(self.lift_minutes(sets))
+    }
+
     /// The old week, if it is one to take a share of. Unknown is no.
     pub(crate) fn usual_week(&self, km: Option<f64>) -> Option<f64> {
         km.filter(|km| *km >= self.min_usual_week_km)
@@ -174,7 +248,8 @@ impl TrainingConfig {
             .map(|old| (old * share).max(old.min(self.run_cap_floor_km)))
     }
 
-    pub(crate) fn is_break(&self, days_off: i64) -> bool {
-        self.breaks.iter().any(|days| *days <= days_off)
+    pub(crate) fn break_rule(&self, days_off: i64) -> Option<Break> {
+        let fits = |it: &&Break| it.days_off <= days_off;
+        self.breaks.iter().rev().find(fits).copied()
     }
 }
