@@ -51,7 +51,11 @@ The rules that pick a workout check each day of the proposal in order, as if the
 
 ### Copy and paste
 
-- **"Plan with Claude"** is there once the person turned Claude on, on [the page that asks](questions.md#the-page-that-asks). It shows the whole text before anything is shared. It holds the last 4 weeks, what is planned, the goal, days that aren't free, and the groups that are switched on. The same list decides [what never goes out](questions.md#what-never-goes-out).
+**The first half is built, but not shown yet:** the page that asks and the text, only in debug builds with invented data. "Paste a plan" and the check come next, in the Rust core.
+
+- **"Plan with Claude"** is on the Plan tab once the person turned Claude on, on [the page that asks](questions.md#the-page-that-asks). It shows the whole text before anything is shared. It holds the last 28 days, what is planned for the rest of this week, the race, days that aren't free, the groups that are switched on, and how to answer. The same rules decide [what never goes out](questions.md#what-never-goes-out).
+- **What isn't known is said,** and so is which groups aren't shared. If one of them had a part in today's pick, the text says only that a limit may be on.
+- **A lift is just "lift" in the text's own example.** The names of the workouts are typed, so they don't go out. Whether the answer can say which one, as "lift A" below, is open until "Paste a plan" is built.
 - **"Paste a plan"** is there for everybody, because it sends nothing.
 - **The format is plain lines** that a person can read and write too:
 

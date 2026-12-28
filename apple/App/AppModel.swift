@@ -782,6 +782,34 @@ final class AppModel {
         }
     }
 
+    // MARK: Claude
+
+    // Not in a release build yet: see ClaudePage.swift.
+    #if DEBUG
+        /// Once, at the end of the opening. Nothing about pain waits for it.
+        var asksAboutClaude: Bool {
+            TestData.isInvented && !local.hasAnsweredClaude && known.wellbeing.emergencies.isEmpty
+                && !known.hasNewSoreSpot
+                && !known.spots.contains { $0.status.state == .stop || $0.status.needsCheckIn }
+        }
+
+        func turnOnClaude(_ groups: Set<ClaudeGroup>) -> Bool { changeClaude { $0.turnOnClaude(groups) } }
+        func turnOffClaude() -> Bool { changeClaude { $0.turnOffClaude() } }
+
+        private func changeClaude(_ change: (inout LocalState) -> Void) -> Bool {
+            attempt("That wasn't saved") {
+                try file.update(change)
+                local = file.state
+            }
+        }
+
+        /// `nil` while it is off.
+        func textForClaude() -> String? {
+            guard TestData.isInvented, let allowed = file.state.claude else { return nil }
+            return try? store.read { try known.textForClaude(allowed, pick, $0) }
+        }
+    #endif
+
     // MARK: The test copy
 
     #if DEBUG

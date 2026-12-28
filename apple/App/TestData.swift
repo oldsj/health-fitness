@@ -44,6 +44,15 @@
             )
         }
 
+        /// The app reads nothing real. As in `health`, without making it.
+        static var isInvented: Bool {
+            #if targetEnvironment(simulator)
+                UserDefaults.standard.string(forKey: key).flatMap(InventedHealth.Person.init) != nil
+            #else
+                true
+            #endif
+        }
+
         /// `-years 10` has that much of the past.
         static let yearsKey = "years"
 
