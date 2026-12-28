@@ -11,11 +11,11 @@ The app's `AGENTS.md` adds its own, and wins where it says otherwise. This file 
 - **No sign-in code of our own.** A proven service says who somebody is: Cloudflare Access, unless the owner agreed to another.
   The app checks that service's signed token with a maintained library, never a plain header, and its own code only decides
   what that person may do. Passkeys, passwords, sessions, invite codes, device tokens and keys for agents of our own are
-  exceptions, and the owner approves each by name first: say why the service can't do it, and what could go wrong.
-  **This app has sign-in code of its own that the owner hasn't approved.** Don't add to it, and don't release it, before the
-  owner decides. With a yes: `uvx copier update --data own_sign_in_approved="<day>: <what>"`.
+  exceptions, and the owner approves each by name first: say why the service can't do it, and what could go wrong. What is
+  approved is in `docs/sign-in-exceptions.md` in the template's repository, and nowhere else.
 - **Logs hold no names, no addresses and nothing anybody wrote**, not even inside an error message.
 - **Bind only to this app's own storage,** and give it a hostname of its own.
+  It also has an Access application of its own, whose audience the Worker checks.
 - **Data about children, health or money** that leaves the person's device needs a sign-in, and is encrypted before it is
   saved, as is every backup of it. The key never goes in the repository.
 - **Only the owner releases.** Don't run `wrangler login` or `wrangler deploy`, and never put a key in the repository.
