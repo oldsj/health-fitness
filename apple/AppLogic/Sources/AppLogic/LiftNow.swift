@@ -223,7 +223,8 @@ extension Store {
     /// later, it is added.
     public func endLiftsLeftOpen(now: Date, in timeZone: TimeZone) throws {
         let open = try read { reader in
-            try reader.lifts().filter { $0.state == .live && $0.hasWork }.compactMap { try reader.lift($0.id) }
+            try reader.lifts().filter { $0.state == .live && $0.hasWork }
+                .compactMap { try reader.lift($0.id) }
         }.filter {
             $0.isLeftOpen(at: now, in: timeZone) && !$0.asksAboutDiscard
                 && now.timeIntervalSince($0.lastActivity.date) >= 4 * LiftSession.longBreak

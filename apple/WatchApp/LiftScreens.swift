@@ -56,7 +56,9 @@ struct LiftScreens: View {
         switch lifting.screen {
         case .set(let set): SetScreen(lifting: lifting, set: set, page: $page)
         case .rest:
-            if let set = lifting.current { SetScreen(lifting: lifting, set: set, isResting: true, page: $page) }
+            if let set = lifting.current {
+                SetScreen(lifting: lifting, set: set, isResting: true, page: $page)
+            }
         case .changeover(let changeover):
             ChangeoverScreen(lifting: lifting, changeover: changeover, page: $page)
         case .skipped(let skip): SkippedScreen(lifting: lifting, skip: skip, onSore: sore)

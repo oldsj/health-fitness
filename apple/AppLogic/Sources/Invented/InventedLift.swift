@@ -10,7 +10,9 @@ extension Store {
     /// - Parameters:
     ///   - missing: The last set of the first exercise is a rep short.
     ///   - stopsAfter: So many sets, and then it stays open.
-    public func doLift(_ next: NextLift, missing: Bool, stopsAfter most: Int? = nil, day: Day, now: Date) throws {
+    public func doLift(
+        _ next: NextLift, missing: Bool, stopsAfter most: Int? = nil, day: Day, now: Date
+    ) throws {
         let gym = next.book.gym
         // The seconds before each set.
         var rests = next.plan.exercises.flatMap(\.allSets).indices.map { 95 + Double($0 * 37 % 160) }
