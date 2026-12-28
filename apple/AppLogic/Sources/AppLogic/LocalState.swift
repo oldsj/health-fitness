@@ -79,6 +79,8 @@ public struct LocalState: Codable, Equatable, Sendable {
         /// bring them back: Health doesn't have them, and the watch has only some, and is erased when the phone is
         /// lost.
         case liftsHaveNone
+        /// The copy is from a version that didn't count them, so nobody knows whether it has any.
+        case liftsMayBeMissing
         /// The last copy is old, and lifts came in since.
         case newLifts
         case other
@@ -93,6 +95,7 @@ public struct LocalState: Codable, Equatable, Sendable {
         let copy = lastCopy.flatMap { $0 <= now ? $0 : nil }
         // A copy from before the first lift has none of them.
         if lifts > 0, copy == nil || copiedLifts == 0 { return .liftsHaveNone }
+        if lifts > 0, copiedLifts == nil { return .liftsMayBeMissing }
         if let last = copy ?? (firstOpened <= now ? firstOpened : nil),
             now.timeIntervalSince(last) < Double(Self.daysBetweenCopies) * 86_400
         {

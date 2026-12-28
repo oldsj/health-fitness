@@ -561,6 +561,7 @@ extension LocalState.CopyNeed {
         switch self {
         case .liftsHaveNone:
             "Sets and weights aren't in Apple Health. Save a copy, or they are lost if you lose this iPhone."
+        case .liftsMayBeMissing: "Your last copy may not have your lifts"
         case .newLifts: "Your last copy doesn't have your newest lifts"
         case .other: "Sore spots and answers are only on this phone"
         }

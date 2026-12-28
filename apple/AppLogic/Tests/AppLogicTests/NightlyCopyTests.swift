@@ -200,4 +200,6 @@ private final class Nights {
     let later = now.addingTimeInterval(14 * 86_400)
     #expect(state.needsCopy(now: later, lifts: lifts) == .other)
     #expect(state.needsCopy(now: later, lifts: lifts + 1) == .newLifts)
+    state.copiedLifts = nil
+    #expect(state.needsCopy(now: now, lifts: lifts) == .liftsMayBeMissing, "unknown is not a yes")
 }
