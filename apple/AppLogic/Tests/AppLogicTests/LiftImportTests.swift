@@ -114,6 +114,7 @@ extension Phone {
     #expect(try phone.lifts.map(\.isTimeUnknown) == [false, true, false])
     // What the file is recognized by later on, so it can never change.
     #expect(try phone.lifts.first?.imported?.key == "2026-03-02 1")
+    #expect(try phone.lifts.allSatisfy { $0.rests.isEmpty }, "The file has no rest times")
 
     let export = try phone.store.export()
     let again = try phone.draft(at: now.addingTimeInterval(60))

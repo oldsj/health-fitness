@@ -80,20 +80,66 @@ extension LiftSession {
         return Break(start: start.date, seconds: last.isMissed ? max(planned, afterMiss) : planned)
     }
 
-    /// Nobody has logged a set for this long, so the user probably forgot to finish.
-    public static let forgottenAfter = 60.0 * 60
-    /// The same once every set is done.
+    /// After this long without a set the watch stops measuring, to save its battery, and a lift that is finished now was
+    /// over at its last set.
+    public static let longBreak = 60.0 * 60
+    /// The same for the finish, once every set is done.
     private static let overAfter = 10.0 * 60
 
-    public func isForgotten(at now: Date) -> Bool {
-        state == .live && now.timeIntervalSince(lastActivity.date) >= Self.forgottenAfter
+    /// It stayed open until its day was over. Someone who lifts past midnight is still at it.
+    public func isLeftOpen(at now: Date, in timeZone: TimeZone) -> Bool {
+        let last = lastActivity.date
+        guard state == .live, now.timeIntervalSince(last) >= Self.longBreak,
+            let day = LocalMoment(now, in: timeZone)?.day, let lastDay = LocalMoment(last, in: timeZone)?.day
+        else { return false }
+        return day > lastDay
     }
 
     /// When a lift that is finished now was over: at its last set, if that was long ago. `nil` means now.
     public func end(finishedAt now: Date) -> Date? {
         let last = lastActivity.date
-        let limit = current == nil ? Self.overAfter : Self.forgottenAfter
+        let limit = current == nil ? Self.overAfter : Self.longBreak
         return now.timeIntervalSince(last) >= limit ? last : nil
+    }
+
+    /// From here on a rest is only "a long break". Nobody needs its minutes.
+    public static let longRest = 15.0 * 60
+    /// Nobody does a set this soon after another, so both were logged afterwards.
+    private static let shortestRest = 15.0
+
+    /// The seconds from the set before to each set, both from the moment they were logged. Only for the eye: they never
+    /// count as load or change a weight.
+    ///
+    /// Without an entry nobody knows: the first set, one that was filled in later or came from another app, and one that
+    /// may have had such a set before it.
+    public var rests: [RecordID: Double] {
+        guard imported == nil else { return [:] }
+        let done = exercises.enumerated().flatMap { index, exercise in
+            exercise.sets.filter { $0.state == .done }.map { (exercise: index, set: $0) }
+        }
+        let timed = done.indices.compactMap { index in done[index].set.loggedAt.map { (index, $0.date) } }
+            .sorted { $0.1 < $1.1 }
+        let pauses = zip(timed, timed.dropFirst()).map { $1.1.timeIntervalSince($0.1) }
+        var rests: [RecordID: Double] = [:]
+        for (number, seconds) in pauses.enumerated() {
+            let (before, index) = (timed[number].0, timed[number + 1].0)
+            // The next one was logged together with this one, so this one was done earlier.
+            let isLate = pauses.indices.contains(number + 1) && pauses[number + 1] < Self.shortestRest
+            let first = done.firstIndex { $0.exercise == done[index].exercise }!
+            let between = (before < index ? before + 1 : first)..<index
+            guard seconds >= Self.shortestRest, !isLate,
+                !done[between].contains(where: { $0.set.loggedAt == nil })
+            else { continue }
+            rests[done[index].set.id] = seconds
+        }
+        return rests
+    }
+
+    /// When the rest that is going on began, with the last logged set. `nil` before the first one.
+    public func restStart(at now: Date) -> Date? {
+        guard state == .live, let last = lastLogged?.loggedAt?.date else { return nil }
+        // The clock may have been set back since.
+        return min(last, now)
     }
 
     /// Leg work that a run tomorrow has to know about. Light sets and easy ones aren't.
@@ -170,6 +216,25 @@ extension Writer {
 }
 
 extension Store {
+    /// Saves the lifts that stayed open until their day was over, as of their last set. The watch does that itself with
+    /// `endLift`, but only once it is opened, and until then the phone wouldn't know of a hard day.
+    ///
+    /// The last sets may still be on their way from a watch that is out of reach, so this waits longer. If one comes in
+    /// later, it is added.
+    public func endLiftsLeftOpen(now: Date, in timeZone: TimeZone) throws {
+        let open = try read { reader in
+            try reader.lifts().filter { $0.state == .live && $0.hasWork }
+                .compactMap { try reader.lift($0.id) }
+        }.filter {
+            $0.isLeftOpen(at: now, in: timeZone) && !$0.asksAboutDiscard
+                && now.timeIntervalSince($0.lastActivity.date) >= 4 * LiftSession.longBreak
+        }
+        guard !open.isEmpty else { return }
+        try write(now: now) { writer in
+            for lift in open { try writer.finishLift(lift.id, at: lift.lastActivity.date) }
+        }
+    }
+
     /// What the lift would do to the next weights if it ended now. Nothing is saved.
     public func resultsSoFar(of lift: LiftSession, now: Date) throws -> [LiftResult] {
         struct Undo: Error {}

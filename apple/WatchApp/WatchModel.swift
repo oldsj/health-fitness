@@ -169,7 +169,11 @@ final class WatchModel {
         if case .saved(let run, _) = recorder.phase, LocalDate(run.endedAt) != LocalDate(.now) {
             recorder.done()
         }
-        if lifting.lift?.state == .live, !isEmergency { return lifting.look() }
+        if lifting.lift?.state == .live, !isEmergency {
+            lifting.look()
+            // Unless it was yesterday's.
+            if lifting.lift != nil { return }
+        }
         reload()
         askForDay()
         await lifting.saveLeftRecording()

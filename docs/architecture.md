@@ -205,7 +205,7 @@ StrongLifts is the baseline because it is quick: [one tap logs a set and starts 
 |---|---|
 | Set done as planned | 1 tap, or Double Tap, or the Action button. No scrolling, no confirmation |
 | Missed reps | Quick extra taps, each taking off one rep, or one tap and the Digital Crown |
-| Rest timer | Starts from the logging tap. The next set comes back by itself when rest ends. Going early takes one tap |
+| Rest timer | Starts from the logging tap and counts up. The button for the next set comes back by itself after the planned rest. Going early takes one tap |
 | Change weight | Tap the weight, turn the Crown, tap Done. Applies to this and later open sets of the exercise |
 | Undo | One action, always visible after a log. Any set can be edited until and after the finish |
 | Next set | Shown during rest with weight per side of the bar and last time's numbers |
@@ -222,7 +222,7 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 | [One tap logs a set](https://support.stronglifts.com/article/196-apple-watch-log-set), more taps remove reps | Keep | |
 | [Double Tap](https://support.stronglifts.com/article/196-apple-watch-log-set) to log | Keep | We add the Action button on Ultra |
 | Hold to undo | Change | Add a visible Undo, since a hold is hard to discover |
-| [Rest timer](https://support.stronglifts.com/article/197-apple-watch-rest-timer) starts by itself, per exercise, longer after a miss | Keep | |
+| [Rest timer](https://support.stronglifts.com/article/197-apple-watch-rest-timer) starts by itself, per exercise, longer after a miss | Change | It counts up and is quiet. A tap at the end is a choice |
 | Rest screen closed by a tap | Change | Return to the set page when rest ends, so a set costs one tap |
 | No rest between warm-up sets or after an exercise's last set | Keep | |
 | [Warm-up sets](https://support.stronglifts.com/article/87-warmup) calculated from the work weight, not editable or kept in history | Change | Same default, but stored with a warm-up role, so workout length is right. Editing them comes later |
@@ -236,7 +236,7 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 | Exercises in any order | Keep | |
 | [Watch works without the phone](https://support.stronglifts.com/article/198-apple-watch-without-iphone) | Keep | Our watch also works out the workout after this one, so it never waits for the phone |
 | [Start on either device](https://support.stronglifts.com/article/194-apple-watch-start-finish-workout), follow on both | Keep | |
-| [Ends after an hour without a set](https://support.stronglifts.com/article/63-log-workouts), resume later | Keep | |
+| [Ends after an hour without a set](https://support.stronglifts.com/article/63-log-workouts), resume later | Change | It stays open for the day, and only the measuring ends after an hour |
 | [History list, calendar](https://support.stronglifts.com/article/72-history), [workout notes](https://support.stronglifts.com/article/176-notes) | Keep | We add notes per exercise |
 | [Progress charts and estimated one-rep max](https://support.stronglifts.com/article/89-graphs) | Keep | No total of three lifts ([why](records.md#lifts)) |
 | [Pounds and kilograms](https://support.stronglifts.com/article/172-weight-unit) | Change | Past weights keep the unit they were entered in |
@@ -250,8 +250,8 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 ### How it works on the watch
 
 - **Session.** Start `HKWorkoutSession` with `traditionalStrengthTraining`, indoor. `WorkoutSession` in `apple/RunRecorder` starts, recovers and ends it, for lifts and runs alike. Turn on the Workout processing background mode, and the Audio mode, which Apple's [guide](https://developer.apple.com/documentation/healthkit/running-workout-sessions) requires for haptics during a session.
-- **Rest timer.** Store the start time and target length, never a countdown. The time left is then right after a crash or relaunch.
-- **Haptics with the wrist down.** [`WKInterfaceDevice.play`](https://developer.apple.com/documentation/watchkit/wkinterfacedevice/play(_:)) works in the background only during an active workout session. Heart rate collection pauses while the haptic plays, so use one short pattern. Also schedule a local notification for the end of rest and cancel it when the haptic plays **[S5]**.
+- **Rest timer.** It counts up from the last logged set, whose time is saved, never from a countdown. So it is right after a crash or relaunch. Nothing about rests is stored: `LiftSession.rests` works them out from the times of the sets.
+- **Haptics with the wrist down.** [`WKInterfaceDevice.play`](https://developer.apple.com/documentation/watchkit/wkinterfacedevice/play(_:)) works in the background only during an active workout session. Heart rate collection pauses while the haptic plays, so use one short pattern. The tap at the end of a rest is off unless the user turns it on, and there is no notification behind it **[S5]**.
 - **Always On.** During a session our screen stays up with the wrist down, at a lower refresh rate, and buttons still work ([Apple](https://developer.apple.com/documentation/watchos-apps/designing-your-app-for-the-always-on-state)). Use system timer text, which keeps updating. Watches without Always On show the same screen on wrist raise.
 - **Digital Crown.** [`digitalCrownRotation`](https://developer.apple.com/documentation/swiftui/view/digitalcrownrotation(detent:from:through:by:sensitivity:iscontinuous:ishapticfeedbackenabled:onchange:onidle:)) with one click per weight step or rep. It edits a number only after the user taps that number. Otherwise it changes pages, so a brushed Crown can't change a weight.
 - **Double Tap.** Mark the main button with [`handGestureShortcut(.primaryAction)`](https://developer.apple.com/documentation/watchos-apps/enabling-double-tap). Each screen gets one primary action, and it must be visible. It needs Apple Watch Series 9, Ultra 2 or SE 3, or later.
@@ -260,7 +260,7 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 - **No phone.** The watch holds the routine, equipment, next weights and last time's numbers. After workout A it calculates B itself. The lift settings come with the day, because settings aren't sent as records.
 - **A lift counts for the day from its finish,** from our own log. Once Health has its workout, the two are one by the lift session ID.
 - **Something hurts during a lift.** `Known.ruledOut(in:)` names the exercises with sets left that a sore spot rules out by now, wherever it was reported. The watch offers nothing else until the user has stopped them.
-- **Abandoned workout.** After 60 minutes without a set, notify once. At the next launch, offer to finish it as of the last set. Planned: [no notification, and a lift stays open for the day](ui.md#a-lift-with-long-breaks).
+- **Long breaks.** After 60 minutes without a set the session is saved and ends. The next set starts a new one, dated back to the start of the lift. Both have the lift's sync identifier, so Health replaces the first when the lift is finished. A lift that is still open when its day is over [is saved as of its last set](ui.md#a-lift-with-long-breaks).
 
 ### Phone and watch in the same session
 

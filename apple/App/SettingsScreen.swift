@@ -28,6 +28,22 @@ struct SettingsScreen: View {
                     Button("Change your week") { isEditing = true }
                 }
             }
+            if model.lifts || !model.lifting.workouts.isEmpty {
+                Section {
+                    Toggle(
+                        "Tap me when rest is over",
+                        isOn: Binding(
+                            get: { model.local.tapsWhenRestIsOver == true }, set: { model.setRestTap($0) }))
+                } header: {
+                    Text("Lifting")
+                } footer: {
+                    Text(
+                        """
+                        One tap on your wrist between sets. Your watch counts your rest either way. With your \
+                        wrist down, the tap needs Apple Health turned on for the app on your watch.
+                        """)
+                }
+            }
             Section {
                 NavigationLink {
                     SourcesScreen()

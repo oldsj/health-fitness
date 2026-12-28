@@ -28,6 +28,7 @@ struct LiftScreen: View {
     var body: some View {
         NavigationStack {
             List {
+                if let lift = model.liftGoingOn { GoingOn(lift: lift) }
                 if lifting.workouts.isEmpty { start } else { workouts }
                 Section {
                     Button {
@@ -153,6 +154,43 @@ struct LiftScreen: View {
             }
         } footer: {
             Text("The one you did longest ago comes next.")
+        }
+    }
+}
+
+/// The lift under way on the watch. Its sets are logged there.
+private struct GoingOn: View {
+    let lift: LiftSession
+
+    var body: some View {
+        Section("On your watch") {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(lift.start.workoutName).font(.headline)
+                Text(lift.setsDone).font(.subheadline).foregroundStyle(.quietText)
+            }
+            if let set = lift.lastLogged, let exercise = lift.exercise(of: set.id),
+                let start = lift.restStart(at: .now)
+            {
+                LabeledContent("Last set") { Text("\(exercise.plan.name), \(set.words(exercise.plan))") }
+                LabeledContent("Rest") { RestClock(start: start) }
+            }
+        }
+    }
+}
+
+/// Counts up from the last set, and stops at a long break.
+private struct RestClock: View {
+    let start: Date
+
+    var body: some View {
+        let end = start + LiftSession.longRest
+        TimelineView(.explicit([start, end])) { _ in
+            if .now < end {
+                Text(timerInterval: start...end, countsDown: false).monospacedDigit()
+                    .multilineTextAlignment(.trailing)
+            } else {
+                Text("A long break")
+            }
         }
     }
 }

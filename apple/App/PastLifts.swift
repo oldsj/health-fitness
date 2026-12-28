@@ -29,6 +29,7 @@ private struct PastLiftScreen: View {
         // Read again after every correction, because `lifting` is new then.
         let _ = model.lifting.past
         if let (lift, results) = model.lift(id) {
+            let rests = lift.rests
             List {
                 ForEach(lift.exercises) { exercise in
                     let rules = exercise.plan.exercise
@@ -37,7 +38,7 @@ private struct PastLiftScreen: View {
                             Button {
                                 editing = set
                             } label: {
-                                row(set, exercise, index)
+                                row(set, exercise, index, after: rests[set.id])
                             }
                         }
                         if let note = exercise.note { Text(note).foregroundStyle(.quietText) }
@@ -77,11 +78,19 @@ private struct PastLiftScreen: View {
         }
     }
 
-    private func row(_ set: LiftSession.Set, _ exercise: LiftSession.Exercise, _ index: Int) -> some View {
+    private func row(
+        _ set: LiftSession.Set, _ exercise: LiftSession.Exercise, _ index: Int, after rest: Double?
+    ) -> some View {
         let same = exercise.sets.prefix(index + 1).count { $0.role == set.role }
         let hasMore = exercise.sets.count { $0.role == set.role } > 1
         return LabeledContent {
-            Text(set.words(exercise.plan)).foregroundStyle(set.state == .done ? .mainText : .quietText)
+            let words = Text(set.words(exercise.plan))
+                .foregroundStyle(set.state == .done ? .mainText : .quietText)
+            if let rest {
+                Text("\(words)\(Text(", " + restWords(rest)).foregroundStyle(.quietText))")
+            } else {
+                words
+            }
         } label: {
             Text(hasMore ? "\(set.role.name) \(same)" : set.role.name).foregroundStyle(.mainText)
         }
@@ -92,7 +101,7 @@ private struct PastLiftScreen: View {
 
 extension LiftSession.Set {
     /// "5 × 80 kg", or "Not done"
-    fileprivate func words(_ plan: ExercisePlan) -> String {
+    func words(_ plan: ExercisePlan) -> String {
         guard state == .done, let result else { return "Not done" }
         let unit = plan.slot.target.isSeconds ? " s" : ""
         let reps = [result.reps, result.otherSideReps].compactMap(\.self).map { "\($0)\(unit)" }

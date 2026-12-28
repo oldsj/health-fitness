@@ -261,6 +261,11 @@ extension MuscleKind {
     }
 }
 
+/// The rest before a set: "after 3:10"
+func restWords(_ seconds: Double) -> String {
+    seconds > LiftSession.longRest ? "after a long break" : "after \(clock(Int(seconds)))"
+}
+
 /// "3:00"
 func clock(_ seconds: Int) -> String {
     "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + "\(seconds % 60)"
