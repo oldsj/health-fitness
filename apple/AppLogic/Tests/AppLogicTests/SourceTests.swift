@@ -57,10 +57,9 @@ extension Phone {
         case .older: try await readOlder(health, nights, at: now)
         case .copy: _ = try store.bringIn(copy, now: time, in: zone, own: "com.example.app")
         case .lifts:
-            let file = try StrongLiftsFile(strongLifts, today: today)
-            let draft = try store.read { try LiftImportDraft(file, $0, now: time, in: zone) }
+            let draft = try draft(strongLifts, at: time)
             #expect(draft.isReady)
-            try store.write(now: time) { try $0.save(draft, tz: zone.identifier) }
+            try add(draft, at: time)
         }
     }
 
@@ -68,9 +67,13 @@ extension Phone {
     fileprivate func result() throws -> Result {
         try store.read { reader in
             let workouts = try reader.all(Store::Workout.self)
-            let lifts = try reader.lifts().compactMap { try reader.lift($0.id) }.filter {
+            let all = try reader.lifts().compactMap { try reader.lift($0.id) }.filter {
                 $0.state == .finished
             }
+            // The one that is logged in both apps is in the file too. If that came first, both are here.
+            let ours = all.filter { $0.imported == nil }.map(\.startedAt)
+            let lifts = all.filter { $0.imported == nil || !ours.contains($0.startedAt) }
+            let ids = Set(lifts.map(\.id))
             return Result(
                 all: workouts.count,
                 counted: workouts.filter(\.body.counts).map { "\($0.body.type) \($0.body.startedAt.text)" }
@@ -78,7 +81,9 @@ extension Phone {
                 lifts: lifts.map { "\($0.id.text) \($0.doneSets)" }.sorted(),
                 links: Dictionary(
                     uniqueKeysWithValues: workouts.filter(\.body.counts).compactMap { workout in
-                        workout.body.liftSessionID.map { ($0, workout.body.startedAt) }
+                        workout.body.liftSessionID.flatMap {
+                            ids.contains($0) ? ($0, workout.body.startedAt) : nil
+                        }
                     }))
         }
     }
@@ -100,6 +105,9 @@ extension Phone {
     }
     try await other.read(FakeHealth(there))
     try await other.readOlder(FakeHealth(there), nights)
+    // One of the lifts was logged in this app too.
+    let both = lifted.enumerated().last { ![3, 7].contains($0.offset % 10) }!.element
+    try other.logHere(at: both.start)
     try await other.bring(.lifts, copy: Data(), at: now)
     let copy = try other.store.export()
 
@@ -124,9 +132,11 @@ extension Phone {
         let result = try phone.result()
         // Each workout is here from both phones and counts once.
         #expect(result.all == 2 * everything.count && result.counted.count == unique, "\(order)")
-        // Every lift of the file is here once, and each that Health has too has its workout.
-        #expect(result.lifts.count == lifted.count + 2 && result.links.count == lifted.count, "\(order)")
+        // Every lift of the file is here once, and each that Health has too has its workout. The one that was
+        // logged here finds it by its time.
+        #expect(result.lifts.count == lifted.count + 2 && result.links.count == lifted.count - 1, "\(order)")
         let known = try phone.known()
+        #expect(known.history.lifts.count > 20)
         #expect(known.history.lifts.count == Set(known.history.lifts.map(\.day)).count, "\(order)")
         guard let first else {
             first = (result, known.history, known.decide())

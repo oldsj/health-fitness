@@ -399,7 +399,7 @@ private struct LiftTimes {
 
 /// Whether two are copies of one: they share at least half of the shorter one. One without a length began during
 /// the other, or a few minutes from it.
-private func areCopies(_ a: (start: Date, end: Date), _ b: (start: Date, end: Date)) -> Bool {
+func areCopies(_ a: (start: Date, end: Date), _ b: (start: Date, end: Date)) -> Bool {
     let shared = min(a.end, b.end).timeIntervalSince(max(a.start, b.start))
     let shorter = min(a.end.timeIntervalSince(a.start), b.end.timeIntervalSince(b.start))
     return shorter > 0 ? shared > 0 && shared >= shorter / 2 : shared >= -300
