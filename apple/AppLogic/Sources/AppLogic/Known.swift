@@ -95,6 +95,9 @@ public struct Known: Sendable {
     /// What sore spots rule out during a run or a lift, which can't wait until both have arrived: whatever
     /// either of the two says, until they agree. The pick doesn't look at this.
     let limitsNow: [Core::Limits]
+    /// A calf that can be a blood clot, whichever of the two says so. No training of any kind until someone has
+    /// looked at it.
+    public let hasPossibleClot: Bool
     let past: PastPicks
     var inputCounter: Int
     /// What an answer about a run is kept under: its workout in Health, or else our own record of it.
@@ -343,9 +346,11 @@ public struct Known: Sendable {
         let onlySent = sentPain.values.filter { !here.contains($0.issue.id) }.map {
             PainRecord(issue: $0.issue, checkIns: $0.checkIns, visits: $0.visits + coreVisits)
         }
-        limitsNow =
-            spots.map(\.status.limits)
-            + (openedHere + onlySent).map { $0.status(on: today, log: log, config: config).limits }
+        let statuses =
+            spots.map(\.status)
+            + (openedHere + onlySent).map { $0.status(on: today, log: log, config: config) }
+        limitsNow = statuses.map(\.limits)
+        hasPossibleClot = statuses.contains(where: \.isPossibleClot)
 
         // One that is described again keeps its ID, so the ID alone isn't enough.
         isBehind =

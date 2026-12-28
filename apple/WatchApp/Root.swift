@@ -154,6 +154,20 @@ private struct PickPage: View {
     private var isRun: Bool { kind.isRun && !pick.isDone }
 
     var body: some View {
+        if known.hasPossibleClot { possibleClot } else { page }
+    }
+
+    /// Without the piece, so that the number to call is on the first screen. Nothing starts here.
+    private var possibleClot: some View {
+        Message(title: "No training", text: PainStatus.possibleClot, style: .stop) {
+            if let check { Button(check.name, action: check.action).buttonStyle(.quiet) }
+        }
+        .navigationTitle(today.weekday.short)
+        .toolbarTitleDisplayMode(.inline)
+        .sheet(item: $checking) { CheckIn(spot: $0.spot, ask: $0.ask).environment(model) }
+    }
+
+    private var page: some View {
         TodayScreen(
             day: landing ?? today, notes: notes, reason: pick.reason.text, last: known.lastUpdate,
             isSaved: landing != nil, isIn: isIn, next: next,
@@ -219,7 +233,6 @@ private struct PickPage: View {
         let offer =
             known.config.plan.level != .aggressive
             ? nil : pick.optional.map { "If you like: \($0.asExtra), \($0.length(model.unit))" }
-        if known.hasPossibleClot { return kind == .rest && !pick.isDone ? [] : [pick.reason.text] }
         if pick.isDone {
             guard let run = known.history.runs.last, run.day == known.today, run.km > 0 else {
                 return [offer].compactMap(\.self)

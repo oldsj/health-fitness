@@ -498,6 +498,18 @@ private func aStopHoldsWhileEverythingIsLocked(_ stop: Stop, isOnWatch: Bool) as
     #expect(try #require(try pair.today(at: time)).known.endsSteps)
 }
 
+/// The watch says so in full, and in place of a lift that is going on.
+@Test func aPossibleClotIsKnownFromTheDayAlone() async throws {
+    let pair = try await Pair()
+    var draft = SpotDraft(area: .calf)
+    (draft.side, draft.isNew, draft.signs) = (.left, true, [.clotSigns])
+    let before = try pair.phone.known()
+    try pair.phone.store.write(now: now) { _ = try $0.openSpot(draft, before) }
+    try pair.sendDay()
+    let known = try #require(try pair.today()).known
+    #expect(known.spots.isEmpty && known.hasPossibleClot)
+}
+
 /// Closed as a mistake, it is over for the watch too, also while the other half still has it.
 @Test(arguments: [true, false]) func aStopThatWasLiftedDoesNotComeBack(isDayFirst: Bool) async throws {
     let pair = try await Pair()
