@@ -7,20 +7,26 @@ import Testing
 /// rules in `core/` have to say the same. `make core-rust` runs this and then compares them.
 ///
 /// Everything is written the way the app saves it.
-@Test(.enabled(if: rustCasesFile != nil))
-func writeCasesForRust() throws {
-    let encoder = JSONEncoder()
-    var file = Data()
-    for seed in 0..<1_500 {
-        file.append(try encoder.encode(RustCase(seed: seed)))
-        file.append(contentsOf: "\n".utf8)
-    }
-    try file.write(to: URL(filePath: rustCasesFile!))
+@Test(.enabled(if: RustCases.folder != nil))
+func writePainCasesForRust() throws {
+    try RustCases.write((0..<1_500).map(PainCase.init), to: "pain")
 }
 
-private let rustCasesFile = ProcessInfo.processInfo.environment["PAIN_CASES"]
+enum RustCases {
+    static let folder = ProcessInfo.processInfo.environment["RUST_CASES"]
 
-private struct RustCase: Encodable {
+    static func write(_ cases: some Sequence<some Encodable>, to name: String) throws {
+        let encoder = JSONEncoder()
+        var file = Data()
+        for one in cases {
+            file.append(try encoder.encode(one))
+            file.append(contentsOf: "\n".utf8)
+        }
+        try file.write(to: URL(filePath: folder!).appending(path: name + ".jsonl"))
+    }
+}
+
+private struct PainCase: Encodable {
     struct Question: Encodable {
         let day: LocalDate
         let pain: PainConfig
@@ -30,9 +36,8 @@ private struct RustCase: Encodable {
     }
 
     let seed: Int
-    let issue: PainIssue
-    let checkIns: [PainCheckIn]
-    let visits: [Visit]
+    /// With what every device said, not only what this issue takes in.
+    let record: Everything
     let log: DayLog
     let questions: [Question]
 
@@ -50,7 +55,8 @@ private struct RustCase: Encodable {
             history.checkIns.append(other)
         }
         self.seed = seed
-        (issue, checkIns, visits, log) = (history.issue, history.checkIns, history.visits, history.log)
+        self.record = Everything(history)
+        log = history.log
         let record = history.record
         // The last day, one before it when some of the record is still to come, and one after it.
         questions = [history.last, random.int(0...history.last), history.last + random.int(1...9)].map {
@@ -66,9 +72,20 @@ private struct RustCase: Encodable {
     }
 }
 
+/// A record before it leaves out what it has seen or what is about another issue.
+struct Everything: Encodable {
+    let issue: PainIssue
+    let checkIns: [PainCheckIn]
+    let visits: [Visit]
+
+    init(_ history: RandomHistory) {
+        (issue, checkIns, visits) = (history.issue, history.checkIns, history.visits)
+    }
+}
+
 extension RandomHistory {
     /// Runs without a distance or a kind, and days that nobody knows.
-    fileprivate mutating func loseTrainingData(_ random: inout SeededRandom) {
+    mutating func loseTrainingData(_ random: inout SeededRandom) {
         for index in runs.indices {
             if random.chance(0.05) { runs[index].km = 0 }
             if random.chance(0.15) { runs[index].kind = nil }
@@ -91,7 +108,7 @@ extension RandomHistory {
 
     /// Signs and a strain at the opening, visits from before it, and a bone that is healing. By chance alone
     /// these are rare.
-    fileprivate mutating func openWithMore(_ random: inout SeededRandom) {
+    mutating func openWithMore(_ random: inout SeededRandom) {
         if random.chance(0.2) {
             let signs = Set((0...random.int(0...2)).map { _ in random.pick(PainSign.allCases) })
             issue.signs = reports(signs, at: Self.start)
@@ -163,7 +180,7 @@ extension RandomHistory {
     }
 
     /// What the other device said about the same moments, what was taken back, and corrected visits.
-    fileprivate mutating func correct(_ random: inout SeededRandom) {
+    mutating func correct(_ random: inout SeededRandom) {
         func change(_ reports: inout [PainSign: [Report]], _ random: inout SeededRandom) {
             for sign in reports.keys.sorted() where random.chance(0.4) {
                 let at = reports[sign]![0].at.addingTimeInterval(Double(random.int(1...60)) * 3_600)
@@ -225,9 +242,9 @@ extension RandomHistory {
 }
 
 extension Config {
-    /// Other numbers for all that the pain rules use, so that two settings that are usually the same can't be
+    /// Other numbers for all that the rules for a day use, so that two settings that are usually the same can't be
     /// mixed up. Not all of them are ones that the app would accept.
-    fileprivate mutating func change(_ random: inout SeededRandom) {
+    mutating func change(_ random: inout SeededRandom) {
         func share(_ random: inout SeededRandom) -> Double { Double(random.int(1...19)) / 20 }
         let most = (0..<4).map { _ in random.int(1...5) }
         (pain.tendonMax, pain.jointMax) = (most[0], most[1])
@@ -269,13 +286,14 @@ extension Config {
         pain.boneEdgeRunsAfterOver = random.int(1...4)
         pain.boneStressWeekShare = share(&random)
         pain.boneStressQualityShare = share(&random)
-        training.runCapFloorKm = Double(random.int(2...5)) + share(&random)
-        training.minUsualWeekKm = Double(random.int(0...12))
-        training.startRunsPerWeek = random.int(1...4)
-        let shortest = random.int(5...12)
-        training.breaks = [
-            .init(daysOff: shortest, share: share(&random)),
-            .init(daysOff: 2 * shortest, share: share(&random)),
-        ]
+        pain.emergencyUndoMinutes = random.pick([5, 10, 15])
+        training.change(&random)
+        caution.easy = random.int(1...3)
+        caution.rest = random.int(2...5)
+        plan.mix = Mix(long: random.int(0...1), quality: random.int(0...1), easy: random.int(0...3))
+        plan.isMixGuessed = random.chance(0.2)
+        plan.longShareMax = share(&random)
+        plan.runWalkWeeks.removeLast(random.int(0...3))
+        plan.derivedMaxDays = random.int(3...9)
     }
 }

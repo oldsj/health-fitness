@@ -1,6 +1,9 @@
 //! Reads the examples. A field that nobody asked for fails the test, so nothing that Swift or a story
 //! says is passed over without a word.
 #![allow(dead_code, reason = "each test uses its own part")]
+pub mod gate;
+pub mod saved;
+
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 

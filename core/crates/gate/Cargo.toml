@@ -1,0 +1,26 @@
+[package]
+name = "gate"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "The last gate for a run that the app plans or offers, proved with Verus"
+
+[dependencies]
+# The proofs' library. Its version and the prover's (core/prover/pins) are one release: change both together.
+vstd = { version = "=0.0.0-2026-12-13-1030", default-features = false, features = ["alloc"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+# What only a proof names is erased from an ordinary build.
+unused_variables = "allow"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(verus_keep_ghost)'] }
+
+[lints.clippy]
+# As in the workspace: a panic would close the app in the middle of a workout. The prover shows that each index
+# is inside its list.
+# The prover asks for plain loops.
+needless_range_loop = "allow"
+collapsible_if = "allow"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

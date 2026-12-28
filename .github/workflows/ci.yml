@@ -23,7 +23,8 @@ jobs:
       # The image has rustup. core/rust-toolchain.toml names the version.
       - run: rustup toolchain install --profile minimal
         working-directory: core
-      - run: make core core-rust core-clock lint-swift
+      # `prove` downloads its pinned prover, 150 MB, in a few seconds.
+      - run: make core core-rust prove core-clock lint-swift
 
   server:
     runs-on: ubuntu-24.04

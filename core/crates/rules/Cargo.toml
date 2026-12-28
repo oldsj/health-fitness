@@ -3,12 +3,14 @@ name = "rules"
 version = "0.0.0"
 edition = "2024"
 publish = false
-description = "The rules of the app, for the phone, the watch and the server. So far only pain"
+description = "The rules of the app, for the phone, the watch and the server. So far the training log, pain and the limits of a day"
 
 # None on purpose: these rules guard somebody's safety, and they need no more than the language.
 [dependencies]
 
 [dev-dependencies]
+# The proved last gate has to be at least as strict as these rules.
+gate = { path = "../gate" }
 # To read the examples. `float_roundtrip` reads a number as exactly the one that Swift wrote.
 serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
 

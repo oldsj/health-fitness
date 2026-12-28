@@ -57,6 +57,18 @@ impl PainRecord {
         }
     }
 
+    pub(crate) fn opened_on(&self) -> Day {
+        self.issue.opened_on
+    }
+
+    /// The days of the sessions that hurt more than this.
+    pub(crate) fn days_over(&self, max_pain: i64) -> impl Iterator<Item = Day> {
+        self.check_ins
+            .iter()
+            .filter(move |it| it.during.map_or(0, |it| it.value) > max_pain)
+            .map(|it| it.session.as_ref().map_or(it.day, |it| it.day))
+    }
+
     /// What the spot means on `day`. Everything in the record counts as known then, so leave out
     /// what happened later when looking back. `log` is the running around it.
     pub fn status(&self, day: Day, log: &DayLog, config: &Config) -> PainStatus {

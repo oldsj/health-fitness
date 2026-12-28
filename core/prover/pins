@@ -1,0 +1,9 @@
+# The prover, its library and its Rust are one release: change all of these together.
+# Releases: https://github.com/verus-lang/verus/releases (the checksums are on the release page)
+# VSTD: the version on crates.io published the same day; prove checks Cargo.lock against it.
+VERUS=0.2026.12.13.c2ee748
+VSTD=0.0.0-2026-12-13-1030
+VERUS_RUST=1.100.1
+SHA256_arm64_macos=cd4dadc450ecead8bc9b52a7e14f8da43d9d38d4fc57f157a23fc06a08afa6e3
+SHA256_x86_linux=89abcab3d7c28414c3f6b8a438e67a5d1f45d4432e67a6f565130be60d76e865
+SHA256_arm64_linux=5911851bd2a2083bf4072359f14d06c57f92c31ab17237f6e75506f3d4dfc5ac

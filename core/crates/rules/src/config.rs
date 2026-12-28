@@ -9,6 +9,76 @@ use alloc::vec::Vec;
 pub struct Config {
     pub pain: PainConfig,
     pub training: TrainingConfig,
+    pub caution: CautionConfig,
+    pub plan: PlanConfig,
+}
+
+/// How many caution points make a day easy, or a rest day.
+#[derive(Clone, PartialEq, Debug)]
+pub struct CautionConfig {
+    pub easy: i64,
+    pub rest: i64,
+}
+
+impl Default for CautionConfig {
+    fn default() -> CautionConfig {
+        CautionConfig { easy: 2, rest: 4 }
+    }
+}
+
+/// How much to train in all. It can add a rule to a day and never takes one away, so every limit of
+/// a day holds at each of them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum TrainingLevel {
+    /// Fewer days, and an easy day when recovery is low.
+    Relaxed,
+    #[default]
+    Normal,
+    /// Fewer fixed days off. The recovery score picks them.
+    Aggressive,
+}
+
+/// What the limits of a day need of the user's plan.
+#[derive(Clone, PartialEq, Debug)]
+pub struct PlanConfig {
+    pub level: TrainingLevel,
+    /// Long, quality and easy runs in a week.
+    pub runs: [i64; 3],
+    /// That is what the past shows, and the user hasn't said that it is theirs.
+    pub is_mix_guessed: bool,
+    /// The longest run is at most this share of the week.
+    pub long_share_max: f64,
+    /// How many weeks the run-walk start has.
+    pub run_walk_weeks: i64,
+    /// What the phone last sent is too old after this many days.
+    pub derived_max_days: i64,
+}
+
+impl Default for PlanConfig {
+    fn default() -> PlanConfig {
+        PlanConfig {
+            level: TrainingLevel::Normal,
+            runs: [1, 1, 1],
+            is_mix_guessed: false,
+            long_share_max: 0.6,
+            run_walk_weeks: 4,
+            derived_max_days: 7,
+        }
+    }
+}
+
+impl PlanConfig {
+    /// How many runs a week needs to count for a careful start: 2, or the only one that the user
+    /// wants in it. In a week without runs, or in a guess, nobody asked for only one.
+    pub(crate) fn runs_to_count(&self) -> i64 {
+        let [long, quality, easy] = self.runs;
+        let runs = long.clamp(0, 1) + quality.clamp(0, 2) + easy.clamp(0, 6);
+        if runs == 1 && !self.is_mix_guessed {
+            1
+        } else {
+            2
+        }
+    }
 }
 
 /// The pain rules. Changing one of these can let someone run on an injury.
@@ -86,6 +156,9 @@ pub struct PainConfig {
     pub bone_stress_week_share: f64,
     /// No quality and no closing of the issue until the week is back to this share.
     pub bone_stress_quality_share: f64,
+
+    /// How long an emergency sign can be taken back as a mis-tap.
+    pub emergency_undo_minutes: f64,
 }
 
 impl Default for PainConfig {
@@ -132,36 +205,149 @@ impl Default for PainConfig {
             bone_edge_runs_after_over: 2,
             bone_stress_week_share: 0.3,
             bone_stress_quality_share: 0.5,
+            emergency_undo_minutes: 10.0,
         }
     }
 }
 
-/// What the pain rules need of the settings for running.
+/// Running load, the distance cap, spacing, breaks and races.
 #[derive(Clone, PartialEq, Debug)]
 pub struct TrainingConfig {
+    /// How far past the longest run of the month a run may go.
+    pub run_step: f64,
+    /// The same when the user accepted the risk of a short build-up.
+    pub run_step_risk_accepted: f64,
     /// The furthest somebody may run about whom nothing is known.
     pub run_cap_floor_km: f64,
+    /// A run this many times as long as any other of its month may have been a race.
+    pub race_asks_above: f64,
+    /// A shorter one isn't asked about.
+    pub race_asks_from_km: f64,
     /// Under this there is no usual week to take a share of.
     pub min_usual_week_km: f64,
+    /// Two parts closer together than this are one run.
+    pub join_runs_within_minutes: f64,
+    /// This week against the usual one: above this it is a sign to take it easy.
+    pub acwr_high: f64,
+    /// Below this usual week the ratio says nothing.
+    pub acwr_min_usual_km: f64,
+    /// The same for the load of all training.
+    pub load_min_usual: f64,
+
+    pub max_days_in_row: i64,
+    /// A ride or another sport for longer than this is training, however easy.
+    pub rest_ride_max_minutes: f64,
+    /// Easy effort goes up to here.
+    pub easy_effort: f64,
+    pub long_effort: f64,
+    pub quality_effort: f64,
+    pub lift_effort: f64,
+    /// Of another sport that nobody rated, only for the load.
+    pub other_effort: f64,
+    /// A session is hard from here, whatever kind it is.
+    pub hard_effort: f64,
+    /// This many hard leg sets make a lift heavy on the legs.
+    pub heavy_leg_sets: i64,
+    /// What one work set of a lift counts for in the load, with its rest.
+    pub minutes_per_set: f64,
+    /// What a lift without known sets counts for, for someone without any lift that has them.
+    pub unknown_lift_sets: i64,
+    /// A lift without known sets counts for at most this many minutes.
+    pub lift_max_minutes: f64,
+    /// A strength workout from another app counts from this length.
+    pub other_app_lift_minutes: f64,
+    /// A walk that wasn't planned, or another sport, counts from this length.
+    pub counts_from_minutes: f64,
+
     /// The most runs in 7 days for someone without a usual week.
     pub start_runs_per_week: i64,
-    /// From how many full days without a run it is a break. Swift has more than one kind of break,
-    /// each with its own rule. Here only the fact counts.
-    pub breaks: Vec<i64>,
+    /// What is left of the old week after a break, shortest break first.
+    pub breaks: Vec<Break>,
+    /// Shortest race first. A distance in between takes the next one up.
+    pub races: Vec<RaceRecovery>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct RaceRecovery {
+    pub km: f64,
+    pub rest_days: i64,
+    /// Easy only until this many days after the race, rest days included.
+    pub easy_until_day: i64,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Break {
+    /// From how many full days without a run.
+    pub days_off: i64,
+    pub share: f64,
+    pub is_run_walk: bool,
 }
 
 impl Default for TrainingConfig {
     fn default() -> TrainingConfig {
+        let rest = |days_off, share, is_run_walk| Break {
+            days_off,
+            share,
+            is_run_walk,
+        };
+        let race = |km, rest_days, easy_until_day| RaceRecovery {
+            km,
+            rest_days,
+            easy_until_day,
+        };
         TrainingConfig {
+            run_step: 0.10,
+            run_step_risk_accepted: 0.20,
             run_cap_floor_km: 3.0,
+            race_asks_above: 1.25,
+            race_asks_from_km: 4.5,
             min_usual_week_km: 1.0,
+            join_runs_within_minutes: 15.0,
+            acwr_high: 1.5,
+            acwr_min_usual_km: 8.0,
+            load_min_usual: 300.0,
+            max_days_in_row: 6,
+            rest_ride_max_minutes: 60.0,
+            easy_effort: 3.0,
+            long_effort: 4.0,
+            quality_effort: 7.0,
+            lift_effort: 5.0,
+            other_effort: 5.0,
+            hard_effort: 7.0,
+            heavy_leg_sets: 4,
+            minutes_per_set: 3.0,
+            unknown_lift_sets: 15,
+            lift_max_minutes: 60.0,
+            other_app_lift_minutes: 20.0,
+            counts_from_minutes: 15.0,
             start_runs_per_week: 3,
-            breaks: vec![7, 14, 28],
+            breaks: vec![
+                rest(7, 0.75, false),
+                rest(14, 0.5, false),
+                rest(28, 0.3, true),
+            ],
+            races: vec![
+                race(5.0, 1, 3),
+                race(10.0, 1, 5),
+                race(21.1, 3, 10),
+                race(42.2, 7, 21),
+            ],
         }
     }
 }
 
 impl TrainingConfig {
+    /// The minutes that so many work sets count for in the load.
+    pub(crate) fn lift_minutes(&self, sets: i64) -> f64 {
+        self.minutes_per_set * sets as f64
+    }
+
+    /// The same for a lift whose sets nobody knows.
+    pub(crate) fn unknown_lift_minutes(&self, usual_sets: Option<i64>) -> f64 {
+        let sets = usual_sets.unwrap_or(self.unknown_lift_sets);
+        self.lift_max_minutes.min(self.lift_minutes(sets))
+    }
+
     /// The old week, if it is one to take a share of. Unknown is no.
     pub(crate) fn usual_week(&self, km: Option<f64>) -> Option<f64> {
         km.filter(|km| *km >= self.min_usual_week_km)
@@ -174,7 +360,19 @@ impl TrainingConfig {
             .map(|old| (old * share).max(old.min(self.run_cap_floor_km)))
     }
 
-    pub(crate) fn is_break(&self, days_off: i64) -> bool {
-        self.breaks.iter().any(|days| *days <= days_off)
+    /// 5% over still counts as the distance, because a watch rarely measures exactly 10 km.
+    pub(crate) fn race_recovery(&self, km: f64) -> Option<RaceRecovery> {
+        let fits = |it: &&RaceRecovery| km <= it.km * 1.05;
+        self.races.iter().find(fits).or(self.races.last()).copied()
+    }
+
+    /// The most that a week of short first runs comes to.
+    pub(crate) fn start_week_km(&self) -> f64 {
+        self.run_cap_floor_km * self.start_runs_per_week as f64
+    }
+
+    pub(crate) fn break_rule(&self, days_off: i64) -> Option<Break> {
+        let fits = |it: &&Break| it.days_off <= days_off;
+        self.breaks.iter().rev().find(fits).copied()
     }
 }

@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Prove crates with Verus: core/prover/prove [crate folder...], or every crate here that uses vstd.
+#
+# Installs the pinned prover the first time (about 150 MB in ~/.cache/verus, and its Rust, 600 MB,
+# through rustup), then makes three checks, and fails on the first that does not hold:
+#   1. The prover still refuses what is false: every file in refused/.
+#   2. Each crate trusts nothing new: see scan, and Verus's own --no-cheating.
+#   3. Each crate is proved.
+# To start a proved crate, copy crates/gate.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+source "$here/pins"
+
+install() {
+  local platform
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64) platform=arm64_macos ;;
+    Linux-x86_64) platform=x86_linux ;;
+    Linux-aarch64) platform=arm64_linux ;;
+    *) echo "prove: no pinned prover for $(uname -sm)" >&2; exit 2 ;;
+  esac
+  local dir="${VERUS_HOME:-$HOME/.cache/verus}/$VERUS" name="verus-$VERUS-${platform/_/-}"
+  local sum="SHA256_$platform"
+  verus="$dir/verus-${platform/_/-}/verus"
+  if [ ! -x "$verus" ]; then
+    mkdir -p "$dir"
+    curl -fsSL --retry 3 -o "$dir/$name.zip" \
+      "https://github.com/verus-lang/verus/releases/download/release%2F$VERUS/$name.zip"
+    echo "${!sum}  $dir/$name.zip" | $(command -v sha256sum || echo shasum -a 256) -c - >&2
+    unzip -q "$dir/$name.zip" -d "$dir"
+    rm "$dir/$name.zip"
+  fi
+  rustup run "$VERUS_RUST" rustc --version >/dev/null 2>&1 ||
+    rustup toolchain install "$VERUS_RUST" --profile minimal
+}
+
+# What Verus lets pass and we don't. In a proved crate every function is inside `verus! { }`; a
+# function that others can call promises something (`ensures`) and asks nothing of them (`requires`:
+# nobody checks that they keep it), so there are no traits, whose functions this can't follow; and
+# nothing turns a check off (`#[verus::trusted]` lifts --no-cheating), keeps code out of src/, or
+# shows the prover other code than the compiler gets (`cfg`, macros). Verus attributes are refused
+# unless listed here as harmless. It reads text: it stops an honest mistake, not a determined one.
+scan() {
+  awk '
+    function bad(why) { printf "%s:%d: %s: %s\n", FILENAME, FNR, why, $0; found = 1 }
+    FNR == 1 { inside = use = header = 0 }
+    /^[ \t]*\/\// { next }
+    /^verus! \{$/ { inside = 1; next }
+    /^\} \/\/ verus!$/ { inside = 0; next }
+    /verifier|verus::/ && !/^[ \t]*#\[verifier::(inline|opaque|ext_equal|spinoff_prover|loop_isolation|rlimit)/ { bad("turns a check off") }
+    /unsafe([^_]|$)|inline_air/ { bad("turns a check off") }
+    /^[ \t]*global / { bad("narrows what is proved") }
+    /cfg/ && !/^#\[cfg\(verus_keep_ghost\)\]$/ { bad("hides code from the prover") }
+    /macro_rules!|include!|#\[path/ { bad("hides code from this check") }
+    /^[ \t]*(pub )?(unsafe )?(trait |impl.* for )/ { bad("a trait, whose functions are not followed") }
+    !inside {
+      if (use) { if (/;/) use = 0; next }
+      if (/^(pub )?use /) { use = !/;/; next }
+      if (!/^((pub )?mod [a-z_0-9]+;|extern crate alloc;|#!?\[.*\])?$/) bad("outside verus!")
+      next
+    }
+    /^[ \t]*pub .*fn / && !/(spec|proof) fn / { header = first = 1; ensures = 0 }
+    header && /(^|[^a-z_])requires([^a-z_]|$)/ { bad("asks something of its caller") }
+    header && /(^|[^a-z_])ensures([^a-z_]|$)/ { ensures = 1 }
+    header && (/(^|[ \t])\{$/ || (first && /\{/)) { if (!ensures) bad("promises nothing"); header = 0 }
+    { first = 0 }
+    END { exit found }
+  ' $(find "$1/src" -name '*.rs')
+}
+
+check() { # a crate, or one file
+  local root=$1
+  [ -d "$1" ] && root="$1/src/lib.rs"
+  "$verus" --crate-type lib --edition 2024 --no-cheating --no-external-by-default \
+    --triggers-mode silent "$root"
+}
+
+# A false example says on its first line what must be said about it.
+refuses() {
+  local file=$1 want out
+  want=$(sed -n '1s|^// refused: ||p' "$file")
+  mkdir -p "$tmp/$(basename "$file")/src"
+  cp "$file" "$tmp/$(basename "$file")/src/lib.rs"
+  if out=$(scan "$tmp/$(basename "$file")" 2>&1 && check "$file" 2>&1); then
+    echo "prove: $file should have been refused" >&2
+    return 1
+  fi
+  grep -qF "$want" <<<"$out" || { echo "prove: $file was refused, but not for: $want" >&2; echo "$out" >&2; return 1; }
+}
+
+if [ $# -eq 0 ]; then
+  cd "$here/../.."
+  while read -r toml; do set -- "$@" "$(dirname "$toml")"; done < <(
+    find . \( -name target -o -name node_modules \) -prune -o -name Cargo.toml -exec grep -l '^vstd' {} + | sort)
+fi
+install
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+jobs=()
+for file in "$here"/refused/*.rs; do refuses "$file" & jobs+=($!); done
+for job in "${jobs[@]}"; do wait "$job"; done
+echo "prove: the prover refuses all ${#jobs[@]} false examples"
+
+for crate in "$@"; do
+  scan "$crate"
+  lock=$(cd "$crate" && cargo locate-project --workspace --message-format plain)
+  grep -A1 '^name = "vstd"$' "${lock%.toml}.lock" | grep -qF "\"$VSTD\"" ||
+    { echo "prove: vstd in ${lock%.toml}.lock is not $VSTD, the prover's own (core/prover/pins)" >&2; exit 1; }
+  echo "prove: $crate"
+  check "$crate"
+done

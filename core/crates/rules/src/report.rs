@@ -20,8 +20,12 @@ impl Moment {
         seconds.is_finite().then_some(Moment(seconds + 0.0))
     }
 
-    fn seconds_since(self, other: Moment) -> f64 {
+    pub(crate) fn seconds_since(self, other: Moment) -> f64 {
         self.0 - other.0
+    }
+
+    pub(crate) fn plus(self, seconds: f64) -> Moment {
+        Moment(self.0 + seconds)
     }
 }
 
