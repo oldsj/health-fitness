@@ -337,6 +337,8 @@ The day has to be right before anyone opens the app, on the watch too. So on the
 
 - **It comes after everything that the pick needs,** so more kinds make the first weeks no slower. First the last 90 days of every kind, then a year at a time, or 90 days for a kind with thousands of samples a day.
 - **Changes** come from an anchored query for each kind, at most every 15 minutes, and only the days that they touch are read again. Health doesn't say from which day a deleted sample was. So then the last 90 days are read again at once and everything older after that, for a kind with thousands of samples once a week at most, because Health itself joins and deletes old ones of those.
+- **The user shares more, or less:** Health says for each kind from which day on it is shared. If that day moves back or goes away, the kind starts over from the newest days, or the days in between would stay empty. Nothing from before it is ever deleted, because Health only shows those days as empty. Right after Apple's question nothing waits for the 15 minutes.
+- **"Read Apple Health again"** reads every kind once more, beginning with today. What is here stays until its day is read.
 - **A kind that can't be read stops no other.** Units, sums and permissions that don't fit a type are errors that no Swift code can catch and that close the app, so each kind is checked against the type before it is asked for.
 - **It is no record.** It has no schema, isn't in the change list, the export or the saved copy, and the watch's database refuses it. A phone that brings in a copy reads its own Health.
 
@@ -346,6 +348,7 @@ Apple Health, a [StrongLifts file](#importing-stronglifts-history) and a copy sa
 
 - **The same workout from two places:** `countingOnce` marks one that counts, after each part from Health and again after a copy, which can hold the same workouts from another phone under other IDs.
 - **A lift from a file and its workout** are tied after the file, after each part from Health and after a copy, so whichever comes last finds the other.
+- **A lift logged here and in StrongLifts** can be here twice, if the file came before a copy that has ours. Then only ours counts.
 - **The same file or copy again** changes nothing: a lift's ID comes from what the file says, and records from a copy keep theirs.
 
 ### The guessed week

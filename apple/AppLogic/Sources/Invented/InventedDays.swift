@@ -50,6 +50,7 @@ public struct InventedDays: DaySource {
     public func oldest(of kind: HealthKind, in timeZone: TimeZone) -> LocalDate? {
         (0..<days).reversed().lazy.map { today.adding(days: -$0) }.first { value(of: kind, on: $0) != nil }
     }
+    public func sharedFrom(of kind: HealthKind, in timeZone: TimeZone) -> LocalDate? { nil }
     public func bookmark(of kind: HealthKind, now: Date) -> Data? { Data() }
     public func changes(of kind: HealthKind, since bookmark: Data, in timeZone: TimeZone) -> DayChanges {
         DayChanges(days: [today], hasDeleted: false, bookmark: bookmark)

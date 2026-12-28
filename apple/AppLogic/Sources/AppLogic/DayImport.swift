@@ -9,6 +9,8 @@ public protocol DaySource: Sendable {
         -> [HealthDay]
     /// The day of the oldest sample that the app may read. `nil` if there is none, or the app may not.
     func oldest(of kind: HealthKind, in timeZone: TimeZone) async throws -> LocalDate?
+    /// The day from which on the user shares it, which can itself be known only in part. `nil` if they share all of it.
+    func sharedFrom(of kind: HealthKind, in timeZone: TimeZone) async throws -> LocalDate?
     /// Marks this moment, for `changes`. `nil` for a kind of which Health doesn't say what changed.
     func bookmark(of kind: HealthKind, now: Date) async throws -> Data?
     /// What came or went since a bookmark, or the first part of it.
@@ -46,6 +48,8 @@ public struct DayImport: Sendable {
             /// Every day from this one on was read.
             var from: LocalDate
             var bookmark: Data?
+            /// The user shared only what is newer than this when it was read.
+            var sharedFrom: LocalDate?
             /// Everything there is was read once.
             var isIn = false
             /// Something was deleted, on a day that Health doesn't tell. So all of it has to be read again.
@@ -58,11 +62,14 @@ public struct DayImport: Sendable {
         /// The last time that what is new was read, of every kind.
         var refreshedAt: Date?
 
-        /// Reads all of it again, beginning with the newest. Nothing goes away before that.
-        public mutating func readAgain() {
-            for name in kinds.keys { (kinds[name]!.hasDeletions, kinds[name]!.lastAgain) = (true, nil) }
+        /// Reads all of it again, beginning with today. What is here stays until its day is read.
+        public mutating func readAgain(today: LocalDate) {
+            for name in kinds.keys { kinds[name]!.again = today.adding(days: 1) }
             refreshedAt = nil
         }
+
+        /// The user was just asked about more, so the next one doesn't wait.
+        mutating func wasAsked() { refreshedAt = nil }
     }
 
     /// The first part of every kind, and what is read again at once when something was deleted.
@@ -100,6 +107,8 @@ public struct DayImport: Sendable {
         private var progress: Progress
         /// Of the kinds that can be read and have something, the day of the oldest.
         private var oldest: [String: LocalDate] = [:]
+        /// Of the kinds that the user shares only a part of, the first day that is there in full.
+        private var firstShared: [String: LocalDate] = [:]
 
         fileprivate init(job: DayImport, now: Date, timeZone: TimeZone) {
             (self.job, self.now, self.timeZone) = (job, now, timeZone)
@@ -128,6 +137,8 @@ public struct DayImport: Sendable {
         }
 
         private mutating func refresh(_ kind: HealthKind, isDue: Bool) async throws {
+            let sharedFrom = try await source.sharedFrom(of: kind, in: timeZone)
+            firstShared[kind.name] = sharedFrom?.adding(days: 1)
             if isDue, progress.kinds[kind.name] != nil { try await readChanges(kind) }
             let oldest = try await source.oldest(of: kind, in: timeZone)
             try Task.checkCancellation()
@@ -145,14 +156,21 @@ public struct DayImport: Sendable {
                 // Marked first, so that nothing that changes while it reads is missed.
                 let bookmark = try await source.bookmark(of: kind, now: now)
                 try await read(kind, recent...today)
-                progress.kinds[kind.name] = .init(from: recent, bookmark: bookmark)
+                progress.kinds[kind.name] = .init(from: recent, bookmark: bookmark, sharedFrom: sharedFrom)
             }
             var state = progress.kinds[kind.name]!
+            if let before = state.sharedFrom, sharedFrom.map({ $0 < before }) ?? true {
+                // The user shares more now. So the days that were empty because of it are read like new ones.
+                try await read(kind, recent...today)
+                state.from = recent
+            }
+            state.sharedFrom = sharedFrom
             // Another app can bring in its past, and the user can share more than before.
             state.isIn = oldest >= state.from
             let mayAgain = state.lastAgain.map { today.days(since: $0) >= DayImport.denseDaysBetween } ?? true
             if state.hasDeletions, !kind.isDense || mayAgain {
-                (state.hasDeletions, state.again, state.lastAgain) = (false, recent, today)
+                state.again = max(state.again ?? recent, recent)
+                (state.hasDeletions, state.lastAgain) = (false, today)
             }
             guard state != job.file.state.days?.kinds[kind.name] else { return }
             progress.kinds[kind.name] = state
@@ -269,12 +287,17 @@ public struct DayImport: Sendable {
             try replace(kind, from: days.lowerBound, through: days.upperBound, with: found)
         }
 
+        /// Days that the user doesn't share any more stay as they are: Health shows them as empty, and they aren't.
         private func replace(
             _ kind: HealthKind, from: LocalDate?, through: LocalDate, with found: [HealthDay]
         ) throws {
+            let shared = firstShared[kind.name]
+            let first = [from, shared].compactMap(\.self).max()
+            guard first.map({ $0 <= through }) ?? true else { return }
             try job.store.write(now: now) {
                 try $0.replaceHealthDays(
-                    of: kind.names, from: from.map(Day.init), through: Day(through), with: found)
+                    of: kind.names, from: first.map(Day.init), through: Day(through),
+                    with: found.filter { day in first.map { $0 <= day.day.date } ?? true })
             }
         }
 

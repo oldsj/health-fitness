@@ -94,7 +94,7 @@ public struct HealthKitDays: DaySource {
     private func goals(_ days: ClosedRange<LocalDate>?) async throws -> [HealthDay] {
         let calendar = Calendar(identifier: .gregorian)
         func parts(_ day: LocalDate) -> DateComponents {
-            DateComponents(calendar: calendar, year: day.year, month: day.month, day: day.day)
+            DateComponents(calendar: calendar, era: 1, year: day.year, month: day.month, day: day.day)
         }
         let time = days.map {
             HKQuery.predicate(
@@ -129,6 +129,16 @@ public struct HealthKitDays: DaySource {
             return try await HKSampleQueryDescriptor(
                 predicates: [.sample(type: type)], sortDescriptors: [SortDescriptor(\.startDate)], limit: 1
             ).result(for: store).first.flatMap { LocalMoment($0.startDate, in: timeZone)?.day }
+        }
+    }
+
+    public func sharedFrom(of kind: HealthKind, in timeZone: TimeZone) async throws -> LocalDate? {
+        // Health doesn't say it for the goals.
+        guard let type = kind.type as? HKSampleType else { return nil }
+        return try await reading {
+            try await store.earliestAuthorizedSampleDate(for: [type]).values.max().flatMap {
+                LocalMoment($0, in: timeZone)?.day
+            }
         }
     }
 

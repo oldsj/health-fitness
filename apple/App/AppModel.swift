@@ -382,7 +382,7 @@ final class AppModel {
         read?.cancel()
         isStalled = false
         // What is new comes first. The older past goes on after it.
-        older?.cancel()
+        stopOlder()
         // Access may have come since. A workout of our own would hide that.
         if asking, known.pastGap(local.health, in: .current) == .nothingFound {
             try? file.update { $0.health.readAgain() }
@@ -427,7 +427,7 @@ final class AppModel {
         // What is left of the time goes to what is older. It stops after a part, wherever that is.
         while isReadingOlder, own == readsBegun, left > 0, !time.isOver { await pause() }
         if own == readsBegun, UIApplication.shared.applicationState == .background, !longRead.isRunning {
-            older?.cancel()
+            stopOlder()
         }
         // It would go on from there whenever the app wakes up next, maybe on another day. So the next one takes
         // its place.
@@ -460,7 +460,8 @@ final class AppModel {
                 isAskingHealth = true
                 try? await health.askForAccess()
                 isAskingHealth = false
-                wasAskedForMore()
+                try? file.update { $0.healthWasAsked() }
+                local = file.state
                 // The user can leave from here on, and all of it goes on coming in.
                 if UIApplication.shared.applicationState != .background { longRead.begin() }
             }
@@ -524,7 +525,7 @@ final class AppModel {
         let before = older
         isReadingOlder = true
         longRead.onStop = { [weak self] in
-            if UIApplication.shared.applicationState == .background { self?.older?.cancel() }
+            if UIApplication.shared.applicationState == .background { self?.stopOlder() }
         }
         older = Task(priority: .utility) {
             await before?.value
@@ -540,6 +541,11 @@ final class AppModel {
         }
     }
 
+    private func stopOlder() {
+        older?.cancel()
+        isReadingOlder = false
+    }
+
     private func wentBack(_ part: OlderImport.Part, _ past: PastImport) {
         guard !Task.isCancelled else { return }
         readingBackTo = part.backTo
@@ -551,7 +557,7 @@ final class AppModel {
     func readAllAgain() async {
         try? file.update {
             $0.health.readAgain()
-            $0.days?.readAgain()
+            $0.days?.readAgain(today: LocalDate(.now))
         }
         await readHealth(asking: true)
     }

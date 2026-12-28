@@ -16,6 +16,8 @@ actor FakeDays: DaySource {
     private var changed: [(kind: String, day: LocalDate?)] = []
     private var readsUntilLock = Int.max
     private var broken: Set<String> = []
+    /// The user shares only so many days before today.
+    private var limit: Int?
     private(set) var reads = 0
 
     /// - Parameter days: How many days there are of each kind, with today.
@@ -25,6 +27,7 @@ actor FakeDays: DaySource {
         }
     }
     func lock(after reads: Int) { readsUntilLock = reads }
+    func share(_ days: Int?) { limit = days }
     func breakKind(_ kind: String?) { broken = Set([kind].compactMap(\.self)) }
     func add(_ kind: String, _ ago: Int, _ value: Double) {
         samples[kind, default: [:]][today.adding(days: -ago)] = value
@@ -41,13 +44,19 @@ actor FakeDays: DaySource {
         guard readsUntilLock > 0 else { throw HealthIsLocked() }
         if broken.contains(kind.name) { throw CocoaError(.fileReadUnknown) }
         (readsUntilLock, reads) = (readsUntilLock - 1, reads + 1)
-        return (samples[kind.name] ?? [:]).filter { days.contains($0.key) }.map {
+        return shared(kind).filter { days.contains($0.key) }.map {
             HealthDay(kind: kind.name, day: Day($0), value: $1, unit: kind.unit)
         }
     }
     func oldest(of kind: HealthKind, in timeZone: TimeZone) throws -> LocalDate? {
         if broken.contains(kind.name) { throw CocoaError(.fileReadUnknown) }
-        return samples[kind.name]?.keys.min()
+        return shared(kind).keys.min()
+    }
+    func sharedFrom(of kind: HealthKind, in timeZone: TimeZone) -> LocalDate? {
+        limit.map { today.adding(days: -$0) }
+    }
+    private func shared(_ kind: HealthKind) -> [LocalDate: Double] {
+        (samples[kind.name] ?? [:]).filter { $0.key >= limit.map { today.adding(days: -$0) } ?? $0.key }
     }
     func bookmark(of kind: HealthKind, now: Date) -> Data? { Data(String(changed.count).utf8) }
     func changes(of kind: HealthKind, since bookmark: Data, in timeZone: TimeZone) -> DayChanges {
@@ -193,8 +202,49 @@ private func later(_ days: Int) -> Date { now.addingTimeInterval(Double(days) * 
     try await phone.readValues(days)
     #expect(try phone.values("StepCount").isEmpty && phone.values("BodyMass").count == 1_100)
     await days.breakKind(nil)
-    try await phone.readValues(days, at: later(0))
+    // That was only a moment ago. After Apple's question nothing waits, or the answer would show only later.
+    try await phone.readValues(days)
+    #expect(try phone.values("StepCount").isEmpty)
+    try LocalStateFile(beside: phone.url, of: phone.store, now: now).update { $0.healthWasAsked() }
+    try await phone.readValues(days)
     #expect(try phone.values("StepCount").count == 1_500)
+}
+
+/// "Past 30 days" first, all of it later, and less again.
+@Test func whatTheUserSharesIsReadAndTheRestStays() async throws {
+    let phone = try await Phone.installed()
+    let days = FakeDays(usual)
+    func ago(_ days: Int) -> LocalDate { today.adding(days: -days) }
+    await days.share(30)
+    try await phone.readValues(days)
+    // The day that the sharing begins on may be there only in part.
+    #expect(try phone.values("BodyMass").keys.min() == ago(29) && phone.values("BodyMass").count == 30)
+
+    await days.share(nil)
+    try await phone.readValues(days, at: later(0))
+    #expect(try phone.values("BodyMass").count == 1_100 && phone.values("StepCount").count == 1_500)
+
+    await days.share(30)
+    await days.delete("BodyMass", 10...10)
+    await days.delete("Headache", 0...2)
+    try await phone.readValues(days, at: later(1))
+    #expect(try phone.values("BodyMass").count == 1_099 && phone.values("BodyMass")[ago(10)] == nil)
+    #expect(try phone.values("StepCount").count == 1_500 && phone.values("Headache").isEmpty)
+}
+
+/// "Read Apple Health again", for someone who sees that something is missing.
+@Test func readingAgainBeginsWithToday() async throws {
+    let phone = try await Phone.installed()
+    let days = FakeDays(usual)
+    try await phone.readValues(days)
+    try phone.store.write(now: now) {
+        try $0.replaceHealthDays(of: ["BodyMass"], from: nil, through: Day(today), with: [])
+    }
+    try LocalStateFile(beside: phone.url, of: phone.store, now: now).update {
+        $0.days?.readAgain(today: today)
+    }
+    try await phone.readValues(days)
+    #expect(try phone.values("BodyMass").count == 1_100)
 }
 
 /// The installed version has read everything it knows. After the update only these values come in: nothing it had
