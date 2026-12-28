@@ -34,7 +34,7 @@ public struct WeekGuess: Hashable, Sendable {
     /// day. It never comes into the week by itself. The settings say it, and the user can turn it on there.
     public var usualDays: Int?
     public var doublesUp = false
-    /// The past shows fewer lifts than the week has, because those stay (`WeekSettings.liftsKept`).
+    /// The past shows fewer lifts than the week has, because two are the least (`WeekSettings.liftsKept`).
     public internal(set) var holdsLifts = false
     /// The days off that the user has said something about. 1 is Monday.
     public internal(set) var daysOff: [Int] = []
@@ -107,7 +107,7 @@ extension Reader {
 }
 
 extension WeekSettings {
-    /// A guess never goes below so many lifts a week if they were in it.
+    /// So many lifts a week a guess has for someone who lifts, and never fewer once they were in it.
     static let liftsKept = 2
 
     /// The minutes that a day can have in the settings.
@@ -125,6 +125,16 @@ extension WeekSettings {
             minutes[day - 1] = 0
             if asRestDays { restDays.insert(day) } else { restDays.remove(day) }
         }
+    }
+
+    /// What a guess never says, whatever the past shows. Someone who runs or rides has their training there: the short
+    /// walks beside it are a habit that fits on any day, and must not take one. And whoever lifts at all has two a
+    /// week, as long as no workout has to go for the second.
+    mutating func settle(_ usual: UsualWeek, _ config: TrainingConfig) {
+        let isLong = usual.walks?.minutes.map { $0 > config.longWalkMinutes } ?? false
+        if mix.runs + mix.ride > 0, !isLong { mix.walk = 0 }
+        let hasRoom = mix.runs + mix.ride + mix.lift < daysAWeek
+        if mix.lift > 0, hasRoom { mix.lift = max(mix.lift, Self.liftsKept) }
     }
 
     /// Takes over what the past shows, but for the parts that the user has said. It never changes how many days a week
@@ -245,6 +255,8 @@ extension Store {
             let usualDays = week.usualDays
             week.follow(usual, except: said.union(kept), locale: locale)
             if kept.contains(.daysOff) { week.usualDays = usualDays }
+            // Also for a week that was kept as it was, which can come from an older version.
+            if !said.contains(.mix) { week.settle(usual, config) }
             let namesDay = usual.longRun?.weekdays.isEmpty == false
             var guess = WeekGuess(
                 parts: Set([.mix, .daysOff, .time, .lengths] + (namesDay ? [.longRunDay] : [])).subtracting(
@@ -261,7 +273,7 @@ extension Store {
             guess.doublesUp = usual.doubleDays > 0 && !week.allowsTwoWorkouts
             guess.holdsLifts =
                 kept.contains(.mix)
-                ? before?.holdsLifts == true
+                ? before?.holdsLifts == true || week.mix.lift > mix.lift
                 : guess.parts.contains(.mix) && week.mix.lift > WeekMix(usual).lift
             guess.changed = week.mix == mix ? before?.changed : known.today
             isNew = try writer.save(week, guess)

@@ -108,7 +108,7 @@ The app asks only what a limit follows from, below today's workout, one question
 
 None is asked while the last 90 days are still coming in, or while a sore spot, a stop, "Did you train legs today?" or a rest day that a missed one opened waits for the user.
 
-**What the app plans with is never a question.** On the day that the week from the past is new or changes, one quiet line without a button says it: "From your last weeks: about 3 runs, a lift and 4 walks. This follows what you do." When [two lifts stay](recommendation.md#the-usual-week-from-the-past) that the last weeks don't show: "From your last weeks: about 3 runs and 4 walks. Your 2 lifts stay in the week until you change it." It is gone the next day. Changing it is under Settings, Your week. So are the days, the time on them, the day of the long run, whether lift days always train legs, the heart rate limit, the length of rides, walks and lifts, what to do on days off, and units.
+**What the app plans with is never a question.** On the day that the week from the past is new or changes, one quiet line without a button says it: "From your last weeks: about 3 runs and 2 lifts. This follows what you do." When the week has [two lifts](recommendation.md#the-usual-week-from-the-past) that the last weeks don't show: "From your last weeks: about 3 runs. Your week has 2 lifts until you change it." It is gone the next day. Changing it is under Settings, Your week. So are the days, the time on them, the day of the long run, whether lift days always train legs, the heart rate limit, the length of rides, walks and lifts, what to do on days off, and units.
 
 ### Today
 
