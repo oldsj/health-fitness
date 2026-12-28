@@ -128,7 +128,7 @@ private struct SetScreen: View {
                 Text(exercise.name(of: set)).font(.caption2).foregroundStyle(.secondary)
             }
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.5)
             HStack(spacing: 6) {
                 SetBlocks(exercise: exercise, current: set.id)
                 if let start = lifting.restStart { RestClock(start: start) }
@@ -140,8 +140,9 @@ private struct SetScreen: View {
             Spacer(minLength: 0)
             if isResting {
                 HStack(spacing: 6) {
-                    RepsButton(lifting: lifting)
-                    Button("Go now") { lifting.goNow() }.buttonStyle(DarkButton(isNarrow: true))
+                    RepsButton(lifting: lifting, height: 64)
+                    Button("Go now") { lifting.goNow() }
+                        .buttonStyle(DarkButton(isNarrow: true, height: 64))
                 }
             } else {
                 logButton(exercise)
@@ -216,7 +217,7 @@ private struct LogButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .lineLimit(1)
-            .minimumScaleFactor(0.6)
+            .minimumScaleFactor(0.4)
             .foregroundStyle(PieceKind.lift.ink)
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 64)
@@ -310,13 +311,16 @@ private struct RestClock: View {
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .fixedSize()
-        .accessibilityLabel("Rest since your last set")
+        .accessibilityLabel(
+            .now < end
+                ? Text("Rest \(Text(timerInterval: start...end, countsDown: false))") : Text("Long break"))
     }
 }
 
 /// The reps just logged. Each tap takes one off, and after the first the Crown does it too.
 private struct RepsButton: View {
     let lifting: LiftModel
+    var height = 50.0
     @State private var turned = 0.0
     @FocusState private var isFocused: Bool
 
@@ -330,10 +334,10 @@ private struct RepsButton: View {
                 VStack(spacing: 0) {
                     Text(exercise.reps(reps)).font(.headline)
                     Text(set.isMissed ? "of \(set.plan.reps)" : "Fewer? Tap").font(.caption2)
-                        .lineLimit(1).minimumScaleFactor(0.7).opacity(0.85)
+                        .lineLimit(1).minimumScaleFactor(0.5).opacity(0.85)
                 }
             }
-            .buttonStyle(DarkButton(isCrowned: lifting.hasCrown))
+            .buttonStyle(DarkButton(isCrowned: lifting.hasCrown, height: height))
             .focusable(lifting.hasCrown)
             .focused($isFocused)
             .digitalCrownRotation(
@@ -356,15 +360,16 @@ private struct DarkButton: ButtonStyle {
     var isCrowned = false
     /// Only as wide as its words, and the button beside it gets the rest.
     var isNarrow = false
+    var height = 50.0
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.5)
             .foregroundStyle(.white)
             .padding(.horizontal, isNarrow ? 8 : 4)
-            .frame(maxWidth: isNarrow ? nil : .infinity, minHeight: 50)
+            .frame(maxWidth: isNarrow ? nil : .infinity, minHeight: height)
             .background(Color(white: 0.13), in: .rect(cornerRadius: 18))
             .overlay {
                 if isCrowned { RoundedRectangle(cornerRadius: 18).strokeBorder(.green, lineWidth: 2) }
