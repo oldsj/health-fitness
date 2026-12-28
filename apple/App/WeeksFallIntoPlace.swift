@@ -309,7 +309,8 @@ private struct ThisWeek: View {
             length =
                 pick.isDone
                 ? "Done"
-                : pick.pick.run.map { unit.planned(km: $0.km) } ?? pick.pick.minutes.map { "\($0) min" }
+                : pick.pick.run.map { unit.planned(km: $0.km) }
+                    ?? (pick.pick.kind == .lift ? nil : pick.pick.minutes.map { "\($0) min" })
             reason = pick.isDone ? nil : pick.reason.text
             isReadingNights = model.isReadingNights
         }

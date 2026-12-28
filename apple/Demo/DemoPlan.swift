@@ -30,31 +30,31 @@
             switch self {
             case .race:
                 [
-                    DayPiece(.monday, .lift, minutes: 40), DayPiece(.tuesday, .easyRun, minutes: 30),
-                    DayPiece(.wednesday, .hardRun, minutes: 40), DayPiece(.thursday, .lift, minutes: 40),
+                    DayPiece(.monday, .lift, sets: 13), DayPiece(.tuesday, .easyRun, minutes: 30),
+                    DayPiece(.wednesday, .hardRun, minutes: 40), DayPiece(.thursday, .lift, sets: 13),
                     DayPiece(.friday, .longRun, minutes: 70),
                 ]
             case .strength:
                 [
-                    DayPiece(.monday, .lift, minutes: 35), DayPiece(.wednesday, .lift, minutes: 35),
-                    DayPiece(.friday, .lift, minutes: 35),
+                    DayPiece(.monday, .lift, sets: 12), DayPiece(.wednesday, .lift, sets: 12),
+                    DayPiece(.friday, .lift, sets: 12),
                 ]
             case .starting:
                 [
                     DayPiece(.monday, .walk, minutes: 20),
-                    DayPiece(.wednesday, .lift, title: "Light lift", minutes: 12),
+                    DayPiece(.wednesday, .lift, title: "Light lift", sets: 4),
                     DayPiece(.friday, .walk, minutes: 20), DayPiece(.sunday, .walk, minutes: 20),
                 ]
             case .back:
                 [
                     DayPiece(.monday, .ride, title: "Easy ride", minutes: 20),
-                    DayPiece(.tuesday, .lift, minutes: 25),
+                    DayPiece(.tuesday, .lift, sets: 8),
                     DayPiece(.thursday, .ride, title: "Easy ride", minutes: 20),
                     DayPiece(.friday, .walk, minutes: 20),
                     DayPiece(.sunday, .ride, title: "Easy ride", minutes: 20),
                 ]
             case .two:
-                [DayPiece(.tuesday, .walk, minutes: 20), DayPiece(.saturday, .lift, minutes: 15)]
+                [DayPiece(.tuesday, .walk, minutes: 20), DayPiece(.saturday, .lift, sets: 5)]
             }
         }
 

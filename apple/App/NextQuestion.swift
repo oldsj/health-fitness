@@ -3,65 +3,24 @@ import Core
 import Design
 import SwiftUI
 
-/// What the app still wants to know about the week, one thing at a time and below today's workout. Which one is
-/// next is in `Known.openQuestions`.
+/// What the app asks because a limit follows from it, one thing at a time and below today's workout. Which one is next
+/// is in `Known.openQuestions`.
 struct NextQuestion: View {
-    @State private var changing: WeekGuess.Part?
     @Environment(AppModel.self) private var model
 
     var body: some View {
         if let week = model.week, let question = model.nextQuestion {
-            let guess = model.guess
-            Group {
-                switch question {
-                case .wasRace(let run):
-                    QuestionCard(
-                        "Was your \(week.distanceUnit.text(km: run.km)) run on \(run.day.text()) a race?",
-                        note: "The most to run follows from it."
-                    ) {
-                        button("Yes") { save(run, wasRace: true) }
-                        button("No") { save(run, wasRace: false) }
-                    }
-                case .mix:
-                    QuestionCard("You usually \(week.mix.usually)\(guess?.more ?? ""). \(keep(guess))") {
-                        button("Yes") { model.save(week.with(guess), saying: .mix) }
-                        button("Change") { changing = .mix }
-                    }
-                case .longestRun: LongestRunQuestion()
-                case .daysOff(let days, let areClosed):
-                    let one = days.count == 1
-                    QuestionCard(
-                        "\(areClosed ? "Nothing is planned" : "You usually don't train") on "
-                            + "\(names(days, .and)). \(one ? "Is that your rest day?" : "Are those your rest days?")",
-                        note: "After a missed day, a rest day can have a workout.", isStacked: true
-                    ) {
-                        button(one ? "Yes, my usual rest day" : "Yes, my usual rest days") {
-                            close(days, in: week, asRestDays: true)
-                        }
-                        button("No, I can't then") { close(days, in: week, asRestDays: false) }
-                        button("Something else") { changing = .time }
-                    }
-                case .time:
-                    ask("\(week.timeWords) Does that fit?", week, .time)
-                case .longRunDay(let days):
-                    ask("Your long run is usually on \(names(days)). Keep that?", week, .longRunDay)
-                case .liftsTrainLegs:
-                    QuestionCard(
-                        "Do your lift days always train legs?", note: "If not, the app asks after each lift."
-                    ) {
-                        button("Yes") { save(week) { $0.liftsTrainLegs = true } }
-                        button("No") { save(week) { $0.liftsTrainLegs = false } }
-                    }
+            switch question {
+            case .wasRace(let run):
+                QuestionCard(
+                    "Was your \(week.distanceUnit.text(km: run.km)) run on \(run.day.text()) a race?",
+                    note: "The most to run follows from it."
+                ) {
+                    button("Yes") { save(run, wasRace: true) }
+                    button("No") { save(run, wasRace: false) }
                 }
+            case .longestRun: LongestRunQuestion()
             }
-            .sheet(item: $changing) { PartEditor(part: $0, week: week) }
-        }
-    }
-
-    private func ask(_ text: String, _ week: WeekSettings, _ part: WeekGuess.Part) -> some View {
-        QuestionCard(text) {
-            button("Yes") { model.save(week, saying: part) }
-            button("Change") { changing = part }
         }
     }
 
@@ -69,29 +28,8 @@ struct NextQuestion: View {
         Button(action: action) { Text(name).frame(maxWidth: .infinity) }
     }
 
-    private func save(_ week: WeekSettings, _ change: (inout WeekSettings) -> Void) {
-        var week = week
-        change(&week)
-        model.save(week, saying: nil)
-    }
-
-    private func keep(_ guess: WeekGuess?) -> String {
-        guess?.usualDays == 7 ? "Keep that, with one day off?" : "Keep that?"
-    }
-
     private func save(_ run: PossibleRace, wasRace: Bool) {
         model.save { try $0.answer(Question.wasRace, .bool(wasRace), on: model.known.today, about: run.id) }
-    }
-
-    private func close(_ days: [Int], in week: WeekSettings, asRestDays: Bool) {
-        var week = week
-        week.close(days, asRestDays: asRestDays)
-        model.save(week, saying: .daysOff)
-    }
-
-    private func names(_ days: [Int], _ type: ListFormatStyle<StringStyle, [String]>.ListType = .or) -> String
-    {
-        days.compactMap { Weekday(rawValue: $0)?.name }.formatted(.list(type: type))
     }
 }
 
@@ -103,12 +41,21 @@ extension AppModel {
             known.hasNewSoreSpot || !known.liftsToAskAbout.isEmpty || hasHealthQuestion
             || known.spots.contains { $0.status.state == .stop || $0.status.needsCheckIn }
             || known.hasPlan && (pick.missedDay?.isOpen == true || pick.missedDay?.extra != nil)
-        // A guess can still change while the past comes in.
+        // The past can still answer it while it comes in.
         guard let week, !asksAlready, !isReadingPast else { return nil }
-        let question = known.openQuestions(week, guess).first
+        let question = known.openQuestions(week).first
         // What they want in their week is a question itself. Only the limits of today are more than that.
         if known.needsWeek, case .wasRace = question { return question }
         return known.needsWeek ? nil : question
+    }
+
+    /// What the app plans with, on the day that it changed: "From your last weeks: about 3 runs, a lift and 4 walks.
+    /// This follows what you do." Nothing to answer, and gone the next day.
+    var weekLine: String? {
+        guard let week, let guess, guess.changed == known.today, guess.parts.contains(.mix), known.hasPlan,
+            !isReadingPast
+        else { return nil }
+        return "From your last weeks: \(week.mix.usually). This follows what you do."
     }
 }
 
@@ -116,15 +63,13 @@ extension AppModel {
 struct QuestionCard<Answers: View>: View {
     let text: String
     let note: String?
-    /// Longer answers, one below the other.
-    let isStacked: Bool
     let answers: Answers
     @Environment(\.dynamicTypeSize) private var size
 
     init(
-        _ text: String, note: String? = nil, isStacked: Bool = false, @ViewBuilder answers: () -> Answers
+        _ text: String, note: String? = nil, @ViewBuilder answers: () -> Answers
     ) {
-        (self.text, self.note, self.isStacked, self.answers) = (text, note, isStacked, answers())
+        (self.text, self.note, self.answers) = (text, note, answers())
     }
 
     var body: some View {
@@ -132,44 +77,13 @@ struct QuestionCard<Answers: View>: View {
             Text(text).font(.headline)
             if let note { Text(note).foregroundStyle(.quietText) }
             let layout =
-                isStacked || size.isAccessibilitySize
+                size.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             layout { answers }.buttonStyle(.bordered).controlSize(.large)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quietFill, in: .rect(cornerRadius: 16))
-    }
-}
-
-/// The rows of the settings for one part of the week.
-private struct PartEditor: View {
-    let part: WeekGuess.Part
-    @State var week: WeekSettings
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                switch part {
-                case .mix: MixRows(week: $week)
-                case .daysOff, .time:
-                    DayRows(week: $week)
-                    ClosedDayRows(week: $week)
-                case .longRunDay: LongRunRows(week: $week)
-                }
-            }
-            .navigationTitle(title)
-            .sheetButtons(isReady: week.isPossible) { model.save(week, saying: part) }
-        }
-    }
-
-    private var title: String {
-        switch part {
-        case .mix: "Your week"
-        case .daysOff, .time: "Your days"
-        case .longRunDay: "Your long run"
-        }
     }
 }
 
@@ -220,48 +134,10 @@ struct WeekWanted: View {
 }
 
 extension WeekMix {
-    /// "run 3 times and lift twice"
+    /// "about 3 runs, a lift and 4 walks"
     fileprivate var usually: String {
-        [(runs, "run"), (ride, "ride"), (lift, "lift"), (walk, "walk")].filter { $0.0 > 0 }.map {
-            count, verb in
-            "\(verb) \(count == 1 ? "once" : count == 2 ? "twice" : "\(count) times")"
-        }.formatted(.list(type: .and))
-    }
-}
-
-extension WeekGuess {
-    /// What the app wouldn't do by itself: ", on 6 days a week and sometimes twice on one day"
-    fileprivate var more: String? {
-        let more = [
-            usualDays.map { $0 > 6 ? "every day" : "on \($0) days a week" },
-            doublesUp ? "sometimes twice on one day" : nil,
-        ].compactMap(\.self)
-        return more.isEmpty ? nil : ", " + more.joined(separator: " and ")
-    }
-}
-
-extension WeekSettings {
-    /// With what the question about the mix says. The app never plans more than 6 days.
-    fileprivate func with(_ guess: WeekGuess?) -> WeekSettings {
-        var week = self
-        if let days = guess?.usualDays { week.daysAWeek = min(6, days) }
-        if guess?.doublesUp == true { week.allowsTwoWorkouts = true }
-        return week
-    }
-
-    /// The times are the app's own, so the words don't say that they are the user's.
-    fileprivate var timeWords: String {
-        // Not of the days off.
-        func times(_ days: ArraySlice<Int>) -> [Int] { Set(days).subtracting([0]).sorted() }
-        let (all, weekdays, weekend) = (times(minutes[...]), times(minutes[..<5]), times(minutes[5...]))
-        let time =
-            if all.count < 2 {
-                "up to \(all.first ?? 0) min \(closedDays.isEmpty ? "on any day" : "a day")"
-            } else if weekdays.count == 1, weekend.count == 1 {
-                "up to \(weekdays[0]) min on weekdays and \(weekend[0]) min on weekends"
-            } else {
-                "up to \(all[0]) to \(all.last!) min, depending on the day"
-            }
-        return "The app plans \(time)."
+        let parts = [(runs, "run"), (ride, "ride"), (lift, "lift"), (walk, "walk")].filter { $0.0 > 0 }
+        let words = parts.map { count, name in count == 1 ? "a \(name)" : counted(count, name) }
+        return (parts.contains { $0.0 > 1 } ? "about " : "") + words.formatted(.list(type: .and))
     }
 }

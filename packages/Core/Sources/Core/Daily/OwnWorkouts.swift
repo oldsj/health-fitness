@@ -103,7 +103,7 @@ extension Decision {
     private func advice(against workout: Workout, from rules: [FiredRule]) -> Reason? {
         guard let fired = rules.first(where: { $0.limits.rulesOut(workout) }) else { return nil }
         let (cause, uses) = cause(fired)
-        let because = fired.reasons.contains(.ill) ? "You're ill" : cause
+        let because = fired.reasons.contains(.ill) ? "You're sick" : cause
         let better =
             fired.limits.blockedRuns.contains(.easy)
             ? "rest is the better choice" : "an easy day is the better choice"

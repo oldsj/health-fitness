@@ -146,7 +146,7 @@ public enum LegWork: Hashable, Codable, Sendable {
 public struct Lift: Hashable, Codable, Sendable {
     public var id: String
     public var day: LocalDate
-    /// How long it took, with everything that was done in between. Only shown. `nil` if unknown.
+    /// How long it took, with everything that was done in between. Nothing but `counts` looks at it. `nil` if unknown.
     public var minutes: Double?
     /// The work sets that were done, without the warm-ups. `nil` if unknown.
     public var sets: Int?
@@ -181,18 +181,20 @@ public struct Lift: Hashable, Codable, Sendable {
         }
     }
 
-    /// The minutes that count. They come from the sets, because at home a lift can take hours with little in it.
-    /// Without sets it is the time it took, up to an hour.
-    func workMinutes(_ config: TrainingConfig) -> Double? {
-        sets.map { config.minutesPerSet * Double($0) } ?? minutes.map { min($0, config.liftMaxMinutes) }
+    /// The load comes from the sets and never from the clock, because at home a lift can take hours with little in it.
+    ///
+    /// - Parameter usualSets: What stands in for sets that nobody counted: `DayLog.usualLiftSets`.
+    public func load(_ config: TrainingConfig = TrainingConfig(), usualSets: Int? = nil) -> SessionLoad {
+        SessionLoad(
+            value: (effort?.value ?? config.liftEffort)
+                * (sets.map(config.liftMinutes) ?? config.unknownLiftMinutes(usualSets: usualSets)),
+            isEstimate: effort?.source != .user)
     }
 
-    /// `nil` without sets and without a duration.
-    public func load(_ config: TrainingConfig = TrainingConfig()) -> SessionLoad? {
-        workMinutes(config).map {
-            SessionLoad(
-                value: (effort?.value ?? config.liftEffort) * $0, isEstimate: effort?.source != .user)
-        }
+    /// The middle one of the lifts whose sets are known, and of two the lower. `nil` without any.
+    static func usualSets(_ lifts: [Lift]) -> Int? {
+        let sets = lifts.compactMap(\.sets).filter { $0 > 0 }.sorted()
+        return sets.isEmpty ? nil : sets[(sets.count - 1) / 2]
     }
 }
 

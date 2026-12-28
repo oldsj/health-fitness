@@ -234,8 +234,8 @@ struct CellFace: View {
         }
         .fixedSize()
         .offset(x: isOpen ? 2 : 1, y: day.state == .skipped ? 0 : dayY)
-        if let minutes = shownMinutes {
-            Text("\(minutes) min")
+        if let shownAmount {
+            Text(shownAmount)
                 .font(.system(size: 12.5 * factor, weight: .semibold).monospacedDigit())
                 .fixedSize()
                 .offset(x: isOpen ? 2 : 1, y: isOpen ? 24.5 : 26)
@@ -249,17 +249,17 @@ struct CellFace: View {
     private var factor: CGFloat {
         if case .normal(let factor) = text { factor } else { 1.45 }
     }
-    private var shownMinutes: Int? {
-        text == .largest || day.state == .skipped ? nil : day.minutes
+    private var shownAmount: String? {
+        text == .largest || day.state == .skipped ? nil : day.amount
     }
     /// Today's ring takes some of the room.
     private var isOpen: Bool { day.state == .today }
     private var dayFont: CGFloat { (isOpen ? 12.8 : 13.5) * factor }
     private var dayY: CGFloat {
-        (text == .largest ? -20 : shownMinutes == nil ? -23 : -26) + (isOpen ? 2.5 : 0)
+        (text == .largest ? -20 : shownAmount == nil ? -23 : -26) + (isOpen ? 2.5 : 0)
     }
-    private var iconY: CGFloat { text == .largest ? 14 : shownMinutes == nil ? 9 : isOpen ? 1 : 0 }
-    private var iconSize: CGFloat { text == .largest ? 42 : shownMinutes == nil ? 38 : isOpen ? 30 : 33 }
+    private var iconY: CGFloat { text == .largest ? 14 : shownAmount == nil ? 9 : isOpen ? 1 : 0 }
+    private var iconSize: CGFloat { text == .largest ? 42 : shownAmount == nil ? 38 : isOpen ? 30 : 33 }
 }
 
 /// An icon that looks cut into the piece: a thin light edge under the ink.

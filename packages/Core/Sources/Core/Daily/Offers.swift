@@ -94,7 +94,10 @@ extension Decision {
     /// The same until the last 7 days are much more than usual, with what today still has in it.
     private func minutesIn7Days(_ laid: LaidWeek) -> Int? {
         guard let usual = log.usualLoad(on: day, config: config.training) else { return nil }
-        let planned = laid.days.first?.workouts.reduce(0) { $0 + $1.load(config.training) } ?? 0
+        let planned =
+            laid.days.first?.workouts.reduce(0) {
+                $0 + $1.load(config.training, usualSets: log.usualLiftSets)
+            } ?? 0
         let done = log.load(from: day.adding(days: -6), through: day)
         return max(
             0, Int((config.training.acwrHigh * usual - done - planned) / config.training.easyEffort + 1e-9))

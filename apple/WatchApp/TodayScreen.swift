@@ -45,7 +45,7 @@ struct TodayScreen: View {
             VStack(spacing: 6) {
                 place
                 name
-                Text(day.kind == .rest ? reason : day.state == .skipped ? "Skipped" : "Done")
+                Text(day.kind == .rest ? reason : day.state == .skipped ? "No workout" : "Done")
                     .font(day.kind == .rest ? .footnote : .body)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -71,7 +71,7 @@ struct TodayScreen: View {
                 FlatPiece(day.kind).frame(height: 44)
                 VStack(alignment: textSize.isAccessibilitySize ? .center : .leading, spacing: 0) {
                     name
-                    if let minutes = day.minutes { Text("\(minutes) min").foregroundStyle(.secondary) }
+                    if let amount = day.amount { Text(amount).foregroundStyle(.secondary) }
                 }
             }
             Text(reason)

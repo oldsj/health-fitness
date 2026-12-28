@@ -2,20 +2,25 @@ import Core
 import Foundation
 import Store
 
-// The week that the app starts with, before the user has said anything about it: what their past shows. It is
-// saved like any other week, because the rules on both devices plan with it, and marked as a guess.
+// The week that the app plans with as long as the user has said nothing about it: what their last weeks show. It is
+// made anew for each week, so it follows what they do. It is saved like any other week, because the rules on both
+// devices plan with it, and marked as a guess. The parts that they set themselves stay as they are.
 
 /// What in the saved week the user hasn't said yet.
 public struct WeekGuess: Hashable, Sendable {
     public enum Part: String, Hashable, Sendable, CaseIterable, Identifiable {
         /// How many of each kind.
         case mix
-        /// The one or two days that they usually don't train on. Until they say what those are, all days are free.
+        /// The one or two days that they usually don't train on. Nothing is planned there.
         case daysOff
         /// The days, and the time on them. The past can't say how much time there is, only how much they used.
         case time
         /// Only when the past names one.
         case longRunDay
+        /// How long a ride, a walk and a lift take.
+        case lengths
+        /// Everything that the past says nothing about, such as the most days a week. It is only ever said.
+        case other
 
         public var id: Self { self }
     }
@@ -26,11 +31,16 @@ public struct WeekGuess: Hashable, Sendable {
     /// How many weeks of the past it comes from. 0 if they say nothing of a usual week.
     public var weeks: Int
     /// What they really do beyond what the app plans by itself: more than 5 days a week, and two workouts on one
-    /// day. The question says it, and only a yes brings it into the week.
+    /// day. It never comes into the week by itself. The settings say it, and the user can turn it on there.
     public var usualDays: Int?
     public var doublesUp = false
-    /// 1 is Monday. Not empty while the question about them is open.
-    public var daysOff: [Int] = []
+    /// The days off that the user has said something about. 1 is Monday.
+    public internal(set) var daysOff: [Int] = []
+    /// The day on which the app last changed how many of each kind there are. Today says so on that day.
+    public internal(set) var changed: LocalDate?
+    /// The Monday of the last week in which they were on Relaxed or rode instead of running. The settings have no
+    /// date of their own while a part is a guess.
+    var eased: LocalDate?
 
     /// When a week with a guess in it is saved, whatever the clock says. Of two settings the later one counts, so
     /// one that the user made themselves always does, wherever it comes from: a saved copy, or another phone.
@@ -58,6 +68,10 @@ extension WeekGuess {
         if case .array(let days) = fields["off"] {
             daysOff = days.compactMap(Int.init(json:)).filter((1...7).contains)
         }
+        changed = fields["changed"].flatMap(String.init(json:)).flatMap { LocalDate($0) }
+        eased = fields["eased"].flatMap(String.init(json:)).flatMap { LocalDate($0) }
+        // Before 2027 the time could be said without the days off.
+        if said.contains(.time) { say(.daysOff) }
     }
 
     var json: JSON {
@@ -68,6 +82,8 @@ extension WeekGuess {
         if let usualDays { fields["days"] = usualDays.json }
         if doublesUp { fields["two"] = .bool(true) }
         if !daysOff.isEmpty { fields["off"] = daysOff.json }
+        if let changed { fields["changed"] = Day(changed).text.json }
+        if let eased { fields["eased"] = Day(eased).text.json }
         return .object(fields)
     }
 
@@ -75,7 +91,7 @@ extension WeekGuess {
     mutating func say(_ part: Part) {
         parts.remove(part)
         said.insert(part)
-        if part == .time, parts.remove(.daysOff) != nil { said.insert(.daysOff) }
+        if part == .time { say(.daysOff) }
     }
 }
 
@@ -104,8 +120,40 @@ extension WeekSettings {
         }
     }
 
+    /// Takes over what the past shows, but for the parts that the user has said. It never changes how many days a week
+    /// there are, or how many workouts a day.
+    mutating func follow(_ usual: UsualWeek, except said: Set<WeekGuess.Part>, locale: Locale) {
+        let new = WeekSettings(usual, locale: locale)
+        if !said.contains(.mix) { mix = new.mix }
+        if !said.contains(.longRunDay) { longRunDays = new.longRunDays }
+        if !said.contains(.lengths) {
+            (rideMinutes, walkMinutes, liftMinutes) = (new.rideMinutes, new.walkMinutes, new.liftMinutes)
+        }
+        guard !said.contains(.time) else { return }
+        let closed = closedDays
+        minutes = new.minutes
+        if said.contains(.daysOff) {
+            for day in closed { minutes[day - 1] = 0 }
+            return
+        }
+        restDays = []
+        // With a third day unused, the ones that were off stay so.
+        let off = usual.daysOff.isEmpty ? closed.filter(usual.unusedDays.contains) : usual.daysOff
+        for day in off where freeDays > daysAWeek {
+            // The long run keeps a day. One that they chose stays open.
+            let others = longRunDays.filter { $0 != day && minutes[$0 - 1] > 0 }
+            if longRunDays.contains(day), others.isEmpty, mix.long > 0 {
+                guard !said.contains(.longRunDay), let other = (1...7).last(where: { !off.contains($0) })
+                else { continue }
+                longRunDays = [other]
+            }
+            // On Aggressive the recovery score opens usual rest days, and only those.
+            close([day], asRestDays: level == .aggressive)
+        }
+    }
+
     /// What the past shows, on top of what a new week has: 5 days, with one workout on each.
-    init(_ usual: UsualWeek, locale: Locale) {
+    private init(_ usual: UsualWeek, locale: Locale) {
         self.init(locale: locale)
         mix = WeekMix(usual)
         if let days = usual.longRun?.weekdays, !days.isEmpty { longRunDays = days }
@@ -127,39 +175,72 @@ extension WeekSettings {
     }
 }
 
+extension Known {
+    /// Something in the weeks looked at kept them from their usual week, so those say nothing about how many of each
+    /// kind they do, on which days.
+    fileprivate func wasKeptFromUsual(eased: LocalDate?) -> Bool {
+        let first = today.weekStart.adding(days: -7 * UsualWeek.lookedAt)
+        return history.wellbeing.wasUnwell(since: first, config: config.pain)
+            || eased.map { $0 >= first } == true
+            || spots.contains { spot in
+                spot.status.state != .resolved || spot.checks.contains { $0.body.day.date >= first }
+            }
+    }
+}
+
 extension Store {
-    /// Starts the week from what is known by now, or puts a better guess in the place of the last one. It never
-    /// touches a week that the user has said anything about. Without a usual week it saves one with nothing in
-    /// it, which the rules never plan with (`Known.hasWeek`).
+    /// Starts the week from what is known by now, and has it follow what the user does. It never touches a part that
+    /// they have said anything about. Without a usual week it saves one with nothing in it, which the rules never plan
+    /// with (`Known.hasWeek`).
     ///
-    /// Before all that the rules look at is in, nothing says what is usual (`Known.isPastRead`), so a guess never
-    /// changes under the user. Returns whether something changed, and `known` is out of date then.
+    /// It looks back from this Monday, so what was done this week changes nothing before the next one. Only older
+    /// workouts that come in late do. Before all that the rules look at is in, nothing says what is usual
+    /// (`Known.isPastRead`). Returns whether something changed, and `known` is out of date then.
     @discardableResult
     public func guessWeek(_ known: Known, locale: Locale) throws -> Bool {
-        let usual = known.history.usualWeek(known.config.training)
+        let config = known.config.training
         var isNew = false
         try write(now: WeekGuess.savedAt) { writer in
-            let saved = try WeekSettings(writer.reader)
-            guard saved?.isOpen != false else { return }
-            var week: WeekSettings
-            var guess: WeekGuess
-            switch usual {
-            case .week(let usual):
-                week = WeekSettings(usual, locale: locale)
-                let namesDay = week.mix.long > 0 && usual.longRun?.weekdays.isEmpty == false
-                guess = WeekGuess(
-                    parts: namesDay ? [.mix, .time, .longRunDay] : [.mix, .time], weeks: usual.weeks)
-                if usual.trainingDays > week.daysAWeek { guess.usualDays = usual.trainingDays }
-                guess.doublesUp = usual.doubleDays > 0
-                guess.daysOff = usual.daysOff
-                if !usual.daysOff.isEmpty { guess.parts.insert(.daysOff) }
-            case .unknown:
-                guard saved == nil else { return }
-                week = WeekSettings(locale: locale)
-                guess = WeekGuess(parts: [.time], weeks: 0)
+            let (saved, before) = try (WeekSettings(writer.reader), writer.reader.weekGuess())
+            let isOpen = saved?.isOpen != false
+            guard isOpen || before != nil else { return }
+            var usual = known.history.usualWeek(config, asOf: known.today.weekStart)
+            // Whoever has nothing yet doesn't wait for a Monday.
+            if isOpen, case .unknown = usual { usual = known.history.usualWeek(config) }
+
+            var week = saved ?? WeekSettings(locale: locale)
+            guard case .week(let usual) = usual else {
+                if saved == nil { isNew = try writer.save(week, WeekGuess(parts: [.time], weeks: 0)) }
+                return
             }
-            // The past says nothing about these, and the user may have.
-            if let saved { (week.level, week.marks) = (saved.level, saved.marks) }
+            let said = before?.said ?? []
+            let mix = week.mix
+            let eased = week.level == .relaxed || week.ridesForRuns ? known.today.weekStart : before?.eased
+            // The first guess has nothing to keep.
+            var kept: Set<WeekGuess.Part> = []
+            if !isOpen {
+                if known.wasKeptFromUsual(eased: eased) {
+                    kept = [.mix, .daysOff, .longRunDay]
+                } else if usual.isMixUnclear {
+                    kept = [.mix]
+                }
+            }
+            week.follow(usual, except: said.union(kept), locale: locale)
+            let namesDay = usual.longRun?.weekdays.isEmpty == false
+            var guess = WeekGuess(
+                parts: Set([.mix, .daysOff, .time, .lengths] + (namesDay ? [.longRunDay] : [])).subtracting(
+                    said),
+                weeks: usual.weeks)
+            guess.said = said
+            guess.daysOff = before?.daysOff ?? []
+            guess.eased = eased
+            // All that is left was the day of the long run, and the past doesn't name one any more.
+            guard !guess.parts.isEmpty else { return }
+            if min(WeekSettings.mostDaysAWeek, usual.trainingDays) > week.daysAWeek {
+                guess.usualDays = usual.trainingDays
+            }
+            guess.doublesUp = usual.doubleDays > 0 && !week.allowsTwoWorkouts
+            guess.changed = week.mix == mix ? before?.changed : known.today
             isNew = try writer.save(week, guess)
         }
         return isNew
@@ -198,7 +279,7 @@ struct SaidHere {
             switch part {
             case .mix:
                 week.mix = self.week.mix
-                // More than the app plans by itself was in the question.
+                // Until the end of 2026 a yes to the question about it could bring in more.
                 if self.week.daysAWeek > WeekSettings.usualDays { week.daysAWeek = self.week.daysAWeek }
                 if self.week.allowsTwoWorkouts { week.allowsTwoWorkouts = true }
             case .daysOff:
@@ -214,9 +295,14 @@ struct SaidHere {
                 for day in self.week.closedDays {
                     week.close([day], asRestDays: self.week.restDays.contains(day))
                 }
-                week.daysAWeek = self.week.daysAWeek
-                week.dayOff = self.week.dayOff
+                if self.week.daysAWeek != WeekSettings.usualDays { week.daysAWeek = self.week.daysAWeek }
+                if self.week.dayOff != .nothing { week.dayOff = self.week.dayOff }
             case .longRunDay: week.longRunDays = self.week.longRunDays
+            case .lengths:
+                week.rideMinutes = self.week.rideMinutes
+                week.walkMinutes = self.week.walkMinutes
+                week.liftMinutes = self.week.liftMinutes
+            case .other: week.setOther(self.week)
             }
         }
         week.liftsTrainLegs = self.week.liftsTrainLegs ?? week.liftsTrainLegs
@@ -224,7 +310,7 @@ struct SaidHere {
         week.marks.merge(self.week.marks) { _, here in here }
         // There is one answer for the gym and the week.
         if hasGym, let unit = try writer.reader.gymUnit() { week.weightUnit = unit }
-        try writer.save(week, leaving: guess, evenIfSame: true, saysRestDays: parts.contains(.daysOff))
+        try writer.save(week, leaving: guess, evenIfSame: true)
     }
 }
 
@@ -239,26 +325,57 @@ extension Writer {
     public func save(_ week: WeekSettings, saying part: WeekGuess.Part? = nil) throws {
         var guess = try reader.weekGuess()
         if let part { guess?.say(part) }
-        try save(week, leaving: guess, saysRestDays: part == .daysOff || part == .time)
+        try save(week, leaving: guess)
+    }
+
+    /// The page with all of the week. Only what was changed there is the user's own from now on, and the rest goes on
+    /// following what they do.
+    ///
+    /// - Parameter before: What the page showed first.
+    public func save(_ week: WeekSettings, changedFrom before: WeekSettings) throws {
+        guard var guess = try reader.weekGuess() else { return try week.save(self) }
+        var week = week
+        if week.mix != before.mix { guess.say(.mix) }
+        if week.longRunDays != before.longRunDays { guess.say(.longRunDay) }
+        if [week.rideMinutes, week.walkMinutes, week.liftMinutes]
+            != [before.rideMinutes, before.walkMinutes, before.liftMinutes]
+        {
+            guess.say(.lengths)
+        }
+        if week.minutes != before.minutes || week.restDays != before.restDays {
+            guess.say(.time)
+            // The page has all seven.
+            guess.daysOff = Array(1...7)
+        } else if week.level != before.level, !guess.said.contains(.daysOff) {
+            week.close(week.closedDays, asRestDays: week.level == .aggressive)
+        }
+        var other = before
+        other.setOther(week)
+        if other != before { guess.say(.other) }
+        if let days = guess.usualDays, min(WeekSettings.mostDaysAWeek, days) <= week.daysAWeek {
+            guess.usualDays = nil
+        }
+        if week.allowsTwoWorkouts { guess.doublesUp = false }
+        try save(week, leaving: guess)
     }
 
     /// With the real time once all of it is said, and before that with one that any week of the user's own is
     /// later than.
     fileprivate func save(
-        _ week: WeekSettings, leaving guess: WeekGuess?, evenIfSame: Bool = false, saysRestDays: Bool
+        _ week: WeekSettings, leaving guess: WeekGuess?, evenIfSame: Bool = false
     ) throws {
         guard let guess, !guess.parts.isEmpty else {
-            return try week.save(self, evenIfSame: evenIfSame, saysRestDays: saysRestDays)
+            return try week.save(self, guess: nil, evenIfSame: evenIfSame)
         }
         try at(WeekGuess.partlySaidAt) {
-            try week.save(self, guess: guess, evenIfSame: evenIfSame, saysRestDays: saysRestDays)
+            try week.save(self, guess: guess, evenIfSame: evenIfSame)
         }
     }
 
     /// Returns whether that changed anything.
     fileprivate func save(_ week: WeekSettings, _ guess: WeekGuess) throws -> Bool {
         let before = try (reader.profile()?.body, reader.config()?.body.values)
-        try week.save(self, guess: guess, saysRestDays: false)
+        try week.save(self, guess: guess)
         let after = try (reader.profile()?.body, reader.config()?.body.values)
         return before != after
     }

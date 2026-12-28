@@ -608,7 +608,7 @@ final class WeekPlanner: Sendable {
                 guard let workout = planned.workouts.first(where: { $0.kind == kind }),
                     let length = workout.minutes, length > 0
                 else { continue }
-                let load = workout.load(config.training)
+                let load = workout.load(config.training, usualSets: log.usualLiftSets)
                 let least = Int(plan.startRunMinutes)
                 var most = min(length, Int(Double(length) * (1 - over / load)))
                 if most < least { most = left > 1 ? 0 : min(length, least) }
@@ -1032,7 +1032,7 @@ extension DayLog {
         entry.kinds = [workout.kind: 1]
         entry.isTraining = workout.kind.isTraining
         entry.hasHardRun = workout.kind.isHardRun
-        entry.load = workout.load(config)
+        entry.load = workout.load(config, usualSets: usualLiftSets)
         if workout.kind.isRun {
             let km = workout.run?.km ?? 0
             entry.runs = 1

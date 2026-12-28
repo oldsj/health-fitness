@@ -336,8 +336,12 @@ struct TodayPage: View {
         }
     }
 
-    /// At most one that is open, and the answer that the most to run follows from.
+    /// At most one that is open, and the answer that the most to run follows from. A line about the week waits for it.
     @ViewBuilder private var questions: some View {
+        if model.nextQuestion == nil, let line = model.weekLine {
+            Text(line).font(.subheadline).foregroundStyle(.quietText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
         NextQuestion()
         if LongestRunQuestion.isAnswered(model) { LongestRunQuestion() }
     }
@@ -367,7 +371,9 @@ struct TodayPage: View {
             }
             .buttonStyle(.plain)
         }
-        if let feel = known.wellbeing.feel { fact("How you feel", feel.rawValue.capitalizedFirst) }
+        if let feel = known.wellbeing.feel {
+            fact("How you feel", feel == .ill ? "Sick" : feel.rawValue.capitalizedFirst)
+        }
     }
 
     /// A row that opens the page about last night.
@@ -388,7 +394,7 @@ struct TodayPage: View {
             $0.day.weekStart == known.today.weekStart && $0.isTraining(known.config.training)
         }
         if others > 0 { done.append(counted(others, HealthWorkout.Kind.other.name)) }
-        return done.isEmpty ? "Nothing done yet" : done.joined(separator: ", ") + " done"
+        return done.isEmpty ? "Nothing yet" : done.joined(separator: ", ") + " done"
     }
 
     @ViewBuilder private func facts(_ running: Facts.Running) -> some View {
@@ -568,7 +574,7 @@ private struct GettingWorse: View {
     }
 }
 
-/// Fine, Tired or Ill. Ill stays on until the user says that it has passed.
+/// Fine, Tired or Sick. Sick stays on until the user says that it has passed.
 struct FeelButtons: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var size
@@ -578,7 +584,7 @@ struct FeelButtons: View {
     var body: some View {
         if model.known.wellbeing.isIll {
             VStack(spacing: 8) {
-                Text("You said you're ill. No training until it has passed.").font(.headline)
+                Text("You said you're sick. No training until it has passed.").font(.headline)
                     .multilineTextAlignment(.center)
                 Button("It has passed") {
                     model.save { writer in
@@ -598,7 +604,7 @@ struct FeelButtons: View {
                 layout {
                     button("Fine", .fine)
                     button("Tired", .tired)
-                    button("Ill", .ill)
+                    button("Sick", .ill)
                 }
             }
         }

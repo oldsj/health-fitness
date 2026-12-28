@@ -2,7 +2,7 @@ import AppLogic
 import Design
 import SwiftUI
 
-// The parts of the week, for the settings and for the sheets behind the questions on Today.
+// The parts of the week, for the settings.
 
 /// One line for each kind of workout.
 struct MixRows: View {
@@ -42,7 +42,7 @@ struct DayRows: View {
             ForEach(Weekday.allCases, id: \.self) { day in
                 Picker(day.name, selection: $week.minutes[day.rawValue - 1]) {
                     ForEach([0] + WeekSettings.timesOffered, id: \.self) {
-                        Text($0 == 0 ? "Not free" : "\($0) min").tag($0)
+                        Text($0 == 0 ? "Nothing planned" : "\($0) min").tag($0)
                     }
                 }
             }
@@ -79,10 +79,10 @@ struct ClosedDayRows: View {
 
     var body: some View {
         if !week.closedDays.isEmpty {
-            Section("Days that aren't free") {
+            Section("Days with nothing planned") {
                 ForEach(week.closedDays.compactMap(Weekday.init), id: \.self) { day in
                     Picker(day.name, selection: isRestDay(day)) {
-                        Text("I can't").tag(false)
+                        Text("Keep it free").tag(false)
                         Text("My usual rest day").tag(true)
                     }
                 }
@@ -141,8 +141,12 @@ struct DetailRows: View {
             }
         }
         if mix.lift > 0 {
-            Ask("Do your lift days always train legs?", note: "If not, the app asks after each lift.") {
-                Choice("Lift days always train legs", value: $week.liftsTrainLegs)
+            Section {
+                Toggle(
+                    "Lift days always train legs",
+                    isOn: Binding(get: { week.liftsTrainLegs == true }, set: { week.liftsTrainLegs = $0 }))
+            } footer: {
+                Text("If not, the app asks after a lift that it doesn't know the sets of.")
             }
         } else {
             Section {

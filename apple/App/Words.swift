@@ -348,7 +348,9 @@ extension DayPiece {
             cell.workout?.name ?? (cell.kind == .race ? "Race" : cell.hasOther ? "Another workout" : nil)
         self.init(
             Weekday(rawValue: cell.day.weekday)!, kind, title: title == kind.name ? nil : title,
-            minutes: cell.minutes == 0 ? nil : cell.minutes, state: State(cell.state),
+            // A lift says its sets, or nothing.
+            minutes: cell.kind == .lift || cell.minutes == 0 ? nil : cell.minutes, sets: cell.sets,
+            state: State(cell.state),
             insteadOf: cell.insteadOf?.piece)
     }
 }
@@ -391,7 +393,7 @@ extension Core::Workout {
     /// "2.5 mi, about 27 min"
     func length(_ unit: WeekSettings.DistanceUnit) -> String {
         guard let minutes else { return "" }
-        guard let run else { return "\(minutes) min" }
+        guard let run else { return "\(kind == .lift ? "about " : "")\(minutes) min" }
         return "\(unit.planned(km: run.km)), about \(minutes) min"
     }
 
@@ -651,17 +653,11 @@ extension HealthWorkout.Kind {
 }
 
 extension WeekGuess {
-    /// Which part of the week nobody has confirmed.
+    /// Where the week in the settings comes from.
     var words: String {
-        if parts.contains(.mix) {
-            return
-                "This is the app's guess, from your last \(counted(weeks, "week")). Change what doesn't fit."
-        }
-        let open = [
-            parts.contains(.time) ? "The time on each day" : nil,
-            parts.contains(.longRunDay) ? "the day of your long run" : nil,
-        ].compactMap(\.self).joined(separator: " and ").capitalizedFirst
-        return "\(open) \(parts.count == 1 ? "is" : "are") still the app's guess."
+        guard weeks > 0 else { return "The time on each day is the app's own. Change what doesn't fit." }
+        let set = said.isEmpty ? "until you change something here" : "except for what you changed here"
+        return "From your last \(counted(weeks, "week")). It follows what you do, \(set)."
     }
 }
 

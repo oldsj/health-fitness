@@ -100,7 +100,7 @@ struct TodayScreen<Notice: View, More: View>: View {
 
     private func line(_ day: DayPiece) -> String {
         switch day.state {
-        case .skipped: "Skipped. Nothing is owed."
+        case .skipped: "No workout"
         case .done where day.kind == .rest && day.title == nil: rest
         case .done: "\(day.line) · Done"
         case .today, .planned: day.line

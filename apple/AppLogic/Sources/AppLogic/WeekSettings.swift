@@ -63,6 +63,8 @@ public struct WeekSettings: Hashable, Sendable {
     public var mix = WeekMix()
     public var daysAWeek = Self.usualDays
     static let usualDays = 5
+    /// The most that the settings offer.
+    public static let mostDaysAWeek = 6
     /// How much activity a day and a week hold.
     public var level = TrainingLevel.normal
     /// What the user said about a kind of workout. Most have nothing here.
@@ -94,6 +96,14 @@ public struct WeekSettings: Hashable, Sendable {
     public var mostDays: Int { level.trainDays(daysAWeek) }
 
     public var isPossible: Bool { !mix.isEmpty && freeDays > 0 }
+
+    /// Takes over what the past says nothing about. The level, the marks and whether lifts train legs count by
+    /// themselves.
+    mutating func setOther(_ week: WeekSettings) {
+        (daysAWeek, allowsTwoWorkouts, dayOff) = (week.daysAWeek, week.allowsTwoWorkouts, week.dayOff)
+        (daysCanMove, ridesForRuns) = (week.daysCanMove, week.ridesForRuns)
+        (heartRateLimit, distanceUnit, weightUnit) = (week.heartRateLimit, week.distanceUnit, week.weightUnit)
+    }
 
     // MARK: Saving
 
@@ -128,15 +138,11 @@ public struct WeekSettings: Hashable, Sendable {
     }
 
     /// As the user's own.
-    public func save(_ writer: Writer) throws { try save(writer, guess: nil, saysRestDays: true) }
+    public func save(_ writer: Writer) throws { try save(writer, guess: nil, evenIfSame: false) }
 
-    /// - Parameters:
-    ///   - evenIfSame: The user has said it again, so it counts from now. That goes too for the last part of a guess:
-    ///     a copy from before must not replace what they kept as it was.
-    ///   - saysRestDays: They have said of each day without time what it is. If not, the app still asks.
-    func save(
-        _ writer: Writer, guess: WeekGuess? = nil, evenIfSame: Bool = false, saysRestDays: Bool
-    ) throws {
+    /// - Parameter evenIfSame: The user has said it again, so it counts from now. That goes too for the last part of a
+    ///   guess: a copy from before must not replace what they kept as it was.
+    func save(_ writer: Writer, guess: WeekGuess?, evenIfSame: Bool = false) throws {
         let evenIfSame = try evenIfSame || guess == nil && writer.reader.weekGuess() != nil
         try writer.save(
             Profile(
@@ -159,7 +165,7 @@ public struct WeekSettings: Hashable, Sendable {
             plan[key] = marks.filter { $0.value == mark }.map(\.key.rawValue).sorted().json
         }
         let closed = restDays.filter { minutes[$0 - 1] == 0 }.sorted()
-        if saysRestDays || !closed.isEmpty || plan["restDays"] != nil { plan["restDays"] = closed.json }
+        plan["restDays"] = closed.json
         plan["daysCanMove"] = daysCanMove.json
         plan["longRunDays"] = longRunDays.json
         plan["restActivity"] = dayOff.rawValue.json
@@ -172,13 +178,6 @@ public struct WeekSettings: Hashable, Sendable {
         values["lifting"] = .object(lifting)
         values[WeekGuess.key] = guess?.json
         try writer.saveConfig(values, evenIfSame: evenIfSame)
-    }
-}
-
-extension Reader {
-    /// Settings from before there was a choice don't have it.
-    func hasSaidRestDays() throws -> Bool {
-        (try config()?.body.values ?? [:]).section("plan")["restDays"] != nil
     }
 }
 

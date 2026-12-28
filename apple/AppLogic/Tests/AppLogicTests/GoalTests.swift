@@ -95,7 +95,7 @@ extension Phone {
         if let answer {
             let race = try #require(known.possibleRace)
             #expect(
-                try known.openQuestions(phone.store.read { try WeekSettings($0)! }, nil).first
+                try known.openQuestions(phone.store.read { try WeekSettings($0)! }).first
                     == .wasRace(race))
             try phone.store.write(now: later) {
                 try $0.answer(Question.wasRace, .bool(answer), on: today.adding(days: 20), about: race.id)

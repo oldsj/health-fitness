@@ -32,8 +32,8 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     public internal(set) var steadyKm = 0.0
     public internal(set) var steadyMinutes = 0.0
     public internal(set) var longestRideMinutes = 0.0
-    /// Of all that was done, walks left out: effort × minutes. `nil` if nobody knows, as for a lift without a
-    /// length, or in a day from before there was one.
+    /// Of all that was done, walks left out: effort × minutes. `nil` if nobody knows, as in a day from
+    /// before there was one.
     public internal(set) var load: Double? = 0
     /// What is known of `load` when some of it isn't.
     var leastLoad: Double?
@@ -104,6 +104,9 @@ public struct DayLog: Hashable, Codable, Sendable {
     /// What the user said their longest run of the past month was. 0 is "I haven't run". Asked for
     /// once, and used only until there are 30 days of history.
     public var statedLongestKm: Double?
+    /// How many work sets a lift of theirs usually has. It stands in for one without known sets, also for one that is
+    /// added later. `nil` without any, or in a log from before there was one.
+    public private(set) var usualLiftSets: Int?
     /// The first workout is less than 30 days back, and the days before it are empty only by the user's word.
     /// So how far they ran this month is still a question. `nil` is no.
     public var hasEmptyStart: Bool?
@@ -118,6 +121,7 @@ public struct DayLog: Hashable, Codable, Sendable {
         self.from = from
         self.through = through
         self.statedLongestKm = statedLongestKm
+        usualLiftSets = Lift.usualSets(lifts)
         add(runs: runs, lifts: lifts, rides: rides, walks: walks, others: others, config: config)
     }
 
@@ -171,11 +175,12 @@ public struct DayLog: Hashable, Codable, Sendable {
                 }
             }
         }
+        let usual = usualLiftSets
         for lift in lifts where lift.counts(config) && seen.insert(lift.id).inserted {
             add(lift.day) {
                 $0.sessions = [lift.id]
                 $0.lifts = 1
-                $0.load = lift.load(config)?.value
+                $0.load = lift.load(config, usualSets: usual).value
                 $0.kinds = [.lift: 1]
                 $0.isTraining = true
                 $0.hasHeavyLegs = lift.isHeavyOnLegs(config)

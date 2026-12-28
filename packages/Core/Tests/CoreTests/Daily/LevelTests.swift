@@ -120,9 +120,11 @@ private struct TwoLevels {
         let seven = days(today.day.adding(days: -6), today.day)
         let usual = days(today.day.adding(days: -27), today.day.adding(days: -7))
         let isUsualKnown = !usual.contains { $0.load == nil } && load(usual) / 3 >= config.loadMinUsual
-        let sevenLoad = load(seven) + now.reduce(0) { $0 + $1.load(config) }
+        let sevenLoad = load(seven) + now.reduce(0) { $0 + $1.load(config, usualSets: log.usualLiftSets) }
         if level == .aggressive, isUsualKnown {
-            #expect(sevenLoad + (offer?.load(config) ?? 0) <= config.acwrHigh * load(usual) / 3 + 1e-6, place)
+            #expect(
+                sevenLoad + (offer?.load(config, usualSets: nil) ?? 0) <= config.acwrHigh * load(usual) / 3
+                    + 1e-6, place)
         }
         // What nobody knows of these days could be the most of them, and `sevenLoad` has only the rest of it.
         if extra == "opened" {
@@ -137,7 +139,9 @@ private struct TwoLevels {
             load(last) / 3 >= config.loadMinUsual
         {
             let most = (level == .relaxed ? 1 : 1.2) * load(last) / 3
-            let all = load(week) + ahead.reduce(0) { $0 + $1.load(config) } + offer.load(config)
+            let all =
+                load(week) + ahead.reduce(0) { $0 + $1.load(config, usualSets: log.usualLiftSets) }
+                + offer.load(config, usualSets: nil)
             #expect(all <= most + 1e-6, place)
             #expect(through >= today.day && !week.contains { $0.load == nil }, place)
         } else {
@@ -279,7 +283,9 @@ func noLevelLoosensALimit(level: TrainingLevel, part: Int) {
             person.history.lifts[index].sets = sets
             let pick = decide(
                 derive(person.history, config: person.config), person.today, config: person.config)
-            return pick.week.days.flatMap(\.workouts).reduce(0) { $0 + $1.load(person.config.training) }
+            return pick.week.days.flatMap(\.workouts).reduce(0) {
+                $0 + $1.load(person.config.training, usualSets: nil)
+            }
         }
         let (unknown, nothing) = (ahead(minutes: nil, sets: nil), ahead(minutes: 60, sets: 0))
         #expect(unknown <= nothing + 1e-6, "seed \(seed)")

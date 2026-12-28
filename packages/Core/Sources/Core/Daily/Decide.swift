@@ -203,7 +203,7 @@ final class Decision {
         }
 
         input.plannedKm = planned.first { $0.kind.isRun }?.run?.km ?? 0
-        input.plannedLoad = planned.reduce(0) { $0 + $1.load(config.training) }
+        input.plannedLoad = planned.reduce(0) { $0 + $1.load(config.training, usualSets: log.usualLiftSets) }
         input.isDone = isDone
         input.minutesAvailable = minutes
         input.minutesNeeded = planned.compactMap(\.minutes).max()
@@ -240,7 +240,9 @@ final class Decision {
     private static func isTooMuch(_ workouts: [Workout], _ input: DailyInput, _ config: Config) -> Bool {
         var input = input
         input.plannedKm = workouts.reduce(0) { $0 + ($1.run?.km ?? 0) }
-        input.plannedLoad = workouts.reduce(0) { $0 + $1.load(config.training) }
+        input.plannedLoad = workouts.reduce(0) {
+            $0 + $1.load(config.training, usualSets: input.log.usualLiftSets)
+        }
         return DailyRules(input, config: config).caution.points > 0
     }
 

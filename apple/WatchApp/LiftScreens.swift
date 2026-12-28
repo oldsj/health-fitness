@@ -64,7 +64,7 @@ struct LiftScreens: View {
         case .ill:
             Message(title: "Rest until it passes", text: "Your sets are saved.") {
                 Button("Finish the lift") { lifting.finish() }.buttonStyle(.main)
-                Button("I'm not ill") { model.saysNotIll() }.buttonStyle(.quiet)
+                Button("I'm not sick") { model.saysNotIll() }.buttonStyle(.quiet)
             }
         case .forgotten:
             Message(title: "Still lifting?", text: "Your last set was at \(lastSet).") {

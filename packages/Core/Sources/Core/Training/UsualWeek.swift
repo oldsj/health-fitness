@@ -1,5 +1,5 @@
-/// What the user's weeks usually hold, worked out from what they did. The app starts with it as a guess, until
-/// they keep or change it.
+/// What the user's weeks usually hold, worked out from what they did. The app starts with it as a guess, which
+/// follows them until they say something else.
 ///
 /// What the past can't tell isn't in it: whether a day off could be used, how much time there is on the others, and
 /// whether a fast run was meant to be one.
@@ -9,7 +9,7 @@ public struct UsualWeek: Hashable, Sendable {
         public var count: Int
         /// The weekdays that it is on in at least half of the weeks. 1 is Monday. Empty if it moves around.
         public var weekdays: [Int]
-        /// How long one usually is. `nil` if none of them says. A lift by its sets, not by the clock.
+        /// How long one usually is. `nil` if none of them says. A lift by its sets, never by the clock.
         public var minutes: Double?
     }
 
@@ -24,9 +24,17 @@ public struct UsualWeek: Hashable, Sendable {
     public var trainingDays = 0
     /// On how many of those they do two of these.
     public var doubleDays = 0
-    /// The one or two weekdays on which they run, lift or ride in at most one of the weeks. 1 is Monday. With more
-    /// than two it is empty: someone who trains little has no days off to speak of.
-    public var daysOff: [Int] = []
+    /// How many workouts there are in a week, walks too.
+    public var workouts = 0
+    /// The weekdays on which they run, lift or ride in at most one of the weeks. 1 is Monday.
+    public var unusedDays: [Int] = []
+    /// The same if there are one or two. With more it is empty: someone who trains little has no days off to speak of.
+    public var daysOff: [Int] { unusedDays.count > 2 ? [] : unusedDays }
+    /// The kinds add up to less than the weeks held, so one took the place of another in some of them. Then they
+    /// don't say how many of each kind are usual.
+    public var isMixUnclear: Bool {
+        [runs, lifts, rides, walks].reduce(0) { $0 + ($1?.count ?? 0) } < workouts
+    }
     /// How many weeks it is from.
     public var weeks: Int
 
@@ -37,7 +45,7 @@ public struct UsualWeek: Hashable, Sendable {
     }
 
     /// The last 8 weeks are looked at, and 4 with something in them are needed.
-    static let lookedAt = 8
+    public static let lookedAt = 8
     public static let needed = 4
 }
 
@@ -45,7 +53,12 @@ extension History {
     /// A week here is 7 days in a row that end yesterday, so that every one is whole on any day. One in which
     /// nothing was done, such as a holiday, isn't a usual one. After two of those in a row at the end, or with
     /// days that aren't known, nobody can say what is usual now.
-    public func usualWeek(_ config: TrainingConfig = TrainingConfig()) -> UsualWeek.Guess {
+    ///
+    /// - Parameter day: Look back from here instead of from today. From a Monday it is the same for all of that week.
+    public func usualWeek(_ config: TrainingConfig = TrainingConfig(), asOf day: LocalDate? = nil)
+        -> UsualWeek.Guess
+    {
+        let through = min(day ?? through, through)
         guard let from else { return .unknown(weeks: 0) }
         struct Session {
             var day: LocalDate
@@ -63,7 +76,7 @@ extension History {
             .easy: runs.map { Session(day: $0.day, minutes: $0.minutes) },
             .long: runs.filter(isLong).map { Session(day: $0.day, minutes: $0.minutes) },
             .lift: lifts.filter { $0.counts(config) }.map {
-                Session(day: $0.day, minutes: $0.workMinutes(config))
+                Session(day: $0.day, minutes: $0.sets.map(config.liftMinutes))
             },
             .ride: rides.filter { $0.countsForWeek(config) }.map {
                 Session(day: $0.day, minutes: $0.minutes)
@@ -103,7 +116,7 @@ extension History {
             [WorkoutKind.easy, .lift, .ride].map { Set((week[$0] ?? []).map(\.day)) }
         }
         func usual(_ counts: [Int]) -> Int { counts.sorted()[(counts.count - 1) / 2] }
-        let daysOff = (1...7).filter { weekday in
+        let unusedDays = (1...7).filter { weekday in
             training.count { $0.contains { $0.contains { $0.weekday == weekday } } } <= 1
         }
         let week = UsualWeek(
@@ -113,7 +126,11 @@ extension History {
             doubleDays: usual(
                 training.map { kinds in
                     kinds.reduce(Set()) { $0.union($1) }.count { day in kinds.count { $0.contains(day) } > 1 }
-                }), daysOff: daysOff.count > 2 ? [] : daysOff, weeks: used.count)
+                }),
+            workouts: usual(
+                used.map { week in
+                    [WorkoutKind.easy, .lift, .ride, .walk].reduce(0) { $0 + (week[$1] ?? []).count }
+                }), unusedDays: unusedDays, weeks: used.count)
         guard week.runs ?? week.lifts ?? week.rides ?? week.walks != nil else {
             return .unknown(weeks: used.count)
         }

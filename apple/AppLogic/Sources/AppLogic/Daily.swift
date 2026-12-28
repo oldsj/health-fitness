@@ -373,7 +373,10 @@ public struct WeekCell: Hashable, Sendable {
     public var kind: WorkoutKind
     /// `nil` for a workout that is over.
     public var workout: Core::Workout?
+    /// Not of a lift that is over: how long it took says little.
     public var minutes: Int?
+    /// The work sets of a lift that is over, if they are known.
+    public var sets: Int?
     public var state: State
     /// What the week first had here, if that kind of workout gave way. One that only moved to another
     /// day isn't a change.
@@ -408,14 +411,19 @@ extension Known {
                 day: day.day, kind: day.main.kind, workout: day.main, minutes: day.main.minutes,
                 state: day.day == today ? .today : .planned)
         }
+        if day.done.first == .lift {
+            let sets = history.lifts.filter { $0.day == day.day }.map(\.sets)
+            return WeekCell(
+                day: day.day, kind: .lift,
+                sets: sets.isEmpty || sets.contains(nil) ? nil : sets.reduce(0) { $0 + ($1 ?? 0) },
+                state: .done)
+        }
         if let done = day.done.first {
             var minutes = workouts.filter { $0.body.day.date == day.day && $0.body.isKind(done) }
                 .reduce(0) { $0 + $1.body.minutes }
             // Ours, before Health has it.
             if minutes == 0, done.isRun {
                 minutes = history.runs.filter { $0.day == day.day }.reduce(0) { $0 + $1.minutes }
-            } else if minutes == 0, done == .lift {
-                minutes = history.lifts.filter { $0.day == day.day }.reduce(0) { $0 + ($1.minutes ?? 0) }
             }
             return WeekCell(day: day.day, kind: done, minutes: Int(minutes.rounded()), state: .done)
         }

@@ -281,12 +281,29 @@ func log(
     }
 }
 
-/// The load of a lift comes from its sets: hours at home with little in them don't count, warm-ups aren't in `sets`,
-/// and one that nobody counted is an hour at most. Unknown isn't zero.
+/// The load of a lift comes from its sets and never from the clock. One that nobody counted has the user's usual
+/// number of sets, or 15, and an hour's worth at most. Unknown isn't zero.
 @Test func liftLoadIsFromSets() {
-    func load(_ minutes: Double?, _ sets: Int?) -> Double? {
-        Lift(id: "a", day: LocalDate("2026-03-03")!, minutes: minutes, sets: sets, legs: .none).load()?.value
+    func lift(_ ago: Int, _ minutes: Double?, _ sets: Int?, by effort: Effort? = nil) -> Lift {
+        Lift(
+            id: "\(ago)", day: today.adding(days: -ago), minutes: minutes, sets: sets, effort: effort,
+            legs: .none, isFromOtherApp: sets == nil)
     }
-    #expect(load(45, 13) == 195 && load(180, 13) == 195 && load(nil, 13) == 195)
-    #expect(load(45, nil) == 225 && load(180, nil) == 300 && load(nil, nil) == nil)
+    func load(_ new: Lift, after lifts: [Lift] = []) -> Double? {
+        DayLog(
+            lifts: [new] + lifts, from: today.adding(days: -90), through: today, config: TrainingConfig()
+        )[new.day]?.load
+    }
+    for minutes in [45.0, 180, nil] { #expect(load(lift(0, minutes, 13)) == 195) }
+    let usual = [lift(2, 60, 9), lift(4, 200, 10), lift(6, 30, 14)]
+    for minutes in [20.0, 144, 240, nil] {
+        #expect(load(lift(0, minutes, nil)) == 225)
+        #expect(load(lift(0, minutes, nil), after: usual) == 150)
+        #expect(load(lift(0, minutes, nil), after: [lift(2, 45, 40)]) == 300)
+        #expect(load(lift(0, minutes, nil, by: Effort(8)), after: usual) == 240)
+    }
+    // One that the watch adds later goes by the same number.
+    var log = DayLog(lifts: usual, from: today.adding(days: -90), through: today, config: TrainingConfig())
+    log.add(lifts: [lift(0, 240, nil)], config: TrainingConfig())
+    #expect(log[today]?.load == 150)
 }

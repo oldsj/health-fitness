@@ -403,11 +403,10 @@ extension DailyRules {
         #expect(rules(much, runs).caution.hasRunMore && isMore(rules(much, runs)))
         #expect(rules(much, runs).caution.points == 1)
 
-        // A usual week that nobody knows, a lift in it without a length, and hardly any training.
+        // A usual week that nobody knows, and hardly any training.
         #expect(!isMore(rules(much, known: 20)))
-        #expect(!isMore(rules(much + [lift(20, .none, minutes: nil)])))
         #expect(!isMore(rules([lift(8, .none), lift(1, .none), lift(3, .none)])))
-        // One without a length this week hides nothing of what is known, also on the same day.
+        // One without a length counts like the others, also on the same day.
         var second = lift(1, .none, minutes: nil)
         second.id = "second"
         #expect(isMore(rules(much + [second])))
