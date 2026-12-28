@@ -334,7 +334,7 @@ struct LiftSummaryScreen: View {
                     Text("\(lift.start.workoutName) done")
                         .font(.system(.title3, weight: .heavy).width(.expanded))
                         .accessibilityAddTraits(.isHeader)
-                    Text("\(lift.setsDone), \(minutes(lift)) min").font(.footnote)
+                    Text(lift.setsDone).font(.footnote)
                     Button("Done") { lifting.close() }
                         .buttonStyle(
                             MainButton(fill: AnyShapeStyle(PieceKind.lift.color), ink: PieceKind.lift.ink)
@@ -351,14 +351,6 @@ struct LiftSummaryScreen: View {
                 withAnimation(.pieceDrop) { isIn = true }
             }
         }
-    }
-
-    private func minutes(_ lift: LiftSession) -> Int {
-        max(
-            1,
-            Int(
-                ((lift.endedAt ?? lift.lastActivity).date.timeIntervalSince(lift.startedAt.date) / 60)
-                    .rounded()))
     }
 
     @ViewBuilder private func effort(_ lift: LiftSession) -> some View {

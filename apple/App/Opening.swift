@@ -61,6 +61,7 @@ private struct FirstPage: View {
             }
             // The largest text would leave no room for what the button is for.
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 22)
             .padding(.top, 8)
             .background(.paper)

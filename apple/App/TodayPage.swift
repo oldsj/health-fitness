@@ -612,6 +612,7 @@ struct FeelButtons: View {
                     button("Tired", .tired)
                     button("Sick", .ill)
                 }
+                .frame(maxWidth: .widestButton)
             }
         }
     }

@@ -82,17 +82,23 @@ struct AskForNights: View {
 /// The score with its word, or what stands in its place, and one sentence.
 private struct Headline: View {
     let report: RecoveryReport
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let score = report.score {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                let layout =
+                    size.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+                layout {
                     Text(score.value, format: .number)
                         .font(.system(.largeTitle, weight: .heavy).width(.expanded))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(score.band.name).font(.title3.weight(.bold))
                         ForEach(score.notes, id: \.self) {
                             Text($0).font(.subheadline).foregroundStyle(.quietText)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
