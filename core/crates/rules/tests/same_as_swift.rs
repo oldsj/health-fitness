@@ -81,6 +81,7 @@ fn rust_and_swift_say_the_same() {
             .join("\n")
     );
     assert_eq!(file.lines().count(), CASES);
+    assert_eq!(questions, 3 * CASES);
     // Every rule had its turn.
     assert_eq!(causes.len(), 20, "{causes:?}");
     println!("{questions} answers are the same");
@@ -511,7 +512,7 @@ fn limits(value: &Value) -> Limits {
     };
     Limits {
         blocked_runs: it.get("blockedRuns", |it| {
-            RunKinds::from_bits(int(it) as u8).unwrap()
+            RunKinds::from_bits(u8::try_from(int(it)).unwrap()).unwrap()
         }),
         forbids_runs: it.get("forbidsRuns", yes),
         max_run_km: it.maybe("maxRunKm", number),

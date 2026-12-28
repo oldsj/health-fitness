@@ -686,6 +686,13 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
 - **Builds:** [the core](architecture.md#the-rust-core), one rule at a time: pain first, then the daily plan and the load rules, then the rest.
 - **Order of the parts for pain:** the rules in Rust beside the Swift ones, which is done. Then joined to Swift with UniFFI and built for the watch and phone, first in a simulator. Then the apps use them, and the Swift ones go.
 - **Done when,** for each rule: the stories and the many invented cases give the same in both, on Linux and on a watch. No limit changes on the way: a mistake found in the Swift rules is fixed in both, as a change of its own.
+- **Before the Swift pain rules go,** the comparison also needs:
+  - two sore spots at once, in both orders, with different caps and with the same area
+  - every day of a story in place of three, so that a cap lifted a day early shows
+  - the exact edges: a visit that ends yesterday, today and tomorrow, a quiet sign as it runs out, and days off, worse days and unsettled days one below and one at their limit
+  - an error for every field in the file that Rust doesn't read, also inside a list of cases
+  - each of the 89 planted mistakes that nothing noticed: caught, or shown to change nothing.
+- **To settle in Swift first:** `suggestVisitDays` of 0 divides by zero, counting on the last day of the calendar never ends, and two visits with the same ID and time have no fixed order. No setting or screen of the app leads there today.
 
 ### 58. Plan with Claude by copy and paste
 

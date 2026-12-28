@@ -270,7 +270,7 @@ extension Config {
         pain.boneStressWeekShare = share(&random)
         pain.boneStressQualityShare = share(&random)
         training.runCapFloorKm = Double(random.int(2...5)) + share(&random)
-        training.minUsualWeekKm = Double(random.int(1...12))
+        training.minUsualWeekKm = Double(random.int(0...12))
         training.startRunsPerWeek = random.int(1...4)
         let shortest = random.int(5...12)
         training.breaks = [
