@@ -112,6 +112,7 @@ struct TodayPage: View {
             VStack(alignment: .leading, spacing: 24) {
                 possibleClot
                 SafetyLines(model.own.safety)
+                if known.wellbeing.isEasyOnly { OnlyEasy() }
                 if isAboutSoreSpots { rows }
                 if known.needsWeek { WeekWanted() } else if !known.hasPossibleClot { RecordYourOwn() }
                 VStack(spacing: 10) {
@@ -289,6 +290,7 @@ struct TodayPage: View {
 
     @ViewBuilder private var more: some View {
         VStack(spacing: 10) {
+            if known.wellbeing.isEasyOnly { OnlyEasy() }
             if let second = pick.second {
                 fact(
                     "Then \(second.workout.name.lowercased())",

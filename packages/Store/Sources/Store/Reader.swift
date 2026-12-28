@@ -204,6 +204,18 @@ public struct Reader {
         }
     }
 
+    /// The emergency signs after which a doctor allowed easy training and nothing more, each with the first day that
+    /// the user said so. They are open reports as long as the doctor hasn't allowed everything.
+    public func easyOnlyDays() throws -> [Report.Key: Day] {
+        try fetch(Answer.self, where: "question = ?", [Answer.doctorAllowsEasy]).reduce(into: [:]) {
+            days, answer in
+            // One that can't be read allows nothing.
+            for key in [Report.Key](json: answer.body.value) ?? [] {
+                days[key] = min(days[key] ?? answer.body.day, answer.body.day)
+            }
+        }
+    }
+
     public func feel(on day: Day) throws -> DayFeel? { try find(DayFeel.self, DayFeel.id(day: day))?.body }
 
     /// Every sore spot, closed ones included.

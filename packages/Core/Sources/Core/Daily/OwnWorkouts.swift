@@ -52,8 +52,9 @@ extension Decision {
         } else if !hasRun, let run, limits.allows(run), let km = run.run?.km {
             let most = run.run?.mostKm ?? normalRules.runCapKm
             own.run = OwnWorkouts.Run(
-                // After an emergency sign the first run is a short one, not only an easy one.
-                mostKm: normalRules.isBackFromEmergency ? min(most, km) : most,
+                // After an emergency sign the first run is a short one, not only an easy one, and so is every run
+                // while a doctor allows nothing more.
+                mostKm: normalRules.isBackFromEmergency || normalRules.isEasyOnly ? min(most, km) : most,
                 isEasyOnly: !limits.allows(.quality), isRunWalk: limits.isRunWalk, noHills: limits.noHills)
             if own.run?.isEasyOnly == true { own.run?.maxHeartRate = run.maxHeartRate }
             own.runAdvice = advice(against: run, from: softRules)

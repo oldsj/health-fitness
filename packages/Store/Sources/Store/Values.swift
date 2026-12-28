@@ -231,12 +231,25 @@ public struct Report: Hashable, FieldGroup {
     mutating func clear(_ clearing: Clearing) { cleared = cleared?.merged(with: clearing) ?? clearing }
 
     /// Two copies of one report have the same time and device.
-    struct Key: Hashable, Comparable {
+    public struct Key: Hashable, Comparable, FieldGroup {
         let at: Moment
         let deviceID: RecordID
-        static func < (a: Key, b: Key) -> Bool { (a.at, a.deviceID) < (b.at, b.deviceID) }
+
+        init(at: Moment, deviceID: RecordID) {
+            self.at = at
+            self.deviceID = deviceID
+        }
+
+        public static func < (a: Key, b: Key) -> Bool { (a.at, a.deviceID) < (b.at, b.deviceID) }
+
+        public static let keys: Set = ["at", "device_id"]
+        public init(_ fields: Fields) throws {
+            at = try fields.need("at")
+            deviceID = try fields.need("device_id")
+        }
+        public var json: JSON { .object(["at": at.json, "device_id": deviceID.json]) }
     }
-    var key: Key { Key(at: at, deviceID: deviceID) }
+    public var key: Key { Key(at: at, deviceID: deviceID) }
 }
 
 /// Something that stays until it is taken back: a pain sign, being ill, an emergency sign. It holds

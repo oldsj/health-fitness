@@ -111,6 +111,7 @@ extension RaceAdvice {
         case .boneInjury(let area): "The bone in your \(area.name) may be injured. It needs an OK first."
         case .worse(let area): "Your \(area.name) is getting worse."
         case .ill: "You're sick, or haven't had an easy run since."
+        case .easyOnly: "Your doctor said only easy for now."
         case .tooFar(let ratio) where ratio.isFinite:
             "The race is \(ratio.formatted(.number.precision(.fractionLength(0...1)))) times your longest run before it."
         case .tooFar: "You wouldn't have had a run before it."

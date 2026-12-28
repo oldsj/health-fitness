@@ -862,7 +862,7 @@ final class WeekPlanner: Sendable {
             lift.minutes = min(config.lifting.minutes, limits.maxMinutes ?? config.lifting.minutes)
             return lift
         }
-        let km = own.km ?? max(rounded(lengths.easyKm), RunLengths.shortestKm)
+        let km = own.km ?? easyRunKm
         guard km >= RunLengths.shortestKm else { return nil }
         var run = Workout(kind, title: own.km == nil ? "Run" : kind == .long ? "Long run" : "Easy run")
         run.own = own
@@ -876,6 +876,9 @@ final class WeekPlanner: Sendable {
         }
         return run
     }
+
+    /// How far an easy run of this week goes.
+    var easyRunKm: Double { max(rounded(lengths.easyKm), RunLengths.shortestKm) }
 
     /// Up to 3 runs of the last two weeks to do again, the newest first and each length once. Not a race or a hard
     /// one: nobody knows its steps. One that nobody named is what it looks like.

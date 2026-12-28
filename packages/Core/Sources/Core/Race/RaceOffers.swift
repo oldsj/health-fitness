@@ -26,6 +26,8 @@ public enum RaceAdvice: Hashable, Codable, Sendable {
     case worse(BodyArea)
     /// Ill, or not back to an easy run yet, in race week.
     case ill
+    /// A doctor allowed only easy training, in race week.
+    case easyOnly
     /// The race against the longest run before it.
     case tooFar(ratio: Double)
 }
@@ -79,7 +81,7 @@ extension RacePlanner {
         return offers
     }
 
-    func advice(for plan: RacePlan, isIll: Bool) -> [RaceAdvice] {
+    func advice(for plan: RacePlan, isIll: Bool, isEasyOnly: Bool) -> [RaceAdvice] {
         let isRaceWeek = (0...7).contains(goal.day.days(since: day))
         var advice: [RaceAdvice] = pain.compactMap { _, status in
             guard status.area.affectsRunning, status.state != .resolved else { return nil }
@@ -88,6 +90,7 @@ extension RacePlanner {
             return status.state == .worse && isRaceWeek ? .worse(status.area) : nil
         }
         if isIll, isRaceWeek { advice.append(.ill) }
+        if isEasyOnly, isRaceWeek { advice.append(.easyOnly) }
         if plan.verdict != .onHold {
             let ratio = plan.ratio ?? .infinity
             if ratio > config.race.ratioAdvise(km: goal.km) { advice.append(.tooFar(ratio: ratio)) }

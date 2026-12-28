@@ -344,9 +344,10 @@ public struct Known: Sendable {
 
         // How the user feels.
         reports = try reader.openReports()
+        let easyOnly = try reader.easyOnlyDays()
         let feel = WellbeingLog(
             days: (sent?.snapshot.derived.wellbeing.days ?? [])
-                + (try reader.all(DayFeel.self).map(WellbeingDay.init)))
+                + (try reader.all(DayFeel.self).map { try WellbeingDay($0, easyOnly: easyOnly) }))
         wellbeing = feel.status(on: today, training: log, config: config.pain)
         hasNewSoreSpot =
             try reader.answer(to: Answer.newSoreSpot, on: Day(today))?.body.value == .bool(true)
@@ -536,37 +537,41 @@ extension Ride {
 }
 
 extension Core::Report {
-    fileprivate init(_ saved: Store::Report) {
+    fileprivate init(_ saved: Store::Report, easyOnly: [Store::Report.Key: Day] = [:]) {
         // Closing a sore spot takes back what was in it. That only matters while it is closed.
         let cleared = saved.cleared.flatMap { cleared in
             Clearing.Reason(rawValue: cleared.reason.rawValue).map {
                 Clearing($0, day: cleared.on.date, at: cleared.at.date)
             }
         }
-        self.init(at: saved.at.date, deviceID: saved.deviceID.text, cleared: cleared)
+        self.init(
+            at: saved.at.date, deviceID: saved.deviceID.text, cleared: cleared,
+            easyOnlySince: easyOnly[saved.key]?.date)
     }
 }
 
 extension WellbeingDay {
-    fileprivate init(_ saved: Saved<DayFeel>) throws {
+    fileprivate init(_ saved: Saved<DayFeel>, easyOnly: [Store::Report.Key: Day]) throws {
         let feel = saved.body
         self.init(
             day: feel.day.date,
             feel: feel.feel.map { answer in
                 FeelAnswer(Feel(rawValue: answer.value.rawValue)!, at: answer.at.date)
             },
-            ill: feel.ill?.reports.map(Core::Report.init) ?? [],
-            emergencies: try feel.emergency.known())
+            ill: feel.ill?.reports.map { Core::Report($0) } ?? [],
+            emergencies: try feel.emergency.known(easyOnly: easyOnly))
     }
 }
 
 extension [String: Flag] {
     /// With the names the rules know. One they don't know was saved by a newer version of the app, and
     /// must not be ignored.
-    fileprivate func known<Name: RawRepresentable<String>>() throws -> [Name: [Core::Report]] {
+    fileprivate func known<Name: RawRepresentable<String>>(
+        easyOnly: [Store::Report.Key: Day] = [:]
+    ) throws -> [Name: [Core::Report]] {
         try reduce(into: [:]) { result, sign in
             guard let name = Name(rawValue: sign.key) else { throw StoreError.fromNewerApp }
-            result[name] = sign.value.reports.map(Core::Report.init)
+            result[name] = sign.value.reports.map { Core::Report($0, easyOnly: easyOnly) }
         }
     }
 }

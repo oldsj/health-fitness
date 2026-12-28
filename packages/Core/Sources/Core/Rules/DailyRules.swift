@@ -29,6 +29,8 @@ public enum RuleReason: Hashable, Codable, Sendable {
     case ill
     case easyDayAfterIll
     case easyDayAfterEmergency
+    /// A doctor allowed only easy training after an emergency sign.
+    case easyOnly
     case soreSpot(issueID: String, area: BodyArea, state: PainState, cause: PainCause)
     /// A new sore spot was reported on the watch and hasn't been described on the phone.
     case soreSpotNotDescribed
@@ -153,6 +155,8 @@ public struct DailyRules: Hashable, Codable, Sendable {
     let startWeek: Int?
     /// The easy day after an emergency sign is still to come. No race before that.
     let isBackFromEmergency: Bool
+    /// Every day is easy, also by hand, until a doctor allows everything.
+    let isEasyOnly: Bool
     /// Being ill, the easy days after it, and how the user feels.
     let wellbeing: Wellbeing
     /// How far the first run after being ill for days may go, until there was one.
@@ -222,8 +226,9 @@ public struct DailyRules: Hashable, Codable, Sendable {
                     return limits
                 case .ill:
                     // The easy day after an emergency sign is the end of that, also for someone who is
-                    // ill by now. Being ill is advice, but for how far the first run after it goes.
-                    var limits = isBackFromEmergency ? Self.easyDay : Limits()
+                    // ill by now, and so is what a doctor said. Being ill is advice, but for how far the first run
+                    // after it goes.
+                    var limits = isBackFromEmergency || isEasyOnly ? Self.easyDay : Limits()
                     limits.maxRunKm = entry.limits.maxRunKm
                     return limits
                 case .alreadyTrained, .afterRace, .restDue, .runDown, .takeItEasy, .spacing, .oldData:
@@ -232,8 +237,8 @@ public struct DailyRules: Hashable, Codable, Sendable {
             })
     }
 
-    /// The first day after being ill or after an emergency sign. For someone who is or was ill a race is still
-    /// their choice.
+    /// The first day after being ill or after an emergency sign, and every day while a doctor allows nothing more.
+    /// For someone who is or was ill a race is still their choice.
     private static let easyDay: Limits = {
         var limits = Limits.easy
         limits.blockedRuns.insert(.race)
@@ -300,10 +305,15 @@ public struct DailyRules: Hashable, Codable, Sendable {
             limits.ride = .none
             limits.allowsWalk = false
             fire(.ill, [.ill], limits)
-        } else if wellbeing.needsEasyDay || wellbeing.isFirstRunShort {
-            var limits = wellbeing.needsEasyDay ? Self.easyDay : Limits()
+        } else if wellbeing.needsEasyDay || wellbeing.isEasyOnly || wellbeing.isFirstRunShort {
+            var limits = wellbeing.needsEasyDay || wellbeing.isEasyOnly ? Self.easyDay : Limits()
             limits.maxRunKm = firstRunKm
-            fire(.ill, [wellbeing.wasEmergency ? .easyDayAfterEmergency : .easyDayAfterIll], limits)
+            fire(
+                .ill,
+                [
+                    wellbeing.wasEmergency
+                        ? .easyDayAfterEmergency : wellbeing.isEasyOnly ? .easyOnly : .easyDayAfterIll
+                ], limits)
         }
         // R2
         fire(.stop, for: pain.filter { $0.state == .stop })
@@ -478,10 +488,12 @@ public struct DailyRules: Hashable, Codable, Sendable {
         self.isShortRunLeft = isShortRunLeft
         var later = Limits.strictest(pain.map(\.laterLimits) + [startLimits])
         if let first = fired.first, first.rule == .emergency { later.tighten(with: first.limits) }
+        if wellbeing.isEasyOnly { later.tighten(with: Self.easyDay) }
         self.later = later
         self.start = startLimits
         self.startWeek = startWeek
         self.isBackFromEmergency = wellbeing.wasEmergency
+        self.isEasyOnly = wellbeing.isEasyOnly
         self.wellbeing = wellbeing
         self.firstRunKm = firstRunKm
         self.caution = caution

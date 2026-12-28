@@ -111,6 +111,27 @@ private func emergency(
         #expect(!status([emergency(5, clear(.doctor, 3))], runs: [run(1, 5)]).needsEasyDay)
     }
 
+    @Test func aDoctorCanAllowOnlyEasyDays() {
+        func only(_ daysAgo: Int, since: Int, _ cleared: Report.Clearing? = nil) -> WellbeingDay {
+            var day = emergency(daysAgo, cleared)
+            day.emergencies[.chestPain]![0].easyOnlySince = today.adding(days: -since)
+            return day
+        }
+        let first = status([only(5, since: 3)])
+        #expect(first.emergencies.isEmpty && first.isEasyOnly && first.wasEmergency)
+        // It has no end of its own, however many easy days there were.
+        let later = status([only(50, since: 48)], runs: (1...9).map { run($0, 5) })
+        #expect(later.isEasyOnly && !later.needsEasyDay)
+        // A copy that doesn't know the answer changes nothing, and neither does another sign's.
+        #expect(status([only(5, since: 3), emergency(5)]).isEasyOnly)
+        #expect(status([only(5, since: 3), emergency(2)]).emergencies == [.chestPain])
+        // Still nothing on the day itself.
+        #expect(status([only(0, since: 0)]).emergencies == [.chestPain])
+        // Everything is allowed again, and the easy day was one of those.
+        let over = status([only(9, since: 7, clear(.doctor, 1))], runs: [run(3, 5)])
+        #expect(!over.isEasyOnly && !over.needsEasyDay && over.emergencies.isEmpty)
+    }
+
     /// Nobody knows how hard a class was, so it isn't the easy day.
     @Test func anotherSportIsNoEasyDay() {
         var training = log([])

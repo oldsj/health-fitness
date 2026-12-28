@@ -296,6 +296,7 @@ extension Decision {
                 )
             case .easyDayAfterEmergency:
                 return ("This is your first day back after a warning sign", [.illness])
+            case .easyOnly: return ("Your doctor said only easy for now", [.illness])
             case .soreSpot(let id, _, let state, _):
                 guard let spot = rules.pain.first(where: { $0.issueID == id }) else { continue }
                 if state == .managed, fired.reasons.contains(.noCheckIn(issueID: id)) { continue }
@@ -504,7 +505,7 @@ extension Decision {
             return note(workout.kind, first)
         }
         // Only how far. In a run without a plan the watch says that once, on the way, unless nothing is left.
-        guard workout.kind.isRun, workout.run?.mostKm == nil else { return nil }
+        guard workout.kind.isRun, workout.run?.mostKm ?? 0 < RunLengths.shortestKm else { return nil }
         let km = workout.own?.km ?? RunLengths.shortestKm
         let tooFar = rulesForOwn.filter { $0.limits.maxRunKm.map { $0 + 1e-6 < km } ?? false }
         if tooFar.contains(where: { $0.rule == .painLimits }) {
@@ -541,6 +542,11 @@ extension Decision {
             guard note == nil, fired.rule == .painLimits, fired.limits.plannedShare < 1 else { return false }
             let written = planner.workout(.easy, on: day, fired.limits, minutes: nil, log)?.run?.km ?? 0
             return run.own?.km.map { $0 > written + 1e-6 } ?? true
+        }
+        if normalRules.isEasyOnly, note == nil, run.isFree {
+            return Reason(
+                text: "Your doctor said only easy for now, so keep it easy.", rule: .daily(.ill),
+                uses: [.illness])
         }
         let told = normalRules.pain.first { run.isFree && $0.isToldNoSpeed == true }
         var advice: [String] = []
@@ -600,7 +606,9 @@ extension Decision {
             let cause = cause(fired)
             return Reason(text: line(cause), rule: .daily(fired.rule), uses: cause.uses)
         }
-        if normalRules.isBackFromEmergency, let back = fired.first(where: { $0.rule == .ill }) {
+        if normalRules.isBackFromEmergency || normalRules.isEasyOnly,
+            let back = fired.first(where: { $0.rule == .ill })
+        {
             return say(back)
         }
         // The ones that hold for a choice by hand too.
@@ -664,7 +672,9 @@ extension Decision {
             let cause = cause(fired)
             return Reason(text: line(cause), rule: .daily(fired.rule), uses: cause.uses)
         }
-        if normalRules.isBackFromEmergency, let back = fired.first(where: { $0.rule == .ill }) {
+        if normalRules.isBackFromEmergency || normalRules.isEasyOnly,
+            let back = fired.first(where: { $0.rule == .ill })
+        {
             return say(back)
         }
         if let stop = fired.first(where: { $0.rule == .stop && $0.limits.allowsNoRun }) { return say(stop) }

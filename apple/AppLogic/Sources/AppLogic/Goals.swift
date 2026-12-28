@@ -84,6 +84,7 @@ extension RaceAdvice {
         case .boneInjury: "bone"
         case .worse: "worse"
         case .ill: "ill"
+        case .easyOnly: "easy"
         case .tooFar: "far"
         }
     }

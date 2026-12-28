@@ -1367,6 +1367,11 @@ public struct Answer: RecordBody {
     /// made without knowing it is offered that day.
     public static let newSoreSpot = "new_sore_spot"
 
+    /// The question that "Yes, but only easy for now" answers: does a doctor allow training after an emergency sign?
+    /// The value lists the reports that the user was shown, each with its `at` and `device_id`. The reports stay on
+    /// until a doctor allows everything, so a version that doesn't know this allows no training at all.
+    public static let doctorAllowsEasy = "doctor_allows_easy"
+
     public var day: Day
     public var question: String
     public var workoutUUID: RecordID?

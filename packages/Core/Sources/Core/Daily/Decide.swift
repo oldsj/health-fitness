@@ -492,7 +492,9 @@ final class Decision {
         // qualified said hold.
         let firm = normalRules.fired.filter { $0.rule == .emergency || $0.rule == .stop }.map(\.limits)
         limits = .strictest(firm + normalRules.pain.map(\.raceLimits))
-        if today.hasNewSoreSpot || normalRules.isBackFromEmergency { limits.blockedRuns = .all }
+        if today.hasNewSoreSpot || normalRules.isBackFromEmergency || normalRules.isEasyOnly {
+            limits.blockedRuns = .all
+        }
         return limits
     }
 
@@ -579,15 +581,25 @@ final class Decision {
         var limits = Limits.strictest(firm + normalRules.pain.map(\.limits.liftPart))
         // The first day after an emergency sign has what the app gives it. A new sore spot could be one to stop for.
         if today.hasNewSoreSpot || normalRules.isBackFromEmergency { limits.blockedRuns = .all }
-        if normalRules.isBackFromEmergency { limits.lift = .none }
+        // What a doctor said holds too: easy runs, and no lift in full.
+        if normalRules.isEasyOnly {
+            limits.blockedRuns.formUnion([.long, .quality, .race])
+            limits.maxRunKm = planner.easyRunKm
+        }
+        if normalRules.isBackFromEmergency || normalRules.isEasyOnly { limits.lift = .none }
         return limits
     }
 
-    /// The furthest for a run without a plan. It holds on every day, also when no run is better.
-    var mostOfOwnRun: Double? { rulesForOwn.compactMap(\.limits.maxRunKm).min() }
+    /// The furthest for a run without a plan. It holds on every day, also when no run is better. While a doctor allows
+    /// only easy ones it is an easy run, because a long easy run is still a long one.
+    var mostOfOwnRun: Double? {
+        (rulesForOwn.map(\.limits.maxRunKm) + [normalRules.isEasyOnly ? planner.easyRunKm : nil])
+            .compactMap(\.self).min()
+    }
 
-    /// No run is better today, or none worth the name is left.
+    /// No run is better today, none worth the name is left, or a doctor allows only easy ones.
     var isRunAgainstAdvice: Bool {
+        if normalRules.isEasyOnly { return true }
         if let mostOfOwnRun, mostOfOwnRun < RunLengths.shortestKm { return true }
         let against = rulesForOwn.filter { $0.rule != .gettingWorse || !normalRules.isShortRunLeft }
         return Limits.strictest(against.map(\.limits)).allowsNoRun

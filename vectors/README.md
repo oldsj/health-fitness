@@ -45,7 +45,7 @@ swift run pick ../../vectors/days.json 2 13a
 | `night`, `feel` | Last night against the usual, and the answer this morning. `hours_before` are the nights before it, the latest first. Without `usual_hours` the usual sleep isn't known yet, so sleep is no part of the score |
 | `spots` | Open sore spots: how many days ago each was opened, and a story as in `pain.json` |
 | `new_sore_spot` | A sore spot was reported this morning and isn't described yet |
-| `emergency` | An emergency sign `days_ago`, and a doctor's OK `cleared_days_ago`. Without that there was none |
+| `emergency` | An emergency sign `days_ago`, and a doctor's OK `cleared_days_ago`, or one for easy training only, `easy_only_days_ago`. Without either there was none |
 | `sick` | Sick from `days_ago` on, and the day that it had passed, `passed_days_ago` |
 | `choice` | What the user picked by hand |
 | `expect` | What must come out: `pick`, and where it matters `km`, `minutes`, `light`, `reason`, `rule`, `score`, and the `verdict` of a race. `week` is Monday to Sunday, done or planned, with two on a day joined by `+`. `week_minutes` is by weekday. `change_today` is all of Change today in its order: the swaps, the user's `own`, then everything else, with `km`, `light`, the `rule` of its line, and `most_km` for a run without a plan that says one. `left_out` has the kinds that are missing, by the rule that says why. `safety` has the lines about what to watch for |

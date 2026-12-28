@@ -258,6 +258,7 @@ fn reason(name: &'static str, inside: &Seen, units: Units) -> Option<Part> {
         "ill" => "being ill",
         "easyDayAfterIll" => "just back after being ill",
         "easyDayAfterEmergency" => "first day back after a warning sign",
+        "easyOnly" => "a doctor said only easy training for now",
         "soreSpot" => {
             part.maybe("where", inside.word("area").map(super::sore_spots::place));
             part.maybe("state", inside.word("state"));

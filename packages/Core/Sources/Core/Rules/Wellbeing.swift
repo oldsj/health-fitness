@@ -16,11 +16,17 @@ public enum EmergencySign: String, Hashable, Codable, Sendable, CaseIterable, Co
     case chestPain = "chest_pain"
     case fainted
     case shortOfBreath = "short_of_breath"
-    /// The watch has one button for the three above.
+    /// The watch has one button for all but the back.
     case chestFaintOrBreath = "chest_faint_or_breath"
     /// Back pain with numb, weak or tingling legs, numbness around the genitals, or new bladder
     /// or bowel trouble.
     case backNerves = "back_nerves"
+    // An older version of the app doesn't know the ones from here on. It opens no day with one of them.
+    /// Pain in an arm, the jaw, the neck or the upper back that comes with effort.
+    case painWithEffort = "pain_with_effort"
+    case almostFainted = "almost_fainted"
+    /// A racing heart with dizziness.
+    case racingHeart = "racing_heart"
 }
 
 /// What the user said about one day. Pass every version there is, in any order.
@@ -80,12 +86,15 @@ public struct WellbeingLog: Hashable, Codable, Sendable {
                 for report in versions.flatMap({ $0.emergencies[sign] ?? [] }).merged()
                 where !report.wasTakenBack(withinMinutes: config.emergencyUndoMinutes) {
                     let cleared = report.cleared.flatMap { $0.reason == .doctor ? $0.day : nil }
-                    if let cleared, reportedOn < day {
-                        easyFrom.append((max(min(cleared, day), reportedOn.adding(days: 1)), true))
+                    // The easy day can be one of those before the doctor allowed everything.
+                    let allowed = [cleared, report.easyOnlySince].compactMap(\.self).min()
+                    if let allowed, reportedOn < day {
+                        easyFrom.append((max(min(allowed, day), reportedOn.adding(days: 1)), true))
+                        if cleared == nil { status.isEasyOnly = true }
                     } else {
                         // Cleared the same day is still no more training that day.
                         signs.insert(sign)
-                        status.isCleared = status.isCleared && cleared != nil
+                        status.isCleared = status.isCleared && allowed != nil
                     }
                 }
             }
@@ -230,6 +239,8 @@ public struct Wellbeing: Hashable, Codable, Sendable {
     public var emergencies: [EmergencySign] = []
     /// A doctor said it's OK, but the sign was today.
     public var isCleared = true
+    /// After an emergency sign a doctor allowed easy training and nothing more. It lasts until they allow everything.
+    public var isEasyOnly = false
     public var isIll = false
     /// How many easy days still come first, after being ill or after an emergency sign.
     public var easyDaysLeft = 0

@@ -476,9 +476,12 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 
 | Phone | Watch, no scrolling |
 | --- | --- |
-| Chest pain or pressure | Chest pain, fainted or very short of breath |
+| Chest pain or pressure | Chest pain, fainted or very short of breath. *Or almost fainted, a racing heart and dizzy, or pain in arm, jaw or neck with effort* |
+| Pain in an arm, the jaw, neck or upper back with effort | (same button) |
 | Fainted | (same button) |
+| Almost fainted | (same button) |
 | Very short of breath | (same button) |
+| Racing heart with dizziness | (same button) |
 | Back pain with numb, weak or tingling legs. *Or numb between the legs, or new bladder or bowel trouble* | Back pain with numb or weak legs, with the same small text |
 | A sore spot | A sore spot |
 | Just sick | Just sick |
@@ -487,9 +490,10 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 
 - Rest timers and haptics stop. Logged sets are saved, and the lift is paused. A run is ended and saved, without asking.
 - No run or lift is offered on either device, the complication included. "It has passed" closes this screen but doesn't bring training back.
-- After "It has passed": "No more today. Talk to a doctor before you train again, even if you feel fine now." Today then shows no workout, only "A doctor says I can train". After that, one easy day comes first.
+- After "It has passed": "No more today. Get this checked today, even if it has passed. Talk to a doctor before you train again." Today then shows no workout, only "A doctor says I can train". It asks "Did a doctor say that you can train again?", with "Yes, a doctor said so" and "Yes, but only easy for now". After that, one easy day comes first.
+- After "only easy for now", Today on the phone has a card below the pick: "Only easy for now. Easy runs, light lifts and no race, until a doctor allows everything.", with "A doctor allows everything", which asks once more. The reason says it too, on both devices: "Your doctor said only easy for now, so today is easy."
 
-**A sore spot.** On Today it opens the check-in, or a new issue. On the watch a new spot can't be described, so running is off for today: "Describe it on your phone when you can." During a run: "Stop running", with End the run or Keep recording. During a lift: "Stop front squat. Carry on with the rest?" It isn't a miss, and the check-in comes in the evening.
+**A sore spot.** On Today it opens the check-in, or a new issue. One in the wrist, elbow, shoulder or upper back has a line of its own, when it is added and on its page: "Comes with effort, goes with rest? It can be your heart. Call a doctor today." On the watch a new spot can't be described, so running is off for today: "Describe it on your phone when you can." During a run: "Stop running", with End the run or Keep recording. During a lift: "Stop front squat. Carry on with the rest?" It isn't a miss, and the check-in comes in the evening.
 
 **Just sick** sets the feel to Sick.
 
@@ -807,7 +811,7 @@ These came up while drawing the screens. Points 1 to 3 are now in recommendation
 
 | # | Point | Answer |
 | --- | --- | --- |
-| 1 | After an emergency sign "has passed" | No training until the user confirms a doctor says it's OK, then an easy day first |
+| 1 | After an emergency sign "has passed" | No training until the user confirms a doctor says it's OK, then an easy day first. Only easy days while the doctor allows nothing more |
 | 2 | "Just finish" on the same day | Its own option with its own verdict, when a target time was set |
 | 3 | Rounding for miles | Down to the nearest quarter mile, for runs and limits |
 | 4 | A dull spread ache when hopping, in a bone area | Still `worse`. Both hop questions are asked |

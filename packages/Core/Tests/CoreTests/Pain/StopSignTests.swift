@@ -115,7 +115,10 @@ import Testing
 
     /// Each of them rules out everything until a doctor says it's OK.
     @Test func everyEmergencySignEndsTraining() {
-        let signs = ["chest_pain", "fainted", "short_of_breath", "chest_faint_or_breath", "back_nerves"]
+        let signs = [
+            "chest_pain", "fainted", "short_of_breath", "chest_faint_or_breath", "back_nerves",
+            "pain_with_effort", "almost_fainted", "racing_heart",
+        ]
         #expect(signs == EmergencySign.allCases.map(\.rawValue))
         for name in signs {
             for daysAgo in [0, 1, 40] {

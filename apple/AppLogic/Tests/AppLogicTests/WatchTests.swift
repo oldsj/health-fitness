@@ -378,6 +378,38 @@ private func aStopTakesTheRunAwayOnBoth(_ stop: Stop, isOnWatch: Bool) async thr
     #expect(try !hasRun(#require(try pair.today(at: later)?.pick)))
 }
 
+/// "Yes, but only easy for now": every day is easy on both, also by hand, until the doctor allows everything.
+@Test func onlyEasyForNowHoldsOnBoth() async throws {
+    let pair = try await Pair()
+    let before = now.addingTimeInterval(-3 * 86_400)
+    try pair.phone.store.write(now: before) {
+        try $0.reportEmergency(EmergencySign.fainted.rawValue, on: Day(today.adding(days: -3)))
+    }
+    #expect(try pair.phone.known().decide().limits.allowsNoRun)
+    try pair.phone.store.write(now: now) {
+        try $0.allowOnlyEasy(after: $0.reader.openReports(), today: Day(today))
+    }
+    try pair.sendDay()
+    for known in [try pair.phone.known(), try #require(try pair.today()).known] {
+        #expect(known.wellbeing.emergencies.isEmpty && known.wellbeing.isEasyOnly)
+        #expect(!known.decide().limits.allowsNoRun)
+        for kind in [WorkoutKind.quality, .long, .race] {
+            #expect(known.decide(choosing: Choice(kind)).pick.kind != kind)
+        }
+    }
+
+    // A new sign ends all training again, and a doctor who allows everything ends that too.
+    try pair.watch.store.write(now: now) {
+        try $0.reportEmergency(EmergencySign.racingHeart.rawValue, on: Day(today))
+    }
+    try pair.send(pair.watchSide, to: pair.phoneSide, at: now)
+    #expect(try pair.phone.known().wellbeing.emergencies == [.racingHeart])
+    try pair.phone.store.write(now: now) {
+        try $0.takeBack($0.reader.openReports(), because: .doctor, undoMinutes: 0, today: Day(today))
+    }
+    #expect(try !pair.phone.known().wellbeing.isEasyOnly)
+}
+
 /// A lock hides advice, never a limit. Here nothing is known of the past, so everything is locked.
 @Test(arguments: Stop.allCases, [true, false])
 private func aStopHoldsWhileEverythingIsLocked(_ stop: Stop, isOnWatch: Bool) async throws {

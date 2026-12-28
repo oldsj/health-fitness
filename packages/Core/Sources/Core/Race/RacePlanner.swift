@@ -12,7 +12,8 @@ public func racePlan(for goal: RaceGoal, _ history: History, config: Config) -> 
     planner.addWeeksNeeded(to: &plan)
     let health = history.wellbeing.status(on: day, training: log, config: config.pain)
     plan.offers = planner.offers(for: plan)
-    plan.advice = planner.advice(for: plan, isIll: health.isIll || health.needsEasyDay)
+    plan.advice = planner.advice(
+        for: plan, isIll: health.isIll || health.needsEasyDay, isEasyOnly: health.isEasyOnly)
     plan.prediction = planner.prediction(from: history.results)
     return plan
 }

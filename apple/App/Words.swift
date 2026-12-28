@@ -283,15 +283,26 @@ extension PainStatus.Suggestion {
     }
 }
 
+extension BodyArea {
+    /// Pain from the heart can be felt here.
+    var canBeHeart: Bool { [.upperBack, .shoulder, .elbow, .wrist].contains(self) }
+    static let canBeHeart = "Comes with effort, goes with rest? It can be your heart. Call a doctor today."
+}
+
 extension EmergencySign {
     /// What the phone asks about, one by one.
-    static let phoneChoices: [EmergencySign] = [.chestPain, .fainted, .shortOfBreath, .backNerves]
+    static let phoneChoices: [EmergencySign] = [
+        .chestPain, .painWithEffort, .fainted, .almostFainted, .shortOfBreath, .racingHeart, .backNerves,
+    ]
 
     var choice: String {
         switch self {
         case .chestPain: "Chest pain or pressure"
+        case .painWithEffort: "Pain in an arm, the jaw, neck or upper back with effort"
         case .fainted: "Fainted"
+        case .almostFainted: "Almost fainted"
         case .shortOfBreath: "Very short of breath"
+        case .racingHeart: "Racing heart with dizziness"
         case .chestFaintOrBreath: "Chest pain, fainted or very short of breath"
         case .backNerves: "Back pain with numb, weak or tingling legs"
         }

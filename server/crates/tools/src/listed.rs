@@ -97,6 +97,7 @@ const ANSWER: Open = Tagged(
         ("left_out", ABOUT_A_WORKOUT),
         ("was_race", ABOUT_A_WORKOUT),
         ("new_sore_spot", With(PainAndIllness, &ABOUT_A_DAY)),
+        ("doctor_allows_easy", Never),
         ("longest_run_km", Never),
         ("trained_legs", Never),
         ("keep_rest", Never),
@@ -647,6 +648,7 @@ const RULE_REASON: Open = Cases(&[
     ("ill", With(PainAndIllness, &EMPTY)),
     ("easyDayAfterIll", With(PainAndIllness, &EMPTY)),
     ("easyDayAfterEmergency", With(PainAndIllness, &EMPTY)),
+    ("easyOnly", With(PainAndIllness, &EMPTY)),
     (
         "soreSpot",
         With(

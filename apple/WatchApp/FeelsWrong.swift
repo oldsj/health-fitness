@@ -42,7 +42,15 @@ struct FeelsWrong: View {
     private var choices: some View {
         ScrollView {
             VStack(spacing: 3) {
-                emergency(.chestFaintOrBreath) { Text(EmergencySign.chestFaintOrBreath.choice) }
+                emergency(.chestFaintOrBreath) {
+                    VStack(spacing: 0) {
+                        Text(EmergencySign.chestFaintOrBreath.choice)
+                        Text(
+                            "Or almost fainted, a racing heart and dizzy, or pain in arm, jaw or neck with effort"
+                        )
+                        .font(.system(size: small)).fontWeight(.regular)
+                    }
+                }
                 emergency(.backNerves) {
                     VStack(spacing: 0) {
                         Text("Back pain with numb or weak legs")
@@ -232,7 +240,7 @@ struct NoTraining: View {
             text: (model.lifting.isOn ? "Your sets are saved. " : "")
                 + (isCleared
                     ? "Tomorrow starts with an easy day."
-                    : "Talk to a doctor before you train again, even if you feel fine now.")
+                    : "Get this checked today, even if it has passed. Talk to a doctor before you train again.")
         ) {
             if !isCleared, emergencies.isEmpty {
                 Text("You said this on your phone. Once a doctor says you can train, say it there.")
@@ -249,6 +257,9 @@ struct NoTraining: View {
                     try $0.takeBack(
                         emergencies, because: .doctor, undoMinutes: 0, today: Day(model.day))
                 }
+            }
+            Button("Yes, but only easy for now") {
+                model.save { try $0.allowOnlyEasy(after: emergencies, today: Day(model.day)) }
             }
         }
     }

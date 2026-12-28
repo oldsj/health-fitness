@@ -92,17 +92,20 @@ public struct DayStory: Decodable, Sendable {
         public let story: PainStory
     }
 
-    /// An emergency sign, and a doctor's OK since then.
+    /// An emergency sign, and a doctor's OK since then, or only for easy training.
     public struct Emergency: Decodable, Sendable {
         public let daysAgo: Int
         public let clearedDaysAgo: Int?
+        public let easyOnlyDaysAgo: Int?
 
         fileprivate func wellbeing(before day: LocalDate, midnight: Date) -> WellbeingDay {
             func at(_ ago: Int) -> Date { midnight.addingTimeInterval(Double(-ago) * 86_400 + 18_000) }
             let cleared = clearedDaysAgo.map {
                 Report.Clearing(.doctor, day: day.adding(days: -$0), at: at($0))
             }
-            let report = Report(at: at(daysAgo), deviceID: "phone", cleared: cleared)
+            let report = Report(
+                at: at(daysAgo), deviceID: "phone", cleared: cleared,
+                easyOnlySince: easyOnlyDaysAgo.map { day.adding(days: -$0) })
             return WellbeingDay(day: day.adding(days: -daysAgo), emergencies: [.chestPain: [report]])
         }
     }
