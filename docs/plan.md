@@ -650,6 +650,7 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
 
 - **Builds:** [Relaxed, Normal and Aggressive](recommendation.md#how-much-to-train): the setting, what each level changes in the week and the day, and the line that says why. Beside it, [what you like and what is only needed](recommendation.md#what-you-like-and-what-is-only-needed). It comes before the rules move to Rust, so that they move once.
 - **What it changes on Normal:** only what follows from the [load of a lift](recommendation.md#lifting-load), which came with it. Hours at home with few sets no longer count as more training than usual, and an imported lift without a length has a load now.
+- **Left over from counting walks and short runs by size:** the week strip shows a short jog as rest, "won't fit" in the settings leaves out long planned walks, the text for Claude has no effort for a walk, and on a day off the ride that the user likes is offered even after a much bigger week than usual.
 - **Done when:** the four example weeks are vectors. A level alone never changes the number, length or weight of lifts. Normal gives every pick of today, unchanged. On no level does a pain rule, `run_cap` or a missing score let more through than on Normal. A change of level counts the same day, and nothing that was done is lost.
 
 ### 53. Lifting at your own pace

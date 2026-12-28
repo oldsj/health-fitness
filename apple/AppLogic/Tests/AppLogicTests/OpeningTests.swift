@@ -283,7 +283,7 @@ func aGuessComesBackAfterWhatWasInTheWay(_ what: String) async throws {
     // The two lifts stay, and have a day each, until the user says something else.
     case "really less":
         #expect(last.mix.runs == 2 && last.mix.lift == 2 && last.closedDays == [1, 5])
-        #expect(last.workoutsTooMany == 0)
+        #expect(try last.workoutsTooMany == 0 && phone.settings().guess?.holdsLifts == true)
         try change { $0.mix.lift = 0 }
         try phone.store.guessWeek(phone.known(at: now.addingTimeInterval(68 * 86_400)), locale: locale)
         #expect(try phone.settings().week?.mix.lift == 0)
