@@ -81,7 +81,13 @@ final class BackgroundTime {
     private var task = UIBackgroundTaskIdentifier.invalid
     private(set) var isOver = false
 
-    init() { task = UIApplication.shared.beginBackgroundTask { [weak self] in self?.end() } }
+    /// - Parameter onOver: Ends what is going on. It has a few seconds.
+    init(_ onOver: @escaping @MainActor () -> Void = {}) {
+        task = UIApplication.shared.beginBackgroundTask { [weak self] in
+            onOver()
+            self?.end()
+        }
+    }
 
     func end() {
         isOver = true

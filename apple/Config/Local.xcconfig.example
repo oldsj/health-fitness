@@ -2,3 +2,8 @@
 
 DEVELOPMENT_TEAM = TEAMID
 BUNDLE_ID_PREFIX = com.example
+
+// Your own server, without https:// (a // would begin a comment here). LAB is for the test copy. Leave both out if you
+// have none.
+// SERVER_HOST_LIVE = training.example.com
+// SERVER_HOST_LAB = training-lab.example.com

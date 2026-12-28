@@ -23,7 +23,7 @@ public final class Writer {
     public let reader: Reader
     public private(set) var now: Moment
     let deviceID: RecordID
-    let role: Store.Role
+    public let role: Store.Role
     /// What was changed so far, one entry per record, in its last version.
     var changes: [Record] {
         order.compactMap { changed[$0] }

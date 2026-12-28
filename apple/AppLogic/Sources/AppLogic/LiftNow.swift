@@ -221,10 +221,14 @@ extension Store {
     ///
     /// The last sets may still be on their way from a watch that is out of reach, so this waits longer. If one comes in
     /// later, it is added.
+    ///
+    /// A lift that is still coming from the server only looks open: its end can be in the part that isn't here yet.
     public func endLiftsLeftOpen(now: Date, in timeZone: TimeZone) throws {
         let open = try read { reader in
-            try reader.lifts().filter { $0.state == .live && $0.hasWork }
-                .compactMap { try reader.lift($0.id) }
+            let live = try reader.lifts().filter { $0.state == .live && $0.hasWork }
+            guard !live.isEmpty else { return [LiftSession]() }
+            let coming = try reader.liftsStillComing(now: now)
+            return try live.filter { !coming.contains($0.id) }.compactMap { try reader.lift($0.id) }
         }.filter {
             $0.isLeftOpen(at: now, in: timeZone) && !$0.asksAboutDiscard
                 && now.timeIntervalSince($0.lastActivity.date) >= 4 * LiftSession.longBreak

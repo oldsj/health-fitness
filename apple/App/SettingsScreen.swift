@@ -82,6 +82,7 @@ struct SettingsScreen: View {
                     """)
             }
             NightlyRows()
+            ServerRows()
             #if DEBUG
                 ClaudeRow()
                 TestRows()

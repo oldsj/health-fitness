@@ -113,11 +113,23 @@ public struct Exchange: Sendable {
 
     /// Everything the other device hasn't confirmed, in the order it was saved and in parts that fit.
     /// Empty before the two have heard of each other.
-    public func unsent() throws -> [Data] {
+    public func unsent(now: Date = .now) throws -> [Data] {
         guard let peer else { return [] }
         try connect(to: peer, now: .now)
         try store.write(now: .now) { try $0.holdBackImports(from: peer) }
-        return try parts(store.read { try $0.unsent(to: peer, limit: .max) })
+        return try parts(
+            store.read { reader in
+                let all = try reader.unsent(to: peer, limit: .max)
+                // The watch would end a lift that is only half here. It goes once the server was read.
+                let coming = try reader.liftsStillComing(now: now)
+                guard !coming.isEmpty else { return all }
+                return all.filter { record in Self.lift(of: record).map { !coming.contains($0) } ?? true }
+            })
+    }
+
+    static func lift(of record: Record) -> RecordID? {
+        guard record.kind == .liftEvent, case .object(let fields) = record.body else { return nil }
+        return fields["session_id"].flatMap(RecordID.init(json:))
     }
 
     /// Only what was just saved, so that a set is on its way at once and a long lift isn't sent again with
@@ -138,12 +150,7 @@ public struct Exchange: Sendable {
     /// Where to cut: as near to the middle as it can be without cutting a lift in two. The other device would show
     /// the first half of an old one as under way.
     private func middle(of records: [Record]) -> Int {
-        func lift(_ index: Int) -> JSON? {
-            guard records[index].kind == .liftEvent, case .object(let fields) = records[index].body else {
-                return nil
-            }
-            return fields["session_id"]
-        }
+        func lift(_ index: Int) -> RecordID? { Self.lift(of: records[index]) }
         let half = records.count / 2
         let places = (0...half).lazy.flatMap { [half - $0, half + $0] }.filter {
             (1..<records.count).contains($0)

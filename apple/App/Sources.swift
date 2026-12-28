@@ -99,7 +99,7 @@ struct SourcesScreen: View {
             } footer: {
                 Text(
                     """
-                    It stays on this iPhone and your watch. To change what the app may read, open the Health app, \
+                    \(model.whereHealthStays) To change what the app may read, open the Health app, \
                     tap your picture, then Apps.
                     """)
             }
@@ -221,7 +221,9 @@ struct MoreHealth: View {
                 }
             ) {
                 Section {
-                    line("iphone", "It all stays on this iPhone. Nothing goes to a server or to an AI.")
+                    line(
+                        "iphone", "All of this stays on this iPhone. None of it goes to a server or to an AI."
+                    )
                     line("hexagon", "Today's workout is picked from the same things as before.")
                     line(
                         "eye.slash",

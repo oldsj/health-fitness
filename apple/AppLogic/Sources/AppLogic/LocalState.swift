@@ -91,6 +91,8 @@ public struct LocalState: Codable, Equatable, Sendable {
         case liftsMayBeMissing
         /// The last copy is old and lifts came in since, or many did.
         case newLifts
+        /// The user's server has a copy, also if a little still waits, and only the file is old or missing.
+        case fileIsOld
         case other
     }
 
@@ -98,18 +100,28 @@ public struct LocalState: Codable, Equatable, Sendable {
     ///
     /// A date that is still to come is from a time when the clock was wrong, and says nothing.
     ///
-    /// - Parameter lifts: `Reader.liftCount`.
-    public func needsCopy(now: Date, lifts: Int) -> CopyNeed? {
+    /// - Parameters:
+    ///   - lifts: `Reader.liftCount`.
+    ///   - server: Once it has confirmed all lifts, they have a second copy. A file is still wanted every two weeks.
+    public func needsCopy(now: Date, lifts: Int, server: ServerLink? = nil) -> CopyNeed? {
         let copy = lastCopy.flatMap { $0 <= now ? $0 : nil }
+        let onServer = server?.liftsSent ?? 0
         // A copy from before the first lift has none of them.
-        if lifts > 0, copiedLifts == 0 || copiedLifts == nil && copy == nil { return .liftsHaveNone }
-        if lifts > 0, copiedLifts == nil { return .liftsMayBeMissing }
+        if lifts > 0, onServer == 0 {
+            if copiedLifts == 0 || copiedLifts == nil && copy == nil { return .liftsHaveNone }
+            if copiedLifts == nil { return .liftsMayBeMissing }
+        }
         // Many at once, such as an import, don't wait either.
-        if let copiedLifts, lifts - copiedLifts >= Self.newLiftsThatDoNotWait { return .newLifts }
+        if lifts - max(copiedLifts ?? 0, onServer) >= Self.newLiftsThatDoNotWait { return .newLifts }
         if let last = copy ?? (firstOpened <= now ? firstOpened : nil),
             now.timeIntervalSince(last) < Double(Self.daysBetweenCopies) * 86_400
         {
             return nil
+        }
+        // The server can be away, or not take the key any more. Then the newest ones are only here.
+        if onServer > 0, lifts > max(copiedLifts ?? 0, onServer) { return .newLifts }
+        if let server, onServer > 0 || server.sentAllAt != nil || server.hasReadAll && !server.hasNew {
+            return .fileIsOld
         }
         return copiedLifts.map { lifts > $0 } == true ? .newLifts : .other
     }

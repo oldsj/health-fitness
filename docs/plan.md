@@ -26,7 +26,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | Feel: fine, tired, ill, or an emergency sign | Runs recorded by our own app (steps 44 and 45) |
 | All the pain rules: opening an issue on the phone, check-ins on the watch, "stop and see someone", visits | Opening a pain issue on the watch. A new sore spot reported there, under "Something feels wrong", takes running off for today until it is described on the phone |
 | Change today: easier, something else, or not today | Sets and weights. On a lift day it says "Lift", names any sore area to avoid, and the owner logs in StrongLifts. The lift logger (step 20) takes over once there are workouts in the app |
-| Works with the phone locked or off, once the phone has synced | Notifications, charts, server backup. A file export covers backup until step 21 |
+| Works with the phone locked or off, once the phone has synced | Notifications, charts, server backup. A file export covers backup until the server is live in step 21 |
 
 **Why no recovery score yet.** The rules already say what to do without one: use feel, pain, spacing and distance. The score depends on test S4, which takes three nights, and this way nobody waits for them.
 
@@ -589,7 +589,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 ### 21. Server live, phone syncing, restore tested
 
-1. **Built first, with invented data:** [encryption with our own key](architecture.md#encryption-with-our-own-key) (done, except for the script that makes the key), [phones that sign in with Cloudflare Access](architecture.md#sign-in) (done on the server), a check in CI that the Worker binds only to its own storage (done), and the release script. On the phone: a place for its service token in the Keychain, and sync.
+1. **Built first, with invented data:** [encryption with our own key](architecture.md#encryption-with-our-own-key) (done, except for the script that makes the key), [phones that sign in with Cloudflare Access](architecture.md#sign-in) (done on the server), a check in CI that the Worker binds only to its own storage (done), and the release script. On the phone (done): [sync](architecture.md#between-phone-and-server), with a place for its service token in the Keychain. Still to build on the phone: showing the server's notices, and deleting the account from the app. That delete must also forget the user's ID (`server.user_id` in the phone's database), or a new account after it counts as someone else's and is refused.
 2. The owner sets up the bucket, the key, [an address that nothing else can move](architecture.md#releasing-the-server), and [Cloudflare Access](architecture.md#operator-access-and-restore) with [two applications](architecture.md#releasing-the-server) each for lab and live, one for phones and one for the operator. The owner also makes a service token for each phone. None of the real names go in this repo. The release script passes them, and accepts only `https://<name>.cloudflareaccess.com` for `ACCESS_TEAM`, with no slash at the end.
 3. **OK 4:** deploy lab. Before the applications are there, the Worker itself refuses every route but health. Then the test copy is registered, syncs an invented story, and is wiped and restored. An operator route refuses the key without a sign-in and also with a phone's, and a phone never sees a login page.
 4. Deploy live, empty, and open `/v1/health` once, which starts the hourly timer. Check that it shows a finished backup the next morning.
