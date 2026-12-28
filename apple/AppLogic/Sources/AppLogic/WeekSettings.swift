@@ -72,6 +72,9 @@ public struct WeekSettings: Hashable, Sendable {
     public enum Mark: Hashable, Sendable { case liked, onlyNeeded }
     /// 1 is Monday. More than one means any of them.
     public var longRunDays = [6, 7]
+    /// The weekdays on which the user mostly does each kind, from their past. Nobody sets them, and everything else
+    /// goes before them.
+    var usualDays: [WorkoutKind: [Int]] = [:]
     public var dayOff = DayOff.nothing
     public var rideMinutes = 45
     public var walkMinutes = 30
@@ -130,6 +133,9 @@ public struct WeekSettings: Hashable, Sendable {
         restDays = Set(try value("plan", "restDays", [Int]()).filter((1...7).contains))
         daysCanMove = try value("plan", "daysCanMove", daysCanMove)
         longRunDays = try value("plan", "longRunDays", longRunDays)
+        for (name, days) in try value("plan", "usualDays", [String: [Int]]()) {
+            if let kind = WorkoutKind(rawValue: name) { usualDays[kind] = days.filter((1...7).contains) }
+        }
         dayOff = DayOff(rawValue: try value("plan", "restActivity", dayOff.rawValue)) ?? .nothing
         rideMinutes = try value("plan", "rideMinutes", rideMinutes)
         walkMinutes = try value("plan", "walkMinutes", walkMinutes)
@@ -168,6 +174,8 @@ public struct WeekSettings: Hashable, Sendable {
         plan["restDays"] = closed.json
         plan["daysCanMove"] = daysCanMove.json
         plan["longRunDays"] = longRunDays.json
+        plan["usualDays"] =
+            Dictionary(uniqueKeysWithValues: usualDays.map { ($0.key.rawValue, $0.value) }).json
         plan["restActivity"] = dayOff.rawValue.json
         plan["rideMinutes"] = rideMinutes.json
         plan["walkMinutes"] = walkMinutes.json

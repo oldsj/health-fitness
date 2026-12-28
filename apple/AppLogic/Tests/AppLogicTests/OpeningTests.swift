@@ -220,6 +220,9 @@ func aGuessComesBackAfterWhatWasInTheWay(_ what: String) async throws {
     try phone.guess()
     let first = try #require(try phone.settings().week)
     #expect(first.mix.runs == 3 && first.mix.lift == 2 && first.closedDays == [1, 5])
+    // It lays them out on their own weekdays.
+    let plan = try phone.known(at: now).config.plan
+    #expect(plan.usualDays[.easy] == [2, 4, 7] && plan.usualDays[.lift] == [3, 6])
 
     func change(_ edit: (inout WeekSettings) -> Void) throws {
         let before = try #require(try phone.settings().week)

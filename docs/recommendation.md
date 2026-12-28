@@ -485,8 +485,9 @@ Go through every allowed arrangement of the days left and take the lowest cost, 
 2. Only if the user moved something by hand this week: workouts that aren't where the user's week has them.
 3. Number of two-session days.
 4. Long runs not on a preferred day. Of those days that are still ahead and free, only the ones with the most time count.
-5. Number of times the same kind comes on two days in a row, so that three walks or two runs are spread out.
-6. Tie-break, so the answer is always the same: compare day by day with the order quality, long, lift, easy run, ride, walk, rest. On a caution day, an easy run or ride comes before a lift for today.
+5. Workouts on another weekday than the user mostly does that kind on, [as the past shows it](#the-usual-week-from-the-past).
+6. Number of times the same kind comes on two days in a row, so that three walks or two runs are spread out.
+7. Tie-break, so the answer is always the same: compare day by day with the order quality, long, lift, easy run, ride, walk, rest. On a caution day, an easy run or ride comes before a lift for today.
 
 At most 7 days, and only the sessions still owed, so a plain search is fast enough.
 
@@ -1097,7 +1098,7 @@ What needs the past opens in steps, and only once all 90 days that the rules loo
 - **Not enough to say:** fewer than 4 weeks with something in them, nothing at all in the last 2, or no kind that most weeks have. This is an answer of its own, never a week of zeros.
 - **How many:** the middle one of the weeks, and of two the lower. A long run is one at least 1.2 times as long as the user's usual run, at most one a week.
 - **More than the app plans by itself:** it starts with 5 days a week and one workout a day. If the middle one of the weeks has more days, or days with two workouts, Settings says so, and only the user turns it on, with one day off at least. How many workouts there are can grow with what they do, but they share those 5 days until then.
-- **A weekday** is named if the kind is on it in at least half of the weeks.
+- **A weekday** is named if the kind is on it in at least half of the weeks. The plan prefers it for that kind, but only between weeks that are as good in every other way: no limit, no day off, no level and no wish of the user gives way to it.
 - **Days off:** the weekdays with a run, a lift or a ride in at most one of these weeks, if there are one or two of them. Nothing is planned there, and the user can open them in Settings. They close only while as many days stay open as the week may have, and the long run keeps one. With a third such weekday no more are closed, and one that was closed stays so while it is still unused. On Aggressive they are usual rest days, because there the recovery score opens those.
 - **When something was in the way,** how many of each kind, the days off and the day of the long run stay exactly as they were. That is so while any of these is in the 8 weeks: a sore spot, being ill or a warning sign, the level Relaxed, or rides instead of runs. What someone couldn't do, or held back from, says nothing about what they usually do. The very first guess has nothing to keep, so it takes what is there.
 - **One kind in place of another:** if the kinds add up to fewer workouts than the middle one of the weeks had in all, how many of each kind stays as it was, until the weeks agree.

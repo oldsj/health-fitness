@@ -126,6 +126,7 @@ extension WeekSettings {
         let new = WeekSettings(usual, locale: locale)
         if !said.contains(.mix) { mix = new.mix }
         if !said.contains(.longRunDay) { longRunDays = new.longRunDays }
+        usualDays = new.usualDays
         if !said.contains(.lengths) {
             (rideMinutes, walkMinutes, liftMinutes) = (new.rideMinutes, new.walkMinutes, new.liftMinutes)
         }
@@ -157,6 +158,10 @@ extension WeekSettings {
         self.init(locale: locale)
         mix = WeekMix(usual)
         if let days = usual.longRun?.weekdays, !days.isEmpty { longRunDays = days }
+        for (kind, part) in [
+            (WorkoutKind.easy, usual.runs), (.quality, usual.runs), (.lift, usual.lifts),
+            (.ride, usual.rides), (.walk, usual.walks),
+        ] { usualDays[kind] = part?.weekdays.isEmpty == false ? part?.weekdays : nil }
 
         func length(_ part: UsualWeek.Part?, _ range: ClosedRange<Int>, _ new: Int) -> Int {
             guard let minutes = part?.minutes else { return new }
@@ -225,7 +230,9 @@ extension Store {
                     kept = [.mix]
                 }
             }
+            let usualDays = week.usualDays
             week.follow(usual, except: said.union(kept), locale: locale)
+            if kept.contains(.daysOff) { week.usualDays = usualDays }
             let namesDay = usual.longRun?.weekdays.isEmpty == false
             var guess = WeekGuess(
                 parts: Set([.mix, .daysOff, .time, .lengths] + (namesDay ? [.longRunDay] : [])).subtracting(

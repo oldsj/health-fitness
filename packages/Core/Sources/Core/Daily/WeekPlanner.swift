@@ -47,7 +47,7 @@ struct UsualWeeks {
                 return WeekLayout.Day(
                     date: date, allowed: free == nil ? [] : Set(WorkoutKind.allCases.filter { mix[$0] > 0 }),
                     isFree: free != nil, allowsTwo: free?.allowsTwo == true && level != .relaxed,
-                    isLongRunDay: longRunDays.contains(date))
+                    isLongRunDay: longRunDays.contains(date), unusual: config.plan.unusual(on: date))
             }, maxTrainDays: config.plan.maxTrainDays, maxDaysInRow: config.training.maxDaysInRow)
         layout.owed = mix
         layout.hasNeededLifts = config.plan.hasNeededLifts
@@ -450,6 +450,7 @@ final class WeekPlanner: Sendable {
             && (free != nil || (isToday && ask.minutes ?? 0 > 0)
                 || (ask.isByHand && config.plan.isRestDay(date)))
         result.isLongRunDay = longRunDays.contains(date)
+        result.unusual = config.plan.unusual(on: date)
         result.allowsTwo =
             free?.allowsTwo == true && level.week != .relaxed && held?.hasTwo(on: date) != false
         result.hasCaution = isToday && ask.hasCaution
