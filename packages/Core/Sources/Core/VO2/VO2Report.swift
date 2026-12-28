@@ -175,18 +175,22 @@ public struct VO2Report: Hashable, Sendable {
         for index in state.lines.indices { reader.setLevel(of: &state.lines[index]) }
 
         let line = state.active.map { state.lines[$0] }
-        let reading = line.flatMap { reader.reading($0, on: 0) }
+        let parts = state.lines.map(reader.parts)
+        func current(on day: LocalDate) -> VO2Reading? {
+            state.active.flatMap { parts[$0].joined().first { $0.day == day } }
+        }
+        let reading = current(on: today)
         habit = line?.habit
         choices = picker.choices(on: 0)
         self.reading = reading
         answer = reader.answer(line, reading)
-        trend = line.flatMap { reader.reading($0, on: -config.windowDays)?.figure }.flatMap { before in
+        trend = current(on: today.adding(days: -config.windowDays))?.figure.flatMap { before in
             reading?.figure.map { Self.trend(from: before, to: $0) }
         }
         lines = state.lines.indices.map {
             VO2LineHistory(
                 habit: state.lines[$0].habit, isCurrent: $0 == state.active,
-                parts: reader.parts(state.lines[$0]))
+                parts: parts[$0])
         }
         verdicts = Dictionary(
             zip(workouts.map(\.id), picker.verdicts(conditions, for: line?.habit)), uniquingKeysWith: { $1 })
@@ -241,7 +245,8 @@ private struct VO2Reader {
             height: person.height.flatMap { $0 > 0 ? $0 : nil } ?? config.fallbackHeight)
     }
 
-    func reading(_ line: VO2Line, on day: Int) -> VO2Reading? {
+    /// - Parameter maxScatter: Above it there is no figure.
+    private func reading(_ line: VO2Line, on day: Int, maxScatter: Double) -> VO2Reading? {
         guard let basis = line.basis, let fits = picker.counted(line.habit, on: day), let last = fits.last
         else { return nil }
         let shares = fits.map { share($0, basis) }
@@ -253,7 +258,7 @@ private struct VO2Reader {
             heartRateAtUsualSpeed: basis.restingHeartRate + share
                 * (basis.maximumHeartRate - basis.restingHeartRate),
             scatter: scatter, appleValue: apple.isEmpty ? nil : middle(apple),
-            figure: scatter > config.maxScatter
+            figure: scatter > maxScatter
                 ? nil : line.level.map { figure($0, line.habit, share, scatter, count: fits.count) })
     }
 
@@ -274,8 +279,10 @@ private struct VO2Reader {
     func answer(_ line: VO2Line?, _ reading: VO2Reading?) -> VO2Answer {
         guard let line, picker.counted(line.habit, on: 0) != nil else { return .nothing(.tooFewWorkouts) }
         guard let reading else { return .nothing(.heartRateRange) }
-        if reading.scatter > config.maxScatter { return .tooUnsteady(apple: reading.appleValue) }
-        guard let figure = reading.figure else { return .heartRateOnly }
+        guard let figure = reading.figure else {
+            return line.level == nil && reading.scatter <= config.maxScatter
+                ? .heartRateOnly : .tooUnsteady(apple: reading.appleValue)
+        }
         let age = reading.day.days(since: reading.lastWorkout)
         return .figure(figure, age > config.grayAfterDays ? .gray : .fresh)
     }
@@ -285,7 +292,11 @@ private struct VO2Reader {
         var parts: [[VO2Reading]] = []
         var isOpen = false
         for day in first...0 {
-            guard let reading = reading(line, on: day) else {
+            let hadFigure = isOpen && parts.last?.last?.figure != nil
+            guard
+                let reading = reading(
+                    line, on: day, maxScatter: hadFigure ? config.maxScatterToStay : config.maxScatter)
+            else {
                 isOpen = false
                 continue
             }

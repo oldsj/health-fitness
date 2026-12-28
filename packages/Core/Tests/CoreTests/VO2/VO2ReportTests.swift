@@ -245,4 +245,22 @@ import Testing
         }
         #expect(every([80, 97, 114], apple: nil).answer == .tooUnsteady(apple: nil))
     }
+
+    /// A line that is there stays through a slightly rougher time, and one that isn't doesn't start in it.
+    @Test func theLineDoesNotComeAndGo() throws {
+        func after(_ first: [Double]) throws -> VO2Reading {
+            let days = (0..<120).filter { $0 % 7 < 5 }
+            let rougher = [0.905, 1, 1.095]
+            let last = report(
+                days.enumerated().map { place, day in
+                    let shares = day < 70 ? first : rougher
+                    return workout(day, 7, 55 + 42 * shares[place % 3], apple: 41)
+                }, on: 119)
+            return try #require(last.reading)
+        }
+        let steady = try after([0.98, 1, 1.02])
+        let rough = try after([0.7, 1, 1.3])
+        #expect((0.12...0.16).contains(steady.scatter) && (0.12...0.16).contains(rough.scatter))
+        #expect(steady.figure != nil && rough.figure == nil)
+    }
 }

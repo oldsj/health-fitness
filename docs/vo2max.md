@@ -70,7 +70,7 @@ There are two different errors:
 
 "Up" or "down" compares with six weeks earlier, and only for a change of more than twice both bands together. That is about 4 points. Everything else is "steady".
 
-**Too unsteady:** if single workouts scatter by more than 12%, there is no figure of ours. Apple's values of the same workouts stand in, as their middle over the 42 days. This is checked for each line, and looks only at the scatter, never at whether the result is high or low.
+**Too unsteady:** if single workouts scatter by more than 12%, there is no figure of ours. Once there is one, it stays up to 16%, so that it doesn't come and go. Apple's values of the same workouts stand in, as their middle over the 42 days. This is checked for each line, and looks only at the scatter, never at whether the result is high or low.
 
 ## Breaks and new habits
 
@@ -88,8 +88,8 @@ An Apple value that was deleted in Health is gone here too, and nothing takes it
 
 - **That easy heart rate follows VO2 max is an assumption.** We found no study that followed one person's daily walks. For runs, a similar index followed real changes only loosely ([Vesterinen 2014](https://pubmed.ncbi.nlm.nih.gov/24345970/)). After eight very hard days, heart rate fell without a link to performance ([Ten Haaf 2019](https://pubmed.ncbi.nlm.nih.gov/30763148/)). For the idea speaks a study of 51 people, in which heart rate at one walking speed in daily life improved a fitness estimate ([Altini 2016](https://pubmed.ncbi.nlm.nih.gov/26940653/)).
 - **Whether it is better than Apple's line.** Apple's was tested on 221 people, ours on nobody. Both belong side by side.
-- **How much real walks scatter.** The simulations assumed 4 beats. The limits marked as judgment, 12% and `q` are ours.
-- **The limit of 12% can flicker.** With walks that differ by 4 beats, 110 of 200 simulated walkers crossed it at least once in 14 weeks, though it was over the limit on only 7% of the days.
+- **How much real walks scatter.** The simulations assumed 4 beats. The limits marked as judgment, 12%, 16% and `q` are ours.
+- **Whether 12% and 16% are the right limits.** With one limit of 12%, 110 of 200 simulated walkers whose walks differ by 4 beats crossed it at least once in 14 weeks. That is why there are two.
 - **It is slow.** A sudden change is half visible after three weeks. In a simulation, a real loss of 8% was called "down" in 40% of cases, and one of 12% in 74%.
 
 **How well we read the sources.** Apple's paper and Garmin's page: in full. Minetti: the abstract and the formula. For the rest we read **only the abstract**: Ludlow and Weyand (the cost of walking), Tanaka (the maximum by age), the time of day, meals, three weeks off, Vesterinen, Ten Haaf and Altini. The ACSM formula is quoted from another paper, not from ACSM.

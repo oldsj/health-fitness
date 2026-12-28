@@ -130,8 +130,10 @@ public struct VO2Config: Hashable, Codable, Sendable {
     // The figure
     public var levelDays = 90
     public var restingDays = 28
-    /// Above this scatter, the workouts are too unsteady for a figure of our own.
+    /// Up to this scatter, the workouts are steady enough for a figure of our own.
     public var maxScatter = 0.12
+    /// Once there is a figure, it stays up to this scatter, so that it doesn't come and go.
+    public var maxScatterToStay = 0.16
     /// The smallest scatter used for the band.
     public var minScatter = 0.05
     /// A guess for slow swings, such as sleep and season.
