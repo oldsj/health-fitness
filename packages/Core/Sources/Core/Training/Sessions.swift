@@ -42,6 +42,7 @@ public struct Run: Hashable, Codable, Sendable {
     public var day: LocalDate
     public var start: Date
     public var minutes: Double
+    /// 0 when nobody knows how far.
     public var km: Double
     /// `nil` when the run matched no plan and nobody said. Mark races, because an unmarked
     /// race raises the distance cap.
@@ -51,6 +52,19 @@ public struct Run: Hashable, Codable, Sendable {
     public var mayBeRace: Bool?
     public var effort: Effort?
 
+    /// Minutes a km. The world's best run 5 km at 2:31, so a whole run that is faster was recorded wrong, such as a
+    /// car ride with the watch still on.
+    static let fastestPace = 2.5
+
+    /// Without a distance that nobody can run in that time: how far it was is unknown. A race keeps it, because the
+    /// easy days after it follow from that, and it is never the longest training run.
+    var asPossible: Run {
+        var run = self
+        if kind != .race, minutes > 0, minutes < km * Self.fastestPace { run.km = 0 }
+        return run
+    }
+
+    /// - Parameter km: Unknown if it is faster than anyone runs.
     public init(
         id: String, day: LocalDate, start: Date, minutes: Double, km: Double, kind: RunKind? = nil,
         mayBeRace: Bool? = nil, effort: Effort? = nil
@@ -63,6 +77,7 @@ public struct Run: Hashable, Codable, Sendable {
         self.kind = kind
         self.mayBeRace = mayBeRace
         self.effort = effort
+        self = asPossible
     }
 
     /// Nobody has said whether it was a race.

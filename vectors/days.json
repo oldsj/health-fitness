@@ -1304,6 +1304,40 @@
         "safety": [],
         "week": ["rest", "rest", "rest", "run_easy", "lift", "rest", "rest"]
       }
+    },
+    {
+      "id": "22",
+      "title": "After a car ride that was recorded as a run",
+      "today": "2026-03-05",
+      "history": {
+        "weeks": 10,
+        "week": [
+          {"weekday": 2, "kind": "run_quality", "km": 6},
+          {"weekday": 3, "kind": "lift"},
+          {"weekday": 4, "kind": "run_easy", "km": 6},
+          {"weekday": 5, "kind": "lift"},
+          {"weekday": 7, "kind": "run_long", "km": 12}
+        ],
+        "also": [{"days_ago": 10, "kind": "run_easy", "km": 38, "minutes": 35}]
+      },
+      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "so_far": [{"weekday": 2, "kind": "run_quality", "km": 6}, {"weekday": 3, "kind": "lift"}],
+      "feel": "fine",
+      "expect": {
+        "pick": "run_easy",
+        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+        "change_today": [
+          {"kind": "run_easy", "km": 4.0, "light": true},
+          {"kind": "run_easy", "own": true, "most_km": 13.2},
+          {"kind": "run_long", "own": true, "km": 12.0, "rule": "R9"},
+          {"kind": "run_easy", "own": true, "km": 6.0},
+          {"kind": "run_quality", "km": 4.6, "rule": "R9"},
+          {"kind": "run_long", "km": 12.0, "rule": "R9"},
+          {"kind": "lift"},
+          {"kind": "ride"},
+          {"kind": "walk"}
+        ]
+      }
     }
   ]
 }

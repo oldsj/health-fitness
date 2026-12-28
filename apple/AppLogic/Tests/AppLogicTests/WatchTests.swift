@@ -824,13 +824,13 @@ private func easyRunToday() throws -> UserOverride {
 
 /// A run that the recorder saved for a pick.
 private func recorded(
-    _ pick: UUID?, km: Double, parts: [PartResult] = [], daysAgo: Double = 0
+    _ pick: UUID?, km: Double, minutes: Double = 24, parts: [PartResult] = [], daysAgo: Double = 0
 ) -> RunRecord {
     let start = now.addingTimeInterval(-daysAgo * 86_400)
     return RunRecord(
         id: UUID(), pickID: pick, title: "Run", kind: .easy, startedAt: start,
-        endedAt: start.addingTimeInterval(1_500),
-        timeZone: zone.identifier, isIndoor: false, activeSeconds: 1_440, km: km, mostKm: 6, end: .done,
+        endedAt: start.addingTimeInterval(minutes * 60 + 60), timeZone: zone.identifier, isIndoor: false,
+        activeSeconds: minutes * 60, km: km, mostKm: 6, end: .done,
         parts: parts, splits: [Split(km: 1, seconds: 360)])
 }
 
@@ -896,8 +896,8 @@ private func recorded(
     let before = try #require(state.known.log.longestKm(on: today))
     let id = try pair.watch.store.startRun(pick, state.known, file: pair.watch.file, now: now)
     let km = try isRace ? 21.1 : #require(pick.pick.run?.km)
-    let run = recorded(id, km: km)
-    let end = now.addingTimeInterval(1_600)
+    let run = recorded(id, km: km, minutes: isRace ? 130 : 24)
+    let end = run.endedAt.addingTimeInterval(100)
     try pair.watch.store.write(now: end) { try $0.save(run) }
 
     func check(_ known: Known) throws {
@@ -909,7 +909,7 @@ private func recorded(
     try check(pair.phone.known(at: end))
     let ours = HealthWorkout(
         id: UUID(), kind: .run, start: run.startedAt, end: run.endedAt, timeZone: zone,
-        source: "com.example.app.watchkitapp", km: km, activeMinutes: 24)
+        source: "com.example.app.watchkitapp", km: km, activeMinutes: run.activeSeconds / 60)
     try await HealthImport(
         into: pair.phone.store, from: FakeHealth([ours]), file: pair.phone.file, own: "com.example.app"
     ).run(now: end, in: zone)

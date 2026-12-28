@@ -14,6 +14,7 @@ struct Workout {
     start: Moment,
     end: Moment,
     was_race: bool,
+    wrong_distance: bool,
     left_out: bool,
 }
 
@@ -60,6 +61,11 @@ fn are_one(a: (Moment, Moment), b: (Moment, Moment)) -> bool {
     both > 0.0 && both >= shorter / 2.0
 }
 
+/// Faster than 2.5 minutes a km is a wrong recording, such as a car ride. `Run` in packages/Core has the same.
+fn can_be_run(km: f64, minutes: f64) -> bool {
+    minutes <= 0.0 || minutes >= km * 2.5
+}
+
 impl Workouts {
     pub fn read(reader: &Reader<'_>) -> Workouts {
         let all = reader.all("workout");
@@ -94,13 +100,14 @@ impl Workouts {
                 body.moment("started_at")?,
                 body.moment("ended_at")?,
                 said("was_race", &found.id),
+                said("wrong_distance", &found.id),
                 said("left_out", &found.id),
             ))
             .map(|about| (found.id.clone(), about))
         });
         let about: BTreeMap<_, _> = counted.collect();
         let workouts = all.into_iter().filter_map(|Found { id, body, .. }| {
-            let (kind, day, start, end, was_race, left_out) = *about.get(&id)?;
+            let (kind, day, start, end, was_race, wrong_distance, left_out) = *about.get(&id)?;
             Some(Workout {
                 body,
                 kind,
@@ -108,6 +115,7 @@ impl Workouts {
                 start,
                 end,
                 was_race,
+                wrong_distance,
                 left_out,
             })
         });
@@ -130,14 +138,19 @@ impl Workouts {
             let effort = body.number("effort");
             let ours = ours.as_ref();
             let pick = body.key("planned_session_id");
-            let minutes = body.number("active_min");
+            let minutes = body
+                .number("active_min")
+                .unwrap_or(workout.end.minutes_since(workout.start));
+            let km = body
+                .number("km")
+                .or(ours.and_then(|run| run.body.number("km")));
             runs.push(Run {
                 day: workout.day,
                 start: workout.start,
-                seconds: minutes.unwrap_or(workout.end.minutes_since(workout.start)) * 60.0,
-                km: body
-                    .number("km")
-                    .or(ours.and_then(|run| run.body.number("km"))),
+                seconds: minutes * 60.0,
+                km: km.filter(|km| {
+                    !workout.wrong_distance && (workout.was_race || can_be_run(*km, minutes))
+                }),
                 kind: if workout.was_race {
                     Some("race")
                 } else {
@@ -159,7 +172,10 @@ impl Workouts {
                 day: run.day,
                 start: run.time.0,
                 seconds: run.seconds,
-                km: run.body.number("km"),
+                km: run
+                    .body
+                    .number("km")
+                    .filter(|km| can_be_run(*km, run.seconds / 60.0)),
                 kind: None,
                 is_indoor: run.body.flag("indoor"),
                 heart_rate: None,

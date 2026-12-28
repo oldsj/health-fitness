@@ -3,15 +3,15 @@ import Testing
 
 @testable import Core
 
-/// A run `ago` days before `today`, at 5 PM.
+/// A run `ago` days before `today`, at 5 PM. By itself it takes 45 minutes, or as long as someone needs for it.
 func run(
-    _ ago: Int, _ km: Double, _ kind: RunKind? = .easy, id: String? = nil, minutes: Double = 45,
+    _ ago: Int, _ km: Double, _ kind: RunKind? = .easy, id: String? = nil, minutes: Double? = nil,
     at minute: Double = 0, effort: Effort? = nil
 ) -> Run {
     Run(
         id: id ?? "run\(ago)-\(minute)", day: today.adding(days: -ago),
         start: at("2026-02-20 17:00").addingTimeInterval(Double(-ago) * 86_400 + minute * 60),
-        minutes: minutes, km: km, kind: kind, effort: effort)
+        minutes: minutes ?? max(45, 3 * km), km: km, kind: kind, effort: effort)
 }
 
 func lift(_ ago: Int, _ legs: LegWork, minutes: Double? = 45, isFromOtherApp: Bool = false) -> Lift {

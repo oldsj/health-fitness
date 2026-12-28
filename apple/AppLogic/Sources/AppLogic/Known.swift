@@ -8,6 +8,8 @@ public enum Question {
     public static let wasRace = "was_race"
     /// About a workout: it doesn't count.
     public static let leftOut = "left_out"
+    /// About a run: its distance isn't right, so nobody knows how far it went.
+    public static let wrongDistance = "wrong_distance"
     /// About a lift from another app.
     public static let trainedLegs = "trained_legs"
     /// In kilometers. 0 is "I haven't run".
@@ -49,6 +51,8 @@ public struct Known: Sendable {
     /// left out.
     public let workouts: [Saved<Store::Workout>]
     public let races: Set<RecordID>
+    /// Runs whose distance the user called wrong, so it is unknown.
+    public let wrongDistance: Set<RecordID>
     public let leftOut: [Saved<Store::Workout>]
     /// Lifts of today and yesterday from another app that may have trained legs. Nobody has said yet, and nobody
     /// logged its sets.
@@ -163,6 +167,11 @@ public struct Known: Sendable {
                 wasRace(id, recorded.first { $0.workout?.id == id }) == true
             })
         self.races = races
+        func isWrong(_ id: RecordID, _ ours: RecordedRun?) -> Bool {
+            reply(Question.wrongDistance, about: id, or: ours?.session.id) == .bool(true)
+        }
+        wrongDistance = Set(
+            workouts.map(\.id).filter { id in isWrong(id, recorded.first { $0.workout?.id == id }) })
         /// The pick says what kind of run it was meant to be. That is no word on one that went much further, also
         /// if it was started from there.
         func mayBeRace(_ said: Bool?, _ kind: RunKind?, on day: LocalDate, km: Double?) -> Bool? {
@@ -177,7 +186,7 @@ public struct Known: Sendable {
             // was meant.
             let ours = recorded.first { $0.workout?.id == run.id }
             // Health may have it without a distance. Ours isn't 0 then.
-            let km = run.body.km ?? ours?.session.body.km
+            let km = isWrong(run.id, ours) ? nil : run.body.km ?? ours?.session.body.km
             let started = (run.body.plannedSessionID ?? ours?.session.body.pickID).flatMap(past.kind(ofPlan:))
             // One of ours that was started without a plan is none, however long it was.
             let isFree = ours.map { $0.session.body.pickID == nil } ?? false
@@ -195,11 +204,12 @@ public struct Known: Sendable {
             let (session, id) = (run.session.body, run.id(in: sentLog))
             let (said, day) = (wasRace(run.session.id, nil), session.day.date)
             let kind = session.pickID.flatMap(past.kind(ofPlan:))
+            let km = isWrong(run.session.id, nil) ? nil : session.km
             runRecords[id] = run.session.id
             return Run(
                 id: id, day: day, start: session.startedAt.date, minutes: session.activeSeconds / 60,
-                km: session.km ?? 0, kind: said == true ? .race : kind,
-                mayBeRace: mayBeRace(said, kind, on: day, km: session.km))
+                km: km ?? 0, kind: said == true ? .race : kind,
+                mayBeRace: mayBeRace(said, kind, on: day, km: km))
         }
         self.runRecords = runRecords
         // The races that nobody named count as races for the distance, and not as results.

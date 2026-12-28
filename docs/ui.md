@@ -103,7 +103,7 @@ Closing the app before the past is in loses nothing. The next launch goes on whe
 
 The app asks only what a limit follows from, below today's workout, one question at a time. Nothing waits for an answer: until there is one, the careful side holds.
 
-1. **"Was your 13 mi run on Sun, Apr 5 a race?"** Yes or No, for a run that is [much longer than any other](recommendation.md#race-day), with "The most to run follows from it." It is asked in any week, and without one too.
+1. **"Was your 13 mi run on Sun, Apr 5 a race?"** Yes, No or "It isn't right", which makes its distance unknown, for a run that is [much longer than any other](recommendation.md#race-day), with "The most to run follows from it." It is asked in any week, and without one too.
 2. **"What was your longest run this month?"**, with "I haven't run", only if the known days go back less than 30 days. Its answer stays on Today, with "Change", for as long as it counts, because the most to run follows from it. Above 45 km the app asks once more: "85 km, is that right?"
 
 None is asked while the last 90 days are still coming in, or while a sore spot, a stop, "Did you train legs today?" or a rest day that a missed one opened waits for the user.

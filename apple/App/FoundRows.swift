@@ -96,7 +96,10 @@ struct FoundRows: View {
                 Text("Runs")
             } footer: {
                 Text(
-                    "Tap a run that was a race, or that isn't yours. A race doesn't count toward the most to run."
+                    """
+                    Tap a run that was a race, that has a wrong distance, or that isn't yours. A race or a wrong \
+                    distance doesn't count toward the most to run.
+                    """
                 )
             }
         }
@@ -105,10 +108,14 @@ struct FoundRows: View {
     private func row(_ run: Saved<Store::Workout>) -> some View {
         let isRace = known.races.contains(run.id)
         let isLeftOut = known.leftOut.contains { $0.id == run.id }
+        let isWrong = known.wrongDistance.contains(run.id)
         return Menu {
             if !isLeftOut {
                 Button(isRace ? "It wasn't a race" : "It was a race") {
                     set(Question.wasRace, !isRace, run.id)
+                }
+                Button(isWrong ? "The distance is right" : "The distance isn't right") {
+                    set(Question.wrongDistance, !isWrong, run.id)
                 }
             }
             Button(isLeftOut ? "Count it again" : "Leave it out") {
@@ -122,6 +129,7 @@ struct FoundRows: View {
             } label: {
                 Text(run.body.day.date.text()).foregroundStyle(.mainText).strikethrough(isLeftOut)
                 if isRace { Text("Race") }
+                if isWrong, !isLeftOut { Text("Distance isn't right") }
                 if isLeftOut { Text("Left out") }
             }
         }

@@ -133,7 +133,7 @@ public struct DayLog: Hashable, Codable, Sendable {
     ) {
         var byDay = Dictionary(uniqueKeysWithValues: days.map { ($0.day, $0) })
         var seen = days.reduce(into: Set()) { $0.formUnion($1.sessions) }
-        let runs = runs.filter { !seen.contains($0.id) }
+        let runs = runs.filter { !seen.contains($0.id) }.map(\.asPossible)
         func add(_ day: LocalDate, _ change: (inout TrainingDay) -> Void) {
             var new = TrainingDay(day: day)
             change(&new)
