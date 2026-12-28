@@ -40,7 +40,6 @@ extension Decision {
     func ownWorkouts() -> OwnWorkouts {
         let limits = ownLimits
         var own = OwnWorkouts()
-        own.safety = safety(for: [])
 
         // One of a kind a day, as with a pick.
         let (hasRun, hasLifted) = (log[day]?.runs ?? 0 > 0, log[day]?.lifts ?? 0 > 0)
@@ -71,6 +70,7 @@ extension Decision {
         } else {
             own.liftNote = reasonAgainst(lift, isDone: hasLifted)
         }
+        own.safety = safety(for: [own.race].compactMap(\.self))
         if isEasyDayOver {
             let enough = Reason(
                 text: "This is your first day back after a warning sign, so one workout is enough.",

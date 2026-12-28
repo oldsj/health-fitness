@@ -828,7 +828,8 @@ final class Decision {
 
     // MARK: Facts
 
-    /// Not in the reason, which says why today is what it is. `nil` if there is nothing.
+    /// What to watch for, the most serious first. Not in the reason, which says why today is what it is. `nil` if there
+    /// is nothing.
     func safety(for workouts: [Workout]) -> [String]? {
         let wellbeing = normalRules.wellbeing
         // The reason has all that matters then.
@@ -836,6 +837,13 @@ final class Decision {
         var lines: [String] = []
         if wellbeing.isFirstDayBack {
             lines.append("Stop with chest pain, a racing heart, dizziness or odd shortness of breath.")
+        }
+        let isRace = workouts.contains { $0.kind == .race }
+        // It can be a sign of being sick before anything is felt.
+        if isRace, let rate = recovery?.score?.heartRate, rate.z <= config.recovery.veryBadZ {
+            lines.append(
+                "Your heart rate was far above normal last night. If you feel sick or have a fever, don't race."
+            )
         }
         if wellbeing.daysIll > WellbeingLog.askDoctorAfterDays {
             lines.append("Ask a doctor before you train hard.")

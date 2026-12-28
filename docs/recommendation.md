@@ -750,7 +750,7 @@ It says why, once, and offers the later date. The user can still go, and gets th
 
 ### Race day
 
-A race is its own kind of session. **`run_cap`, the 10% steps, spacing and caution points don't apply to it,** so nothing shortens the race. Recovery changes nothing, and the app doesn't mention a poor night: one before a race is normal, and hearing about it can't help. Only R0, R1, R2 and R4 speak up, with the advice above. A healing bone rules out a race the way `worse` does, also when it is `managed`, and [limits from a visit](#after-seeing-someone) hold.
+A race is its own kind of session. **`run_cap`, the 10% steps, spacing and caution points don't apply to it,** so nothing shortens the race. Recovery changes nothing, and the app doesn't mention a poor night: one before a race is normal, and hearing about it can't help. The one exception is a sleeping heart rate at least 2 standard deviations above normal, as in the recovery score, because that can be the first sign of being sick: "Your heart rate was far above normal last night. If you feel sick or have a fever, don't race." Only R0, R1, R2 and R4 speak up, with the advice above. A healing bone rules out a race the way `worse` does, also when it is `managed`, and [limits from a visit](#after-seeing-someone) hold.
 
 Only the race itself is free of the other rules. Anything else on that day, chosen by hand or because the race is ruled out, goes by all of them.
 

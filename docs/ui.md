@@ -144,7 +144,7 @@ From top to bottom:
 | Done | "Done for today", what was done, and tomorrow's pick |
 | Something on top, on [Aggressive](recommendation.md#how-much-to-train) | Below a lift, and after it: "If you like, an easy ride. 40 min, after the lift. It's no part of the plan." The watch has it as its last line. Skipping it is never mentioned |
 | A lift with only what's needed | "Only what's needed: the same weights, fewer sets." If a main lift got weaker: "About 7% weaker than 6 weeks ago. One more set of it may help: add it during the lift." |
-| Race day | The race, its shape and the race plan. Last night is not mentioned, because it changes nothing |
+| Race day | The race, its shape and the race plan. Last night is not mentioned, because it changes nothing, except a heart rate far above normal: "Your heart rate was far above normal last night. If you feel sick or have a fever, don't race." |
 | [Waiting for the past](#waiting-for-the-past) | No pick, no week and no Change today |
 
 **The log card** comes [after release 1](plan.md#steps), and only for someone who turned on an [optional log](food-and-weight.md#optional-logs). From 6 PM it sits under "What went into this": "How was today?", with Good, Okay and Rough. After a tap it becomes one line, "Today: Good", with Protein and Drinks below it if they are on, and "Say more". Tapping an answer again changes it. An answered card, an unanswered one and no card look equally calm: no color for an answer, no count, no reminder.
