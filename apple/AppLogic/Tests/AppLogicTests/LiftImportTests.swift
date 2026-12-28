@@ -20,7 +20,7 @@ private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
 }
 
 extension Phone {
-    fileprivate func draft(_ data: Data = example, at time: Date = now) throws -> LiftImportDraft {
+    func draft(_ data: Data = example, at time: Date = now) throws -> LiftImportDraft {
         let file = try StrongLiftsFile(data, today: today)
         var draft = try store.read { try LiftImportDraft(file, $0, now: time, in: zone) }
         for (index, offer) in draft.offers.enumerated() {
@@ -30,14 +30,14 @@ extension Phone {
         }
         return draft
     }
-    fileprivate func add(_ draft: LiftImportDraft, at time: Date = now) throws {
+    func add(_ draft: LiftImportDraft, at time: Date = now) throws {
         try store.write(now: time) { try $0.save(draft, tz: zone.identifier) }
     }
     fileprivate var lifts: [LiftSession] {
         get throws { try store.read { reader in try reader.lifts().compactMap { try reader.lift($0.id) } } }
     }
     /// A lift of 20 minutes that the user logged in this app, with one set. `isAdded`: one more than planned.
-    fileprivate func logHere(at start: Date, isAdded: Bool = false) throws {
+    func logHere(at start: Date, isAdded: Bool = false) throws {
         try store.write(now: start) { writer in
             guard try writer.reader.workouts().isEmpty else { return }
             try writer.startWithTwoWorkouts(Lifting(writer.reader), unit: .kg)

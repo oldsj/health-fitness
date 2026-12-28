@@ -19,6 +19,16 @@ public struct LocalState: Codable, Equatable, Sendable {
     public var health = HealthImport.Progress()
     /// On the phone, how far back everything older was read. `nil` before that began.
     public internal(set) var older: OlderImport.Progress?
+    /// On the phone, how far the values of each day and kind were read. `nil` before that began.
+    public var days: DayImport.Progress?
+    /// `HealthKind.askVersion` when the user was last asked about all of it, or said not now.
+    public var askedVersion: Int?
+    /// Apple's question was answered, about everything on the list.
+    public mutating func healthWasAsked() {
+        askedVersion = HealthKind.askVersion
+        // What was read a moment ago was read without the answer.
+        days?.wasAsked()
+    }
     /// The last one that isn't only on this phone.
     public internal(set) var lastCopy: Date?
     /// On the phone, the copies it saves every night. `nil` until the user picks a folder for them.

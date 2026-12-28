@@ -8,8 +8,6 @@ import UniformTypeIdentifiers
 /// The user's week and data, and nothing that the app can work out by itself.
 struct SettingsScreen: View {
     @State private var isEditing = false
-    @State private var isBringingIn = false
-    @State private var isBringingInLifts = false
     @State private var copy: CopyFile?
     @Environment(AppModel.self) private var model
 
@@ -31,18 +29,24 @@ struct SettingsScreen: View {
                 }
             }
             Section {
+                NavigationLink {
+                    SourcesScreen()
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Where your data comes from")
+                        Text(sources).font(.subheadline).foregroundStyle(.quietText)
+                        ReadingOlder()
+                    }
+                }
                 NavigationLink("What the app found") {
                     Form { FoundRows() }
                         .navigationTitle("What the app found")
                         .navigationBarTitleDisplayMode(.inline)
                 }
-                LabeledContent("Apple Health read", value: read)
                 Button("Save a copy") { copy = model.makeCopy() }
-                Button("Bring in a copy") { isBringingIn = true }
                 ShareLink(items: model.spreadsheets, preview: { SharePreview($0.name) }) {
                     Text("Share files for a spreadsheet")
                 }
-                Button("Bring in StrongLifts history") { isBringingInLifts = true }
                 if !model.known.hasPlan || hasNothingOlder {
                     Toggle(
                         "No older workouts to bring in",
@@ -60,7 +64,6 @@ struct SettingsScreen: View {
                     from. Sore spots are only in a copy.
                     """)
             }
-            LiftImportRows()
             NightlyRows()
             #if DEBUG
                 TestRows()
@@ -80,17 +83,17 @@ struct SettingsScreen: View {
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $isEditing) { if let week = model.week { WeekEditor(week: week) } }
-        .copyImporter(isPresented: $isBringingIn)
-        // A view can ask for one kind of file only.
-        .background { Color.clear.liftFileImporter(isPresented: $isBringingInLifts) }
         .copyExporter($copy)
     }
 
     private var hasNothingOlder: Bool { model.known.pastFacts.nothingOlder.contains(.workouts) }
 
-    private var read: String {
-        guard model.reading == nil else { return "Reading…" }
-        return model.local.health.lastRead?.formatted(date: .abbreviated, time: .shortened) ?? "Not yet"
+    /// "Apple Health, StrongLifts"
+    private var sources: String {
+        [
+            "Apple Health", model.liftImports.isEmpty ? nil : "StrongLifts",
+            model.local.hasCopy == true ? "a copy" : nil,
+        ].compactMap(\.self).joined(separator: ", ") + ", and what you can add"
     }
 
     private var lastCopy: String {

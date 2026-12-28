@@ -78,9 +78,9 @@ Past weeks come in release 2. Release 1 shows this week, on Today.
 
 **Purpose:** from the first launch to Today with one tap of ours, and something of the user's own on the way. No forms. Nothing assumes that they run.
 
-1. **The first page:** a week with only its icons and one piece about to go in, "Start with your history", "Your recent workouts and sleep help pick your daily workout." and one button, "Use Apple Health". It doesn't promise a pick for today, because nobody knows yet whether there is enough for one. "Bring in a saved copy" is small, below the button.
-2. **Apple's own question** about Health. Our sentence in it asks for all recorded data, not only the last 30 days, because that is where the user chooses.
-3. **"Your weeks":** each of the last four weeks snaps together from its seven pieces as it comes in, the newest first, beside "Last week" and "3 runs · 2 lifts · 14 mi". Below them: "Bringing in your newest weeks first". It goes on as soon as there is a pick, or once the last 90 days are read.
+1. **The first page:** a week with only its icons and one piece about to go in, "Start with your history", "Your recent workouts and sleep help pick your daily workout." and one button, "Use Apple Health". It doesn't promise a pick for today, because nobody knows yet whether there is enough for one. One small line below the button: "Next you can add lifts from StrongLifts, or a copy saved by this app."
+2. **Apple's own question** about Health. Our sentence in it asks for all recorded data, not only the last 30 days, because that is where the user chooses. It also says to scroll to the end, because the button to go on comes after more than 150 rows.
+3. **"Your weeks":** each of the last four weeks snaps together from its seven pieces as it comes in, the newest first, beside "Last week" and "3 runs · 2 lifts · 14 mi". Below them: "Bringing in your newest weeks first". It goes on as soon as there is a pick, or once the last 90 days are read. At the bottom, from the start and on "This week" too: "Go to Today", which waits until the 90 days are in, and "Add another source".
 4. **"This week"** snaps together the same way, large, with today's workout and its reason below it. After about 3 seconds Today opens. Sleep is read last, and a poor night can change the pick, so "Your weeks" stays until the nights count, for 3 seconds at most. What "This week" says doesn't change while it is on screen.
 5. **Today,** with a pick, or [waiting for the past](#waiting-for-the-past). If the nights take longer, a small line says "Your last nights are still coming in", also on "This week".
 
@@ -89,6 +89,8 @@ Past weeks come in release 2. Release 1 shows this week, on Today.
 - **Nothing in it is guessed.** Only whole weeks are drawn. A day that nobody knows isn't a day of rest, so a week with one stays out, and so does every week before it.
 - **Little or nothing in Health:** there is nothing to snap together. "Looking in Apple Health" says what is here so far, "5 nights of sleep", "8 days of history", and Today opens without "This week". The same words come up if reading takes longer than a moment.
 - **It holds nothing up.** Once the 90 days that the rules look at are in, a tap anywhere goes to Today, and closing the app does too: from then on every launch opens on Today. While a sore spot or an emergency sign waits for the user, "This week" is left out. If Health can't be read: "Try again", and "Go on without it". If nothing comes in for 20 seconds: "Apple Health is taking long. The app keeps reading.", with "Go on without it". Today doesn't wait longer for it either. If the end can't be saved: "This can't be saved right now.", with "Try again" and "Go on anyway".
+- **"Add another source"** opens a page over it with StrongLifts and "A copy saved by this app", each with a mark once it is in, while Apple Health goes on coming in. Someone without anything in Health finds it there too. Whoever opened it goes on to Today with a tap, not by itself.
+- **Everything older** comes in after that, for as long as it takes. One quiet line on Today and in Settings says "Reading older history: back to March 2021", and goes away when it is done. Nothing waits for it.
 - **Reduce Motion** shows each picture finished. VoiceOver hears one sentence for each, and it waits for a tap.
 
 **Later, one page about AI** comes between "This week" and Today, once Claude is in the app: [the page that asks](questions.md#the-page-that-asks). It is easy to skip, and it isn't there before.
@@ -196,7 +198,7 @@ From ⋯ on Today. It holds everything about the user's week, their data, and no
 | Lifting | Time for a lift, "Lift days always train legs" |
 | Easy runs and rides | Heart rate limit, with where it comes from. Length of a ride or walk. Units |
 | Optional logs | The day, with Protein and Drinks. The week's food question. Keep my words. All off at first, each with "Never show this" |
-| Your data | What the app found, Apple Health access, save a copy, bring in a copy, share files for a spreadsheet, bring in StrongLifts history, and what came from it with Undo |
+| Your data | Where your data comes from, what the app found, save a copy, share files for a spreadsheet |
 | A copy every night | Choose a folder. Then its name, when the last copy was made, what went wrong if something did, another folder, and stop |
 | About | How today's workout is picked, days left on this test version |
 
@@ -205,6 +207,8 @@ Where the week comes from is said on top. In "Change your week" only what the us
 **"How much"** is the first group, with [three choices](recommendation.md#how-much-to-train), each with one line: "Fewer days, and an easy day when recovery is low." "Your week as you set it below." "Fewer fixed days off. Your recovery score picks them, and easy extras are offered." Below: "This is about all your activity together, not how heavy you lift. Sore spots and distance limits stay the same." Choosing one shows the days left before it's saved, like any change to the week. Without recovery scores, Aggressive says: "There is no recovery score yet, so your days stay as on Normal until there is." With 14 to 27 nights: "Your recovery score needs 28 nights to go by, so your days stay as on Normal until then."
 
 **"I like this" and "Only what's needed"** are one row for each kind in the week, below the numbers. For lifts it says what that means: at most two a week, with 6 sets each and the same weights, and a word when a main lift gets weaker.
+
+**"Where your data comes from"** has every source in one place, at any time. Apple Health: when it was last read, how far back it goes, whether older history is still being read, what it reads with the number of days and since when, "Let the app read more" while there is something that Apple never asked about, and "Read Apple Health again". Then StrongLifts and "A copy saved by this app", and what came from each StrongLifts file, with Undo.
 
 "Save a copy" says that sore spots, check-ins and answers are only on this phone, and when the last copy was made. The [files for a spreadsheet](architecture.md#files-for-a-spreadsheet) go to the system's share sheet. The last line is "This is a training aid, not medical advice." There is no setting for pain limits: only a [visit](#stop-and-see-someone) changes them.
 
@@ -768,6 +772,7 @@ The log button settles in 0.2 seconds, and the rest color drains steadily. A [pi
 | --- | --- |
 | Before any Health access | "Hello", why Health is needed, "Choose all data, not only the last 30 days", one button. Then what comes when: a pick today, a score after 14 nights, and with runs, running load after 28 days |
 | No permission, or nothing found | "No data found. Check permissions." with a link. The app can't tell the two apart, so it doesn't guess |
+| Set up before the app read more than workouts and sleep | Once, by itself, a page over Today: "Read more from Apple Health?", with "Continue" and "Not now". Not while something is being read, or a sore spot or a lift waits. Later it is in Settings ([asking](health.md#asking)) |
 | Set up before the app read sleep | A card on Today and Body: "Last night can count too", what it reads and why, one button. Everything else stays as it was |
 | The newest workouts are being read | "Reading your last workouts…" in place of the pick. Sore spots, check-ins, "How do you feel?" and "Something feels wrong" are there meanwhile |
 | Last night not in yet | The planned workout, "Waiting for last night's sleep. This may change once." Recovery: "Not here yet" |

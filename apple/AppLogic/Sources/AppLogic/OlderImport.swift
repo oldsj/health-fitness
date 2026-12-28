@@ -3,7 +3,8 @@ import Foundation
 import Store
 
 /// Brings in everything that Health has from before the 90 days of `HealthImport` and the 80 nights of
-/// `NightImport`, newest first, so that charts and records go as far back as the user does.
+/// `NightImport`, newest first, so that charts and records go as far back as the user does. With it go the values
+/// of each day and kind, from `DayImport`.
 ///
 /// Only on the phone, and only after those two are done, because the pick never looks at anything older. It
 /// can stop at any point, also for days. The next run goes on from the last whole part, and reading something
@@ -40,12 +41,23 @@ public struct OlderImport: Sendable {
         self.nights = NightImport(into: store, from: nights, file: file)
     }
 
+    /// How far back everything is here, while it reads.
+    public struct Part: Sendable {
+        /// Every workout, night and value from this day on is in.
+        public let backTo: LocalDate
+        /// Of all the days there are, from 0 to 1.
+        public let share: Double
+    }
+
     /// Reads on until there is nothing older. Which day is the oldest is asked each time, because the user can
     /// share more than before, and another app can bring in its own past.
     ///
-    /// - Parameter onPart: Called after each part, with the day that it got to.
+    /// Workouts, nights and the values of `days` go back side by side, so that one day says how far it is.
+    ///
+    /// - Parameter onPart: Called before the first part and after each one.
     public func run(
-        now: Date, in timeZone: TimeZone, onPart: @Sendable (LocalDate) async -> Void = { _ in }
+        now: Date, in timeZone: TimeZone, with days: DayImport? = nil,
+        onPart: @Sendable (Part) async -> Void = { _ in }
     ) async throws {
         let health = file.state.health
         guard let startedAt = health.startedAt, health.lastRead != nil else { return }
@@ -65,47 +77,81 @@ public struct OlderImport: Sendable {
             (progress.workoutsSince, progress.workoutsFrom, progress.finishedAt) = (startedAt, nil, nil)
         }
         let start = HealthImport.start(ofMonth: HealthImport.months - 1, before: startedAt)
-        var from = progress.workoutsFrom ?? day(start)!
-        if let oldest = day(try await workouts.source.oldest()) {
-            while oldest < from {
-                try Task.checkCancellation()
-                let first = max(oldest, from.adding(days: -Self.workoutDays))
-                // With more on each side, because the day that a part begins with may be known only in part.
-                let found = try await workouts.source.workouts(
-                    from: date(first.adding(days: -2)), to: date(from.adding(days: 2)))
-                try Task.checkCancellation()
-                _ = try workouts.save(found, now: now, today: Day(today))
-                from = first
-                progress.workoutsFrom = from
-                try file.update { $0.older = progress }
-                await onPart(from)
-            }
-        }
-        progress.workoutsFrom = from
+        var workoutsFrom = progress.workoutsFrom ?? day(start)!
+        var oldestWorkout = day(try await workouts.source.oldest())
 
+        var nightsFrom: LocalDate?
+        var oldestNight: LocalDate?
+        var reader: NightReader?
         if let recent = health.nights, recent.lastRead != nil {
-            let reader = try nights.reader(now: now, today: today, sharedFrom: nil)
-            let start = recent.startedOn.adding(days: 1 - NightImport.nights)
+            reader = try nights.reader(now: now, today: today, sharedFrom: nil)
             if progress.nightsSince != recent.startedOn || progress.nightsMethod != NightImport.method {
                 (progress.nightsSince, progress.nightsMethod) = (recent.startedOn, NightImport.method)
                 (progress.nightsFrom, progress.finishedAt) = (nil, nil)
             }
-            var from = progress.nightsFrom ?? start
-            if let oldest = day(try await nights.source.oldest()) {
-                while oldest < from {
-                    try Task.checkCancellation()
-                    let first = max(oldest, from.adding(days: -Self.nightsInPart))
-                    // Health may have lost a night that a copy brought back, so these are only added to.
-                    _ = try await reader.read(first...from, deletes: false)
-                    from = first
-                    progress.nightsFrom = from
-                    try file.update { $0.older = progress }
-                    await onPart(from)
-                }
-            }
-            progress.nightsFrom = from
-            progress.finishedAt = now
+            nightsFrom = progress.nightsFrom ?? recent.startedOn.adding(days: 1 - NightImport.nights)
+            oldestNight = day(try await nights.source.oldest())
         }
-        try file.update { $0.older = progress }
+
+        var values = days?.begin(now: now, in: timeZone)
+        try await values?.refresh()
+
+        let oldest = [oldestWorkout, oldestNight, values?.oldestDay].compactMap(\.self).min()
+        var isFinished = false
+        // One of the three can work without the others.
+        var problem: (any Error)?
+        while true {
+            try Task.checkCancellation()
+            // Those that have something older.
+            let openWorkouts = oldestWorkout.flatMap { $0 < workoutsFrom ? workoutsFrom : nil }
+            let openNights = nightsFrom.flatMap { from in oldestNight.flatMap { $0 < from ? from : nil } }
+            if openWorkouts == nil, openNights == nil, problem == nil, !isFinished {
+                isFinished = true
+                progress.workoutsFrom = workoutsFrom
+                if reader != nil { (progress.nightsFrom, progress.finishedAt) = (nightsFrom, now) }
+                try file.update { $0.older = progress }
+            }
+            guard let next = [openWorkouts, openNights, values?.openFrom].compactMap(\.self).max() else {
+                break
+            }
+            let all = Double(max(1, today.days(since: min(next, oldest ?? next))))
+            await onPart(Part(backTo: next, share: min(1, Double(today.days(since: next)) / all)))
+            try Task.checkCancellation()
+
+            do {
+                if next == openWorkouts {
+                    let first = max(oldestWorkout!, next.adding(days: -Self.workoutDays))
+                    // With more on each side, because the day that a part begins with may be known only in part.
+                    let found = try await workouts.source.workouts(
+                        from: date(first.adding(days: -2)), to: date(next.adding(days: 2)))
+                    try Task.checkCancellation()
+                    _ = try workouts.save(found, now: now, today: Day(today))
+                    workoutsFrom = first
+                    progress.workoutsFrom = first
+                    try file.update { $0.older = progress }
+                } else if next == openNights {
+                    let first = max(oldestNight!, next.adding(days: -Self.nightsInPart))
+                    // Health may have lost a night that a copy brought back, so these are only added to.
+                    _ = try await reader!.read(first...next, deletes: false)
+                    nightsFrom = first
+                    progress.nightsFrom = first
+                    try file.update { $0.older = progress }
+                } else {
+                    try await values!.readPart()
+                }
+            } catch {
+                try Task.checkCancellation()
+                if next == openWorkouts {
+                    oldestWorkout = nil
+                } else if next == openNights {
+                    oldestNight = nil
+                } else {
+                    throw error
+                }
+                problem = problem ?? error
+            }
+        }
+        try await values?.readAgain()
+        if let problem { throw problem }
     }
 }

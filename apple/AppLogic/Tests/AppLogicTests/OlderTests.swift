@@ -27,12 +27,14 @@ extension Phone {
     let recent = try phone.known()
     let before = try phone.saved()
 
-    // The app is closed after two more months. What came before them is still to do.
+    // Both go back side by side. One stops after two more months and the other after ten nights, and what came
+    // before them is still to do.
     await health.fail(after: 2)
+    await nights.fail(after: 1)
     await #expect(throws: CocoaError.self) { try await phone.readOlder(health, nights) }
     let half = try phone.saved()
-    #expect(
-        half.workouts > before.workouts && half.workouts < everything.count && half.nights == before.nights)
+    #expect(half.workouts > before.workouts && half.workouts < everything.count)
+    #expect(half.nights == before.nights + 10)
     let from = try #require(phone.file.state.older?.workoutsFrom)
     #expect(from == today.adding(days: -150) && phone.file.state.older?.finishedAt == nil)
 

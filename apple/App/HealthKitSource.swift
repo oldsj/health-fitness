@@ -1,4 +1,5 @@
 import AppLogic
+import Core
 import Foundation
 import HealthKit
 import WorkoutKit
@@ -13,28 +14,40 @@ struct HealthKitSource: HealthSource {
     private static let estimatedEffort = HKQuantityType(.estimatedWorkoutEffortScore)
 
     #if os(iOS)
+        /// What the pick is made from.
         private static let types = HealthKitNights.types.union(workouts)
+        /// And everything else, in the same question.
+        private static let toAsk = types.union(HealthKind.toRead)
     #else
         /// The nights come from the phone.
         private static let types = workouts
+        private static let toAsk = types
     #endif
     private static let workouts: Set<HKObjectType> = [
         .workoutType(), heartRate, distance, effort, estimatedEffort,
     ]
 
     var nights: HealthKitNights { HealthKitNights(store) }
+    #if os(iOS)
+        var days: HealthKitDays { HealthKitDays(store) }
+
+        /// Whether there are kinds that the user was never asked about, also some that the pick doesn't need.
+        func hasMoreToAsk() async throws -> Bool { try await hasQuestion(about: Self.toAsk) }
+    #endif
 
     /// Shows Apple's question about what the user wasn't asked yet. It can't tell us what they answered.
     func askForAccess() async throws {
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        try await store.requestAuthorization(toShare: [], read: Self.types)
+        try await store.requestAuthorization(toShare: [], read: Self.toAsk)
     }
 
-    /// Whether there is something that the user was never asked about, such as sleep after an update from
-    /// a version that didn't read it. Reading that is an error until then.
-    func hasNewQuestion() async throws -> Bool {
+    /// Whether there is something that the pick needs and that the user was never asked about, such as sleep after an
+    /// update from a version that didn't read it. Reading that is an error until then.
+    func hasNewQuestion() async throws -> Bool { try await hasQuestion(about: Self.types) }
+
+    private func hasQuestion(about types: Set<HKObjectType>) async throws -> Bool {
         guard HKHealthStore.isHealthDataAvailable() else { return false }
-        return try await store.statusForAuthorizationRequest(toShare: [], read: Self.types) == .shouldRequest
+        return try await store.statusForAuthorizationRequest(toShare: [], read: types) == .shouldRequest
     }
 
     func workouts(from: Date, to: Date) async throws -> [HealthWorkout] {
@@ -128,12 +141,19 @@ struct HealthKitSource: HealthSource {
         return (workout.metadata?[HKMetadataKeyExternalUUID] as? String).flatMap(UUID.init(uuidString:))
     }
 
-    /// From the samples of that time, because other apps don't tie them to the workout.
+    /// From the samples of that time, because other apps don't tie them to the workout. For one that is older than
+    /// any day the rules look at, what Health has already worked out is enough: there can be thousands of them.
     private func averageHeartRate(during workout: HKWorkout) async throws -> Double? {
+        let perMinute = HKUnit.count().unitDivided(by: .minute())
+        if workout.endDate.timeIntervalSinceNow < -Double(DayLog.daysKept + 10) * 86_400,
+            let average = workout.statistics(for: Self.heartRate)?.averageQuantity()
+        {
+            return average.doubleValue(for: perMinute)
+        }
         let time = HKQuery.predicateForSamples(withStart: workout.startDate, end: workout.endDate)
         return try await HKStatisticsQueryDescriptor(
             predicate: .quantitySample(type: Self.heartRate, predicate: time), options: .discreteAverage
-        ).result(for: store)?.averageQuantity()?.doubleValue(for: .count().unitDivided(by: .minute()))
+        ).result(for: store)?.averageQuantity()?.doubleValue(for: perMinute)
     }
 
     /// The user's own rating, or else Apple's estimate.

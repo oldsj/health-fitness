@@ -16,7 +16,7 @@
         /// `-lastNight poor` (or short, missing, batteryRanOut, withoutHeart).
         static let lastNightKey = "lastNight"
 
-        static var health: (workouts: any HealthSource, nights: any NightSource)? {
+        static var health: (workouts: any HealthSource, nights: any NightSource, days: any DaySource)? {
             let chosen = UserDefaults.standard.string(forKey: key).flatMap(InventedHealth.Person.init)
             let lastNight = UserDefaults.standard.string(forKey: lastNightKey)
                 .flatMap(InventedNights.LastNight.init)
@@ -25,18 +25,30 @@
             #else
                 let person = chosen ?? .runner
             #endif
-            var health = InventedHealth(person, days: 500, now: .now, calendar: .current)
+            let years = UserDefaults.standard.integer(forKey: yearsKey)
+            var health = InventedHealth(
+                person, days: years > 0 ? years * 365 : 500, now: .now, calendar: .current)
             let raceAgo = UserDefaults.standard.integer(forKey: raceKey)
             if raceAgo > 0 { health.raceAgo = raceAgo }
             let nights = InventedNights(
-                person, lastNight: lastNight ?? .usual, days: 200, now: .now, calendar: .current)
-            if UserDefaults.standard.bool(forKey: failingKey) { return (FailingHealth(), nights) }
+                person, lastNight: lastNight ?? .usual, days: years > 0 ? years * 365 : 200, now: .now,
+                calendar: .current)
+            let days = InventedDays(
+                days: person == .nothing ? 0 : years > 0 ? years * 365 : 800, now: .now, calendar: .current)
+            if UserDefaults.standard.bool(forKey: failingKey) { return (FailingHealth(), nights, days) }
             let seconds = UserDefaults.standard.double(forKey: slowKey)
-            guard seconds > 0 else { return (health, nights) }
+            guard seconds > 0 else { return (health, nights, days) }
             return (
-                SlowHealth(source: health, seconds: seconds), SlowNights(source: nights, seconds: seconds)
+                SlowHealth(source: health, seconds: seconds), SlowNights(source: nights, seconds: seconds),
+                days
             )
         }
+
+        /// `-years 10` has that much of the past.
+        static let yearsKey = "years"
+
+        /// `-moreHealth YES` is a phone that was asked about fewer kinds before.
+        static var hasMoreToAsk: Bool { UserDefaults.standard.bool(forKey: "moreHealth") }
 
         /// `-slowHealth 1` makes each part of the past take a second, to see it come in, or to stop it halfway.
         static let slowKey = "slowHealth"

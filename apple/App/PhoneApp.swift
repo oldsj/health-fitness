@@ -60,7 +60,10 @@ private struct Root: View {
         .onChange(of: phase, initial: true) {
             if phase == .active { Task { await model.refresh() } }
             // The weeks come together once. Someone who comes back wants Today.
-            if phase == .background, model.phase == .ready, model.local.isSetUp { isOpening = false }
+            // Unless they left to get a file.
+            if phase == .background, model.phase == .ready, model.local.isSetUp, !model.isAddingSource {
+                isOpening = false
+            }
         }
         .task {
             // Midnight, or another time zone.

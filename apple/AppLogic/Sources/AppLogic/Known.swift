@@ -212,16 +212,21 @@ public struct Known: Sendable {
 
         // On the watch the day from the phone has the older ones.
         let firstLift = sent?.snapshot.derived.asOf ?? today.adding(days: -HealthImport.months * 30)
-        let logged = try reader.lifts(days: Day(min(firstLift, today))...Day(today))
+        let finished = try reader.lifts(days: Day(min(firstLift, today))...Day(today))
             .filter { $0.state == .finished && $0.hasWork }.compactMap { try reader.lift($0.id) }
+        // A lift logged here and in another app is here twice if the file came before a copy with our own. Ours counts.
+        let twins = finished.ownTwins()
+        let logged = finished.filter { twins[$0.id] == nil }
         let lifts = workouts.filter { $0.body.type == "lift" }
         // The log of each: the one that it was saved with, or else one of the same time that no workout has. Then the
         // sets are known, and nothing is asked about it.
         var logs: [RecordID: LiftSession] = [:]
         for lift in lifts {
-            logs[lift.id] = lift.body.liftSessionID.flatMap { id in logged.first { $0.id == id } }
+            logs[lift.id] = lift.body.liftSessionID.flatMap { id in
+                logged.first { $0.id == id } ?? twins[id].flatMap { $0.isSame(as: lift.body) ? $0 : nil }
+            }
         }
-        let linked = Set(all.compactMap(\.body.liftSessionID))
+        let linked = Set(all.compactMap(\.body.liftSessionID) + logs.values.map(\.id))
         for ours in logged where !linked.contains(ours.id) {
             let same = lifts.first {
                 logs[$0.id] == nil && $0.body.liftSessionID == nil && ours.isSame(as: $0.body)
@@ -491,7 +496,27 @@ extension Lift {
     }
 }
 
+extension [LiftSession] {
+    /// Those from a file that are also here as the user logged them in this app, each with ours. Without a time in the
+    /// file it is the one of ours of that day, as when the file comes last.
+    fileprivate func ownTwins() -> [RecordID: LiftSession] {
+        let files = filter { $0.imported?.isAlone == false }
+        var twins: [RecordID: LiftSession] = [:]
+        guard !files.isEmpty else { return [:] }
+        for ours in self where ours.imported == nil {
+            let open = files.filter { $0.day == ours.day && twins[$0.id] == nil }
+            let twin =
+                open.first { !$0.isTimeUnknown && areCopies($0.span, ours.span) }
+                ?? open.first(where: \.isTimeUnknown)
+            if let twin { twins[twin.id] = ours }
+        }
+        return twins
+    }
+}
+
 extension LiftSession {
+    fileprivate var span: (start: Date, end: Date) { (startedAt.date, (endedAt ?? lastActivity).date) }
+
     /// The user logged it in another app too, or recorded it there.
     func isSame(as workout: Store::Workout) -> Bool {
         guard let mark = imported else {

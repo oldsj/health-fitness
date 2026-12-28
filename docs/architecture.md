@@ -275,12 +275,12 @@ HealthKit has no type for sets, reps or weight lifted (searched the current docs
 
 | Use | Types |
 |---|---|
-| Read, needed | Workouts, heart rate, heartbeat series (for RMSSD), HRV (SDNN, the fallback), sleep analysis |
-| Read, helpful | Workout routes, only because Health asks for reading and writing them together. Running distance and speed, effort scores, resting heart rate (chart only), VO2 max, body mass, date of birth |
+| Read, for the pick | Workouts, heart rate, heartbeat series (for RMSSD), HRV (SDNN, the fallback), sleep analysis, walking and running distance, effort scores |
+| Read, kept as one value a day | Pretty much everything else that an app may read. [health.md](health.md) lists it, and what is left out |
 | Write | Workouts, workout routes, active energy, effort score |
 | Location, not Health | While in use, only on the watch, only during a run ([where it goes](running.md#where-the-route-is-kept)) |
 
-Ask for the needed types first and the helpful ones when a feature uses them.
+The phone asks for all of them at once, one time (decided by the owner). The watch asks only for workouts, heart rate, distance and effort. What the pick needs is checked apart from the rest: reading a type that the user was never asked about is an error, and a new kind on the list must not stop the nights.
 
 ### Behavior to design around
 
@@ -300,7 +300,7 @@ Ask for the needed types first and the helpful ones when a feature uses them.
 The day has to be right before anyone opens the app, on the watch too. So on the phone Health wakes the app when there is something new, and `HealthNews` in `apple/App` listens. The entitlement is `com.apple.developer.healthkit.background-delivery`. It does not work in the simulator.
 
 - **What wakes it:** workouts and sleep at once, and heart rate, SDNN and beats once an hour at most, because those come in all day long. The queries start at every launch, before there is a screen. A kind that the user was never asked about is an error, and its query starts again after the question. After any other error, such as on a locked phone, the query stays, because Apple doesn't say that it ends. It is also replaced with a new one when the phone is unlocked, if the app still runs then, and at the next opening. The background never asks.
-- **What it does:** the same read as on opening, a new pick, and the new day to the watch. News of several kinds at once is one read.
+- **What it does:** the same read as on opening, a new pick, and the new day to the watch. News of several kinds at once is one read. What is left of its time goes to [everything older](#everything-older).
 - **The phone is locked:** the read fails, and nothing changes. The day here and on the watch stays the one from the last read, with its date. The next news or the next opening tries again. Something that the user changed during that read, here or on the watch, still gives a new pick and goes to the watch.
 - **Health always gets its answer,** at the latest after 20 seconds, also after an error or when Health says nothing. Otherwise it stops waking the app.
 - **One read at a time.** News waits for a read that is going on. Opening the app doesn't wait: it cancels a read that the app began by itself and starts its own, because the phone may have been locked before. A read that is canceled saves nothing more.
@@ -319,14 +319,37 @@ The day has to be right before anyone opens the app, on the watch too. So on the
 
 ### Everything older
 
-`OlderImport` in `AppLogic` reads what Health has from before that, on the phone only and in the background. Charts and records are made from it. The pick isn't: `Known` reads only the days that the rules look at, so years of history make no morning slower.
+`OlderImport` in `AppLogic` reads what Health has from before that, on the phone only and beside everything else. Charts and records are made from it. The pick isn't: `Known` reads only the days that the rules look at, so years of history change no pick and make no morning slower.
 
 **"Read Apple Health again"** goes on where the last time stopped. It starts over if the user now shares more, or if only our own workouts came: Health always gives an app those, also when it may read nothing else, and doesn't say when that changes. Then the newest 90 days begin on a later day, and `OlderImport` starts over from there too, or the days in between would be missing. What was known, and the pick with it, stays as it was until all 90 days are in again. `LocalState.older` remembers which start it goes on from, for workouts and for nights. Reading twice changes nothing.
 
-- **It starts once the newest 90 days are in,** and the nights once the last 80 are. It reads 30 days of workouts or 10 nights at a time, newest first, back to the oldest one that Health has.
+- **It starts once the newest 90 days are in,** and the nights once the last 80 are. It reads 30 days of workouts, 10 nights or a part of the [day values](#a-value-for-each-day) at a time, newest first, back to the oldest one that Health has. The three go back side by side, so one line can say how far everything is: "Reading older history: back to March 2021".
+- **After the user leaves the app** it goes on as a `BGContinuedProcessingTask` (`LongRead` in `apple/App`), with the system's own progress on the lock screen, where the user can stop it. iOS starts one only in the foreground and only for something the user just did, so that is after Apple's question or "Read Apple Health again". It is only more time: without it, everything goes on at the next opening and whenever Health wakes the app. We don't use `BGProcessingTask`. It runs when the phone lies unused, and then it is locked and Health can't be read.
+- **A locked phone** is a pause. The part that was being read is read again later.
+- **Old workouts are read cheaply:** for one from before the days that the rules look at, the average heart rate is the one that Health has on the workout, if it has one. The day values are statistics that Health works out, never single samples.
 - **It can stop anywhere.** Each part is saved together with its place in `LocalState.older`, and the next start goes on from there. Reading a part twice changes nothing.
 - **`PastImport` runs all three,** and `PastFound` says at any time what is here: how much of each kind, the nights, the first day, the longest run of the last 30 days and the [usual week](recommendation.md#the-usual-week-from-the-past). The newest month is enough to show something, but not to say what is usual. That Health has nothing is known only at the end. None of it needs a setting of the user, so it runs before they are asked for one. For someone who is looking on, the newest month comes in week by week, and `pastWeeks` has the ones that are known as a whole. An import that stopped halfway knows nothing from after the day it began, so on a later day it has to get to the end first.
 - **Later changes:** a workout of any age that is changed or deleted in Health is noticed. An older night is only ever added, so a later change to one isn't.
+
+### A value for each day
+
+`DayImport` in `AppLogic` fills `health_day`, a table on the phone only, from the list in [health.md](health.md). Nothing reads it yet besides the list of what is here, "What it reads" in Settings.
+
+- **It comes after everything that the pick needs,** so more kinds make the first weeks no slower. First the last 90 days of every kind, then a year at a time, or 90 days for a kind with thousands of samples a day.
+- **Changes** come from an anchored query for each kind, at most every 15 minutes, and only the days that they touch are read again. Health doesn't say from which day a deleted sample was. So then the last 90 days are read again at once and everything older after that, for a kind with thousands of samples once a week at most, because Health itself joins and deletes old ones of those.
+- **The user shares more, or less:** Health says for each kind from which day on it is shared. If that day moves back or goes away, the kind starts over from the newest days, or the days in between would stay empty. Nothing from before it is ever deleted, because Health only shows those days as empty. Right after Apple's question nothing waits for the 15 minutes.
+- **"Read Apple Health again"** reads every kind once more, beginning with today. What is here stays until its day is read.
+- **A kind that can't be read stops no other.** Units, sums and permissions that don't fit a type are errors that no Swift code can catch and that close the app, so each kind is checked against the type before it is asked for.
+- **It is no record.** It has no schema, isn't in the change list, the export or the saved copy, and the watch's database refuses it. A phone that brings in a copy reads its own Health.
+
+### More than one source
+
+Apple Health, a [StrongLifts file](#importing-stronglifts-history) and a copy saved by the app can come in any order, more than once, and while older months are still being read. The result is the same, with nothing counted twice and nothing lost. A test goes through the orders.
+
+- **The same workout from two places:** `countingOnce` marks one that counts, after each part from Health and again after a copy, which can hold the same workouts from another phone under other IDs.
+- **A lift from a file and its workout** are tied after the file, after each part from Health and after a copy, so whichever comes last finds the other.
+- **A lift logged here and in StrongLifts** can be here twice, if the file came before a copy that has ours. Then only ours counts.
+- **The same file or copy again** changes nothing: a lift's ID comes from what the file says, and records from a copy keep theirs.
 
 ### The guessed week
 
@@ -424,6 +447,8 @@ workout        (type, started_at, ended_at, day, tz, source_bundle, group_id, co
                -- effort_source: user | apple | default
                -- indoor: missing if Health doesn't say     active_min: without pauses
 run_effort     -- best stretches of each run. Release 2, see records.md
+health_day     (kind, day, value, min, max, unit)                 -- key: kind and day. On the phone only
+               -- no record: never synced, exported or in a copy, see health.md
 
 -- recorded by our app
 run_session    (pick_id, started_at, ended_at, day, tz, indoor, active_s, km, most_km,

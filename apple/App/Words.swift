@@ -601,6 +601,8 @@ extension LocalDate {
     func shortText() -> String { date.formatted(.dateTime.month(.abbreviated).day()) }
     /// For a day that can be in another year.
     func longText() -> String { date.formatted(.dateTime.year().month(.abbreviated).day()) }
+    /// "March 2021"
+    func monthText() -> String { date.formatted(.dateTime.year().month(.wide)) }
 }
 
 extension OwnWorkouts.Run {
