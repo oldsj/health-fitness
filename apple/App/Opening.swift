@@ -43,7 +43,8 @@ private struct FirstPage: View {
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .defaultScrollAnchor(.center, for: .alignment)
+        // Not with very large text: after closing an iPhone Duo, the title would be above the edge.
+        .defaultScrollAnchor(size.isAccessibilitySize ? .top : .center, for: .alignment)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 4) {
                 Button(action: model.begin) { Label("Use Apple Health", systemImage: "heart.fill") }

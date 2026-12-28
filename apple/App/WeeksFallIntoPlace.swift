@@ -84,10 +84,18 @@ struct WeeksFallIntoPlace: View {
     private var ways: some View {
         VStack(spacing: 4) {
             if !isStuck {
-                // There from the start, so that nothing moves when it can be used.
-                Button(isIn ? "Go to Today" : "Reading your last weeks…", action: goOn)
-                    .buttonStyle(.main)
-                    .disabled(!isIn)
+                // As high from the start, so that nothing moves when it can be used.
+                if isIn {
+                    Button("Go to Today", action: goOn).buttonStyle(.main)
+                } else {
+                    // Not a gray button: this has to be easy to read.
+                    Text("Reading your last weeks…")
+                        .font(.headline)
+                        .foregroundStyle(.quietText)
+                        .multilineTextAlignment(.center)
+                        .padding(14)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                }
             }
             Button("Add another source") { (isAdding, staysHere, model.isAddingSource) = (true, true, true) }
                 .frame(minHeight: 44)
