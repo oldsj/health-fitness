@@ -2,6 +2,7 @@
 // and screen. The tests put stand-ins in its place.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
+import { request } from "node:https";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -37,8 +38,8 @@ export interface World {
   /** A folder for fresh copies of the repo, and what was built from them. */
   builds: string;
   run(program: string, args: string[], options?: Run): Promise<Done>;
-  /** Never follows a redirect. */
-  fetch(url: string, init?: RequestInit): Promise<Response>;
+  /** Never follows a redirect. An answer may take 2 minutes, or as many as it is told. */
+  fetch(url: string, init?: RequestInit, minutes?: number): Promise<Response>;
   /** `hidden` if it is a secret: nothing shows while it is typed. */
   ask(question: string, hidden?: boolean): Promise<string>;
   say(text: string): void;
@@ -86,6 +87,23 @@ const PASSED = "PATH HOME USER LOGNAME SHELL TMPDIR TERM TERM_PROGRAM LANG LC_AL
 const REFUSED =
   /^(NODE_(OPTIONS|EXTRA_CA_CERTS|TLS_REJECT_UNAUTHORIZED|USE_ENV_PROXY)|SSL_CERT_.*)$/;
 
+/** Node's own `fetch` always gives up after 5 minutes without an answer. This one waits for its signal. */
+export const fetchSlowly = (
+  url: string,
+  { method = "GET", headers, body, signal }: RequestInit,
+): Promise<Response> =>
+  new Promise((done, fail) => {
+    const options = { method, headers: Object.fromEntries(new Headers(headers)) };
+    const asked = request(url, { ...options, ...(signal && { signal }) }, (answer) => {
+      const parts: Buffer[] = [];
+      answer.on("data", (part) => parts.push(part)).on("error", fail);
+      answer.on("end", () =>
+        done(new Response(Buffer.concat(parts), { status: answer.statusCode ?? 0 })),
+      );
+    });
+    asked.on("error", fail).end(body);
+  });
+
 export function realWorld(): World {
   const set = Object.keys(process.env).filter((name) => REFUSED.test(name));
   if (set.length) stop(`${set.join(" and ")} is set in this window. Unset it and try again.`);
@@ -122,10 +140,14 @@ export function realWorld(): World {
         child.stdin?.on("error", () => {}); // it may not read all of it
         child.stdin?.end(input ?? "");
       }),
-    fetch: (url, init) =>
-      fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(120_000) }).catch(() =>
-        stop(`${new URL(url).host} didn't answer.`),
-      ),
+    fetch: (url, init, minutes = 2) => {
+      const signal = AbortSignal.timeout(minutes * 60_000);
+      const answer =
+        minutes < 5
+          ? fetch(url, { ...init, redirect: "manual", signal })
+          : fetchSlowly(url, { ...init, signal });
+      return answer.catch(() => stop(`${new URL(url).host} didn't answer.`));
+    },
     ask: async (question, hidden) => {
       if (hidden) process.stdout.write(question);
       const nowhere = new Writable({ write: (_text, _encoding, done) => done() });

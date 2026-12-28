@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createTestHarness } from "wrangler";
-import type { Done, Loose, Run, World } from "../live/world";
+import { type Done, type Loose, type Run, Stop, type World } from "../live/world";
 import { Access, newClientId } from "./access";
 
 const server = fileURLToPath(new URL("..", import.meta.url));
@@ -43,6 +43,10 @@ export class StandIns {
   // Cloudflare
   readonly workers = new Map<string, Worker>();
   readonly buckets = new Set<string>();
+  /** The files of a server that is gone. The storage doesn't go with it. */
+  readonly #left = new Map<string, Loose[]>();
+  /** The switch to another store gets no answer, whether it was done or not. */
+  silent: "done" | "not done" | undefined;
   apps: Loose[] = [];
   serviceTokens: Loose[] = [];
   tokenEnds: string | undefined = new Date(Date.now() + 86_400_000).toISOString();
@@ -56,7 +60,7 @@ export class StandIns {
   allChecks: number | undefined;
   commit = COMMIT;
   /** What the owner answers, by a part of the question. */
-  answers: Record<string, string> = {
+  answers: Record<string, string | (() => string)> = {
     vault: "Invented",
     "account's ID": ACCOUNT,
     "Your address": EMAIL,
@@ -108,7 +112,8 @@ export class StandIns {
       ask: async (question) => {
         const known = Object.keys(this.answers).find((part) => question.includes(part));
         if (!known) throw new Error(`nobody answers: ${question}`);
-        return this.answers[known] as string;
+        const answer = this.answers[known] as string | (() => string);
+        return typeof answer === "string" ? answer : answer();
       },
       say: (text) => this.said.push(text),
       hide: (secret) => this.hidden.push(secret),
@@ -209,6 +214,10 @@ export class StandIns {
     else worker.harness = createTestHarness({ root, workers });
     await worker.harness.listen();
     this.workers.set(name, worker);
+    const bucket = await this.bucket(name);
+    for (const { key, bytes, customMetadata } of this.#left.get(name) ?? [])
+      await bucket.put(key, bytes, { customMetadata });
+    this.#left.delete(name);
   }
 
   async #env(name: string): Promise<Loose> {
@@ -216,6 +225,17 @@ export class StandIns {
   }
   async bucket(name: string): Promise<Loose> {
     return (await this.#env(name))?.BACKUPS;
+  }
+  /** A server is deleted at Cloudflare, with everything but its storage. */
+  async loseServer(name: string): Promise<void> {
+    const bucket = await this.bucket(name);
+    const { objects } = await bucket.list({ include: ["customMetadata"] });
+    const files = objects.map(async ({ key, size, customMetadata }: Loose) => {
+      return { key, size, customMetadata, bytes: await (await bucket.get(key)).arrayBuffer() };
+    });
+    this.#left.set(name, await Promise.all(files));
+    await this.workers.get(name)?.harness?.close();
+    this.workers.delete(name);
   }
   /** A store loses everything, and nobody knows of it. */
   async breakStore(name: string, store_id: string): Promise<void> {
@@ -264,9 +284,11 @@ export class StandIns {
       const prefix = new URLSearchParams(search).get("prefix") ?? "";
       const files = await bucket?.list({ prefix, include: ["customMetadata"] });
       return answer(
-        (files?.objects ?? []).map(({ key, size, customMetadata }: Loose) => ({
-          ...{ key, size, custom_metadata: customMetadata },
-        })),
+        (files?.objects ?? this.#left.get(name) ?? []).map(
+          ({ key, size, customMetadata }: Loose) => ({
+            ...{ key, size, custom_metadata: customMetadata },
+          }),
+        ),
       );
     }
     if (path === "/access/organizations") return answer({ auth_domain: TEAM });
@@ -298,6 +320,7 @@ export class StandIns {
   async #visit(host: string, path: string, { method = "GET", body, headers }: RequestInit) {
     const worker = this.workers.get(host.split(".")[0] as string);
     if (!worker?.harness) return new Response("nothing here", { status: 404 });
+    if (method === "PUT" && this.silent === "not done") throw new Stop("no answer");
     const sent = new Headers(headers);
     const pass = async (token?: string) => {
       const through = Object.fromEntries(
@@ -318,8 +341,12 @@ export class StandIns {
     if (overrides.some((it: Loose) => it.path_pattern === path && it.behavior === "public"))
       return pass();
     const [{ decision, include }] = app.policies;
-    if (decision === "allow" && sent.get("cf-access-token") === this.#session)
-      return pass(this.access.token({ aud: [app.aud], email: include[0].email.email }));
+    if (decision === "allow" && sent.get("cf-access-token") === this.#session) {
+      const token = this.access.token({ aud: [app.aud], email: include[0].email.email });
+      const answer = await pass(token);
+      if (method === "PUT" && this.silent) throw new Stop("no answer");
+      return answer;
+    }
     const id = sent.get("cf-access-client-id");
     const key = this.serviceTokens.find((one) => one.client_id === id);
     if (decision === "non_identity" && key?.client_secret === sent.get("cf-access-client-secret")) {

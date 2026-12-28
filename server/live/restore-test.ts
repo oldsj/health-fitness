@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { openBackup } from "../test/sealed.ts";
 import { type Cloudflare, look, tagOf } from "./cloudflare.ts";
 import { type Release, settingsOf } from "./release.ts";
-import { inStorage, peopleWithBackups, restore } from "./restore.ts";
+import { everybody, inStorage, restore } from "./restore.ts";
 import { checkPhone, done, type Phone, phone, signIn } from "./server.ts";
 import { agree, type Loose, parse, stop, type World } from "./world.ts";
 
@@ -103,12 +103,13 @@ export async function restoreTest(
 
     // Restore, as the command does it
     const isOurs = (one: Loose) => one.user_id === user_id;
-    const person = (await peopleWithBackups(operator, cloud, bucket)).find(isOurs);
+    const person = (await everybody(operator, cloud, bucket)).find(isOurs);
     const backup = person?.backups.find((one) => one.backup === saved.backup);
     if (!person || !backup) return stop("the new backup isn't in the list.");
     const stored = (await inStorage(cloud, bucket)).find(isOurs)?.backups;
     same(stored?.[0]?.backup, backup.backup, "Cloudflare's own list doesn't have the new backup");
-    const copy = await restore(operator, person, backup, async (store_id) => {
+    const copy = await restore(operator, person, backup, async (store_id, isBackedUp) => {
+      same(isBackedUp, true, "it didn't back up what was in use");
       const twice = await operator("POST", "restores", { backup: backup.backup, store_id });
       same(twice.status, 409, "it restored over what was there");
       const wrong = { store_id, replaces: randomUUID() };

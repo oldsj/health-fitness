@@ -96,26 +96,28 @@ From then on Cloudflare holds a copy of your training data. So first, in about 1
 
 ## Second sitting: the iPhone
 
-You need a build of the app that knows the address of live. If the token has ended, make one as in step 4.
+You need a build of the app that knows the address of live, which is `SERVER_HOST_LIVE` in `apple/Config/Local.xcconfig`. If the token has ended, make one as in step 4.
 
 1. Run `./server/live/cloud.ts phone live` (3 minutes). It tries the server signed out, asks for a name for the phone, and your browser opens once. Then type `real data`.
-2. On the iPhone, open the new item in 1Password, copy its key, and paste it into the app's settings (1 minute).
+2. On the iPhone, open the new item in 1Password, copy its key, and paste it in the app under **Settings > Your server**. The button there says what goes where (1 minute).
 3. Delete the token at Cloudflare.
 
 The key is good for one phone and one year. To shut a phone out, delete it in the app's list of devices, or delete its token at Cloudflare: **[Service tokens](https://dash.cloudflare.com/?to=/:account/access/service-auth/service-tokens)** ([Cloudflare](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)).
 
 ## Going back to a backup
 
-For when the server lost something, or its data is broken. It also works when the phone is lost. About 5 minutes, and 4 more if the token has ended (step 4).
+**Only the phone is lost? Don't restore. Run `phone live`** for the new one, and shut the lost one out [as above](#second-sitting-the-iphone).
+
+A restore is for when the server lost something, or its data is broken. It needs no phone. About 5 minutes, and 4 more if the token has ended (step 4).
 
 1. Run `./server/live/cloud.ts restore live`. Your browser opens once.
-2. It lists the backups of the last 30 days, with the time and the number of records. Type the number of one, and then `yes`. It restores that one beside what is there now, and compares it.
-3. Type `go back`. From then on the server uses that copy. What it used before stays beside it for 30 days.
-4. If the phone is lost, run `phone live` for the new one. Shut the lost one out [as above](#second-sitting-the-iphone).
+2. It says whom it brings back. If several people have backups, it asks whose first.
+3. It lists the backups of the last 30 days, with the time and the number of records. Take the newest one from before the number of records dropped. Type its number, and then `yes`. It restores that one beside what is there now, compares it, and backs up what is in use.
+4. Type `go back`. From then on the server uses the restored copy. What it used before is in the list too, so you can go back to that as well. If it couldn't be backed up, the question says so.
 
 A phone that is still let in then sends again what it has. So this brings back what was lost, and doesn't undo a mistake that is still on the phone.
 
-If the whole server is gone from Cloudflare, but its storage is still there, run `setup` first, then the steps above, and then `phone live`.
+**If the whole server is gone from Cloudflare,** but its storage is still there: `setup`, then `restore live`, and only then `phone live`. The other way around, the phone would start as somebody new.
 
 ## At any time
 
@@ -142,6 +144,10 @@ If the whole server is gone from Cloudflare, but its storage is still there, run
 | You stopped `phone` halfway | Run it again with another name for the phone. Then delete what has the first name, in 1Password and under Service tokens at Cloudflare |
 | `the server refused to …: 401`, or `the phone's key got 401` | Something isn't everywhere yet. Run the same command again after 5 minutes. If it stays, give the line to the agent |
 | `this backup is damaged` | Nothing was changed. Run it again, and take the one before |
+| `the server doesn't have the key of this backup` | Nothing was changed. The server has another data key than the one that sealed it. Look in 1Password for a second item with keys, also in the archive, and give this to the agent |
+| `the server refused to restore this backup`, with a number | Nothing was changed. **503:** something went wrong on the way, so run it again. **404:** the backup is gone, because it was too old or its owner deleted everything. Take another one. **409:** run it again |
+| `the switch was refused`, or `got no answer` | The line says what the server uses now. Run it again. With 409, somebody else switched meanwhile |
+| `Nobody is there, but there are backups` | Stop with Control-C, and run `restore live` first. Type `somebody new` only for a person who was never there before |
 | The restore test stopped | Nothing goes live. Run it again: it cleans up what the first try left. If it stops at the same place, give the line to the agent |
 
 ## What Cloudflare's docs don't confirm

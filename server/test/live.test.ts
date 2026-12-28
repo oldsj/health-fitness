@@ -1,11 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { main } from "../live/cloud";
 import type { Loose } from "../live/world";
 import { COMMIT, NEWER, StandIns, sha256, TOKEN } from "./cloud-stand-ins";
-import { sealBackup } from "./sealed";
 
 // The release script, against stand-ins for the owner's accounts. In the order of the first day, because
 // each test goes on from where the one before it stopped.
@@ -25,8 +23,8 @@ const invented = readFileSync(
 );
 
 /** What the app takes out of the text that is pasted into it (ServerKey.swift in the app). */
-function phoneOf(name: string): Record<string, string> {
-  const pasted = all.secret(`${name} phone`, "key");
+function phoneOf(name: string, label = ""): Record<string, string> {
+  const pasted = all.secret(`${name} phone, ${label}`, "key");
   const text = pasted.replaceAll(/cf-access-client-(id|secret)/gi, " ");
   const [id = ""] = text.match(/[0-9A-Za-z]{1,64}\.access/) ?? [];
   const [secret = ""] = text.replace(id, " ").match(/[0-9A-Za-z_-]{32,256}/) ?? [];
@@ -139,15 +137,19 @@ it("lets a phone in on live only for the owner's own word, and into nothing else
   expect(await status(LAB, "/v1/devices")).toBe(403);
 });
 
+/** What the last phone that was let in gets. */
+const exported = async (label?: string) =>
+  (await visit(phoneOf(LIVE, label), LIVE, "/v1/export")).text();
+const sync = async (body: Loose) => {
+  const init = { method: "POST", body: JSON.stringify(body) };
+  return (await (await visit(phoneOf(LIVE), LIVE, "/v1/sync", init)).json()) as Loose;
+};
+
 it("goes back to a backup only for the owner's own word, and then to exactly that", async () => {
-  const phone = phoneOf(LIVE);
-  const sync = async (body: Loose) =>
-    (await visit(phone, LIVE, "/v1/sync", { method: "POST", body: JSON.stringify(body) })).json();
-  const { store_id } = (await sync({ store_id: "", cursor: 0, changes: [] })) as Loose;
+  const { store_id } = await sync({ store_id: "", cursor: 0, changes: [] });
   const { records } = JSON.parse(invented);
   const changes = records.map((record: Loose) => ({ base_version: 0, record }));
   await sync({ store_id, cursor: 0, changes });
-  const exported = async () => (await visit(phone, LIVE, "/v1/export")).text();
   expect(await exported()).toBe(invented);
   await run("deploy", "live"); // which makes a backup first
 
@@ -155,24 +157,58 @@ it("goes back to a backup only for the owner's own word, and then to exactly tha
   await expect(run("deploy", "live")).rejects.toThrow("nobody answers: Go ahead? Type without a");
   all.answers["Which backup"] = "1";
   await expect(run("restore", "live")).rejects.toThrow("nobody answers: Go ahead? Type go back");
+  expect(text()).toContain("COULDN'T BE BACKED UP");
   expect(await exported()).not.toBe(invented);
   all.answers["Type go back"] = "go back";
   await run("restore", "live");
   expect(await exported()).toBe(invented);
 });
 
-it("brings back somebody whom the server has forgotten, with a new phone", async () => {
-  await expect(run("restore", "lab")).rejects.toThrow("there is no backup");
-  // All that is left is a backup, and the key in 1Password.
-  const name = `${randomUUID()}/20260102T080000000Z.sealed`;
-  const sealed = sealBackup(name, invented, all.secret(`${LAB} keys`, "data-keys"));
-  const customMetadata = { records: `${JSON.parse(invented).records.length}`, store_id: "lost" };
-  const bucket = await all.bucket(LAB);
-  await bucket.put(name, new Uint8Array(sealed).buffer, { customMetadata });
+it("can go back to what was in use just before it went back", async () => {
+  const { store_id } = await sync({ store_id: "", cursor: 0, changes: [] });
+  const { cursor, changes } = await sync({ store_id, cursor: 0, changes: [] });
+  const { version, record } = changes.find((one: Loose) => one.record.kind === "workout");
+  const { body: _, ...workout } = record;
+  const gone = { ...workout, edited_at: new Date().toISOString(), deleted: true };
+  await sync({ store_id, cursor, changes: [{ base_version: version, record: gone }] });
+  const newer = await exported();
+  expect(newer).not.toBe(invented);
 
-  await run("restore", "lab");
-  await run("phone", "lab");
-  expect(await (await visit(phoneOf(LAB), LAB, "/v1/export")).text()).toBe(invented);
+  // No answer to the switch: once it was done, and once it wasn't.
+  all.silent = "not done";
+  await expect(run("restore", "live")).rejects.toThrow("uses what it used before");
+  expect(await exported()).toBe(newer);
+  all.answers["Which backup"] = "2"; // the first one is of what is in use, from the try before
+  all.silent = "done";
+  await run("restore", "live");
+  all.silent = undefined;
+  expect(await exported()).toBe(invented);
+  all.answers["Which backup"] = "1";
+  await run("restore", "live");
+  expect(await exported()).toBe(newer);
+});
+
+it("brings somebody back after the whole server was lost, and never mixes up two people", async () => {
+  const before = await exported();
+  await run("deploy", "live");
+  await all.loseServer(LIVE);
+  await run("setup");
+  expect(all.said.at(-1)).toContain("restore live");
+
+  // A new phone would be a new person, beside the lost one.
+  all.answers["A name for this phone"] = "Second";
+  await expect(run("phone", "live")).rejects.toThrow("nobody answers: Go ahead? Type somebody new");
+  all.answers["Type somebody new"] = "somebody new";
+  await run("phone", "live");
+  await run("restore", "live");
+  expect(text()).toContain("Somebody else is in use now: the person with Second");
+
+  all.answers["A name for this phone"] = "Third";
+  all.answers["Whose phone"] = () =>
+    /(\d)\. the person with no phone/.exec(all.said.at(-1) ?? "")?.[1] ?? "none";
+  await run("phone", "live");
+  expect(await exported("Third")).toBe(before);
+  expect(await exported("Second")).not.toBe(before);
 });
 
 it("never goes over real data without a backup, unless the owner says so", async () => {

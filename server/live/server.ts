@@ -2,21 +2,28 @@
 import { rmSync } from "node:fs";
 import { type Loose, need, parse, Stop, stop, type World } from "./world.ts";
 
-type Request = { method?: string; body?: unknown; headers?: Record<string, string> };
+type Request = {
+  method?: string;
+  body?: unknown;
+  headers?: Record<string, string>;
+  /** How long the answer may take. */
+  minutes?: number;
+};
 type Answer = { status: number; text: string; to: string };
 
 export async function send(
   world: World,
   host: string,
   path: string,
-  { method = "GET", body, headers = {} }: Request = {},
+  { method = "GET", body, headers = {}, minutes }: Request = {},
 ): Promise<Answer> {
-  const response = await world.fetch(`https://${host}${path}`, {
+  const init = {
     method,
     // Cloudflare turns some programs away on workers.dev if they don't say who they are.
     headers: { "user-agent": "app-server-release/1.0", ...headers },
     ...(body !== undefined && { body: JSON.stringify(body) }),
-  });
+  };
+  const response = await world.fetch(`https://${host}${path}`, init, minutes);
   const to = response.headers.get("location") ?? "";
   return { status: response.status, text: await response.text(), to };
 }
@@ -78,7 +85,12 @@ export async function eventually(world: World, look: () => Promise<string[]>): P
   }
 }
 
-export type Operator = (method: string, path: string, body?: unknown) => Promise<Answer>;
+export type Operator = (
+  method: string,
+  path: string,
+  body?: unknown,
+  minutes?: number,
+) => Promise<Answer>;
 
 /**
  * Signs the owner in through their browser, as Cloudflare's own program does it. That program writes the
@@ -97,8 +109,8 @@ export async function signIn(world: World, host: string, key: string): Promise<O
   if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)) stop(why);
   world.hide(token);
   const headers = { "cf-access-token": token, authorization: `Bearer ${key}` };
-  return async (method, path, body) => {
-    const ask = () => send(world, host, `/v1/ops/${path}`, { method, body, headers });
+  return async (method, path, body, minutes = 2) => {
+    const ask = () => send(world, host, `/v1/ops/${path}`, { method, body, headers, minutes });
     const answer = await ask();
     // The first request makes the Worker fetch the team's keys, which can take it a moment.
     if (answer.status !== 401) return answer;

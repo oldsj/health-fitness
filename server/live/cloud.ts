@@ -40,7 +40,7 @@ import {
   type Settings,
   settingsOf,
 } from "./release.ts";
-import { peopleWithBackups, restore, timeOf } from "./restore.ts";
+import { describeBackup, describePerson, everybody, type Person, restore } from "./restore.ts";
 import { restoreTest } from "./restore-test.ts";
 import { checkPhone, done, eventually, signedOut, signIn } from "./server.ts";
 import { agree, type Loose, need, parse, realWorld, Stop, stop, type World } from "./world.ts";
@@ -77,7 +77,10 @@ export async function main(world: World, args: string[]): Promise<void> {
   // The build comes first: it needs nobody, and there is no secret yet that it could read.
   const release = await build(world, commit);
   const session = await start(world, commit);
-  if (command === "deploy" && place) return deploy(session, release, place);
+  if (command === "deploy" && place) {
+    if ((await deploy(session, release, place)) === "lost") world.say(`\n${afterLoss(place)}`);
+    return;
+  }
   if (command === "restore-test") return prove(session, release);
   if (await isProved(session, release)) world.say("\nLab has passed the restore test already.");
   else {
@@ -87,8 +90,12 @@ export async function main(world: World, args: string[]): Promise<void> {
     await prove(session, release);
   }
   world.say("\n3 of 3: live, empty and closed.");
-  await deploy(session, release, "live");
-  world.say("\nAll done. No phone is let in yet: README.md, the second sitting.");
+  const next = {
+    new: "No phone is let in yet: README.md, the second sitting.",
+    used: "For another phone: phone live",
+    lost: afterLoss("live"),
+  };
+  world.say(`\nAll done. ${next[await deploy(session, release, "live")]}`);
 }
 
 // MARK: Before anything
@@ -235,7 +242,13 @@ async function ship(
 
 const SECRETS = ["OPERATOR_KEY_HASH", "DATA_KEYS"];
 
-async function deploy(session: Session, release: Release, place: Place): Promise<void> {
+/** What was there before: nothing, a server, or only the backups of one. */
+type Before = "new" | "used" | "lost";
+
+const afterLoss = (place: Place) =>
+  `The backups of an earlier server are still there. Bring them back before you let a phone in: restore ${place}`;
+
+async function deploy(session: Session, release: Release, place: Place): Promise<Before> {
   const { world, safe, cloud, email } = session;
   const settings = await settingsOf(world, release.commit, place);
   if (place === "live" && !(await isProved(session, release)))
@@ -330,6 +343,8 @@ async function deploy(session: Session, release: Release, place: Place): Promise
   const { commit, built } = await check(session, release.commit, place);
   if (commit !== release.commit || built !== release.built)
     stop(`${place} doesn't have these files. Run it again.`);
+  if (seen.bucket !== "used") return "new";
+  return isOurs ? "used" : "lost";
 }
 
 async function backUp(session: Session, settings: Settings, host: string): Promise<void> {
@@ -406,10 +421,18 @@ async function letIn(session: Session, head: string, place: Place): Promise<void
   if (await safe.find(title)) stop(`"${title}" is already in 1Password. Take another name.`);
 
   const operator = await signIn(world, host, keys.operator);
-  const { users } = await done(operator("GET", "status"), "say who is there");
-  const people = users.filter((user: Loose) => user.store_id && !user.copy_of);
-  if (people.length > 1) stop("more than one person is there. This script can't choose for you.");
-  const [person] = people;
+  const all = await everybody(operator, cloud, settings.r2_buckets[0].bucket_name);
+  const people = all.filter((one) => one.store_id);
+  const lost = all.filter((one) => !one.store_id && one.backups.length);
+  if (!people.length && lost.length) {
+    const what = [
+      `Nobody is there, but there are backups. To bring them back, stop here and run: restore ${place}`,
+      ...lost.map((one) => `Leaves this where it is: ${describePerson(one)}`),
+      "Goes on with this phone as somebody new, who has no data yet",
+    ];
+    await agree(world, what, "somebody new");
+  }
+  const person = people.length > 1 ? await choosePerson(world, "Whose phone", people) : people[0];
   const isLive = place === "live";
   await agree(
     world,
@@ -453,53 +476,48 @@ async function goBack(session: Session, head: string, place: Place): Promise<voi
     stop(`no server is live in ${place}. Run this first: deploy ${place}. The backups stay.`);
   const operator = await signIn(world, host, (await keysOf(session, settings)).operator);
 
-  const people = await peopleWithBackups(operator, cloud, settings.r2_buckets[0].bucket_name);
-  const phones = people.map(({ devices }) => devices.map(({ name }) => name).join(", "));
+  const all = await everybody(operator, cloud, settings.r2_buckets[0].bucket_name);
+  const people = all.filter((one) => one.backups.length);
   if (!people[0]) stop("there is no backup.");
-  const person =
-    people.length === 1
-      ? people[0]
-      : await choose(world, "Whose backups", people, (_, at) => {
-          return `the person with ${phones[at] || "no phone"}`;
-        });
-  const when = (one: (typeof person.backups)[number]) =>
-    timeOf(one).toLocaleString("en-US", { dateStyle: "full", timeStyle: "short" });
-  const backup = await choose(world, "Which backup", person.backups, (one) => {
-    return `${when(one)}, ${one.records ?? "an unknown number of"} records`;
-  });
+  const person = people.length > 1 ? await choosePerson(world, "Whose backups", people) : people[0];
+  const others = all.filter((one) => one.store_id && one !== person);
+  world.say(`\nWhom it brings back: ${describePerson(person)}`);
+  for (const one of others) world.say(`Somebody else is in use now: ${describePerson(one)}`);
+  const backup = await choose(world, "Which backup", person.backups.map(describeBackup));
+  const chosen = person.backups[backup] as (typeof person.backups)[number];
 
   await agree(world, [
-    `Restores the backup of ${when(backup)} into a new place, beside what ${place} uses now`,
-    "Compares it with the backup, and changes nothing else. Then it asks again",
+    `Restores the backup of ${describeBackup(chosen)}, into a new place beside what ${place} uses now`,
+    "Compares it with the backup, and backs up what is in use",
+    "Changes nothing else. Then it asks again",
   ]);
-  await restore(operator, person, backup, () =>
-    agree(
-      world,
-      [
-        `${place.toUpperCase()} GOES BACK to ${when(backup)}, with ${backup.records ?? "all"} records of then`,
-        "Each phone that is let in then sends again what it has. So what is newer there comes back, and also a mistake that is still there",
-        person.store_id
-          ? "What the server uses now stays as it is, beside it, for 30 days"
-          : "This person is there again, who was deleted or lost",
-      ],
-      "go back",
-    ),
-  );
-  world.say(`Done. ${place} is back at ${when(backup)}.`);
-  if (!person.devices.length) world.say(`No phone is let in. For a new one: phone ${place}`);
+  const back = `${place.toUpperCase()} GOES BACK to ${describeBackup(chosen)}`;
+  const phones =
+    "Each phone of this person that is let in sends again what it has. So what is newer there comes back, and also a mistake that is still there";
+  const kept = (isBackedUp: boolean | undefined) => {
+    if (isBackedUp === undefined) return "This person is there again, and had nothing in use";
+    return isBackedUp
+      ? "What the server uses now was just backed up, so it is in the list too. It also stays beside this for 30 days"
+      : "WHAT THE SERVER USES NOW COULDN'T BE BACKED UP, so you can't go back to it with this script. If it is broken, that is why. It stays beside this for 30 days, and is then gone";
+  };
+  world.say("Restoring. It can take up to 15 minutes, so leave this window open.");
+  await restore(operator, person, chosen, (_, isBackedUp) => {
+    const same = others.map((one) => `Nothing changes for somebody else: ${describePerson(one)}`);
+    return agree(world, [back, kept(isBackedUp), phones, ...same], "go back");
+  });
+  world.say(`Done. ${place} is back at ${describeBackup(chosen)}.`);
+  if (!person.devices.length) world.say(`They have no phone. To let one in: phone ${place}`);
 }
 
-/** Lets the owner choose by number. */
-async function choose<T>(
-  world: World,
-  what: string,
-  all: T[],
-  describe: (one: T, at: number) => string,
-): Promise<T> {
-  world.say(`\n${all.map((one, at) => `  ${at + 1}. ${describe(one, at)}`).join("\n")}`);
+const choosePerson = async (world: World, what: string, people: Person[]): Promise<Person> =>
+  people[await choose(world, what, people.map(describePerson))] as Person;
+
+/** Lets the owner choose by number, and returns its place in the list. */
+async function choose(world: World, what: string, all: string[]): Promise<number> {
+  world.say(`\n${all.map((one, at) => `  ${at + 1}. ${one}`).join("\n")}`);
   const numbers = all.map((_, at) => at + 1).join("|");
   const answer = await askFor(world, `${what}? Its number`, new RegExp(`^(${numbers})$`));
-  return all[Number(answer) - 1] as T;
+  return Number(answer) - 1;
 }
 
 // Only when it is run, not when a test loads it.
