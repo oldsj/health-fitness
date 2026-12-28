@@ -35,7 +35,7 @@ struct OpenSpotScreen: View {
                 }
             }
             .navigationTitle("What's sore?")
-            .sheetButtons(isReady: area != nil && draft.isComplete) { model.save(save) }
+            .sheetButtons(isReady: area != nil && draft.isComplete, staysInSight: true) { model.save(save) }
         }
     }
 

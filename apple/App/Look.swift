@@ -187,8 +187,13 @@ struct PainScale: View {
 
 extension View {
     /// Cancel and Save for a sheet, which closes only if saving worked.
-    func sheetButtons(isReady: Bool = true, save: @escaping () -> Bool) -> some View {
-        modifier(SheetButtons(isReady: isReady, save: save))
+    ///
+    /// - Parameter staysInSight: Save is also at the bottom as soon as it can be used. On a closed iPhone Duo the one at
+    ///   the top scrolls away, and nobody may think that a report about pain was saved when it wasn't.
+    func sheetButtons(isReady: Bool = true, staysInSight: Bool = false, save: @escaping () -> Bool)
+        -> some View
+    {
+        modifier(SheetButtons(isReady: isReady, staysInSight: staysInSight, save: save))
     }
 
     /// Shows what went wrong, or what was brought in.
@@ -203,22 +208,35 @@ extension View {
 
 private struct SheetButtons: ViewModifier {
     let isReady: Bool
+    let staysInSight: Bool
     let save: () -> Bool
     /// The sheet shows its own, because the screen below it can't.
     @State private var problem: AppModel.Problem?
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
+    private func saveAndClose() {
+        if save() { dismiss() } else { (problem, model.problem) = (model.problem, nil) }
+    }
+
     func body(content: Content) -> some View {
         content
+            .safeAreaInset(edge: .bottom) {
+                if staysInSight, isReady {
+                    Button("Save", action: saveAndClose)
+                        .buttonStyle(.main)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 8)
+                        .background(.bar)
+                }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        if save() { dismiss() } else { (problem, model.problem) = (model.problem, nil) }
-                    }
-                    .disabled(!isReady)
+                    Button("Save", action: saveAndClose).disabled(!isReady)
                 }
             }
             .problemAlert($problem)
