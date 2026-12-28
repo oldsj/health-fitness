@@ -2,7 +2,7 @@
 
 The part down to [Gates](#gates) takes five or six minutes. After it come short details, then notes for builders. It is called "Training" under its icon, and every example here is invented.
 
-Related docs: [recommendation.md](recommendation.md) has the rules, [architecture.md](architecture.md) says how they are built, [learnings.md](learnings.md) has the pitfalls, and [ui.md](ui.md) has the screens. [food-and-weight.md](food-and-weight.md) covers food, the optional logs, and losing or gaining weight. [records.md](records.md) covers personal bests and progress without a goal, [measuring.md](measuring.md) jumps from video and bar speed, [planning.md](planning.md) planning a week with Claude, [metrics.md](metrics.md) what the body page shows and passing health data on, and [running.md](running.md) recording runs ourselves.
+Related docs: [recommendation.md](recommendation.md) has the rules, [architecture.md](architecture.md) says how they are built, [learnings.md](learnings.md) has the pitfalls, and [ui.md](ui.md) has the screens. [food-and-weight.md](food-and-weight.md) covers food, the optional logs, and losing or gaining weight. [records.md](records.md) covers personal bests and progress without a goal, [measuring.md](measuring.md) jumps from video and bar speed, [planning.md](planning.md) planning a week with Claude, [metrics.md](metrics.md) what the body page shows and passing health data on, [vo2max.md](vo2max.md) a steadier VO2 max, and [running.md](running.md) recording runs ourselves.
 
 ## The short version
 

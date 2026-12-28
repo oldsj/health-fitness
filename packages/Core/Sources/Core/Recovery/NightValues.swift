@@ -88,7 +88,7 @@ func mean(_ values: [Double]) -> Double? {
     values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
 }
 
-private func median(_ values: [Double]) -> Double? {
+func median(_ values: [Double]) -> Double? {
     let sorted = values.sorted()
     let middle = sorted.count / 2
     return sorted.count % 2 == 1 ? sorted[middle] : mean(Array(sorted.dropFirst(middle - 1).prefix(2)))

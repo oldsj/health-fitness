@@ -30,6 +30,8 @@ What the app shows about the body, how it passes health data on, and when it can
 
 Apple's estimate, from walks, runs and hikes outdoors. The range for age and sex comes from [measured tests in the US](https://pubmed.ncbi.nlm.nih.gov/34809986/). **The watch can be well off:** in [a study of 30 people](https://pubmed.ncbi.nlm.nih.gov/40373042/) it read 6 ml/kg/min too low on average, and for single people anywhere from 18 too low to 6 too high. So the trend counts more than the number, and the page says so in one line.
 
+**A steadier line beside it** follows the heart rate at the usual pace of what someone does regularly, and moves less for heat, meals or the time of day. How it works is in [vo2max.md](vo2max.md). Only the calculation is built, no screen yet.
+
 ## Biological age
 
 | What | Can we build it? |
