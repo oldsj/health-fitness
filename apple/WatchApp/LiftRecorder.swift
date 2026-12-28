@@ -5,7 +5,7 @@ import Observation
 import RunRecorder
 
 /// Records a lift for Apple Health: heart rate, and one workout at the end. It also keeps the app running
-/// with the wrist down, which the rest timer needs.
+/// with the wrist down, which the tap at the end of a rest needs.
 ///
 /// The lift never waits for it. Without access, or when another app takes over the watch's one session, the
 /// sets are logged all the same.
@@ -20,6 +20,8 @@ final class LiftRecorder {
     @ObservationIgnored private var following: [Task<Void, Never>] = []
 
     var startDate: Date? { session?.startDate }
+    /// It measures nothing more, and only has to be saved.
+    var isStopped: Bool { session?.stopDate != nil }
     /// The lift that is being recorded.
     var liftID: UUID? {
         (session?.builder.metadata[HKMetadataKeyExternalUUID] as? String).flatMap(UUID.init)

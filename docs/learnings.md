@@ -194,6 +194,13 @@ Not from the old dashboard, but from going through invented weeks of this app: a
 
 After a missed day the plan that holds the week comes from the phone, as it was when it last sent its day. A watch that is first opened a day after that can show other days than the phone, until the phone sends again. It's rare, and never outside the limits, so it stays this way.
 
+## The rest between sets
+
+- The time of a set is when it was **logged**, not when it began. So a rest has the next set in it, and it is only for the eye.
+- A time is only known for a set that was logged during the lift. One that was filled in or put back later has none, and then the set after it doesn't have a rest either: the time since the set before that would be a made-up one.
+- Two taps within seconds are two sets that were logged afterwards, not a rest of 3 seconds.
+- A lift that nobody finishes must still count the next morning. The watch only runs while it measures or is looked at, so the phone ends such a lift too.
+
 ## Test data
 
 Write new made-up data. **Copy nothing from the old repo.** Include:

@@ -55,7 +55,8 @@ struct LiftScreens: View {
     @ViewBuilder private var screen: some View {
         switch lifting.screen {
         case .set(let set): SetScreen(lifting: lifting, set: set, page: $page)
-        case .rest(let rest): RestScreen(lifting: lifting, rest: rest, page: $page)
+        case .rest:
+            if let set = lifting.current { SetScreen(lifting: lifting, set: set, isResting: true, page: $page) }
         case .changeover(let changeover):
             ChangeoverScreen(lifting: lifting, changeover: changeover, page: $page)
         case .skipped(let skip): SkippedScreen(lifting: lifting, skip: skip, onSore: sore)
@@ -65,11 +66,6 @@ struct LiftScreens: View {
             Message(title: "Rest until it passes", text: "Your sets are saved.") {
                 Button("Finish the lift") { lifting.finish() }.buttonStyle(.main)
                 Button("I'm not sick") { model.saysNotIll() }.buttonStyle(.quiet)
-            }
-        case .forgotten:
-            Message(title: "Still lifting?", text: "Your last set was at \(lastSet).") {
-                Button("Finish as of then") { lifting.finish() }.buttonStyle(.main)
-                Button("Go on") { lifting.keepGoing() }.buttonStyle(.quiet)
             }
         case .nothingLeft:
             Message(title: lifting.resumable.isEmpty ? "All sets done" : "Nothing left to do") {
@@ -84,10 +80,6 @@ struct LiftScreens: View {
             }
         case .summary: LiftSummaryScreen(lifting: lifting)
         }
-    }
-
-    private var lastSet: String {
-        (lifting.lift?.lastActivity.date ?? .now).formatted(date: .omitted, time: .shortened)
     }
 
     // MARK: Something hurts
@@ -105,10 +97,12 @@ struct LiftScreens: View {
 
 // MARK: The set
 
-/// Everything for one set, and one button that logs it as planned.
+/// Everything for one set, and one button that logs it as planned. During the planned rest before it, the reps of the last
+/// one can be corrected there instead.
 private struct SetScreen: View {
     let lifting: LiftModel
     let set: LiftSession.Set
+    var isResting = false
     @Binding var page: LiftPage?
 
     var body: some View {
@@ -133,12 +127,23 @@ private struct SetScreen: View {
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            SetBlocks(exercise: exercise, current: set.id).frame(height: hasLast ? 18 : 12)
+            HStack(spacing: 6) {
+                SetBlocks(exercise: exercise, current: set.id)
+                if let start = lifting.restStart { RestClock(start: start) }
+            }
+            .frame(height: hasLast ? 18 : 12)
             WeightButton(exercise: exercise, set: set) { page = .weight }
                 .frame(height: hasLast ? 42 : 34)
             details(exercise, hasLast: hasLast)
             Spacer(minLength: 0)
-            logButton(exercise)
+            if isResting {
+                HStack(spacing: 6) {
+                    RepsButton(lifting: lifting)
+                    Button("Go now") { lifting.goNow() }.buttonStyle(DarkButton(isNarrow: true))
+                }
+            } else {
+                logButton(exercise)
+            }
         }
     }
 
@@ -151,10 +156,20 @@ private struct SetScreen: View {
             small("Heart rate stopped. Your sets are saved.", .quietText)
         } else if set.weight == nil {
             small("Start light, up to 7 out of 10", .quietText)
+        } else if isResting, let drop {
+            small(drop, .mainText)
         } else if hasLast {
             small(
                 exercise.lastTime(for: set) ?? (isBeforeWarmUp(exercise) ? "No rest after" : " "), .quietText)
         }
+    }
+
+    /// What a missed top set changes.
+    private var drop: String? {
+        guard let last = lifting.lift?.lastLogged, last.isMissed, last.role == .top, set.role == .backoff,
+            let weight = set.weight, let planned = set.plan.weight, weight.milli < planned.milli
+        else { return nil }
+        return "Back-offs drop to \(weight.number)"
     }
 
     private func isBeforeWarmUp(_ exercise: LiftSession.Exercise) -> Bool {
@@ -272,91 +287,28 @@ struct SetBlocks: View {
 
 // MARK: Rest
 
-/// The color drains from the screen as the time runs out. The next set is below the clock.
-private struct RestScreen: View {
-    let lifting: LiftModel
-    let rest: LiftSession.Break
-    @Binding var page: LiftPage?
+/// Counts up from the last logged set, quietly: no color, no sound, no word about being late. After a while it stops
+/// counting.
+private struct RestClock: View {
+    let start: Date
 
     var body: some View {
-        TimelineView(.periodic(from: rest.start, by: 1)) { time in
-            let left = rest.end.timeIntervalSince(time.date) / Double(max(1, rest.seconds))
-            GeometryReader { frame in
-                // Once light on dark, and once dark on the color, up to where the color reaches.
-                let height = (frame.size.height - liftToolbarHeight) * min(1, max(0, left))
-                ZStack(alignment: .bottom) {
-                    words(.white, .white.opacity(0.75))
-                    words(PieceKind.lift.ink, PieceKind.lift.ink.opacity(0.85))
-                        .background(PieceKind.lift.color)
-                        .mask(alignment: .bottom) { Rectangle().frame(height: height) }
-                        // The button is in the one below.
-                        .allowsHitTesting(false)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityHidden(true)
+        let end = start + LiftSession.longRest
+        TimelineView(.explicit([start, end])) { _ in
+            if .now < end {
+                // The timer alone would take all the room there is.
+                Text("00:00").hidden().overlay(alignment: .trailing) {
+                    Text(timerInterval: start...end, countsDown: false).multilineTextAlignment(.trailing)
                 }
+            } else {
+                Text("Long break")
             }
         }
-        .ignoresSafeArea()
-        .overlay(alignment: .bottom) {
-            HStack(spacing: 6) {
-                RepsButton(lifting: lifting)
-                Button("Go now") { lifting.goNow() }.buttonStyle(DarkButton(isNarrow: true))
-            }
-            .padding(8)
-        }
-        .liftToolbar(lifting, onMenu: { page = .menu })
-    }
-
-    private func words(_ main: Color, _ quiet: Color) -> some View {
-        VStack(spacing: 1) {
-            Spacer(minLength: 34)
-            Text(timerInterval: rest.start...max(rest.end, rest.start + 1), countsDown: true)
-                .font(.system(size: 42, weight: .heavy).width(.expanded).monospacedDigit())
-                .minimumScaleFactor(0.6)
-                .multilineTextAlignment(.center)
-            if let next = lifting.current, let exercise = lifting.exercise(of: next), let lift = lifting.lift
-            {
-                // The rest goes on while the weight changes.
-                Button {
-                    page = .weight
-                } label: {
-                    VStack(spacing: 1) {
-                        HStack(spacing: 4) {
-                            Text("Next \(exercise.load(of: next))").font(.headline)
-                            Image(systemName: "plus.forwardslash.minus").font(.footnote.bold())
-                                .foregroundStyle(quiet)
-                        }
-                        if let loading = exercise.plan.exercise.loading(next.weight, in: lift.start.gym) {
-                            Text(loading).font(.footnote).foregroundStyle(quiet)
-                        }
-                        Text(note(next, exercise, lift)).font(.footnote).foregroundStyle(quiet)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Changes the weight")
-            }
-            Spacer(minLength: 62)
-        }
+        .font(.footnote.monospacedDigit())
+        .foregroundStyle(.secondary)
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .foregroundStyle(main)
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    /// "Set 4 of 5", and what a miss changes.
-    private func note(
-        _ next: LiftSession.Set, _ exercise: LiftSession.Exercise, _ lift: LiftSession
-    ) -> String {
-        guard let last = lift.lastLogged, last.isMissed else { return exercise.name(of: next) }
-        if last.role == .top, next.role == .backoff, let weight = next.weight, let planned = next.plan.weight,
-            weight.milli < planned.milli
-        {
-            return "Back-offs drop to \(weight.number)"
-        }
-        return "\(exercise.name(of: next)), longer rest"
+        .fixedSize()
+        .accessibilityLabel("Rest since your last set")
     }
 }
 
@@ -398,7 +350,6 @@ private struct RepsButton: View {
     }
 }
 
-/// Readable on black and on the color.
 private struct DarkButton: ButtonStyle {
     var isCrowned = false
     /// Only as wide as its words, and the button beside it gets the rest.
@@ -560,20 +511,14 @@ private struct DimmedLift: View {
         if let set = lifting.current, let exercise = lifting.exercise(of: set), let lift = lifting.lift {
             let weight = lifting.picked ?? set.weight
             VStack(alignment: .leading, spacing: 2) {
-                if case .rest(let rest) = lifting.screen {
-                    Text("Rest").font(.headline).foregroundStyle(PieceKind.lift.color)
-                    Text(timerInterval: rest.start...max(rest.end, rest.start + 1), countsDown: true)
-                        .font(.system(size: 42, weight: .medium).width(.expanded).monospacedDigit())
-                    Text(
-                        "Next " + (lifting.picked.map(exercise.plan.exercise.words) ?? exercise.load(of: set))
-                    )
-                    .font(.headline).fontWeight(.medium)
-                } else {
+                HStack(spacing: 5) {
                     Text(exercise.plan.name).font(.headline).foregroundStyle(PieceKind.lift.color)
-                    Text(weight.map(exercise.plan.exercise.words) ?? "No weight yet")
-                        .font(.system(size: 34, weight: .medium).width(.expanded).monospacedDigit())
-                    Text(exercise.reps(set.goal)).font(.headline).fontWeight(.medium)
+                    Spacer(minLength: 0)
+                    if let start = lifting.restStart { RestClock(start: start) }
                 }
+                Text(weight.map(exercise.plan.exercise.words) ?? "No weight yet")
+                    .font(.system(size: 34, weight: .medium).width(.expanded).monospacedDigit())
+                Text(exercise.reps(set.goal)).font(.headline).fontWeight(.medium)
                 Text(lifting.picked == nil ? exercise.name(of: set) : "Not set yet").font(.footnote)
                 if let loading = exercise.plan.exercise.loading(weight, in: lift.start.gym) {
                     Text(loading).font(.footnote)

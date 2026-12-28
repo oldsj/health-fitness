@@ -6,7 +6,7 @@ import SwiftUI
 
 // MARK: Before the first lift
 
-/// Why the watch is about to ask for Health and notifications.
+/// Why the watch is about to ask for Health.
 struct LiftAccess: View {
     let lifting: LiftModel
     let onDone: () -> Void
@@ -15,7 +15,7 @@ struct LiftAccess: View {
     var body: some View {
         Message(
             title: "Before your first lift",
-            text: "Allow Health and notifications, so the watch can tap you when a rest is over."
+            text: "Allow Health, so the watch can save your heart rate and the workout."
         ) {
             Button("OK") {
                 isAsking = true
