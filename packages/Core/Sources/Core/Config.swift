@@ -78,7 +78,11 @@ public struct TrainingConfig: Hashable, Codable, Sendable {
     public var loadMinUsual = 300.0
 
     public var maxDaysInRow = 6
+    /// A ride or another sport for longer than this is training, however easy. What the app offers on a day off is
+    /// never longer.
     public var restRideMaxMinutes = 60.0
+    /// `long_walk_min`: a walk for longer than this is training, however easy.
+    public var longWalkMinutes = 90.0
     /// Easy effort goes up to here.
     public var easyEffort = 3.0
     public var longEffort = 4.0
@@ -98,7 +102,8 @@ public struct TrainingConfig: Hashable, Codable, Sendable {
     public var liftMaxMinutes = 60.0
     /// A strength workout from another app counts from this length.
     public var otherAppLiftMinutes = 20.0
-    /// A ride or walk that wasn't planned counts as one of the week's from this length.
+    /// A ride, a walk or a run that wasn't planned counts as one of the week's from this length. A shorter run counts
+    /// only for the limits.
     public var countsFromMinutes = 15.0
 
     /// `start_runs_per_week`: the most runs in 7 days, with a day between them, for someone

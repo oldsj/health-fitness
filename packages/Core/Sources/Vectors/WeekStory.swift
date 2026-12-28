@@ -137,6 +137,7 @@ public struct WeekStory: Decodable, Sendable {
             history.runs.filter { isInWeek($0.day) }.reduce(0) { $0 + $1.load(training).value }
             + history.rides.filter { isInWeek($0.day) }.reduce(0) { $0 + $1.load(training).value }
             + history.lifts.filter { isInWeek($0.day) }.reduce(0) { $0 + $1.load(training).value }
+            + history.walks.filter { isInWeek($0.day) }.reduce(0) { $0 + $1.load(training).value }
         return lived
     }
 

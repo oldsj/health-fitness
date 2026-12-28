@@ -24,7 +24,7 @@ Days are numbers counted from the day the spot was opened, which is day 0, so a 
 
 ## days.json
 
-The day examples 1 to 22 of [recommendation.md](../docs/recommendation.md#days): what is known one morning, and the pick and week it must give. `DayStory` in `packages/Core/Sources/Vectors` reads the file. To see the picks, all or by ID:
+The day examples 1 to 24 of [recommendation.md](../docs/recommendation.md#days): what is known one morning, and the pick and week it must give. `DayStory` in `packages/Core/Sources/Vectors` reads the file. To see the picks, all or by ID:
 
 ```
 cd packages/Core
@@ -38,7 +38,7 @@ swift run pick ../../vectors/days.json 2 13a
 | `goal` | What a race or a wish asks of this week: `intent` (`finish` or `target`), `week_km`, `long_km` |
 | `race` | Instead of `goal`: `km`, `weeks` (it is on the Sunday of the last of them, this week included), `target_seconds` if it isn't just to finish, `set_days_ago`, `risk_accepted`. The week follows from it |
 | `history` | How many `weeks` like `week` came before this one, and single sessions on top in `also`. The rest of the 90 days had nothing. `known_days` is for a new watch: the days before today that anything is known of. `stated_longest_km` is what the user said |
-| A session | `kind`, `weekday` or `days_ago`, `km` or `minutes`. A run with 0 `km` was saved without a distance. A second run on a day is hours after the first. Lifts come from another app, with the legs question unanswered |
+| A session | `kind`, `weekday` or `days_ago`, `km` or `minutes`. A run with 0 `km` was saved without a distance. A second run on a day is hours after the first. A run or a walk can have an `effort`, and be `unplanned`: a run that nobody named, or a walk that the week didn't have. Lifts come from another app, with the legs question unanswered |
 | `plan` | The week as the app had saved it, Monday to Sunday |
 | `so_far` | This week's finished sessions |
 | `others` | Workouts of [other sports](../docs/recommendation.md#other-sports), by `days_ago`, with `minutes` and `effort`. Without `effort`, nobody rated it |

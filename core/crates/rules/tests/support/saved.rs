@@ -235,6 +235,8 @@ fn training_day(value: &Value) -> TrainingDay {
     it.skip(&["easyRuns", "longestRideMinutes"]);
     let unnamed = |value: &Value| {
         let it = Object::new(value);
+        // For planning a week too.
+        it.skip(&["isShort"]);
         UnnamedRun {
             km: it.get("km", number),
             is_hard: it.maybe("isHard", yes),
@@ -252,6 +254,7 @@ fn training_day(value: &Value) -> TrainingDay {
         lifts: it.get("lifts", int),
         is_training: is("isTraining"),
         is_only_other: is("isOnlyOther"),
+        is_only_walk: is("isOnlyWalk"),
         has_hard_run: is("hasHardRun"),
         is_hard_guess: is("isHardGuess"),
         has_heavy_legs: is("hasHeavyLegs"),
@@ -345,6 +348,7 @@ fn walk(value: &Value) -> Walk {
         id: it.get("id", text),
         day: it.get("day", day),
         minutes: it.get("minutes", number),
+        effort: it.maybe("effort", effort),
         is_planned: it.get("isPlanned", yes),
     }
 }
@@ -424,6 +428,7 @@ pub fn training(value: &Value) -> TrainingConfig {
         load_min_usual: it.get("loadMinUsual", number),
         max_days_in_row: it.get("maxDaysInRow", int),
         rest_ride_max_minutes: it.get("restRideMaxMinutes", number),
+        long_walk_minutes: it.get("longWalkMinutes", number),
         easy_effort: it.get("easyEffort", number),
         long_effort: it.get("longEffort", number),
         quality_effort: it.get("qualityEffort", number),

@@ -111,6 +111,20 @@ private func emergency(
         #expect(!status([emergency(5, clear(.doctor, 3))], runs: [run(1, 5)]).needsEasyDay)
     }
 
+    /// It is a training day for everything else.
+    @Test func aWalkIsNeverTheEasyDay() {
+        let yesterday = today.adding(days: -1)
+        var training = log()
+        training.add(walks: [Walk(id: "walk", day: yesterday, minutes: 180)], config: TrainingConfig())
+        #expect(training[yesterday]?.isTraining == true)
+        for day in [ill(5, clear(.passed, 4)), emergency(5, clear(.doctor, 3))] {
+            #expect(WellbeingLog(days: [day]).status(on: today, training: training).easyDaysLeft == 1)
+            var withRun = training
+            withRun.add(runs: [run(1, 5)], config: TrainingConfig())
+            #expect(!WellbeingLog(days: [day]).status(on: today, training: withRun).needsEasyDay)
+        }
+    }
+
     @Test func aDoctorCanAllowOnlyEasyDays() {
         func only(_ daysAgo: Int, since: Int, _ cleared: Report.Clearing? = nil) -> WellbeingDay {
             var day = emergency(daysAgo, cleared)

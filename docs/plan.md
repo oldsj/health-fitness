@@ -326,7 +326,7 @@ None of them stops the first wrist version.
 - **For the week and Rearrange:** a call that checks one move and returns what else moves, or the rule that stopped it. Also estimated minutes for each planned run, from the user's own recent pace.
 - **Active rest and six days a week** are tested: a walk or easy ride on a day off never uses up a training day.
 - **Builds:** `derive` and `decide` as in the [contract](recommendation.md#engine-contract), [the mix](recommendation.md#the-mix) with its settings, the plan without a goal, [starting something new](recommendation.md#starting-something-new), the [week layout](recommendation.md#laying-out-the-week), the full output with its reason, and the day snapshot. A small command, `swift run pick <vector file>`, prints a pick as text.
-- **Not in here:** race week (R13, step 11), and "one lift a week for at most 2 weeks" (`lift_floor_per_week`), which needs the plans of earlier weeks.
+- **Not in here:** race week (R13, step 11), and never fewer than one lift a week for more than 2 weeks in a row, which needs the plans of earlier weeks. It isn't built. What `lift_floor_per_week` does is [keep two lifts in the guessed week](recommendation.md#the-usual-week-from-the-past).
 - **Left over:**
   - Bone edge after a long layoff starts from the week that was really run. That is lost once the break is no longer in the 90 days of the log, and the limit on the week goes back to 50% of the old week. Keep that week with the issue.
 - **Until step 14,** a lift pick has no exercises. It carries the minutes, normal or light, legs as usual or light, and the areas to avoid or go easy on ([details](recommendation.md#lift-days-before-the-app-logs-lifts)).
@@ -650,6 +650,7 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
 
 - **Builds:** [Relaxed, Normal and Aggressive](recommendation.md#how-much-to-train): the setting, what each level changes in the week and the day, and the line that says why. Beside it, [what you like and what is only needed](recommendation.md#what-you-like-and-what-is-only-needed). It comes before the rules move to Rust, so that they move once.
 - **What it changes on Normal:** only what follows from the [load of a lift](recommendation.md#lifting-load), which came with it. Hours at home with few sets no longer count as more training than usual, and an imported lift without a length has a load now.
+- **Left over from counting walks and short runs by size:** the week strip shows a short jog as rest, the text for Claude has no effort for a walk, and on a day off the ride that the user likes is offered even after a much bigger week than usual.
 - **Done when:** the four example weeks are vectors. A level alone never changes the number, length or weight of lifts. Normal gives every pick of today, unchanged. On no level does a pain rule, `run_cap` or a missing score let more through than on Normal. A change of level counts the same day, and nothing that was done is lost.
 
 ### 53. Lifting at your own pace

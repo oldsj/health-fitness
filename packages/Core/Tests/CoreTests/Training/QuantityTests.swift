@@ -228,6 +228,70 @@ func log(
         #expect(!log([], [short])[short.day]!.isTraining)
     }
 
+    /// Like a ride, but it is no distance, and a short easy one is rest also when it was planned.
+    @Test func aWalkCountsByItsSize() {
+        func walk(
+            _ effort: Double?, by source: Effort.Source = .user, minutes: Double, isPlanned: Bool = false
+        ) -> TrainingDay {
+            let walk = Walk(
+                id: "walk", day: today, minutes: minutes, effort: effort.map { Effort($0, by: source) },
+                isPlanned: isPlanned)
+            return DayLog(walks: [walk], from: today, through: today, config: TrainingConfig())[today]!
+        }
+        #expect(walk(nil, minutes: 91).isTraining && walk(4, minutes: 15).isTraining)
+        for rest in [walk(nil, minutes: 90, isPlanned: true), walk(3, minutes: 90), walk(8, minutes: 14)] {
+            #expect(!rest.isTraining && !rest.hasHardRun && rest.load == 0)
+        }
+        #expect(walk(7, minutes: 90).hasHardRun && !walk(6, minutes: 90).hasHardRun)
+        // Apple's estimate makes no walk a workout, and none a hard one.
+        #expect(!walk(9, by: .apple, minutes: 90).isTraining && walk(9, by: .apple, minutes: 90).load == 0)
+        #expect(walk(9, by: .apple, minutes: 91).isTraining && !walk(9, by: .apple, minutes: 91).hasHardRun)
+        #expect(walk(nil, minutes: 100).load == 300 && walk(5, minutes: 100).load == 500)
+        // It uses up a training day only if the user rated it hard, or if there was something else that day.
+        #expect(!walk(6, minutes: 300).usesTrainingDay && walk(7, minutes: 300).usesTrainingDay)
+        var walks = log((2...6).map { run($0, 5) })
+        let yesterday = today.adding(days: -1)
+        walks.add(walks: [Walk(id: "walk", day: yesterday, minutes: 300)], config: TrainingConfig())
+        #expect(walks.daysInRow(through: yesterday) == 0 && walks[yesterday]?.isTraining == true)
+        walks.add(lifts: [lift(1, .none)], config: TrainingConfig())
+        #expect(walks.daysInRow(through: yesterday) == 6)
+        #expect(walk(8, minutes: 300).runs == 0 && walk(8, minutes: 300).runKm == 0)
+    }
+
+    /// It makes no training day, but no limit on running is looser for it.
+    @Test func aShortRunThatNobodyPlannedIsNoTrainingDay() {
+        func day(_ runs: Run...) -> TrainingDay { log(runs)[today.adding(days: -1)]! }
+        let easy = Effort(3)
+        func jog(_ kind: RunKind? = nil, minutes: Double = 14, _ effort: Effort? = easy) -> TrainingDay {
+            day(run(1, 2, kind, minutes: minutes, effort: effort))
+        }
+        #expect(!jog().isTraining && !jog(nil, Effort(6, by: .apple)).isTraining && !jog().hasHardRun)
+        #expect(jog(.easy).isTraining && jog(.race).isTraining && jog(nil, Effort(7)).isTraining)
+        #expect(jog(minutes: 15).isTraining && jog(minutes: 0).isTraining, "long enough, or nobody knows")
+        #expect(jog(nil, nil).isTraining && jog(nil, nil).hasHardRun, "it may have been hard")
+        let (short, long) = (jog(), jog(minutes: 15))
+        #expect(short.runs == 1 && short.runKm == long.runKm && short.longestRunKm == long.longestRunKm)
+        // Two parts of one run are as long as both, and a part that was planned makes the whole one planned.
+        func parts(_ kind: RunKind?, minutes: Double) -> TrainingDay {
+            day(
+                run(1, 1, nil, minutes: minutes, effort: easy),
+                run(1, 1, kind, minutes: minutes, at: minutes + 2, effort: easy))
+        }
+        #expect(!parts(nil, minutes: 5).isTraining && parts(nil, minutes: 9).isTraining)
+        #expect(parts(.easy, minutes: 5).isTraining)
+
+        // The distance cap, the week and the way back from a break.
+        let before = stride(from: 3, to: 40, by: 3).map { run($0, 2.8) }
+        let some = log(before + [run(1, 3, nil, minutes: 14, effort: easy)])
+        let whole = log(before + [run(1, 3, nil, minutes: 45, effort: easy)])
+        #expect(some.weekKm(on: today) == log(before).weekKm(on: today).map { $0 + 3 })
+        #expect(some.runCapKm(on: today) == whole.runCapKm(on: today))
+        #expect(some.weekKm(on: today) == whole.weekKm(on: today))
+        #expect(some.kmLeft(on: today, of: 20) == whole.kmLeft(on: today, of: 20))
+        #expect(some.qualityInWeek(on: today) == whole.qualityInWeek(on: today))
+        #expect(some.runBreak(on: today) == whole.runBreak(on: today))
+    }
+
     @Test func daysInRowCountsUnsyncedDays() {
         let runs = (1...6).map { run($0, 5) }
         let yesterday = today.adding(days: -1)

@@ -11,6 +11,10 @@ public struct DayStory: Decodable, Sendable {
         public let daysAgo: Int?
         public let km: Double?
         public let minutes: Double?
+        /// Of a run or a walk. Left out if nobody rated it.
+        public let effort: Double?
+        /// A run that matched no plan and that nobody named, or a walk that the week didn't have.
+        public let unplanned: Bool?
     }
 
     /// Another sport.
@@ -244,6 +248,8 @@ public struct DayStory: Decodable, Sendable {
                     ?? day.weekStart.adding(days: (session.weekday ?? 1) - 1 - 7 * weeksAgo)
                 let id = "\(session.kind.rawValue)-\(date.year)-\(date.month)-\(date.day)"
                 let start = midnight.addingTimeInterval(Double(date.days(since: day)) * 86_400 + 61_200)
+                let effort = session.effort.map { Effort($0) }
+                let isPlanned = session.unplanned != true
                 if let kind = session.kind.runKind {
                     let km = session.km ?? 5
                     // Another one that day is hours later, or it would be the same run recorded twice.
@@ -252,7 +258,8 @@ public struct DayStory: Decodable, Sendable {
                         Run(
                             id: before == 0 ? id : "\(id)-\(before + 1)", day: date,
                             start: start.addingTimeInterval(Double(before) * 10_800),
-                            minutes: session.minutes ?? km * 7, km: km, kind: kind))
+                            minutes: session.minutes ?? km * 7, km: km, kind: isPlanned ? kind : nil,
+                            effort: effort))
                 } else if session.kind == .lift {
                     // From another app, and nobody answered "Did you train legs?".
                     past.lifts.append(
@@ -264,7 +271,9 @@ public struct DayStory: Decodable, Sendable {
                         Ride(id: id, day: date, minutes: session.minutes ?? 45, isPlanned: true))
                 } else if session.kind == .walk {
                     past.walks.append(
-                        Walk(id: id, day: date, minutes: session.minutes ?? 30, isPlanned: true))
+                        Walk(
+                            id: id, day: date, minutes: session.minutes ?? 30, effort: effort,
+                            isPlanned: isPlanned))
                 }
             }
         }

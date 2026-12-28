@@ -55,12 +55,20 @@ extension AppModel {
     }
 
     /// What the app plans with, on the day that it changed: "From your last weeks: about 3 runs, a lift and 4 walks.
-    /// This follows what you do." Nothing to answer, and gone the next day.
+    /// This follows what you do." Lifts that they did fewer of aren't from those weeks, so it says that they stay.
+    /// Nothing to answer, and gone the next day.
     var weekLine: String? {
         guard let week, let guess, guess.changed == known.today, guess.parts.contains(.mix), known.hasPlan,
             !isReadingPast
         else { return nil }
-        return "From your last weeks: \(week.mix.usually). This follows what you do."
+        guard guess.holdsLifts else {
+            return "From your last weeks: \(week.mix.usually). This follows what you do."
+        }
+        var past = week.mix
+        past.lift = 0
+        let lifts = week.mix.lift == 1 ? "Your lift stays" : "Your \(week.mix.lift) lifts stay"
+        return (past.isEmpty ? "" : "From your last weeks: \(past.usually). ")
+            + "\(lifts) in the week until you change it."
     }
 }
 

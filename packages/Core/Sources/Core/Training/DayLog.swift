@@ -12,11 +12,18 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     /// One of the runs has no distance, so `runKm` isn't all of it. `nil` is no.
     var hasUnknownKm: Bool?
     public internal(set) var lifts = 0
-    /// `training_day`: a run, a lift, a planned, long or harder ride, or another workout that wasn't short and easy.
+    /// `training_day`: a run or a lift, a planned ride, a long or harder ride or walk, or another workout that wasn't
+    /// short and easy. Not a short run that nobody planned.
     public internal(set) var isTraining = false
-    /// All that `isTraining` is from is another sport. `nil` is no.
+    /// All that `isTraining` is from is another sport or a walk, so it isn't the easy day that has to come after being
+    /// sick. `nil` is no.
     var isOnlyOther: Bool?
-    /// `hard_run`, or a ride or another workout as hard as one.
+    /// All that `isTraining` is from is a walk that the user didn't rate hard. `nil` is no.
+    var isOnlyWalk: Bool?
+    /// Whether it is one of the week's training days, and of the days in a row. A day with only a walk isn't, or
+    /// someone who walks a lot every day would never get a run or a lift. It was no day of rest either.
+    var usesTrainingDay: Bool { isTraining && isOnlyWalk != true }
+    /// `hard_run`, or a ride, a walk or another workout as hard as one.
     public internal(set) var hasHardRun = false
     /// All that `hasHardRun` is from is another sport that nobody rated. `nil` is no.
     var isHardGuess: Bool?
@@ -32,8 +39,8 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     public internal(set) var steadyKm = 0.0
     public internal(set) var steadyMinutes = 0.0
     public internal(set) var longestRideMinutes = 0.0
-    /// Of all that was done, walks left out: effort × minutes. `nil` if nobody knows, as in a day from
-    /// before there was one.
+    /// Of all that was done, but for walks that are no training: effort × minutes. `nil` if nobody knows, as in a day
+    /// from before there was one.
     public internal(set) var load: Double? = 0
     /// What is known of `load` when some of it isn't.
     var leastLoad: Double?
@@ -52,6 +59,8 @@ public struct TrainingDay: Hashable, Codable, Sendable {
         lifts += other.lifts
         let trained = [self, other].filter(\.isTraining).map { $0.isOnlyOther == true }
         isOnlyOther = !trained.isEmpty && !trained.contains(false) ? true : nil
+        let walked = [self, other].filter(\.isTraining).map { $0.isOnlyWalk == true }
+        isOnlyWalk = !walked.isEmpty && !walked.contains(false) ? true : nil
         isTraining = isTraining || other.isTraining
         let guesses = [self, other].filter(\.hasHardRun).map { $0.isHardGuess == true }
         isHardGuess = !guesses.isEmpty && !guesses.contains(false) ? true : nil
@@ -77,6 +86,8 @@ struct UnnamedRun: Hashable, Codable, Sendable {
     var km: Double
     /// `nil` when nobody knows the effort.
     var isHard: Bool?
+    /// It is none of the week's runs, and makes no training day. Every limit counts it all the same. `nil` is no.
+    var isShort: Bool?
 }
 
 /// The user's training by day, and which days are known at all.
@@ -148,23 +159,31 @@ public struct DayLog: Hashable, Codable, Sendable {
         }
         let joined = Run.joined(runs, config)
         let possibleRaces = possibleRaces(joined, config)
+        /// Whether one of its parts has a kind. The whole run may have none.
+        func hasPlannedPart(_ run: Run) -> Bool {
+            runs.contains { part in
+                part.kind != nil
+                    && joined.last { ($0.start, $0.id) <= (part.start, part.id) }?.id == run.id
+            }
+        }
         for run in joined {
             // Until the user says so, it stands for one in everything that follows from how far they run.
             let mayBeRace = possibleRaces.contains(run.id)
+            let isShort = run.isShort(config) && !mayBeRace && !hasPlannedPart(run)
             add(run.day) {
                 $0.runKm = run.km
                 if run.kind == .race || mayBeRace { $0.raceKm = run.km } else { $0.longestRunKm = run.km }
                 if mayBeRace { $0.possibleRaceKm = run.km }
                 $0.runs = 1
                 $0.load = run.load(config).value
-                $0.isTraining = true
+                $0.isTraining = !isShort
                 $0.hasHardRun = run.isHard(config) || mayBeRace
                 let isHard = run.effort.map { $0.value >= config.hardEffort }
                 if let kind = run.kind {
                     $0.kinds = [WorkoutKind(kind): 1]
                     if kind == .easy, isHard != true, run.km > 0, !mayBeRace { $0.easyRuns = [run.km] }
                 } else {
-                    $0.unnamed = [UnnamedRun(km: run.km, isHard: isHard)]
+                    $0.unnamed = [UnnamedRun(km: run.km, isHard: isHard, isShort: isShort ? true : nil)]
                 }
                 // Minutes without a distance say nothing about the pace.
                 if run.km > 0, run.kind != .race, !mayBeRace, run.kind != .quality,
@@ -200,6 +219,11 @@ public struct DayLog: Hashable, Codable, Sendable {
             add(walk.day) {
                 $0.sessions = [walk.id]
                 $0.kinds = [.walk: 1]
+                $0.isTraining = walk.isTraining(config)
+                $0.isOnlyOther = $0.isTraining ? true : nil
+                $0.hasHardRun = walk.isHard(config)
+                $0.isOnlyWalk = $0.isTraining && !$0.hasHardRun ? true : nil
+                $0.load = walk.load(config).value
             }
         }
         for other in others where other.counts(config) && seen.insert(other.id).inserted {
@@ -490,11 +514,12 @@ extension DayLog {
     }
 
     /// Training days in a row, up to and including `day`. A day that hasn't synced yet counts,
-    /// because it could have been one. Before the first known day only what was seen counts.
+    /// because it could have been one. Before the first known day only what was seen counts. A day with only a walk
+    /// ends the row (`usesTrainingDay`).
     public func daysInRow(through day: LocalDate) -> Int {
         var count = 0
         var current = day
-        while isOpen(current) || self[current]?.isTraining ?? false {
+        while isOpen(current) || self[current]?.usesTrainingDay ?? false {
             count += 1
             current = current.adding(days: -1)
         }
@@ -627,7 +652,8 @@ extension DayLog {
     }
 
     /// Whether there was a day with training and without a hard run. Another sport alone isn't one, because nobody
-    /// knows what it was like. An easy run is, also with such a class on the same day.
+    /// knows what it was like, and neither is a walk, however long. An easy run is, also with one of those on the same
+    /// day.
     func hasEasyDay(from first: LocalDate, before last: LocalDate) -> Bool {
         easyDays(from: first, before: last) > 0
     }

@@ -66,6 +66,11 @@ public struct Workout: Hashable, Codable, Sendable {
 
     static let rest = Workout(.rest, title: "Rest")
 
+    /// Whether the day has training if it is done as planned. A long walk is that too, but uses up no training day.
+    func isTraining(_ config: TrainingConfig) -> Bool {
+        kind.isTraining || kind == .walk && Double(minutes ?? 0) > config.longWalkMinutes
+    }
+
     /// What it adds to the load of the week if it is done as planned.
     ///
     /// - Parameter usualSets: `DayLog.usualLiftSets`. A lift that the plan has no sets for counts like a done one
@@ -80,7 +85,8 @@ public struct Workout: Hashable, Codable, Sendable {
         }
         let effort =
             switch kind {
-            case .walk, .rest, .lift: 0.0
+            case .rest, .lift: 0.0
+            case .walk: isTraining(config) ? config.easyEffort : 0
             case .ride: config.easyEffort
             case .long: config.longEffort
             case .easy: config.easyEffort

@@ -269,7 +269,7 @@ public struct Known: Sendable {
         }
         history.walks = workouts.filter { $0.body.type == "walk" }.map {
             Walk(
-                id: $0.id.text, day: $0.body.day.date, minutes: $0.body.minutes,
+                id: $0.id.text, day: $0.body.day.date, minutes: $0.body.minutes, effort: Effort($0.body),
                 isPlanned: past.has(.walk, on: $0.body.day.date))
         }
         // Another app may have saved one of those without its name. `HealthImport` finds the copies in Health.

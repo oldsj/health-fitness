@@ -122,6 +122,11 @@ struct RandomTraining: Encodable {
             km: km(&random),
             kind: kind(&random), mayBeRace: random.pick([nil, nil, nil, true, false]),
             effort: Self.effort(says, &random))
+        // Too short for a day, or just not, and one whose length nobody knows.
+        if random.chance(0.1) {
+            let counts = config.countsFromMinutes
+            run.minutes = random.pick([0, 5, counts - 1, counts, counts + 1])
+        }
         // As fast as anyone can run, or in a car. A saved one can still say so.
         if random.chance(0.05) {
             run.km = (run.minutes / random.pick([2.4, 2.5, 2.6]) * 100).rounded() / 100
@@ -148,7 +153,7 @@ struct RandomTraining: Encodable {
 
     private mutating func addOther(_ number: Int, _ says: Double, _ random: inout SeededRandom) {
         let day = self.day(number)
-        let minutes = Double(random.pick([5, 10, 14, 15, 16, 30, 45, 59, 60, 61, 90, 180]))
+        let minutes = Double(random.pick([5, 10, 14, 15, 16, 30, 45, 59, 60, 61, 90, 91, 180]))
         let effort = Self.effort(says, &random)
         switch random.int(0...7) {
         case 0...3:
@@ -164,7 +169,10 @@ struct RandomTraining: Encodable {
                     id: "ride\(number)", day: day, minutes: minutes, effort: effort,
                     isPlanned: random.chance(0.4)))
         case 6:
-            walks.append(Walk(id: "walk\(number)", day: day, minutes: minutes, isPlanned: random.chance(0.3)))
+            walks.append(
+                Walk(
+                    id: "walk\(number)", day: day, minutes: minutes, effort: effort,
+                    isPlanned: random.chance(0.3)))
         default:
             others.append(OtherWorkout(id: "other\(number)", day: day, minutes: minutes, effort: effort))
         }
@@ -203,6 +211,12 @@ struct RandomTraining: Encodable {
             // The distance itself, 5% over, and more than that.
             let km = race.km * random.pick([0.99, 1, 1.05, 1.06])
             runs.append(run("race", -max(0, days), km, random.pick([.race, .race, nil])))
+        }
+        // A walk just long enough to be training or just not, that the user or only Apple called hard.
+        if random.chance(0.25) {
+            let minutes = config.longWalkMinutes + random.pick([-10, 0, 1])
+            let effort = Effort(config.hardEffort, by: random.pick([.user, .apple]))
+            walks.append(Walk(id: "hike", day: day(-random.int(0...3)), minutes: minutes, effort: effort))
         }
         if random.chance(0.25) {
             let row = config.maxDaysInRow + random.int(-1...1)
@@ -254,6 +268,7 @@ extension TrainingConfig {
         loadMinUsual = Double(random.int(10...600))
         maxDaysInRow = random.int(1...7)
         restRideMaxMinutes = Double(random.pick([14, 30, 45, 60, 90]))
+        longWalkMinutes = Double(random.pick([30, 60, 90, 120]))
         easyEffort = random.pick([2, 3, 4])
         longEffort = random.pick([3, 4, 5])
         qualityEffort = random.pick([6, 7, 8])

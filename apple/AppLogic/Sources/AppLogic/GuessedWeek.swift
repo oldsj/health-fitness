@@ -34,6 +34,8 @@ public struct WeekGuess: Hashable, Sendable {
     /// day. It never comes into the week by itself. The settings say it, and the user can turn it on there.
     public var usualDays: Int?
     public var doublesUp = false
+    /// The past shows fewer lifts than the week has, because those stay (`WeekSettings.liftsKept`).
+    public internal(set) var holdsLifts = false
     /// The days off that the user has said something about. 1 is Monday.
     public internal(set) var daysOff: [Int] = []
     /// The day on which the app last changed how many of each kind there are. Today says so on that day.
@@ -65,6 +67,7 @@ extension WeekGuess {
         weeks = fields["weeks"].flatMap(Int.init(json:)) ?? 0
         usualDays = fields["days"].flatMap(Int.init(json:))
         doublesUp = fields["two"] == .bool(true)
+        holdsLifts = fields["lifts"] == .bool(true)
         if case .array(let days) = fields["off"] {
             daysOff = days.compactMap(Int.init(json:)).filter((1...7).contains)
         }
@@ -81,6 +84,7 @@ extension WeekGuess {
         if !said.isEmpty { fields["said"] = said.map(\.rawValue).sorted().json }
         if let usualDays { fields["days"] = usualDays.json }
         if doublesUp { fields["two"] = .bool(true) }
+        if holdsLifts { fields["lifts"] = .bool(true) }
         if !daysOff.isEmpty { fields["off"] = daysOff.json }
         if let changed { fields["changed"] = Day(changed).text.json }
         if let eased { fields["eased"] = Day(eased).text.json }
@@ -103,6 +107,9 @@ extension Reader {
 }
 
 extension WeekSettings {
+    /// A guess never goes below so many lifts a week if they were in it.
+    static let liftsKept = 2
+
     /// The minutes that a day can have in the settings.
     public static let timesOffered = [20, 30, 45, 60, 75, 90, 120, 150, 180]
 
@@ -124,7 +131,12 @@ extension WeekSettings {
     /// there are, or how many workouts a day.
     mutating func follow(_ usual: UsualWeek, except said: Set<WeekGuess.Part>, locale: Locale) {
         let new = WeekSettings(usual, locale: locale)
-        if !said.contains(.mix) { mix = new.mix }
+        if !said.contains(.mix) {
+            // Two lifts stay, also after weeks without one. Only the user takes them out.
+            let lifts = min(mix.lift, Self.liftsKept)
+            mix = new.mix
+            mix.lift = max(mix.lift, lifts)
+        }
         if !said.contains(.longRunDay) { longRunDays = new.longRunDays }
         usualDays = new.usualDays
         if !said.contains(.lengths) {
@@ -247,6 +259,10 @@ extension Store {
                 guess.usualDays = usual.trainingDays
             }
             guess.doublesUp = usual.doubleDays > 0 && !week.allowsTwoWorkouts
+            guess.holdsLifts =
+                kept.contains(.mix)
+                ? before?.holdsLifts == true
+                : guess.parts.contains(.mix) && week.mix.lift > WeekMix(usual).lift
             guess.changed = week.mix == mix ? before?.changed : known.today
             isNew = try writer.save(week, guess)
         }

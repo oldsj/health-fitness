@@ -380,7 +380,7 @@ final class WeekPlanner: Sendable {
         if ask.isAfterRest { layout.before = WeekLayout.Before() }
         layout.easyDays = easyDays(before: day, log)
         layout.easyFrom = bounds.easyDays?.from
-        layout.trainedDays = weekDays.filter { $0 < day }.count { log[$0]?.isTraining == true }
+        layout.trainedDays = weekDays.filter { $0 < day }.count { log[$0]?.usesTrainingDay == true }
         layout.intent = targets?.intent.map { $0 == .target ? .target : .finish } ?? .none
         layout.raceDay = targets?.raceDay
         layout.restDayBetweenRuns = bounds.later.restDayBetweenRuns
@@ -437,15 +437,18 @@ final class WeekPlanner: Sendable {
             hasHardRun: log.hasHardRun(on: entry.day), hasRun: entry.runs > 0,
             hasHeavyLegs: entry.hasHeavyLegs,
             hasLift: entry.lifts > 0,
-            kinds: Set(entry.kinds.keys).union(entry.unnamed.map { log.look(of: $0, on: entry.day) }),
+            kinds: Set(entry.kinds.keys).union(
+                entry.unnamed.filter { $0.isShort != true }.map { log.look(of: $0, on: entry.day) }),
             row: row,
-            trained: entry.isTraining)
+            trained: entry.usesTrainingDay, isOnlyOther: entry.isOnlyOther == true)
     }
 
     private func layoutDay(
         _ date: LocalDate, _ ask: Ask, _ owed: Mix, longRunDays: Set<LocalDate>
     ) -> WeekLayout.Day {
         let isToday = date == day
+        // A short run isn't it, and today can still have all that it was for.
+        var hasTrained = false
         let free = config.plan.freeDay(date)
         let held = ask.isByHand ? nil : hold(ask)
         var result = WeekLayout.Day(date: date)
@@ -468,9 +471,11 @@ final class WeekPlanner: Sendable {
                 let kinds = workouts.map(\.kind).filter { $0 != .ride || mix.ride > 0 }
                 return Cell(kinds.first ?? .rest, kinds.dropFirst().first)
             }
-            // Another sport is none of the week's kinds, but the days after it count it all the same.
-            if let entry = log[date], entry.isTraining || !done.kinds(on: date).isEmpty {
-                result.done = before(entry, row: 0)
+            // Another sport is none of the week's kinds, but the days after it count it all the same, and a short
+            // run too.
+            if let entry = log[date] {
+                hasTrained = entry.isTraining || !done.kinds(on: date).isEmpty
+                if hasTrained || entry.runs > 0 { result.done = before(entry, row: 0) }
             }
         }
         let limits = isToday ? ask.limits ?? self.limits(on: date, log) : self.limits(on: date, log)
@@ -497,7 +502,7 @@ final class WeekPlanner: Sendable {
             })
         if isToday, ask.hasOne { result.allowsTwo = false }
         if isToday, let only = ask.only { result.allowed.formIntersection(only) }
-        if isToday, result.done != nil {
+        if hasTrained {
             result.allowsTwo = false
             result.allowed.subtract(done.kinds(on: date))
         }
@@ -985,7 +990,7 @@ struct DoneWeek {
                     if wanted.long > counts.long { counts.long += 1 } else { extra += count }
                 }
             }
-            for run in entry.unnamed {
+            for run in entry.unnamed where run.isShort != true {
                 let look = log.look(of: run, on: entry.day)
                 unnamed.append((run, look))
                 byDay[entry.day, default: []].append(look)
@@ -1057,7 +1062,9 @@ extension DayLog {
     fileprivate mutating func add(planned workout: Workout, on day: LocalDate, config: TrainingConfig) {
         var entry = TrainingDay(day: day)
         entry.kinds = [workout.kind: 1]
-        entry.isTraining = workout.kind.isTraining
+        entry.isTraining = workout.isTraining(config)
+        entry.isOnlyWalk = entry.isTraining && workout.kind == .walk ? true : nil
+        entry.isOnlyOther = entry.isOnlyWalk
         entry.hasHardRun = workout.kind.isHardRun
         entry.load = workout.load(config, usualSets: usualLiftSets)
         if workout.kind.isRun {

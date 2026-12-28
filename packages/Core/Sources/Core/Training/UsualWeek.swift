@@ -20,13 +20,13 @@ public struct UsualWeek: Hashable, Sendable {
     public var lifts: Part?
     public var rides: Part?
     public var walks: Part?
-    /// On how many days a week they run, lift or ride.
+    /// On how many days a week they run, lift, ride or go for a walk that they rate hard.
     public var trainingDays = 0
     /// On how many of those they do two of these.
     public var doubleDays = 0
     /// How many workouts there are in a week, walks too.
     public var workouts = 0
-    /// The weekdays on which they run, lift or ride in at most one of the weeks. 1 is Monday.
+    /// The weekdays on which they do so in at most one of the weeks. 1 is Monday.
     public var unusedDays: [Int] = []
     /// The same if there are one or two. With more it is empty: someone who trains little has no days off to speak of.
     public var daysOff: [Int] { unusedDays.count > 2 ? [] : unusedDays }
@@ -63,8 +63,11 @@ extension History {
         struct Session {
             var day: LocalDate
             var minutes: Double?
+            /// Only a walk can use none, as in the log.
+            var usesTrainingDay = true
         }
-        let runs = Run.joined(runs, config)
+        // One that is too short for a day is none of the week's runs there either.
+        let runs = Run.joined(runs, config).filter { !$0.isShort(config) }
         // Clearly longer than the usual run, as in `look(of:)` in the log. How far the longest is doesn't matter,
         // because it can have grown over these weeks.
         let distances = runs.filter { $0.kind != .race && $0.km > 0 }.map(\.km).sorted()
@@ -82,7 +85,7 @@ extension History {
                 Session(day: $0.day, minutes: $0.minutes)
             },
             .walk: walks.filter { $0.countsForWeek(config) }.map {
-                Session(day: $0.day, minutes: $0.minutes)
+                Session(day: $0.day, minutes: $0.minutes, usesTrainingDay: $0.isHard(config))
             },
         ]
 
@@ -113,7 +116,9 @@ extension History {
         }
         // By weekday, because a week here has each of them once.
         let training = used.map { week in
-            [WorkoutKind.easy, .lift, .ride].map { Set((week[$0] ?? []).map(\.day)) }
+            [WorkoutKind.easy, .lift, .ride, .walk].map {
+                Set((week[$0] ?? []).filter(\.usesTrainingDay).map(\.day))
+            }
         }
         func usual(_ counts: [Int]) -> Int { counts.sorted()[(counts.count - 1) / 2] }
         let unusedDays = (1...7).filter { weekday in

@@ -90,6 +90,14 @@ public struct Run: Hashable, Codable, Sendable {
         return kind == nil
     }
 
+    /// Too short to make a day of it. Only one that nobody planned, because a planned one is as long as it should
+    /// be, and only if it is known not to have been hard. How far it was counts all the same. A length of 0 is one
+    /// that nobody knows.
+    func isShort(_ config: TrainingConfig) -> Bool {
+        guard kind == nil, let effort else { return false }
+        return minutes > 0 && minutes < config.countsFromMinutes && effort.value < config.hardEffort
+    }
+
     public func load(_ config: TrainingConfig = TrainingConfig()) -> SessionLoad {
         let usual =
             switch kind {
@@ -293,18 +301,46 @@ public struct OtherWorkout: Hashable, Codable, Sendable {
     }
 }
 
-/// A walk that was recorded as a workout. It never counts as training.
+/// A walk or a hike that was recorded as a workout. It counts by its size, like a ride, but adds no distance and is
+/// never one of the week's runs or rides.
 public struct Walk: Hashable, Codable, Sendable {
     public var id: String
     public var day: LocalDate
     public var minutes: Double
+    /// `nil` counts as easy.
+    public var effort: Effort?
     public var isPlanned: Bool
 
-    public init(id: String, day: LocalDate, minutes: Double, isPlanned: Bool = false) {
+    public init(
+        id: String, day: LocalDate, minutes: Double, effort: Effort? = nil, isPlanned: Bool = false
+    ) {
         self.id = id
         self.day = day
         self.minutes = minutes
+        self.effort = effort
         self.isPlanned = isPlanned
+    }
+
+    /// The user's own rating. Apple's estimate decides nothing here: a brisk walk to the store is no workout.
+    private var ownEffort: Double { effort?.source == .user ? effort?.value ?? 0 : 0 }
+
+    /// A long walk uses up a training day, and so does a shorter one that the user rated harder than easy, if it
+    /// isn't very short. Any other one is rest, planned or not.
+    public func isTraining(_ config: TrainingConfig = TrainingConfig()) -> Bool {
+        minutes > config.longWalkMinutes
+            || minutes >= config.countsFromMinutes && ownEffort > config.easyEffort
+    }
+
+    /// Counts as a `hard_run` for the days around it.
+    public func isHard(_ config: TrainingConfig = TrainingConfig()) -> Bool {
+        isTraining(config) && ownEffort >= config.hardEffort
+    }
+
+    /// None if it is rest. A long one takes Apple's estimate too, as a ride does.
+    public func load(_ config: TrainingConfig = TrainingConfig()) -> SessionLoad {
+        SessionLoad(
+            value: isTraining(config) ? (effort?.value ?? config.easyEffort) * minutes : 0,
+            isEstimate: effort?.source != .user)
     }
 
     func countsForWeek(_ config: TrainingConfig) -> Bool { isPlanned || minutes >= config.countsFromMinutes }

@@ -47,6 +47,15 @@ private let usual: [Int: Double] = [1: 5, 3: 12, 5: 5]
     #expect(week.rides == nil && week.walks == nil)
     // Once is no habit. Someone who trains on three days has no days off to speak of.
     #expect(week.daysOff == [3, 6])
+    // A walk leaves the day off, unless they rate it hard.
+    for (effort, off) in [(nil, [3, 6]), (Effort(8), [3])] {
+        var walked = past(weeks, lifts: [2, 6])
+        walked.walks = weeks.indices.map {
+            Walk(id: "walk \($0)", day: wednesday.adding(days: -4 - 7 * $0), minutes: 150, effort: effort)
+        }
+        guard case .week(let week) = walked.usualWeek() else { continue }
+        #expect(week.daysOff == off && week.walks?.weekdays == [6])
+    }
     guard case .week(let little) = past(weeks).usualWeek() else { return }
     #expect(little.daysOff.isEmpty)
 }
