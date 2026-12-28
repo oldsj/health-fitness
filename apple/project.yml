@@ -59,7 +59,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
         CODE_SIGN_ENTITLEMENTS: App/App.entitlements
-        INFOPLIST_KEY_NSHealthShareUsageDescription: Your workouts, sleep, heart rate and its variability, and effort help pick your daily workout. Activity, heart, body, food, symptoms and the rest are kept as one number a day for your own charts, and change nothing else. All of it stays on your phone and watch. Share all recorded data, not only the last 30 days.
+        INFOPLIST_KEY_NSHealthShareUsageDescription: Workouts, sleep, heart rate and effort help pick your daily workout, the rest is kept as daily numbers for your own charts, and all of it stays on your phone and watch. Share all recorded data, not only the last 30 days.
         # App Store Connect wants this one here too. Only the watch records and asks.
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: Saves the workouts you do in this app, so they count in Fitness and your other apps.
         TARGETED_DEVICE_FAMILY: "1"

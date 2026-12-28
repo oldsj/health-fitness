@@ -152,6 +152,38 @@ private func later(_ days: Int) -> Date { now.addingTimeInterval(Double(days) * 
     #expect(try phone.values("StepCount").count == 1_496)
 }
 
+/// What the user deletes in Health by hand stays deleted here, however old it is and also when nothing else is left.
+@Test func aDeletedValueNeverComesBack() async throws {
+    let phone = try await Phone.installed()
+    let days = FakeDays([:])
+    func ago(_ days: Int) -> LocalDate { today.adding(days: -days) }
+    for ago in [5, 120, 300, 700] { await days.add("VO2Max", ago, 44) }
+    // The only one of its kind, from before the 90 days that are read again at once.
+    await days.add("LeanBodyMass", 400, 60)
+    try await phone.readValues(days)
+    #expect(try phone.values("VO2Max").count == 4 && phone.values("LeanBodyMass").count == 1)
+
+    // One in the middle, and the oldest one.
+    await days.delete("VO2Max", 300...300)
+    await days.delete("VO2Max", 700...700)
+    await days.delete("LeanBodyMass", 400...400)
+    try await phone.readValues(days, at: later(0))
+    #expect(try Set(phone.values("VO2Max").keys) == [ago(5), ago(120)])
+    #expect(try phone.values("LeanBodyMass").isEmpty)
+
+    // The newest one, and then the last one that is left, which is an old one.
+    await days.delete("VO2Max", 5...5)
+    try await phone.readValues(days, at: later(1))
+    #expect(try Set(phone.values("VO2Max").keys) == [ago(120)])
+    await days.delete("VO2Max", 120...120)
+    try await phone.readValues(days, at: later(2))
+    #expect(try phone.values("VO2Max").isEmpty)
+    // And a new one counts again.
+    await days.add("VO2Max", 1, 45)
+    try await phone.readValues(days, at: later(3))
+    #expect(try phone.values("VO2Max") == [ago(1): 45])
+}
+
 @Test func aKindThatCannotBeReadStopsNoOther() async throws {
     let phone = try await Phone.installed()
     let days = FakeDays(usual)
