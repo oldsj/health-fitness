@@ -26,6 +26,9 @@ struct PlanScreen: View {
                     } else {
                         WaitingForHistory()
                     }
+                    #if DEBUG
+                        PlanWithClaudeLink()
+                    #endif
                 }
                 .padding(.horizontal, 22)
                 .padding(.vertical, 12)

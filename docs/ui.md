@@ -93,7 +93,7 @@ Past weeks come in release 2. Release 1 shows this week, on Today.
 - **Everything older** comes in after that, for as long as it takes. One quiet line on Today and in Settings says "Reading older history: back to March 2021", and goes away when it is done. Nothing waits for it.
 - **Reduce Motion** shows each picture finished. VoiceOver hears one sentence for each, and it waits for a tap.
 
-**Later, one page about AI** comes between "This week" and Today, once Claude is in the app: [the page that asks](questions.md#the-page-that-asks). It is easy to skip, and it isn't there before.
+**One page about AI** comes between "This week" and Today: ["Plan with Claude?"](questions.md#the-page-that-asks), with "Not now" and "Turn on" beside each other, or one above the other with very large text. It comes once, is easy to skip, and is left out while a sore spot or a warning sign waits. Settings has the same page under "Plan with Claude". Once it is on, the Plan tab has "Plan with Claude" below the week, which shows [the whole text](planning.md#copy-and-paste) with "Share this text". **All of this is built, but not shown yet:** it is only in debug builds with invented data.
 
 Closing the app before the past is in loses nothing. The next launch goes on where it stopped, without the first page. Someone who set the app up in an older version doesn't see any of it.
 

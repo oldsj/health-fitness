@@ -49,6 +49,8 @@ public struct LocalState: Codable, Equatable, Sendable {
     public var liftWishes: LiftWishes?
     /// On the watch, the same in place of what came from the phone.
     var liftChoice: LiftChoice?
+    /// On the phone, what the user said on the page about Claude. `nil` until they answer it.
+    var claudeChoice: ClaudeChoice?
 
     /// It holds until the user asks for something else on the phone.
     struct LiftChoice: Codable, Equatable, Sendable {

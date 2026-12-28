@@ -682,14 +682,15 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
 
 ### 58. Plan with Claude by copy and paste
 
+- **Built so far, and not shown yet:** [the page that asks](questions.md#the-page-that-asks), in the opening and in Settings, and the text to share. They are only in debug builds with invented data. The rest is still to be built. When the page is shown is the owner's decision.
 - **Order:** once the daily plan and the load rules are in Rust, because the check of a week uses them. Before the other rules move.
-- **Builds:** the reader of a pasted plan and [the check of each day](planning.md#what-the-check-says), both in the Rust core. The text to share, the page with the week, "Use this week", and the way to the watch.
+- **Builds:** the reader of a pasted plan and [the check of each day](planning.md#what-the-check-says), both in the Rust core. The page that asks, the text to share, the page with the week, "Use this week", and the way to the watch.
 - **Done when:** the example week is read whole. A proposal over the cap, on a sore spot, on tired legs and after a day that isn't known gets the right word, as vectors. A line that isn't clear is never guessed. Nothing changes before the tap. A week that was accepted still gets easier on a bad morning. The shared text has nothing from a group that is off.
 - **Reviewed by an agent that wrote none of it.**
 
 ### 59. Plan with Claude inside the app
 
-- **Builds:** [the page that asks](questions.md#the-page-that-asks), the key in the Keychain, the tools of `server/crates/tools` on the phone, and `propose_week`.
+- **Builds:** a new yes on [the page that asks](questions.md#the-page-that-asks), because the app then sends by itself, the key in the Keychain, the tools of `server/crates/tools` on the phone, and `propose_week`.
 - **Done when:** with invented data, ten conversations end in a proposal that the check can read. No tool but `propose_week` writes. A pasted sentence that gives Claude orders changes no limit. Without a key or a connection the page says so, and the week goes on.
 
 ### 60. Plan from the Claude app

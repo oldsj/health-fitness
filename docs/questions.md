@@ -4,6 +4,8 @@
 
 **Nothing calls it yet.** There is no route, no MCP server and no Claude in the app, so no answer leaves the server. Before one does, [SECURITY.md](SECURITY.md) has to say who gets it and how the person agreed.
 
+**What there is on the phone** is [the page that asks](#the-page-that-asks) and the text of ["Plan with Claude"](planning.md#copy-and-paste), only in the test copy with invented data. That text is written in Swift, in `ClaudeText.swift` of `apple/AppLogic`, because the tools here are part of the server. It keeps to the same groups and to [the same list of what never goes out](#what-never-goes-out).
+
 ## Rules decide, tools report
 
 - The picks are made on the devices. A tool says what was picked and why, from what the app saved. It never works out a pick, a limit or the state of a sore spot, and it never suggests one.
@@ -46,18 +48,23 @@ An answer names the closed groups it would have used in `not_shared`. If a close
 
 ## The page that asks
 
-Planned, and built together with Claude in the app, not before. The owner asked for "an AI opt-in page for onboarding, nothing obtrusive".
+**Built, but not shown yet.** It is only in debug builds with invented data. A release build has no page, no row in Settings and no way to turn it on, because "Paste a plan" and [the check of each day](planning.md#what-the-check-says) are still missing. The owner decides when it goes on their phone. They asked for "an AI opt-in page for onboarding, nothing obtrusive".
 
-- **One calm page at the end of the opening,** after "This week" and before Today. It never holds up the pick, the past coming in, or a screen about pain.
-- **It says three things in plain words:** what it does (answers questions about your training, proposes a week when you ask, and says what your reps on video show), what it reads (the groups you turn on below, never your name, routes, videos or typed words), and who gets it (Anthropic, the company that makes Claude).
-- **Off until the person says yes there.** Two buttons of the same size: "Turn on" and "Not now". Nothing is filled in, and no second "are you sure".
-- **"Not now" is final.** The page doesn't come back by itself, and no badge, card or notification brings it up. Someone who set the app up before the page existed finds it in Settings only.
-- **The three groups above stay off after "Turn on",** each with its own switch on the page. Without them Claude sees workouts, plans and lifts.
-- **Settings has the same page,** with one switch that turns all of it off. From then on nothing goes out, and a question that is waiting is dropped. It also says what was sent, and when.
-- **The yes belongs to the person and to this list.** If more would go out, or somebody else would get it, the switch is off again until a new yes in Settings.
+- **One calm page at the end of the opening,** after "This week" and before Today. It never holds up the pick, the past coming in, or a screen about pain: if a sore spot or a warning sign waits, the page is left out.
+- **It says three things in plain words,** and only what the app does now:
+  - **What it does:** "Claude is an AI. It can suggest a week of training when you ask. That changes nothing in this app."
+  - **What it reads:** "Your workouts and lifts of the last 4 weeks, this week's plan, your race and the days you aren't free. Never your name, your routes or anything you typed as text."
+  - **Who gets it:** "Anthropic, the company that makes Claude. The app sends nothing by itself. It shows you the whole text, and you share it with the Claude app."
+- **Later, with a new yes:** answers to questions about the training, and what the reps on video show.
+- **Off until the person says yes there.** Two buttons of the same size and look: "Not now" and "Turn on". Nothing is filled in, and no second "are you sure".
+- **"Not now" is final.** The page doesn't come back by itself, and no badge, card or notification brings it up. Someone who set the app up before the page existed, or left the opening at the page, finds it in Settings only.
+- **The groups above stay off after "Turn on",** each with its own switch on the page, under "Share this too". Without them Claude sees workouts, plans and lifts. There are two switches now. The one for weight and food comes with its data, and with a new yes, because the list is longer then.
+- **Settings has the same page,** with one switch that turns all of it off, the groups too. From then on no text is written. What the person shared before isn't taken back, and the page says so. Once the app itself calls Claude, a question that is waiting is dropped too, and the page says what was sent, and when. Now the app can't know that, because the person shares the text themselves.
+- **The yes belongs to the person and to this list.** `ClaudeItem` in `ClaudeChoice.swift` has everything that may go out and who gets it, and the yes is saved with it. If the list changes, the switch is off again until a new yes in Settings. Nothing can write a text without a `ClaudePermission`, and only a yes to the list of today makes one. A new field needs a new case there, or the page would promise too little.
+- **The choice stays on this phone.** It is in the app's own file beside the database, and in no sync, export or copy. After a copy is brought into a new install, it is off.
 - **The app works fully without it.** The pick, its reason, the limits, recording and the numbers from a video never need Claude, and no screen has a hole where it would be.
 
-This page is where the yes to real data is given. Until it exists, Claude gets invented data only.
+This page is where the yes to real data is given. Until it is shown, Claude gets invented data only.
 
 ## Whether a pick still stands
 

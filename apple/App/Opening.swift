@@ -8,16 +8,37 @@ import SwiftUI
 struct Opening: View {
     /// To Today.
     let goOn: () -> Void
+    #if DEBUG
+        @State private var isAskingClaude = false
+    #endif
     @Environment(AppModel.self) private var model
 
     var body: some View {
         Group {
-            if model.local.hasBegun { WeeksFallIntoPlace(goOn: goOn) } else { FirstPage() }
+            #if DEBUG
+                if isAskingClaude { ClaudeQuestion(goOn: goOn) } else { pages }
+            #else
+                pages
+            #endif
         }
         // On a wide screen, such as an open iPhone Duo, a column in the middle that is easy to read.
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.paper)
+    }
+
+    @ViewBuilder private var pages: some View {
+        if model.local.hasBegun { WeeksFallIntoPlace(goOn: afterTheWeeks) } else { FirstPage() }
+    }
+
+    private func afterTheWeeks() {
+        #if DEBUG
+            if model.asksAboutClaude {
+                isAskingClaude = true
+                return
+            }
+        #endif
+        goOn()
     }
 }
 
