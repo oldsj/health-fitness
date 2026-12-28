@@ -1,5 +1,6 @@
 import { setTimeout } from "node:timers/promises";
 import { afterEach, expect, it } from "vitest";
+import { newClientId } from "./access";
 import {
   asOperator,
   backups,
@@ -23,7 +24,7 @@ const DAY = 24 * 60 * 60_000;
 const backupsOf = async (user_id: string) => (await backups.list(user_id)).length;
 /** The tables of the directory that still say something about a user. */
 const rowsAbout = async (user_id: string) => {
-  const tables = ["user", "store", "device", "pairing_code", "notice", "user_deletion"];
+  const tables = ["user", "store", "device", "notice", "user_deletion"];
   const found = await Promise.all(
     tables.map((table) =>
       rows(
@@ -38,13 +39,13 @@ const rowsAbout = async (user_id: string) => {
 
 afterEach(resetWorld);
 
-it("deletes one user's stores, tokens and backups, and nobody else's", async () => {
-  const [phone, other] = [await Phone.pair(), await Phone.pair()];
+it("deletes one user's stores, devices and backups, and nobody else's", async () => {
+  const [phone, other] = [await Phone.register(), await Phone.register()];
   await phone.fill();
   await other.fill();
   const { user_id } = await userOf(phone);
   const others = await userOf(other);
-  const second = await Phone.pair({ user_id });
+  const second = await Phone.register({ user_id });
   await operate("POST /v1/ops/backups");
   const { users } = await operate("GET /v1/ops/status");
   const [{ backup }] = users.find((u: Loose) => u.user_id === user_id).backups;
@@ -56,8 +57,7 @@ it("deletes one user's stores, tokens and backups, and nobody else's", async () 
     store_id: copy,
     as_copy: true,
   });
-  const guest = await Phone.pair({ user_id: copyUser });
-  const { code } = await operate("POST /v1/ops/pairing-codes", { user_id });
+  const guest = await Phone.register({ user_id: copyUser });
 
   const { status, body } = await phone.call("DELETE /v1/account");
   expect(status).toBe(200);
@@ -69,17 +69,17 @@ it("deletes one user's stores, tokens and backups, and nobody else's", async () 
   expect(await backupsOf(user_id)).toBe(0);
   for (const id of [user_id, copyUser]) expect(await rowsAbout(id)).toEqual([]);
   for (const { token } of [phone, second, guest]) {
-    expect((await call("GET /v1/export", { key: token })).status).toBe(401);
+    expect((await call("GET /v1/export", { token })).status).toBe(401);
   }
-  const reused = await call("POST /v1/pair", { body: { code, name: "Phone" } });
-  expect(reused.status).toBe(401);
+  const late = { client_id: newClientId(), name: "Phone", user_id };
+  expect((await asOperator("POST /v1/ops/devices", late)).status).toBe(404);
 
   expect(await other.export()).toBe(exportFile);
   expect(await backupsOf(others.user_id)).toBe(1);
 });
 
 it("leaves nothing behind when a sync or a backup is under way", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   const { user_id } = await userOf(phone);
   // R2 is slow, so the backup would land after the delete if that didn't wait for it.
@@ -98,9 +98,9 @@ it("leaves nothing behind when a sync or a backup is under way", async () => {
   expect(deleted.body.backups_deleted).toBe(true);
   expect(await backupsOf(user_id)).toBe(0);
 
-  // A sync and a backup whose token or turn was still good when it was checked, but that reach the
+  // A sync and a backup whose device or turn was still good when it was checked, but that reach the
   // store after the delete.
-  const late = await Phone.pair();
+  const late = await Phone.register();
   await late.fill();
   const { user_id: lateUser } = await userOf(late);
   const atTheStore = await hold(`store ${late.store_id}`);
@@ -119,7 +119,7 @@ it("leaves nothing behind when a sync or a backup is under way", async () => {
 });
 
 it("tries again every hour if something could not be deleted", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   const { user_id } = await userOf(phone);
   await operate("POST /v1/ops/backups");
@@ -136,7 +136,7 @@ it("tries again every hour if something could not be deleted", async () => {
 
 it("can keep the backups for some days, to undo a delete", async () => {
   await setVars({ BACKUP_DAYS_AFTER_DELETE: 7 });
-  const [undone, gone] = [await Phone.pair(), await Phone.pair()];
+  const [undone, gone] = [await Phone.register(), await Phone.register()];
   const users = [];
   for (const phone of [undone, gone]) {
     await phone.fill();
@@ -158,7 +158,7 @@ it("can keep the backups for some days, to undo a delete", async () => {
   const store_id = crypto.randomUUID();
   await operate("POST /v1/ops/restores", { backup, store_id });
   await operate(`PUT /v1/ops/users/${user_id}/store`, { store_id, replaces: null });
-  expect(await (await Phone.pair({ user_id })).export()).toBe(exportFile);
+  expect(await (await Phone.register({ user_id })).export()).toBe(exportFile);
 
   // The operator restored the other one's data too, but only to look. It goes with the backups.
   const goneBackup = backups.find((b: Loose) => b.user_id === goneUser).backup;
@@ -166,7 +166,7 @@ it("can keep the backups for some days, to undo a delete", async () => {
   await operate("POST /v1/ops/restores", { backup: goneBackup, store_id: spare });
   const body = { backup: goneBackup, store_id: copy, as_copy: true };
   const { user_id: copyUser } = await operate("POST /v1/ops/restores", body);
-  const guest = await Phone.pair({ user_id: copyUser });
+  const guest = await Phone.register({ user_id: copyUser });
   expect(await guest.export()).toBe(exportFile);
 
   const start = Date.now();
@@ -184,7 +184,7 @@ it("can keep the backups for some days, to undo a delete", async () => {
 
 it("deletes the copies of a user whose last day ends while the hourly job runs", async () => {
   await setVars({ BACKUP_DAYS_AFTER_DELETE: 7 });
-  const [phone, other] = [await Phone.pair(), await Phone.pair()];
+  const [phone, other] = [await Phone.register(), await Phone.register()];
   await phone.fill();
   await other.fill();
   const { user_id } = await userOf(phone);
@@ -195,7 +195,7 @@ it("deletes the copies of a user whose last day ends while the hourly job runs",
   const { backups_delete_at } = (await phone.call("DELETE /v1/account")).body;
   const body = { backup: backupOf(phone), store_id: copy, as_copy: true };
   const { user_id: copyUser } = await operate("POST /v1/ops/restores", body);
-  const guest = await Phone.pair({ user_id: copyUser });
+  const guest = await Phone.register({ user_id: copyUser });
 
   // Someone else's old store is due just before, and takes a while.
   const end = Date.parse(backups_delete_at);
@@ -218,7 +218,7 @@ it("deletes the copies of a user whose last day ends while the hourly job runs",
 
 it("never says that backups of a copy stay, also if two phones delete it at once", async () => {
   await setVars({ BACKUP_DAYS_AFTER_DELETE: 7 });
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   const { backups } = await operate("POST /v1/ops/backups");
   const { backup } = backups.find((b: Loose) => b.store_id === phone.store_id);
@@ -226,9 +226,9 @@ it("never says that backups of a copy stay, also if two phones delete it at once
   const body = { backup, store_id, as_copy: true };
   const { user_id } = await operate("POST /v1/ops/restores", body);
   const gone = { records_deleted: true, backups_deleted: true, backups_delete_at: null };
-  // Three whose token is still good when it is checked. The third comes in after the delete.
+  // Three that are still registered when that is checked. The third comes in after the delete.
   const guests = [];
-  for (let i = 0; i < 3; i++) guests.push(await Phone.pair({ user_id }));
+  for (let i = 0; i < 3; i++) guests.push(await Phone.register({ user_id }));
   const asked = [];
   for (const guest of guests) {
     const checked = await hold("directory", { skip: 1 });
@@ -249,7 +249,7 @@ it("never says that backups of a copy stay, also if two phones delete it at once
 });
 
 it("leaves nothing of a restore that starts while the account is deleted", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   const { backups } = await operate("POST /v1/ops/backups");
   const { backup, user_id } = backups.find((b: Loose) => b.store_id === phone.store_id);
@@ -269,7 +269,7 @@ it("leaves nothing of a restore that starts while the account is deleted", async
 });
 
 it("never deletes a store that was put back in use a moment ago", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   const { backups } = await operate("POST /v1/ops/backups");
   const { backup, user_id } = backups.find((b: Loose) => b.store_id === phone.store_id);

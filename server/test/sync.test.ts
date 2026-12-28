@@ -23,7 +23,7 @@ const later = (record: Item, seconds = 1): string =>
   new Date(Date.parse(record.edited_at) + seconds * 1000).toISOString();
 
 it("has every schema in schemas/kinds", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const files = globSync(`${root}../schemas/kinds/*.json`).map((path) => basename(path, ".json"));
   expect(files.length).toBeGreaterThan(20);
   const newest: Record<string, number> = {};
@@ -58,7 +58,7 @@ it("has the same merge rule for each kind as the app", async () => {
   // - `latest`: the later edit replaces the earlier. Only these can be deleted.
   // - `add_only`: never changed. If two devices can make it, the first one stays.
   // - `by_field`: the phone merges them. Here, a later edit with the same parts is the merged one.
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const kept = Object.keys(app).map((kind) => ({ record: inventedOne(kind), version: 0 }));
   const send = async (seconds: number, more: object = {}): Promise<string[]> => {
     const changes = kept.map(({ record, version }) =>
@@ -89,7 +89,7 @@ it("has the same merge rule for each kind as the app", async () => {
 });
 
 it("gives back the same file that the app wrote, and the same records to a second phone", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   expect(await phone.export()).toBe(exportFile);
 
@@ -103,7 +103,7 @@ it("gives back the same file that the app wrote, and the same records to a secon
 });
 
 it("counts the same change once, also when the answer to it was lost", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const changes = newChanges(invented());
   const first = await phone.sync(changes);
   phone.cursor = 0;
@@ -118,7 +118,7 @@ it("counts the same change once, also when the answer to it was lost", async () 
 });
 
 it("returns its copy of a stale change, and applies nothing", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const old = inventedOne("pain_check");
   const saved = (await phone.sync([change(old)])).body.results[0];
   const newer = { ...old, edited_at: later(old) };
@@ -135,7 +135,7 @@ it("returns its copy of a stale change, and applies nothing", async () => {
 });
 
 it("answers many stale changes in parts, because one answer can't hold every copy", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const answer = inventedOne("answer");
   const value = "x".repeat(1_000_000);
   const big = Array.from({ length: 36 }, () => ({
@@ -163,7 +163,7 @@ it("answers many stale changes in parts, because one answer can't hold every cop
 });
 
 it("never puts an older edit in the place of a newer one", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const record = inventedOne("day_feel");
   const { version } = (await phone.sync([change(record)])).body.results[0];
   const older = { ...record, edited_at: later(record, -1) };
@@ -172,7 +172,7 @@ it("never puts an older edit in the place of a newer one", async () => {
 });
 
 it("keeps the first of a kind that is only added, like the app does", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   // Two devices make the same record for one pick.
   const start = inventedOne("pick_start");
   const { version } = (await phone.sync([change(start)])).body.results[0];
@@ -186,7 +186,7 @@ it("keeps the first of a kind that is only added, like the app does", async () =
 });
 
 it("never changes a saved visit, set or answer, whatever the time on the other version", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const records = ["answer", "lift_event", "pick", "visit"].map(inventedOne);
   const saved = (await phone.sync(newChanges(records))).body.results;
   const before = await phone.export();
@@ -211,7 +211,7 @@ it("never loses a sign, nor that it was taken back, to an edit without it", asyn
   const cases = shared("merged").filter(({ a }) => kinds.includes(a.kind));
   expect(cases.length).toBeGreaterThan(5);
   for (const { title, a, b, merged } of cases) {
-    const phone = await Phone.pair();
+    const phone = await Phone.register();
     const { version } = (await phone.sync([change(a)])).body.results[0];
     // It has seen the first version, and leaves out what that one says.
     const [answer] = (await phone.sync([change(b, version)])).body.results;
@@ -224,7 +224,7 @@ it("never loses a sign, nor that it was taken back, to an edit without it", asyn
 });
 
 it("refuses what the app would refuse to read back", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const cases = shared("refused");
   const { results } = (await phone.sync(cases.map(({ record }) => change(record)))).body;
   for (const [i, { title, at }] of cases.entries()) {
@@ -233,7 +233,7 @@ it("refuses what the app would refuse to read back", async () => {
 });
 
 it("deletes only what the app can delete, and an old copy doesn't bring it back", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const record = inventedOne("availability");
   const { version } = (await phone.sync([change(record)])).body.results[0];
   const { body: _, ...meta } = record;
@@ -254,7 +254,7 @@ it("deletes only what the app can delete, and an old copy doesn't bring it back"
 });
 
 it("refuses a record that breaks its schema, and takes the others", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const nested = (depth: number) => JSON.parse(`${"[".repeat(depth)}null${"]".repeat(depth)}`);
   const answer = inventedOne("answer");
   const good = { ...answer, body: { ...answer.body, value: nested(99) } };
@@ -312,7 +312,7 @@ it("refuses a record that breaks its schema, and takes the others", async () => 
 });
 
 it("refuses a request that is too big or not a sync, and changes nothing", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const { store_id } = phone;
   const send = async (body: unknown) => {
     const answer = await phone.call("POST /v1/sync", body);
@@ -334,7 +334,7 @@ it("refuses a request that is too big or not a sync, and changes nothing", async
 });
 
 it("takes all of a sync or nothing, if it fails halfway", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   const before = await phone.export();
   const changes = newChanges(
@@ -356,7 +356,7 @@ it("takes all of a sync or nothing, if it fails halfway", async () => {
 });
 
 it("sends a long history in pages, also while new records come in", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const record = inventedOne("answer");
   const many = Array.from({ length: 1100 }, () => ({ ...record, id: crypto.randomUUID() }));
   for (let i = 0; i < many.length; i += 400) await phone.fill(many.slice(i, i + 400));
@@ -377,7 +377,7 @@ it("sends a long history in pages, also while new records come in", async () => 
 });
 
 it("never lets one user reach another's records", async () => {
-  const [ana, ben] = [await Phone.pair(), await Phone.pair()];
+  const [ana, ben] = [await Phone.register(), await Phone.register()];
   expect(ana.store_id).not.toBe(ben.store_id);
   await ana.fill();
 
@@ -400,7 +400,7 @@ it("never lets one user reach another's records", async () => {
 });
 
 it("starts over with a cursor that this store never gave", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   phone.cursor += 1;
   const { status, body } = await phone.sync();

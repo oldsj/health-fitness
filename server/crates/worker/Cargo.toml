@@ -3,7 +3,7 @@ name = "worker-app"
 version = "0.0.0"
 edition = "2024"
 publish = false
-description = "The sync server: a directory of users and tokens, and one store of records per user"
+description = "The sync server: a directory of users and devices, and one store of records per user"
 
 [lib]
 crate-type = ["cdylib"]
@@ -19,7 +19,6 @@ web-sys = { version = "=0.3.107", features = ["AbortSignal", "ReadableStream", "
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
-base64ct = { version = "=1.8.3", features = ["alloc"] }
 jsonwebtoken = { version = "=12.0.0", default-features = false, features = ["rust_crypto"] }
 getrandom = { version = "=0.4.4", features = ["wasm_js"] } # for jsonwebtoken: how to run in a Worker
 

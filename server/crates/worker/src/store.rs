@@ -72,7 +72,7 @@ pub enum Filled {
     UnknownKey,
 }
 
-/// Its name is a random store ID, so that a restore can fill a new one beside it. Tokens and users
+/// Its name is a random store ID, so that a restore can fill a new one beside it. Users and devices
 /// are in `Directory`, which decides who gets here.
 pub fn store(env: &Env, store_id: &str) -> Result<worker::Stub> {
     env.durable_object("STORES")?.get_by_name(store_id)
@@ -242,7 +242,7 @@ impl UserStore {
         Ok(self.status()?.as_deref() == Some(READY))
     }
 
-    /// If it isn't, it was deleted since the token was checked.
+    /// If it isn't, it was deleted since the sign-in was checked.
     fn need_ready(&self) -> Outcome {
         if self.is_ready()? {
             Ok(())

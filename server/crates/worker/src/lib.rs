@@ -1,5 +1,5 @@
 //! The sync server. Every request comes in here, and gets past `route` only with what its route needs:
-//! nothing, a device's token, or both a sign-in with Cloudflare Access and the operator's key.
+//! nothing, a registered phone's sign-in with Cloudflare Access, or both a person's and the operator's key.
 mod backup;
 mod crash;
 mod database;
@@ -23,7 +23,7 @@ use fault::{Answer, Outcome, answer, bad_request, refuse, respond};
 use http::{need_id, read_object, source};
 use log::Facts;
 use records::json::Value;
-use routes::{Device, Open, Operator, Route};
+use routes::{Device, Operator, Route};
 use serde_json::json;
 use worker::{Env, Request, Response, Result};
 
@@ -61,13 +61,17 @@ async fn route(request: &Request, env: &Env, facts: &mut Facts) -> Answer {
     // The last part of a path can be an ID, so the log gets the route's name and not the path.
     facts.insert("route".into(), name.into());
     match route {
-        Route::Open(route) => for_anyone(route, request, env, facts).await,
+        Route::Health => {
+            let mut health = json!({ "ok": true });
+            if let Some(health) = health.as_object_mut() {
+                health.extend(ask::<Facts>(env, &Call::Health).await?);
+            }
+            answer(health)
+        }
         Route::Device(route) => {
-            let caller = match token(request)? {
-                Some(token) => ask(env, &Call::Who { token }).await?,
-                None => None,
-            };
-            let Some(caller): Option<Caller> = caller else {
+            let client_id = sign_in::need_phone(request, env).await?;
+            // Unknown or revoked: the same answer as without a sign-in.
+            let Some(caller): Option<Caller> = ask(env, &Call::Who { client_id }).await? else {
                 return refuse(401, "unauthorized");
             };
             facts.insert("device_id".into(), caller.device_id.as_str().into());
@@ -80,15 +84,6 @@ async fn route(request: &Request, env: &Env, facts: &mut Facts) -> Answer {
             for_operator(route, request, env).await
         }
     }
-}
-
-/// The token of a device, if there is one that could be right.
-fn token(request: &Request) -> Outcome<Option<String>> {
-    let header = request.headers().get("authorization")?.unwrap_or_default();
-    let is_letter = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_';
-    let token = header.strip_prefix("Bearer ");
-    let token = token.filter(|token| token.len() == 43 && token.bytes().all(is_letter));
-    Ok(token.map(Into::into))
 }
 
 /// Only a wrong key is counted and limited, so nobody can lock the operator out.
@@ -106,39 +101,6 @@ async fn need_operator(request: &Request, env: &Env) -> Outcome {
     // The directory refuses: with the same 401 as without a sign-in or, after too many wrong keys, 429.
     ask::<()>(env, &Call::WrongKey { source }).await?;
     refuse(401, "unauthorized") // even if it didn't
-}
-
-async fn for_anyone(route: Open, request: &Request, env: &Env, facts: &mut Facts) -> Answer {
-    match route {
-        Open::Health => {
-            let mut health = json!({ "ok": true });
-            if let Some(health) = health.as_object_mut() {
-                health.extend(ask::<Facts>(env, &Call::Health).await?);
-            }
-            answer(health)
-        }
-        Open::Pair => {
-            let body = read_object(request, &["code", "name"]).await?;
-            let field = |name| body.get(name).and_then(Value::as_text);
-            let is_name = js_sys::RegExp::new(r"^[^\p{C}]{1,40}$", "u");
-            let Some(name) = field("name").filter(|name| is_name.test(name)) else {
-                return bad_request("#/name");
-            };
-            // What `\s` stands for in JavaScript, and dashes.
-            let is_gap =
-                |c: char| c == '-' || c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}');
-            let code = field("code")
-                .unwrap_or_default()
-                .to_uppercase()
-                .replace(is_gap, "");
-            let (name, source) = (name.into(), source(request)?);
-            let paired: Facts = ask(env, &Call::Pair { code, name, source }).await?;
-            for id in ["device_id", "store_id"] {
-                facts.insert(id.into(), paired.get(id).cloned().unwrap_or_default());
-            }
-            answer(paired.into())
-        }
-    }
 }
 
 async fn for_device(
@@ -179,13 +141,25 @@ async fn for_device(
 async fn for_operator(route: Operator<'_>, request: &Request, env: &Env) -> Answer {
     let call = match route {
         Operator::Status => Call::Status,
-        Operator::MakeCode => {
-            let body = read_object(request, &["user_id"]).await?;
+        Operator::RegisterDevice => {
+            let body = read_object(request, &["client_id", "name", "user_id"]).await?;
+            let field = |name| body.get(name).and_then(Value::as_text);
+            let Some(client_id) = field("client_id").filter(|id| is_client_id(id)) else {
+                return bad_request("#/client_id");
+            };
+            let is_name = js_sys::RegExp::new(r"^[^\p{C}]{1,40}$", "u");
+            let Some(name) = field("name").filter(|name| is_name.test(name)) else {
+                return bad_request("#/name");
+            };
             let user_id = match body.get("user_id") {
                 Some(id) => Some(need_id(id.as_text(), "user_id")?.into()),
                 None => None,
             };
-            Call::MakeCode { user_id }
+            Call::Register {
+                client_id: client_id.into(),
+                name: name.into(),
+                user_id,
+            }
         }
         Operator::BackUp => Call::BackUpNow,
         Operator::Restore => {
@@ -231,6 +205,14 @@ async fn for_operator(route: Operator<'_>, request: &Request, env: &Env) -> Answ
         },
     };
     answer(ask(env, &call).await?)
+}
+
+/// `<letters and digits>.access`, as Cloudflare makes them. No Client Secret looks like that, so one that
+/// was sent here by mistake is never stored.
+fn is_client_id(id: &str) -> bool {
+    id.strip_suffix(".access").is_some_and(|id| {
+        (1..=64).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    })
 }
 
 /// `<user>/20260301T063000123Z.sealed`

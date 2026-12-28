@@ -1,5 +1,4 @@
 //! Calls the runtime has and the `worker` crate doesn't offer yet, or not in a way that fits.
-use base64ct::{Base64UrlUnpadded, Encoding};
 use wasm_bindgen::prelude::*;
 use web_sys::{ReadableStream, WritableStream};
 use worker::Storage;
@@ -218,10 +217,6 @@ pub fn random(count: u32) -> Vec<u8> {
 
 pub fn new_id() -> String {
     crypto().random_uuid()
-}
-
-pub fn new_token() -> String {
-    Base64UrlUnpadded::encode_string(&random(32))
 }
 
 pub fn hex(bytes: &[u8]) -> String {

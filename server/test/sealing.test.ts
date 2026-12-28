@@ -1,10 +1,10 @@
 import { afterEach, expect, it } from "vitest";
+import { newClientId } from "./access";
 import { DATA_KEY, NEW_DATA_KEY } from "./sealed";
 import {
   askStore,
   asOperator,
   backups,
-  call,
   everythingIn,
   exportFile,
   invented,
@@ -40,7 +40,7 @@ const backUp = async (phone: Phone) => {
 afterEach(resetWorld);
 
 it("keeps nothing in the database or in R2 that anyone can read", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const marker = "INVENTED-MARKER";
   const answer = inventedOne("answer");
   const marked = { ...answer, id: crypto.randomUUID(), body: { ...answer.body, value: marker } };
@@ -68,11 +68,10 @@ it("keeps nothing in the database or in R2 that anyone can read", async () => {
 });
 
 it("does nothing without the right key, and says nothing of what it has", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   const backup = await backUp(phone);
   const before = await everythingIn(phone.store_id);
-  const { code } = await operate("POST /v1/ops/pairing-codes", {});
   const extra = { ...inventedOne("answer"), id: crypto.randomUUID() };
 
   for (const keys of [NEW_DATA_KEY, "", " ", DATA_KEY.slice(1), `${DATA_KEY} no-key`]) {
@@ -84,7 +83,8 @@ it("does nothing without the right key, and says nothing of what it has", async 
     expect(await restore(backup), keys).toEqual(restored);
   }
   // Nobody can start to use a server without a key.
-  expect((await call("POST /v1/pair", { body: { code, name: "Phone" } })).status).toBe(500);
+  const device = { client_id: newClientId(), name: "Phone" };
+  expect((await asOperator("POST /v1/ops/devices", device)).status).toBe(500);
 
   await resetWorld();
   expect(await everythingIn(phone.store_id)).toBe(before);
@@ -95,7 +95,7 @@ it("does nothing without the right key, and says nothing of what it has", async 
 });
 
 it("refuses a value that was changed, or that belongs somewhere else", async () => {
-  const [phone, other] = [await Phone.pair(), await Phone.pair()];
+  const [phone, other] = [await Phone.register(), await Phone.register()];
   await phone.fill();
   await other.fill();
   const store = { store: phone.store_id };
@@ -144,7 +144,7 @@ it("refuses a value that was changed, or that belongs somewhere else", async () 
 });
 
 it("replaces a key step by step, and loses nothing on the way", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   const backup = await backUp(phone);
 

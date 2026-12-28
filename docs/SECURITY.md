@@ -18,16 +18,16 @@ In this order:
    **Where the user runs** is part of it. A route shows where someone lives and when they are out.
 2. **Safe advice.** If a stop for pain is lost or changed, the app could offer a run on an injury.
 3. **The only copy.** Pain check-ins and lifts can't be rebuilt from Apple Health. Losing them is a security problem too.
-4. **The keys to all of that.** Device tokens, the operator key, the data key, the release key and the signing keys.
+4. **The keys to all of that.** The phones' service tokens, the operator key, the data key, the release key and the signing keys.
 5. **The owner's identity.** This repo is public, or will be, and one person's real data must never show in it.
 
 ## Who we protect it from
 
 | Who | What they might do |
 |---|---|
-| Anyone on the internet | Call the server without a token, guess a pairing code, or send broken data |
+| Anyone on the internet | Call the server without a sign-in, guess a key, or send broken data |
 | Another user, once there is one | Read or change data that isn't theirs |
-| Someone with a lost or stolen phone or watch | Read the data on it, or use its token |
+| Someone with a lost or stolen phone or watch | Read the data on it, or use its service token |
 | Someone who gets a copy of a token, key or backup | Read everything, or delete it |
 | A bad dependency, action or pull request | Run code on the build machine, or steal a key |
 | Ourselves | Commit real data, log it, restore over good data, or ship a rule that ignores pain |
@@ -36,8 +36,8 @@ In this order:
 
 - **Cloudflare could read what is on the server.** Data is encrypted on the way and at rest, and also [with our own key](architecture.md#encryption-with-our-own-key). But the Worker that Cloudflare runs has to hold that key. Encrypting on the phone would mean that a lost key is lost data. We upload less instead.
 - **An unlocked phone or watch shows the data.** The app has no lock of its own. After the first unlock its files stay readable to the app, so that sets can be saved with the screen locked.
-- **The operator can reach everything.** Whoever has the operator key and can also sign in as the operator can pair a device and read everything that way. Neither is enough alone.
-- **Cloudflare says who the operator is.** Its Access signs the operator in, and we trust that.
+- **The operator can reach everything.** Whoever has the operator key, can sign in as the operator and has a service token can register a phone and read everything that way. None is enough alone.
+- **Cloudflare says who the operator is, and which phone it is.** Its Access signs them in, and we trust that. We decide only whose records a phone gets.
 - **An exported file is not encrypted.** The user decides where it goes, and the app says what is in it. That holds for a copy saved by hand, for [the one that is saved every night](architecture.md#before-the-server-ships) and for the [files for a spreadsheet](architecture.md#files-for-a-spreadsheet). Whoever can open the folder can read them: other people on a shared server, whoever runs that server, and anyone who has the unlocked phone. The copies have everything in them, also sore spots. The spreadsheet files have no sore spots, but they do have notes, how the user felt, sleep, heart rate and HRV.
 - **A copy that is only on this phone is lost with the phone.** Settings says so, and it doesn't count for the reminder to save a copy, whether it was saved every night or by hand.
 - **What is changed or deleted in the app stays on the server for 90 days,** encrypted, so that a mistake can be undone. It is in no export or backup, and deleting the account removes it at once.
@@ -73,22 +73,21 @@ In this order:
 | Health data is never sold, used for ads, or sent to anyone else. There is no analytics code | Now: there is none. Kept by review |
 | Records and backups on the server are encrypted with a key that only this Worker has, plus a copy the owner keeps. [What stays readable](architecture.md#encryption-with-our-own-key) is listed. Without the right key the server fails, and never writes or answers anything else | Now: `server/crates/worker/src/seal.rs`, `rows.rs` and `backup.rs`, with `server/test/sealing.test.ts` and `backup.test.ts`. `npm run restore-check` in `server/` also searches the files on the disk. Step 21 for the real key |
 | Each person's records are in a store of their own, with keys of their own, and can be exported and deleted alone | Now: `server/crates/worker/src/rows.rs`, with `server/test/sealing.test.ts` and `delete.test.ts` |
-| Delete removes the user's stores, copies, tokens and backups, and nobody else's | Now: `server/test/delete.test.ts` |
+| Delete removes the user's stores, copies, devices and backups, and nobody else's | Now: `server/test/delete.test.ts` |
 
 ### Getting in
 
 | Rule | Enforced by |
 |---|---|
-| Every route for a device needs its token. Only health, which says nothing about users, and pairing, which needs a code, do without | Now: `server/crates/worker/src/routes.rs`, with `server/test/pairing.test.ts` |
-| A pairing code works once, for 10 minutes, and wrong guesses are limited. The limit never refuses a right code or key | Now: `server/crates/worker/src/directory.rs`, with `server/test/pairing.test.ts` |
-| Each device has its own random token, kept in the Keychain on that device only. The server stores a hash. Any device can be revoked | Now on the server, with `server/test/pairing.test.ts`. Step 21 for the phone |
-| The watch holds no token. It syncs through the phone | Step 21, when the phone gets its token |
-| Each user has a separate store, and a request reaches only the store its token belongs to | Now: `server/test/sync.test.ts` |
+| Every route for a device needs a phone that signed in with Cloudflare Access for this app's phones, and that the operator registered for a user. Only health, which says nothing about users, does without. A person's sign-in opens no device route, and a phone's opens no operator route | Now: `server/crates/worker/src/routes.rs` and `sign_in.rs`, with `server/test/devices.test.ts` |
+| Wrong operator keys are limited. The limit never refuses the right one | Now: `server/crates/worker/src/directory.rs`, with `server/test/devices.test.ts` |
+| Each phone has a service token of its own, made by the owner, never built into the app and kept in the Keychain on that phone only. The server knows only its Client ID, and never reads, stores or logs the Client Secret. Any device can be revoked, and a registered one can't be moved to another user | Now on the server, with `server/test/devices.test.ts` and `logs.test.ts`. Step 21 for the phone |
+| The watch holds no service token. It syncs through the phone | Step 21, when the phone gets its own |
+| Each user has a separate store, and a request reaches only the store of the user its phone is registered for | Now: `server/test/devices.test.ts` |
 | A backup that is restored to look at gets a user of its own. Nothing leads from there to the real one | Now: `server/test/backup.test.ts` |
-| Operator jobs need a person who signed in with Cloudflare Access for this app, and also a key that no device, repo or CI job holds. Neither is enough alone, and a refusal doesn't say which was wrong. The server stores a hash of the key and logs each use, but never who signed in | Now on the server: `server/crates/worker/src/sign_in.rs`, with `server/test/operator.test.ts`, `pairing.test.ts` and `logs.test.ts`. Step 21 for Access itself and the keys |
-| No sign-in code of our own. A proven service says who somebody is, and a maintained library checks its token. Without its settings or its keys nobody gets in, and there is no other way in for tests or a developer's machine | Now for the operator, with `server/test/operator.test.ts` |
-| Pairing is still our own, for the owner alone. A proven service takes its place before a second person uses the app | Before a second person. Kept by review |
-| The Worker has no public address except the one it is given on purpose | Now: `workers_dev` and `preview_urls` are off in `server/wrangler.jsonc` |
+| Operator jobs need a person who signed in with Cloudflare Access for this app, and also a key that no device, repo or CI job holds. Neither is enough alone, and a refusal doesn't say which was wrong. The server stores a hash of the key and logs each use, but never who signed in | Now on the server: `server/crates/worker/src/sign_in.rs`, with `server/test/operator.test.ts`, `devices.test.ts` and `logs.test.ts`. Step 21 for Access itself and the keys |
+| No sign-in code of our own. A proven service says who somebody is, and a maintained library checks its token. Without its settings or its keys nobody gets in, and there is no other way in for tests or a developer's machine | Now on the server, for the operator and for phones: `server/crates/worker/src/sign_in.rs`, with `server/test/operator.test.ts` and `devices.test.ts` |
+| The Worker has no public address except the one it is given on purpose | Now: in `server/wrangler.jsonc`, `workers_dev` is on for lab and live, which need an address, and off for everything else. `preview_urls` is off everywhere. `server/test/settings.test.ts` checks both. Behind that address every route but health is shut until the release passes the settings of Access |
 
 ### Not losing or changing data
 
@@ -114,15 +113,15 @@ In this order:
 | GitHub actions are pinned to commits, CI can only read the repo, and `pull_request_target` is never used | Now: `.github/workflows/ci.yml`, kept by review |
 | The server is released only by the owner, by hand, from `main`. No key for it is on GitHub, and no pull request can reach a release | Now: there is no key, and no workflow deploys. The release script is in step 21 |
 | A release key can change only this app's Workers, and can't create or delete any. Lab and live have their own | Step 21 |
-| The Worker binds only to its own storage, never to another app's | Now, by review of `server/wrangler.jsonc`. A check in CI in step 21 |
+| The Worker binds only to its own storage, never to another app's | Now: `server/test/settings.test.ts` names every binding of each environment, and fails with any other |
 | The owner's Cloudflare login has a passkey, recovery codes kept safe, no other members and a billing alert | Step 21, before real data |
 | Only a build from `main` or a release tag can read the Apple upload key. No pull request can. Uploads need no approval, because each build can only reach the owner's own testers. There is no certificate or profile to steal: Apple keeps them | Now: `.github/workflows/ios-release.yml`, and the GitHub environment `testflight` |
 
 ## When something leaks
 
 1. Treat it as public from that moment. Deleting it doesn't take it back.
-2. Revoke the token or replace the key first, then tell the owner, then clean up.
-3. After an operator key leak, also check the list of paired devices and revoke any that isn't known.
+2. Revoke the device, delete its service token at Cloudflare, or replace the key first. Then tell the owner, then clean up.
+3. After an operator key leak, also check the list of devices and revoke any that isn't known.
 4. Add a test or a check that would have caught it.
 
 ## Keeping this true

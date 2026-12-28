@@ -46,7 +46,7 @@ const listed = backups.list;
 afterEach(resetWorld);
 
 it("gives the same file from export, backup and restore", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   const { backup, user_id, records, bytes } = await backUp(phone);
   expect([records, bytes]).toEqual([invented().length, Buffer.byteLength(exportFile)]);
@@ -74,7 +74,11 @@ it("gives the same file from export, backup and restore", async () => {
 });
 
 it("refuses to restore into a store that has data", async () => {
-  const [phone, other, lost] = [await Phone.pair(), await Phone.pair(), await Phone.pair()];
+  const [phone, other, lost] = [
+    await Phone.register(),
+    await Phone.register(),
+    await Phone.register(),
+  ];
   await phone.fill();
   await other.fill(invented().slice(0, 3));
   await lost.fill(invented().slice(0, 3));
@@ -99,7 +103,7 @@ it("refuses to restore into a store that has data", async () => {
 });
 
 it("tells a restore that failed on the way from a bad backup, and leaves nothing of it", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   const { backup, records } = await backUp(phone);
   const store_id = crypto.randomUUID();
@@ -111,7 +115,7 @@ it("tells a restore that failed on the way from a bad backup, and leaves nothing
 });
 
 it("cleans up a restore that was cut off halfway", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   const { backup, records } = await backUp(phone);
   // The directory restarts, so nobody is left to finish it.
@@ -131,7 +135,7 @@ it("cleans up a restore that was cut off halfway", async () => {
 
 it("leaves nothing of a restore whose store is deleted before its records arrive", async () => {
   for (const how of ["account", "copy", "store", "restart"]) {
-    const phone = await Phone.pair();
+    const phone = await Phone.register();
     await phone.fill();
     const { backup, records } = await backUp(phone);
     const store_id = crypto.randomUUID();
@@ -162,7 +166,7 @@ it("leaves nothing of a restore whose store is deleted before its records arrive
 });
 
 it("leaves nothing of a restore that took more than an hour", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   const { backup } = await backUp(phone);
   const store_id = crypto.randomUUID();
@@ -178,7 +182,7 @@ it("leaves nothing of a restore that took more than an hour", async () => {
 });
 
 it("refuses a backup that was changed, cut off or moved, and leaves nothing of it", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const answer = inventedOne("answer");
   const long = { ...answer.body, value: "x".repeat(300_000) };
   await phone.fill([
@@ -238,7 +242,7 @@ it("refuses a backup that was changed, cut off or moved, and leaves nothing of i
 });
 
 it("switches only from the store that the operator named, and can switch back", async () => {
-  const [phone, other] = [await Phone.pair(), await Phone.pair()];
+  const [phone, other] = [await Phone.register(), await Phone.register()];
   await phone.fill();
   const { backup, user_id } = await backUp(phone);
   const store_id = crypto.randomUUID();
@@ -264,7 +268,7 @@ it("switches only from the store that the operator named, and can switch back", 
 });
 
 it("doesn't count a store as backed up because the one before it was", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   const { backup, user_id } = await backUp(phone);
   const { last_backup_at } = (await call("GET /v1/health")).body;
@@ -295,14 +299,14 @@ it("doesn't count a store as backed up because the one before it was", async () 
 });
 
 it("lets a phone look at a copy, from where nothing leads to the real user", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   const { backup, user_id } = await backUp(phone);
   const copyOf = async () => {
     const store_id = crypto.randomUUID();
     const { body } = await restore(backup, store_id, true);
     expect(body.user_id).not.toBe(user_id);
-    const guest = await Phone.pair({ user_id: body.user_id });
+    const guest = await Phone.register({ user_id: body.user_id });
     return { store_id, user_id: body.user_id, guest };
   };
   // A misspelled field must not turn it into a restore for the real user.
@@ -352,7 +356,7 @@ it("lets a phone look at a copy, from where nothing leads to the real user", asy
 });
 
 it("doesn't count a store that lost its data as backed up", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   await backUp(phone);
   const { last_backup_at } = (await call("GET /v1/health")).body;
@@ -367,7 +371,7 @@ it("doesn't count a store that lost its data as backed up", async () => {
 });
 
 it("ends a backup or a download that can't go on, so nothing waits for it", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const answer = inventedOne("answer");
   const body = { ...answer.body, value: "x".repeat(200_000) };
   await phone.fill(
@@ -376,7 +380,7 @@ it("ends a backup or a download that can't go on, so nothing waits for it", asyn
   const { user_id } = await userOf(phone);
   const store = { store: phone.store_id };
   const [slowBackup, slowDownload] = [await hold(`put ${user_id}`), await hold("answer")];
-  const download = await send("GET /v1/export", { key: phone.token });
+  const download = await send("GET /v1/export", { token: phone.token });
   await slowDownload.reached();
   const saving = operate("POST /v1/ops/backups");
   await slowBackup.reached();
@@ -392,7 +396,7 @@ it("ends a backup or a download that can't go on, so nothing waits for it", asyn
 }, 20_000);
 
 it("backs up each night by itself, and removes copies after 30 days", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   const { backup, user_id } = await backUp(phone);
   const files = async () => (await listed(user_id)).length;
@@ -432,7 +436,7 @@ it("goes on every hour, also after one that failed", async () => {
 });
 
 it("says when a backup has fewer records than the one before", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   const all = invented();
   await phone.fill(all.slice(0, 5));
   const { backup, user_id } = await backUp(phone);
@@ -457,7 +461,7 @@ it("says when a backup has fewer records than the one before", async () => {
 });
 
 it("never replaces a backup, and keeps none that changed while it was written", async () => {
-  const phone = await Phone.pair();
+  const phone = await Phone.register();
   await phone.fill();
   // Two in the same millisecond would have the same name.
   const now = Date.now();
@@ -488,7 +492,7 @@ it("never replaces a backup, and keeps none that changed while it was written", 
 
   // The same for a download, which has no R2 to check it. Here the size stays the same.
   const slowDownload = await hold("answer");
-  const download = await send("GET /v1/export", { key: phone.token });
+  const download = await send("GET /v1/export", { token: phone.token });
   await slowDownload.reached();
   const record = { ...big(11, "y".repeat(200_000)), edited_at: "2026-04-01T00:00:00.000Z" };
   const changed = await phone.sync([change(record, results[11].version)]);

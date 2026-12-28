@@ -516,7 +516,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 - **Builds:** [which question is on when](food-and-weight.md#optional-logs), the sentence about drinks and the two messages. The kinds `day_log`, `week_food` and `log_setting` in a new migration, as the first records that [never leave the phone](food-and-weight.md#for-builders). Step 26 uses the same way for weight.
 - **Done when:**
   - Every pick, and the picture of the week, is the same with any log and with none.
-  - Sync, the server's schemas and the watch refuse all three kinds, with a guarded test. They come back the same from a saved copy, and are missing from one saved without them. A new phone paired with the server doesn't have them.
+  - Sync, the server's schemas and the watch refuse all three kinds, with a guarded test. They come back the same from a saved copy, and are missing from one saved without them. A new phone that syncs with the server doesn't have them.
   - An unanswered question is a missing field everywhere. A changed answer replaces the old one.
   - The sentence about drinks appears only after "1 or 2" or "3 or more". The drinks message appears once at 8 of 14 days, not at 7, and not again the next evening. Unanswered days don't count.
   - With a cut and the daily log both on, there is one protein question and no weekly one.
@@ -549,12 +549,12 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 ### 16. Server
 
-- **Builds:** pairing, sync, export, delete, health, nightly backup to R2, and restore, as in [architecture.md](architecture.md#server). Two environments: **lab** for invented data and **live** for real data, with separate buckets.
-- **Operator jobs** need their own way in: make a pairing code, back up now, restore, switch store, delete a store, and revoke a device. They need a sign-in with Cloudflare Access, and a separate operator key that no device ever holds. Each use is logged. See [operator access and restore](architecture.md#operator-access-and-restore).
-- **Limits:** pairing codes have at least 10 random characters and are stored as a hash. Wrong guesses are limited by source, and never lock out a correct code, or a correct operator key after the sign-in. Requests and records have a size limit in bytes. Answers with data are never cached.
-- **Warnings:** the app shows a notice when a device was paired, and when the number of records drops between two backups.
+- **Builds:** sync, export, delete, health, devices that [sign in with Cloudflare Access](architecture.md#sign-in), nightly backup to R2, and restore, as in [architecture.md](architecture.md#server). Two environments: **lab** for invented data and **live** for real data, with separate buckets.
+- **Operator jobs** need their own way in: register a device, back up now, restore, switch store, delete a store, and revoke a device. They need a sign-in with Cloudflare Access, and a separate operator key that no device ever holds. Each use is logged. See [operator access and restore](architecture.md#operator-access-and-restore).
+- **Limits:** wrong operator keys are limited by source, and never lock out the right one after the sign-in. Requests and records have a size limit in bytes. Answers with data are never cached.
+- **Warnings:** the app shows a notice when a device was added, and when the number of records drops between two backups.
 - **Restore only ever writes into a new, empty store.** It never overwrites. Switching the user over to the restored store is a second, separate command.
-- **Done when,** in local tests: a wrong, used or expired code fails, and guesses are limited. A revoked token fails, and one user can't read another's data. The same change sent twice counts once. A stale change is returned, not applied. Delete removes the rows, tokens and backups. Backup, restore and export give the same file. Restoring into a store that has data is refused. No log line contains a record's contents. One command runs "fill, back up, wipe, restore, compare" on the Mac.
+- **Done when,** in local tests: an unknown or revoked device fails, as does a person's sign-in in place of a phone's and the other way around, and guesses at the key are limited. One user can't read another's data. The same change sent twice counts once. A stale change is returned, not applied. Delete removes the rows, devices and backups. Backup, restore and export give the same file. Restoring into a store that has data is refused. No log line contains a record's contents. One command runs "fill, back up, wipe, restore, compare" on the Mac.
 
 ### 17. StrongLifts file reader
 
@@ -589,17 +589,17 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 ### 21. Server live, phone syncing, restore tested
 
-1. **Built first, with invented data:** [encryption with our own key](architecture.md#encryption-with-our-own-key) (done, except for the script that makes the key), the release script, and a check in CI that the Worker binds only to its own storage.
-2. The owner sets up the bucket, the key, [an address that nothing else can move](architecture.md#releasing-the-server), and [Cloudflare Access](architecture.md#operator-access-and-restore) in front of `/v1/ops`, with an application each for lab and live. None of the real names go in this repo. The release script passes them, and accepts only `https://<name>.cloudflareaccess.com` for `ACCESS_TEAM`, with no slash at the end.
-3. **OK 4:** deploy lab. The test copy pairs, syncs an invented story, and is wiped and restored. An operator route refuses the key without a sign-in, and a phone never sees one.
+1. **Built first, with invented data:** [encryption with our own key](architecture.md#encryption-with-our-own-key) (done, except for the script that makes the key), [phones that sign in with Cloudflare Access](architecture.md#sign-in) (done on the server), a check in CI that the Worker binds only to its own storage (done), and the release script. On the phone: a place for its service token in the Keychain, and sync.
+2. The owner sets up the bucket, the key, [an address that nothing else can move](architecture.md#releasing-the-server), and [Cloudflare Access](architecture.md#operator-access-and-restore) with [two applications](architecture.md#releasing-the-server) each for lab and live, one for phones and one for the operator. The owner also makes a service token for each phone. None of the real names go in this repo. The release script passes them, and accepts only `https://<name>.cloudflareaccess.com` for `ACCESS_TEAM`, with no slash at the end.
+3. **OK 4:** deploy lab. Before the applications are there, the Worker itself refuses every route but health. Then the test copy is registered, syncs an invented story, and is wiped and restored. An operator route refuses the key without a sign-in and also with a phone's, and a phone never sees a login page.
 4. Deploy live, empty, and open `/v1/health` once, which starts the hourly timer. Check that it shows a finished backup the next morning.
 5. Before OK 5, the owner decides how long backups stay after a delete (`BACKUP_DAYS_AFTER_DELETE` in `server/wrangler.jsonc`). The Cloudflare login must have a passkey, recovery codes kept safe, no other members, and a billing alert. The reminder to save a file stays on after the server is live, as a copy outside Cloudflare. Deleting in the app also clears the phone and watch.
-6. **OK 5:** the real app pairs and sends its data, from [the list that `Store` keeps](architecture.md#what-still-has-to-be-sent).
+6. **OK 5:** the real app is registered and sends its data, from [the list that `Store` keeps](architecture.md#what-still-has-to-be-sent).
 
 - **Deploy only by hand,** with [the release script](architecture.md#releasing-the-server), and never with an old `server/target`. `worker-build` doesn't check the tools it downloads. CI does that for it, in `tools/ci/install-worker-build.sh`, but only for Linux, so the release script needs the same for the Mac.
 - **In lab, force a panic once,** with a build made for that, and look at Cloudflare's logs. Of the panic itself they may show only a file and line.
 - **The app shows** when it last synced and when the last backup finished, and warns after 2 days without either.
-- **Done when:** a full restore works in lab, also with only the owner's saved copy of the data key. In lab, the stored records and backups can't be read without it. On live, counts on the phone and server match, two nightly backups have run, and a revoked token stops working.
+- **Done when:** a full restore works in lab, also with only the owner's saved copy of the data key. In lab, the stored records and backups can't be read without it. On live, counts on the phone and server match, two nightly backups have run, and a revoked phone gets nothing.
 
 ### 22. Import, then the first real lifts
 
@@ -616,7 +616,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 **Before anyone but the owner trains by the app,** a sports physio or doctor reads the [pain rules](recommendation.md#pain-and-injuries), and what they find is fixed.
 
-Losing or gaining weight comes first, in steps 25 and 26 below, then step 30. The rest isn't broken into steps. Candidates, in rough order: Live Activity, editing warm-ups, a web view, more users, and an App Store release. Each starts with the question of whether anyone needs it. **Before a second person uses the app,** pairing of phones moves from our own code to [a proven sign-in service](architecture.md#sign-in).
+Losing or gaining weight comes first, in steps 25 and 26 below, then step 30. The rest isn't broken into steps. Candidates, in rough order: Live Activity, editing warm-ups, a web view, more users, and an App Store release. Each starts with the question of whether anyone needs it.
 
 ### 25. Cut and gain rules
 

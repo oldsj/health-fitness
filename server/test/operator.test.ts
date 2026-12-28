@@ -1,12 +1,11 @@
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createTestHarness } from "wrangler";
-import type { Access } from "./access";
+import { type Access, newClientId } from "./access";
 import {
   access,
   call,
   OPERATOR_KEY,
-  Phone,
   resetWorld,
   root,
   rows,
@@ -65,7 +64,8 @@ it("lets in only a person who signed in with Access for this app, whatever the k
     "no end": access.token({ exp: undefined }),
     "not valid yet": access.token({ nbf: seconds() + 60 }),
     // As Access makes them for a service token.
-    "a program": access.token({ email: undefined, common_name: "invented.access", sub: "" }),
+    "a phone": access.phoneToken(newClientId()),
+    "a program, for this app": access.phoneToken(newClientId(), { aud: [access.aud] }),
     "nobody's address": access.token({ email: "" }),
   };
   for (const [why, token] of Object.entries(refused)) {
@@ -126,21 +126,6 @@ it("lets nobody in before Access is set up", async () => {
   } finally {
     await alone.close();
   }
-});
-
-it("lets a phone pair, sync and export without Access, also when Access is down", async () => {
-  const phone = await Phone.pair();
-  access.answer = (response) => response.writeHead(500).end();
-  await setVars({ ACCESS_TEAM: "", ACCESS_AUD: "" });
-  const asked = access.asked;
-  await phone.fill();
-  expect((await phone.sync()).status).toBe(200);
-  expect(await phone.export()).toContain("records");
-  expect(
-    (await call("POST /v1/pair", { body: { code: "AAAAAAAAAA", name: "Phone" } })).body,
-  ).toEqual({ error: "wrong_code" });
-  expect((await call("GET /v1/health")).status).toBe(200);
-  expect(access.asked).toBe(asked);
 });
 
 // Last, because it changes the keys.

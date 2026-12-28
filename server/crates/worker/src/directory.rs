@@ -1,11 +1,11 @@
-//! One object for the whole server: users, their stores, tokens and codes, and what is due. It holds
+//! One object for the whole server: users, their stores and devices, and what is due. It holds
 //! no health data. Its alarm runs every hour, so whatever failed is tried again.
 use crate::{
     crash,
     database::Database,
     fault::{Answer, Fault, Outcome, answer, refuse},
     log, object,
-    runtime::{hex, new_id, new_token, number, random, sha256},
+    runtime::{new_id, number},
     store::{self, Filled, store},
 };
 use records::moment::{self, DAY_MS as DAY};
@@ -19,12 +19,7 @@ use worker::{
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
 
-const CODE_LIFETIME: i64 = 10 * MINUTE;
-/// 32 characters that are hard to mix up, so 10 of them hold 50 random bits.
-const CODE_LETTERS: &[u8; 32] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-const CODE_LENGTH: u32 = 10;
-
-/// Wrong codes and operator keys from one place, before the answer becomes "slow down".
+/// Wrong operator keys from one place, before the answer becomes "slow down".
 const MAX_WRONG_GUESSES: i64 = 10;
 const WRONG_GUESS_WINDOW: i64 = 10 * MINUTE;
 
@@ -49,12 +44,10 @@ const TABLES: &str = "
   CREATE TABLE IF NOT EXISTS store (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, made_at TEXT NOT NULL, ready INTEGER NOT NULL,
     delete_at TEXT, fill_until TEXT);
+  -- client_id: of the phone's service token at Cloudflare Access. It isn't secret.
   CREATE TABLE IF NOT EXISTS device (
-    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
-    name TEXT NOT NULL, paired_at TEXT NOT NULL, used_at TEXT NOT NULL);
-  -- user_id: NULL makes a new user.
-  CREATE TABLE IF NOT EXISTS pairing_code (
-    hash TEXT PRIMARY KEY, user_id TEXT, expires_at TEXT NOT NULL);
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, client_id TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL, added_at TEXT NOT NULL, used_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS wrong_guess (
     source TEXT PRIMARY KEY, since TEXT NOT NULL, guesses INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS notice (
@@ -70,19 +63,13 @@ const TABLES: &str = "
 pub enum Call {
     /// When every store was last backed up.
     Health,
-    /// Trades a code for a token. A right code works, however many wrong ones came before it.
-    Pair {
-        code: String,
-        name: String,
-        source: String,
-    },
     /// Counts a wrong operator key. Right ones never get here, so they are never refused.
     WrongKey {
         source: String,
     },
-    /// The `Caller` with this token. `None` if it is wrong or revoked.
+    /// The `Caller` with this Client ID, which Access has checked. `None` if it is unknown or revoked.
     Who {
-        token: String,
+        client_id: String,
     },
     Devices {
         user_id: String,
@@ -92,7 +79,7 @@ pub enum Call {
         device_id: String,
         user_id: String,
     },
-    /// Deletes everything of one user. Their tokens stop working at once. What can't be deleted now
+    /// Deletes everything of one user. Their devices are shut out at once. What can't be deleted now
     /// is tried again every hour.
     DeleteAccount {
         user_id: String,
@@ -104,14 +91,16 @@ pub enum Call {
     /// everyone with something left, so also someone whose delete can still be undone: with no store
     /// in use, the date when the rest goes, and the backups to restore from.
     Status,
-    /// A code for an existing user, or a new one.
-    MakeCode {
+    /// Lets a phone in, for an existing user or a new one. One that is registered stays with its user.
+    Register {
+        client_id: String,
+        name: String,
         user_id: Option<String>,
     },
     /// Backs up every user's current store now.
     BackUpNow,
     /// Fills a new store from a backup. The store in use isn't touched. The new one waits for
-    /// `SwitchStore`. Or as a copy, it gets a user of its own, to pair a phone with and look at it.
+    /// `SwitchStore`. Or as a copy, it gets a user of its own, to register a phone for and look at it.
     /// Nothing leads from a copy to the real user, and it goes when they delete their account.
     Restore {
         backup: String,
@@ -140,7 +129,7 @@ pub fn ask<T: DeserializeOwned>(env: &Env, call: &Call) -> impl Future<Output = 
     object::ask(directory.and_then(|all| all.get_by_name("directory")), call)
 }
 
-/// Who a token belongs to, and where their records are.
+/// Whose device it is, and where their records are.
 #[derive(Serialize, Deserialize)]
 pub struct Caller {
     pub user_id: String,
@@ -221,9 +210,8 @@ impl Directory {
     async fn answer(&self, call: Call) -> Answer {
         answer(match call {
             Call::Health => json!({ "last_backup_at": self.db.word(BACKED_UP_AT)? }),
-            Call::Pair { code, name, source } => self.pair(&code, &name, &source).await?,
-            Call::WrongKey { source } => return self.wrong_guess(&source, "unauthorized"),
-            Call::Who { token } => json!(self.who(&token)?),
+            Call::WrongKey { source } => return self.wrong_key(&source),
+            Call::Who { client_id } => json!(self.who(&client_id)?),
             Call::Devices { user_id } => json!(self.devices(&user_id)?),
             Call::Revoke { device_id, user_id } => json!(self.db.some(
                 "DELETE FROM device WHERE id = ?1->>'id' AND user_id = ?1->>'user' RETURNING id",
@@ -231,7 +219,11 @@ impl Directory {
             )?),
             Call::DeleteAccount { user_id } => self.delete_account(&user_id).await?,
             Call::Status => self.status().await?,
-            Call::MakeCode { user_id } => self.make_code(user_id.as_deref())?,
+            Call::Register {
+                client_id,
+                name,
+                user_id,
+            } => self.register(&client_id, &name, user_id.as_deref()).await?,
             Call::BackUpNow => {
                 self.trace("back_up", json!({}))?;
                 self.back_up(self.users_to_back_up()?).await?
@@ -260,63 +252,8 @@ impl Directory {
 
     // MARK: Devices
 
-    async fn pair(&self, code: &str, name: &str, source: &str) -> Outcome<Value> {
-        let hash = hex(&sha256(code.as_bytes()));
-        let Some(user_id) = self.find_code(&hash)? else {
-            return self.wrong_guess(source, "wrong_code");
-        };
-        let new_store = user_id.is_none().then(new_id);
-        if let Some(id) = &new_store {
-            object::ask::<()>(store(&self.env, id), &store::Call::Open).await?;
-        }
-
-        let paired = self.db.transaction(|| {
-            // Another request may have used the code while the store was made.
-            if self.find_code(&hash)?.is_none() {
-                return Ok(None);
-            }
-            self.db.run(
-                "DELETE FROM pairing_code WHERE hash = ?1->>'hash'",
-                json!({"hash": hash}),
-            )?;
-            let user = user_id.unwrap_or_else(new_id);
-            if let Some(id) = &new_store {
-                self.db.run(
-                    "INSERT INTO user (id, store_id) VALUES (?1->>'id', ?1->>'store')",
-                    json!({ "id": user, "store": id }),
-                )?;
-                self.add_store(id, &user, None)?;
-            }
-            let (token, device_id) = (new_token(), new_id());
-            self.db.run(
-                "INSERT INTO device (id, user_id, token_hash, name, paired_at, used_at)
-                 VALUES (?1->>'id', ?1->>'user', ?1->>'hash', ?1->>'name', ?1->>'now', ?1->>'now')",
-                json!({
-                    "id": device_id, "user": user, "hash": hex(&sha256(token.as_bytes())),
-                    "name": name, "now": time(now()),
-                }),
-            )?;
-            self.add_notice(
-                &user,
-                json!({ "kind": "device_paired", "device_id": device_id }),
-            )?;
-            let store_id = match new_store {
-                Some(id) => Some(id),
-                None => self.user(&user)?.map(|user| user.store_id),
-            };
-            Ok(Some(
-                json!({ "token": token, "device_id": device_id, "store_id": store_id }),
-            ))
-        })?;
-        match paired {
-            Some(paired) => Ok(paired),
-            None => self.wrong_guess(source, "wrong_code"),
-        }
-    }
-
-    /// Counts a wrong code or operator key, and refuses it with this word or, after too many, with
-    /// another.
-    fn wrong_guess<T>(&self, source: &str, code: &str) -> Outcome<T> {
+    /// Counts a wrong operator key, and refuses it.
+    fn wrong_key<T>(&self, source: &str) -> Outcome<T> {
         let now = now();
         let guesses: Option<i64> = self.db.row(
             "INSERT INTO wrong_guess (source, since, guesses)
@@ -328,12 +265,12 @@ impl Directory {
             json!({ "source": source, "now": time(now), "old": time(now - WRONG_GUESS_WINDOW) }),
         )?;
         match guesses {
-            Some(..=MAX_WRONG_GUESSES) => refuse(401, code),
+            Some(..=MAX_WRONG_GUESSES) => refuse(401, "unauthorized"),
             _ => refuse(429, "slow_down"),
         }
     }
 
-    fn who(&self, token: &str) -> Outcome<Option<Caller>> {
+    fn who(&self, client_id: &str) -> Outcome<Option<Caller>> {
         #[derive(Deserialize)]
         struct Device {
             used_at: String,
@@ -343,8 +280,8 @@ impl Directory {
         let device: Option<Device> = self.db.row(
             "SELECT json_object('user_id', user.id, 'device_id', device.id, 'store_id', store_id,
                'last_backup_at', backup_at, 'used_at', used_at, 'notices', json('[]'))
-             FROM device JOIN user ON user.id = user_id WHERE token_hash = ?1->>'hash'",
-            json!({ "hash": hex(&sha256(token.as_bytes())) }),
+             FROM device JOIN user ON user.id = user_id WHERE client_id = ?1->>'client'",
+            json!({ "client": client_id }),
         )?;
         let Some(Device {
             used_at,
@@ -369,8 +306,8 @@ impl Directory {
 
     fn devices(&self, user_id: &str) -> Outcome<Vec<Value>> {
         self.db.rows(
-            "SELECT json_object('id', id, 'name', name, 'paired_at', paired_at, 'used_at', used_at)
-             FROM device WHERE user_id = ?1->>'user' ORDER BY paired_at",
+            "SELECT json_object('id', id, 'name', name, 'added_at', added_at, 'used_at', used_at)
+             FROM device WHERE user_id = ?1->>'user' ORDER BY added_at",
             json!({ "user": user_id }),
         )
     }
@@ -401,27 +338,46 @@ impl Directory {
 
     // MARK: Operator
 
-    fn make_code(&self, user_id: Option<&str>) -> Outcome<Value> {
-        self.trace("make_code", json!({ "user_id": user_id }))?;
-        if let Some(id) = user_id
-            && self.user(id)?.is_none()
-        {
-            return refuse(404, "no_such_user");
-        }
-        let letter = |byte: u8| {
-            CODE_LETTERS
-                .get(usize::from(byte % 32))
-                .copied()
-                .map(char::from)
+    async fn register(&self, client_id: &str, name: &str, user_id: Option<&str>) -> Outcome<Value> {
+        let device_id = new_id();
+        let ids = json!({ "device_id": device_id, "user_id": user_id });
+        self.trace("register_device", ids)?;
+        self.need_unregistered(client_id)?;
+        let (user, store_id) = match user_id {
+            Some(id) => match self.user(id)? {
+                Some(user) => (user.id, user.store_id),
+                None => return refuse(404, "no_such_user"),
+            },
+            None => {
+                let store_id = new_id();
+                object::ask::<()>(store(&self.env, &store_id), &store::Call::Open).await?;
+                (new_id(), store_id)
+            }
         };
-        let code: String = random(CODE_LENGTH).into_iter().filter_map(letter).collect();
-        let expires_at = time(now() + CODE_LIFETIME);
-        self.db.run(
-            "INSERT INTO pairing_code (hash, user_id, expires_at)
-             VALUES (?1->>'hash', ?1->>'user', ?1->>'end')",
-            json!({ "hash": hex(&sha256(code.as_bytes())), "user": user_id, "end": expires_at }),
-        )?;
-        Ok(json!({ "code": code, "expires_at": expires_at, "user_id": user_id }))
+        self.db.transaction(|| {
+            // Another request may have registered it while the store was made.
+            self.need_unregistered(client_id)?;
+            if user_id.is_none() {
+                self.db.run(
+                    "INSERT INTO user (id, store_id) VALUES (?1->>'id', ?1->>'store')",
+                    json!({ "id": user, "store": store_id }),
+                )?;
+                self.add_store(&store_id, &user, None)?;
+            }
+            self.db.run(
+                "INSERT INTO device (id, user_id, client_id, name, added_at, used_at)
+                 VALUES (?1->>'id', ?1->>'user', ?1->>'client', ?1->>'name', ?1->>'now', ?1->>'now')",
+                json!({
+                    "id": device_id, "user": user, "client": client_id, "name": name,
+                    "now": time(now()),
+                }),
+            )?;
+            self.add_notice(
+                &user,
+                json!({ "kind": "device_added", "device_id": device_id }),
+            )
+        })?;
+        Ok(json!({ "device_id": device_id, "user_id": user, "store_id": store_id }))
     }
 
     async fn restore(&self, backup: &str, store_id: &str, as_copy: bool) -> Outcome<Value> {
@@ -578,8 +534,8 @@ impl Directory {
                 ids.clone(),
             )?;
             let devices: Vec<Value> = self.db.rows(
-                "SELECT json_object('id', id, 'name', name, 'paired_at', paired_at,
-                   'used_at', used_at) FROM device WHERE user_id = ?1->>'user'",
+                "SELECT json_object('id', id, 'client_id', client_id, 'name', name,
+                   'added_at', added_at, 'used_at', used_at) FROM device WHERE user_id = ?1->>'user'",
                 ids,
             )?;
             let mut backups = Vec::new();
@@ -612,10 +568,6 @@ impl Directory {
     /// Safe to run twice, which can happen, or to stop halfway.
     async fn hourly(&self) -> Outcome {
         let old = |ms: i64| json!({ "old": time(now() - ms) });
-        self.db.run(
-            "DELETE FROM pairing_code WHERE expires_at <= ?1->>'old'",
-            old(0),
-        )?;
         let guesses = "DELETE FROM wrong_guess WHERE since <= ?1->>'old'";
         self.db.run(guesses, old(WRONG_GUESS_WINDOW))?;
         self.db.run(
@@ -832,13 +784,12 @@ impl Directory {
         self.db.some(query, json!({ "user": user_id }))
     }
 
-    /// Whose code this is, which is nobody's yet if it makes a new user.
-    fn find_code(&self, hash: &str) -> Outcome<Option<Option<String>>> {
-        self.db.row(
-            "SELECT json_quote(user_id) FROM pairing_code
-             WHERE hash = ?1->>'hash' AND expires_at > ?1->>'now'",
-            json!({ "hash": hash, "now": time(now()) }),
-        )
+    fn need_unregistered(&self, client_id: &str) -> Outcome {
+        let query = "SELECT id FROM device WHERE client_id = ?1->>'client'";
+        if self.db.some(query, json!({ "client": client_id }))? {
+            return refuse(409, "already_registered");
+        }
+        Ok(())
     }
 
     /// With a date it is still to be filled, and goes then if that doesn't work out.
@@ -869,7 +820,6 @@ impl Directory {
         self.db.transaction(|| {
             for sql in [
                 format!("DELETE FROM device WHERE {all}"),
-                format!("DELETE FROM pairing_code WHERE {all}"),
                 format!("DELETE FROM notice WHERE {all}"),
                 format!("DELETE FROM user_deletion WHERE user_id IN ({copies})"),
                 // Under the user's own ID, so the delete isn't done before the copies are gone too.
