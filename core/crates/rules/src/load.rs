@@ -1,5 +1,5 @@
 //! How much they train: this week against the usual one, and days in a row.
-use crate::{Day, DayLog, TrainingConfig};
+use crate::{Day, DayLog, PlanConfig, TrainingConfig};
 
 impl DayLog {
     /// This week's running with today's plan against the usual week, from the days that are known.
@@ -67,8 +67,29 @@ impl DayLog {
     /// `last`. Another sport alone isn't one, because nobody knows what it was like. An easy run is,
     /// also with such a class on the same day.
     pub(crate) fn has_easy_day(&self, first: Day, last: Day) -> bool {
-        self.between(first, last.plus(-1)).any(|it| {
+        self.easy_days(first, last) > 0
+    }
+
+    pub(crate) fn easy_days(&self, first: Day, last: Day) -> i64 {
+        let days = self.between(first, last.plus(-1)).filter(|it| {
             it.is_training && !it.is_only_other && (it.is_hard_guess || !self.has_hard_run(it.day))
-        })
+        });
+        days.count() as i64
+    }
+
+    /// Minutes a km, from the easy and long runs of the last 6 weeks.
+    pub(crate) fn pace_minutes(&self, day: Day, config: &PlanConfig) -> f64 {
+        let km = self
+            .window(day, 0..=42)
+            .fold(0.0, |km, it| km + it.steady_km);
+        let minutes = self
+            .window(day, 0..=42)
+            .fold(0.0, |minutes, it| minutes + it.steady_minutes);
+        // Too little to go by, or a typing mistake.
+        if km >= 3.0 && (3.0..=20.0).contains(&(minutes / km)) {
+            minutes / km
+        } else {
+            config.pace_minutes
+        }
     }
 }

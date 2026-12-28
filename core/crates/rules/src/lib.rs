@@ -45,5 +45,5 @@ pub use meters::{meters_at_least, meters_at_most};
 pub use report::{Cleared, Clearing, Moment, Report};
 pub use running::{AfterRace, DistanceUnit, RunBreak};
 pub use sessions::{Effort, LegWork, Lift, OtherWorkout, Ride, Run, RunKind, Sessions, Walk};
-pub use wellbeing::{EmergencySign, Feel, WellbeingDay};
+pub use wellbeing::{EmergencySign, Feel, Wellbeing, WellbeingDay};
 pub use workout::{EarlierPlan, PlannedLift, PlannedRun, Workout, WorkoutKind};

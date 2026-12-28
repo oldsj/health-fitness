@@ -50,6 +50,8 @@ pub struct PlanConfig {
     pub long_share_max: f64,
     /// How many weeks the run-walk start has.
     pub run_walk_weeks: i64,
+    /// Easy running, in minutes a kilometer, until the past says it.
+    pub pace_minutes: f64,
     /// What the phone last sent is too old after this many days.
     pub derived_max_days: i64,
 }
@@ -62,6 +64,7 @@ impl Default for PlanConfig {
             is_mix_guessed: false,
             long_share_max: 0.6,
             run_walk_weeks: 4,
+            pace_minutes: 8.0,
             derived_max_days: 7,
         }
     }

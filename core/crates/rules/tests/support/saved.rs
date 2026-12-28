@@ -12,7 +12,7 @@ use rules::{
     Lift, LiftLimit, Limits, MissingInput, Moment, OtherWorkout, PainConfig, PlanConfig,
     PlannedLift, PlannedRun, RaceRecovery, Recovery, RecoveryBand, RecoveryCaution, RecoveryScore,
     RecoveryStatus, Report, Ride, RuleId, RuleReason, Run, RunBreak, RunKind, RunKinds, Sessions,
-    TrainingConfig, TrainingDay, TrainingLevel, UnnamedRun, Walk, WellbeingDay, Workout,
+    TrainingConfig, TrainingDay, TrainingLevel, UnnamedRun, Walk, Wellbeing, WellbeingDay, Workout,
     WorkoutKind,
 };
 use serde_json::Value;
@@ -45,6 +45,7 @@ fn report(value: &Value) -> Report {
                 at: it.get("at", moment),
             }
         }),
+        easy_only_since: it.maybe("easyOnlySince", day),
     }
 }
 
@@ -231,12 +232,7 @@ pub fn log(value: &Value) -> DayLog {
 fn training_day(value: &Value) -> TrainingDay {
     let it = Object::new(value);
     // For planning a week.
-    it.skip(&[
-        "easyRuns",
-        "steadyKm",
-        "steadyMinutes",
-        "longestRideMinutes",
-    ]);
+    it.skip(&["easyRuns", "longestRideMinutes"]);
     let unnamed = |value: &Value| {
         let it = Object::new(value);
         UnnamedRun {
@@ -261,6 +257,8 @@ fn training_day(value: &Value) -> TrainingDay {
         has_heavy_legs: is("hasHeavyLegs"),
         quality_runs: it.get("kinds", |it| it.get("run_quality").map_or(0, int)),
         unnamed: it.get("unnamed", list(unnamed)),
+        steady_km: it.get("steadyKm", number),
+        steady_minutes: it.get("steadyMinutes", number),
         load: it.maybe("load", number),
         least_load: it.maybe("leastLoad", number),
         sessions: it.get("sessions", list(text)).into_iter().collect(),
@@ -490,22 +488,27 @@ pub fn plan(value: &Value) -> PlanConfig {
         is_mix_guessed: yes(&value["isMixGuessed"]),
         long_share_max: number(&value["longShareMax"]),
         run_walk_weeks: value["runWalkWeeks"].as_array().unwrap().len() as i64,
+        pace_minutes: number(&value["paceMinutes"]),
         derived_max_days: int(&value["derivedMaxDays"]),
     }
 }
 
-pub fn wellbeing(value: &Value) -> WellbeingDay {
-    let it = Object::new(value);
+fn feel(value: &Value) -> Feel {
     let feels = [
         ("fine", Feel::Fine),
         ("tired", Feel::Tired),
         ("ill", Feel::Ill),
     ];
+    word(value, &feels)
+}
+
+pub fn wellbeing(value: &Value) -> WellbeingDay {
+    let it = Object::new(value);
     WellbeingDay {
         day: it.get("day", day),
         feel: it.maybe("feel", |value| {
             let it = Object::new(value);
-            (it.get("at", moment), it.get("feel", |it| word(it, &feels)))
+            (it.get("at", moment), it.get("feel", feel))
         }),
         ill: it.get("ill", list(report)),
         emergencies: it.get("emergencies", by_name(emergency, list(report))),
@@ -519,6 +522,9 @@ fn emergency(value: &Value) -> EmergencySign {
         ("short_of_breath", EmergencySign::ShortOfBreath),
         ("chest_faint_or_breath", EmergencySign::ChestFaintOrBreath),
         ("back_nerves", EmergencySign::BackNerves),
+        ("pain_with_effort", EmergencySign::PainWithEffort),
+        ("almost_fainted", EmergencySign::AlmostFainted),
+        ("racing_heart", EmergencySign::RacingHeart),
     ];
     word(value, &words)
 }
@@ -746,6 +752,23 @@ pub fn rules(value: &Value) -> DailyRules {
         start: it.get("start", limits),
         start_week: it.maybe("startWeek", int),
         is_back_from_emergency: it.get("isBackFromEmergency", yes),
+        is_easy_only: it.get("isEasyOnly", yes),
+        wellbeing: it.get("wellbeing", |value| {
+            let it = Object::new(value);
+            Wellbeing {
+                emergencies: it.get("emergencies", list(emergency)),
+                is_cleared: it.get("isCleared", yes),
+                is_easy_only: it.get("isEasyOnly", yes),
+                is_ill: it.get("isIll", yes),
+                easy_days_left: it.get("easyDaysLeft", int),
+                days_ill: it.get("daysIll", int),
+                is_first_run_short: it.get("isFirstRunShort", yes),
+                is_first_day_back: it.get("isFirstDayBack", yes),
+                was_emergency: it.get("wasEmergency", yes),
+                feel: it.maybe("feel", feel),
+            }
+        }),
+        first_run_km: it.maybe("firstRunKm", number),
         is_short_run_left: it.get("isShortRunLeft", yes),
         caution: it.get("caution", |value| {
             let it = Object::new(value);
@@ -796,6 +819,7 @@ fn reason(value: &Value) -> RuleReason {
         "ill" => RuleReason::Ill,
         "easyDayAfterIll" => RuleReason::EasyDayAfterIll,
         "easyDayAfterEmergency" => RuleReason::EasyDayAfterEmergency,
+        "easyOnly" => RuleReason::EasyOnly,
         "soreSpot" => RuleReason::SoreSpot {
             issue_id: it.get("issueID", text),
             area: it.get("area", area),

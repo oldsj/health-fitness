@@ -28,6 +28,7 @@ fn reports(signs: Option<Vec<PainSign>>, at: Moment) -> BTreeMap<PainSign, Vec<R
         at,
         device_id: "phone".into(),
         cleared: None,
+        easy_only_since: None,
     };
     signs
         .into_iter()

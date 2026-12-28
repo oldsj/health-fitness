@@ -48,7 +48,7 @@ pub struct Run {
     pub day: Day,
     pub start: Moment,
     pub minutes: f64,
-    /// 0 when it was saved without a distance.
+    /// 0 when nobody knows how far.
     pub km: f64,
     /// `None` when the run matched no plan and nobody said. Mark races, because an unmarked race
     /// raises the distance cap.
@@ -59,7 +59,23 @@ pub struct Run {
     pub effort: Option<Effort>,
 }
 
+/// Minutes a km. The world's best run 5 km at 2:31, so a whole run that is faster was recorded wrong,
+/// such as a car ride with the watch still on.
+const FASTEST_PACE: f64 = 2.5;
+
 impl Run {
+    /// Without a distance that nobody can run in that time: how far it was is unknown. A race keeps it,
+    /// because the easy days after it follow from that, and it is never the longest training run.
+    pub(crate) fn as_possible(&self) -> Run {
+        let is_too_fast = self.minutes > 0.0 && self.minutes < self.km * FASTEST_PACE;
+        let km = if is_too_fast && self.kind != Some(RunKind::Race) {
+            0.0
+        } else {
+            self.km
+        };
+        Run { km, ..self.clone() }
+    }
+
     /// Nobody has said whether it was a race.
     pub(crate) fn is_race_open(&self) -> bool {
         self.kind != Some(RunKind::Race) && self.may_be_race.unwrap_or(self.kind.is_none())
@@ -91,8 +107,8 @@ impl Run {
     ///
     /// Two records that mostly overlap are the same run recorded twice. Only the longer one counts,
     /// so a doubled run can't raise the distance cap.
-    pub(crate) fn joined(runs: &[&Run], config: &TrainingConfig) -> Vec<Run> {
-        let mut runs = runs.to_vec();
+    pub(crate) fn joined(runs: &[Run], config: &TrainingConfig) -> Vec<Run> {
+        let mut runs: Vec<&Run> = runs.iter().collect();
         runs.sort_by(|a, b| (a.start, &a.id).cmp(&(b.start, &b.id)));
         let mut joined: Vec<Run> = Vec::new();
         // The end of the last run on the clock, with its stops.
