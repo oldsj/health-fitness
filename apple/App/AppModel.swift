@@ -33,6 +33,8 @@ final class AppModel {
     private(set) var week: WeekSettings?
     /// What of it the user hasn't said yet. `nil` if nothing is a guess.
     private(set) var guess: WeekGuess?
+    /// See `Reader.hasOldAnswers`.
+    @ObservationIgnored private var hasOldAnswers = false
     private(set) var local: LocalState!
     /// The user's workouts, gym and lifts.
     private(set) var lifting: Lifting!
@@ -129,7 +131,9 @@ final class AppModel {
         // If that fails, the next look tries again.
         try? store.endLiftsLeftOpen(now: .now, in: .current)
         known = try store.refresh(health: local.health, now: .now, in: .current)
-        (week, guess) = try store.read { (try WeekSettings($0), try $0.weekGuess()) }
+        (week, guess, hasOldAnswers) = try store.read {
+            (try WeekSettings($0), try $0.weekGuess(), try $0.hasOldAnswers())
+        }
         pick = known.decide()
         own = known.ownWorkouts()
         try store.read { reader in
@@ -161,7 +165,7 @@ final class AppModel {
     private func loadMany(isUnseen: Bool = false) throws {
         try loadChange(isUnseen: isUnseen)
         // Lifts from a file can be a past with a usual week, or another one.
-        if local.isSetUp, week?.isOpen == true || guess != nil { try guessWeek() }
+        if local.isSetUp, week?.isOpen == true || guess != nil || hasOldAnswers { try guessWeek() }
     }
 
     /// The week that a pick belongs to, as a picture.
@@ -250,6 +254,17 @@ final class AppModel {
     func save(_ week: WeekSettings, saying part: WeekGuess.Part?) -> Bool {
         attempt("That wasn't saved") {
             try store.save(week, saying: part, now: .now)
+            try loadChange()
+        }
+    }
+
+    /// Makes the parts of the week that are the user's own follow the past again.
+    func followPast(_ week: WeekSettings, changedFrom before: WeekSettings) {
+        _ = attempt("That wasn't saved") {
+            try store.write(now: .now) { try $0.followPast(week, changedFrom: before, locale: .current) }
+            // First the week, so that no pick is kept from the old one.
+            try load(isReading: true)
+            try guessWeek()
             try loadChange()
         }
     }
@@ -508,7 +523,7 @@ final class AppModel {
         if isNews, isRead == nil, !hasOpenChange { return longRead.end(isDone: false) }
         _ = attempt("Something can't be read") {
             // First the week, so that no pick is kept from an older guess.
-            if week?.isOpen != false || guess != nil {
+            if week?.isOpen != false || guess != nil || hasOldAnswers {
                 try load(isReading: true)
                 try guessWeek()
             }
