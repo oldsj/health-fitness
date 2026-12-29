@@ -11,38 +11,77 @@ struct BodyScreen: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                RecoveryRows()
-                if let running = model.pick.facts.running {
-                    Section("Running") {
-                        RunningChart()
-                        RunningRows(running: running)
-                    }
-                }
-                Section("Sore spots") {
-                    let spots = model.known.spots.sorted { $0.status.state > $1.status.state }
-                    if spots.isEmpty { Text("Nothing sore").foregroundStyle(.quietText) }
-                    ForEach(spots) { spot in
-                        NavigationLink {
-                            SpotScreen(id: spot.id)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(spot.name.capitalizedFirst).font(.headline)
-                                Label(spot.status.state.words, systemImage: spot.status.state.symbol)
-                                    .font(.subheadline)
-                                    .foregroundStyle(
-                                        spot.status.state == .stop ? SurfaceStyle.stop : .quietText)
-                            }
+            ScrollView {
+                TrainingColumns {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(alignment: .firstTextBaseline) {
+                            ScreenTitle("Body")
+                            Spacer()
+                            Text(model.known.today.text()).font(.subheadline).foregroundStyle(.quietText)
                         }
+                        BodyReadings()
                     }
-                    Button(spots.isEmpty ? "Something is sore" : "Something else is sore") {
-                        isOpening = true
+                } second: {
+                    VStack(alignment: .leading, spacing: 18) {
+                        NavigationLink {
+                            RecoveryScreen()
+                        } label: {
+                            HStack {
+                                Text("Recovery").sectionHeading()
+                                Spacer()
+                                Text(model.pick.facts.recovery?.title ?? "Last night").foregroundStyle(
+                                    .quietText)
+                                Image(systemName: "chevron.right").imageScale(.small)
+                            }
+                            .frame(minHeight: 52)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        Divider()
+                        if let running = model.pick.facts.running {
+                            Text("Running").sectionHeading()
+                            RunningChart()
+                            RunningRows(running: running)
+                            Divider()
+                        }
+                        Text("Sore spots").sectionHeading()
+                        spots
                     }
                 }
+                .padding(.horizontal, 22)
+                .padding(.vertical, 16)
             }
-            .navigationTitle("Body")
+            .background(.paper)
+            .navigationBarTitleDisplayMode(.inline)
         }
         .sheet(isPresented: $isOpening) { OpenSpotScreen() }
+    }
+
+    @ViewBuilder private var spots: some View {
+        let spots = model.known.spots.sorted { $0.status.state > $1.status.state }
+        if spots.isEmpty { Text("Nothing sore").foregroundStyle(.quietText) }
+        ForEach(spots) { spot in
+            NavigationLink {
+                SpotScreen(id: spot.id)
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(spot.name.capitalizedFirst).font(.headline)
+                        Label(spot.status.state.words, systemImage: spot.status.state.symbol)
+                            .font(.subheadline)
+                            .foregroundStyle(spot.status.state == .stop ? SurfaceStyle.stop : .quietText)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").imageScale(.small)
+                }
+                .frame(minHeight: 52)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+        Button(spots.isEmpty ? "Something is sore" : "Something else is sore") { isOpening = true }
+            .buttonStyle(TextButton(fullWidth: true))
+            .background(.quietFill, in: .rect(cornerRadius: 14))
     }
 }
 
