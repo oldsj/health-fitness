@@ -11,6 +11,8 @@ export const NEW_DATA_KEY = invented("the invented key after that");
 
 const PART = 256 * 1024;
 export const SEALED_PART = PART + 32;
+/** How big the file in a backup of this size is. */
+export const sizeInside = (sealed: number) => sealed - 32 * Math.ceil(sealed / SEALED_PART);
 
 const keyFor = (key: string, purpose: string) =>
   Buffer.from(hkdfSync("sha256", Buffer.from(key, "hex"), "", purpose, 32));

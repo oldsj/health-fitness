@@ -17,5 +17,5 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["test", "vitest.config.ts"]
+  "include": ["live", "test", "vitest.config.ts"]
 }
