@@ -5,7 +5,6 @@ import SwiftUI
 
 /// The Plan tab: the race on top, then this week, day by day, with a way to move a workout.
 struct PlanScreen: View {
-    @State private var opened: DayPiece?
     @State private var moving: Moving?
     @State private var isSetting = false
     @Environment(AppModel.self) private var model
@@ -37,7 +36,6 @@ struct PlanScreen: View {
             .navigationTitle("Plan")
         }
         .sheet(isPresented: $isSetting) { GoalSheet(race: nil) }
-        .sheet(item: $opened) { DaySheet(day: $0) }
         .sheet(item: $moving) { MoveSheet(cell: $0.cell) }
     }
 
@@ -77,7 +75,7 @@ struct PlanScreen: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("This week").font(.title2.weight(.heavy)).accessibilityAddTraits(.isHeader)
                 // The days below say the same in words.
-                WeekView(model.picture()) { opened = $0 }.accessibilityHidden(true)
+                WeekPicture(week: model.picture(), hasList: true)
                 ForEach(model.pick.changes.map { WeekShift($0) }, id: \.self) {
                     Text($0.words(on: known.today))
                 }
@@ -90,7 +88,23 @@ struct PlanScreen: View {
         }
     }
 
-    private func row(_ cell: WeekCell) -> some View {
+    @ViewBuilder private func row(_ cell: WeekCell) -> some View {
+        let runs = known.weekRuns.filter { $0.run.day == cell.day }
+        if cell.state == .done, cell.kind.isRun, !runs.isEmpty {
+            NavigationLink {
+                RunsOnDay(weekday: DayPiece(cell).weekday)
+            } label: {
+                dayRow(cell)
+                Image(systemName: "chevron.right").foregroundStyle(.quietText).accessibilityHidden(true)
+            }
+            .buttonStyle(.plain)
+        } else {
+            dayRow(cell)
+            RunLinks(runs: runs)
+        }
+    }
+
+    private func dayRow(_ cell: WeekCell) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(cell.day.text()).font(.headline)
@@ -106,6 +120,7 @@ struct PlanScreen: View {
             }
         }
         .frame(minHeight: 52)
+        .contentShape(.rect)
     }
 
     /// "Long run, 9.5 km, about 61 min"

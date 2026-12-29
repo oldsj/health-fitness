@@ -46,3 +46,18 @@ public struct Splits: Hashable, Codable, Sendable {
         return piece.km >= 0.01 ? done + [piece] : done
     }
 }
+
+extension Splits {
+    /// Apply the watch's distance filter and interpolation to readings from a finished workout.
+    public static func measured(each: Double, marks: [RunMark]) -> [Split] {
+        guard each > 0 else { return [] }
+        var distance = MeasuredDistance(from: .start)
+        var splits = Splits(each: each)
+        for mark in marks {
+            let previous = distance.last
+            guard distance.take(mark) != .none else { continue }
+            splits.done += splits.ending(from: previous, to: mark)
+        }
+        return splits.all(to: distance.last)
+    }
+}

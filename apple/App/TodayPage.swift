@@ -114,6 +114,7 @@ struct TodayPage: View {
                 SafetyLines(model.own.safety)
                 if known.wellbeing.isEasyOnly { OnlyEasy() }
                 if isAboutSoreSpots { rows }
+                todaysRuns
                 if known.needsWeek { WeekWanted() } else if !known.hasPossibleClot { RecordYourOwn() }
                 VStack(spacing: 10) {
                     if !isAboutSoreSpots { rows }
@@ -288,8 +289,13 @@ struct TodayPage: View {
 
     // MARK: Below the pick
 
+    private var todaysRuns: some View {
+        RunLinks(runs: known.weekRuns.filter { $0.run.day == known.today })
+    }
+
     @ViewBuilder private var more: some View {
         VStack(spacing: 10) {
+            todaysRuns
             if known.wellbeing.isEasyOnly { OnlyEasy() }
             if let second = pick.second {
                 fact(
