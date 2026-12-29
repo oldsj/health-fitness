@@ -85,6 +85,7 @@ struct DayLines: View {
 struct WeekPicture: View {
     let week: WeekPiece
     var hasList = false
+    var select: ((DayPiece) -> Void)?
     @State private var opened: DayPiece?
     @State private var runDay: DayPiece?
     // The design demo has a picture but no database.
@@ -101,7 +102,9 @@ struct WeekPicture: View {
     }
 
     private func open(_ day: DayPiece) {
-        if day.state == .done, [.easyRun, .hardRun, .longRun].contains(day.kind),
+        if let select {
+            select(day)
+        } else if day.state == .done, [.easyRun, .hardRun, .longRun].contains(day.kind),
             model?.known.weekRuns.contains(where: { $0.run.day.weekday == day.weekday.rawValue }) == true
         {
             runDay = day
@@ -115,8 +118,10 @@ struct WeekPicture: View {
 struct DaySheet: View {
     let day: DayPiece
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var model: AppModel?
 
     var body: some View {
+        let day = model?.picture().days.first { $0.weekday == self.day.weekday } ?? self.day
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
@@ -126,16 +131,20 @@ struct DaySheet: View {
                         .multilineTextAlignment(.center)
                         .padding(.top, 2)
                     PieceView(day).frame(maxWidth: 176).padding(.vertical, 18).accessibilityHidden(true)
+                    if model != nil {
+                        DayOptions(weekday: day.weekday).padding(.bottom, 18)
+                    }
                     LayerKey()
                 }
                 .padding(.horizontal, 22)
                 .frame(maxWidth: .infinity)
             }
+            .padding(.vertical, 12)
             .scrollBounceBehavior(.basedOnSize)
             .background(.paper)
             .toolbar { Button(role: .close) { dismiss() } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
     }
 }
 

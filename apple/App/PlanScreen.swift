@@ -6,6 +6,7 @@ import SwiftUI
 /// The Plan tab: the race on top, then this week, day by day, with a way to move a workout.
 struct PlanScreen: View {
     @State private var moving: Moving?
+    @State private var opened: DayPiece?
     @State private var isSetting = false
     @Environment(AppModel.self) private var model
 
@@ -15,27 +16,37 @@ struct PlanScreen: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    if known.hasPlan { goal }
-                    // It also says that there is no training after a warning sign.
-                    if known.hasPlan || !known.wellbeing.emergencies.isEmpty {
-                        week
-                    } else if known.needsWeek {
-                        WeekWanted()
-                    } else {
-                        WaitingForHistory()
+                TrainingColumns {
+                    VStack(alignment: .leading, spacing: 16) {
+                        ScreenTitle("Plan")
+                        if known.hasPlan { goal }
+                        if known.hasPlan, known.wellbeing.emergencies.isEmpty {
+                            WeekPicture(week: model.picture(), hasList: true)
+                            ChangeWeek()
+                        }
                     }
-                    #if DEBUG
-                        PlanWithClaudeLink()
-                    #endif
+                } second: {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if known.hasPlan || !known.wellbeing.emergencies.isEmpty {
+                            week
+                        } else if known.needsWeek {
+                            WeekWanted()
+                        } else {
+                            WaitingForHistory()
+                        }
+                        #if DEBUG
+                            PlanWithClaudeLink()
+                        #endif
+                    }
                 }
                 .padding(.horizontal, 22)
                 .padding(.vertical, 12)
             }
             .background(.paper)
-            .navigationTitle("Plan")
+            .navigationBarTitleDisplayMode(.inline)
         }
         .sheet(isPresented: $isSetting) { GoalSheet(race: nil) }
+        .sheet(item: $opened) { DaySheet(day: $0) }
         .sheet(item: $moving) { MoveSheet(cell: $0.cell) }
     }
 
@@ -55,9 +66,9 @@ struct PlanScreen: View {
                     Text("Your \(race.title(unit)) was on \(race.day.text()).").font(.headline)
                     Text("Easy days first. Then your own week comes back by itself.")
                 } else {
-                    Text("Training for a race?").font(.headline)
+                    Text("Race goal").font(.headline)
                 }
-                Button(known.race == nil ? "Add it" : "Add another race") { isSetting = true }
+                Button(known.race == nil ? "Add a race" : "Add another race") { isSetting = true }
                     .buttonStyle(.main)
             }
             .padding(14)
@@ -73,13 +84,14 @@ struct PlanScreen: View {
             Text("No training until a doctor says it's fine.").font(.headline)
         } else {
             VStack(alignment: .leading, spacing: 12) {
-                Text("This week").font(.title2.weight(.heavy)).accessibilityAddTraits(.isHeader)
-                // The days below say the same in words.
-                WeekPicture(week: model.picture(), hasList: true)
+                Text("This week").sectionHeading()
                 ForEach(model.pick.changes.map { WeekShift($0) }, id: \.self) {
                     Text($0.words(on: known.today))
                 }
-                ForEach(known.cells(model.pick), id: \.day, content: row)
+                ForEach(known.cells(model.pick), id: \.day) { cell in
+                    row(cell)
+                    Divider()
+                }
                 if known.hasMoves {
                     Button("Put everything back") { model.save { try $0.putBackMoves(known) } }
                         .buttonStyle(TextButton())
@@ -99,13 +111,30 @@ struct PlanScreen: View {
             }
             .buttonStyle(.plain)
         } else {
-            dayRow(cell)
+            HStack(spacing: 12) {
+                Button {
+                    opened = model.picture().days[cell.day.weekday - 1]
+                } label: {
+                    dayRow(cell)
+                }
+                .buttonStyle(.plain)
+                if cell.canMove {
+                    Button {
+                        moving = Moving(cell: cell)
+                    } label: {
+                        Text("Move").frame(minHeight: 32)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Move \(cell.day.text())'s \(cell.kind.name)")
+                }
+            }
             RunLinks(runs: runs)
         }
     }
 
     private func dayRow(_ cell: WeekCell) -> some View {
-        HStack {
+        HStack(spacing: 12) {
+            DayBadge(kind: DayPiece(cell).kind)
             VStack(alignment: .leading, spacing: 2) {
                 Text(cell.day.text()).font(.headline)
                 Text(words(cell)).foregroundStyle(.quietText)
@@ -113,16 +142,8 @@ struct PlanScreen: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            if cell.canMove {
-                Button {
-                    moving = Moving(cell: cell)
-                } label: {
-                    Text("Move").lineLimit(1).minimumScaleFactor(0.75).frame(minHeight: 32)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityLabel("Move \(cell.day.text())'s \(cell.kind.name)")
-            }
         }
+        .multilineTextAlignment(.leading)
         .frame(minHeight: 52)
         .contentShape(.rect)
     }
@@ -130,7 +151,8 @@ struct PlanScreen: View {
     /// "Long run, 9.5 km, about 61 min"
     private func words(_ cell: WeekCell) -> String {
         if cell.kind == .race { return cell.state == .done ? "Race, done" : "Your race" }
-        let piece = DayPiece(cell)
+        let piece = model.picture().days[cell.day.weekday - 1]
+        if cell.kind == .lift { return piece.words }
         guard let workout = cell.workout else { return piece.words }
         return [
             workout.name, workout.length(unit),
@@ -155,11 +177,11 @@ private struct Moving: Identifiable {
 }
 
 extension WeekCell {
-    fileprivate var canMove: Bool { [.today, .planned].contains(state) && kind != .rest && kind != .race }
+    var canMove: Bool { [.today, .planned].contains(state) && kind != .rest && kind != .race }
 }
 
 /// Every day that is left, with what a move there does or why it doesn't fit.
-private struct MoveSheet: View {
+struct MoveSheet: View {
     let cell: WeekCell
     @State private var days: [(move: WeekMove, result: MoveResult)] = []
     @State private var problem: AppModel.Problem?
