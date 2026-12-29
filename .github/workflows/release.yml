@@ -1,0 +1,57 @@
+name: Server release
+
+# Sends the server to the owner's release Worker, which makes a version that isn't live. It goes live only after the
+# owner's yes, with Face ID. See docs/architecture.md, "Releasing the server".
+#
+# It runs when `.github/batch.md` changes on `main`: one plain line there for each finished batch of work. What is sent is
+# all of `main` at that commit. Don't make that file before the server's first version is live, which the owner does by hand.
+#
+# There is no key here. GitHub signs which repository, branch and workflow this is, and the release Worker checks that.
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/batch.md]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-release
+  cancel-in-progress: false
+
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: rustup toolchain install --profile minimal
+        working-directory: server
+      # Nothing here comes from a cache: what goes live is compiled from this commit.
+      - run: ../tools/ci/install-worker-build.sh
+        working-directory: server
+      # Builds the Worker, and tests the same files that are sent.
+      - run: make server
+      # The log is public, and the address isn't. GitHub hides a secret, but not a part of it, so the name of the machine
+      # is hidden too.
+      - env:
+          RELEASER: ${{ secrets.RELEASER }}
+        run: |
+          if [ -z "$RELEASER" ]; then
+            echo "The secret RELEASER, with the address of the release Worker, isn't set." >&2
+            exit 1
+          fi
+          host=${RELEASER#https://}
+          echo "::add-mask::${host%%/*}"
+          node server/scripts/send.mjs "$RELEASER" training - server/crates/worker/build

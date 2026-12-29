@@ -922,7 +922,10 @@ A misspelled or unknown field is refused. A failed restore leaves nothing behind
 
 Nothing is deployed yet. The script for it is ready, and [its runbook](../server/live/README.md) has the owner's steps.
 
-- **Released by hand, by the owner,** from a checked commit on `main`. No workflow deploys it, and no key for it is on GitHub, so no pull request or action can reach a release. The names and addresses of the owner's accounts are not in this repo.
+- **The first version is put there by the owner, by hand,** from a checked commit on `main`, with the script below. So is every new secret, setting, bucket or kind of storage.
+- **Later versions wait for the owner's yes,** as in all the owner's apps. When a batch of work is finished, one plain line goes into `.github/batch.md`. The merge that changes it starts [`release.yml`](../.github/workflows/release.yml), which builds and tests all of `main` and sends the files to the owner's release Worker. That makes a version which isn't live, and puts it live only after the owner's yes with Face ID. Other merges release nothing. There is at most one open question for this server at a time.
+- **No key for Cloudflare is on GitHub.** GitHub signs which repository, branch and workflow the job is, and the release Worker takes only this one, for a push to `main`. Its address is the secret `RELEASER`, because this repo and its logs are public.
+- **What this way doesn't do:** it runs no restore test in lab and makes no backup first. So before a change to storage, backups or encryption, the owner runs the script for lab, and before each yes the agent checks that last night's backup finished, and says on the card if the version before can't read what the new one saves. The names and addresses of the owner's accounts are not in this repo.
 - **The release script,** `server/live/cloud.ts`, takes a commit of `main` that passed all of GitHub's checks, builds it from a fresh copy, shows what will happen, and waits for the owner's yes. The first time it also makes the bucket, the keys and the two applications of Access. Live takes only the files that passed the restore test in lab. Before a new version goes on a live server that anybody could ever get into, a backup must have just finished, or the owner types that it goes on without one.
 - **It keeps lab and live apart.** Each has its own Worker, bucket, keys and applications. The restore test runs only in lab, and its code takes no other place.
 - **Access covers `/v1` of that address,** with two applications in each environment:
@@ -1204,7 +1207,7 @@ docs/
 - `ubuntu-24.04`: Swift core tests (the image has Swift 6.4), the [Rust core](#the-rust-core) compared with them, the server built and tested, lint, secret scan.
 - `xcode-27`: database tests and unsigned builds. The [image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) defaults to Xcode 27.1, so select 27.3.
 - Pin actions by commit. Never use `pull_request_target`.
-- CI never deploys the Worker and holds no key for Cloudflare. [Releases](#releasing-the-server) are made by the owner, by hand.
+- CI holds no key for Cloudflare and puts nothing live. One job, on `main` only, sends a finished batch to the owner's release Worker, [which waits for the owner's yes](#releasing-the-server).
 - TestFlight uploads run only from `main` or a release tag, in an environment that no other branch can use.
 
 ## Releases
@@ -1239,7 +1242,7 @@ Goals come before lifting because a race date is a deadline and planning is most
 | Watch syncs through the phone | Watch talks to the server | One uploader, no token on the watch |
 | A service token of Cloudflare Access for each phone | Pairing codes and device tokens of our own, as at first. Sign in with Apple | No sign-in code of our own, which is the owner's rule. It costs a few steps at Cloudflare for each phone |
 | Operator routes need a sign-in with Cloudflare Access and a key (decided by the owner) | The key alone, as at first. Access alone | A stolen key opens nothing, and neither does a mistake in Access |
-| Releases by hand (decided by the owner) | A deploy job on GitHub | No pull request can reach a release |
+| First release by hand, later ones by a yes from the owner for each finished batch (decided by the owner) | A deploy job on GitHub with a key | No pull request can reach a release, and GitHub holds no key |
 | Records and backups encrypted by the Worker | Only Cloudflare's own encryption | Stored data is useless without our key |
 | Restore into a new store, then switch | Restore over the old one | A bad restore can't destroy good data |
 | iOS 27 and watchOS 27 or later (decided by the owner) | None open | New Health features and no old-version branches |

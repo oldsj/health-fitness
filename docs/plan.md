@@ -172,7 +172,7 @@ Work stops at each one until the owner says yes. An agent's message is never a y
 | **OK 8** | The first real health data goes to the owner's own dashboard, in step 55 | Raw heart rate and weight leave the phone, only to that address |
 | **OK 9** | Health Auto Export stops, and Bevel stops, [each by itself](metrics.md#when-the-other-apps-go) | Ours is the only one that feeds the dashboard, or shows recovery |
 
-Every deploy of the server, to lab or live, is [made by the owner, by hand](architecture.md#releasing-the-server). GitHub can't deploy it.
+Every deploy to lab and the first one to live are made by the owner, by hand. Later versions of live [wait for the owner's yes](architecture.md#releasing-the-server). GitHub can't put anything live.
 
 ## Decisions
 
@@ -814,7 +814,7 @@ GitHub-hosted runners only, which cost nothing for a public repo.
 | Every pull request, on macOS | Storage tests. From step 5, tests of the run plan code and unsigned builds of the phone and watch apps |
 
 - The macOS jobs run only while the repo is public, because macOS minutes cost extra in a private one. If it is private, `make check-mac` covers them.
-- CI never deploys the server and has no key for Cloudflare. [Releases](architecture.md#releasing-the-server) are made by the owner, by hand.
+- CI has no key for Cloudflare and puts nothing live. [Each release](architecture.md#releasing-the-server) needs the owner.
 - From step 21, CI refuses a `wrangler.jsonc` that binds to another Worker, or to storage that isn't named after ours.
 - GitHub doesn't have the private word list, so CI checks everything but the words.
 - Outside contributors' workflows need approval before they run. `pull_request_target` is never used. Actions are pinned by commit.
