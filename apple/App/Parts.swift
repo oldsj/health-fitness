@@ -138,3 +138,56 @@ struct DaySheet: View {
         .presentationDetents([.medium, .large])
     }
 }
+
+/// Keep both parts in the same view tree through a fold, including any links and edits.
+struct TrainingColumns<First: View, Second: View>: View {
+    @ViewBuilder let first: First
+    @ViewBuilder let second: Second
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        let wide = width == .regular && !size.isAccessibilitySize
+        let layout =
+            wide
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 32))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 24))
+        layout {
+            first.frame(maxWidth: .infinity, alignment: .leading)
+            second.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+extension Text {
+    func sectionHeading() -> some View {
+        font(.title2.weight(.heavy)).accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The same face as a day in the week, small enough for a single row.
+struct DayBadge: View {
+    let kind: PieceKind
+
+    var body: some View {
+        IconShape(kind).fill(kind.ink)
+            .frame(width: 19, height: 19)
+            .frame(width: 34, height: 38)
+            .background(kind.color, in: BadgeShape())
+            .accessibilityHidden(true)
+    }
+}
+
+struct BadgeShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.height * 0.25))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.height * 0.75))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.height * 0.75))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.height * 0.25))
+        path.closeSubpath()
+        return path
+    }
+}

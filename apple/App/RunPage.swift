@@ -184,9 +184,7 @@ struct RunPage: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(run.title)
-                        .font(.system(.largeTitle, weight: .heavy).width(.expanded))
-                        .tracking(-0.8).accessibilityAddTraits(.isHeader)
+                    ScreenTitle(run.title)
                     Text(run.summary).font(.headline)
                 }
                 Spacer(minLength: 0)
@@ -321,12 +319,6 @@ struct RunPage: View {
             Divider()
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-extension Text {
-    fileprivate func sectionHeading() -> some View {
-        font(.title2.weight(.heavy)).accessibilityAddTraits(.isHeader)
     }
 }
 
