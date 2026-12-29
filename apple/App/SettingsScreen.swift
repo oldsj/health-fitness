@@ -126,6 +126,7 @@ private struct WeekEditor: View {
     @State private var picture: WeekPiece?
     @State private var closing: PastSteps.Wait?
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
 
     init(week: WeekSettings) {
         _week = State(initialValue: week)
@@ -139,6 +140,22 @@ private struct WeekEditor: View {
                     Section { Text(closing.closing) }
                 } else if model.known.hasPlan, let picture {
                     Section("This week") { WeekView(picture).padding(.vertical, 8) }
+                }
+                if model.guess.hasOwnParts, model.known.showsUsualWeek {
+                    Section {
+                        Button("Follow what I do") {
+                            // If it didn't work, the screen below says so.
+                            model.followPast(week, changedFrom: before)
+                            dismiss()
+                        }
+                        .disabled(!week.isPossible)
+                    } footer: {
+                        Text(
+                            """
+                            How many of each, your days and their times, your long run day and how long things take \
+                            come from your last weeks again. A day that you closed can open if you train on it.
+                            """)
+                    }
                 }
                 LevelRows(week: $week)
                 MixRows(week: $week)

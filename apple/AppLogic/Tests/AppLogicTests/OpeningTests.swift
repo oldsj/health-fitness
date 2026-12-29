@@ -189,6 +189,65 @@ private func weeks(
     #expect(runner.mix == WeekMix(easy: 4, lift: 1))
 }
 
+/// The app once asked "Keep that?" about each part of the week. A yes to it isn't the user's own word, and is freed once.
+@Test(arguments: ["the mix", "everything", "a sore spot", "a copy", "Change"])
+func anOldYesNoLongerCounts(_ what: String) async throws {
+    let days: [Int: [HealthWorkout.Kind]] = [
+        1: [.run], 2: [.lift, .walk], 3: [.walk], 4: [.run], 5: [.walk], 6: [.run], 7: [.walk],
+    ]
+    let phone = try Phone()
+    try await phone.read(FakeHealth(weeks(before: today.weekStart, days)))
+    // As that version saved it, before it knew the lengths as a part.
+    var old = WeekSettings(locale: locale)
+    (old.mix, old.level) = (WeekMix(easy: 3, lift: 1, walk: 4), .aggressive)
+    let asked = try what == "a copy" ? Phone() : phone
+    try asked.store.write(now: WeekGuess.savedAt) { [old] in
+        try old.save($0, guess: WeekGuess(parts: [.mix, .daysOff, .time, .longRunDay], weeks: 8))
+    }
+    // Another number, set by hand under "Change", is their own.
+    if what == "Change" { old.mix.easy = 2 }
+    try asked.store.save(old, saying: .mix, now: now)
+    if what == "Change" {
+        try phone.guess()
+        #expect(try phone.settings().week?.mix == old.mix && phone.settings().guess?.said == [.mix])
+        return
+    }
+    if what != "the mix" {
+        // "No, I can't then", and more days than the app plans by itself.
+        old.close([5], asRestDays: false)
+        old.daysAWeek = 6
+        for part in [WeekGuess.Part.daysOff, .time, .longRunDay] {
+            try asked.store.save(old, saying: part, now: now)
+        }
+        #expect(try asked.settings().guess == nil)
+    }
+    if what == "a sore spot" { _ = try phone.openKnee() }
+    if what == "a copy" {
+        try phone.guess()
+        _ = try phone.store.bringIn(asked.store.export())
+        #expect(try phone.settings().week == old)
+    }
+
+    #expect(try phone.guess())
+    let (week, guess) = try phone.settings()
+    #expect(week?.mix == WeekMix(easy: 3, lift: 2) && guess?.parts.contains(.mix) == true)
+    #expect(week?.level == .aggressive && week?.daysAWeek == old.daysAWeek)
+    // Never a day that they can't train on.
+    if what != "the mix" { #expect(week?.closedDays == [5] && guess?.said == [.daysOff, .other]) }
+    #expect(try !phone.guess())
+
+    // From now on what they change is theirs, also if it is the same as before, until they say otherwise.
+    var own = try #require(week)
+    let before = own
+    own.mix = old.mix
+    try phone.store.write(now: now) { [own] in try $0.save(own, changedFrom: before) }
+    try phone.guess()
+    #expect(try phone.settings().week == own && phone.settings().guess.hasOwnParts)
+    try phone.store.write(now: now) { [own] in try $0.followPast(own, changedFrom: own, locale: locale) }
+    #expect(try phone.guess())
+    #expect(try phone.settings().week?.mix == before.mix && !phone.settings().guess.hasOwnParts)
+}
+
 /// The week follows what is done, from one Monday to the next. How many days and how many workouts a day there are
 /// never grows by itself, whatever the past shows.
 @Test func aGuessFollowsButNeverAddsDaysOrDoubles() async throws {

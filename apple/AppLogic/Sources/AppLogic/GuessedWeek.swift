@@ -228,9 +228,10 @@ extension Store {
         let config = known.config.training
         var isNew = false
         try write(now: WeekGuess.savedAt) { writer in
-            let (saved, before) = try (WeekSettings(writer.reader), writer.reader.weekGuess())
+            var before = try writer.reader.weekGuess()
+            let (saved, hasOldAnswers) = try (WeekSettings(writer.reader), writer.reader.hasOldAnswers())
             let isOpen = saved?.isOpen != false
-            guard isOpen || before != nil else { return }
+            guard isOpen || before != nil || hasOldAnswers else { return }
             var usual = known.history.usualWeek(config, asOf: known.today.weekStart)
             // Whoever has nothing yet doesn't wait for a Monday.
             if isOpen, case .unknown = usual { usual = known.history.usualWeek(config) }
@@ -240,6 +241,12 @@ extension Store {
                 if saved == nil { isNew = try writer.save(week, WeekGuess(parts: [.time], weeks: 0)) }
                 return
             }
+            // Once for each week, and only when there is something to follow instead.
+            if saved == nil || hasOldAnswers {
+                if !isOpen { before = try writer.reader.guessWithoutOldAnswers(week, before, locale: locale) }
+                try writer.markOldAnswersChecked()
+            }
+            guard isOpen || before != nil else { return }
             let said = before?.said ?? []
             let mix = week.mix
             let eased = week.level == .relaxed || week.ridesForRuns ? known.today.weekStart : before?.eased
