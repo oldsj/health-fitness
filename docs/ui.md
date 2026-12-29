@@ -193,6 +193,13 @@ Without runs in the week, the same page is about what they do: "so today's lift 
 
 It isn't red. Red is for `stop`.
 
+### A finished run
+
+Tap the run on Today, its piece in the week or its row on Plan. Two runs on one day are told apart by start time.
+The page starts with what happened, distance, time and pace. A sore spot is named only when the check-in belongs to this run.
+
+The shape uses time actually run for width and the kind of effort for height. Below it each part has its target and what happened, including skipped, added and cut short. Splits sit beside it at regular width. A run from the Workout app can have just totals, or also splits and heart rate from Apple Health. No empty sections or map.
+
 ### Settings
 
 From ⋯ on Today. It holds everything about the user's week, their data, and nothing the app can work out by itself.

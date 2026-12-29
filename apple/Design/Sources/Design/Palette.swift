@@ -60,6 +60,16 @@ extension PieceKind {
     public var color: Color { Palette.tone(self).face.color }
     /// Text and icons on `color`.
     public var ink: Color { Palette.tone(self).ink.color }
+
+    /// Chart marks sit directly on paper, so they need more contrast than the face of a piece.
+    public var chartMark: SurfaceStyle {
+        switch self {
+        case .easyRun: .init(light: 0x12876A, dark: 0x14A07F)
+        case .hardRun: .init(light: 0xD8481F, dark: 0xD8481F)
+        case .longRun: .init(light: 0x2F6FD0, dark: 0x4C8AE8)
+        default: .quietText
+        }
+    }
 }
 
 enum Palette {

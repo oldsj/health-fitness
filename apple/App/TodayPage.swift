@@ -15,6 +15,7 @@ struct TodayPage: View {
     @State private var above: Shown?
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.horizontalSizeClass) private var width
 
     private enum Sheet: Identifiable {
         case feel, wrong, openSpot, change, moreHealth
@@ -114,6 +115,7 @@ struct TodayPage: View {
                 SafetyLines(model.own.safety)
                 if known.wellbeing.isEasyOnly { OnlyEasy() }
                 if isAboutSoreSpots { rows }
+                todaysRuns
                 if known.needsWeek { WeekWanted() } else if !known.hasPossibleClot { RecordYourOwn() }
                 VStack(spacing: 10) {
                     if !isAboutSoreSpots { rows }
@@ -277,7 +279,7 @@ struct TodayPage: View {
                 FeelButtons()
             }
             Button("Something feels wrong") { sheet = .wrong }
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .buttonStyle(TextButton(fullWidth: true))
         }
         // One line each at the largest text, or the pick would have less than half of the screen.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -288,8 +290,13 @@ struct TodayPage: View {
 
     // MARK: Below the pick
 
+    private var todaysRuns: some View {
+        RunLinks(runs: known.weekRuns.filter { $0.run.day == known.today })
+    }
+
     @ViewBuilder private var more: some View {
         VStack(spacing: 10) {
+            todaysRuns
             if known.wellbeing.isEasyOnly { OnlyEasy() }
             if let second = pick.second {
                 fact(
@@ -318,7 +325,7 @@ struct TodayPage: View {
             if !pick.isDone || pick.hasMore {
                 Button(pick.isDone ? "Another workout" : "Change today") { sheet = .change }
                     .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .buttonStyle(TextButton(fullWidth: true, minHeight: 50))
                     .background(.quietFill, in: .rect(cornerRadius: 16))
             }
             if pick.isDone || isRest {
@@ -448,6 +455,7 @@ struct TodayPage: View {
             Spacer(minLength: 0)
             if isLink { Image(systemName: "chevron.right").imageScale(.small).accessibilityHidden(true) }
         }
+        .frame(minHeight: isLink && width == .compact ? 44 : nil)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
@@ -492,7 +500,7 @@ struct TodayPage: View {
                 }
                 Button("I saw someone") { sheet = .visit(spot) }
                     .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .buttonStyle(TextButton(fullWidth: true, minHeight: 50))
             }
             ForEach(known.spots.filter { $0.status.needsCheckIn && $0.status.state != .stop }) { spot in
                 row("How is your \(spot.name)?", "Check in", spot.status.state.symbol) {

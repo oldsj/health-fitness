@@ -50,6 +50,7 @@ public struct Known: Sendable {
     /// From Health, each once, oldest first, as far back as the app looks for a pick. Without what the user
     /// left out.
     public let workouts: [Saved<Store::Workout>]
+    public let weekRuns: [FinishedRun]
     public let races: Set<RecordID>
     /// Runs whose distance the user called wrong, so it is unknown.
     public let wrongDistance: Set<RecordID>
@@ -332,6 +333,15 @@ public struct Known: Sendable {
                 status: record.status(on: today, log: log, config: config))
         }
         self.spots = spots
+        weekRuns = history.runs.filter { $0.day.weekStart == today.weekStart && $0.day <= today }
+            .sorted { $0.start < $1.start }.map { run in
+                let id = runRecords[run.id]
+                let workout = workouts.first { $0.id == id }
+                let session = recorded.first { ($0.workout?.id ?? $0.session.id) == id }?.session
+                return FinishedRun(
+                    run, workout: workout, session: session,
+                    copies: id.flatMap { groups[$0]?.map(\.id) } ?? [], spots: spots)
+            }
         let openedHere = try spots.compactMap { spot -> PainRecord? in
             let issue = try Core::PainIssue(spot.issue)
             guard issue != spot.record.issue else { return nil }

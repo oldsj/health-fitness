@@ -1,3 +1,4 @@
+import AppLogic
 import Design
 import SwiftUI
 
@@ -57,15 +58,21 @@ extension DayPiece {
 /// this says everything the picture does.
 struct DayLines: View {
     let week: WeekPiece
+    let open: (DayPiece) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             ForEach(week.days) { day in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(day.weekday.name).font(.headline).foregroundStyle(.mainText)
-                    Text(day.words).foregroundStyle(.quietText)
+                Button {
+                    open(day)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(day.weekday.name).font(.headline).foregroundStyle(.mainText)
+                        Text(day.words).foregroundStyle(.quietText)
+                    }
+                    .multilineTextAlignment(.leading)
                 }
-                .accessibilityElement(children: .ignore)
+                .buttonStyle(.plain)
                 .accessibilityLabel(day.spoken)
             }
         }
@@ -77,15 +84,30 @@ struct DayLines: View {
 /// piece.
 struct WeekPicture: View {
     let week: WeekPiece
+    var hasList = false
     @State private var opened: DayPiece?
+    @State private var runDay: DayPiece?
+    // The design demo has a picture but no database.
+    @Environment(AppModel.self) private var model: AppModel?
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(spacing: 30) {
-            WeekView(week) { opened = $0 }.accessibilityHidden(textSize.isAccessibilitySize)
-            if textSize.isAccessibilitySize { DayLines(week: week) }
+            WeekView(week, onTap: open).accessibilityHidden(hasList || textSize.isAccessibilitySize)
+            if !hasList, textSize.isAccessibilitySize { DayLines(week: week, open: open) }
         }
         .sheet(item: $opened) { DaySheet(day: $0) }
+        .navigationDestination(item: $runDay) { RunsOnDay(weekday: $0.weekday) }
+    }
+
+    private func open(_ day: DayPiece) {
+        if day.state == .done, [.easyRun, .hardRun, .longRun].contains(day.kind),
+            model?.known.weekRuns.contains(where: { $0.run.day.weekday == day.weekday.rawValue }) == true
+        {
+            runDay = day
+        } else {
+            opened = day
+        }
     }
 }
 

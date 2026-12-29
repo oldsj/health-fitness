@@ -448,7 +448,7 @@ Two pull requests. The first needs no Xcode and can start now:
 
 ### 47. A run's page on the phone
 
-- **Builds:** the run's shape as it was done, each repeat against its target, splits, heart rate, and where the piece went, opened from Today and the week.
+- **Built:** [a finished run](ui.md#a-finished-run) opens from Today and the week. The phone reads splits and heart rate from saved parts and Apple Health when available.
 - **Done when:** invented runs with a skipped repeat, one added, an early end and a sore spot each read right, and a run recorded by the Workout app shows what it has.
 
 ### 48. Pacers and extras
