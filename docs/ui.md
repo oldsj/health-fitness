@@ -48,13 +48,13 @@ The look of the week is newer than those pictures. It is a honeycomb of seven pi
 
 | Tab | Holds | From release |
 | --- | --- | --- |
-| Today | The pick with its piece, why, how you feel, change today, the week once today is done | 1 |
-| Body | Sore spots, then recovery, running and lifting load | 1 |
+| Today | The pick and why, how you feel before training, the week and changes | 1 |
+| Body | Seven readings, recovery, running and sore spots | 1 |
 | Plan | [The week and past weeks](#the-honeycomb), with the goal on top | 2 |
 | Lift | Workouts, exercises, gym setup, import | 3 |
 | History | [Progress](records.md#where-it-shows), then runs and lifts as list and calendar | 2 for Progress, 3 for the rest |
 
-Settings open from the ⋯ button on Today. A running lift takes over the whole phone screen, with no tab bar. Leaving it shows a small bar above the tabs that brings it back.
+Settings open from the ⋯ button on Today. Today and Lift both open the phone view of the workout. The standard Back button returns to the tab that opened a workout. On an open iPhone Duo, the week and its details sit side by side. Closing it keeps the selected day and the current page.
 
 **Watch:** one vertical list of pages, turned with the Crown: today's pick, its steps, how you feel, sore spots, change today. Opening the app always lands on the pick. During a lift it lands on the current set, and during a run on [the run](#during-a-run). While a run is out in Apple's app, it lands on "Out on your run".
 
@@ -108,7 +108,7 @@ The app asks only what a limit follows from, below today's workout, one question
 
 None is asked while the last 90 days are still coming in, or while a sore spot, a stop, "Did you train legs today?" or a rest day that a missed one opened waits for the user.
 
-**What the app plans with is never a question.** On the day that the week from the past is new or changes, one quiet line without a button says it: "From your last weeks: about 3 runs and 2 lifts. This follows what you do." When the week has [two lifts](recommendation.md#the-usual-week-from-the-past) that the last weeks don't show: "From your last weeks: about 3 runs. Your week has 2 lifts until you change it." It is gone the next day. Changing it is under Settings, Your week. So are the days, the time on them, the day of the long run, whether lift days always train legs, the heart rate limit, the length of rides, walks and lifts, what to do on days off, and units.
+**What the app plans with is never a question.** On the day that the week from the past is new or changes, one quiet line without a button says it: "From your last weeks: about 3 runs and 2 lifts. This follows what you do." When the week has [two lifts](recommendation.md#the-usual-week-from-the-past) that the last weeks don't show: "From your last weeks: about 3 runs. Your week has 2 lifts until you change it." It is gone the next day. “Change your week” opens the same page as “Your week” in Settings. So are the days, the time on them, the day of the long run, whether lift days always train legs, the heart rate limit, the length of rides, walks and lifts, what to do on days off, and units.
 
 ### Today
 
@@ -116,14 +116,14 @@ None is asked while the last 90 days are still coming in, or while a sore spot, 
 
 From top to bottom:
 
-1. **The day:** name of the workout, weekday and minutes. A lift has its sets there, planned and done: "Wednesday · 15 sets". One that only Apple Health has is just "Lift". Nothing but the lift's own page and the card before it says how long a lift takes, because people do other things in between.
+1. **The day** shows the workout, weekday and length. Count a lift in sets, as in “Wednesday · 15 sets”. A lift known only to Apple Health says “Lift”. The time available can still be set in the workout options.
 2. **The reason,** one sentence from the engine. Below it, what to do in a line: "6 times 2 minutes hard". Last night is one small line there too.
-3. **[Today's open place with the piece that fits](#today-one-place-one-piece).** All of this is in view without scrolling, also on the smallest phone, where the picture gets smaller.
-4. **What to do now.** Run: "Ready on your watch. Open the app there and tap Start." The phone can't start a run, so it shows no Start button. Without a watch that has the app, a run is started like a ride. Ride or walk: "Start it in the Workout app. It shows up here by itself." Lift from release 3: a Start button.
-5. **How do you feel?** Fine, Tired, Sick. Below it, always: [Something feels wrong](#something-feels-wrong). Both stay at the bottom of the screen while the rest scrolls.
+3. **[Today's open place with the piece that fits](#today-one-place-one-piece).** At regular width the week replaces the floating piece. Tap a day for its details beside the week. Today’s lift shows its sets there by default. Long notices have room to wrap and scroll in full.
+4. **What to do now.** For a run or lift the phone says “Ready on your watch. Open the app there and tap Start.” A lift opens its sets and weights. For a ride, a walk or a run without the watch app, the line is “Start it in the Workout app. It shows up here by itself.”
+5. **How do you feel?** Fine, Tired, Sick. The answers scroll with the workout. [Something feels wrong](#something-feels-wrong) has its own space at the bottom. Once the workout is done, the question goes away. What you did and tomorrow’s workout come first.
 6. **What went into this:** recovery, sleep, the week so far, sore spots. With runs in it, the last 7 days of running. Each row opens its detail.
 7. **What would change it:** up to two lines.
-8. **This week:** once today is done, and on a rest day from the morning, the week takes the place of the open place. Before that, a line opens it.
+8. **This week** replaces the floating piece after a workout and all day on a rest day. “This week” opens the picture and a list of the seven days. “Change your week” beside the picture opens the same editor as Settings.
 9. **Change today.**
 
 | State | What differs |
@@ -133,16 +133,16 @@ From top to bottom:
 | Long run | Says how it compares with the last one, and shows today's limit |
 | First runs | "Run 1 minute, walk 2, seven times." The reason says which week of the start it is |
 | Ride or walk | The minutes, and for a ride the heart rate limit |
-| Rest | "Nothing to do. A walk is fine.", the week, then tomorrow. Today is already in place. "A walk is fine" is left out when the rules don't allow one |
-| Lift, releases 1 and 2 | "Lift", its sets, "as usual" or "light". If the rules send `avoid` or `go_easy`, that line comes before the reason. "Ready on your watch. Open the app there and tap Start.", and below it today's workout. Without workouts in this app: "Add your workouts under Lift to log it on your watch. From another app it shows up here by itself.", and afterwards one question: "Did you train legs?" |
-| Lift, release 3 | Each exercise with its weight and why, and "Time you have" with the cuts shown before the start |
+| Rest | "Nothing to do. A walk is fine.", tomorrow, then the week. Today is already in place. "A walk is fine" is left out when the rules don't allow one |
+| Lift | “Lift”, its sets and any changes to the usual workout. Instructions for `avoid` or `go_easy` appear with the reason. If there are no workouts in this app, the full notice reads “Add your workouts under Lift to log it on your watch. From another app it shows up here by itself.” A lift logged elsewhere can prompt “Did you train legs?” |
+| Today’s lift | The sets for each exercise with reps and weight. “Weights and workout options” shows why, what fits in the time available and what was cut |
 | Getting worse | No run. The reason says which spot, with the user's own numbers. See [below](#a-day-thats-getting-worse) |
 | Stop | No run anywhere, and no ride unless a visit allows it. A red sign, the reason and "I saw someone" |
 | Emergency | Only the [stop screen](#something-feels-wrong) |
 | First day back after being sick | Below the reason, and first on the watch: "Stop with chest pain, a racing heart, dizziness or odd shortness of breath." After more than 7 days also "Ask a doctor before you train hard." There are never more than two such lines, the most serious first |
 | Long run or race | Below the reason: "Hot? Go early and slow down. Dizzy, confused or staggering: stop, cool off, get help." It comes after the two lines for being just back, because there are never more than two |
 | Possible blood clot | Rest, also once a workout is done: "This can be a blood clot. Call a doctor now. Short of breath or chest pain: call 911 or your local emergency number." Below it "No training until someone has looked at it.", then the sore spot and "I saw someone". On the watch the same line under "No training", without the day's piece, so that the number to call is on the first screen. It takes the place of a lift that is going on |
-| Done | "Done for today", what was done, and tomorrow's pick |
+| Done | The workout, the word “Done” and tomorrow’s pick. No pre-workout question |
 | Something on top, on [Aggressive](recommendation.md#how-much-to-train) | Below a lift, and after it: "If you like, an easy ride. 40 min, after the lift. It's no part of the plan." The watch has it as its last line. Skipping it is never mentioned |
 | A lift with a barbell bench press or squat | At the first of each on the phone, and once before Start on the watch: "Alone? Set the safety bars to catch the bar." During the lift it is on the watch before the first set of each, and after a missed one |
 | A lift with only what's needed | "Only what's needed: the same weights, fewer sets." If a main lift got weaker: "About 7% weaker than 6 weeks ago. One more set of it may help: add it during the lift." |
@@ -233,7 +233,9 @@ If the first key on this iPhone leads to lifts that aren't here, in place of all
 
 **Purpose:** what the app knows about recovery and load, never mixed into one number.
 
-**Planned: metrics first** ([metrics.md](metrics.md#what-comes-first)). The six night metrics, each with its number, a word and a dot on the user's own range, are on top. VO2 max with its trend is right below. Everything else is one tap away at most.
+**One line each.** Breathing rate, VO₂ max, sleeping heart rate, heart rate variability, blood oxygen, wrist temperature and sleep have equal space. The small charts show 30 days, or 90 for VO₂ max. The shaded band shows the middle 80% of the previous 60 days once there are 14 readings. Missing days leave a gap in the daily charts. A dash means there’s no current reading. VO₂ max shows the latest estimate with its date.
+
+Breathing and blood oxygen come from the daily averages already saved on the phone. Sleep and both heart readings come from the night that ended today. At regular width the link to Recovery, the running chart and sore spots sit beside the seven readings. The rest of the [metrics plan](metrics.md#what-comes-first) comes later.
 
 - **Recovery:** the score with its word, a sentence, 14 nights as dots with the Low band shaded, then the three parts, HRV, sleeping heart rate and sleep, each on a track with the user's usual range. Sleep shows last night and the three nights before it. "Night by night" lists the 14.
 - **Running:** miles a week as bars, this week's plan hatched. Rows for the last 7 days, the usual week, the longest run in 30 days and the most to run today, with why when it isn't obvious. Hidden for someone with no run in 28 days and none planned.
@@ -244,7 +246,7 @@ If the first key on this iPhone leads to lifts that aren't here, in place of all
 
 Two views, Week and Past weeks, picked at the top. Both use [the honeycomb](#the-honeycomb).
 
-In the first version the goal is on top, there are no past weeks, and a workout moves with the Move button beside its day, which opens the list described under Rearrange. A day with two shows the second one below the first, and Move takes both.
+The goal and the week sit above the list of days, or beside it at regular width. Past weeks come later. A workout moves with the Move button beside its day, which opens the list described under Rearrange. A day with two shows the second one below the first, and Move takes both.
 
 **The week.** From top to bottom:
 
@@ -305,13 +307,15 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 
 ### Lift
 
-**Workouts.** The workouts in the user's order, their gym, and past lifts until History has them. A workout opens on one page: its exercises, which can be dragged, each with its sets and next weight, and how long it takes. "Start with a simple A and B" makes two to begin from. Not built yet: the shape of the whole workout and hard sets for each muscle group. Which workout is next and why is on Today.
+**Workouts.** The workouts in the user's order, their gym, and past lifts until History has them. Drag the exercises into order on the workout page. Each has its sets and next weight. "Start with a simple A and B" makes two to begin from. The shape of the whole workout and hard sets for each muscle group come later. Today links to the workout, its sets and why it’s next.
 
 **Your gym.** Pounds or kilograms, the bar, pairs of each plate, and dumbbells. The usual ones are filled in. A machine's weights and how much an assisted exercise can help belong to the exercise. A weight that can't be loaded says so while it's typed, with the nearest one that can.
 
 **Exercise settings.** Straight, Top set or Ramp, later drawn as blocks at their real proportions. Then sets, reps, back-off drop, step, what happens after three misses, rests, and swaps for a sore spot. The swap list leaves out exercises that load all the same areas, and says what each one spares.
 
-**A lift in progress.** Every set of every exercise is a block, and the blocks are the buttons.
+**A lift in progress.** The phone follows the watch. It shows the current exercise, reps, weight, last set and rest clock. Each work set has a block. Yellow means done, and an outline marks the next one. Log sets on the watch.
+
+**Planned for phone logging.** The blocks become buttons.
 
 - Tap a block to log it. Tap again to take off a rep. Hold for weight, notes and delete.
 - Logged blocks are yellow, the next one has a dark outline, warm-ups are narrower.
@@ -346,7 +350,7 @@ The week as cells that fit together, on Today, Plan and the watch. It shows what
 - **Each cell is one piece in three layers:** the workout on top, then sleep, then food. Side by side the two lower layers read as one foundation. They have the same thickness, color and strength every day and every week, for everyone, whatever the sleep or food was. No level, number or word.
 - **Small tabs** join the pieces, the same shape on every shared edge. The outside of the week is straight.
 - **Signs:** a moon and a fork beside the front join, once for the whole week. A day that short nights changed gets no moon of its own: the two arrows of a [changed day](#states) and the reason on Today are enough.
-- **A tap on a day** opens its own piece with both layers, because the front rows hide what is under the back ones.
+- **A tap on a day** shows what you can do there. Read a finished run, move a workout that can move, or change the week. A day sheet shows both layers. On Today at regular width, the details sit beside the week.
 
 ### States
 
@@ -359,7 +363,7 @@ Each one differs in form or words, not only in color.
 | Done | In its color, with a check until the week is over |
 | Changed | Two small arrows beside the day, only when the kind of workout changed. Another day or distance leaves no mark |
 | Skipped | A plain cell with only the day. Never a hole, and nothing to fill later |
-| Rest | Gray before, in its color from that morning. Nothing to tap. A day that turns into rest keeps its cell |
+| Rest | Gray before, in its color from that morning. A tap explains how to change the week. A day that turns into rest keeps its cell |
 
 ### Today: one place, one piece
 
@@ -478,7 +482,7 @@ The only way to report an emergency sign (R0), so it has to be easy to find with
 
 | Place | Taps to the stop screen |
 | --- | --- |
-| Phone, Today: a line under "How do you feel?" | 2 |
+| Phone, at the bottom of Today | 2 |
 | Watch, Today: last choice of "How do you feel?" | 2 |
 | Phone, during a lift: a line under the last exercise | 2 |
 | Watch, during a lift: in the ⋯ menu | 3 |
