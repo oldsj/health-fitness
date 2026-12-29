@@ -24,9 +24,16 @@
             TabView(selection: $screen) {
                 Tab("Today", systemImage: "hexagon", value: .today) {
                     page {
-                        TodayScreen(
-                            week: demo.week, today: demo.today, reason: demo.reason, next: demo.next,
-                            isIn: isLanding)
+                        ScrollView {
+                            TodayScreen(
+                                week: demo.week, today: demo.today, how: [],
+                                rest: "Nothing to do. A walk is fine.",
+                                reason: demo.week.hasReason(on: demo.today) ? demo.reason : nil,
+                                next: demo.next, isIn: isLanding
+                            ) { EmptyView() }
+                            .padding(.horizontal, 22)
+                        }
+                        .background(.paper)
                     }
                 }
                 Tab("Week", systemImage: "circle.hexagongrid", value: .week) {
