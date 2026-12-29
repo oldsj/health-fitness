@@ -408,13 +408,13 @@ extension Core::Workout {
 
     /// "2.5 mi, about 27 min"
     func length(_ unit: WeekSettings.DistanceUnit) -> String {
-        guard let minutes else { return "" }
-        guard let run else { return "\(kind == .lift ? "about " : "")\(minutes) min" }
+        guard kind != .lift, let minutes else { return "" }
+        guard let run else { return "\(minutes) min" }
         return "\(unit.planned(km: run.km)), about \(minutes) min"
     }
 
     /// How to do it, a line each.
-    func how(_ unit: WeekSettings.DistanceUnit) -> [String] {
+    func how(_ unit: WeekSettings.DistanceUnit, showsLiftMode: Bool = true) -> [String] {
         if isFree {
             let most = run?.mostKm.map { unit.limit(km: $0) }
             if run?.isAgainstAdvice == true {
@@ -438,7 +438,9 @@ extension Core::Workout {
         if run?.noHills == true { lines.append("No hills") }
         if let maxHeartRate { lines.append("Heart rate under \(maxHeartRate)") }
         if let lift {
-            lines.append(lift.mode == .light ? "About 10% lighter, a third fewer sets" : "As usual")
+            if showsLiftMode {
+                lines.append(lift.mode == .light ? "About 10% lighter, a third fewer sets" : "As usual")
+            }
             if lift.hasLightLegs { lines.append("Go light on your legs") }
             lines += lift.avoid.map { "Skip anything that works your \($0.name)" }
             lines += lift.goEasy.map { "Go lighter on your \($0.name), and don't add weight" }
@@ -470,8 +472,8 @@ extension Core::Workout {
     func line(_ unit: WeekSettings.DistanceUnit) -> String {
         if isFree { return how(unit).joined(separator: ". ") }
         guard kind != .rest else { return "Rest" }
-        let avoid = lift?.avoid.map { ". Skip anything that works your \($0.name)" } ?? []
-        return length(unit) + avoid.joined()
+        let avoid = lift?.avoid.map { "Skip anything that works your \($0.name)" } ?? []
+        return ([length(unit)] + avoid).filter { !$0.isEmpty }.joined(separator: ". ")
     }
 }
 
