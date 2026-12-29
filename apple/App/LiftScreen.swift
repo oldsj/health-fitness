@@ -150,7 +150,10 @@ struct LiftScreen: View {
             HStack {
                 Text("Your workouts")
                 Spacer()
-                if lifting.workouts.count > 1 { EditButton().font(.subheadline).textCase(nil) }
+                if lifting.workouts.count > 1 {
+                    EditButton().font(.subheadline).textCase(nil).foregroundStyle(.mainText)
+                        .buttonStyle(TextButton())
+                }
             }
         } footer: {
             Text("The one you did longest ago comes next.")

@@ -30,6 +30,19 @@ extension ButtonStyle where Self == MainButton {
     static var mainStop: MainButton { MainButton(fill: .stop) }
 }
 
+/// Keep the tap area inside the button, even when its label is one short word.
+struct TextButton: ButtonStyle {
+    var fullWidth = false
+    var minHeight: CGFloat = 44
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(minWidth: 44, maxWidth: fullWidth ? .infinity : nil, minHeight: minHeight)
+            .contentShape(.rect)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
 /// A page of questions with its button at the bottom.
 struct Page<Content: View>: View {
     let title: String

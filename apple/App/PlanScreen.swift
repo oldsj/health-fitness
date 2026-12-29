@@ -82,7 +82,7 @@ struct PlanScreen: View {
                 ForEach(known.cells(model.pick), id: \.day, content: row)
                 if known.hasMoves {
                     Button("Put everything back") { model.save { try $0.putBackMoves(known) } }
-                        .frame(minHeight: 44)
+                        .buttonStyle(TextButton())
                 }
             }
         }
@@ -114,9 +114,13 @@ struct PlanScreen: View {
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             if cell.canMove {
-                Button("Move") { moving = Moving(cell: cell) }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Move \(cell.day.text())'s \(cell.kind.name)")
+                Button {
+                    moving = Moving(cell: cell)
+                } label: {
+                    Text("Move").lineLimit(1).minimumScaleFactor(0.75).frame(minHeight: 32)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Move \(cell.day.text())'s \(cell.kind.name)")
             }
         }
         .frame(minHeight: 52)
