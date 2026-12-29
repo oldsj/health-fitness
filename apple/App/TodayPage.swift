@@ -14,7 +14,6 @@ struct TodayPage: View {
     @State private var selected: Weekday?
     // The link moves between columns when the width changes. Its destination stays here.
     @State private var showingLift = false
-    @State private var position: String?
     private var wide: Bool { width == .regular && !size.isAccessibilitySize }
     /// The lines above the picture are still the ones from before, so that it keeps its place until then.
     @State private var above: Shown?
@@ -197,63 +196,67 @@ struct TodayPage: View {
             missed: pick.missedDay)
         let shown = landing ?? now
         return VStack(spacing: 0) {
-            ScrollView {
-                TrainingColumns {
-                    VStack(spacing: 10) {
-                        TodayScreen(
-                            week: shown.week, today: weekday, how: (above ?? shown).how, rest: rest,
-                            reason: (above ?? shown).reason, next: shown.next, isIn: isIn,
-                            showWeek: wide || selected != nil, select: { select($0.weekday) }
-                        ) {
-                            SafetyLines(pick.safety)
-                            if let missed = (above ?? shown).missed { missedDay(missed) }
-                            if pick.isDone || isRest { tomorrow }
-                        }
-                        weekLinks
-                        checkIn
-                    }
-                    .id("day")
-                } second: {
-                    VStack(alignment: .leading, spacing: 14) {
-                        if let selected, let day = shown.week.days.first(where: { $0.weekday == selected }) {
-                            HStack {
-                                Text(day.weekday.name).sectionHeading()
-                                Spacer()
-                                Button("Back to today") {
-                                    self.selected = nil
-                                    position = "day"
-                                }.buttonStyle(TextButton())
+            ScrollViewReader { page in
+                ScrollView {
+                    TrainingColumns {
+                        VStack(spacing: 10) {
+                            TodayScreen(
+                                week: shown.week, today: weekday, how: (above ?? shown).how, rest: rest,
+                                reason: (above ?? shown).reason, next: shown.next, isIn: isIn,
+                                showWeek: wide || selected != nil, select: { selected = $0.weekday }
+                            ) {
+                                SafetyLines(pick.safety)
+                                if let missed = (above ?? shown).missed { missedDay(missed) }
+                                if pick.isDone || isRest { tomorrow }
                             }
-                            Text(day.words).font(.headline).foregroundStyle(.quietText)
-                            DayOptions(weekday: selected, showsEditor: !wide)
-                            Divider().padding(.top, 10)
-                            Text("Today").sectionHeading()
-                        } else if wide {
-                            if let lift, model.liftGoingOn == nil { PlannedSets(next: lift) }
-                            LiftLink { showingLift = true }
-                            if !pick.isDone && !isRest {
-                                Button("Change today") { sheet = .change }.buttonStyle(.main)
-                            }
-                            upcoming(shown.week, after: weekday)
+                            weekLinks
+                            checkIn
                         }
-                        more
+                        .id("day")
+                    } second: {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if let selected,
+                                let day = shown.week.days.first(where: { $0.weekday == selected })
+                            {
+                                HStack {
+                                    Text(day.weekday.name).sectionHeading()
+                                    Spacer()
+                                    Button("Back to today") {
+                                        self.selected = nil
+                                    }.buttonStyle(TextButton())
+                                }
+                                Text(day.words).font(.headline).foregroundStyle(.quietText)
+                                DayOptions(weekday: selected, showsEditor: !wide)
+                                Divider().padding(.top, 10)
+                                Text("Today").sectionHeading()
+                            } else if wide {
+                                if let lift, model.liftGoingOn == nil { PlannedSets(next: lift) }
+                                LiftLink { showingLift = true }
+                                if !pick.isDone && !isRest {
+                                    Button("Change today") { sheet = .change }.buttonStyle(.main)
+                                }
+                                upcoming(shown.week, after: weekday)
+                            }
+                            more
+                        }
+                        .id("details")
                     }
-                    .id("details")
+                    .padding(.horizontal, 22)
+                    .padding(.top, 10)
+                    .padding(.bottom, 24)
                 }
-                .scrollTargetLayout()
-                .padding(.horizontal, 22)
-                .padding(.top, 10)
-                .padding(.bottom, 24)
+                .onChange(of: selected) {
+                    page.scrollTo(selected == nil || wide ? "day" : "details", anchor: .top)
+                }
+                .onChange(of: wide) {
+                    if selected != nil { page.scrollTo(wide ? "day" : "details", anchor: .top) }
+                }
             }
-            .scrollPosition(id: $position, anchor: .top)
             Divider()
             wrong
         }
         .background(.paper)
         .onChange(of: known.today) { selected = nil }
-        .onChange(of: wide) {
-            if selected != nil { position = wide ? "day" : "details" }
-        }
         .task(id: model.isWaitingForLastNight) {
             // It comes in a few minutes after waking up, often while the app is open.
             while model.isWaitingForLastNight, (try? await Task.sleep(for: .seconds(60))) != nil {
@@ -289,11 +292,6 @@ struct TodayPage: View {
     }
 
     private var lift: NextLift? { model.todaysLift }
-
-    private func select(_ weekday: Weekday) {
-        selected = weekday
-        position = wide ? "day" : "details"
-    }
 
     private var weekLinks: some View {
         VStack(spacing: 6) {
@@ -334,7 +332,7 @@ struct TodayPage: View {
             if pick.isDone || isRest { Text("Up next").sectionHeading() }
             ForEach(days) { day in
                 Button {
-                    select(day.weekday)
+                    selected = day.weekday
                 } label: {
                     HStack(spacing: 12) {
                         DayBadge(kind: day.kind)
@@ -344,7 +342,7 @@ struct TodayPage: View {
                             day.words, isLink: true)
                     }
                     .multilineTextAlignment(.leading)
-                    .frame(minHeight: 52)
+                    .frame(minHeight: 66)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)

@@ -468,12 +468,10 @@ extension Option {
 }
 
 extension Core::Workout {
-    /// "40 min. Skip anything that works your knee"
+    /// A duration for a ride or a run, and the existing lifting instructions for a lift.
     func line(_ unit: WeekSettings.DistanceUnit) -> String {
-        if isFree { return how(unit).joined(separator: ". ") }
-        guard kind != .rest else { return "Rest" }
-        let avoid = lift?.avoid.map { "Skip anything that works your \($0.name)" } ?? []
-        return ([length(unit)] + avoid).filter { !$0.isEmpty }.joined(separator: ". ")
+        if isFree || kind == .lift { return how(unit).joined(separator: ". ") }
+        return kind == .rest ? "Rest" : length(unit)
     }
 }
 
