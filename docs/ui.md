@@ -334,7 +334,7 @@ Tap a card for a sentence, a line over time once there are three points, and the
 
 The app finds bests on its own. "Add a result" is optional. Pick what you did, enter the result and tap Done. "More" has the day, race, method and a note. Edit or delete a typed result. For a time or set the app found, choose "Not a record" to leave it out without changing the workout.
 
-**After a run or lift**, ask about a sore spot first if a check-in is due. Show at most one new best under the summary. On the phone, put "Save as a record" just below the line, on by default. Done saves the choice on that page. Leaving without Done also counts as yes. Turning it off and tapping Done is the same as "Not a record" in Progress. The watch shows only the line.
+**After a run or lift**, ask about a sore spot first if a check-in is due. Show at most one new best under the summary. On the phone, put "Save as a record" just below the line, on by default. The switch sets the answer even if you go back without tapping Done. Off means "Not a record" in Progress. The watch shows only the line.
 
 For a time that looks too fast, show "Was it measured right?" instead, with neither answer chosen. It stays out of Progress bests until confirmed.
 

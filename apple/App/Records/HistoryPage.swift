@@ -218,15 +218,12 @@
                     Text(line.text(for: row)).font(.headline)
                     if row.answer == nil, line.kind == .newBest || line.kind == .bestInAYear {
                         Toggle("Save as a record", isOn: $saveRecord).tint(.green).frame(minHeight: 52)
-                        Button("Done") {
-                            // An ordinary best already counts. Only a deliberate opt-out
-                            // changes that. Never turn it into a verified watch time.
-                            if !saveRecord { answer(false) }
-                            dismiss()
-                        }
-                        .buttonStyle(.main)
+                        Button("Done") { dismiss() }.buttonStyle(.main)
                     }
                 }
+                // An ordinary best already counts. Only switching it off changes that, however
+                // the page is left. Never turn it into a verified watch time.
+                .onDisappear { if !saveRecord { answer(false) } }
             } else if row.answer == false {
                 Text("Not a record").foregroundStyle(.quietText)
             }

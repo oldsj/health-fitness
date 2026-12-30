@@ -322,10 +322,10 @@ struct TodayPage: View {
 
     private var tomorrow: some View {
         let next = pick.tomorrow.main
-        return Text(
-            ["Tomorrow", next.name, next.length(unit)].filter { !$0.isEmpty }.joined(separator: " · ")
-        )
-        .font(.headline).multilineTextAlignment(.center)
+        let title = ["Tomorrow", next.name].filter { !$0.isEmpty }.joined(separator: " · ")
+        let separator = !wide && WeekLook.current != .layered ? "\n" : " · "
+        return Text([title, next.length(unit)].filter { !$0.isEmpty }.joined(separator: separator))
+            .font(.headline).multilineTextAlignment(.center)
     }
 
     @ViewBuilder private func upcoming(_ week: WeekPiece, after weekday: Weekday) -> some View {

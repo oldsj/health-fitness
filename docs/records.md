@@ -164,7 +164,7 @@ A test that drops out is gone, like a missed easy run. The user can ask again.
 
 **When the line appears:** only if the result beats the old one by its margin, nothing was over a limit, and there were results on at least 2 earlier days. An older result that was typed or imported also counts as history, but not for jumps, where the first two days are practice. One a workout, the biggest. The same exercise or distance at most once in 14 days. With an open sore spot, the check-in comes first.
 
-**Done** saves the choice. Leaving the page or closing the app without tapping Done counts as yes. Switching it off and tapping Done gives the same answer as "Not a record" in Progress. The workout and its sets or time stay in the log. Progress lets you change the answer later.
+**The switch is the choice,** however the page is left. Left alone, it counts as yes. Switched off, it gives the same answer as "Not a record" in Progress. The workout and its sets or time stay in the log. Progress lets you change the answer later.
 
 **A time that looks too fast** gets only "Was it measured right?" Neither answer is selected. Leaving it unanswered keeps it out of the records, even after the app closes.
 
