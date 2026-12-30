@@ -178,7 +178,7 @@
             results.append(result)
         }
 
-        mutating func answer(_ row: DemoResult, _ counts: Bool) {
+        mutating func answer(_ row: DemoResult, _ counts: Bool?) {
             if let index = results.firstIndex(where: { $0.id == row.id }) { results[index].answer = counts }
         }
     }

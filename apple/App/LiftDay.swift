@@ -178,13 +178,13 @@ struct PlannedSets: View {
     }
 }
 
-private struct SetBlock {
+struct SetBlock {
     let label: String
     var done = false
     var current = false
 }
 
-private struct SetRow: View {
+struct SetRow: View {
     let name: String
     let lines: [String]
     let blocks: [SetBlock]

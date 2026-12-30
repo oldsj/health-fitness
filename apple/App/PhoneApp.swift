@@ -86,6 +86,11 @@ private struct Tabs: View {
             if model.lifts || !model.lifting.workouts.isEmpty {
                 Tab("Lift", systemImage: "dumbbell") { LiftScreen() }
             }
+            #if DEBUG
+                if TestData.isInvented && UserDefaults.standard.bool(forKey: "records") {
+                    Tab("History", systemImage: "clock.arrow.circlepath") { HistoryPage() }
+                }
+            #endif
         }
     }
 }
