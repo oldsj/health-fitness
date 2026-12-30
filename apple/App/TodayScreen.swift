@@ -46,6 +46,9 @@ struct TodayScreen<Notice: View>: View {
                         .foregroundStyle(.quietText)
                         .multilineTextAlignment(.center)
                         .opacity(isIn ? 0 : 1)
+                        // The front of the puzzle swings through this space as
+                        // the week comes in. Clear the start hint before it does.
+                        .transaction { if WeekLook.current != .layered { $0.animation = nil } }
                 }
             }
         }

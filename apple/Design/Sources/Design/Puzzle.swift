@@ -47,15 +47,10 @@ extension GraphicsContext {
         let fork = Palette.layer(.food, look)
         let edge = moon.face.mixed(with: fork.face, 0.5)
         let rim = look.isDark ? edge.darker(0.38) : edge.lighter(0.58)
-        let path = readPath(
-            "M-49 -171 H49 Q63 -171 91 -151 L144 -60 Q154 -47 154 -30 V32 Q154 47 146 63 "
-                + "L99 155 Q90 173 72 173 H-72 Q-90 173 -99 155 L-146 63 Q-154 47 -154 32 "
-                + "V-30 Q-154 -47 -144 -60 L-91 -151 Q-63 -171 -49 -171 Z")!
+        let path = TrayShape.top
         let front = path.offsetBy(dx: 0, dy: 23)
         fill(front, with: .color(edge.darker(0.19).color))
-        let band = readPath(
-            "M-99 155 Q-90 173 -72 173 H72 Q90 173 99 155 V178 Q90 196 72 196 H-72 Q-90 196 -99 178 Z")!
-        fill(band, with: .color(edge.color))
+        fill(TrayShape.band, with: .color(edge.color))
         fill(path, with: .color(rim.color))
         stroke(path, with: .color(edge.lighter(0.18).color), lineWidth: 2)
         for (icon, x, tone) in [(Icon.sleep, -15.0, moon), (.food, 15.0, fork)] {
@@ -63,4 +58,17 @@ extension GraphicsContext {
             fill(sign, with: .color(tone.ink.color))
         }
     }
+}
+
+/// Cut the tray once, outside the animation.
+private enum TrayShape {
+    static let top =
+        readPath(
+            "M-49 -171 H49 Q63 -171 91 -151 L144 -60 Q154 -47 154 -30 V32 Q154 47 146 63 "
+                + "L99 155 Q90 173 72 173 H-72 Q-90 173 -99 155 L-146 63 Q-154 47 -154 32 "
+                + "V-30 Q-154 -47 -144 -60 L-91 -151 Q-63 -171 -49 -171 Z") ?? Path()
+    static let band =
+        readPath(
+            "M-99 155 Q-90 173 -72 173 H72 Q90 173 99 155 V178 Q90 196 72 196 H-72 Q-90 196 -99 178 Z")
+        ?? Path()
 }

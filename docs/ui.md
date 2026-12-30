@@ -352,11 +352,23 @@ The week as cells that fit together, on Today, Plan and the watch. It shows what
 - **Always seven cells,** one for each day, for everyone. Everyone sleeps and eats every day, whatever they train. A day without a workout is a whole rest cell, or the walk or easy ride the plan has for it. Nothing says "3 of 7", and no day looks empty.
 - **The days read like text:** left to right, row by row. Seven days are rows of 2, 3 and 2.
 - **All cells are the same size,** so a light week looks as whole as a hard one. Extra workouts never add a cell.
-- **In a cell:** the day, the icon and the minutes. The color says what kind of day it is.
+- **In a cell:** the day, the icon and the minutes or, for a lift, the sets. The color says what kind of day it is.
 - **Each cell is one piece in three layers:** the workout on top, then sleep, then food. Side by side the two lower layers read as one foundation. They have the same thickness, color and strength every day and every week, for everyone, whatever the sleep or food was. No level, number or word.
 - **Small tabs** join the pieces, the same shape on every shared edge. The outside of the week is straight.
 - **Signs:** a moon and a fork beside the front join, once for the whole week. A day that short nights changed gets no moon of its own: the two arrows of a [changed day](#states) and the reason on Today are enough.
 - **A tap on a day** shows what you can do there. Read a finished run, move a workout that can move, or change the week. A day sheet shows both layers. On Today at regular width, the details sit beside the week.
+
+### Trying three puzzle weeks
+
+In a debug build on the phone, use `-week` with one of these names. Leave it out for the layered week above. The watch stays flat.
+
+| Name | What changes |
+| --- | --- |
+| `jigsaw` | Seven hexagons join with round knobs. A thin edge shows how thick each piece is |
+| `tray` | The same seven pieces sit in one tray. A moon and a fork appear once, on its front edge |
+| `classic` | Seven square pieces in staggered rows of two, three and two. Each half of a long seam meets one neighbor |
+
+Only shared edges have knobs. No piece carries sleep or food. On Today, closed or open, the loose piece has the same cuts as its place. The tray comes in with the neighbors. The day sheet shows just the piece.
 
 ### States
 
