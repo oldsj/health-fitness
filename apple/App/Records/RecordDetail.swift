@@ -18,7 +18,7 @@
                         Text(card.sentence).font(.headline)
                     }
                     if let row = card.question, case .asks(let old) = card.status[row.id] {
-                        check(row, old: old)
+                        MeasurementCheck(row: row, old: old) { history.answer(row, $0) }
                     }
                     if card.points.count >= 3 {
                         RecordChart(card: card, points: card.points)
@@ -40,28 +40,6 @@
                 .padding(.vertical, 18)
             }
             .navigationBarTitleDisplayMode(.inline)
-        }
-
-        private func check(_ row: DemoResult, old: Int?) -> some View {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Was it measured right?").font(.headline)
-                if let old {
-                    Text(
-                        "\(row.value) from your watch, \((old - row.milli) / 1000) s faster. A track or a steep downhill can fool the watch."
-                    )
-                } else {
-                    Text("Your watch didn’t say if this run was outdoors.")
-                }
-                HStack(spacing: 16) {
-                    Button("It’s right") { history.answer(row, true) }
-                    Spacer(minLength: 0)
-                    Button("Not a record") { history.answer(row, false) }
-                }
-                .font(.headline).buttonStyle(TextButton())
-            }
-            .font(.subheadline)
-            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
-            .background(.quietFill, in: .rect(cornerRadius: 16))
         }
 
         private var repBests: some View {
@@ -127,6 +105,34 @@
                     }
                 }
             }
+        }
+    }
+
+    struct MeasurementCheck: View {
+        let row: DemoResult
+        let old: Int?
+        let answer: (Bool) -> Void
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Was it measured right?").font(.headline)
+                if let old {
+                    Text(
+                        "\(row.value) from your watch, \((old - row.milli) / 1000) s faster. A track or a steep downhill can fool the watch."
+                    )
+                } else {
+                    Text("Your watch didn’t say if this run was outdoors.")
+                }
+                HStack(spacing: 16) {
+                    Button("It’s right") { answer(true) }
+                    Spacer(minLength: 0)
+                    Button("Not a record") { answer(false) }
+                }
+                .font(.headline).buttonStyle(TextButton())
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
+            .background(.quietFill, in: .rect(cornerRadius: 16))
         }
     }
 

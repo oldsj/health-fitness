@@ -1,4 +1,5 @@
 #if DEBUG
+    import AppLogic
     import Core
     import Design
     import SwiftUI
@@ -95,7 +96,10 @@
                     Text("Past workouts").sectionHeading().padding(.top, 10).padding(.bottom, 6)
                     ForEach(history.workouts.prefix(6)) { row in
                         NavigationLink {
-                            RecordSummary(row: row, line: history.line(for: row))
+                            RecordSummary(
+                                row: row, line: history.line(for: row),
+                                status: cards.first { $0.key == row.key }?.status[row.id]
+                            ) { history.answer(row, $0) }
                         } label: {
                             HStack(spacing: 12) {
                                 DayBadge(kind: row.event.isLift ? .lift : .hardRun)
@@ -181,6 +185,52 @@
     private struct RecordSummary: View {
         let row: DemoResult
         let line: RecordLine?
+        let status: RunResult.Status?
+        let answer: (Bool) -> Void
+        @Environment(AppModel.self) private var model
+        @Environment(\.dismiss) private var dismiss
+        @State private var saveRecord = true
+        @State private var checkIn: Known.Spot?
+
+        @ViewBuilder private var record: some View {
+            if let spot = model.known.spots.first(where: {
+                $0.status.needsCheckIn || $0.status.state == .stop
+            }) {
+                Button {
+                    checkIn = spot
+                } label: {
+                    if spot.status.state == .stop {
+                        Label(spot.status.result(runs: model.runs), systemImage: "hand.raised.fill")
+                            .foregroundStyle(.stop)
+                    } else {
+                        Label("How is your \(spot.name)?", systemImage: spot.status.state.symbol)
+                    }
+                }
+                .font(.headline)
+                .buttonStyle(TextButton(fullWidth: true, minHeight: 52))
+            } else if case .asks(let old) = status {
+                MeasurementCheck(row: row, old: old) {
+                    answer($0)
+                    dismiss()
+                }
+            } else if let line {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(line.text(for: row)).font(.headline)
+                    if row.answer == nil, line.kind == .newBest || line.kind == .bestInAYear {
+                        Toggle("Save as a record", isOn: $saveRecord).tint(.green).frame(minHeight: 52)
+                        Button("Done") {
+                            // An ordinary best already counts. Only a deliberate opt-out
+                            // changes that. Never turn it into a verified watch time.
+                            if !saveRecord { answer(false) }
+                            dismiss()
+                        }
+                        .buttonStyle(.main)
+                    }
+                }
+            } else if row.answer == false {
+                Text("Not a record").foregroundStyle(.quietText)
+            }
+        }
 
         var body: some View {
             ScrollView {
@@ -190,7 +240,6 @@
                             ScreenTitle(row.event.isLift ? "Lift" : "Run")
                             Text(row.event.isLift ? "\(row.workout) · \(row.total)" : row.workout)
                                 .font(.title3.weight(.semibold))
-                            if let line { Text(line.text(for: row)).font(.headline) }
                         }
                         Spacer(minLength: 0)
                         PieceView(
@@ -215,6 +264,7 @@
                         Divider()
                     }
                     Text(row.source).font(.subheadline).foregroundStyle(.quietText)
+                    record
                 }
                 .frame(maxWidth: 520, alignment: .leading).padding(22)
             }
@@ -222,6 +272,9 @@
             .background(.paper)
             .navigationTitle(row.day.text())
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $checkIn) { spot in
+                CheckInScreen(spot: spot, asks: spot.asks(model.known, now: .now))
+            }
         }
     }
 #endif

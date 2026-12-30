@@ -159,10 +159,14 @@ A test that drops out is gone, like a missed easy run. The user can ask again.
 | **History, "Progress" on top** | The cards: the pinned one first, then what was done most in the last 28 days. At most 6, then "All". "Add a result". "Show jumps" and "Which cards" are in Settings |
 | **One exercise or distance** | One sentence, the line over time, bests with dates, each point with how it was measured. A chart needs three points. Edit and delete for typed ones, "Not a record" for the others |
 | **Add a result** | What, number, done. Behind "More": day, race or not, how measured, a note |
-| **Phone, after a run or lift** | One line under the summary: "New best: 5 reps at 82.5 kg", or "Best mile in a year: 7:31" |
-| **Watch, Run done and the lift summary** | The same line. No extra screen, tap or haptic |
+| **Phone, after a run or lift** | Under the summary, "New best: 5 reps at 82.5 kg" or "Best mile in a year: 7:31". Just below it, "Save as a record" starts on |
+| **Watch, Run done and the lift summary** | Only the line. The phone asks. No extra screen, tap or haptic on the watch |
 
 **When the line appears:** only if the result beats the old one by its margin, nothing was over a limit, and there were results on at least 2 earlier days. An older result that was typed or imported also counts as history, but not for jumps, where the first two days are practice. One a workout, the biggest. The same exercise or distance at most once in 14 days. With an open sore spot, the check-in comes first.
+
+**Done** saves the choice. Leaving the page or closing the app without tapping Done counts as yes. Switching it off and tapping Done gives the same answer as "Not a record" in Progress. The workout and its sets or time stay in the log. Progress lets you change the answer later.
+
+**A time that looks too fast** gets only "Was it measured right?" Neither answer is selected. Leaving it unanswered keeps it out of the records, even after the app closes.
 
 **In past weeks** the cell of that workout can carry one small mark. A week without marks looks just as complete: no empty place for one, no count, no different size or color.
 
