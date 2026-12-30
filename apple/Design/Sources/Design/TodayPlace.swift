@@ -87,7 +87,7 @@ struct Snap {
     var give: CGFloat
 
     /// Where the piece hangs until the workout is saved.
-    static let start = CGPoint(x: 0, y: -104)
+    static let start = CGPoint(x: 0, y: WeekLook.current.start)
     /// When it clicks in, as a share of the whole time.
     static let click: CGFloat = 0.8
 

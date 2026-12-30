@@ -207,7 +207,9 @@ struct TodayPage: View {
                             ) {
                                 SafetyLines(pick.safety)
                                 if let missed = (above ?? shown).missed { missedDay(missed) }
-                                if pick.isDone || isRest { tomorrow }
+                                if (pick.isDone || isRest) && (WeekLook.current == .layered || above == nil) {
+                                    tomorrow
+                                }
                             }
                             weekLinks
                             checkIn

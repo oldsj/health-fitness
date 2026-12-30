@@ -30,10 +30,10 @@ struct TodayScreen<Notice: View>: View {
                         .multilineTextAlignment(.center)
                 }
                 notice
-                if day.state == .today && !showWeek {
+                if day.state == .today && (!showWeek || WeekLook.current != .layered) {
                     TodayPlace(day: day, isIn: isIn, week: week)
-                        .frame(maxWidth: 166)
-                        .padding(.vertical, 4)
+                        .frame(maxWidth: WeekLook.current == .layered ? 166 : 240)
+                        .padding(.vertical, WeekLook.current == .layered ? 4 : 0)
                         .transition(.identity)
                 } else {
                     WeekPicture(week: week, select: select)

@@ -13,6 +13,7 @@ extension GraphicsContext {
     /// Still open: a small moon on a day that short nights changed. Its place is the right face of
     /// the sleep layer, where a whole piece has no sign.
     func drawBody(_ day: Weekday, tint: RGB, signs: Signs, look: Look) {
+        if WeekLook.current != .layered { return puzzleSide(day, tint: tint) }
         let sleep = Palette.layer(.sleep, look)
         let food = Palette.layer(.food, look)
         let (cap, band) = (Honeycomb.cap, Honeycomb.band)
@@ -40,6 +41,7 @@ extension GraphicsContext {
     }
 
     func drawTop(_ day: Weekday, face: RGB, look: Look) {
+        if WeekLook.current != .layered { return puzzleTop(day, tint: face, look: look) }
         guard let top = Honeycomb.tops[day] else { return }
         fill(top, with: .color(face.color))
         fill(
@@ -61,6 +63,7 @@ extension GraphicsContext {
     /// Today's place: the ring is thick and in the color of what goes in, so that it stands out in
     /// dark mode too.
     func drawOpenTop(_ day: Weekday, ring: RGB, bottom: RGB, look: Look) {
+        if WeekLook.current != .layered { return puzzleTop(day, tint: ring, bottom: bottom, look: look) }
         guard let top = Honeycomb.tops[day], let hollow = Honeycomb.hollows[day] else { return }
         fill(top, with: .color(ring.color))
         stroke(

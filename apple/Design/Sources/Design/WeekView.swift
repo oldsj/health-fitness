@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The week: seven pieces that fit together, each with sleep and food under it.
+/// The week: seven pieces that fit together.
 public struct WeekView: View {
     let week: WeekPiece
     let onTap: ((DayPiece) -> Void)?
@@ -18,6 +18,7 @@ public struct WeekView: View {
 
     public var body: some View {
         Board(week: week, look: Look(scheme, contrast), text: CellFace.TextScale(textSize), onTap: onTap)
+            .frame(maxWidth: WeekLook.current == .layered ? nil : .infinity)
             .accessibilityElement(children: .contain)
     }
 }
@@ -49,7 +50,7 @@ public struct WeekCover: View {
     }
 }
 
-/// One whole piece with its two layers, larger than in the week.
+/// One whole piece, larger than in the week.
 public struct PieceView: View {
     let day: DayPiece
 
@@ -62,11 +63,12 @@ public struct PieceView: View {
         let look = Look(scheme, contrast)
         // Today's own piece has its color, wherever it is.
         let piece = day.state == .today ? day.done : day
-        let size = CGSize(width: 122, height: 152)
+        let style = WeekLook.current
+        let size = style == .layered ? CGSize(width: 122, height: 152) : CGSize(width: 154, height: 164)
         Canvas { context, frame in
             let scale = frame.width / size.width
             context.scaleBy(x: scale, y: scale)
-            context.translateBy(x: size.width / 2, y: (size.height - Honeycomb.depth) / 2)
+            context.translateBy(x: size.width / 2, y: (size.height - style.depth) / 2)
             context.drawPiece(piece, look: look)
         }
         .aspectRatio(size.width / size.height, contentMode: .fit)
@@ -84,9 +86,11 @@ public struct LayerKey: View {
     public init() {}
 
     public var body: some View {
-        ViewThatFits {
-            HStack(spacing: 22) { names }
-            VStack(alignment: .leading, spacing: 12) { names }
+        if WeekLook.current == .layered {
+            ViewThatFits {
+                HStack(spacing: 22) { names }
+                VStack(alignment: .leading, spacing: 12) { names }
+            }
         }
     }
 
@@ -122,7 +126,9 @@ extension GraphicsContext {
         drawTop(day.weekday, face: tone.face, look: look)
         guard day.state != .skipped else { return }
         let size: CGFloat = 40
-        let icon = IconShape(day.kind).path(in: CGRect(x: -size / 2, y: -size / 2, width: size, height: size))
+        let inset = WeekLook.current == .layered ? 0 : PuzzleCut.week[day.weekday]?.inset ?? 0
+        let icon = IconShape(day.kind).path(
+            in: CGRect(x: inset - size / 2, y: -size / 2, width: size, height: size))
         let flat = CGAffineTransform(scaleX: 1, y: Honeycomb.tilt)
         let isLight = tone.ink.contrast(with: RGB(0)) > 7
         fill(

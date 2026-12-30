@@ -29,21 +29,29 @@ struct Board: View {
     /// While the week comes together: from 0, when no piece is there, to 1.
     var arrival: CGFloat = 1
 
-    /// The size before scaling: the week with a little air.
-    private var size: CGSize { CGSize(width: 316, height: isFlat ? 300 - Honeycomb.depth : 300) }
+    private let style = WeekLook.current
+    private var tray: Bool { style == .tray && !isFlat }
+    private var size: CGSize {
+        var size = style.size(flat: isFlat)
+        if style != .layered {
+            size.height = mix(size.height, style == .classic ? 312 : 270, closeUp)
+        }
+        return size
+    }
     /// A loose piece may hang over the edge.
     private static let overhang: CGFloat = 50
 
     var body: some View {
         GeometryReader { proxy in
-            let place = Honeycomb.middle(center)
+            let place = style.middle(center)
             // Close up, the middle is between the place and the piece that hangs over it.
             let middle = CGPoint(
                 x: place.x * closeUp,
                 y: mix(
-                    isFlat ? 0 : Honeycomb.depth / 2, place.y + (Snap.start.y + Honeycomb.depth) / 2, closeUp)
+                    isFlat ? 0 : (tray ? 13 : style.depth / 2), place.y + (Snap.start.y + style.depth) / 2,
+                    closeUp)
             )
-            let scale = proxy.size.width / size.width * mix(1, 1.2, closeUp)
+            let scale = proxy.size.width / size.width * mix(1, style == .layered ? 1.2 : 0.9, closeUp)
             let origin = CGPoint(
                 x: proxy.size.width / 2 - middle.x * scale, y: proxy.size.height / 2 - middle.y * scale)
 
@@ -79,7 +87,7 @@ struct Board: View {
             }
         }
         .aspectRatio(size.width / size.height, contentMode: .fit)
-        .frame(maxWidth: 400)
+        .frame(maxWidth: style == .layered ? 400 : style == .tray ? 320 : 346)
     }
 
     @ViewBuilder private func button(_ day: DayPiece, _ face: some View) -> some View {
@@ -87,7 +95,11 @@ struct Board: View {
             Button {
                 onTap(day)
             } label: {
-                face.contentShape(Cell())
+                if style == .layered {
+                    face.contentShape(Cell())
+                } else {
+                    face.contentShape(PuzzleTarget(day: day.weekday))
+                }
             }
             .buttonStyle(.plain)
             .accessibilityHint("Shows this day's piece")
@@ -124,12 +136,12 @@ struct Board: View {
 
     /// The neighbors move straight away from the middle day, and back.
     private func middleOf(_ day: Weekday) -> CGPoint {
-        var at = Honeycomb.middle(day)
+        var at = style.middle(day)
         let coming = Arrival(day, at: arrival).offset
         at.x += coming.x
         at.y += coming.y
         guard give != 0, Honeycomb.neighbors(center).contains(day) else { return at }
-        let from = Honeycomb.middle(center)
+        let from = style.middle(center)
         let step = give / (2 * Honeycomb.half)
         return CGPoint(x: at.x + (at.x - from.x) * step, y: at.y + (at.y - from.y) * step)
     }
@@ -137,8 +149,18 @@ struct Board: View {
     /// From back to front, so that a row covers the sides of the one behind it. In a row all
     /// tops come last, because a tab lies over the side of its neighbor.
     private func draw(_ context: GraphicsContext) {
-        for row in 0..<3 {
-            let days = week.days.filter { Honeycomb.row($0.weekday) == row }
+        if tray && closeUp < 1 {
+            var tray = context
+            tray.opacity = (1 - closeUp) * Arrival(.monday, at: arrival).opacity
+            tray.drawLayer { $0.weekTray(look: look) }
+        }
+        // In a puzzle the heads cross rows, so all seven sides go underneath.
+        let rows =
+            style == .layered
+            ? (0..<3).map { row in
+                week.days.filter { Honeycomb.row($0.weekday) == row }
+            } : [week.days]
+        for days in rows {
             for isTop in isFlat ? [true] : [false, true] {
                 for day in days {
                     let opacity = opacity(day.weekday)
@@ -212,11 +234,12 @@ struct CellFace: View {
         ZStack {
             if day.state != .skipped {
                 CutIcon(icon: Icon(day.kind), ink: tone.ink)
-                    .frame(width: mix(46, iconSize, detail), height: mix(46, iconSize, detail))
-                    .offset(y: mix(day.state == .today ? 16 : 0, iconY, detail))
+                    .frame(width: iconWidth, height: iconWidth)
+                    .offset(y: mix(day.state == .today && !puzzle ? 16 : 0, iconY, detail))
             }
             if detail > 0 { words.opacity(detail) }
         }
+        .offset(x: puzzle ? PuzzleCut.week[day.weekday]?.inset ?? 0 : 0)
         .frame(width: 2 * Honeycomb.half, height: 2 * Honeycomb.radius)
         .foregroundStyle(tone.ink.color)
         .accessibilityElement(children: .ignore)
@@ -231,21 +254,25 @@ struct CellFace: View {
             }
             Text(day.state == .today ? "Today" : day.weekday.short)
                 .font(.system(size: dayFont, weight: day.state == .today ? .bold : .semibold))
+            if puzzle, text != .largest, day.insteadOf != nil {
+                Mark.swap.frame(width: 11, height: 11)
+            }
         }
         .fixedSize()
-        .offset(x: isOpen ? 2 : 1, y: day.state == .skipped ? 0 : dayY)
+        .offset(x: puzzle ? 0 : isOpen ? 2 : 1, y: day.state == .skipped ? 0 : dayY)
         if let shownAmount {
             Text(shownAmount)
                 .font(.system(size: 12.5 * factor, weight: .semibold).monospacedDigit())
                 .fixedSize()
-                .offset(x: isOpen ? 2 : 1, y: isOpen ? 24.5 : 26)
+                .offset(x: puzzle ? 0 : isOpen ? 2 : 1, y: puzzle ? 24 : isOpen ? 24.5 : 26)
         }
         // With the largest text the day needs the whole width, and the list says it in words.
-        if text != .largest, day.insteadOf != nil {
+        if !puzzle, text != .largest, day.insteadOf != nil {
             Mark.swap.frame(width: 11, height: 11).offset(x: 32, y: -16)
         }
     }
 
+    private var puzzle: Bool { WeekLook.current != .layered }
     private var factor: CGFloat {
         if case .normal(let factor) = text { factor } else { 1.45 }
     }
@@ -256,10 +283,18 @@ struct CellFace: View {
     private var isOpen: Bool { day.state == .today }
     private var dayFont: CGFloat { (isOpen ? 12.8 : 13.5) * factor }
     private var dayY: CGFloat {
-        (text == .largest ? -20 : shownAmount == nil ? -23 : -26) + (isOpen ? 2.5 : 0)
+        if puzzle { return text == .largest ? -18 : -24 }
+        return (text == .largest ? -20 : shownAmount == nil ? -23 : -26) + (isOpen ? 2.5 : 0)
     }
-    private var iconY: CGFloat { text == .largest ? 14 : shownAmount == nil ? 9 : isOpen ? 1 : 0 }
-    private var iconSize: CGFloat { text == .largest ? 42 : shownAmount == nil ? 38 : isOpen ? 30 : 33 }
+    private var iconWidth: CGFloat { mix(puzzle ? 38 : 46, iconSize, detail) }
+    private var iconY: CGFloat {
+        if text == .largest { return puzzle ? 10 : 14 }
+        return shownAmount == nil ? 9 : isOpen && !puzzle ? 1 : 0
+    }
+    private var iconSize: CGFloat {
+        if puzzle && shownAmount != nil { return factor > 1 ? 28 : 30 }
+        return text == .largest ? 42 : shownAmount == nil ? 38 : isOpen ? 30 : 33
+    }
 }
 
 /// An icon that looks cut into the piece: a thin light edge under the ink.
