@@ -328,9 +328,15 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 
 ### History
 
-**Progress** comes first: a few cards with the best, how it changed and the next mark. [records.md](records.md#where-it-shows) has the content. Its look isn't drawn yet.
+**Progress** comes first on the History tab. Each row shows the best, how it changed lately and the next mark when there is one. A lower result gets the same ink as any other. "All" shows the other cards. [Records](records.md#where-it-shows) has the rules.
 
-Below it, two views, List and Calendar, picked at the top. [Past weeks](#past-weeks) on Plan are the third way in: tap a week, then a cell.
+Tap a card for a sentence, a line over time once there are three points, and the results with dates and sources. The open Duo keeps the cards on the left and the selected result on the right. Fold it to keep reading that result. For a lift, the line shows an estimate and names the set behind it. The rep bests below it are weights actually lifted.
+
+The app finds bests on its own. "Add a result" is optional. Pick what you did, enter the result and tap Done. "More" has the day, race, method and a note. Edit or delete a typed result. For a time or set the app found, choose "Not a record" to leave it out without changing the workout. A surprising watch time waits for an answer before it counts. After a run or lift, a new best gets one line under the summary.
+
+The design preview runs only with invented data in a debug build (`-invented runner -records YES`). It includes a short list of past workouts. Changes last until the app closes.
+
+**Saved workouts** will sit below Progress. Pick List or Calendar at the top of that section. To open a workout from [Past weeks](#past-weeks) on Plan, tap a week, then a cell.
 
 - **Any of them opens the workout,** with what was done: time, heart rate and the sore spot for a run, sets and weights for a lift. If it was changed, one line says from what and why.
 - **A workout that wasn't done** opens too: "Easy run, no workout that day. Nothing moved." It has "I did it, but it isn't here", for a workout that didn't arrive.
