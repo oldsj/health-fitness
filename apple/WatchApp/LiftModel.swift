@@ -132,6 +132,10 @@ final class LiftModel {
     /// When the last set was logged. The screen counts up from it.
     var restStart: Date? { lift?.restStart(at: .now) }
 
+    /// The planned seconds of the rest that began with the last set, also once they are over. `nil` if none was planned,
+    /// such as before a warm-up.
+    var restSeconds: Int? { newRest(lift)?.seconds }
+
     /// In the test copy `-rest 5` makes every rest that short.
     private func newRest(_ lift: LiftSession?) -> LiftSession.Break? {
         guard let last = lift?.rested else { return nil }

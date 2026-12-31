@@ -133,7 +133,7 @@ private struct SetScreen: View {
             .minimumScaleFactor(0.5)
             HStack(spacing: 6) {
                 SetBlocks(exercise: exercise, current: set.id)
-                if let start = lifting.restStart { RestClock(start: start, isNamed: isResting) }
+                if let start = lifting.restStart { RestClock(start: start, seconds: lifting.restSeconds) }
             }
             .frame(height: hasLast ? 18 : 12)
             WeightButton(exercise: exercise, set: set, showsReps: isResting) { page = .weight }
@@ -334,35 +334,33 @@ struct SetBlocks: View {
 
 // MARK: Rest
 
-/// Counts up from the last logged set, quietly: no color, no sound, no word about being late. After a while it stops
-/// counting.
+/// "Rest 1:32 of 3:00". It counts up from the last logged set and goes on when the planned rest is over, quietly: no
+/// color, no word about being late. After a while it stops counting.
 private struct RestClock: View {
     let start: Date
-    /// "Rest 1:20"
-    var isNamed = false
+    /// `nil` if no rest was planned.
+    let seconds: Int?
 
     var body: some View {
         let end = start + LiftSession.longRest
         TimelineView(.explicit([start, end])) { _ in
             if .now < end {
                 HStack(spacing: 3) {
-                    if isNamed { Text("Rest") }
+                    Text("Rest").foregroundStyle(.secondary)
                     // The timer alone would take all the room there is.
                     Text("00:00").hidden().overlay(alignment: .trailing) {
                         Text(timerInterval: start...end, countsDown: false).multilineTextAlignment(.trailing)
                     }
+                    if let seconds { Text("of \(clock(seconds))").foregroundStyle(.secondary) }
                 }
             } else {
                 Text("Long break")
             }
         }
-        .font(.footnote.monospacedDigit())
-        .foregroundStyle(.secondary)
+        .font(.footnote.weight(.semibold).monospacedDigit())
         .lineLimit(1)
         .fixedSize()
-        .accessibilityLabel(
-            .now < end
-                ? Text("Rest \(Text(timerInterval: start...end, countsDown: false))") : Text("Long break"))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -552,8 +550,8 @@ private struct DimmedLift: View {
                 HStack(spacing: 5) {
                     Text(exercise.plan.name).font(.headline).foregroundStyle(PieceKind.lift.color)
                     Spacer(minLength: 0)
-                    if let start = lifting.restStart { RestClock(start: start) }
                 }
+                if let start = lifting.restStart { RestClock(start: start, seconds: lifting.restSeconds) }
                 Text(weight.map(exercise.plan.exercise.words) ?? "No weight yet")
                     .font(.system(size: 34, weight: .medium).width(.expanded).monospacedDigit())
                 Text(exercise.reps(set.goal)).font(.headline).fontWeight(.medium)

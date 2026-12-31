@@ -183,3 +183,8 @@ extension LiftRecorder.Heart.Reason {
         }
     }
 }
+
+/// "3:00"
+func clock(_ seconds: Int) -> String {
+    Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
+}

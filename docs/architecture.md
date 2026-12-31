@@ -237,7 +237,7 @@ StrongLifts is the baseline because it is quick: [one tap logs a set and starts 
 |---|---|
 | Set done as planned | 1 tap, or Double Tap, or the Action button. No scrolling, no confirmation |
 | Missed reps | Quick extra taps, each taking off one rep, or one tap and the Digital Crown |
-| Rest timer | Starts from the logging tap and counts up. The button for the next set comes back by itself after the planned rest. Going early takes one tap |
+| Rest timer | Starts from the logging tap and counts up. It shows how long is planned. The button for the next set comes back by itself after that. Going early takes one tap |
 | Change weight | Tap the weight, turn the Crown, tap Done. Applies to this and later open sets of the exercise |
 | Undo | One action, always visible after a log. Any set can be edited until and after the finish |
 | Next set | Shown during rest with weight per side of the bar and last time's numbers |

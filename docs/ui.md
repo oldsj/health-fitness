@@ -625,7 +625,7 @@ It must be at least as quick as StrongLifts. The [speed table](architecture.md#s
 
 **The set.** From the top: ⋯ and Undo, exercise and which set, a row of blocks for all its sets, the weight with a ± button, plates a side with the [heart rate](#heart-rate-in-a-lift), last time if there is room, and the big button: "✓ 5 reps". One tap logs the set with the planned reps and starts the rest. Warm-ups work the same way. Only the last one has a rest after it.
 
-**Rest.** It starts by itself with each logged set and counts up, small, below the clock. No color, sound or haptic, and no word about being late. After 15 minutes it says "Long break" and stops counting. The rest of the screen is the next set already: exercise, which set, blocks, weight and plates. A tap on the weight changes it while the rest goes on. With [bar speed](measuring.md#bar-speed) turned on, one line with the last set's speed. So nothing large on it is about the last set. The top says "Next: Set 1 of 4" and "Rest 1:20", and the reps stand beside the weight: "135 lb × 3". At the bottom:
+**Rest.** It starts by itself with each logged set and counts up, with how long is planned: "Rest 1:32 of 3:00". It goes on counting when that is over. No color and no word about being late. Before a warm-up no rest is planned, so it is only "Rest 0:40". After 15 minutes it says "Long break" and stops counting. The rest of the screen is the next set already: exercise, which set, blocks, weight and plates. A tap on the weight changes it while the rest goes on. With [bar speed](measuring.md#bar-speed) turned on, one line with the last set's speed. So nothing large on it is about the last set. The top says "Next: Set 1 of 4", and the reps stand beside the weight: "135 lb × 3". At the bottom:
 
 - **"Start set 1"** ends the rest. It logs nothing.
 - **Above it, small: "Last set: 5 done"** with − and +, for a missed set or one more. Not after a warm-up: nothing depends on its reps, and beside the next set they read as its plan.
@@ -651,7 +651,7 @@ When the planned rest is over, the big button takes their place without a word, 
 
 **Summary.** Sets, [the piece going in](#a-piece-goes-in), "How hard was it?" with the four answers of a hard run, next time's weight for each exercise, and one line if there was a [new best](records.md#where-it-shows).
 
-**Always On.** Same places, thinner and dimmer, no filled areas and no buttons drawn: exercise, weight, reps and plates, and the rest. That is system timer text. Raising the wrist or a tap brings the full screen back, and that tap doesn't log anything. A stop, or being sick, shows here too, in place of the exercise and its weight.
+**Always On.** Same places, thinner and dimmer, no filled areas and no buttons drawn: exercise, weight, reps and plates, and the rest with how long is planned. The rest is system timer text. Raising the wrist or a tap brings the full screen back, and that tap doesn't log anything. A stop, or being sick, shows here too, in place of the exercise and its weight.
 
 **Not saved.** If the store refuses a set, the button doesn't turn into rest. It says "Not saved. Tap again", with a long haptic. The confirming haptic comes only after the set is on disk.
 
