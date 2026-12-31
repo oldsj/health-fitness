@@ -157,7 +157,7 @@ A test that drops out is gone, like a missed easy run. The user can ask again.
 
 | Place | Content |
 | --- | --- |
-| **History, "Progress" on top** | The cards: the pinned one first, then what was done most in the last 28 days. At most 6, then "All". "Add a result". "Show jumps" and "Which cards" are in Settings. Pins and those two settings [aren't built yet](plan.md#29-records-on-the-phone), so for now a jump shows once one was typed in |
+| **History, "Progress" on top** | The cards: the pinned one first, then what was done most in the last 28 days. At most 5, then "All". "Add a result". "Show jumps" and "Which cards" are in Settings. Pins and those two settings [aren't built yet](plan.md#29-records-on-the-phone), so for now a jump shows once one was typed in |
 | **One exercise or distance** | One sentence, the line over time, bests with dates, each point with how it was measured. A chart needs three points. Edit and delete for typed ones, "Not a record" for the others |
 | **Add a result** | What, number, done. Behind "More": day, race or not, how measured, a note |
 | **Phone, after a run or lift** | Under the summary, "New best: 5 reps at 82.5 kg" or "Best mile in a year: 7:31". Just below it, "Save as a record" starts on |
