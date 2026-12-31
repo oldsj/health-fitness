@@ -284,8 +284,8 @@ extension Writer {
         let today = Day(known.today)
         // Only this device's own last one. If each answered the other's pick with another one, the phone
         // and the watch would go on forever.
-        let device: Device = known.sent == nil ? .phone : .watch
-        if let last = try reader.lastPick(on: today, madeOn: device)?.body, last.output.text == output.text,
+        if let last = try reader.lastPick(on: today, madeOn: known.device)?.body,
+            last.output.text == output.text,
             last.inputCounter == known.inputCounter
         {
             return
@@ -293,15 +293,16 @@ extension Writer {
         try savePick(
             Pick(
                 day: today, kind: SessionKind(rawValue: pick.pick.kind.rawValue)!, output: output,
-                engineVersion: String(pick.engineVersion), configVersion: pick.configVersion, madeOn: device,
+                engineVersion: String(pick.engineVersion), configVersion: pick.configVersion,
+                madeOn: known.device,
                 hasLastNight: known.hasLastNight(in: pick), inputCounter: known.inputCounter),
             inputs: JSON(parsing: known.inputs(choosing: known.choice).encoded()))
     }
 
-    /// Returns the ID of the pick.
+    /// The pick of the device that it is started on. Returns its ID.
     func start(_ pick: Recommendation, _ known: Known) throws -> UUID {
         try keep(pick, known)
-        guard let id = try reader.lastPick(on: Day(known.today), madeOn: .watch)?.id,
+        guard let id = try reader.lastPick(on: Day(known.today), madeOn: known.device)?.id,
             let plan = UUID(uuidString: id.text)
         else { throw StoreError.refused("no pick to start") }
         try start(pick: id)
@@ -347,6 +348,11 @@ extension Store {
         try file.update { $0.runStarted = now }
         return id
     }
+}
+
+extension Known {
+    /// Where it was worked out. Only the watch has a day from the other device.
+    fileprivate var device: Device { sent == nil ? .phone : .watch }
 }
 
 extension Reader {

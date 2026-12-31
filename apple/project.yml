@@ -71,7 +71,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
         CODE_SIGN_ENTITLEMENTS: App/App.entitlements
         INFOPLIST_KEY_NSHealthShareUsageDescription: Reads your workouts, sleep and heart data to pick your daily workout, and your activity, body, food, symptoms and other readings for your own charts. To share everything, tap Select All, scroll to the end, and choose all recorded data, not only the last 30 days.
-        # App Store Connect wants this one here too. Only the watch records and asks.
+        # App Store Connect wants this one here too. The watch asks when it records, and the phone for a lift without a watch.
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: Saves the workouts you do in this app, so they count in Fitness and your other apps.
         # Asked for at a tap on "Film a set" or after a video is picked, never before.
         INFOPLIST_KEY_NSCameraUsageDescription: Films your lift from the side to work out the bar’s path and speed.

@@ -54,13 +54,16 @@ struct Message {
     var receipts: [Receipt] = []
     /// The watch has no day, or an old one.
     var asksForDay = false
+    /// About the lift that the records or receipts are from. A version that doesn't know it leaves it out.
+    var lift: LiftNote?
 
     func data() throws -> Data {
-        let json = JSON.object([
+        var fields = [
             "from": from.json, "records": .array(records.map(\.json)),
             "receipts": .array(receipts.map(\.json)), "asks_for_day": .bool(asksForDay),
-        ])
-        return try Data(json.text.utf8).packed()
+        ]
+        if let lift { fields["lift"] = try JSON(parsing: JSONEncoder().encode(lift)) }
+        return try Data(JSON.object(fields).text.utf8).packed()
     }
 }
 
@@ -78,6 +81,8 @@ extension Message {
         records = list("records").compactMap { try? Record(json: $0) }
         receipts = list("receipts").compactMap(Receipt.init(json:))
         asksForDay = fields["asks_for_day"] == .bool(true)
+        // One that can't be read, from a newer version, is no reason to lose the records.
+        lift = fields["lift"].flatMap { try? JSONDecoder().decode(LiftNote.self, from: Data($0.text.utf8)) }
     }
 }
 
@@ -121,7 +126,7 @@ public struct Exchange: Sendable {
         guard let peer else { return [] }
         try connect(to: peer, now: .now)
         try store.write(now: .now) { try $0.holdBackImports(from: peer) }
-        return try parts(
+        let records = try parts(
             store.read { reader in
                 let all = try reader.unsent(to: peer, limit: .max)
                 // The watch would end a lift that is only half here. It goes once the server was read.
@@ -129,6 +134,21 @@ public struct Exchange: Sendable {
                 guard !coming.isEmpty else { return all }
                 return all.filter { record in Self.lift(of: record).map { !coming.contains($0) } ?? true }
             })
+        return try records.isEmpty ? unsaid() : records
+    }
+
+    /// What the other device hasn't repeated of `LiftSync`, by itself.
+    private func unsaid() throws -> [Data] {
+        guard let sync = file.state.lifting, let lift = try store.read({ try $0.liveLift() })?.id,
+            sync.hasUnsaid(on: lift.text)
+        else { return [] }
+        return [try Message(from: store.deviceID, lift: note(on: lift)).data()]
+    }
+
+    private func note(on lift: RecordID?) throws -> LiftNote? {
+        guard let lift else { return nil }
+        let events = try store.read { try $0.liftEvents(of: lift, unsentTo: store.deviceID).all }
+        return (file.state.lifting ?? LiftSync()).note(on: lift, events: events)
     }
 
     static func lift(of record: Record) -> RecordID? {
@@ -137,15 +157,17 @@ public struct Exchange: Sendable {
     }
 
     /// Only what was just saved, so that a set is on its way at once and a long lift isn't sent again with
-    /// each of its sets. Until it is confirmed, `unsent` has it too.
+    /// each of its sets. Until it is confirmed, `unsent` has it too. Without records it is what the user chose during the
+    /// lift, if there is something new.
     public func messages(with records: [Record]) throws -> [Data] {
         guard peer != nil else { return [] }
-        return try parts(records.filter { sends.contains($0.kind) })
+        return try records.isEmpty ? unsaid() : parts(records.filter { sends.contains($0.kind) })
     }
 
     private func parts(_ records: [Record]) throws -> [Data] {
         guard !records.isEmpty else { return [] }
-        let data = try Message(from: store.deviceID, records: records).data()
+        let lift = records.lazy.reversed().compactMap(Self.lift).first
+        let data = try Message(from: store.deviceID, records: records, lift: note(on: lift)).data()
         guard data.count > Self.mostBytes, records.count > 1 else { return [data] }
         let half = middle(of: records)
         return try parts(Array(records[..<half])) + parts(Array(records[half...]))
@@ -240,13 +262,38 @@ public struct Exchange: Sendable {
                 merged = merged.filter { (try? merge([$0])) != nil }
             }
         }
-        if !merged.isEmpty {
-            received.reply = try Message(from: store.deviceID, receipts: merged.map(Receipt.init)).data()
-        }
         if !message.receipts.isEmpty {
             try store.write(now: now) { try $0.confirm(message.receipts, from: message.from) }
         }
+        let isNews = try message.lift.map { try hear($0, now: now) } ?? false
+        // If this fails, both lifts are still there, and the next message tries again.
+        let lifts = merged.compactMap(Self.lift)
+        let own = (try? store.mergeTwins(file, touched: Set(lifts), now: now)) ?? []
+        received.hasChanges = received.hasChanges || isNews
+        // A choice without records has no receipt, so the answer says that it came in, each time.
+        let isQuestion =
+            message.lift.map { $0.isAnswer != true } == true && message.records.isEmpty
+            && message.receipts.isEmpty
+        if !merged.isEmpty || isNews || isQuestion {
+            var note = try note(on: lifts.last ?? message.lift.flatMap { RecordID($0.lift) })
+            note?.isAnswer = true
+            received.reply = try Message(
+                from: store.deviceID, records: own, receipts: merged.map(Receipt.init), lift: note
+            ).data()
+        }
         return received
+    }
+
+    /// Returns whether it changes what is on the screen.
+    private func hear(_ note: LiftNote, now: Date) throws -> Bool {
+        guard let lift = RecordID(note.lift) else { return false }
+        let events = try store.read { try $0.liftEvents(of: lift, unsentTo: store.deviceID).all }
+        var isNews = false
+        var sync = file.state.lifting ?? LiftSync()
+        isNews = sync.hear(note, events: events, now: now)
+        guard sync != file.state.lifting else { return false }
+        try file.update { _ = $0.lifting[orNew: LiftSync()].hear(note, events: events, now: now) }
+        return isNews
     }
 
     /// On the watch. Returns whether this day takes the place of the one that was here.
@@ -271,7 +318,14 @@ public struct Exchange: Sendable {
             if let peer, peer != other { try writer.disconnect(from: peer) }
             try writer.connect(to: other, sending: sends)
         }
-        try file.update { ($0.peer, $0.peerKinds) = (other.text, kinds) }
+        try file.update {
+            // What the one before had said is no answer about this one.
+            if $0.peer != other.text {
+                $0.lifting?.said = nil
+                $0.lifting?.isMissingSince = nil
+            }
+            ($0.peer, $0.peerKinds) = (other.text, kinds)
+        }
     }
 }
 

@@ -2,7 +2,7 @@ import Core
 import Foundation
 import Store
 
-// What the watch asks a lift under way. The screens only draw the answers.
+// What the watch and the phone ask a lift under way. The screens only draw the answers.
 
 extension LiftSession.Exercise {
     /// Work sets that are done.
@@ -191,12 +191,15 @@ extension ExercisePlan {
 
 extension Writer {
     /// Logs a set as the user did it. Both sides of a one-sided exercise get the same reps.
+    ///
+    /// - Parameter weight: The one that was on the screen, if the other device can have changed it since.
     public func log(
-        _ set: LiftSession.Set, reps: Int, in lift: LiftSession, effort: Double? = nil
+        _ set: LiftSession.Set, reps: Int, in lift: LiftSession, weight: Weight? = nil, effort: Double? = nil
     ) throws -> LiftSession {
         let isOneSided = lift.exercise(of: set.id)?.plan.exercise.oneSided == true
         return try logSet(
-            set.id, in: lift.id, reps: reps, otherSideReps: isOneSided ? reps : nil, effort: effort)
+            set.id, in: lift.id, reps: reps, otherSideReps: isOneSided ? reps : nil, weight: weight,
+            effort: effort)
     }
 
     /// Ends a lift now, or as of its last set if that was long ago. Warm-ups alone are no lift: they would count as a

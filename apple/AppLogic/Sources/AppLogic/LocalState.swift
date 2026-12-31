@@ -59,6 +59,8 @@ public struct LocalState: Codable, Equatable, Sendable {
     public internal(set) var tapped: TappedStart?
     /// On the phone, what the user said on the page about Claude. `nil` until they answer it.
     var claudeChoice: ClaudeChoice?
+    /// What the phone and the watch told each other about a lift besides its events.
+    var lifting: LiftSync?
 
     /// It holds until the user asks for something else on the phone.
     struct LiftChoice: Codable, Equatable, Sendable {
