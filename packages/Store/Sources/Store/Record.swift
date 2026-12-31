@@ -186,7 +186,10 @@ public struct Record: Hashable, Sendable {
     /// Something only the user can say, and that a pick depends on.
     var isUserInput: Bool {
         if kind == .answer, case .object(let fields) = body, case .string(let question)? = fields["question"],
-            [Answer.notARecord, Answer.runPlace, Answer.restReminder, Answer.restSeconds].contains(question)
+            [
+                Answer.notARecord, Answer.runPlace, Answer.restReminder, Answer.restSeconds,
+                Answer.plateLooks,
+            ].contains(question)
         {
             return false
         }
