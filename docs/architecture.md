@@ -1219,8 +1219,8 @@ apple/
                           `Invented` in it makes the test copy's data
   RunPlan/                package: our RunSpec, and its conversion to a WorkoutKit plan. For the fallback
   RunRecorder/            package, from step 44: following a run's steps, and recording it
-  BarVideo/               package: reads a video and has the Rust core measure the bar. For the bar screens of the debug app
-  Probe/                  the test app of steps 5 and 18
+  BarVideo/               package: reads a video and has the Rust core measure the bar. For the phone app's bar screens
+  Probe/                  the test app of steps 5 and 18. The phone app shares its lift camera and level
 packages/Core/            Engine, Planner, Lifting, Records. Foundation only
 core/                     the same rules in Rust, one by one. The apps don't use these yet
   crates/rules/           so far what a sore spot allows today, the log and the limits of a day

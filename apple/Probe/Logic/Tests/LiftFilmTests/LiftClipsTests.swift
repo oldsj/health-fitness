@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import ProbeLogic
+@testable import LiftFilm
 
 @Test func launchRemovesOnlyLeftoverMovies() throws {
     let root = URL.temporaryDirectory.appending(path: UUID().uuidString)

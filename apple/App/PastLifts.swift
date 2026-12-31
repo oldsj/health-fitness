@@ -31,14 +31,12 @@ struct PastLiftScreen: View {
         if let (lift, results) = model.lift(id) {
             let rests = lift.rests
             List {
-                #if DEBUG
-                    let barSets = lift.barSets
-                    if !barSets.isEmpty {
-                        Section {
-                            NavigationLink("Bar path and speed") { BarScreen(sets: barSets) }
-                        }
+                let barSets = lift.barSets
+                if !barSets.isEmpty {
+                    Section {
+                        NavigationLink("Bar path and speed") { BarScreen(sets: barSets) }
                     }
-                #endif
+                }
                 if let records = model.records, let note = records.note(on: id) {
                     Section(records.card(note.key)?.title ?? "") { RecordNoteView(workout: id) }
                 }
