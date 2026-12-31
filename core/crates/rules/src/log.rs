@@ -263,7 +263,7 @@ impl DayLog {
         }
     }
 
-    fn add_day(&mut self, new: TrainingDay) {
+    pub(crate) fn add_day(&mut self, new: TrainingDay) {
         let at = self.days.partition_point(|it| it.day < new.day);
         match self.days.get_mut(at) {
             Some(known) if known.day == new.day => known.add(new),

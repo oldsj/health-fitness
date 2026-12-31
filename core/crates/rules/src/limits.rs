@@ -169,6 +169,18 @@ impl Limits {
         }
     }
 
+    /// This many days before a race. `None` when that is no part of its last week.
+    pub(crate) fn race_week(days: i64) -> Option<Limits> {
+        (1..=7).contains(&days).then(|| Limits {
+            lift: if days <= 2 {
+                LiftLimit::None
+            } else {
+                LiftLimit::Light
+            },
+            ..Limits::default()
+        })
+    }
+
     /// The strictest of all of them.
     pub(crate) fn strictest<'a>(all: impl IntoIterator<Item = &'a Limits>) -> Limits {
         let mut limits = Limits::default();

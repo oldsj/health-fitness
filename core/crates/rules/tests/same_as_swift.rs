@@ -9,14 +9,14 @@ use std::fs;
 
 use rules::pain::{Change, PainCause};
 use rules::{
-    Config, DailyInput, DailyRules, DayLog, FiredRule, Limits, RuleId, RuleReason, RunKind,
-    WorkoutKind,
+    Config, DailyInput, DailyRules, DayLog, DaysAhead, FiredRule, Limits, RuleId, RuleReason,
+    RunKind, WorkoutKind,
 };
 use serde_json::Value;
 use support::gate;
 use support::saved::{
-    before, cause, caution, distance, earlier_plan, log, pain, plan, record, recovery, rules,
-    run_break, sessions, status, training, wellbeing, workout,
+    before, cause, caution, distance, earlier_plan, limits, log, pain, plan, record, recovery,
+    rules, run_break, sessions, status, training, wellbeing, workout,
 };
 use support::{Object, day, int, list, number, state, text, yes};
 
@@ -251,10 +251,33 @@ fn days() {
             let swift = it.get("rulesInWeek", rules);
             answers.compare(format!("{place} in its week"), &mine, &swift);
 
+            // The days after it, each as if the ones before it had been done as planned.
+            let ahead = it.get("ahead", Value::clone);
+            let ahead = Object::new(&ahead);
+            let mut mine = DaysAhead::new(&swift, &input, &config);
+            for day_ahead in ahead.get("days", list(Value::clone)) {
+                let it = Object::new(&day_ahead);
+                let day = it.get("day", day);
+                let (rust, swift) = (mine.limits(day), it.get("limits", limits));
+                answers.compare(format!("{place}, planning {day}"), &rust, &swift);
+                for workout in it.get("workouts", list(workout)) {
+                    mine.add(&workout, day);
+                }
+            }
+            let mut with_plan = mine.log().clone();
+            // Swift writes down only what the plan changed.
+            with_plan.forget_before(input.day);
+            let place_of_log = format!("{place}, the log with the plan");
+            answers.compare(
+                place_of_log,
+                &with_plan,
+                &ahead.get("log", support::saved::log),
+            );
+
             let today = gate::today(&input, &swift, &config);
             for asked in it.get("workouts", list(Value::clone)) {
                 let it = Object::new(&asked);
-                let workout = workout(&it);
+                let workout = it.get("workout", workout);
                 let mine = (
                     swift.limits.allows(&workout, false),
                     swift.by_hand.allows(&workout, true),
