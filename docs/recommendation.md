@@ -991,7 +991,7 @@ One signed number: added weight is positive, assistance is negative, plain bodyw
 
 **Warm-ups** are worked out, never counted, and can be turned off: empty bar × 5, then 40% × 5, 60% × 3 and 80% × 2 of the first work set. Skip a step less than 10% of the work weight above the one before. Dumbbells and machines: 50% × 5 and 75% × 3. If an earlier exercise already worked those muscles, only the last step.
 
-**Rest:** 3 minutes after a good set, 5 after a miss (StrongLifts' defaults), 2 for smaller exercises, none between warm-ups. All can be changed per exercise.
+**Rest:** 3 minutes after a good set, 5 after a miss (StrongLifts' defaults), 2 for smaller exercises, none between warm-ups. A barbell lift for the hips and thighs, such as a squat, a deadlift or a clean, has 3 wherever it stands in the workout, because it is heavy or fast. All can be changed per exercise.
 
 ### Time budget
 

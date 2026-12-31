@@ -134,3 +134,60 @@ extension LiftToday {
         return notes
     }
 }
+
+extension LiftRecorder.Heart {
+    /// Something is wrong, so the screen says so.
+    var isMissing: Bool {
+        switch self {
+        case .beats, .waiting, .none(.untilNextSet): false
+        case .none: true
+        }
+    }
+}
+
+extension LiftRecorder.Heart.Reason {
+    /// Never that the user doesn't let the heart rate be read: Health doesn't say so. The two ways through Settings are
+    /// Apple's, from support.apple.com/104997 and its watch guide.
+    var words: String {
+        let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "this app"
+        return switch self {
+        case .refused:
+            """
+            The app isn't allowed to save workouts, and the watch only measures for one. To allow it, open Settings \
+            on your watch, then Health, Apps, \(name). Your sets are saved.
+            """
+        case .notStarted:
+            """
+            The watch couldn't start to measure. Your sets are saved. "Try again" ends a workout that another app is \
+            recording.
+            """
+        case .takenOver:
+            "Another app started a workout, and the watch measures for one at a time. Your sets are saved."
+        case .ended: "The watch stopped measuring. Your sets are saved."
+        case .noBeat:
+            """
+            Nothing came for a minute. Wear the watch a little tighter, above the wrist bone. If that doesn't help, \
+            open Settings on your watch: see Health, Apps, \(name), and Privacy & Security, Health, Heart Rate.
+            """
+        case .untilNextSet: "It starts again with your next set."
+        }
+    }
+}
+
+extension RestReminder {
+    var name: String {
+        switch self {
+        case .off: "Nothing"
+        case .tap: "Tap"
+        case .sound: "Tap and sound"
+        }
+    }
+
+    /// To the question before the first lift.
+    var answer: String { self == .off ? "No" : name }
+}
+
+/// "3:00"
+func clock(_ seconds: Int) -> String {
+    Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
+}

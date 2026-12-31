@@ -769,3 +769,108 @@ private actor FakeLiftHealth: LiftHealth {
     try pair.watch.store.write(now: now + 4) { try $0.choose(choice, insteadOf: pick, known) }
     #expect(try takeBack(again, at: now + 5) == choice)
 }
+
+/// Starting a recording ends the workout of another app, and the app can't ask whether there is one.
+@Test func aRecordingIsNeverStartedOverAnotherApps() {
+    typealias Try = RecordingTries.Moment
+    func tries(_ failure: RecordingTries.Failure?, hasLeft: Bool = false, isRefused: Bool = false) -> [Try] {
+        var tries = RecordingTries()
+        if let failure { tries.failed(failure) }
+        if hasLeft { tries.left() }
+        return [.set, .front, .asked].filter { tries.mayTry($0, isRefused: isRefused) }
+    }
+    // The system ended ours, most likely for another one.
+    #expect(tries(.ended).isEmpty && tries(.ended, hasLeft: true).isEmpty)
+    // While the app stayed in front the user can't have started one. After that only they know.
+    #expect(tries(.other) == [.set, .asked])
+    #expect(tries(.other, hasLeft: true) == [.asked])
+    // They were in Settings to allow it, or the watch was locked.
+    #expect(tries(.refused, hasLeft: true, isRefused: true).isEmpty)
+    #expect(tries(.refused, hasLeft: true) == [.set, .front, .asked])
+    #expect(tries(.tooEarly, hasLeft: true) == [.set, .front, .asked])
+    // After a long break the next set starts it.
+    #expect(tries(nil, hasLeft: true) == [.set, .asked])
+}
+
+@Test func theRestAndItsReminderAreTheSameOnBoth() async throws {
+    let pair = try await Pair().withWorkouts()
+    func sync(at time: Date) throws {
+        try pair.send(pair.watchSide, to: pair.phoneSide, at: time)
+        try pair.phone.store.takeRestWishes(on: today, now: time)
+        try pair.send(pair.phoneSide, to: pair.watchSide, at: time)
+    }
+    let stores = [pair.phone.store, pair.watch.store]
+    #expect(try stores[0].read { try $0.restReminder(wasOn: false) } == nil)
+    #expect(try stores[0].read { try $0.restReminder(wasOn: true) } == .tap)
+    let counter = try stores[1].read { try $0.inputCounter() }
+
+    // Said on the watch, whose clock is a minute ahead, and then on the phone.
+    try pair.watch.store.write(now: now + 60) { try $0.save(RestReminder.sound, on: today, now: now + 60) }
+    try sync(at: now)
+    for store in stores { #expect(try store.read { try $0.restReminder(wasOn: false) } == .sound) }
+    try pair.phone.store.write(now: now + 1) { try $0.save(RestReminder.off, on: today, now: now + 1) }
+    try sync(at: now + 2)
+    for store in stores { #expect(try store.read { try $0.restReminder(wasOn: true) } == .off) }
+
+    // The rest too. Only the phone writes the exercise, and what it changed there meanwhile stays.
+    let squat = InventedLifts.frontSquat
+    try pair.watch.store.write(now: now + 60) { try $0.saveRest(240, of: squat, on: today, now: now + 60) }
+    #expect(try stores[1].read { try $0.chosenRests() }[squat.text] == 240)
+    var saved = try #require(try stores[0].read { try $0.find(SavedExercise.self, squat) }).body
+    saved.change { $0.areas[.wrist] = .high }
+    try stores[0].write(now: now + 3) { try $0.save(saved, id: squat) }
+    try sync(at: now + 4)
+    for store in stores {
+        let rules = try #require(try store.read { try $0.find(SavedExercise.self, squat) }).body.rules
+        #expect(rules.rest == 240 && rules.areas[.wrist] == .high)
+    }
+    try stores[0].write(now: now + 5) { try $0.saveRest(150, of: squat, on: today, now: now + 5) }
+    try sync(at: now + 6)
+    for store in stores { #expect(try store.read { try $0.chosenRests() }[squat.text] == 150) }
+    #expect(try stores[1].read { try $0.inputCounter() } == counter, "No pick is made anew for it")
+}
+
+@Test func aRestHasOneReminder() {
+    let rest = LiftSession.Break(start: now, seconds: 180)
+    func alarm(
+        _ sources: [RestAlarm.Source], isMeasuring: Bool, isInFront: Bool, late: Double = 0
+    ) -> [RestAlarm.Way] {
+        var alarm = RestAlarm()
+        return sources.compactMap {
+            alarm.remind(
+                of: rest, from: $0, isMeasuring: isMeasuring, isInFront: isInFront, now: rest.end + late)
+        }
+    }
+    let orders: [[RestAlarm.Source]] = [
+        [.timer, .notification], [.notification, .timer], [.timer, .timer],
+    ]
+    for order in orders {
+        #expect(alarm(order, isMeasuring: true, isInFront: false) == [.haptic])
+        #expect(alarm(order, isMeasuring: false, isInFront: true) == [.haptic])
+        #expect(alarm(order, isMeasuring: true, isInFront: true, late: 6).isEmpty)
+    }
+    // The app can play nothing now, so only the notification of the system is left.
+    #expect(alarm(orders[0], isMeasuring: false, isInFront: false) == [.notification])
+    #expect(alarm(orders[1], isMeasuring: false, isInFront: false) == [.notification])
+    #expect(!RestAlarm().needsNotification(rest, isMeasuring: true, now: now))
+    #expect(RestAlarm().needsNotification(rest, isMeasuring: false, now: now))
+}
+
+@Test func aRestChangedDuringTheLiftCountsAtOnce() async throws {
+    let pair = try await Pair().withWorkouts()
+    let (plan, pick, known) = try pair.liftDay(at: now)
+    var lift = try pair.watch.store.startLift(plan, pick, known, now: now, in: zone).lift
+    func log(_ reps: Int) throws {
+        let set = try #require(lift.current)
+        try pair.watch.store.write(now: now + 60) { lift = try $0.log(set, reps: reps, in: lift) }
+    }
+    while lift.current?.role == .warmup { try log(5) }
+    try log(5)
+    let id = try #require(lift.exercises.first).plan.exercise.id
+    #expect(lift.rested([:])?.seconds == 180 && lift.rested([id: 240])?.seconds == 240)
+    #expect(lift.rested([id: 240])?.start == lift.rested?.start)
+    // After missed reps the longer one of the two.
+    let last = try #require(lift.lastLogged)
+    try pair.watch.store.write(now: now + 60) { lift = try $0.log(last, reps: 3, in: lift) }
+    #expect(lift.rested([id: 240])?.seconds == 300 && lift.rested([id: 400])?.seconds == 400)
+}

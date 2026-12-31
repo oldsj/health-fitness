@@ -111,7 +111,8 @@ extension LiftBook {
             plan.warmUps = warmUps(for: draft, isWarm: isWarm)
             worked.formUnion(draft.exercise.mainMuscles.union(draft.exercise.helperMuscles))
 
-            let rest = draft.exercise.rest ?? (draft.isMain ? config.rest : config.restSmaller)
+            let isLong = draft.isMain || draft.exercise.needsLongRest
+            let rest = draft.exercise.rest ?? (isLong ? config.rest : config.restSmaller)
             for index in plan.sets.indices {
                 var seconds = index == 0 && plan.warmUps.isEmpty ? 0 : rest
                 if shortRests, plan.sets[index].role != .top {
