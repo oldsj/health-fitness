@@ -38,7 +38,7 @@ Sat 2026-03-07 ride 90 min
 Sun 2026-03-08 run long 7.25 mi
 
 Week of 2026-03-09
-Mon 2026-03-09 lift 45 min
+Mon 2026-03-09 run easy 6 km + lift 45 min
 Sun 2026-03-15 run long 12 km
 ";
 
@@ -150,7 +150,17 @@ fn anything_else_makes_it_a_draft() {
         ("ride 90 min", "ride 90 min 30 km"),
         ("lift 45 min", "lift A"),
         ("lift 45 min", "short lift"),
-        ("lift 45 min", "lift + run easy 5 km"),
+        ("lift 45 min", "ride 20 min + lift"),
+        ("lift 45 min", "rest"),
+        ("lift 45 min", "run easy 2 km"),
+        ("lift 45 min", "run long 8 km"),
+        ("lift 45 min", "race"),
+        (" + lift 45 min", ", lift 45 min"),
+        (" + lift 45 min", " and lift 45 min"),
+        (" + lift 45 min", "+lift 45 min"),
+        ("run easy 6 km + lift 45 min", "rest + lift"),
+        ("run easy 6 km + lift 45 min", "lift + lift"),
+        ("ride 90 min", "run threshold: 20 min threshold"),
         ("run long 12 km", "race 10 km"),
         ("run easy 400 m", "run steady 400 m"),
         ("run easy 400 m", "easy run 400 m"),
@@ -182,6 +192,41 @@ fn anything_else_makes_it_a_draft() {
     assert_eq!((ready(&weeks(15)), ready(&weeks(17))), (15, 0));
 }
 
+#[test]
+fn two_workouts_on_one_day_are_both_ready() {
+    for (words, expected) in [
+        ("run easy 6 km + lift", "easy 6 km + lift"),
+        ("lift 30 min + run easy 6 km", "lift 30 min + easy 6 km"),
+        ("ride 40 min + walk 20 min", "ride 40 min + walk 20 min"),
+        (
+            "run threshold: 10 min easy, 20 min threshold + lift",
+            "hard + lift",
+        ),
+        (
+            "lift + run threshold: 10 min easy, 20 min threshold",
+            "lift + hard",
+        ),
+    ] {
+        let plan = plan(&format!("Week of 2026-03-02\nThu 2026-03-05 {words}"), None);
+        let (date, all) = plan.weeks[0].days[0].ready().unwrap();
+        assert_eq!((date, said(all).as_str()), (day("2026-03-05"), expected));
+    }
+}
+
+#[test]
+fn a_day_that_is_over_is_never_offered() {
+    // Today is Wednesday.
+    let plan = plan(
+        "Week of 2026-02-23\nTue 2026-02-24 lift\nWed 2026-02-25 rest\nThu 2026-02-26 lift",
+        None,
+    );
+    assert!(!plan.is_draft);
+    let days = &plan.weeks[0].days;
+    let ready: Vec<_> = days.iter().map(|it| it.ready().map(|it| it.0)).collect();
+    let on = |it| Some(day(it));
+    assert_eq!(ready, [None, on("2026-02-25"), on("2026-02-26")]);
+}
+
 /// Texts that an earlier reader got wrong, each with a day that it should not have offered.
 #[test]
 fn a_draft_is_never_ready() {
@@ -208,6 +253,11 @@ fn a_draft_is_never_ready() {
     }
 }
 
+fn said(all: &[Workout]) -> String {
+    let words = all.iter().map(|it| format!("{}{}", name(it), length(it)));
+    words.collect::<Vec<_>>().join(" + ")
+}
+
 /// Every day with a date that a draft fills in, in a few words.
 fn filled(plan: &Proposal) -> Vec<String> {
     assert!(plan.is_draft);
@@ -217,11 +267,7 @@ fn filled(plan: &Proposal) -> Vec<String> {
         let (Reading::Draft(all), When::On(date)) = (day.reading(), day.when) else {
             continue;
         };
-        let words: Vec<_> = all
-            .iter()
-            .map(|it| format!("{}{}", name(it), length(it)))
-            .collect();
-        days.push(format!("{} {}", &date.to_string()[5..], words.join(" + ")));
+        days.push(format!("{} {}", &date.to_string()[5..], said(all)));
     }
     days
 }

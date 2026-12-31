@@ -4,7 +4,7 @@
 //! Week of 2026-03-02
 //! Mon 2026-03-02 rest
 //! Tue 2026-03-03 run threshold: 15 min easy, 3 x 8 min threshold / 2 min easy, 10 min easy
-//! Wed 2026-03-04 lift
+//! Wed 2026-03-04 run easy 6 km + lift
 //! ```
 //!
 //! It isn't read a second time. What was read is **written again**, and the text has to be the same, letter for letter.
@@ -62,11 +62,15 @@ fn day_line(day: &PlanDay) -> Option<String> {
     let [entry] = day.entries.as_slice() else {
         return None;
     };
-    let [workout] = entry.workouts.as_deref()? else {
+    let workouts = entry.workouts.as_deref()?;
+    let is_rest = workouts.iter().any(|it| it.kind == Kind::Rest);
+    // `content` has at most two, and never the same kind twice.
+    if workouts.is_empty() || workouts.len() > if is_rest { 1 } else { 2 } {
         return None;
-    };
+    }
+    let words: Option<Vec<String>> = workouts.iter().map(workout_words).collect();
     let weekday = WEEKDAYS.get(usize::from(date.weekday()).checked_sub(1)?)?;
-    Some(format!("{weekday} {date} {}", workout_words(workout)?))
+    Some(format!("{weekday} {date} {}", words?.join(" + ")))
 }
 
 fn workout_words(all: &Workout) -> Option<String> {

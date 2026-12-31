@@ -104,18 +104,22 @@ fn assert_example(plan: &Proposal, long: Length) {
         ..whole(Kind::HardRun(Some(Session::Threshold)), None, None)
     };
     let expected = [
-        whole(Kind::Rest, None, None),
-        threshold,
-        whole(LIFT, None, None),
-        whole(Kind::Rest, None, None),
-        whole(Kind::EasyRun, Some(40), None),
-        whole(Kind::Ride, Some(60), None),
-        whole(Kind::LongRun, None, Some(long)),
+        vec![whole(Kind::Rest, None, None)],
+        vec![threshold],
+        vec![whole(LIFT, None, None)],
+        vec![whole(Kind::Rest, None, None)],
+        // Both of them, in order.
+        vec![
+            whole(Kind::EasyRun, Some(40), None),
+            whole(LIFT, None, None),
+        ],
+        vec![whole(Kind::Ride, Some(60), None)],
+        vec![whole(Kind::LongRun, None, Some(long))],
     ];
     assert_eq!(week.days.len(), 7);
     for (index, (found, expected)) in week.days.iter().zip(&expected).enumerate() {
         let date = day("2026-03-02").plus(i32::try_from(index).unwrap());
-        assert_eq!(found.ready(), Some((date, std::slice::from_ref(expected))));
+        assert_eq!(found.ready(), Some((date, expected.as_slice())));
     }
 }
 
@@ -155,6 +159,11 @@ fn reads_what_the_app_asks_claude_for() {
         let plan = plan(&talk);
         assert_eq!(plan.weeks[0].start, Some(day("2026-03-09")));
         assert!(plan.is_draft);
+
+        // The same with an answer that is ready by itself.
+        let talk = read(&format!("{question}\n{lines}\n"), &setup()).unwrap();
+        assert!(talk.is_draft);
+        assert!(talk.weeks[0].days.iter().all(|it| it.ready().is_none()));
     }
 
     let kinds = example(rest, "The kinds are: ", ".");

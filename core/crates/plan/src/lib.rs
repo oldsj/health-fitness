@@ -50,7 +50,8 @@ const MOST_TRIES: usize = 4;
 /// the whole talk, doesn't mean the example in it, or what was said before it.
 const END_OF_QUESTION: &str = "That week is only an example. \
     The kinds are: rest, run easy, run long, run threshold, ride, lift, walk. \
-    One kind for each day, lengths in min, km or mi, and no other words.";
+    One for each day, or two at most, such as a run and a lift, with \" + \" between them. \
+    Lengths in min, km or mi, and no other words.";
 
 /// What the text doesn't say itself.
 #[derive(Clone, PartialEq, Eq, Debug)]

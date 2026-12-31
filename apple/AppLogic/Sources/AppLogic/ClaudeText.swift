@@ -289,12 +289,13 @@ private struct ClaudeText {
             Tue \(date(1)) run threshold: 15 min easy, 3 x 8 min threshold / 2 min easy, 10 min easy
             Wed \(date(2)) lift
             Thu \(date(3)) rest
-            Fri \(date(4)) run easy 40 min
+            Fri \(date(4)) run easy 40 min + lift
             Sat \(date(5)) ride 60 min
             Sun \(date(6)) run long \(isMetric ? 12 : 8) \(unit)
 
             That week is only an example. The kinds are: rest, run easy, run long, run threshold, ride, lift, walk. \
-            One kind for each day, lengths in min, km or mi, and no other words.
+            One for each day, or two at most, such as a run and a lift, with " + " between them. \
+            Lengths in min, km or mi, and no other words.
             """
     }
 

@@ -97,7 +97,7 @@ Mon 2026-03-02 rest
 Tue 2026-03-03 run threshold: 15 min easy, 3 x 8 min threshold / 2 min easy, 10 min easy
 Wed 2026-03-04 lift
 Thu 2026-03-05 rest
-Fri 2026-03-06 run easy 40 min
+Fri 2026-03-06 run easy 40 min + lift
 Sat 2026-03-07 ride 60 min
 Sun 2026-03-08 run long 12 km
 ```
@@ -105,9 +105,9 @@ Sun 2026-03-08 run long 12 km
 **A pasted day is ready only if the whole text is written like this, letter for letter.** One word more, wherever it stands and also if it is only a greeting, makes all of it a draft.
 
 - **The week:** "Week of" and the full date of its Monday. Up to 16 weeks, in order.
-- **A day:** three letters, the full date and one workout. Each date once, in order and inside its week. A day may be missing, and then the plan says nothing about it.
+- **A day:** three letters, the full date and one workout, or two with ` + ` between them, such as `run easy 6 km + lift`. Two at most, no rest beside another, and not the same kind twice: two runs are a draft. Each date once, in order and inside its week. A day may be missing, and then the plan says nothing about it.
 - **A workout:** `rest`, `lift`, or `run easy`, `run long`, `ride` or `walk` with how much of it. A lift may have its minutes.
-- **A hard run:** `run threshold:` and its steps, with a comma between them. A step is a length with `easy` or `threshold`, or repeats such as `3 x 8 min threshold / 2 min easy`.
+- **A hard run:** `run threshold:` and its steps, with a comma between them. A step is a length with `easy` or `threshold`, or repeats such as `3 x 8 min threshold / 2 min easy`. With a single step and no repeats, such as `run threshold: 20 min threshold`, it is a draft.
 - **A length:** `40 min`, `90 s`, `12 km`, `7.5 km`, `400 m` or `8 mi`, each in only one way: "90 min", not "1 h 30 min", and "8 km", not "8.0 km".
 - **Around it** only empty lines, the edges of a block and the marks of a chat for a list or bold.
 
@@ -115,7 +115,7 @@ The reader doesn't check this word by word. It writes again what it read, and th
 
 **What the format can't say,** so that a plan with one of these is a draft:
 
-- two workouts on one day, such as a run and a lift
+- three workouts on one day, or two of a kind
 - a race
 - a hard run other than threshold, or a threshold run without its steps
 - a run with walking breaks
