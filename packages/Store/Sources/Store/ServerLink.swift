@@ -189,8 +189,9 @@ extension Reader {
             arguments: [link.turn.text, link.storeID?.text])!
     }
 
-    /// This phone was new when it met the server, which has data. A sore spot or a stop can be among it, so there is no
-    /// pick before it is here. A phone in use has its own, and never waits, see `Writer.startServerOver`.
+    /// This phone was new or installed again when it met the server, which has data. A sore spot or a stop can be among
+    /// it, so there is no pick before it is here. A phone in use has its own, and never waits, see
+    /// `Writer.startServerOver`.
     public func waitsForServer() throws -> Bool {
         try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM server WHERE waits)")!
     }
@@ -333,8 +334,10 @@ extension Writer {
     /// The server has this data in a store that the phone doesn't know, such as after a restore. Everything goes on
     /// the list again, because that store may lack any of it, and what it has comes from its start.
     ///
-    /// A phone that was never used waits until it has what isn't a reading. One that has a pick, a workout, a run or a
-    /// lift goes on with what it knows, and so does one that had everything of this user once.
+    /// A new phone waits until it has what isn't a reading. One in use goes on with what it knows, and so does one that
+    /// had everything of this user once. In use is a phone with a lift of its own, or with a sore spot or an answer from
+    /// an earlier day. The rest says nothing: after the app was installed again, Health brings the workouts back, and
+    /// with them a week, a pick and the first questions. So does a file with the lifts of another app.
     ///
     /// - Parameters:
     ///   - isEmpty: The store has nothing.
@@ -346,15 +349,17 @@ extension Writer {
         try db.execute(
             sql: """
                 UPDATE server SET waits = NOT :empty AND NOT has_read_others AND (waits OR NOT (
-                    EXISTS (SELECT 1 FROM pick) OR EXISTS (SELECT 1 FROM workout)
-                    OR EXISTS (SELECT 1 FROM run_session) OR EXISTS (SELECT 1 FROM lift_event))),
+                    EXISTS (SELECT 1 FROM lift_session s WHERE NOT EXISTS (
+                        SELECT 1 FROM lift_event e WHERE e.session_id = s.id AND \(ImportMark.isMarked("e"))))
+                    OR EXISTS (SELECT 1 FROM pain_issue WHERE opened_on < :today)
+                    OR EXISTS (SELECT 1 FROM answer WHERE edited_at < :yesterday))),
                 user_id = :user, store_id = :store, cursor = 0, others_cursor = 0, has_read_all = 0,
                 began_at = :now, began_on = COALESCE(began_on, :today), sent_all_at = NULL, lifts_sent = 0,
                 backup_at = NULL, problem = NULL, unread_from = NULL
                 """,
             arguments: [
                 "empty": isEmpty, "user": user.text, "store": store.text, "now": now.text,
-                "today": today.text,
+                "today": today.text, "yesterday": Moment(now.date.addingTimeInterval(-86_400)).text,
             ])
         try connect(to: ServerLink.peer, sending: agreed(kinds))
     }

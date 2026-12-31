@@ -560,10 +560,17 @@ private let weight: Set = [
 }
 
 /// A new phone gets what decides about a run before years of readings, and offers none while it doesn't have it. Also if
-/// the app is closed on the way.
-@Test func aNewPhoneHearsOfASoreSpotFirst() async throws {
+/// the app is closed on the way. The same after the app was installed again: Health is read first, so there is a run
+/// already, and the first question was answered.
+@Test(arguments: [false, true]) func aNewPhoneHearsOfASoreSpotFirst(isInstalledAgain: Bool) async throws {
     let server = FakeServer()
     let old = try Client(server)
+    let phone = try await isInstalledAgain ? Pair().phone : Phone()
+    if isInstalledAgain {
+        try phone.store.write(now: now) { try $0.answer("nothing_older_health", .bool(true), on: today) }
+        #expect(try phone.known().hasPlan && !phone.known().decide().limits.allowsNoRun)
+        try old.phone.store.merge(Array(phone.store.read { try $0.records(of: [.workout]) }.prefix(1)))
+    }
     try old.readHealth(days: 2_000)
     await old.run()
     let knee = try old.phone.openKnee()
@@ -571,14 +578,19 @@ private let weight: Set = [
     await old.run(at: after(2))
     server.set { $0.page = 1 }
 
-    let new = try Client(server)
+    let new = try Client(server, on: phone)
     // Whose data it is, whether there is any, and then only a part of what isn't a reading.
     server.set { $0.cuts = [nil, nil, nil, .beforeTheServer] }
     await new.run(at: after(3))
     #expect(try new.known().waitsForServer && !new.known().hasPlan && new.readings().isEmpty)
     // The watch gets a day all the same, or it could record nothing.
-    #expect(try !new.known().isPastRead && Exchange(new.phone.store, file: new.phone.file).isDay(new.known()))
-    server.set { $0.cuts = [nil, nil, nil, nil, .beforeTheServer] }
+    #expect(try new.known().isPastRead == isInstalledAgain)
+    #expect(try Exchange(new.phone.store, file: new.phone.file).isDay(new.known()))
+    // One that was in use before sends its own too, and hears of that again.
+    server.set {
+        $0.cuts = Array(repeating: nil, count: isInstalledAgain ? 1 : 4) + [.beforeTheServer]
+        if isInstalledAgain { $0.page = 500 }
+    }
     let heard = Mutex(0)
     let store = new.phone.store
     _ = await new.sync.run(
@@ -591,6 +603,7 @@ private let weight: Set = [
     let known = try new.known()
     #expect(known.spots.count == 1 && !known.waitsForServer && (1...3).contains(heard.withLock { $0 }))
     #expect(try !new.link.hasReadAll && new.readings().count < 10)
+    #expect(known.hasPlan == isInstalledAgain && known.decide().limits.allowsNoRun)
 
     server.set { ($0.page, $0.cuts) = (500, []) }
     await new.run(at: after(5))
@@ -619,11 +632,16 @@ extension Client {
     }
 }
 
-/// A phone that has a pick keeps it, whatever the server has and however often the connection ends. Today is made again
-/// when the sore spot is here.
-@Test func aPhoneInUseNeverWaits() async throws {
+/// A phone with a lift of its own, or an answer from before, keeps its pick, whatever the server has and however often the
+/// connection ends. Today is made again when the sore spot is here.
+@Test(arguments: [true, false]) func aPhoneInUseNeverWaits(hasLift: Bool) async throws {
     let server = FakeServer()
     let phone = try await Pair().phone
+    if hasLift {
+        try phone.store.merge(anotherLift())
+    } else {
+        try phone.store.write(now: after(-2 * 24 * 60)) { try $0.answer("was_race", .bool(false), on: today) }
+    }
     _ = try await Client.owner(of: phone, at: server)
     let client = try Client(server, on: phone)
     server.set { $0.cuts = [nil, nil, nil, .beforeTheServer] }
@@ -1046,9 +1064,9 @@ private func answer(
     #expect(try client.link.warnings(now: after(49 * 60)) == [.notAllSent, .noBackup])
     try client.sync.stop(now: now)
     #expect(try state.needsCopy(now: now, lifts: lifts, server: client.link) == .liftsHaveNone)
-}
     // Nor does it say that the server has a copy, though this phone had all of it once.
     var copied = state
     copied.copyWasSaved(in: "/Server/Copies", at: now, lifts: lifts)
     #expect(try client.link.hasReadOthers)
     #expect(try copied.needsCopy(now: twoWeeks, lifts: lifts, server: client.link) == .other)
+}
