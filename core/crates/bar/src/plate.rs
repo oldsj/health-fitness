@@ -2,6 +2,8 @@
 //! precision so a change in light doesn't change the apparent plate size.
 use crate::{Layout, Picture};
 
+use std::f64::consts::TAU;
+
 pub type XY = (f64, f64);
 pub type Circle = (f64, f64, f64);
 pub struct Plate {
@@ -18,7 +20,8 @@ fn hue([r, g, b]: [u8; 3]) -> f32 {
         return -1.;
     }
     if high == r {
-        60. * ((g - b) / d).rem_euclid(6.)
+        let part = (g - b) / d;
+        60. * if part < 0. { part + 6. } else { part }
     } else if high == g {
         60. * ((b - r) / d + 2.)
     } else {
@@ -56,23 +59,27 @@ pub fn find(picture: &Picture, color: Option<f32>) -> Vec<Plate> {
     let mut stack = Vec::new();
     let mut pixels = Vec::new();
     let mut hues = Vec::new();
+    let mut patches = 0.;
     for start in 0..mask.len() {
         let seed = mask[start];
         if seed < 0. || color.is_some_and(|c| !similar(c, seed)) {
             continue;
         }
-        mask[start] = -1.;
+        // Marks the pixels of this patch. Anything below 0 has no hue, or none that is still to be looked at.
+        patches += 1.;
+        let mark = -1. - patches;
+        mask[start] = mark;
         stack.push(start);
         pixels.clear();
         hues.clear();
         hues.push(seed);
         while let Some(i) = stack.pop() {
-            pixels.push(i);
             let (x, y) = (i % w, i / w);
+            pixels.push((x, y));
             let mut visit = |j: usize| {
                 if similar(color.unwrap_or(seed), mask[j]) {
                     hues.push(mask[j]);
-                    mask[j] = -1.;
+                    mask[j] = mark;
                     stack.push(j);
                 }
             };
@@ -92,7 +99,7 @@ pub fn find(picture: &Picture, color: Option<f32>) -> Vec<Plate> {
         if pixels.len() < 300 || pixels.len() > w * h / 2 {
             continue;
         }
-        let c = circle(&pixels, w);
+        let c = circle(&pixels, |x, y| x < w && y < h && mask[y * w + x] == mark);
         if !(15.0..=(w.min(h) as f64 / 2.)).contains(&c.2) {
             continue;
         }
@@ -138,7 +145,7 @@ fn edges(picture: &Picture, c: Circle) -> Vec<XY> {
     };
     let mut edge = Vec::new();
     for i in 0..120 {
-        let (dy, dx) = (i as f64 * std::f64::consts::TAU / 120.).sin_cos();
+        let (dy, dx) = (i as f64 * TAU / 120.).sin_cos();
         let mut values = [0.; 15];
         for (k, value) in values.iter_mut().enumerate() {
             let r = c.2 + k as f64 - 7.;
@@ -167,18 +174,25 @@ fn edges(picture: &Picture, c: Circle) -> Vec<XY> {
     edge
 }
 
-/// Fits a circle to the outer edge, leaving out what doesn't lie on it.
-fn circle(pixels: &[usize], w: usize) -> Circle {
+/// Fits a circle to the outer edge of a patch, leaving out what doesn't lie on it. `inside` says whether a pixel belongs to
+/// the patch.
+fn circle(pixels: &[(usize, usize)], inside: impl Fn(usize, usize) -> bool) -> Circle {
     let n = pixels.len() as f64;
-    let mx = pixels.iter().map(|i| (i % w) as f64).sum::<f64>() / n;
-    let my = pixels.iter().map(|i| (i / w) as f64).sum::<f64>() / n;
+    let mx = pixels.iter().map(|p| p.0).sum::<usize>() as f64 / n;
+    let my = pixels.iter().map(|p| p.1).sum::<usize>() as f64 / n;
     const RAYS: usize = 90;
     let mut far = [(0.0f64, 0.0f64, 0.0f64); RAYS];
-    for &i in pixels {
-        let (x, y) = ((i % w) as f64, (i / w) as f64);
+    for &(u, v) in pixels {
+        let (x, y) = (u as f64, v as f64);
         let (dx, dy) = (x - mx, y - my);
-        let a = dy.atan2(dx).rem_euclid(std::f64::consts::TAU);
-        let k = ((a / std::f64::consts::TAU * RAYS as f64) as usize).min(RAYS - 1);
+        // An angle takes long to work out, and only the rim counts. If the patch goes on from here both sideways and up or
+        // down, one of those two is on the same ray and further out. Closer than 21 pixels both can be on other rays.
+        let next = |at: usize, d: f64| if d < 0. { at.wrapping_sub(1) } else { at + 1 };
+        if dx * dx + dy * dy > 441. && inside(next(u, dx), v) && inside(u, next(v, dy)) {
+            continue;
+        }
+        let a = dy.atan2(dx).rem_euclid(TAU);
+        let k = ((a / TAU * RAYS as f64) as usize).min(RAYS - 1);
         let d = dx.hypot(dy);
         if d > far[k].0 {
             far[k] = (d, x, y);
@@ -227,7 +241,8 @@ pub fn fit(edge: &[XY], mut c: Circle, radius: Option<f64>) -> Circle {
     c
 }
 pub fn off(e: (f64, f64), c: (f64, f64, f64)) -> f64 {
-    (e.0 - c.0).hypot(e.1 - c.1) - c.2
+    let (x, y) = (e.0 - c.0, e.1 - c.1);
+    (x * x + y * y).sqrt() - c.2
 }
 
 fn through(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> Option<(f64, f64, f64)> {

@@ -10,17 +10,18 @@ SWIFT_FILES = packages/*/Package.swift packages/*/Sources packages/*/Tests apple
 	apple/Demo apple/Design/Package.swift apple/Design/Sources apple/Design/Tests \
 	apple/RunPlan/Package.swift apple/RunPlan/Sources apple/RunPlan/Tests \
 	apple/RunRecorder/Package.swift apple/RunRecorder/Sources apple/RunRecorder/Tests \
+	apple/BarVideo/Package.swift apple/BarVideo/Sources apple/BarVideo/Tests \
 	apple/Probe/Logic/Package.swift apple/Probe/Logic/Sources apple/Probe/Logic/Tests \
 	apple/Probe/Shared apple/Probe/Phone apple/Probe/Watch tools/apple/stubs
 
-CHECKS = core core-rust store design app-logic run-plan run-recorder probe-logic apps bar server lint-rust types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
-MAC_CHECKS = store design app-logic run-plan run-recorder probe-logic apps project
+CHECKS = core core-rust store design app-logic run-plan run-recorder probe-logic bar-video apps bar server lint-rust types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
+MAC_CHECKS = store design app-logic run-plan run-recorder probe-logic bar-video apps project
 
 # The Mac is shared, so one part at a time.
 JOBS ?= 1
 
 # Only these need Xcode. The Mac may still point at the command line tools, so name it here.
-XCODE_PARTS = build-apps probe-build probe-phone probe-watch testflight testflight-archive testflight-send device-build device-install
+XCODE_PARTS = bar-video build-apps probe-build probe-phone probe-watch testflight testflight-archive testflight-send device-build device-install
 DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
 $(XCODE_PARTS): export DEVELOPER_DIR := $(DEVELOPER_DIR)
 
@@ -91,6 +92,10 @@ run-recorder:
 probe-logic:
 	@$(STEP) $@ swift test --package-path apple/Probe/Logic
 
+# A drawn video through AVFoundation and the Rust core. Needs Xcode, and Rust from rustup.
+bar-video:
+	@$(STEP) $@ sh -c 'tools/apple/rust-core.sh && swift test --package-path apple/BarVideo'
+
 # Type-checks the test app with the macOS SDK. Not a build: see the script.
 apps:
 	@$(STEP) $@ tools/apple/typecheck.sh
@@ -136,7 +141,7 @@ build-apps: project
 	@for scheme in App Probe; do \
 		xcodebuild build -quiet -project apple/App.xcodeproj -scheme $$scheme -configuration Debug \
 			-destination 'generic/platform=iOS Simulator' -derivedDataPath apple/DerivedData \
-			CODE_SIGNING_ALLOWED=NO || exit 1; \
+			ARCHS=arm64 CODE_SIGNING_ALLOWED=NO || exit 1; \
 		echo "ok    built $$scheme"; \
 	done
 

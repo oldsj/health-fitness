@@ -1,14 +1,9 @@
 //! Associate like-colored circles before selecting the moving one. Undo
 //! camera roll and perspective on the edge, then fit in the plane of the bar.
 use crate::{
-    Reason, Sample,
+    Frame, Reason, Sample,
     plate::{self, Circle, Plate, XY},
 };
-
-pub struct Frame {
-    pub time: f64,
-    pub plates: Vec<Plate>,
-}
 
 type Track<'a> = Vec<(usize, &'a Plate)>;
 
@@ -86,6 +81,7 @@ fn moving<'a>(frames: &[&'a Frame]) -> Result<Track<'a>, Reason> {
 
 pub struct Camera {
     pub center: XY,
+    /// In degrees, and with it how the frame has to be turned.
     pub lean: f64,
     pub tilt: Option<f64>,
     pub radius: f64,

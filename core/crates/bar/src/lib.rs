@@ -9,7 +9,7 @@ mod clip;
 mod plate;
 mod track;
 
-pub use clip::{Cleans, Clip, Layout, Picture, Setup, Side};
+pub use clip::{Cleans, Clip, Frame, Layout, Picture, Setup, Side};
 
 /// Why there is no number, in plain words.
 pub type Reason = &'static str;
@@ -48,9 +48,11 @@ pub fn cadence(times: &[f64]) -> Result<f64, Reason> {
             "The frame rate is too low or the video was stretched. Use the high-speed original.",
         );
     }
+    // Apple's usual time base counts in 1/600 s, so at 240 frames a second they are 2 or 3 of those apart. A missing
+    // frame is at least 2 more than that.
     if steps
         .iter()
-        .any(|s| (s - dt).abs() > (dt * 0.2).max(0.00101))
+        .any(|s| (s - dt).abs() > (dt * 0.2).max(1.01 / 600.))
     {
         return Err(TIMES);
     }

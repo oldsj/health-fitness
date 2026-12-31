@@ -45,12 +45,32 @@ A video that misses one of these gets its reason and no number, where the progra
 
 `core/crates/bar`, in Rust, does everything after reading the video: finding the plate, following it, and working out the reps. It has no dependencies.
 
-- **It takes one frame at a time,** with the time it was captured, and keeps only the edges it found, never the picture. So a clip at 240 frames a second doesn't fill a phone's memory. It takes at most 2 minutes at that rate.
+- **It takes one frame at a time,** with the time it was captured, and keeps only the edges it found, never the picture. So a clip at 240 frames a second doesn't fill a phone's memory. It takes at most 2 minutes at that rate. The caller may look at several frames at once and hand them in in any order.
 - **At the end it gives the reps, or one plain reason.** Never both.
 - **What comes with the clip:** the plate's size (45 cm unless changed), and lean and tilt if they are known.
 - **The lifter's side is asked, but not needed.** The path alone can't tell it: a bar that swings away first looks like one that is pulled in, filmed from the other side. Heights and speeds are the same either way. Only "toward" and "away" need the side, so it can be asked after the result, and changing it measures nothing again.
 
 `tools/bar` adds what only a Mac needs: reading the file with ffmpeg, the report and the command line.
+
+**On the phone,** the package `apple/BarVideo` reads the video with Apple's AVFoundation and lends each frame to the crate, through [the join to Swift](architecture.md#the-join-to-swift). No screen uses it yet. One call does all of it:
+
+```swift
+let cleans = try await BarVideo.cleans(in: AVURLAsset(url: file)) { progress in }
+```
+
+- **It gives the reps,** each with its path, or throws a `BarError` whose `reason` can be shown as it is. Canceling the task stops it. Nothing is logged, and no frame is written to disk.
+- **Frames are made smaller while they are decoded,** to at most 960 on the long side. A video that lies on its side isn't turned: the edges are.
+- **A video in HDR** is changed to normal colors first, or a plate would look pale. This hasn't been tried with a real one.
+- **The app has to stay in front.** iOS takes the decoder away from an app in the background, and then the reason says so.
+- **A drawn 10-second clip at 240 frames a second took about 7 seconds** on a Mac with an M1 Max, nearly all of it decoding, with about 150 MB of memory. No phone has been timed.
+
+**Slow motion from Photos can come changed.** Photos plays it at normal speed with a slow part in the middle, and that is also what an app can get: a clip put together with a slow part, or a copy at 30 frames a second. Both are refused with a reason. To get what the camera saved:
+
+1. Pick with `PhotosPicker` and `photoLibrary: .shared()`. Only then does a picked video say which one it is (`itemIdentifier`).
+2. Find it as a `PHAsset`. This needs the user's permission for Photos, and they can give it for single videos.
+3. Ask `PHImageManager` for it with [`version = .original`](https://developer.apple.com/documentation/photos/phvideorequestoptionsversion/original), which leaves out every edit, the slow part too.
+
+Filming in the app needs none of this, and neither does a file from the Files app. Steps 1 to 3 come from Apple's documentation, and nobody has tried them with a real slow-motion video yet. A copy that was slowed evenly and saved again at a high frame rate can't be told from an original.
 
 ### Running the Mac program
 

@@ -36,4 +36,7 @@ node_modules/
 .wrangler/
 target/
 /server/crates/worker/build*/
+/apple/BarVideo/.rust-core
+/apple/BarVideo/RustCore.xcframework/
+/apple/BarVideo/Sources/BarVideo/RustCore.swift
 .DS_Store
