@@ -37,7 +37,7 @@ struct Pair {
         guard
             let day = try phoneSide.day(
                 known.snapshot, lastNight: known.lastNight, wishes: phone.file.state.liftWishes,
-                past: known.pastFacts, now: time)
+                past: known.pastFacts, waitsForServer: known.waitsForServer, now: time)
         else { return false }
         #expect(day.data.count < Exchange.mostBytes)
         try phoneSide.sent(day.sent)

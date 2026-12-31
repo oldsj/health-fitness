@@ -122,15 +122,23 @@ public final class ServerSync: Sendable {
                     // Once for a phone that doesn't know its store, and once if it was switched just now.
                     storesSeen += 1
                     guard storesSeen <= 2 else { throw ServerProblem.oddAnswer }
+                    let start = try await look(into: id, from: 0, link, now: now())
                     var isOwn = link.userID == user
-                    if !isOwn { isOwn = try await canBeOwn(id, link, now: now) }
-                    try write(link, now: now()) { writer in
+                    if !isOwn { isOwn = try await canBeOwn(start, of: id, link, now: now) }
+                    let time = now()
+                    guard let today = LocalMoment(time, in: timeZone)?.day else {
+                        throw ServerProblem.notSaved
+                    }
+                    try write(link, now: time) { writer in
                         guard isOwn else { return try writer.askAboutServer(of: user) }
-                        try writer.startServerOver(store: id, user: user, sending: sends)
+                        try writer.startServerOver(
+                            store: id, user: user, isEmpty: start.cursor == 0, today: Day(today),
+                            sending: sends)
                     }
                     guard isOwn else { return hasChanges }
-                    // Until the rest is here, no screen may offer a run.
-                    if try store.read({ try $0.waitsForServer() }) { await onNews?() }
+                    isLong = true
+                    // The screens say what is still missing, and on a new phone offer no run before it is here.
+                    if try store.read({ try $0.server()?.isGettingRest }) == true { await onNews?() }
                 case .synced(let synced):
                     let taken = try take(
                         synced, for: changes, of: link, isWithoutReadings: isWithoutReadings, now: now(),
@@ -185,30 +193,37 @@ public final class ServerSync: Sendable {
         return (reply, changes)
     }
 
+    /// A part of a store that nothing is taken from or sent to yet, without the readings.
+    private func look(into id: RecordID, from cursor: Int, _ link: ServerLink, now: Date) async throws
+        -> ServerCall.Synced
+    {
+        let reply = try await ask(
+            link, store: id, cursor: cursor, isWithoutReadings: true, isSending: false, now: now
+        ).reply
+        // It was switched just now. The next try begins again.
+        guard case .synced(let page) = reply else { throw ServerProblem.notNow }
+        return page
+    }
+
     /// Looks through a store before anything is taken from it or sent there. A phone that knows no user yet can have the
     /// key of somebody else, and what was brought together once can't be taken apart.
     ///
     /// Each entry of a lift has an ID that was drawn on one device, and each workout one from Apple Health. So one that is
-    /// here and there says that it is the same person. If this phone has lifts, workouts, nights or readings, the server
-    /// has anything at all, and they share none, only the user can tell. A phone without any of it brings nobody's data.
-    private func canBeOwn(_ id: RecordID, _ link: ServerLink, now: @Sendable () -> Date) async throws -> Bool
-    {
+    /// here and there says that it is the same person. If this phone has anything of a person (`Reader.hasOwnData`), the
+    /// server has anything at all, and they share none, only the user can tell.
+    private func canBeOwn(
+        _ start: ServerCall.Synced, of id: RecordID, _ link: ServerLink, now: @Sendable () -> Date
+    ) async throws -> Bool {
         guard try store.read({ try $0.hasOwnData() }) else { return true }
-        var cursor = 0
+        var page = start
         for _ in 0..<Self.mostRequests {
-            // The readings have no such ID, and there can be years of them.
-            let reply = try await ask(
-                link, store: id, cursor: cursor, isWithoutReadings: true, isSending: false, now: now()
-            ).reply
-            // It was switched just now. The next try begins again.
-            guard case .synced(let page) = reply else { throw ServerProblem.notNow }
             for kind in [Kind.liftEvent, .workout] {
                 let ids = page.changes.compactMap { Self.id(of: kind, $0.record) }
                 if try store.read({ try $0.hasAny(of: kind, among: ids) }) { return true }
             }
             // Also if all that it has are readings.
             guard page.hasMore else { return page.cursor == 0 }
-            cursor = page.cursor
+            page = try await look(into: id, from: page.cursor, link, now: now())
         }
         throw ServerProblem.oddAnswer
     }
@@ -303,7 +318,7 @@ public final class ServerSync: Sendable {
                 isDone = try !isWithoutReadings && !synced.hasMore && writer.changesForServer(most: 1).isEmpty
             }
             add(news)
-            // Now the screens can offer a run again.
+            // The screens said that something is missing.
             if isWithoutReadings, !link.hasReadOthers, !synced.hasMore { taken.hasNews = true }
             taken.isDone = isDone
             return taken

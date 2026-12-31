@@ -100,7 +100,7 @@ struct SourcesScreen: View {
                 Text(
                     """
                     To change what the app may read, open the Health app, tap your picture, then \
-                    Apps.\(model.whereHealthGoes)
+                    Apps.\(model.whereHealthGoes)\(again)
                     """)
             }
             Section {
@@ -115,6 +115,15 @@ struct SourcesScreen: View {
         .navigationTitle("Where your data comes from")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $isAskingMore) { MoreHealth() }
+    }
+
+    /// Only with a second phone, or after a new install.
+    private var again: String {
+        guard model.server?.link?.isOn == true else { return "" }
+        return """
+             "Read Apple Health again" also brings back a reading that was deleted on another iPhone, if Apple \
+            Health on this one still has it.
+            """
     }
 
     private var read: String {

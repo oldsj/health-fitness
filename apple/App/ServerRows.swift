@@ -96,7 +96,9 @@ private struct ServerSection: View {
 
         What you delete in Apple Health is deleted there only once this app has read Apple Health again. It looks once \
         a day, and about once a week at what is older than 90 days. It can't while it isn't installed, isn't opened or \
-        has no access. If much is missing at once, it asks you first. From the backups there it is gone 30 days later.
+        has no access. If much is missing at once, it asks you first. At most \(Writer.mostReadingsADay.formatted()) \
+        readings go there in a day, and what you deleted goes first. If a day's are used up, it is deleted there the \
+        next day. From the backups there it is gone 30 days later.
 
         Your weight isn't included, and neither is what gives it away: body mass index, lean mass, body fat, waist, \
         hips, resting and active energy, physical effort and running power. Routes aren't either, or the single \

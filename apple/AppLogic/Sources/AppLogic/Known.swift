@@ -49,8 +49,8 @@ public struct Known: Sendable {
 
     public let moment: LocalMoment
     public var today: LocalDate { moment.day }
-    /// The user's server has sore spots, stops or answers that aren't here yet, such as on a new phone. A stop may be
-    /// among them, so there is no pick before they are.
+    /// On a new phone, and on its watch: the user's server has data that isn't here yet. A stop may be among it, so
+    /// there is no pick before it is.
     public let waitsForServer: Bool
     /// The settings of the engine, with the part of them that is in the profile.
     public let config: Core::Config
@@ -127,7 +127,7 @@ public struct Known: Sendable {
     ) throws {
         guard let moment = LocalMoment(now, in: timeZone) else { throw StoreError.damaged("the date") }
         self.moment = moment
-        waitsForServer = try reader.waitsForServer()
+        waitsForServer = try sent?.waitsForServer ?? reader.waitsForServer()
         let today = moment.day
         let profile = try reader.profile()?.body
         let config = try sent?.snapshot.config ?? Core::Config(reader.config()?.body, profile)

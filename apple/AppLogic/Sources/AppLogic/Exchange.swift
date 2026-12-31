@@ -19,10 +19,13 @@ public struct SentDay: Codable, Equatable, Sendable {
     public var past: PastFacts?
     /// The watch taps the wrist when a rest is over. `nil` is no, also from a version that didn't say.
     public var tapsWhenRestIsOver: Bool?
+    /// The phone is new, and its server may have a sore spot. So there is no pick on the watch either. `nil` is no.
+    public var waitsForServer: Bool?
 
     public init(
         phone: RecordID, made: Date, snapshot: DaySnapshot, lastNight: NightValues? = nil,
-        liftWishes: LiftWishes? = nil, past: PastFacts? = nil, tapsWhenRestIsOver: Bool = false
+        liftWishes: LiftWishes? = nil, past: PastFacts? = nil, tapsWhenRestIsOver: Bool = false,
+        waitsForServer: Bool = false
     ) {
         self.phone = phone.text
         self.made = made
@@ -31,6 +34,7 @@ public struct SentDay: Codable, Equatable, Sendable {
         self.liftWishes = liftWishes
         self.past = past
         self.tapsWhenRestIsOver = tapsWhenRestIsOver ? true : nil
+        self.waitsForServer = waitsForServer ? true : nil
     }
 
     /// Reads what `Exchange.day` made. Throws if a newer version of the app made it.
@@ -164,10 +168,10 @@ public struct Exchange: Sendable {
     }
 
     /// Whether what the phone knows is a day for the watch. One from only a part of the past isn't. But a watch that
-    /// has a day goes by it until there is another, so it has to hear that there is no plan any more. While the phone
-    /// itself doesn't know all sore spots yet, it has nothing to say about a day.
+    /// has a day goes by it until there is another, so it has to hear that there is no plan any more. While a new phone
+    /// waits for its server, the day has no pick, and the watch can record.
     public func isDay(_ known: Known) -> Bool {
-        !known.waitsForServer && (known.isPastRead || known.hasPlan || file.state.lastDay != nil)
+        known.isPastRead || known.hasPlan || known.waitsForServer || file.state.lastDay != nil
     }
 
     /// The day for the watch, or `nil` if the last one said the same. Call `sent` once it is on its way.
@@ -175,7 +179,8 @@ public struct Exchange: Sendable {
     /// - Parameter again: The watch asked for it.
     public func day(
         _ snapshot: DaySnapshot, lastNight: NightValues? = nil, wishes: LiftWishes? = nil,
-        past: PastFacts? = nil, tapsWhenRestIsOver: Bool = false, again: Bool = false, now: Date
+        past: PastFacts? = nil, tapsWhenRestIsOver: Bool = false, waitsForServer: Bool = false,
+        again: Bool = false, now: Date
     ) throws -> (data: Data, sent: LocalState.LastDay)? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
@@ -186,13 +191,14 @@ public struct Exchange: Sendable {
         if let wishes { said.update(data: try encoder.encode(wishes)) }
         if let past { said.update(data: try encoder.encode(past)) }
         if tapsWhenRestIsOver { said.update(data: Data("tapsWhenRestIsOver".utf8)) }
+        if waitsForServer { said.update(data: Data("waitsForServer".utf8)) }
         let hash = said.finalize().map { String(format: "%02x", $0) }.joined()
         let last = file.state.lastDay
         if !again, last?.hash == hash { return nil }
         let made = max(now, last?.made.addingTimeInterval(0.001) ?? now)
         let day = SentDay(
             phone: store.deviceID, made: made, snapshot: snapshot, lastNight: lastNight, liftWishes: wishes,
-            past: past, tapsWhenRestIsOver: tapsWhenRestIsOver)
+            past: past, tapsWhenRestIsOver: tapsWhenRestIsOver, waitsForServer: waitsForServer)
         return (try encoder.encode(day).packed(), LocalState.LastDay(made: made, hash: hash))
     }
 

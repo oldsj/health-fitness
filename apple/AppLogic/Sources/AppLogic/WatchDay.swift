@@ -81,7 +81,8 @@ public struct WatchToday: Sendable {
     /// still on its way from the phone. Then nobody knows whether a run is fine.
     public let pick: Recommendation?
     /// What may be recorded while the past isn't enough for a pick. `nil` once it is, also when the pick can't
-    /// be offered right now: then nothing starts until the rest has come.
+    /// be offered right now: then nothing starts until the rest has come. Also while the phone is new and waits for its
+    /// server.
     public let own: OwnWorkouts?
 }
 

@@ -729,6 +729,7 @@ final class AppModel {
 
     /// Everything once more, for someone who sees that something is missing. What is here stays meanwhile.
     func readAllAgain() async {
+        try? store.write(now: .now) { try $0.takeWhatHealthHas() }
         try? file.update {
             $0.health.readAgain()
             $0.days?.readAgain(today: LocalDate(.now))
@@ -846,7 +847,8 @@ final class AppModel {
         return try exchange.day(
             known.snapshot, lastNight: known.lastNight, wishes: local.liftWishes, past: known.pastFacts,
             // For a watch with a version that knows no more than this.
-            tapsWhenRestIsOver: restReminder != .off, again: again, now: .now)
+            tapsWhenRestIsOver: restReminder != .off, waitsForServer: known.waitsForServer, again: again,
+            now: .now)
     }
 
     private func receive(_ message: Data) {
@@ -910,7 +912,7 @@ final class AppModel {
     func stopSending() {
         _ = attempt("That wasn't saved") {
             try server?.stop()
-            // A run no longer waits for what is there.
+            // Today no longer waits for what is there.
             if known.waitsForServer { try loadChange() }
         }
         cancelNight()

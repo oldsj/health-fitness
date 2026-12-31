@@ -1,4 +1,5 @@
 import Foundation
+import Invented
 import Synchronization
 import Testing
 
@@ -119,6 +120,7 @@ func aCutConnectionLosesAndDoublesNothing(cut: FakeServer.Cut, after good: Int) 
 @Test func aStaleAnswerIsMergedAndEnds() async throws {
     let server = FakeServer()
     let (first, second) = (try Client(server), try Client(server))
+    for client in [first, second] { await client.run() }
     let day = Day(today)
     try first.phone.store.write(now: now) { try $0.saveFeel(.ill, on: day) }
     await first.run()
@@ -334,7 +336,7 @@ func anAnswerToAnOlderKeyNeverCountsForTheNextOne(cut: FakeServer.Cut?, after go
     server.put(try fromElsewhere { try $0.saveFeel(.fine, on: Day(today)) })
     server.set { state in
         state.page = 16
-        state.cuts = [nil, nil, .beforeTheServer]
+        state.cuts = [nil, nil, nil, .beforeTheServer]
     }
     let client = try Client(server)
     let store = client.phone.store
@@ -570,11 +572,10 @@ private let weight: Set = [
     server.set { $0.page = 1 }
 
     let new = try Client(server)
-    // Whose data it is, and then only a part of what isn't a reading.
-    server.set { $0.cuts = [nil, nil, .beforeTheServer] }
+    // Whose data it is, whether there is any, and then only a part of what isn't a reading.
+    server.set { $0.cuts = [nil, nil, nil, .beforeTheServer] }
     await new.run(at: after(3))
     #expect(try new.known().waitsForServer && !new.known().hasPlan && new.readings().isEmpty)
-    #expect(!Exchange(new.phone.store, file: new.phone.file).isDay(try new.known()))
     server.set { $0.cuts = [nil, nil, nil, nil, .beforeTheServer] }
     let heard = Mutex(0)
     let store = new.phone.store
@@ -601,6 +602,122 @@ private let weight: Set = [
     await new.run(at: after(8))
     #expect(try new.known().spots[0].checks.count == old.phone.known().spots[0].checks.count)
     #expect(try new.readings() != old.readings())
+}
+
+extension Client {
+    /// What a server has of whoever uses `phone`: a workout that both know, and a sore spot that only the server does.
+    fileprivate static func owner(of phone: Phone, at server: FakeServer) async throws -> Client {
+        let owner = try Client(server)
+        let workout = try phone.store.read { try $0.records(of: [.workout]) }.prefix(1)
+        try owner.phone.store.merge(Array(workout))
+        _ = try owner.phone.openKnee()
+        await owner.run()
+        server.set { $0.page = 1 }
+        return owner
+    }
+}
+
+/// A phone that has a pick keeps it, whatever the server has and however often the connection ends. Today is made again
+/// when the sore spot is here.
+@Test func aPhoneInUseNeverWaits() async throws {
+    let server = FakeServer()
+    let phone = try await Pair().phone
+    _ = try await Client.owner(of: phone, at: server)
+    let client = try Client(server, on: phone)
+    server.set { $0.cuts = [nil, nil, nil, .beforeTheServer] }
+    await client.run()
+    #expect(try client.link.isGettingRest && client.known().hasPlan && client.known().spots.isEmpty)
+    let hadPlan = Mutex([Bool]())
+    _ = await client.sync.run(
+        now: { after(1) }, in: zone, own: "com.example.app",
+        onNews: {
+            let has = (try? phone.known())?.hasPlan
+            hadPlan.withLock { $0.append(has == true) }
+        })
+    #expect(!hadPlan.withLock { $0.isEmpty || $0.contains(false) })
+    #expect(try !client.link.isGettingRest && client.known().hasPlan && client.known().spots.count == 1)
+
+    // It had everything of this user, so a new start with the key says nothing about waiting either.
+    try client.sync.stop(now: after(2))
+    try client.sync.turnOn(FakeServer.invented, now: after(3))
+    server.set { $0.cuts = [nil, nil, .beforeTheServer] }
+    await client.run(at: after(3))
+    #expect(try client.known().hasPlan && client.link.storeID != nil && !client.link.isGettingRest)
+
+    // Nothing is there, so nobody waits, also on a new phone.
+    let (empty, new) = (FakeServer(), try Phone())
+    empty.set { $0.cuts = [nil, nil, .beforeTheServer] }
+    let first = try Client(empty, on: new)
+    await first.run()
+    #expect(try first.link.storeID != nil && !new.known().waitsForServer)
+}
+
+/// Only the suggestion waits. A run and a lift can be recorded on both, and the watch doesn't pick by itself.
+@Test func aNewPhoneAndItsWatchRecordWhileItWaits() async throws {
+    let server = FakeServer()
+    let used = try await Pair().phone
+    _ = try await Client.owner(of: used, at: server)
+    let pair = try await Pair(.nothing)
+    let client = try Client(server, on: pair.phone)
+    server.set { $0.cuts = [nil, nil, .beforeTheServer] }
+    await client.run()
+    #expect(try pair.phoneSide.isDay(client.known()))
+    // Now its Health would be enough for a pick.
+    try await pair.phone.read(InventedHealth(.runner, now: now, calendar: calendar))
+    try pair.sendDay()
+    let onWatch = try #require(try pair.today())
+    #expect(try client.known().waitsForServer && !client.known().hasPlan)
+    #expect(onWatch.pick == nil && onWatch.own?.run != nil && onWatch.own?.lift != nil)
+    #expect(try client.known().ownWorkouts().run != nil)
+
+    await client.run(at: after(1))
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: after(1))
+    try pair.sendDay(at: after(1))
+    let known = try client.known()
+    #expect(known.hasPlan && known.spots.count == 1)
+    #expect(try pair.today(at: after(1))?.pick != nil)
+}
+
+/// A new phone whose Health has only a part of the years. The server's values stay, whichever of the two it hears of
+/// first, and then nobody writes any more, though the two Healths go on saying something else.
+@Test(arguments: [true, false]) func twoPhonesThatDifferComeToRest(isHealthFirst: Bool) async throws {
+    let server = FakeServer()
+    let old = try Client(server)
+    let all = { (ago: Int) in Double(ago + 1_000) }
+    let half = { (ago: Int) in ago < 40 ? Double(ago + 1) : nil }
+    try old.readHealth(days: 100, all)
+    await old.run()
+
+    let new = try Client(server, isOn: false)
+    if isHealthFirst { try new.readHealth(days: 100, at: after(1), half) }
+    try new.sync.turnOn(FakeServer.invented, now: after(2))
+    await new.run(at: after(2))
+    if let user = try new.link.asksAbout {
+        try new.sync.isOwn(user, now: after(3))
+        await new.run(at: after(3))
+    }
+    var last: [Int] = []
+    for round in 0..<4 {
+        for client in [new, old] {
+            let time = after(Double(10 + round))
+            try client.readHealth(days: 100, at: time, client.vault === new.vault ? half : all)
+            await client.run(at: time)
+        }
+        last.append(server.state.withLock { $0.last })
+    }
+    #expect(last[1...].allSatisfy { $0 == last[0] }, "\(last)")
+    for client in [new, old] {
+        let values = try client.readings().map(\.value)
+        // Only today is newer on the new phone.
+        #expect(try values == (1..<100).reversed().map(all) + [1] && client.waiting.isEmpty)
+    }
+
+    // Its Health fills up, and from then on what changes in it counts.
+    try new.readHealth(days: 100, at: after(20), all)
+    try new.readHealth(days: 100, at: after(21)) { $0 == 50 ? 7 : all($0) }
+    await new.run(at: after(21))
+    await old.run(at: after(22))
+    #expect(try old.readings()[49].value == 7 && old.records == server.records)
 }
 
 /// The app was deleted, and Health is read again before the key is there. Nothing goes up a second time, and what was
@@ -666,6 +783,23 @@ private let weight: Set = [
     #expect(try client.waiting.isEmpty && client.link.sentAllAt == next && server.records == client.records)
 }
 
+/// Years of readings can wait for some days. What was deleted doesn't wait behind them, and counts for the same limit.
+@Test func aDeletionGoesBeforeTheReadings() async throws {
+    let server = FakeServer()
+    let client = try Client(server)
+    try client.readHealth(days: 3)
+    await client.run()
+    let id = try #require(try client.phone.store.read { try $0.records() }.last).id
+    try await client.phone.store.database.write {
+        try $0.execute(sql: "UPDATE server SET readings_sent = ?", arguments: [Writer.mostReadingsADay - 10])
+    }
+    try client.readHealth("FlightsClimbed", days: 1_200)
+    let gone = try client.phone.store.write(now: after(1)) { try $0.remove(.healthDay, id) }
+    await client.run(at: after(1))
+    #expect(try server.records.contains(#require(gone.first).json.text))
+    #expect(try client.link.waiting == 1_191 && client.link.isFullForToday(at: after(1)))
+}
+
 /// A key of somebody else, on a phone that has no lifts, and what its Health says is another person's.
 @Test func theReadingsOfTwoPeopleAreNotMixedUnasked() async throws {
     let server = FakeServer()
@@ -687,6 +821,29 @@ private let weight: Set = [
     try other.sync.turnOn(FakeServer.invented, now: after(3))
     await other.run(at: after(4))
     #expect(try other.link.asksAbout == nil && other.waiting.isEmpty && other.records == server.records)
+}
+
+/// The same for a phone that only knows what somebody said.
+@Test(arguments: ["sore spot", "answer", "goal", "feeling"])
+func whatSomebodySaidIsNotMixedUnasked(_ what: String) async throws {
+    let server = FakeServer()
+    let owner = try Client(server)
+    try owner.fill()
+    await owner.run()
+    let there = server.records
+    let other = try Client(server)
+    if what == "sore spot" { _ = try other.phone.openKnee() }
+    try other.phone.store.write(now: now) {
+        switch what {
+        case "answer": try $0.save(Answer(day: Day(today), question: "was_race", value: .bool(true)))
+        case "goal": _ = try $0.merge(ExportFile.read(invented()).filter { $0.kind == .goal })
+        case "feeling": try $0.saveFeel(.ill, on: Day(today))
+        default: break
+        }
+    }
+    let here = try other.records
+    await other.run(at: after(1))
+    #expect(try other.link.asksAbout != nil && other.records == here && server.records == there)
 }
 
 /// Weight goals, food answers and the daily log will be such kinds.

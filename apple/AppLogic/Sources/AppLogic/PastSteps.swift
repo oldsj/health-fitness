@@ -20,7 +20,10 @@ extension Known {
     /// The past is enough for a pick, but it shows no usual week. Only the user can say what they want in it.
     ///
     /// Also if only the lifts go back far enough: whether their week has anything else in it, only they can say.
-    public var needsWeek: Bool { !hasWeek && (isPastEnough || liftSteps.open.contains(.plan)) }
+    /// Not while the phone waits for its server, which may have it.
+    public var needsWeek: Bool {
+        !hasWeek && !waitsForServer && (isPastEnough || liftSteps.open.contains(.plan))
+    }
 
     private var isPastEnough: Bool {
         isPastRead ? steps.open.contains(.plan) : hasOnlyLifts && liftSteps.open.contains(.plan)
@@ -50,7 +53,8 @@ extension Known {
 
     /// What may be recorded today without a pick, and how far. The stops and limits are those of now.
     ///
-    /// Never while the phone `waitsForServer` or the watch `isBehind`: a stop may be on its way.
+    /// Never while the watch `isBehind`: a stop is on its way. A phone that `waitsForServer` doesn't know of any, and
+    /// recording always works.
     public func ownWorkouts() -> OwnWorkouts {
         let inputs = inputs(choosing: nil)
         return inputs.snapshot.ownWorkouts(inputs.today)

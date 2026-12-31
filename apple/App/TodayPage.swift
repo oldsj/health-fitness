@@ -59,9 +59,7 @@ struct TodayPage: View {
             Group {
                 if !known.wellbeing.emergencies.isEmpty {
                     NoTraining()
-                } else if known.waitsForServer {
-                    waitingForServer
-                } else if model.isCatchingUp {
+                } else if model.isCatchingUp, !known.waitsForServer {
                     catchingUp
                 } else if !known.hasPlan {
                     waiting
@@ -115,29 +113,35 @@ struct TodayPage: View {
         .safeAreaInset(edge: .bottom) { feel }
     }
 
-    /// No pick, because the server has more than this phone, and a stop can be among it.
-    private var waitingForServer: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                VStack(spacing: 10) {
-                    if model.server?.isSending == true { ProgressView() }
-                    Text("Getting your sore spots, lifts and answers from your server").font(.headline)
-                    Text(
-                        """
-                        There is no workout for today before they are here, because a sore spot can rule one out. \
-                        This needs a connection. To go on without them, tap Stop sending in Settings.
-                        """
-                    )
-                    .foregroundStyle(.quietText)
-                }
-                .multilineTextAlignment(.center)
-                .frame(minHeight: 160)
-                possibleClot
-                rows
+    /// A new phone suggests nothing before it has what the server has, because a stop can be among it.
+    @ViewBuilder private var waitingForServer: some View {
+        if let server = model.server {
+            VStack(spacing: 10) {
+                Text("Getting your sore spots, lifts and answers from your server").font(.headline)
+                Text(
+                    """
+                    Today's workout is suggested once they are here, because a sore spot can rule one out. This needs \
+                    a connection. To go on without them, tap Stop sending in Settings.
+                    """
+                )
+                .foregroundStyle(.quietText)
+                Button(server.isSending ? "Getting them…" : "Try again") { Task { await server.send() } }
+                    .buttonStyle(.quiet)
+                    .disabled(server.isSending)
             }
-            .padding(.horizontal, 22)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
         }
-        .safeAreaInset(edge: .bottom) { feel }
+    }
+
+    /// A phone that was used before goes on with what it knows, and today is made again when the rest is here.
+    @ViewBuilder private var stillGetting: some View {
+        if model.server?.link?.isGettingRest == true, !known.waitsForServer {
+            Text("Still getting sore spots, lifts and answers from your server. Today can change by them.")
+                .font(.subheadline)
+                .foregroundStyle(.quietText)
+                .multilineTextAlignment(.center)
+        }
     }
 
     /// No pick, because there is too little to go by. Everything else is here.
@@ -148,8 +152,14 @@ struct TodayPage: View {
                 SafetyLines(model.own.safety)
                 if known.wellbeing.isEasyOnly { OnlyEasy() }
                 if isAboutSoreSpots { rows }
+                stillGetting
+                if known.waitsForServer { waitingForServer }
                 todaysRuns
-                if known.needsWeek { WeekWanted() } else if !known.hasPossibleClot { RecordYourOwn() }
+                if known.needsWeek {
+                    WeekWanted()
+                } else if !known.hasPossibleClot {
+                    RecordYourOwn(isWaiting: known.waitsForServer)
+                }
                 VStack(spacing: 10) {
                     if !isAboutSoreSpots { rows }
                     if known.hasPossibleClot {
@@ -178,7 +188,7 @@ struct TodayPage: View {
                     nightsQuestion
                     ForEach(known.spots.filter { $0.status.state == .worse }) { GettingWorse(spot: $0) }
                 }
-                if !known.needsWeek { WaitingForHistory() }
+                if !known.needsWeek, !known.waitsForServer { WaitingForHistory() }
                 group("What is here so far") { soFar }
                 testDays
             }
@@ -234,6 +244,7 @@ struct TodayPage: View {
                                 select: { selected = $0.weekday }
                             ) {
                                 SafetyLines(pick.safety)
+                                stillGetting
                                 if let start = shown.start {
                                     // Until the piece is in, nothing moves, but nothing starts either.
                                     StartButton(workout: start).allowsHitTesting(landing == nil)
