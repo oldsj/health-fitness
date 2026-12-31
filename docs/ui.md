@@ -135,7 +135,7 @@ From top to bottom:
 | Ride or walk | The minutes, and for a ride the heart rate limit |
 | Rest | "Nothing to do. A walk is fine.", tomorrow, then the week. Today is already in place. "A walk is fine" is left out when the rules don't allow one |
 | Lift | “Lift”, its sets and any changes to the usual workout. Instructions for `avoid` or `go_easy` appear with the reason. If there are no workouts in this app, the full notice reads “Add your workouts under Lift to log it on your watch. From another app it shows up here by itself.” A lift logged elsewhere can prompt “Did you train legs?” |
-| Today’s lift | The sets for each exercise with reps and weight. “Weights and workout options” shows why, what fits in the time available and what was cut |
+| Today’s lift | The weight of every set, with the warm-ups on a line of their own: “135 lb × 3, then 3 × 3 at 120 lb”. Below each exercise, “Sets” switches between all the same and a [top set, then lighter sets](recommendation.md#top-set-and-back-off-sets), with today’s weights for both. It is saved in the workout, so it also holds next time. Once the lift has begun, “Sets from next time” has the same choice and says that this lift stays as it is. “Weights and workout options” shows why, what fits in the time available and what was cut |
 | Getting worse | No run. The reason says which spot, with the user's own numbers. See [below](#a-day-thats-getting-worse) |
 | Stop | No run anywhere, and no ride unless a visit allows it. A red sign, the reason and "I saw someone" |
 | Emergency | Only the [stop screen](#something-feels-wrong) |
@@ -311,7 +311,7 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 
 **Your gym.** Pounds or kilograms, the bar, pairs of each plate, and dumbbells. The usual ones are filled in. A machine's weights and how much an assisted exercise can help belong to the exercise. A weight that can't be loaded says so while it's typed, with the nearest one that can.
 
-**Exercise settings.** Straight, Top set or Ramp, later drawn as blocks at their real proportions. Then sets, reps, back-off drop, step, what happens after three misses, rests, and swaps for a sore spot. The swap list leaves out exercises that load all the same areas, and says what each one spares.
+**Exercise settings.** "All the same", "Top set, then lighter sets" or "Each heavier", later drawn as blocks at their real proportions. Then sets, reps, how much lighter the later sets are, step, what happens after three misses, rests, and swaps for a sore spot. The swap list leaves out exercises that load all the same areas, and says what each one spares.
 
 **A lift in progress.** The phone follows the watch. It shows the current exercise, reps, weight, last set and rest clock. Each work set has a block. Yellow means done, and an outline marks the next one. Log sets on the watch.
 
@@ -621,7 +621,7 @@ It must be at least as quick as StrongLifts. The [speed table](architecture.md#s
 
 **Before the first lift** Start explains once why the watch is about to ask for Health: to save the heart rate and the workout. It never asks during a lift, and it never asks for notifications, because it sends none.
 
-**Start** says what the workout takes, and when it was cut: "A, cut to 6 of 15 sets to fit 40 min", or "still over 40 min" if what is never cut takes longer. One page down are its exercises with their weights, and "Do B instead". That holds until the user asks for something else on the phone.
+**Start** says what the workout takes, and when it was cut: "A, cut to 6 of 15 sets to fit 40 min", or "still over 40 min" if what is never cut takes longer. One page down are its exercises with the weight of every set, "135 lb × 3, then 3 × 3 at 120 lb", the warm-ups on a line of their own, and "Do B instead". That holds until the user asks for something else on the phone.
 
 **The set.** From the top: ⋯ and Undo, exercise and which set, a row of blocks for all its sets, the weight with a ± button, plates a side, last time if there is room, and the big button: "✓ 5 reps". One tap logs the set with the planned reps and starts the rest. Warm-ups work the same way. Only the last one has a rest after it.
 
@@ -639,9 +639,9 @@ When the planned rest is over, the big button takes their place without a word, 
 3. After an exercise's last set there is no rest. Without a rest screen there would be nowhere to correct the reps, so a short **changeover** screen shows the last set with − and +, next time's weight and the next exercise. It moves on by itself after about 8 seconds, or with Next. After the last exercise it moves on to "All sets done", because the user may want to undo something.
 4. For 0.6 seconds after any tap or new screen, nothing is logged, undone or finished. The buttons of the rest are where the big button comes.
 
-**Missed reps.** The rest grows to 5 minutes, and a missed top set shows the lighter back-off weight at once: "Back-offs drop to 155".
+**Missed reps.** The rest grows to 5 minutes, and a missed top set shows the new weight of the lighter sets at once: "Lighter sets drop to 155".
 
-**Change weight.** Tap the weight, also the next one during the rest, turn the Crown or tap − and +, Done. If the wrist goes down before Done, the number is still there afterwards. A drawing shows the plates. If the top set changes, "Back-offs follow: 170".
+**Change weight.** Tap the weight, also the next one during the rest, turn the Crown or tap − and +, Done. If the wrist goes down before Done, the number is still there afterwards. A drawing shows the plates. If the top set changes, "Lighter sets follow: 170".
 
 **One more set.** In ⋯, on the changeover as "+1 set", and after the last set. It has the weight and the rest of the last one. It is no part of the plan, so it can't be a miss, and it changes no weight once there is one. It isn't there for an exercise that a sore spot rules out.
 
@@ -712,7 +712,7 @@ Drawn for this app, in one style: objects, as solid dark shapes. Each has to rea
 The inside of one workout, in Steps, the lift and its detail.
 
 - **Run:** each step is as wide as its minutes and as high as its effort out of 10. On one screen, all shapes share a scale.
-- **Lift:** one block per set. Height is the weight against that exercise's heaviest set, raised to the power 1.7 so that back-off sets look different. Warm-ups are narrower and paler.
+- **Lift:** one block per set. Height is the weight against that exercise's heaviest set, raised to the power 1.7 so that lighter sets look different. Warm-ups are narrower and paler.
 
 ### Color
 

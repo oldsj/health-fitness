@@ -952,7 +952,7 @@ The cut starts from the weight last lifted, not from an increase that was never 
 
 ### Top set and back-off sets
 
-One heavy top set, then lighter sets of the same exercise.
+One heavy top set, then lighter sets of the same exercise. In the app they are "lighter sets", never "back-off sets".
 
 - **Back-off weight** = the top set's weight × (1 − `backoff_drop`), default 10%, rounded to the nearest loadable weight, ties down, and always below the top set.
 - It follows the **actual** top set. Before the top set the screen shows the figure from the plan; it updates the moment the top set is logged. Back-off sets already done, or changed by hand, stay as they are. `backoff_from: planned` turns that off. No top set logged: use the plan.
@@ -961,6 +961,14 @@ One heavy top set, then lighter sets of the same exercise.
 - **Back-off misses** never hold back the top set. Two sessions in a row with back-off misses → the drop grows by 5 points, up to 20%. After 3 clean sessions the app offers to go back.
 - **Fewer back-off sets** changes nothing.
 - When the top set goes up a little, the back-off weight may stay the same because of rounding. The app says so.
+- **Going over to it** keeps the number of sets and the weight: 4 equal sets become a top set and 3 lighter ones. The reps to begin with depend on the exercise, and the drop is the usual 10%:
+
+| Exercise | Reps of the lighter sets |
+| --- | --- |
+| Lifted fast: cleans, snatches, jerks and the push press, by name | Those of the top set, 3 at most. [Tired reps get untidy](#evidence), so they add sets and not longer ones |
+| Any other | 3 more than the top set, up to 8. The same as the top set from 8 on, and for a hold |
+
+These are only a start: the user changes them on the workout page, and the app never changes a plan that is there. Example: power clean, 4 × 3 at 115 lb → 115 lb × 3, then 3 × 3 at 105 lb.
 
 **Ramp sets** (each set heavier than the last) are judged by the last set only.
 
@@ -1535,6 +1543,8 @@ Opened and read, as full text or the abstract (many are behind a paywall). Evide
 **How little lifting is enough.** Strength held up to 32 weeks on one session and one set per exercise if the weight stayed the same; older people may need two sessions ([Spiering 2021](https://pubmed.ncbi.nlm.nih.gov/33629972/)). At least 4 weekly sets per muscle group, one leg, one push, one pull; exercise-specific warm-ups ([Iversen 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8449772/)). WHO: strength work on 2 or more days ([2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7719906/)). Counting helper muscles as half fit the data best ([Pelland 2026](https://pubmed.ncbi.nlm.nih.gov/41343037/)).
 
 **Weight progression.** Add 2–10% once 1–2 reps over the target are possible ([ACSM 2009](https://pubmed.ncbi.nlm.nih.gov/19204579/)). Adding reps works as well as adding weight ([Plotkin 2022](https://pubmed.ncbi.nlm.nih.gov/36199287/)). Strength gains were similar however close to failure sets went ([Robinson 2024](https://pubmed.ncbi.nlm.nih.gov/38970765/)), so repeating a weight costs little. People misjudge reps left by about 1 ([Halperin 2022](https://pubmed.ncbi.nlm.nih.gov/34542869/)). A week off mid-program cost some strength ([Coleman 2024](https://pubmed.ncbi.nlm.nih.gov/38274324/)). Strength lost in a 10-week break came back fast ([Halonen 2024](https://pubmed.ncbi.nlm.nih.gov/39364857/)); across studies about 14.5% was lost in 7 weeks ([McMaster 2013](https://pubmed.ncbi.nlm.nih.gov/23529287/), elite players). Rest over 2 minutes for trained lifters ([Grgic 2018](https://pubmed.ncbi.nlm.nih.gov/28933024/)); little gain beyond 90 s for size ([Singer 2024](https://pubmed.ncbi.nlm.nih.gov/39205815/)). Pairing exercises saves time with similar results ([Zhang 2025](https://pubmed.ncbi.nlm.nih.gov/39903375/)). Estimated max is reliable to about 10 reps ([Reynolds 2006](https://pubmed.ncbi.nlm.nih.gov/16937972/)). No trials were found for the 3-miss rule, the 10% cut or the 10% back-off drop; they come from StrongLifts' [progression](https://support.stronglifts.com/article/71-increments), [rest](https://support.stronglifts.com/article/25-rest-timer) and [back-off](https://stronglifts.com/stronglifts-5x5/top-back-off-sets/) pages.
+
+**Lighter sets of a fast lift.** The evidence is thin. In sets of 6 power cleans at 80% of the best single, the last rep went less high than the first and its path had moved forward; with a pause between reps the height held ([Hardee 2013](https://pubmed.ncbi.nlm.nih.gov/23121475/), 10 recreational weightlifters, read as the abstract). That speaks for short sets, but no trial tested 3 reps against more, or how much lighter the sets after a top set should be. The 10% fits a coach's example, a power clean at 94% and then two sets of 2 at 86%, so about 9% lighter ([BarBend](https://barbend.com/back-off-sets/)). The rest is judgment.
 
 **Heat, and lifting alone.** Confusion, slurred speech or passing out in the heat is an emergency: call for help, and cool the person ([NIOSH](https://www.cdc.gov/niosh/heat-stress/about/illnesses.html), [Mayo Clinic](https://www.mayoclinic.org/first-aid/first-aid-heatstroke/basics/art-20056655)). People have died under a bar that they couldn't lift off their neck or chest, alone and without safety bars ([case report](https://www.mdpi.com/2673-6756/2/1/1/htm), [another](https://ojp.gov/ncjrs/virtual-library/abstracts/traumatic-asphyxia-weightlifters)).
 

@@ -63,6 +63,7 @@ struct LiftDay: View {
                     } second: {
                         liveSets(lift)
                     }
+                    SetsFromNextTime(lift: lift)
                 } else if let next = model.todaysLift {
                     TrainingColumns {
                         VStack(alignment: .leading, spacing: 16) {
@@ -78,10 +79,10 @@ struct LiftDay: View {
                             }
                         }
                     } second: {
-                        PlannedSets(next: next)
+                        PlannedSets(next: next, canChange: true)
                     }
                     DisclosureGroup {
-                        LiftCard(next: next).padding(.top, 10)
+                        LiftCard(next: next, showsSetsChoice: false).padding(.top, 10)
                     } label: {
                         Text("Weights and workout options").font(.headline)
                             .frame(minHeight: 48)
@@ -155,6 +156,8 @@ struct LiftDay: View {
 
 struct PlannedSets: View {
     let next: NextLift
+    /// Each exercise has the choice between equal sets and lighter ones after the first.
+    var canChange = false
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -168,14 +171,27 @@ struct PlannedSets: View {
                 let slot = next.book.workout(next.plan.workoutID)?.slots.first { $0.id == exercise.slotID }
                 SetRow(
                     name: model.lifting.name(exercise.exerciseID),
-                    lines: exercise.lines(
-                        rules?.equipment ?? .barbell, oneSided: rules?.oneSided ?? false, slot: slot),
-                    blocks: exercise.sets.map { SetBlock(label: String(max($0.reps, $0.aim))) })
+                    lines: lines(exercise, rules, slot),
+                    blocks: exercise.sets.map { SetBlock(label: String(max($0.reps, $0.aim))) },
+                    showsDivider: !canChange)
+                if canChange {
+                    SetsChoice(workoutID: next.plan.workoutID, slotID: exercise.slotID, next: next)
+                    Divider().padding(.top, 8)
+                }
             }
             ForEach(next.plan.skipped, id: \.slotID) { skipped in
                 Text(skipped.words(model.lifting)).padding(.top, 8)
             }
         }
+    }
+
+    /// The weight of every set, and the warm-ups on their own.
+    private func lines(_ planned: PlannedExercise, _ rules: LiftExercise?, _ slot: LiftSlot?) -> [String] {
+        guard let rules else { return [] }
+        func words(_ weight: Weight) -> String { weight.text(rules.equipment) }
+        return [
+            planned.setsInWords(rules, slot: slot, weight: words), planned.warmUpInWords(weight: words),
+        ].compactMap(\.self)
     }
 }
 
@@ -189,6 +205,7 @@ struct SetRow: View {
     let name: String
     let lines: [String]
     let blocks: [SetBlock]
+    var showsDivider = true
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
@@ -218,7 +235,7 @@ struct SetRow: View {
                 }
             }
             .padding(.vertical, 11)
-            Divider()
+            if showsDivider { Divider() }
         }
         .accessibilityElement(children: .combine)
     }

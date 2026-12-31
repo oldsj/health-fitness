@@ -9,6 +9,8 @@ struct LiftCard: View {
     let next: NextLift
     /// What speaks against lifting today.
     var advice: String?
+    /// Not where the choice is already on the page.
+    var showsSetsChoice = true
     @Environment(AppModel.self) private var model
 
     private var lifting: Lifting { model.lifting }
@@ -80,6 +82,9 @@ struct LiftCard: View {
                 }
             }
             .accessibilityElement(children: .combine)
+            if showsSetsChoice {
+                SetsChoice(workoutID: plan.workoutID, slotID: planned.slotID, next: next)
+            }
             if let swap = planned.swapOffer {
                 Button("Do \(lifting.name(swap.exerciseID).lowercasedFirst) instead") {
                     model.wish { $0.swapped.insert(planned.exerciseID) }

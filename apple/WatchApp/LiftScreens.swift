@@ -176,7 +176,7 @@ private struct SetScreen: View {
         guard let last = lifting.lift?.lastLogged, last.isMissed, last.role == .top, set.role == .backoff,
             let weight = set.weight, let planned = set.plan.weight, weight.milli < planned.milli
         else { return nil }
-        return "Back-offs drop to \(weight.number)"
+        return "Lighter sets drop to \(weight.number)"
     }
 
     private func isBeforeWarmUp(_ exercise: LiftSession.Exercise) -> Bool {
@@ -271,7 +271,7 @@ private struct WeightButton: View {
 }
 
 /// One block for each set of the exercise. The height is the weight against the heaviest of them, raised to
-/// a power so that back-off sets look different. Warm-ups are narrower and paler.
+/// a power so that lighter sets look different. Warm-ups are narrower and paler.
 struct SetBlocks: View {
     let exercise: LiftSession.Exercise
     let current: RecordID?

@@ -43,9 +43,12 @@ struct LiftPlanPage: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(today.names[planned.exerciseID] ?? "").font(.headline)
                         if let exercise = next.book.exercises[planned.exerciseID] {
-                            ForEach(planned.lines(exercise), id: \.self) { Text($0).font(.footnote) }
+                            Text(planned.sets(exercise)).font(.footnote)
                             if let loading = exercise.loading(planned.sets.first?.weight, in: next.book.gym) {
                                 Text(loading).font(.footnote).foregroundStyle(.secondary)
+                            }
+                            if let warmUp = planned.warmUpInWords(weight: exercise.words) {
+                                Text(warmUp).font(.footnote).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -216,7 +219,7 @@ struct WeightPage: View {
                     )
                     .font(.footnote).foregroundStyle(.secondary)
                     if let backoff = backoff(exercise, lift, weight) {
-                        Text("Back-offs follow: \(backoff.number)").font(.footnote)
+                        Text("Lighter sets follow: \(backoff.number)").font(.footnote)
                     }
                 }
                 Spacer(minLength: 0)
