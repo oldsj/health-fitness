@@ -5,7 +5,8 @@ use crate::{
     plate::{self, Circle, Plate, XY},
 };
 
-type Track<'a> = Vec<(usize, &'a Plate)>;
+/// Which frame, and the plate in it.
+pub type Track<'a> = Vec<(usize, &'a Plate)>;
 
 fn motion(track: &Track) -> f64 {
     let start = track[0].1.circle;
@@ -15,10 +16,34 @@ fn motion(track: &Track) -> f64 {
         .fold(0., f64::max)
 }
 
-fn moving<'a>(frames: &[&'a Frame]) -> Result<Track<'a>, Reason> {
+const NONE: Reason = "No plate with a clear round edge. Check the light, framing or color.";
+const STAYS: Reason = "No clear lift. Keep the moving plate visible.";
+const RING: Reason =
+    "Only a ring on the plate stands out, not its rim. Change the light or what is behind it.";
+
+/// Whether this is only a ring on a plate whose own rim is harder to see. Its size would be wrong, and every number with
+/// it. In one frame what is behind can look round too, so it takes most of the places that it went to.
+fn ring(track: &Track) -> bool {
+    let mut places: Vec<&Plate> = vec![track[0].1];
+    for (_, p) in track {
+        let last = places[places.len() - 1].circle;
+        if (p.circle.0 - last.0).hypot(p.circle.1 - last.1) > 0.2 * last.2 {
+            places.push(p);
+        }
+    }
+    (0..32).any(|i| {
+        let near = (0b111u64 << i >> 1) as u32;
+        places.iter().filter(|p| p.around & near != 0).count() * 2 > places.len()
+    })
+}
+
+fn moving<'a>(
+    frames: &[&'a Frame],
+    plates: impl Fn(&'a Frame) -> &'a [Plate],
+) -> Result<Track<'a>, Reason> {
     let mut tracks: Vec<Track> = vec![];
     for (i, f) in frames.iter().enumerate() {
-        for p in &f.plates {
+        for p in plates(f) {
             let (x, y, r) = p.circle;
             let best = tracks
                 .iter_mut()
@@ -46,7 +71,7 @@ fn moving<'a>(frames: &[&'a Frame]) -> Result<Track<'a>, Reason> {
         }
     }
     if tracks.is_empty() {
-        return Err("No colored plate with a clear round edge. Check the light, framing or color.");
+        return Err(NONE);
     }
     // A shape that shows up for a moment, as when somebody walks past, is no plate. Nor are specks that come and go.
     let lasts = |t: &Track| {
@@ -63,7 +88,7 @@ fn moving<'a>(frames: &[&'a Frame]) -> Result<Track<'a>, Reason> {
         .iter()
         .filter(|t| motion(t) > 1. && lasts(t) && t[0].1.circle.2 > 0.5 * largest);
     let Some(active) = candidates.next() else {
-        return Err("No clear lift. Keep the moving plate visible.");
+        return Err(STAYS);
     };
     if candidates.next().is_some() {
         return Err(
@@ -75,6 +100,9 @@ fn moving<'a>(frames: &[&'a Frame]) -> Result<Track<'a>, Reason> {
         .any(|t| t.len() > frames.len() / 2 && motion(t) > 0.06 && motion(t) <= 1.)
     {
         return Err("Another plate moved. Check that the camera stayed still.");
+    }
+    if ring(active) {
+        return Err(RING);
     }
     Ok(active.clone())
 }
@@ -157,8 +185,18 @@ fn calibrate(rims: &[Rim], cam: &Camera) -> Result<(f64, f64, f64), Reason> {
     Ok((b, tilt, mean))
 }
 
-pub fn positions(frames: &[&Frame], cam: &Camera) -> Result<(Vec<Sample>, f64), Reason> {
-    let active = moving(frames)?;
+/// Where the bar was, the camera's tilt, and the plate that it was read from.
+pub fn positions<'a>(
+    frames: &[&'a Frame],
+    cam: &Camera,
+) -> Result<(Vec<Sample>, f64, Track<'a>), Reason> {
+    // A color is the surest sign, so a dark plate only counts if nothing with a color moved.
+    let active = match moving(frames, |f| &f.plates) {
+        Err(why) if [NONE, STAYS, RING].contains(&why) => {
+            moving(frames, |f| &f.dark).map_err(|dark| if dark == NONE { why } else { dark })?
+        }
+        found => found?,
+    };
     let rims: Vec<_> = active.iter().map(|(_, p)| Rim::level(p, cam)).collect();
     let (b, tilt, radius) = calibrate(&rims, cam)?;
     let scale = cam.radius / radius;
@@ -204,5 +242,5 @@ pub fn positions(frames: &[&Frame], cam: &Camera) -> Result<(Vec<Sample>, f64), 
     if clear >= 4 && narrow * 2 > clear {
         return Err("The plate looks narrow. Film square to its side.");
     }
-    Ok((samples, tilt.to_degrees()))
+    Ok((samples, tilt.to_degrees(), active))
 }

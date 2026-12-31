@@ -15,6 +15,15 @@ public enum BarVideo {
         try await measure(video, setup, progress) { try $0.cleans() }
     }
 
+    /// The reps in a video of a lift that starts at the top and is lowered first, such as a squat or a bench press.
+    /// Otherwise the same as `cleans`.
+    public static func lowered(
+        in video: AVAsset, setup: BarSetup = BarSetup(),
+        progress: @escaping @Sendable (Double) -> Void = { _ in }
+    ) async throws -> BarLoweredSet {
+        try await measure(video, setup, progress) { try $0.lowered() }
+    }
+
     @concurrent
     private static func measure<Answer: Sendable>(
         _ video: AVAsset, _ setup: BarSetup, _ progress: @Sendable (Double) -> Void,

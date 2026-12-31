@@ -52,13 +52,14 @@ A video that misses one of these gets its reason and no number, where the progra
 
 `tools/bar` adds what only a Mac needs: reading the file with ffmpeg, the report and the command line.
 
-**On the phone,** the package `apple/BarVideo` reads the video with Apple's AVFoundation and lends each frame to the crate, through [the join to Swift](architecture.md#the-join-to-swift). No screen uses it yet. One call does all of it:
+**On the phone,** the package `apple/BarVideo` reads the video with Apple's AVFoundation and lends each frame to the crate, through [the join to Swift](architecture.md#the-join-to-swift). No screen uses it yet. One call does all of it, here for power cleans:
 
 ```swift
 let cleans = try await BarVideo.cleans(in: AVURLAsset(url: file)) { progress in }
 ```
 
 - **It gives the reps,** each with its path, or throws a `BarError` whose `reason` can be shown as it is. Canceling the task stops it. Nothing is logged, and no frame is written to disk.
+- **`plate` is the plate's circle in the upright picture,** at the moment the first rep begins, to draw over the video: the middle from the left, the middle from the top and the radius, all as parts of the picture's width. If the circle isn't on the rim, the numbers are wrong too. That rep's path starts in its middle, and the radius is half the plate's size, so the path can be drawn with the same numbers. That is rough, because it leaves out how the camera is tilted.
 - **Frames are made smaller while they are decoded,** to at most 960 on the long side. A video that lies on its side isn't turned: the edges are.
 - **A video in HDR** is changed to normal colors first, or a plate would look pale. This hasn't been tried with a real one.
 - **The app has to stay in front.** iOS takes the decoder away from an app in the background, and then the reason says so.
@@ -89,9 +90,43 @@ tools/bar/target/release/bar "$clip" "$output" --side right --compare
 
 **What it checks.** The program reads frame presentation times, refuses low rates and jumps, and uses a centered line fit over 72 ms for speed. It needs at least 80 ms at rest before the lift. It looks for a rise of at least 80 cm, peak speed of at least 1 m/s, then a drop of 2.5 to 45 cm followed by a rebound or a hold. Another rep has to start on the floor. More than 45 ms between visible positions during a pull or catch loses the measurement. A shorter interruption gets a warning.
 
-**What to check yourself.** A uniformly stretched export can still look like a high-speed original. The program cannot prove capture timing, plate size, lens, camera distance or that the camera stayed still. It can flag a narrow plate when the full rim is clear near the floor, and camera movement when another plate shifts. It fits the visible rim, corrects for the change in radius with height and uses a distance of 3.5 m to estimate missing tilt. A colored plate with a distinct edge works best. With strong light behind it a plate loses its color, and the program finds none. Following the edge alone works there, and is the next thing to add.
+**What to check yourself.** A uniformly stretched export can still look like a high-speed original. The program cannot prove capture timing, plate size, lens, camera distance or that the camera stayed still. It can flag a narrow plate when the full rim is clear near the floor, and camera movement when another plate shifts. It fits the visible rim, corrects for the change in radius with height and uses a distance of 3.5 m to estimate missing tilt. A colored plate with a distinct edge works best. If nothing with a color moved, it looks for a [dark plate](#dark-plates).
 
-**Only power cleans so far.** A press goes down first and starts from a rack, so it needs its own reading: the time down, the pause at the chest, the way up, and how close the bar comes to the hooks. Both ends of the bar matter there, because one can catch while the other goes on.
+**A ring on a plate isn't the plate.** Black plates often have a colored ring, and taken for the rim it would make every number too large. So the program looks at what is around the circle it follows. What is behind a plate changes from place to place. If something round stays at the same distance outside the circle in more than half of the places it moved to, the circle is only a ring. Then it looks for the [dark rim](#dark-plates) instead, or gives a reason. A rim that the video doesn't show at all can't be noticed this way.
+
+### Squat and bench press
+
+**A second reading, for lifts that start at the top and are lowered first.** It uses the same way of following the plate. The Mac program doesn't have it yet, only the phone's package: `BarVideo.lowered(in:)`.
+
+| Number, for each rep | What it is |
+| --- | --- |
+| **Time down, pause, time up** | The bar counts as moving from 0.05 m/s on. A pause under a tenth of a second means that it turned at once |
+| **Average and peak speed** | Of the way up. A slow moment halfway belongs to the rep |
+| **Distance** | Of the way up |
+| **Path** | Down and up. Zero is where the bar was before it went down |
+
+- **The bar has to be still for a quarter of a second before the first rep,** in the rack or at the top. Otherwise the clip may begin in the middle of one. Taking it out of the rack and putting it back don't count, up to 25 cm of height, nor does a dip of less than 12 cm.
+- **The plate may be hidden** for 45 ms during a rep, and for 0.1 s if the bar hardly moved meanwhile. From 20 ms on, the rep is marked as interrupted.
+- **No number, but a reason,** if the bar goes up first by more than that, if the plate is lost during a rep, or if a rep isn't whole: the camera stopped, or the bar stopped short of the top and went down again. One such rep refuses the whole set, so that none is left out without a word.
+- **The average is a little lower than one timed by eye,** because the slow turn at the bottom and the last slow bit at the top belong to the way up. Compare it only with others from here.
+- **Tested with drawn positions,** at 60 and 240 frames a second. It hasn't been checked against a tape or another device yet ([M4](#the-real-tests)), so it stays **rough**.
+
+**What still fails with real ones:**
+
+- **A black plate in front of something nearly as dark.** Its edge can't be seen, so there is a reason and no number.
+- **The plate next to the rack.** A plate of the same kind stored right behind the bar can run into it in the picture, and then the edge is lost for a moment. In drawn scenes that gave a reason, never a wrong number. How close the bar comes to the hooks isn't measured, because the program doesn't know where they are.
+- **A bar that touches the rack.** The time it is stuck counts as part of the rep. Nothing says so but the path and the low average.
+- **Filming on while the plates come off.** The plate is followed to the floor, and the set is refused as incomplete.
+- **The other end of the bar.** One camera sees one end. If the bar tilts, the number is right for that end only.
+
+### Dark plates
+
+Color can't show a black plate, nor any plate with strong light behind it. So each frame is also searched for dark round edges, by brightness alone. **They only count if no plate with a color moved,** and not at all if a color was given.
+
+- **How:** the edge of something dark points to its middle. Many points of an edge that agree on one place are a plate, and its rim is then measured as for the others. Another edge close by, such as the plate on the far end, pulls the first guess to one side, so it is fitted again until it stays in place. About half of the rim has to stand out from what is behind it, so the lifter may cover the rest.
+- **A ring on a plate** is round too, and is told apart as above. A bright ring right beside the rim hides it, and then there is no number.
+- **It takes about 5 ms more for each frame** on one core of an M1 Max, in a room full of edges. Finding colored plates takes about 3.
+- **Tested with drawn scenes:** black in front of gray, of a window and of a dark wall, with and without a lifter behind it. Distances were right to 2 mm, and what it couldn't see it refused. Other dark round things that move with the lifter are the likeliest mistake.
 
 ### On the filming screen
 
@@ -264,7 +299,7 @@ Done in the test app. The pass marks are judgment, set before anyone has measure
 
 ## 31. The math
 
-**The camera's part for the power clean is built,** in Rust: [`core/crates/bar`](#one-version-for-the-mac-and-the-phone). The rest is still to come: jumps, the watch, and both together.
+**The camera's part is built for the power clean and for lifts that are lowered first,** in Rust: [`core/crates/bar`](#one-version-for-the-mac-and-the-phone). The rest is still to come: jumps, the watch, and both together.
 
 A package of its own, `packages/Measure`: pure Swift, no dependencies, builds on Linux, reads no clock. Input is numbers with times. It never sees a video, a sensor or a device. Each piece has a function that makes invented signals and one that measures them, so a test compares the two. Same seed, same signal.
 

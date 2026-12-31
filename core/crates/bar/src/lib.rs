@@ -6,10 +6,12 @@
 
 pub mod clean;
 mod clip;
+mod dark;
+pub mod lowered;
 mod plate;
 mod track;
 
-pub use clip::{Cleans, Clip, Frame, Layout, Picture, Setup, Side};
+pub use clip::{Circle, Clip, Frame, Layout, Picture, Set, Setup, Side};
 
 /// Why there is no number, in plain words.
 pub type Reason = &'static str;
@@ -32,7 +34,7 @@ pub struct Point {
 }
 
 const TIMES: Reason = "Frame times jump or are missing. Use the unedited original.";
-const HIDDEN: Reason = "Lost the plate. Check for blur or an obstructed view through the catch.";
+const HIDDEN: Reason = "Lost the plate. Check for blur or an obstructed view during the lift.";
 
 /// Frames a second. Check it before dropping frames for a comparison. Use individual timestamps for all calculations,
 /// including clips with a coarse time base.
@@ -61,7 +63,8 @@ pub fn cadence(times: &[f64]) -> Result<f64, Reason> {
 
 /// A centered slope in a fixed time window keeps the smoothing comparable at
 /// different rates. Shorter smoothing for positions preserves the turn at the top.
-fn smooth(samples: &[Sample]) -> Result<Vec<Point>, Reason> {
+/// `reach`: how far the window goes to each side, in seconds.
+fn smooth(samples: &[Sample], reach: f64) -> Result<Vec<Point>, Reason> {
     let mut points = Vec::new();
     for s in samples {
         if let Some((x, y)) = s.position {
@@ -81,8 +84,8 @@ fn smooth(samples: &[Sample]) -> Result<Vec<Point>, Reason> {
     }
     let mut result = Vec::new();
     for p in &points {
-        let left = points.partition_point(|q| q.time < p.time - 0.036);
-        let right = points.partition_point(|q| q.time <= p.time + 0.036);
+        let left = points.partition_point(|q| q.time < p.time - reach);
+        let right = points.partition_point(|q| q.time <= p.time + reach);
         let (mut n, mut t_sum, mut h_sum, mut tt, mut th) = (0., 0., 0., 0., 0.);
         let (mut x, mut y, mut count) = (0., 0., 0.);
         for q in &points[left..right] {
@@ -93,7 +96,7 @@ fn smooth(samples: &[Sample]) -> Result<Vec<Point>, Reason> {
             h_sum += dy;
             tt += t * t;
             th += t * dy;
-            if t.abs() <= 0.018 {
+            if t.abs() <= reach / 2. {
                 x += q.right;
                 y += q.height;
                 count += 1.;
@@ -112,6 +115,23 @@ fn smooth(samples: &[Sample]) -> Result<Vec<Point>, Reason> {
         });
     }
     Ok(result)
+}
+
+/// Refuses a rep in which the plate was hidden or jumped. Otherwise it gives the longest time between two places, in
+/// seconds. `rest` is how long that may be if the plate hardly moved meanwhile.
+fn seen(points: &[Point], rest: f64) -> Result<f64, Reason> {
+    let mut longest = 0f64;
+    for w in points.windows(2) {
+        let dt = w[1].time - w[0].time;
+        let up = (w[1].height - w[0].height).abs();
+        let across = (w[1].right - w[0].right).abs();
+        let most = if up.max(across) < 0.03 { rest } else { 0.045 };
+        if dt > most || up > 4.5 * dt + 0.005 || across > 2. * dt + 0.005 {
+            return Err(HIDDEN);
+        }
+        longest = longest.max(dt);
+    }
+    Ok(longest)
 }
 
 /// The place of the smallest one. 0 if there is none.

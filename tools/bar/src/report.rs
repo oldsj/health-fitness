@@ -1,5 +1,5 @@
 use bar::{
-    Cleans, Point, Reason, Setup, Side,
+    Point, Reason, Set, Setup, Side,
     clean::{Rep, Toward},
 };
 use std::{
@@ -54,7 +54,7 @@ fn write(path: &Path, content: &str) -> Result<(), Reason> {
 
 pub struct Column {
     pub step: usize,
-    pub cleans: Cleans,
+    pub cleans: Set<Rep>,
 }
 
 fn svg(rep: &Rep, side: Side) -> String {
