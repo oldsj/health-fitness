@@ -18,7 +18,13 @@ final class LiftPreview: @unchecked Sendable {
 }
 
 actor LiftCamera {
-    enum Problem: Error { case unavailable }
+    enum Problem: Error { case unavailable, rateUnavailable }
+
+    private let require240: Bool
+
+    init(require240: Bool) {
+        self.require240 = require240
+    }
 
     nonisolated let preview = LiftPreview()
     private var session: AVCaptureSession { preview.session }
@@ -62,23 +68,25 @@ actor LiftCamera {
     }
 
     private func setRate(_ device: AVCaptureDevice) throws {
-        // Prefer 1080p at 240. Otherwise take the fastest rate, breaking ties
-        // in favor of 1080p, then resolution.
+        // Only the test app may fall back to another rate.
         var best: (AVCaptureDevice.Format, CMTime)?
         var score = (preferred: 0, rate: 0.0, hd: 0, pixels: Int32(0))
         for format in device.formats {
             let size = format.formatDescription.dimensions
             let hd = size.width == 1920 && size.height == 1080
             for range in format.videoSupportedFrameRateRanges {
-                let preferred = hd && range.minFrameRate <= 240 && range.maxFrameRate >= 240
+                let supports240 = range.minFrameRate <= 240 && range.maxFrameRate >= 240
+                if require240 && !supports240 { continue }
+                let preferred = hd && supports240
                 let rank = (preferred ? 1 : 0, range.maxFrameRate, hd ? 1 : 0, size.width * size.height)
                 if rank > score {
                     score = rank
-                    best = (format, preferred ? CMTime(value: 1, timescale: 240) : range.minFrameDuration)
+                    let exact = preferred || require240
+                    best = (format, exact ? CMTime(value: 1, timescale: 240) : range.minFrameDuration)
                 }
             }
         }
-        guard let (format, duration) = best else { throw Problem.unavailable }
+        guard let (format, duration) = best else { throw Problem.rateUnavailable }
         try device.lockForConfiguration()
         defer { device.unlockForConfiguration() }
         device.activeFormat = format
@@ -95,7 +103,7 @@ actor LiftCamera {
         let delegate = MovieDelegate(continuation)
         self.delegate = delegate
         // A forgotten recording ends by itself, as a normal clip.
-        output.maxRecordedDuration = CMTime(value: 300, timescale: 1)
+        output.maxRecordedDuration = CMTime(value: require240 ? 120 : 300, timescale: 1)
         output.startRecording(to: url, recordingDelegate: delegate)
         return events
     }
