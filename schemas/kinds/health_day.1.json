@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.example.com/kinds/health_day.1.json",
-  "description": "What Apple Health has of one kind on one day. Never a sample, and never body weight or what it can be worked out from. The record's ID is made from the kind and the day.",
+  "description": "What Apple Health has of one kind on one day. Never a sample, and never body weight or what gives it away. No unit of kilograms. The record's ID is made from the kind and the day.",
   "type": "object",
   "additionalProperties": false,
   "required": [

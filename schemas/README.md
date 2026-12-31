@@ -35,7 +35,7 @@ A reader accepts any order and spacing.
 - **Whole numbers stay within 2^53 − 1**, because JavaScript can't hold larger ones.
 - **Text has no NUL character.**
 - **Only the kinds that `record.json` lists can be deleted.** A record has a `body` or `deleted`, never both.
-- **Some readings are refused by their name:** a `health_day` with the body weight, or with what gives it away. The files that the app saves have no `health_day` at all, but it reads them, because the server's own export and backups have them.
+- **Some readings are refused by their name:** a `health_day` with the body weight, or with [what gives it away](../docs/health.md#what-gives-the-weight-away). So is one in kilograms. The files that the app saves have no `health_day` at all, but it reads them, because the server's own export and backups have them.
 - **A sign is a list of reports,** sorted by `at` and then `device_id`, each once. It is on while any report has no `cleared`. Two versions merge by keeping every report.
 - **Days and times have a `format`,** so a validator that checks formats refuses February 30. Many don't unless asked to.
 - **IDs that a schema can't check,** such as a morning check-in's ID that must match its issue and day, are checked by the app and the server. So is the order in a list of reports, session IDs or muscles, that a rep range goes up, that a lift doesn't have the same set twice, that the stretches of a run are in order and there once, and that nothing inside a record is later than its `edited_at`. `vectors/records.json` has a case for each.

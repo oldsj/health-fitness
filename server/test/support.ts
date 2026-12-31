@@ -266,9 +266,12 @@ export class Phone {
   }
 
   /** Sends one request, and moves the cursor if it worked. */
-  async sync(changes: { base_version: number; record: unknown }[] = []): Promise<Answer> {
+  async sync(
+    changes: { base_version: number; record: unknown }[] = [],
+    more: Loose = {},
+  ): Promise<Answer> {
     const { store_id, cursor } = this;
-    const answer = await this.call("POST /v1/sync", { store_id, cursor, changes });
+    const answer = await this.call("POST /v1/sync", { store_id, cursor, changes, ...more });
     if (answer.status === 200) this.cursor = answer.body.cursor;
     return answer;
   }

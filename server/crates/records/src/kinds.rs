@@ -97,10 +97,15 @@ pub fn merge_rule(kind: &str) -> Option<Merge> {
         .map(|(_, rule, _)| *rule)
 }
 
-/// Whether a version that was replaced or deleted stays for a while. A reading from Apple Health changes many times
-/// a day and is never put back, and what the user deletes there has to be gone here.
+/// A day's reading from Apple Health. There are years of them, so whatever else there is goes before them.
+pub fn is_reading(kind: &str) -> bool {
+    kind == "health_day"
+}
+
+/// Whether a version that was replaced or deleted stays for a while. A reading changes many times a day and is never
+/// put back, and what the user deletes in Apple Health has to be gone here.
 pub fn keeps_versions(kind: &str) -> bool {
-    kind != "health_day"
+    !is_reading(kind)
 }
 
 pub struct Kinds {

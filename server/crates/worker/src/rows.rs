@@ -1,5 +1,6 @@
 //! A store's records as they lie in its database, where nobody can read them without our keys. The
-//! table has only what SQL needs: the version, and a keyed hash that finds a kind and ID again.
+//! table has only what SQL needs: the version, a keyed hash that finds a kind and ID again, and whether it is a
+//! reading from Apple Health.
 //!
 //! A version that was replaced or deleted moves to a table of its own, and stays for 90 days. One of a
 //! reading from Apple Health is gone at once.
@@ -9,14 +10,19 @@ use crate::{
     runtime::{self, from_hex, hex},
     seal::Keys,
 };
-use records::{Record, keeps_versions, moment::DAY_MS};
+use records::{Record, is_reading, keeps_versions, moment::DAY_MS};
 use std::{cell::Cell, panic::Location};
 use worker::{Env, SqlStorage, SqlStorageValue, State, Storage};
 
 // `version` counts up over the whole store. It is the cursor too: each change gets the next one.
+//
+// The index has only what isn't a reading, so that a new phone gets a sore spot without a look at years of steps, and
+// a reading costs no more to write.
 const TABLES: &str = "
   CREATE TABLE IF NOT EXISTS record (
-    version INTEGER PRIMARY KEY, name BLOB NOT NULL UNIQUE, sealed BLOB NOT NULL);
+    version INTEGER PRIMARY KEY, name BLOB NOT NULL UNIQUE, sealed BLOB NOT NULL,
+    is_reading INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS others ON record (version) WHERE is_reading = 0;
   CREATE TABLE IF NOT EXISTS kept (
     version INTEGER PRIMARY KEY, last_day INTEGER NOT NULL, sealed BLOB NOT NULL)";
 
@@ -255,8 +261,16 @@ impl Rows {
     }
 
     /// Those that are newer than a version, in the order they came.
-    pub fn since(&self, version: i64) -> Outcome<impl Iterator<Item = Outcome<Row>>> {
-        let rest = "record WHERE version > ? ORDER BY version";
+    pub fn since(
+        &self,
+        version: i64,
+        with_readings: bool,
+    ) -> Outcome<impl Iterator<Item = Outcome<Row>>> {
+        let rest = if with_readings {
+            "record WHERE version > ? ORDER BY version"
+        } else {
+            "record WHERE version > ? AND is_reading = 0 ORDER BY version"
+        };
         self.select(rest, vec![version.into()])
     }
 
@@ -330,8 +344,13 @@ impl Rows {
         let place = place(row.version, &name);
         let sealed = self.seal(&place, &row.contents())?;
         self.sql.exec(
-            "INSERT INTO record (version, name, sealed) VALUES (?, ?, ?)",
-            vec![row.version.into(), name.into(), sealed.into()],
+            "INSERT INTO record (version, name, sealed, is_reading) VALUES (?, ?, ?, ?)",
+            vec![
+                row.version.into(),
+                name.into(),
+                sealed.into(),
+                i64::from(is_reading(&row.kind)).into(),
+            ],
         )?;
         Ok(())
     }

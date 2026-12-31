@@ -117,7 +117,11 @@ fn wrong_part(kind: &str, body: &Value) -> Option<String> {
             let sessions = body.get("session_ids")?.items();
             (!is_rising(sessions, as_text)).then(|| "session_ids".into())
         }
-        "health_day" => is_weight(text(body, "kind")).then(|| "kind".into()),
+        "health_day" if is_weight(text(body, "kind")) => Some("kind".into()),
+        // A second lock, for a kind that the list below doesn't have yet.
+        "health_day" => text(body, "unit")
+            .eq_ignore_ascii_case("kg")
+            .then(|| "unit".into()),
         "run_effort" => {
             let efforts = body.get("efforts")?.items();
             (!is_rising(efforts, |effort| text(effort, "what"))).then(|| "efforts".into())
@@ -133,14 +137,20 @@ fn wrong_part(kind: &str, body: &Value) -> Option<String> {
     }
 }
 
-/// The body weight, and what it can be worked out from together with another reading. It goes to no server:
-/// `HealthDay.isWeight` in packages/Store has the same names.
+/// The body weight, and what gives it away, alone or together with something else that comes here. It goes to no
+/// server: `HealthDay.isWeight` in packages/Store has the same names, and `docs/health.md` says why.
 fn is_weight(kind: &str) -> bool {
     let names = [
         "BodyMass",
         "BodyMassIndex",
         "LeanBodyMass",
         "BodyFatPercentage",
+        "WaistCircumference",
+        "HipCircumference",
+        "BasalEnergyBurned",
+        "ActiveEnergyBurned",
+        "PhysicalEffort",
+        "RunningPower",
     ];
     names.iter().any(|name| kind.eq_ignore_ascii_case(name))
 }
