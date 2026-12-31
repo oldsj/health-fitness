@@ -15,6 +15,8 @@ pub(crate) struct Lift {
     /// The start, if the end isn't known.
     pub end: Moment,
     pub pick: Option<Key>,
+    /// Which of the person's lift workouts it was.
+    pub workout: Option<Key>,
     pub exercises: Vec<Exercise>,
 }
 
@@ -318,6 +320,7 @@ fn lift(id: Key, mut log: Vec<Event>) -> Option<Lift> {
         start,
         end,
         pick: plan.key("planned_session_id").cloned(),
+        workout: plan.key("workout_id").cloned(),
         exercises,
     })
 }

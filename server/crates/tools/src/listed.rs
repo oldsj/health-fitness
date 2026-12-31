@@ -84,7 +84,7 @@ pub(crate) const LISTED: Named = &[
     ("pick_start", PICK_START),
     ("profile", PROFILE),
     ("result", Never),
-    ("routine_version", Never),
+    ("routine_version", ROUTINE),
     ("run_effort", Never),
     ("run_session", RUN_SESSION),
     ("track_event", Never),
@@ -161,7 +161,7 @@ const EXERCISE: Open = Fields(&[
     ("name", Typed),
     ("rules", EXERCISE_RULES),
     ("track_scope", Never),
-    ("archived", Never),
+    ("archived", Flag),
     ("note", Never),
 ]);
 const EXERCISE_RULES: Open = Fields(&[
@@ -179,6 +179,49 @@ const EXERCISE_RULES: Open = Fields(&[
     ("successes_per_step", Never),
     ("rest_s", Never),
     ("rest_miss_s", Never),
+]);
+
+/// What is in each of the person's lift workouts. They typed its name, so an answer counts them instead.
+const ROUTINE: Open = Fields(&[
+    ("number", Key),
+    (
+        "workouts",
+        List(&Fields(&[
+            ("id", Key),
+            ("name", Typed),
+            ("slots", List(&SLOT)),
+            ("minutes", Never),
+        ])),
+    ),
+]);
+const SLOT: Open = Fields(&[
+    ("id", Never),
+    ("exercise_id", Key),
+    ("track_id", Never),
+    (
+        "target",
+        Fields(&[("low", Number), ("seconds", Flag), ("high", Number)]),
+    ),
+    (
+        "scheme",
+        Tagged(
+            "style",
+            &[
+                ("straight", Fields(&[("style", Never), ("sets", Number)])),
+                (
+                    "top_backoff",
+                    Fields(&[("style", Never), ("sets", Number), ("target", Never)]),
+                ),
+                (
+                    "ramp",
+                    Fields(&[("style", Never), ("percents", List(&Number))]),
+                ),
+            ],
+        ),
+    ),
+    ("optional", Never),
+    ("size", Never),
+    ("backoff_drop", Never),
 ]);
 
 const GOAL: Open = Fields(&[
@@ -255,7 +298,7 @@ const LIFT_EVENT: Open = Tagged(
 const LIFT_START: Open = Fields(&[
     ("day", Day),
     ("tz", Never),
-    ("workout_id", Never),
+    ("workout_id", Key),
     ("workout_name", Never),
     ("gym", Never),
     ("mode", Never),

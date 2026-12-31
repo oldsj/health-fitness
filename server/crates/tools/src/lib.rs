@@ -3,7 +3,8 @@
 //! out, is in docs/questions.md.
 //!
 //! **Rules decide, tools report.** The picks are made on the phone and the watch. A tool says what was picked and
-//! why, from what was saved. It never works out a pick, a limit or the state of a sore spot, and it can't write.
+//! why, from what was saved. It never works out a pick, a limit or the state of a sore spot, and it can't write. What
+//! Claude would like to change is a proposal, in `propose`.
 mod answer;
 mod day;
 mod exercises;
@@ -12,7 +13,10 @@ mod lifting;
 mod listed;
 mod open;
 mod picks;
+pub mod propose;
 mod read;
+mod rest;
+mod routine;
 mod standing;
 #[cfg(test)]
 mod tests;
@@ -52,6 +56,7 @@ pub const TOOLS: &[Tool] = &[
     tool::week::TOOL,
     tool::runs::TOOL,
     tool::lifts::TOOL,
+    tool::lift_workouts::TOOL,
     tool::nights::TOOL,
     tool::before::TOOL,
     tool::sore_spots::TOOL,

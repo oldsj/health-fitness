@@ -261,5 +261,5 @@ fn what_is_shared_does_reach_an_answer() {
     assert!(said("runs", json!({})).contains("average_heart_rate"));
     assert!(said("nights", json!({})).contains("sleeping_heart_rate"));
     assert!(said("lifts", json!({})).contains("Squat"));
-    assert_eq!(TOOLS.len(), 8);
+    assert_eq!(TOOLS.len(), 9);
 }

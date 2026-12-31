@@ -41,6 +41,24 @@ impl Part {
         self.set("from", period.from).set("to", period.to)
     }
 
+    /// A list of which only as much is said as fits into this many bytes, and how many had to go.
+    pub fn some_of(
+        &mut self,
+        name: &'static str,
+        left_out: &'static str,
+        mut list: Vec<Part>,
+        bytes: usize,
+    ) -> &mut Part {
+        let all = list.len();
+        let mut size = 0;
+        list.retain(|part| {
+            size += Value::Object(part.0.clone()).to_string().len();
+            size <= bytes
+        });
+        let more = all - list.len();
+        self.some(name, list).count(left_out, more)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -78,6 +96,11 @@ impl Said {
     /// `own exercise 2`
     pub fn numbered(name: &'static str, number: usize) -> Said {
         Said(format!("{name} {number}").into())
+    }
+
+    /// `3f9a2c41`, which says only whether two things are the same.
+    pub fn mark(mark: u32) -> Said {
+        Said(format!("{mark:08x}").into())
     }
 }
 impl From<Part> for Said {

@@ -23,6 +23,7 @@ pub(crate) enum Takes {
     Number(f64),
     /// At most this many characters.
     Text(usize),
+    Flag,
 }
 
 enum Given {
@@ -31,6 +32,7 @@ enum Given {
     Whole(i64),
     Number(f64),
     Text(String),
+    Flag(bool),
 }
 
 pub(crate) struct Input(Vec<(&'static str, Given)>);
@@ -48,6 +50,7 @@ pub(crate) fn schema(fields: &[Field]) -> Value {
                 json!({"type": "number", "exclusiveMinimum": 0, "maximum": most})
             }
             Takes::Text(most) => json!({"type": "string", "minLength": 1, "maxLength": most}),
+            Takes::Flag => json!({"type": "boolean"}),
         };
         if let Value::Object(takes) = &mut takes {
             takes.insert("description".into(), field.about.into());
@@ -106,6 +109,7 @@ impl Takes {
                 let fits = !text.is_empty() && text.chars().count() <= *most;
                 Given::Text(fits.then(|| text.into())?)
             }
+            Takes::Flag => Given::Flag(value.as_bool()?),
         })
     }
 }
@@ -151,6 +155,15 @@ impl Input {
             Given::Text(text) => Some(text),
             _ => None,
         }
+    }
+
+    /// Whether it was sent, and is true.
+    pub fn is_on(&self, name: &str) -> bool {
+        matches!(self.get(name), Some(Given::Flag(true)))
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.get(name).is_some()
     }
 }
 

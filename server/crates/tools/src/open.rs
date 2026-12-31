@@ -329,6 +329,18 @@ impl Key {
         }
     }
 
+    /// Its text, for a record that stays with the person. It has no way into an answer.
+    pub fn to_save(&self) -> Option<&str> {
+        match self {
+            Key::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    pub fn saved(text: &str) -> Key {
+        Key::Text(text.into())
+    }
+
     /// Whether it is this ID, which is one of ours.
     pub fn is(&self, id: &str) -> bool {
         matches!(self, Key::Text(text) if text == id)

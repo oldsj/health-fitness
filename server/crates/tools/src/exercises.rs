@@ -5,7 +5,7 @@ use crate::{
     answer::{Part, Said},
     lifting::About,
     open::{Key, Typed},
-    read::Reader,
+    read::{Found, Reader},
 };
 
 /// The numbers and names in `Exercises.swift` in apple/AppLogic. A number never changes there.
@@ -56,7 +56,7 @@ pub(crate) enum Label {
 }
 
 impl Label {
-    fn text(self) -> String {
+    pub fn text(self) -> String {
         match self {
             Label::Known(name) => name.into(),
             Label::Own(number) => format!("own exercise {number}"),
@@ -75,7 +75,11 @@ impl From<Label> for Said {
     }
 }
 
-pub(crate) struct Exercises(Vec<(Key, Label, Option<Typed>)>);
+pub(crate) struct Exercises {
+    all: Vec<(Key, Label, Option<Typed>)>,
+    /// The person doesn't want to be offered these anymore.
+    archived: Vec<Key>,
+}
 
 /// What the person means by a name.
 pub(crate) enum Meant {
@@ -85,9 +89,13 @@ pub(crate) enum Meant {
     Nothing(Vec<Label>),
 }
 
+fn known_id(number: u32) -> String {
+    format!("11f7ca7a-0000-4000-8000-{number:012}")
+}
+
 fn known(id: &Key) -> Option<&'static str> {
     let mut known = KNOWN.iter();
-    let found = known.find(|(number, _)| id.is(&format!("11f7ca7a-0000-4000-8000-{number:012}")));
+    let found = known.find(|(number, _)| id.is(&known_id(*number)));
     found.map(|(_, name)| *name)
 }
 
@@ -95,6 +103,9 @@ impl Exercises {
     pub fn read(reader: &Reader<'_>) -> Exercises {
         let mut saved = reader.all("exercise");
         saved.sort_by(|a, b| a.id.cmp(&b.id));
+        let is_archived = |found: &&Found| found.body.flag("archived") == Some(true);
+        let archived = saved.iter().filter(is_archived);
+        let archived = archived.map(|found| found.id.clone()).collect();
         let mut own = 0;
         let mut taken: Vec<_> = saved.iter().filter_map(|found| known(&found.id)).collect();
         let exercises = saved.into_iter().map(|found| {
@@ -114,11 +125,38 @@ impl Exercises {
             };
             (found.id, label, typed)
         });
-        Exercises(exercises.collect())
+        Exercises {
+            all: exercises.collect(),
+            archived,
+        }
+    }
+
+    /// Also those that the app knows and the person hasn't used yet.
+    pub fn with_known(reader: &Reader<'_>) -> Exercises {
+        let mut exercises = Exercises::read(reader);
+        for (number, name) in KNOWN {
+            let label = Label::Known(name);
+            if !exercises.all.iter().any(|(_, taken, _)| *taken == label) {
+                exercises
+                    .all
+                    .push((Key::saved(&known_id(*number)), label, None));
+            }
+        }
+        exercises
+    }
+
+    /// The ones that can be offered.
+    pub fn offered(&self) -> impl Iterator<Item = (&Key, Label)> {
+        let all = self.all.iter().map(|(id, label, _)| (id, *label));
+        all.filter(|(id, _)| self.can_be_offered(id))
+    }
+
+    pub fn can_be_offered(&self, exercise: &Key) -> bool {
+        !self.archived.contains(exercise)
     }
 
     pub fn label(&self, exercise: &Key) -> Label {
-        let mut saved = self.0.iter();
+        let mut saved = self.all.iter();
         let saved = saved
             .find(|(id, ..)| id == exercise)
             .map(|(_, label, _)| *label);
@@ -130,7 +168,7 @@ impl Exercises {
     pub fn find(&self, name: &str) -> Meant {
         let name = name.to_lowercase();
         let named = |fits: &dyn Fn(&str) -> bool| -> Vec<_> {
-            let all = self.0.iter();
+            let all = self.all.iter();
             all.filter(|(_, label, _)| fits(&label.text().to_lowercase()))
                 .collect()
         };
@@ -140,7 +178,7 @@ impl Exercises {
             let is_typed =
                 |typed: &Option<Typed>| typed.as_ref().is_some_and(|typed| typed.is(&name));
             found = self
-                .0
+                .all
                 .iter()
                 .filter(|(.., typed)| is_typed(typed))
                 .collect();
@@ -155,7 +193,7 @@ impl Exercises {
             found.truncate(1);
         }
         match found.as_slice() {
-            [] => Meant::Nothing(self.0.iter().map(|(_, label, _)| *label).collect()),
+            [] => Meant::Nothing(self.all.iter().map(|(_, label, _)| *label).collect()),
             [(id, ..)] => Meant::One(id.clone()),
             several => Meant::OneOf(several.iter().map(|(_, label, _)| *label).collect()),
         }
