@@ -1,6 +1,6 @@
 # Architecture
 
-Checked against public documentation on December 23, 2026 (iOS and watchOS 27.3, Xcode 27.3). The app requires iOS 27 and watchOS 27 or later. Every example value here is invented. **[Not confirmed]** marks a claim that Apple, Cloudflare or StrongLifts does not document clearly. **[S1]** to **[S10]** always mean the [real-device tests](#real-device-tests). Release numbers are those in [Releases](#releases).
+Checked against public documentation on December 23, 2026 (iOS and watchOS 27.3, Xcode 27.3). The app requires iOS 27 and watchOS 27 or later. Every example value here is invented. **[Not confirmed]** marks a claim that Apple, Cloudflare or StrongLifts does not document clearly. **[S1]** to **[S11]** always mean the [real-device tests](#real-device-tests). Release numbers are those in [Releases](#releases).
 
 It is called "Training" under its icon. See [Renaming](#repo-config-and-renaming).
 
@@ -302,7 +302,9 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 
 The watch owns the session and [mirrors it to the phone](https://developer.apple.com/documentation/healthkit/hkworkoutsession/startmirroringtocompaniondevice(completion:)). HealthKit launches the phone app in the background and keeps start, pause and end in step. Either side can send data with `sendToRemoteWorkoutSession`. If the connection drops, HealthKit reconnects and hands the phone a new session object.
 
-- **Started on the phone:** `startWatchApp(toHandle:)` launches our watch app, which starts the primary session.
+- **Started on the phone:** `startWatchApp(toHandle:)` launches our watch app, which starts the primary session. Until that is built, [the button on the phone](ui.md#start-on-the-phone) only opens the watch app with it, and no session starts there before the user's tap.
+  - **Documented:** it "[launches or wakes the companion watchOS app](https://developer.apple.com/documentation/healthkit/hkhealthstore/startwatchapp(with:completion:))", then the system calls the delegate's `handle(_:)`. That page says "[in the background](https://developer.apple.com/documentation/watchkit/wkapplicationdelegate/handle(_:)-1pfoc)". A session that starts while the app is in the background can fail with `errorBackgroundWorkoutSessionNotAllowed`.
+  - **Not documented [S11]:** whether the app comes to the front, which access the phone needs, what happens with the watch locked, off the wrist or out of reach, how soon the phone hears of a failure, and whether a session has to follow. So the watch app says itself when it is on screen, and the phone waits 8 seconds for that and never for the system's answer.
 - **No watch:** the phone runs its own session. There is no heart rate without an external sensor.
 - **Message delivery:** the docs don't promise order or delivery for mirrored data **[S7]**. Treat it as a fast path only. Every event also goes through `transferUserInfo`, which queues, until the other side confirms it.
 
@@ -1325,6 +1327,7 @@ S1 to S4 run early in release 1, on a small test app. The engine and storage are
 | S8 | Force-quit and crash during a lift: does the session recover, and is every set there? |
 | S9 | StrongLifts 5.0 export: columns, units, skipped exercises, added weight, more than five sets, and what its Health workouts contain |
 | S10 | Our own run recorder: distance against Apple's app, cues with the wrist down, a crash, one copy in Health with its route, battery ([how](running.md#the-test-on-a-real-watch)) |
+| S11 | "Start on your watch" on the phone, with the watch app closed, in the background and open, and with the watch locked, off the wrist and out of reach: does the app come to the front, how soon, and what does the phone say? Nothing may be recorded before the tap on the watch |
 
 [watch-test.md](watch-test.md) is the owner's guide to S1 to S4.
 

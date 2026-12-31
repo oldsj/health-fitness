@@ -60,7 +60,11 @@ extension LiftSlot {
 
 extension PlannedExercise {
     /// "3 × 5 at 80 kg", a line for each weight.
-    func lines(_ equipment: LiftEquipment, oneSided: Bool, slot: LiftSlot?) -> [String] {
+    ///
+    /// - Parameter before: What stands before the weight.
+    func lines(
+        _ equipment: LiftEquipment, oneSided: Bool, slot: LiftSlot?, before: String = " at "
+    ) -> [String] {
         var groups: [[PlannedSet]] = []
         for set in sets {
             if let last = groups.last?.last, last.weight == set.weight, last.role == set.role,
@@ -82,7 +86,7 @@ extension PlannedExercise {
             var line = Set(aims).count == 1 ? "\(group.count) × \(reps)" : "\(group.count) sets of \(reps)"
             if isSeconds { line += " s" }
             if oneSided { line += " each side" }
-            if let weight = group[0].weight { line += " at \(weight.text(equipment))" }
+            if let weight = group[0].weight { line += before + weight.text(equipment) }
             return line
         }
     }

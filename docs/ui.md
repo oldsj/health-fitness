@@ -118,13 +118,14 @@ From top to bottom:
 
 1. **The day** shows the workout, weekday and length. Count a lift in sets, as in “Wednesday · 15 sets”. A lift known only to Apple Health says “Lift”. The time available can still be set in the workout options.
 2. **The reason,** one sentence from the engine. Below it, what to do in a line: "6 times 2 minutes hard". Last night is one small line there too.
-3. **[The week and today’s piece](#one-place-for-todays-piece).** Tap a day to see its details below the week, or beside it at regular width. Today’s lift shows its sets there by default. Long notices have room to wrap and scroll in full.
-4. **What to do now.** For a run or lift the phone says “Ready on your watch. Open the app there and tap Start.” A lift opens its sets and weights. For a ride, a walk or a run without the watch app, the line is “Start it in the Workout app. It shows up here by itself.”
-5. **How do you feel?** Fine, Tired, Sick. The answers scroll with the workout. [Something feels wrong](#something-feels-wrong) has its own space at the bottom. Once the workout is done, the question goes away. What you did and tomorrow’s workout come first.
-6. **What went into this:** recovery, sleep, the week so far, sore spots. With runs in it, the last 7 days of running. Each row opens its detail.
-7. **What would change it:** up to two lines.
-8. **This week** opens the picture and a list of the seven days. “Change your week” beside the picture opens the same editor as Settings.
-9. **Change today.**
+3. **Start,** for a run or a lift that isn't done: [the main button](#start-on-the-phone), in sight without scrolling. For a ride or a walk, the line is “Start it in the Workout app. It shows up here by itself.” While a lift goes on, the button is gone and “Lift in progress” leads to the live lift.
+4. **Today’s lift,** each exercise in a line: “Bench press, 5 × 5 · 60 kg”. The row above them opens why these weights, and the options. At regular width they stand in the second column, with their blocks.
+5. **[The week and today’s piece](#one-place-for-todays-piece).** Tap a day to see its details below the week, or beside it at regular width. Long notices have room to wrap and scroll in full.
+6. **How do you feel?** Fine, Tired, Sick. The answers scroll with the workout. [Something feels wrong](#something-feels-wrong) has its own space at the bottom. Once the workout is done, the question goes away. What you did and tomorrow’s workout come first.
+7. **What went into this:** recovery, sleep, the week so far, sore spots. With runs in it, the last 7 days of running. Each row opens its detail.
+8. **What would change it:** up to two lines.
+9. **This week** opens the picture and a list of the seven days. “Change your week” beside the picture opens the same editor as Settings.
+10. **Change today,** a quiet button.
 
 | State | What differs |
 | --- | --- |
@@ -150,6 +151,23 @@ From top to bottom:
 | [Waiting for the past](#waiting-for-the-past) | No pick, no week and no Change today |
 
 **The log card** comes [after release 1](plan.md#steps), and only for someone who turned on an [optional log](food-and-weight.md#optional-logs). From 6 PM it sits under "What went into this": "How was today?", with Good, Okay and Rough. After a tap it becomes one line, "Today: Good", with Protein and Drinks below it if they are on, and "Say more". Tapping an answer again changes it. An answered card, an unanswered one and no card look equally calm: no color for an answer, no count, no reminder.
+
+#### Start on the phone
+
+A run or a lift starts on the watch, so the button says “Start on your watch”. It asks the system to open the app there. It never starts, records or saves a workout: the user reads the watch’s page and taps Start on it.
+
+| What happened | The line below the button |
+| --- | --- |
+| Not tapped yet | “Opens Training there. Tap Start on the watch to begin.” |
+| The watch app says that it is on screen | “Opened on your watch. Tap Start there.” |
+| The same, but with a workout going on | “Your watch is busy with a workout.” |
+| Nothing from the watch for 8 seconds | “Your watch didn't answer. Open Training there and tap Start.” |
+
+Apple doesn’t promise that the app comes to the front, so the phone says “Opened” only after the watch app itself has said so.
+
+- **Without the app on the watch** there is no button: “Training isn't on your watch yet. Install Training from the Watch app on this iPhone.” Without a watch it says to pair one first. For a run both add that the Workout app works too.
+- **Where the watch has no Start, the phone has none either:** an emergency, a possible blood clot, Sick, a sore spot that rules out runs, or a lift with nothing in it that is fine to do. `Known.start` in `AppLogic` decides it.
+- What the button does is only in `apple/App/StartToday.swift`.
 
 #### Waiting for the past
 
@@ -707,10 +725,10 @@ For someone who lifts at home and does other things in between. [Step 53](plan.m
 | Job | Taps |
 | --- | --- |
 | See today's workout and why | 0 from the complication, 1 to open |
-| Start a run | 1. Until step 44 perhaps 1 more in Apple's app (S1) |
+| Start a run | 1. Until step 44 perhaps 1 more in Apple's app (S1). From the phone 1 there and 1 on the watch |
 | Pause, skip a part or add a repeat | A swipe and 1 |
 | End a run early | A swipe and 2 |
-| Start a lift | 1 |
+| Start a lift | 1. From the phone 1 there and 1 on the watch |
 | Log a set as planned | 1, or Double Tap, or the Action button |
 | Whole Lift A, all 12 sets and 11 warm-ups | 25, with Start and Finish. Without warm-ups, 14 |
 | Missed 2 reps | 2 more |

@@ -58,12 +58,17 @@ struct Root: View {
             Text("Nothing was deleted. A newer version of the app may open it.")
         }
         .onChange(of: phase, initial: true) {
+            model.isOnScreen = phase == .active
             if phase == .background { wasAway = true }
             guard phase == .active else { return }
             if wasAway { (page, wasAway) = (.today, false) }
             Task { await model.refresh() }
         }
+        .onChange(of: model.phoneTaps) { if canLeavePage { page = .today } }
     }
+
+    /// Pages where nothing is half answered. The others stay as they are.
+    private var canLeavePage: Bool { [.steps, .feel, .week].contains(page) && !isWrong }
 
     /// A lift can come from the phone during a run. A question about an older run can wait.
     private var showsRun: Bool { model.isRunning || (model.recorder.isOn && !model.lifting.isOn) }

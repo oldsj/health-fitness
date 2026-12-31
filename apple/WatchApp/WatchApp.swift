@@ -1,3 +1,4 @@
+import HealthKit
 import SwiftUI
 
 @main
@@ -12,6 +13,7 @@ struct WatchApp: App {
         #endif
         model.connect()
         AppDelegate.recover = { [model] in await model.recoverWorkout(after: .system) }
+        AppDelegate.openedByPhone = { [model] in model.wasOpenedByPhone() }
     }
 
     var body: some Scene {
@@ -26,9 +28,13 @@ struct WatchApp: App {
     }
 }
 
-/// The system starts the app again after a crash during a workout, and says so here.
+/// The system starts the app again after a crash during a workout, or for the button on the phone, and says so here.
 private final class AppDelegate: NSObject, WKApplicationDelegate {
     static var recover: () async -> Void = {}
+    static var openedByPhone: () -> Void = {}
+
+    /// The phone asks for the app, and never for a workout: the user reads the page here and taps Start.
+    func handle(_ workoutConfiguration: HKWorkoutConfiguration) { Self.openedByPhone() }
 
     func handleActiveWorkoutRecovery() { Task { await Self.recover() } }
 }
