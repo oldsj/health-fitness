@@ -325,6 +325,8 @@ extension Writer {
             let old = here.removeValue(forKey: text)
             if let old, old.day.isSame(as: day) {
                 if old.state != .there { try mark(text, .there) }
+                // What it said before that is over, or it would hide the next correction or deletion.
+                if !isWeight { try forgetSaid(day.fixedID!) }
             } else if isWeight {
                 try db.cachedStatement(
                     sql: "INSERT OR REPLACE INTO \(table) VALUES (?, ?, ?, ?, ?, ?, 1)"
@@ -356,7 +358,7 @@ extension Writer {
     private func isNew(_ day: HealthDay, isHere: Bool) throws -> Bool {
         let id = day.fixedID!
         if let said = try said(id) { return said.map { !$0.isSame(as: day) } ?? true }
-        guard !isHere, try isDeleted(elsewhere: id) else { return true }
+        guard !isHere, let deleter = try deleter(of: id), deleter != deviceID.text else { return true }
         // It was deleted before this phone had it, and nobody wrote down which value that was. So this one is held back,
         // until Health has another one or the user has all of it read again.
         try remember(day)
@@ -370,11 +372,11 @@ extension Writer {
         return .some(row["value"] as Double? == nil ? nil : HealthDay(row))
     }
 
-    private func isDeleted(elsewhere id: RecordID) throws -> Bool {
+    /// The device that deleted it. `nil` if nobody did.
+    private func deleter(of id: RecordID) throws -> String? {
         let statement = try db.cachedStatement(
             sql: "SELECT device_id FROM deleted_record WHERE kind = ? AND id = ?")
         return try String.fetchOne(statement, arguments: [Kind.healthDay.rawValue, id.text])
-            .map { $0 != deviceID.text } ?? false
     }
 
     private func remember(_ day: HealthDay) throws {
@@ -426,7 +428,10 @@ extension Writer {
             }
         } else if state == .there, said == nil, let here {
             try remember(here)
-        } else if state.rawValue > HealthDay.InHealth.there.rawValue {
+        } else if try state.rawValue > HealthDay.InHealth.there.rawValue
+            || deleter(of: record.id) == deviceID.text
+        {
+            // Health here lacks it already, also if it was deleted here first.
             try db.execute(
                 sql: "INSERT OR REPLACE INTO health_said (id) VALUES (?)", arguments: [record.id.text])
         }

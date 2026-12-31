@@ -178,6 +178,35 @@ private func months(_ days: Int, kind: String = "stepCount") -> [HealthDay] {
     #expect(try here.readHealth("04T15:00", [last]).count == 1)
 }
 
+/// Health agrees with the other phone again. So what it said before that hides nothing: not the next correction, and not
+/// which value the other phone deletes.
+@Test(arguments: [true, false]) func aHealthThatAgreesAgainStartsAnew(isCorrected: Bool) throws {
+    let folder = try TestFolder()
+    let (here, elsewhere) = (try folder.store("here"), try folder.store("elsewhere"))
+    let (old, new) = (steps("2026-03-01", 1), steps("2026-03-01", 2))
+    try elsewhere.merge(try here.readHealth("04T07:00", [old]), from: ServerLink.peer)
+    try here.merge(try elsewhere.readHealth("04T08:00", [new]), from: ServerLink.peer)
+    #expect(try here.readHealth("04T09:00", [old]).isEmpty && here.readHealth("04T10:00", [new]).isEmpty)
+    if isCorrected {
+        #expect(try here.readHealth("04T11:00", [old]).count == 1 && here.steps() == [old])
+    } else {
+        try here.merge(try elsewhere.readHealth("04T11:00", []), from: ServerLink.peer)
+        #expect(try here.readHealth("04T12:00", [new]).isEmpty && here.steps().isEmpty)
+    }
+}
+
+/// It was deleted in both Healths. So when Health here has it again, the user put it there.
+@Test func aValueDeletedOnBothPhonesCanComeAgain() throws {
+    let folder = try TestFolder()
+    let (here, elsewhere) = (try folder.store("here"), try folder.store("elsewhere"))
+    let day = steps("2026-03-01", 1)
+    try elsewhere.merge(try here.readHealth("04T07:00", [day]), from: ServerLink.peer)
+    #expect(try elsewhere.readHealth("04T08:00", [day]).isEmpty)
+    try here.readHealth("04T09:00", [])
+    try here.merge(try elsewhere.readHealth("04T10:00", []), from: ServerLink.peer)
+    #expect(try here.steps().isEmpty && here.readHealth("04T11:00", [day]).count == 1)
+}
+
 /// Nobody knows which value was deleted, so the one in Health here is held back, and may be a corrected one. The user can
 /// have all of it read again. What they deleted in this Health isn't in it, so that never comes back.
 @Test func readingAgainTakesWhatHealthHas() throws {
