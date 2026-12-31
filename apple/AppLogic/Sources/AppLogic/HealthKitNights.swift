@@ -126,7 +126,7 @@ public struct HealthKitNights: NightSource {
 
 extension SampleSource {
     /// Without the source's name, which often has the owner's first name in it.
-    fileprivate init(_ sample: HKSample) {
+    init(_ sample: HKSample) {
         let device = sample.sourceRevision.productType ?? sample.device?.model ?? ""
         self.init(
             id: sample.sourceRevision.source.bundleIdentifier,
