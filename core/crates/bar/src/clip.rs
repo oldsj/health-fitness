@@ -1,5 +1,5 @@
 //! A clip, frame by frame.
-use crate::{Reason, cadence, clean, plate, track};
+use crate::{Reason, Sample, cadence, clean, lowered, plate, track};
 
 const UNREADABLE: Reason = "Could not read the video.";
 /// The longest side of a frame. The steps for finding an edge are made for pictures up to this size.
@@ -120,14 +120,14 @@ pub struct Clip {
     frames: Vec<Frame>,
 }
 
-/// The power cleans in a clip.
+/// The reps in a clip.
 #[derive(Debug)]
-pub struct Cleans {
+pub struct Set<Rep> {
     /// Frames a second.
     pub rate: f64,
     /// Degrees, given or worked out.
     pub tilt: f64,
-    pub reps: Vec<clean::Rep>,
+    pub reps: Vec<Rep>,
 }
 
 impl Clip {
@@ -167,7 +167,22 @@ impl Clip {
     }
 
     /// The power cleans, from every `step`th frame.
-    pub fn cleans(&self, step: usize) -> Result<Cleans, Reason> {
+    pub fn cleans(&self, step: usize) -> Result<Set<clean::Rep>, Reason> {
+        self.set(step, |samples| {
+            clean::measure(samples, self.setup.plate_mm / 2000.)
+        })
+    }
+
+    /// The reps of a squat, a bench press or another lift that is lowered first, from every `step`th frame.
+    pub fn lowered(&self, step: usize) -> Result<Set<lowered::Rep>, Reason> {
+        self.set(step, lowered::measure)
+    }
+
+    fn set<Rep>(
+        &self,
+        step: usize,
+        measure: impl Fn(&[Sample]) -> Result<Vec<Rep>, Reason>,
+    ) -> Result<Set<Rep>, Reason> {
         let mut frames: Vec<_> = self.frames.iter().collect();
         frames.sort_by(|a, b| a.time.total_cmp(&b.time));
         let frames: Vec<_> = frames.into_iter().step_by(step.max(1)).collect();
@@ -181,7 +196,7 @@ impl Clip {
             radius: self.setup.plate_mm / 2000.,
         };
         let (samples, tilt) = track::positions(&frames, &camera)?;
-        let reps = clean::measure(&samples, camera.radius)?;
-        Ok(Cleans { rate, tilt, reps })
+        let reps = measure(&samples)?;
+        Ok(Set { rate, tilt, reps })
     }
 }

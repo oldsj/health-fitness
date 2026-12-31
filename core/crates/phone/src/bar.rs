@@ -52,7 +52,7 @@ pub struct BarPoint {
     pub time: f64,
     /// Meters to the right in the picture, from where the bar was at the start of the rep.
     pub right: f64,
-    /// Meters from the floor to the middle of the plate.
+    /// Meters from the floor to the middle of the plate. For a lift that is lowered first, from where the rep began.
     pub height: f64,
     /// Meters a second. Up is positive.
     pub speed: f64,
@@ -102,6 +102,37 @@ pub struct BarCleans {
     pub reps: Vec<BarClean>,
 }
 
+/// One rep of a lift that is lowered first, such as a squat or a bench press.
+#[derive(uniffi::Record)]
+pub struct BarLowered {
+    /// Down and up. Zero is where the bar was before it went down, both ways, so heights here are negative.
+    pub path: Vec<BarPoint>,
+    /// Seconds on the way down.
+    pub down: f64,
+    /// Seconds without moving at the bottom. A few hundredths for a bar that turns at once.
+    pub pause: f64,
+    /// Seconds on the way up.
+    pub up: f64,
+    /// Meters, of the way up.
+    pub distance: f64,
+    /// Meters a second, of the way up.
+    pub average_speed: f64,
+    /// The fastest moment of the way up.
+    pub peak: BarPoint,
+    /// The plate was hidden for a moment, so this rep is rougher than the others.
+    pub interrupted: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct BarLoweredSet {
+    /// Frames a second.
+    pub rate: f64,
+    /// How far the camera looked up, in degrees: given, or worked out from the plate.
+    pub tilt: f64,
+    /// At least one.
+    pub reps: Vec<BarLowered>,
+}
+
 impl From<bar::Point> for BarPoint {
     fn from(p: bar::Point) -> Self {
         Self {
@@ -135,6 +166,21 @@ impl From<bar::clean::Rep> for BarClean {
             top: rep.top.into(),
             caught: rep.catch.into(),
             between_pulls: rep.transition.map(Into::into),
+            interrupted: rep.interrupted,
+        }
+    }
+}
+
+impl From<bar::lowered::Rep> for BarLowered {
+    fn from(rep: bar::lowered::Rep) -> Self {
+        Self {
+            path: rep.path.into_iter().map(Into::into).collect(),
+            down: rep.down,
+            pause: rep.pause,
+            up: rep.up,
+            distance: rep.distance,
+            average_speed: rep.average,
+            peak: rep.peak.into(),
             interrupted: rep.interrupted,
         }
     }
@@ -204,6 +250,18 @@ impl BarClip {
                 rate: cleans.rate,
                 tilt: cleans.tilt,
                 reps: cleans.reps.into_iter().map(Into::into).collect(),
+            })
+        })
+    }
+
+    /// The reps of a lift that is lowered first, once every frame is in.
+    pub fn lowered(&self) -> Result<BarLoweredSet, BarError> {
+        guarded(|| {
+            let set = self.clip().lowered(1)?;
+            Ok(BarLoweredSet {
+                rate: set.rate,
+                tilt: set.tilt,
+                reps: set.reps.into_iter().map(Into::into).collect(),
             })
         })
     }

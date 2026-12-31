@@ -52,7 +52,7 @@ A video that misses one of these gets its reason and no number, where the progra
 
 `tools/bar` adds what only a Mac needs: reading the file with ffmpeg, the report and the command line.
 
-**On the phone,** the package `apple/BarVideo` reads the video with Apple's AVFoundation and lends each frame to the crate, through [the join to Swift](architecture.md#the-join-to-swift). No screen uses it yet. One call does all of it:
+**On the phone,** the package `apple/BarVideo` reads the video with Apple's AVFoundation and lends each frame to the crate, through [the join to Swift](architecture.md#the-join-to-swift). No screen uses it yet. One call does all of it, here for power cleans:
 
 ```swift
 let cleans = try await BarVideo.cleans(in: AVURLAsset(url: file)) { progress in }
@@ -91,7 +91,26 @@ tools/bar/target/release/bar "$clip" "$output" --side right --compare
 
 **What to check yourself.** A uniformly stretched export can still look like a high-speed original. The program cannot prove capture timing, plate size, lens, camera distance or that the camera stayed still. It can flag a narrow plate when the full rim is clear near the floor, and camera movement when another plate shifts. It fits the visible rim, corrects for the change in radius with height and uses a distance of 3.5 m to estimate missing tilt. A colored plate with a distinct edge works best. With strong light behind it a plate loses its color, and the program finds none. Following the edge alone works there, and is the next thing to add.
 
-**Only power cleans so far.** A press goes down first and starts from a rack, so it needs its own reading: the time down, the pause at the chest, the way up, and how close the bar comes to the hooks. Both ends of the bar matter there, because one can catch while the other goes on.
+### Squat and bench press
+
+**A second reading, for lifts that start at the top and are lowered first.** It uses the same way of following the plate. The Mac program doesn't have it yet, only the phone's package: `BarVideo.lowered(in:)`.
+
+| Number, for each rep | What it is |
+| --- | --- |
+| **Time down, pause, time up** | The bar counts as moving from 0.05 m/s on. A pause under a tenth of a second means that it turned at once |
+| **Average and peak speed** | Of the way up. A slow moment halfway belongs to the rep |
+| **Distance** | Of the way up |
+| **Path** | Down and up. Zero is where the bar was before it went down |
+
+- **It starts from a still bar at the top,** for at least a quarter of a second. Taking the bar out of the rack and stepping back don't count, nor does putting it back: all of that is less than 12 cm of height.
+- **No number, but a reason,** if the bar goes up first, if the plate is lost during a rep, or if a rep isn't whole: the camera stopped, or the bar stopped short of the top and went down again. One such rep refuses the whole set, so that none is left out without a word.
+- **Tested with drawn positions only,** at 60 and 240 frames a second. Nobody has tried it on a real squat or bench press.
+
+**What still fails with real ones:**
+
+- **A dark plate.** Plates are found by their color, so black ones aren't found at all, nor colored ones with strong light behind them.
+- **The plate next to the rack.** A plate of the same color stored right behind the bar can run into it in the picture, and then the edge is lost for a moment. That gives a reason, not a wrong number. How close the bar comes to the hooks isn't measured, because the program doesn't know where they are.
+- **The other end of the bar.** One camera sees one end. If the bar tilts, the number is right for that end only.
 
 ### On the filming screen
 
@@ -263,7 +282,7 @@ Done in the test app. The pass marks are judgment, set before anyone has measure
 
 ## 31. The math
 
-**The camera's part for the power clean is built,** in Rust: [`core/crates/bar`](#one-version-for-the-mac-and-the-phone). The rest is still to come: jumps, the watch, and both together.
+**The camera's part is built for the power clean and for lifts that are lowered first,** in Rust: [`core/crates/bar`](#one-version-for-the-mac-and-the-phone). The rest is still to come: jumps, the watch, and both together.
 
 A package of its own, `packages/Measure`: pure Swift, no dependencies, builds on Linux, reads no clock. Input is numbers with times. It never sees a video, a sensor or a device. Each piece has a function that makes invented signals and one that measures them, so a test compares the two. Same seed, same signal.
 

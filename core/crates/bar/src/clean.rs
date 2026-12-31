@@ -1,5 +1,5 @@
 //! Power cleans from timed positions. The origin can be anywhere. Heights in the result are above the floor.
-use crate::{HIDDEN, Point, Reason, Sample, Side, cadence, minimum, smooth};
+use crate::{Point, Reason, Sample, Side, cadence, minimum, seen, smooth};
 
 #[derive(Debug)]
 pub struct Rep {
@@ -126,7 +126,7 @@ pub fn measure(samples: &[Sample], radius: f64) -> Result<Vec<Rep>, Reason> {
         return Err("Check the plate diameter.");
     }
     let rate = cadence(&samples.iter().map(|s| s.time).collect::<Vec<_>>())?;
-    let points = smooth(samples)?;
+    let points = smooth(samples, 0.036)?;
     let rest = points.partition_point(|p| p.time < points[0].time + 0.08);
     let floor = points[..rest].iter().map(|p| p.height).sum::<f64>() / rest as f64;
     if points[..rest]
@@ -158,17 +158,7 @@ pub fn measure(samples: &[Sample], radius: f64) -> Result<Vec<Rep>, Reason> {
         }
         let (end, confirmed) = catch(&points, top, floor)?;
         let from = points[start].time;
-        let mut interrupted = false;
-        for w in points[start.saturating_sub(1)..=confirmed].windows(2) {
-            let dt = w[1].time - w[0].time;
-            if dt > 0.045
-                || (w[1].height - w[0].height).abs() > 4.5 * dt + 0.005
-                || (w[1].right - w[0].right).abs() > 2. * dt + 0.005
-            {
-                return Err(HIDDEN);
-            }
-            interrupted |= dt * rate > 1.5;
-        }
+        let interrupted = seen(&points[start.saturating_sub(1)..=confirmed], rate)?;
         let origin = points[start].right;
         let path: Vec<_> = points[start..=end]
             .iter()
