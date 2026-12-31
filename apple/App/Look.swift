@@ -30,6 +30,24 @@ extension ButtonStyle where Self == MainButton {
     static var mainStop: MainButton { MainButton(fill: .stop) }
 }
 
+extension ButtonStyle where Self == QuietButton {
+    static var quiet: QuietButton { QuietButton() }
+}
+
+/// Something else to do, beside or below the main button.
+struct QuietButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(.quietFill, in: .rect(cornerRadius: 16))
+            .contentShape(.rect)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
 /// Keep the tap area inside the button, even when its label is one short word.
 struct TextButton: ButtonStyle {
     var fullWidth = false

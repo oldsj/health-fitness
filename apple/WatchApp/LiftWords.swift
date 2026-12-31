@@ -40,15 +40,29 @@ extension LiftSession.Exercise {
         isSeconds ? "\(count) sec" : count == 1 ? "1 rep" : "\(count) reps"
     }
 
-    /// "Top set", "Warm-up 2/4", "Back-off 1/2" or "Set 1 of 3".
-    func name(of set: LiftSession.Set) -> String {
+    /// "Top set", "Warm-up 2/4", "Lighter set 1/2" or "Set 1 of 3".
+    ///
+    /// - Parameter isLong: "Lighter set 1 of 2" and not "Lighter set 1/2".
+    func name(of set: LiftSession.Set, isLong: Bool = false) -> String {
         let same = sets.filter { $0.role == set.role }
         let number = (same.firstIndex { $0.id == set.id } ?? 0) + 1
+        let of = isLong ? " of " : "/"
         return switch set.role {
         case .top: "Top set"
-        case .warmup: "Warm-up \(number)/\(same.count)"
-        case .backoff: "Back-off \(number)/\(same.count)"
+        case .warmup: "Warm-up \(number)\(of)\(same.count)"
+        case .backoff: "Lighter set \(number)\(of)\(same.count)"
         case .work, .ramp: "Set \(number) of \(same.count)"
+        }
+    }
+
+    /// After "Start": "top set", "warm-up 2", "lighter set 1" or "set 1".
+    func shortName(of set: LiftSession.Set) -> String {
+        let number = (sets.filter { $0.role == set.role }.firstIndex { $0.id == set.id } ?? 0) + 1
+        return switch set.role {
+        case .top: "top set"
+        case .warmup: "warm-up \(number)"
+        case .backoff: "lighter set \(number)"
+        case .work, .ramp: "set \(number)"
         }
     }
 
@@ -81,23 +95,13 @@ extension LiftSession.Exercise {
 }
 
 extension PlannedExercise {
-    /// "3 × 5 at 185 lb", a line for each weight.
-    func lines(_ exercise: LiftExercise) -> [String] {
-        var groups: [(set: PlannedSet, count: Int)] = []
-        for set in sets {
-            if let last = groups.last?.set,
-                (last.weight, last.role, last.aim) == (set.weight, set.role, set.aim)
-            {
-                groups[groups.count - 1].count += 1
-            } else {
-                groups.append((set, 1))
-            }
-        }
-        return groups.map { set, count in
-            let goal = "\(count) × \(max(set.reps, set.aim))" + (isSeconds ? " sec" : "")
-            return set.weight.map { "\(goal) at \(exercise.words(for: $0).lowercasedFirst)" }
-                ?? "\(goal), no weight yet"
-        }
+    /// The weight of every set: "135 lb × 3, then 3 × 3 at 120 lb".
+    func sets(_ exercise: LiftExercise) -> String {
+        // `loading` says "each side".
+        var whole = exercise
+        whole.oneSided = false
+        let words = setsInWords(whole, seconds: " sec") { exercise.words(for: $0).lowercasedFirst }
+        return sets.contains { $0.weight == nil } ? words + ", no weight yet" : words
     }
 }
 
@@ -132,4 +136,61 @@ extension LiftToday {
         }
         return notes
     }
+}
+
+extension LiftRecorder.Heart {
+    /// Something is wrong, so the screen says so.
+    var isMissing: Bool {
+        switch self {
+        case .beats, .waiting, .none(.untilNextSet): false
+        case .none: true
+        }
+    }
+}
+
+extension LiftRecorder.Heart.Reason {
+    /// Never that the user doesn't let the heart rate be read: Health doesn't say so. The two ways through Settings are
+    /// Apple's, from support.apple.com/104997 and its watch guide.
+    var words: String {
+        let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "this app"
+        return switch self {
+        case .refused:
+            """
+            The app isn't allowed to save workouts, and the watch only measures for one. To allow it, open Settings \
+            on your watch, then Health, Apps, \(name). Your sets are saved.
+            """
+        case .notStarted:
+            """
+            The watch couldn't start to measure. Your sets are saved. "Try again" ends a workout that another app is \
+            recording.
+            """
+        case .takenOver:
+            "Another app started a workout, and the watch measures for one at a time. Your sets are saved."
+        case .ended: "The watch stopped measuring. Your sets are saved."
+        case .noBeat:
+            """
+            Nothing came for a minute. Wear the watch a little tighter, above the wrist bone. If that doesn't help, \
+            open Settings on your watch: see Health, Apps, \(name), and Privacy & Security, Health, Heart Rate.
+            """
+        case .untilNextSet: "It starts again with your next set."
+        }
+    }
+}
+
+extension RestReminder {
+    var name: String {
+        switch self {
+        case .off: "Nothing"
+        case .tap: "Tap"
+        case .sound: "Tap and sound"
+        }
+    }
+
+    /// To the question before the first lift.
+    var answer: String { self == .off ? "No" : name }
+}
+
+/// "3:00"
+func clock(_ seconds: Int) -> String {
+    Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
 }

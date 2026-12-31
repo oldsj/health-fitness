@@ -575,7 +575,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 | S8 | Has a "crash now" button. Then compares the sets before and after |
 | S9 | Opens the StrongLifts file and shows column names, units and patterns, such as "reps look like 5.0". No names, dates or weights |
 
-- **Done when:** each has an answer in architecture.md. If S5 fails, "Tap me when rest is over" works only with the wrist up, and the setting says so. If S6 fails with the wrist down, the promise becomes "with the screen awake".
+- **Done when:** each has an answer in architecture.md. If S5 fails, the [reminder at the end of a rest](ui.md#rest-and-its-reminder) uses a notification with the wrist down, also during a session. If S6 fails with the wrist down, the promise becomes "with the screen awake".
 - **Check speed here too:** with this bare version, time wrist raise to logged set. If it is slower than StrongLifts, fix it before building more.
 
 ### 19. Workouts and gym setup on the phone

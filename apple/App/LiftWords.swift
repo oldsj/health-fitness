@@ -60,7 +60,11 @@ extension LiftSlot {
 
 extension PlannedExercise {
     /// "3 × 5 at 80 kg", a line for each weight.
-    func lines(_ equipment: LiftEquipment, oneSided: Bool, slot: LiftSlot?) -> [String] {
+    ///
+    /// - Parameter before: What stands before the weight.
+    func lines(
+        _ equipment: LiftEquipment, oneSided: Bool, slot: LiftSlot?, before: String = " at "
+    ) -> [String] {
         var groups: [[PlannedSet]] = []
         for set in sets {
             if let last = groups.last?.last, last.weight == set.weight, last.role == set.role,
@@ -82,7 +86,7 @@ extension PlannedExercise {
             var line = Set(aims).count == 1 ? "\(group.count) × \(reps)" : "\(group.count) sets of \(reps)"
             if isSeconds { line += " s" }
             if oneSided { line += " each side" }
-            if let weight = group[0].weight { line += " at \(weight.text(equipment))" }
+            if let weight = group[0].weight { line += before + weight.text(equipment) }
             return line
         }
     }
@@ -103,12 +107,12 @@ extension WeightReason {
     /// Why the weight is what it is.
     ///
     /// With a top set, that set alone moves the weight.
-    func words(_ equipment: LiftEquipment, hasHistory: Bool, hasTop: Bool) -> String {
+    func words(_ equipment: LiftEquipment, last: LiftTrack.LastTime?, hasTop: Bool) -> String {
         let did = hasTop ? "you did the whole top set" : "you did every rep"
         switch self {
         case .findStart:
             return "Start light and add weight each set until it feels like 7 out of 10."
-        case .start: return hasHistory ? "Goes on from what you lifted." : "Your starting weight."
+        case .start: return last != nil ? "Goes on from what you lifted." : "Your starting weight."
         case .stepUp(let from):
             return equipment == .added && from.milli < 0
                 ? "Less help than last time: \(did)."
@@ -124,7 +128,10 @@ extension WeightReason {
         case .sameAfterFewerSets: return "Same weight: you didn't get to every set last time."
         case .sameAfterHardSet: return "Same weight: the last set was very hard."
         case .sameUntilMoreSuccesses: return "Same weight until you've done it again."
-        case .backToPlanned: return "Back to the planned weight. You went lighter last time."
+        case .backToPlanned:
+            return last?.hadPlannedWeight == true
+                ? "Same weight: you lifted it last time, but not in every set."
+                : "Back to the planned weight. You went lighter last time."
         case .heaviestThereIs:
             // A jump has no weight to go up in.
             return equipment == .added ? "Same as last time." : "Same weight: your gym has nothing heavier."

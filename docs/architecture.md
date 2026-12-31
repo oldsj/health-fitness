@@ -1,6 +1,6 @@
 # Architecture
 
-Checked against public documentation on December 23, 2026 (iOS and watchOS 27.3, Xcode 27.3). The app requires iOS 27 and watchOS 27 or later. Every example value here is invented. **[Not confirmed]** marks a claim that Apple, Cloudflare or StrongLifts does not document clearly. **[S1]** to **[S10]** always mean the [real-device tests](#real-device-tests). Release numbers are those in [Releases](#releases).
+Checked against public documentation on December 23, 2026 (iOS and watchOS 27.3, Xcode 27.3). The app requires iOS 27 and watchOS 27 or later. Every example value here is invented. **[Not confirmed]** marks a claim that Apple, Cloudflare or StrongLifts does not document clearly. **[S1]** to **[S11]** always mean the [real-device tests](#real-device-tests). Release numbers are those in [Releases](#releases).
 
 It is called "Training" under its icon. See [Renaming](#repo-config-and-renaming).
 
@@ -225,7 +225,7 @@ Our app shows the minutes, and for a ride the heart rate limit. The user starts 
 
 **Use our own session.** WorkoutKit accepts strength workouts with time or open goals (checked by running it on macOS 27), but it can't log a set. Nothing new for strength appeared in the current HealthKit or WorkoutKit docs. Apple Fitness+ added a watch strength logger in 27.3, but [reports](https://9to5mac.com/2026/12/11/apple-fitness-plus-gym-strength-ios-27-3/) mention no developer API.
 
-The watch runs [one workout session at a time](https://developer.apple.com/documentation/healthkit/hkworkoutsession). Starting another app's workout ends ours with `errorAnotherWorkoutSessionStarted`. If that happens, keep logging sets, tell the user heart rate stopped, and save the workout at the end.
+The watch runs [one workout session at a time](https://developer.apple.com/documentation/healthkit/hkworkoutsession). Starting another app's workout ends ours with `errorAnotherWorkoutSessionStarted`. If that happens, keep logging sets, [tell the user](ui.md#heart-rate-in-a-lift) that there is no heart rate, and save the workout at the end.
 
 ## The lift logger
 
@@ -237,7 +237,7 @@ StrongLifts is the baseline because it is quick: [one tap logs a set and starts 
 |---|---|
 | Set done as planned | 1 tap, or Double Tap, or the Action button. No scrolling, no confirmation |
 | Missed reps | Quick extra taps, each taking off one rep, or one tap and the Digital Crown |
-| Rest timer | Starts from the logging tap and counts up. The button for the next set comes back by itself after the planned rest. Going early takes one tap |
+| Rest timer | Starts from the logging tap and counts up. It shows how long is planned. The button for the next set comes back by itself after that. Going early takes one tap |
 | Change weight | Tap the weight, turn the Crown, tap Done. Applies to this and later open sets of the exercise |
 | Undo | One action, always visible after a log. Any set can be edited until and after the finish |
 | Next set | Shown during rest with weight per side of the bar and last time's numbers |
@@ -254,7 +254,7 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 | [One tap logs a set](https://support.stronglifts.com/article/196-apple-watch-log-set), more taps remove reps | Keep | |
 | [Double Tap](https://support.stronglifts.com/article/196-apple-watch-log-set) to log | Keep | We add the Action button on Ultra |
 | Hold to undo | Change | Add a visible Undo, since a hold is hard to discover |
-| [Rest timer](https://support.stronglifts.com/article/197-apple-watch-rest-timer) starts by itself, per exercise, longer after a miss | Change | It counts up and is quiet. A tap at the end is a choice |
+| [Rest timer](https://support.stronglifts.com/article/197-apple-watch-rest-timer) starts by itself, per exercise, longer after a miss | Change | It counts up and is quiet. A tap or a sound at the end is a [choice](ui.md#rest-and-its-reminder), and so is the rest for each exercise, during the lift too |
 | Rest screen closed by a tap | Change | Return to the set page when rest ends, so a set costs one tap |
 | No rest between warm-up sets or after an exercise's last set | Keep | |
 | [Warm-up sets](https://support.stronglifts.com/article/87-warmup) calculated from the work weight, not editable or kept in history | Change | Same default, but stored with a warm-up role, so workout length is right. Editing them comes later |
@@ -282,8 +282,12 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 ### How it works on the watch
 
 - **Session.** Start `HKWorkoutSession` with `traditionalStrengthTraining`, indoor. `WorkoutSession` in `apple/RunRecorder` starts, recovers and ends it, for lifts and runs alike. Turn on the Workout processing background mode, and the Audio mode, which Apple's [guide](https://developer.apple.com/documentation/healthkit/running-workout-sessions) requires for haptics during a session.
+- **When it couldn't start.** `RecordingTries` decides when to try again. No API says whether another app has a session, and starting ours ends it. So the next logged set tries again only if our app has stayed in front since. After that the user may have started another workout, and only their "Try again" does it. When Health was refused or the watch was locked, coming back to the front tries too, because that is what changes it. When the system ended our session, nothing tries again in that lift, also after a restart of the app. Each try looks for a session to recover first, one at a time, so there is never a second one or a second workout. The log has only the domain and code of an error.
 - **Rest timer.** It counts up from the last logged set, whose time is saved, never from a countdown. So it is right after a crash or relaunch. Nothing about rests is stored: `LiftSession.rests` works them out from the times of the sets.
-- **Haptics with the wrist down.** [`WKInterfaceDevice.play`](https://developer.apple.com/documentation/watchkit/wkinterfacedevice/play(_:)) works in the background only during an active workout session. Heart rate collection pauses while the haptic plays, so use one short pattern. The tap at the end of a rest is off unless the user turns it on, and there is no notification behind it **[S5]**.
+- **The rest that the user chose** is `rest_s` in the exercise. Only the phone writes exercises. So a change during a lift is an `answer` with the question `rest_seconds` and the value `{exercise, seconds}`. Both devices go by it as long as it is later than the exercise, and the phone then puts it there (`takeRestWishes`), next to whatever else has changed in it. A lift has a copy of its exercises from the start, so `LiftSession.rested` takes the chosen rests as well.
+- **What happens at its end** is an `answer` too, with the question `rest_reminder` and the value `off`, `tap` or `sound`. The latest counts, from either device. A version that doesn't know it passes it on. For an older watch the day still has `tapsWhenRestIsOver`, and a yes from an older phone counts until there is an answer.
+- **Haptics with the wrist down.** [`WKInterfaceDevice.play`](https://developer.apple.com/documentation/watchkit/wkinterfacedevice/play(_:)) works in the background only during an active workout session. Heart rate collection pauses while the haptic plays, so use one short pattern **[S5]**. Apple's [guidelines](https://developer.apple.com/design/human-interface-guidelines/playing-haptics) say that the watch plays its haptics together with a tone, and no API turns the tone off. "Tap" is three `.click`, 0.35 seconds apart, as the quietest there is. Apple doesn't say whether that one has a tone, so it is a guess until somebody has listened to it on a watch **[S5]**.
+- **One reminder for each rest.** `RestAlarm` decides, for the lift's timer and for the notification alike. While a session records the lift, no notification is ever scheduled. Without one, `RestBell` schedules a single local notification for the end of the rest, which [appears only on the watch](https://developer.apple.com/documentation/watchos-apps/taking-advantage-of-notification-forwarding), and replaces or removes it with every change. If the app is in front at that moment it plays the haptic instead and the notification doesn't show.
 - **Always On.** During a session our screen stays up with the wrist down, at a lower refresh rate, and buttons still work ([Apple](https://developer.apple.com/documentation/watchos-apps/designing-your-app-for-the-always-on-state)). Use system timer text, which keeps updating. Watches without Always On show the same screen on wrist raise.
 - **Digital Crown.** [`digitalCrownRotation`](https://developer.apple.com/documentation/swiftui/view/digitalcrownrotation(detent:from:through:by:sensitivity:iscontinuous:ishapticfeedbackenabled:onchange:onidle:)) with one click per weight step or rep. It edits a number only after the user taps that number. Otherwise it changes pages, so a brushed Crown can't change a weight.
 - **Double Tap.** Mark the main button with [`handGestureShortcut(.primaryAction)`](https://developer.apple.com/documentation/watchos-apps/enabling-double-tap). Each screen gets one primary action, and it must be visible. It needs Apple Watch Series 9, Ultra 2 or SE 3, or later.
@@ -298,7 +302,9 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 
 The watch owns the session and [mirrors it to the phone](https://developer.apple.com/documentation/healthkit/hkworkoutsession/startmirroringtocompaniondevice(completion:)). HealthKit launches the phone app in the background and keeps start, pause and end in step. Either side can send data with `sendToRemoteWorkoutSession`. If the connection drops, HealthKit reconnects and hands the phone a new session object.
 
-- **Started on the phone:** `startWatchApp(toHandle:)` launches our watch app, which starts the primary session.
+- **Started on the phone:** `startWatchApp(toHandle:)` launches our watch app, which starts the primary session. Until that is built, [the button on the phone](ui.md#start-on-the-phone) only opens the watch app with it, and no session starts there before the user's tap.
+  - **Documented:** it "[launches or wakes the companion watchOS app](https://developer.apple.com/documentation/healthkit/hkhealthstore/startwatchapp(with:completion:))", then the system calls the delegate's `handle(_:)`. That page says "[in the background](https://developer.apple.com/documentation/watchkit/wkapplicationdelegate/handle(_:)-1pfoc)". A session that starts while the app is in the background can fail with `errorBackgroundWorkoutSessionNotAllowed`.
+  - **Not documented [S11]:** whether the app comes to the front, which access the phone needs, what happens with the watch locked, off the wrist or out of reach, how soon the phone hears of a failure, and whether a session has to follow. So the watch app says itself when it is on screen, and the phone waits 8 seconds for that. The system's "done" counts for nothing, and its error only ends the wait. Without a paired watch the simulator gives `com.apple.healthkit` 550, a code that isn't in the documentation.
 - **No watch:** the phone runs its own session. There is no heart rate without an external sensor.
 - **Message delivery:** the docs don't promise order or delivery for mirrored data **[S7]**. Treat it as a fast path only. Every event also goes through `transferUserInfo`, which queues, until the other side confirms it.
 
@@ -582,7 +588,7 @@ unsent         (peer_id, kind, id, number)                        -- not confirm
 - **Closing an issue** means it was a mistake and was never there. It takes back the signs that are on, with the reason `issue_closed`, and is refused if the user wasn't shown one of them, or an answer with pain above 0. `closing_json` keeps when and where that was, the day, and the answers with pain that they saw. If a sign is on or there is another answer with pain, in the issue or in one of its check-ins, the issue stays open. Reopening it brings back everything that closing took, and nothing the user took back otherwise. Closing and reopening merge by their own time, so another change to the issue can't undo them. An issue that got better isn't closed: `resolved` is a state that `Core` works out.
 - **A new sore spot on the watch** can't be described there, so it isn't an issue. The watch saves an `answer` for the day with the question `new_sore_spot` (`Answer.newSoreSpot`) and the value `true`. `Core` gives no run that day, and the phone asks the user to describe it.
 - **"Yes, but only easy for now"** after an emergency sign is an `answer` with the question `doctor_allows_easy` (`Answer.doctorAllowsEasy`). Its value lists the reports that the user was shown, `[{at, device_id}]`. The reports themselves stay on until a doctor allows everything, so a version of the app that doesn't know this answer sees an open emergency and allows no training. A report that comes later isn't in the list, so it counts in full.
-- **"There is nothing older"** is an `answer` too, with the question `nothing_older_workouts` or `nothing_older_nights` and the value `true`. It holds for good, not only for its day, until a later one says `false`.
+- **"There is nothing older"** is an `answer` too, with the question `nothing_older_workouts` or `nothing_older_nights` and the value `true`. It holds for good, not only for its day, until a later one says `false`. So do [`rest_reminder` and `rest_seconds`](#how-it-works-on-the-watch), which no pick looks at.
 - **"Keep Tuesday as a rest day"** is an `answer` on that day, with the question `keep_rest` and the value `true`, or `false` once the day is opened again.
 
 ### Where each result lives
@@ -1321,6 +1327,7 @@ S1 to S4 run early in release 1, on a small test app. The engine and storage are
 | S8 | Force-quit and crash during a lift: does the session recover, and is every set there? |
 | S9 | StrongLifts 5.0 export: columns, units, skipped exercises, added weight, more than five sets, and what its Health workouts contain |
 | S10 | Our own run recorder: distance against Apple's app, cues with the wrist down, a crash, one copy in Health with its route, battery ([how](running.md#the-test-on-a-real-watch)) |
+| S11 | "Start on your watch" on the phone, with the watch app closed, in the background and open, and with the watch locked, off the wrist and out of reach: does the app come to the front, how soon, and what does the phone say? Nothing may be recorded before the tap on the watch |
 
 [watch-test.md](watch-test.md) is the owner's guide to S1 to S4.
 

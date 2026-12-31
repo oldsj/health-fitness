@@ -20,7 +20,8 @@ public enum WeightReason: Hashable, Codable, Sendable {
     case sameAfterHardSet
     /// More successes are needed before a step.
     case sameUntilMoreSuccesses
-    /// The user went lighter once, so the planned weight comes back.
+    /// The user went lighter than planned, so the planned weight comes back. In all sets, or only in some: see
+    /// `LiftTrack.LastTime.hadPlannedWeight`.
     case backToPlanned
     /// All done, but the gym has nothing heavier.
     case heaviestThereIs
@@ -33,6 +34,14 @@ public struct LiftTrack: Hashable, Codable, Sendable {
         public var date: LocalDate
         /// Work sets that were done.
         public var sets: [LiftSetResult]
+
+        /// At least one set had the weight that was planned for it, or more.
+        public var hadPlannedWeight: Bool {
+            sets.contains { set in
+                guard let planned = set.planned, let lifted = set.lifted else { return false }
+                return !lifted.isLighter(than: planned)
+            }
+        }
     }
 
     struct Cut: Hashable, Codable, Sendable {
@@ -117,6 +126,17 @@ public struct LiftTrack: Hashable, Codable, Sendable {
         repeatedAfterHardSet = false
         bestReps = nil
         sessionsWithoutMoreReps = 0
+    }
+
+    /// The most that every set of the last session had. A sore spot allows no more, even if one set was heavier.
+    var lastInEverySet: Weight? {
+        switch reason {
+        case .backToPlanned, .sameAfterFewerSets:
+            guard let lastWeight, let last else { return lastWeight }
+            return last.sets.filter { $0.role == .work }.compactMap(\.lifted)
+                .reduce(lastWeight) { $0.lighter(of: $1) }
+        default: return lastWeight
+        }
     }
 
     /// The track as it stands on `day`, with the cut for a long gap. Starts from what

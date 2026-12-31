@@ -46,6 +46,7 @@ struct TodayPage: View {
         var next: String?
         var missed: MissedDay?
         var sets: NextLift?
+        var start: StartToday?
     }
 
     private var known: Known { model.known }
@@ -193,7 +194,7 @@ struct TodayPage: View {
             day: known.today, week: week, how: how(pick.pick) + night,
             // A possible blood clot also says it after today's workout.
             reason: week.hasReason(on: weekday) || known.hasPossibleClot ? pick.reason.text : nil, next: next,
-            missed: pick.missedDay, sets: model.liftGoingOn == nil ? lift : nil)
+            missed: pick.missedDay, sets: model.liftGoingOn == nil ? lift : nil, start: model.startsToday)
         let shown = landing ?? now
         return VStack(spacing: 0) {
             ScrollViewReader { page in
@@ -206,6 +207,19 @@ struct TodayPage: View {
                                 select: { selected = $0.weekday }
                             ) {
                                 SafetyLines(pick.safety)
+                                if let start = shown.start {
+                                    // Until the piece is in, nothing moves, but nothing starts either.
+                                    StartButton(workout: start).allowsHitTesting(landing == nil)
+                                        .padding(.top, 6)
+                                }
+                                if !wide || shown.sets == nil {
+                                    LiftLink(landing: landing?.week.today?.kind == .lift) {
+                                        showingLift = true
+                                    }
+                                }
+                                if !wide, let sets = shown.sets {
+                                    LiftLines(next: sets).padding(.bottom, 10)
+                                }
                                 if let missed = shown.missed { missedDay(missed) }
                                 if (pick.isDone || isRest) && landing == nil {
                                     tomorrow
@@ -228,14 +242,16 @@ struct TodayPage: View {
                                     }.buttonStyle(TextButton())
                                 }
                                 Text(day.words).font(.headline).foregroundStyle(.quietText)
-                                DayOptions(weekday: selected, showsEditor: !wide)
+                                DayOptions(weekday: selected, showsEditor: !wide, showsStart: false)
                                 Divider().padding(.top, 10)
                                 Text("Today").sectionHeading()
                             } else if wide {
-                                if let sets = shown.sets { PlannedSets(next: sets) }
-                                LiftLink(landing: landing?.week.today?.kind == .lift) { showingLift = true }
+                                if let sets = shown.sets {
+                                    PlannedSets(next: sets)
+                                    LiftLink { showingLift = true }
+                                }
                                 if (!pick.isDone && !isRest) || landing != nil {
-                                    Button("Change today") { sheet = .change }.buttonStyle(.main)
+                                    Button("Change today") { sheet = .change }.buttonStyle(.quiet)
                                 }
                                 upcoming(shown.week, after: weekday)
                             }
@@ -296,7 +312,6 @@ struct TodayPage: View {
 
     private var weekLinks: some View {
         VStack(spacing: 6) {
-            if !wide { LiftLink(landing: landing?.week.today?.kind == .lift) { showingLift = true } }
             let layout =
                 size.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: 6))
@@ -372,18 +387,18 @@ struct TodayPage: View {
         return pick.limits.allowsWalk ? "Nothing to do. A walk is fine." : "Nothing to do."
     }
 
-    /// Nothing starts on the phone.
+    /// What to do where `StartButton` has nothing to start.
     private var next: String? {
         if model.liftGoingOn != nil { return "Lift in progress on your watch." }
+        guard model.startsToday == nil else { return nil }
         return switch pick.pick.kind {
         case .rest: nil
         case .lift where model.nextLift == nil:
             "Add your workouts under Lift to log it on your watch. From another app it shows up here by itself."
         case .lift where lift?.plan.exercises.isEmpty == true: "Nothing in it is fine to do today."
-        case .lift where !model.hasWatch: "You log it on your watch, in this app."
-        case .lift: "Ready on your watch. Open the app there and tap Start."
-        case let kind where kind.isRun && model.hasWatch:
-            "Ready on your watch. Open the app there and tap Start."
+        // The reason says what is against it.
+        case .lift: nil
+        case let kind where kind.isRun: nil
         default: "Start it in the Workout app. It shows up here by itself."
         }
     }
@@ -453,9 +468,7 @@ struct TodayPage: View {
             ForEach(known.spots.filter { $0.status.state == .worse }) { GettingWorse(spot: $0) }
             if pick.isDone ? pick.hasMore : !wide || isRest || selected != nil {
                 Button(pick.isDone ? "Another workout" : "Change today") { sheet = .change }
-                    .font(.headline)
-                    .buttonStyle(TextButton(fullWidth: true, minHeight: 50))
-                    .background(.quietFill, in: .rect(cornerRadius: 16))
+                    .buttonStyle(.quiet)
             }
         }
         .padding(.bottom, 24)

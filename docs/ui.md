@@ -118,13 +118,14 @@ From top to bottom:
 
 1. **The day** shows the workout, weekday and length. Count a lift in sets, as in “Wednesday · 15 sets”. A lift known only to Apple Health says “Lift”. The time available can still be set in the workout options.
 2. **The reason,** one sentence from the engine. Below it, what to do in a line: "6 times 2 minutes hard". Last night is one small line there too.
-3. **[The week and today’s piece](#one-place-for-todays-piece).** Tap a day to see its details below the week, or beside it at regular width. Today’s lift shows its sets there by default. Long notices have room to wrap and scroll in full.
-4. **What to do now.** For a run or lift the phone says “Ready on your watch. Open the app there and tap Start.” A lift opens its sets and weights. For a ride, a walk or a run without the watch app, the line is “Start it in the Workout app. It shows up here by itself.”
-5. **How do you feel?** Fine, Tired, Sick. The answers scroll with the workout. [Something feels wrong](#something-feels-wrong) has its own space at the bottom. Once the workout is done, the question goes away. What you did and tomorrow’s workout come first.
-6. **What went into this:** recovery, sleep, the week so far, sore spots. With runs in it, the last 7 days of running. Each row opens its detail.
-7. **What would change it:** up to two lines.
-8. **This week** opens the picture and a list of the seven days. “Change your week” beside the picture opens the same editor as Settings.
-9. **Change today.**
+3. **Start,** for a run or a lift that isn't done: [the main button](#start-on-the-phone), in sight without scrolling. For a ride or a walk, the line is “Start it in the Workout app. It shows up here by itself.” While a lift goes on, the button is gone and “Lift in progress” leads to the live lift.
+4. **Today’s lift,** each exercise in a line: “Bench press, 5 × 5 · 60 kg”. The row above them opens why these weights, and the options. At regular width they stand in the second column, with their blocks.
+5. **[The week and today’s piece](#one-place-for-todays-piece).** Tap a day to see its details below the week, or beside it at regular width. Long notices have room to wrap and scroll in full.
+6. **How do you feel?** Fine, Tired, Sick. The answers scroll with the workout. [Something feels wrong](#something-feels-wrong) has its own space at the bottom. Once the workout is done, the question goes away. What you did and tomorrow’s workout come first.
+7. **What went into this:** recovery, sleep, the week so far, sore spots. With runs in it, the last 7 days of running. Each row opens its detail.
+8. **What would change it:** up to two lines.
+9. **This week** opens the picture and a list of the seven days. “Change your week” beside the picture opens the same editor as Settings.
+10. **Change today,** a quiet button.
 
 | State | What differs |
 | --- | --- |
@@ -135,7 +136,7 @@ From top to bottom:
 | Ride or walk | The minutes, and for a ride the heart rate limit |
 | Rest | "Nothing to do. A walk is fine.", tomorrow, then the week. Today is already in place. "A walk is fine" is left out when the rules don't allow one |
 | Lift | “Lift”, its sets and any changes to the usual workout. Instructions for `avoid` or `go_easy` appear with the reason. If there are no workouts in this app, the full notice reads “Add your workouts under Lift to log it on your watch. From another app it shows up here by itself.” A lift logged elsewhere can prompt “Did you train legs?” |
-| Today’s lift | The sets for each exercise with reps and weight. “Weights and workout options” shows why, what fits in the time available and what was cut |
+| Today’s lift | The weight of every set, with the warm-ups on a line of their own: “135 lb × 3, then 3 × 3 at 120 lb”. Below each exercise, “Sets” switches between all the same and a [top set, then lighter sets](recommendation.md#top-set-and-back-off-sets), with today’s weights for both. It is saved in the workout, so it also holds next time. Once the lift has begun, “Sets from next time” has the same choice and says that this lift stays as it is. “Weights and workout options” shows why, what fits in the time available and what was cut |
 | Getting worse | No run. The reason says which spot, with the user's own numbers. See [below](#a-day-thats-getting-worse) |
 | Stop | No run anywhere, and no ride unless a visit allows it. A red sign, the reason and "I saw someone" |
 | Emergency | Only the [stop screen](#something-feels-wrong) |
@@ -150,6 +151,23 @@ From top to bottom:
 | [Waiting for the past](#waiting-for-the-past) | No pick, no week and no Change today |
 
 **The log card** comes [after release 1](plan.md#steps), and only for someone who turned on an [optional log](food-and-weight.md#optional-logs). From 6 PM it sits under "What went into this": "How was today?", with Good, Okay and Rough. After a tap it becomes one line, "Today: Good", with Protein and Drinks below it if they are on, and "Say more". Tapping an answer again changes it. An answered card, an unanswered one and no card look equally calm: no color for an answer, no count, no reminder.
+
+#### Start on the phone
+
+A run or a lift starts on the watch, so the button says “Start on your watch”. It asks the system to open the app there. It never starts, records or saves a workout: the user reads the watch’s page and taps Start on it.
+
+| What happened | The line below the button |
+| --- | --- |
+| Not tapped yet | “Opens Training there. Tap Start on the watch to begin.” |
+| The watch app says that it is on screen | “Opened on your watch. Tap Start there.” |
+| The same, but with a workout going on | “Your watch is busy with a workout.” |
+| Nothing from the watch for 8 seconds, or the system says that it failed | “Your watch didn't answer. Open Training there and tap Start.” |
+
+Apple doesn’t promise that the app comes to the front, so the phone says “Opened” only after the watch app itself has said so.
+
+- **Without the app on the watch** there is no button: “Training isn't on your watch yet. Install Training from the Watch app on this iPhone.” Without a watch it says to pair one first. For a run both add that the Workout app works too.
+- **Where the watch has no Start, the phone has none either:** an emergency, a possible blood clot, Sick, a sore spot that rules out runs, or a lift with nothing in it that is fine to do. `Known.start` in `AppLogic` decides it.
+- What the button does is only in `apple/App/StartToday.swift`.
 
 #### Waiting for the past
 
@@ -207,7 +225,7 @@ From ⋯ on Today. It holds everything about the user's week, their data, and no
 | Group | Rows |
 | --- | --- |
 | Your week | How many runs, rides, lifts and walks, days you can train, time on those days, "Keep it free" or "My usual rest day" for each of the others, "After a missed day": "Days can move" or "Keep my days", long run day, two workouts in a day, "Ride instead of running for now", "How much": Relaxed, Normal or Aggressive, and for each kind "I like this" or "Only what's needed" |
-| Lifting | Time for a lift, "Lift days always train legs" |
+| Lifting | "When rest is over": Nothing, Tap, or Tap and sound. Time for a lift, "Lift days always train legs" |
 | Easy runs and rides | Heart rate limit, with where it comes from. Length of a ride or walk. Units |
 | Optional logs | The day, with Protein and Drinks. The week's food question. Keep my words. All off at first, each with "Never show this" |
 | Your data | Where your data comes from, what the app found, save a copy, share files for a spreadsheet |
@@ -311,7 +329,7 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 
 **Your gym.** Pounds or kilograms, the bar, pairs of each plate, and dumbbells. The usual ones are filled in. A machine's weights and how much an assisted exercise can help belong to the exercise. A weight that can't be loaded says so while it's typed, with the nearest one that can.
 
-**Exercise settings.** Straight, Top set or Ramp, later drawn as blocks at their real proportions. Then sets, reps, back-off drop, step, what happens after three misses, rests, and swaps for a sore spot. The swap list leaves out exercises that load all the same areas, and says what each one spares.
+**Exercise settings.** "All the same", "Top set, then lighter sets" or "Each heavier", later drawn as blocks at their real proportions. Then sets, reps, how much lighter the later sets are, step, what happens after three misses, rests, and swaps for a sore spot. The swap list leaves out exercises that load all the same areas, and says what each one spares.
 
 **A lift in progress.** The phone follows the watch. It shows the current exercise, reps, weight, last set and rest clock. Each work set has a block. Yellow means done, and an outline marks the next one. Log sets on the watch.
 
@@ -330,7 +348,7 @@ Tap “Sideways ×4” for true proportions. The optional question about the lif
 
 - Tap a block to log it. Tap again to take off a rep. Hold for weight, notes and delete.
 - Logged blocks are yellow, the next one has a dark outline, warm-ups are narrower.
-- The rest bar at the bottom counts up, [quietly](#a-lift-with-long-breaks), names the next set and has "Go now".
+- The rest bar at the bottom counts up, [quietly](#a-lift-with-long-breaks), names the next set with its reps and weight, and has "Start set 1".
 - When the watch runs the lift, the phone follows it, and taps on either count.
 
 **One exercise over time.** A sentence first ("Your top set went from 155 to 180 lb since mid-December"), then Top weight, Est. max or Volume, then [bests](records.md#lifts) and sessions. An estimated max says which set it came from, and stands apart from what was lifted.
@@ -612,7 +630,7 @@ On the "Run done" screen and the lift summary, the piece snaps into its place in
 | **Digital Crown** | Turns pages. It changes a number only on a screen that is about that number (check-in, change weight), or after the reps were tapped. A small bar by the Crown shows when it's live. One click per rep, point or weight step |
 | **Double Tap** | Always the main button: log the set, go now, done, and Next in a run's part that ends by a tap. Never used for None or for anything in "Something feels wrong" |
 | **Action button** (Ultra) | Starts today's lift, then logs sets |
-| **Haptics** | In a run: [five cues](running.md#cues). In a lift: one short pattern when a set is logged, one light tap when rest ends if that is [turned on](#a-lift-with-long-breaks), one when the changeover moves on by itself, one short one when a piece goes in. None for ordinary taps |
+| **Haptics** | In a run: [five cues](running.md#cues). In a lift: one short pattern when a set is logged, one reminder when rest ends if that is [turned on](#rest-and-its-reminder), one when the changeover moves on by itself, one short one when a piece goes in. None for ordinary taps |
 | **Always On** | See below |
 
 ### Complication and Smart Stack
@@ -626,29 +644,31 @@ On the "Run done" screen and the lift summary, the piece snaps into its place in
 
 It must be at least as quick as StrongLifts. The [speed table](architecture.md#speed-requirements) is the test. Tap through it in the mock-ups.
 
-**Before the first lift** Start explains once why the watch is about to ask for Health: to save the heart rate and the workout. It never asks during a lift, and it never asks for notifications, because it sends none.
+**Before the first lift** Start explains once why the watch is about to ask for Health: to save the heart rate and the workout. Then, once and for good, "When your rest is over: Should your watch tell you?" with Tap, Tap and sound, and No ([more](#rest-and-its-reminder)). Somebody who has answered on the phone isn't asked. Every way to start a lift goes through these questions: the pick, "Do B instead", Lift under the pick, Change today and a workout of the user's own. None of them comes during a lift.
 
-**Start** says what the workout takes, and when it was cut: "A, cut to 6 of 15 sets to fit 40 min", or "still over 40 min" if what is never cut takes longer. One page down are its exercises with their weights, and "Do B instead". That holds until the user asks for something else on the phone.
+**Start** says what the workout takes, and when it was cut: "A, cut to 6 of 15 sets to fit 40 min", or "still over 40 min" if what is never cut takes longer. One page down are its exercises with the weight of every set, "135 lb × 3, then 3 × 3 at 120 lb", the warm-ups on a line of their own, and "Do B instead". That holds until the user asks for something else on the phone.
 
-**The set.** From the top: ⋯ and Undo, exercise and which set, a row of blocks for all its sets, the weight with a ± button, plates a side, last time if there is room, and the big button: "✓ 5 reps". One tap logs the set with the planned reps and starts the rest. Warm-ups work the same way. Only the last one has a rest after it.
+**When there is little room,** things are left out, never cut. At the normal text size no number is cut on the 40 mm watch, nothing hangs over the edge, and the main button is whole without a scroll. With very large text the page may scroll.
 
-**Rest.** It starts by itself with each logged set and counts up, small, below the clock. No color, sound or haptic, and no word about being late. After 15 minutes it says "Long break" and stops counting. The rest of the screen is the next set already: exercise, which set, blocks, weight and plates. A tap on the weight changes it while the rest goes on. With [bar speed](measuring.md#bar-speed) turned on, one line with the last set's speed. At the bottom:
+**The set.** From the top: ⋯ and Undo, exercise and which set, a row of blocks for all its sets, the weight with a ± button, plates a side with the [heart rate](#heart-rate-in-a-lift), one line if there is something to say, such as last time, and the big button: "✓ 5 reps". When a rest came before the set, its clock takes the place of the blocks. "Alone? Set the safety bars." shows only until the first set of the exercise is logged, because the page before Start says it too. One tap logs the set with the planned reps and starts the rest. Warm-ups work the same way. Only the last one has a rest after it.
 
-- **Left:** the reps just logged. Each tap takes one off, for a missed set. The first tap also gives the Crown to that number.
-- **Right:** Go now.
+**Rest.** It starts by itself with each logged set and counts up, with how long is planned: "Rest 1:32 of 3:00". It goes on counting when that is over. No color and no word about being late. Before a warm-up no rest is planned, so it is only "Rest 0:40". After 15 minutes it says "Long break" and stops counting. The rest of the screen is the next set already. In the color of the exercise: "Next: Set 2 of 3", the last line that may get smaller. Then the weight with its reps, "122.5 lb × 8", and the plates with the heart rate. If those two don't fit beside each other, the plates lose "a side". There are no blocks and no ±, but a tap on the weight still changes it while the rest goes on, and so does "Change the weight" in ⋯. With [bar speed](measuring.md#bar-speed) turned on, one line with the last set's speed. So nothing large on it is about the last set. At the bottom:
+
+- **"Start set 1"** ends the rest. It logs nothing.
+- **Above it, small: "Did 5 reps"**, or "Did 5", with − and +, for a missed set or one more. Not after a warm-up: nothing depends on its reps, and beside the next set they read as its plan.
 
 When the planned rest is over, the big button takes their place without a word, and the clock goes on counting. So a set still costs one tap.
 
 **Four details that prevent mistakes**
 
-1. For about 1.5 seconds after a set is logged, the whole bottom of the screen counts as the reps button. A quick extra tap can then never land on Go now.
+1. For about 1.5 seconds after a set is logged, "Start set" does nothing, so a quick extra tap can't end the rest.
 2. Undo stays at the top left from the moment a set is logged.
-3. After an exercise's last set there is no rest. Without a rest screen there would be nowhere to correct the reps, so a short **changeover** screen shows the reps button, next time's weight and the next exercise. It moves on by itself after about 8 seconds, or with Next. After the last exercise it moves on to "All sets done", because the user may want to undo something.
+3. After an exercise's last set there is no rest. Without a rest screen there would be nowhere to correct the reps, so a short **changeover** screen shows the last set with − and +, next time's weight on a line of its own and the next exercise. On a small watch it leaves out the plates first, then "+1 set". It moves on by itself after about 8 seconds, or with Next. After the last exercise it moves on to "All sets done", because the user may want to undo something.
 4. For 0.6 seconds after any tap or new screen, nothing is logged, undone or finished. The buttons of the rest are where the big button comes.
 
-**Missed reps.** The rest grows to 5 minutes, and a missed top set shows the lighter back-off weight at once: "Back-offs drop to 155".
+**Missed reps.** The rest grows to 5 minutes, and a missed top set shows the new weight of the lighter sets at once, with "Lighter sets drop to 155" where there is room.
 
-**Change weight.** Tap the weight, also the next one during the rest, turn the Crown or tap − and +, Done. If the wrist goes down before Done, the number is still there afterwards. A drawing shows the plates. If the top set changes, "Back-offs follow: 170".
+**Change weight.** Tap the weight, also the next one during the rest, turn the Crown or tap − and +, Done. If the wrist goes down before Done, the number is still there afterwards. A drawing shows the plates. If the top set changes, "Lighter sets follow: 170".
 
 **One more set.** In ⋯, on the changeover as "+1 set", and after the last set. It has the weight and the rest of the last one. It is no part of the plan, so it can't be a miss, and it changes no weight once there is one. It isn't there for an exercise that a sore spot rules out.
 
@@ -658,9 +678,36 @@ When the planned rest is over, the big button takes their place without a word, 
 
 **Summary.** Sets, [the piece going in](#a-piece-goes-in), "How hard was it?" with the four answers of a hard run, next time's weight for each exercise, and one line if there was a [new best](records.md#where-it-shows).
 
-**Always On.** Same places, thinner and dimmer, no filled areas and no buttons drawn: exercise, weight, reps and plates, and the rest. That is system timer text. Raising the wrist or a tap brings the full screen back, and that tap doesn't log anything. A stop, or being sick, shows here too, in place of the exercise and its weight.
+**Always On.** Same places, thinner and dimmer, no filled areas and no buttons drawn: exercise, weight, reps and plates, and the rest with how long is planned. The rest is system timer text. Raising the wrist or a tap brings the full screen back, and that tap doesn't log anything. A stop, or being sick, shows here too, in place of the exercise and its weight.
 
 **Not saved.** If the store refuses a set, the button doesn't turn into rest. It says "Not saved. Tap again", with a long haptic. The confirming haptic comes only after the set is on disk.
+
+### Heart rate in a lift
+
+The last beat stands small at the end of the line with the plates, on the set and during the rest. For the first minute without one there is a dash. When something is wrong, a crossed out heart is there, and "No heart rate" on the line below it, before anything else but "not saved". During a rest on the smallest watch there is only the heart. A tap on either says why, as far as the app can know, and what to do:
+
+| What happened | What the page says |
+| --- | --- |
+| The app may not save workouts | Without that the watch doesn't measure. Settings on the watch, then Health, Apps, and the app's name |
+| The session couldn't start | It couldn't start to measure. "Try again" is there, and says that it ends a workout of another app |
+| Another app started a workout | The watch measures for one at a time |
+| The session ended, and the system didn't say why | The watch stopped measuring |
+| It is on, but no beat came for a minute | Wear the watch tighter. Then both places in Settings: this app's access, and Privacy & Security, Health, Heart Rate for the whole watch |
+
+Apple Health never says that reading was refused, so the app doesn't say it either. When nothing is being recorded, the text says that the sets are saved all the same. [When it tries again](architecture.md#how-it-works-on-the-watch).
+
+### Rest and its reminder
+
+A tap on the rest, or "Rest and reminder" in ⋯, opens a page with both:
+
+- **How long,** for the exercise on the screen, in steps of 15 seconds. It holds from now on and next time. On the phone it is "Rest" in the exercise. [The usual ones](recommendation.md#lifting) are longer for heavy and fast lifts. After missed reps it is never less than the rest for that.
+- **When it is over:** Nothing, Tap, or Tap and sound. Choosing one plays it. It holds for every lift, and is in the phone's Settings too. The later choice counts, wherever it was made.
+
+There is one reminder for each rest, and nothing after it. It doesn't come when it would be more than 5 seconds late. "Tap" is three short taps, meant to be felt and not heard. "Tap and sound" is the watch's own haptic for a notification, and is quiet in Silent Mode.
+
+With the wrist down the app can only play it while the watch records the lift. Without that, one notification, "Rest is over", takes its place, on the watch only. So the watch asks for notifications when somebody chooses a reminder, and never otherwise.
+
+**On the locked phone** there is nothing yet. That belongs to the lift screen of the phone. It needs: the same choice (`Reader.restReminder`), the end of the rest (`LiftSession.rested` with `Reader.chosenRests`), permission for notifications on the phone, asked only then, and one device that reminds. The watch does if the lift was started or last logged there. The phone takes its notification back when a set is logged, undone or the lift ends on either device.
 
 ### A lift with long breaks
 
@@ -670,7 +717,7 @@ For someone who lifts at home and does other things in between. [Step 53](plan.m
 - **At the end of the day** it is saved as of its last set: with the first look at the watch on a later day, an hour or more after that set. So someone who lifts past midnight goes on. There is no summary the next morning. The phone does the same for a lift from the watch, 4 hours after the last set it knows of, so that tomorrow's pick knows of it while the watch is in a drawer. A set that comes in later is added.
 - **Split over the day:** "Go on with this lift" adds sets to one that was finished today. It counts as one lift. Planned.
 - **The watch's workout session ends** after an hour without a set, to save the battery, and starts again with the next set. The lift itself goes on. Apple Health has one workout for it: the one from after the break covers the whole lift and takes the place of the first.
-- **"Tap me when rest is over"** is a choice in the phone's Settings, off for everyone until they turn it on. The watch gets it with the day. It is one light tap at the end of the planned rest, and nothing else. With the wrist down it needs the workout session, so access to Health. A tap that would come more than 5 seconds late doesn't come.
+- **The reminder at the end of a rest** is a [choice](#rest-and-its-reminder). A break has none of its own.
 - **Rest since the last set** is worked out from the moment each set was logged, so it includes the set itself. The phone shows it beside the set in the history: "5 × 185 lb, after 3:10". Over 15 minutes it says "after a long break". A set that was filled in later has none, nor does the one after it, nor one from another app. Two sets logged within 15 seconds were done earlier, so neither has one.
 - **The Lift tab on the phone** shows the lift that is going on: the last set that came in, and the rest since. Every set is sent as it is logged. Without a connection it stays at the last one it knows.
 - **Rests and breaks count for nothing else:** no load, no weight, no pick.
@@ -680,14 +727,15 @@ For someone who lifts at home and does other things in between. [Step 53](plan.m
 | Job | Taps |
 | --- | --- |
 | See today's workout and why | 0 from the complication, 1 to open |
-| Start a run | 1. Until step 44 perhaps 1 more in Apple's app (S1) |
+| Start a run | 1. Until step 44 perhaps 1 more in Apple's app (S1). From the phone 1 there and 1 on the watch |
 | Pause, skip a part or add a repeat | A swipe and 1 |
 | End a run early | A swipe and 2 |
-| Start a lift | 1 |
+| Start a lift | 1. From the phone 1 there and 1 on the watch |
 | Log a set as planned | 1, or Double Tap, or the Action button |
 | Whole Lift A, all 12 sets and 11 warm-ups | 25, with Start and Finish. Without warm-ups, 14 |
 | Missed 2 reps | 2 more |
 | Go before the rest is over | 1 |
+| Change the rest or its reminder | 2, and a third for each 15 seconds more |
 | Change the weight | 2 and the Crown |
 | Undo | 1 |
 | Skip an exercise | 2 |
@@ -719,7 +767,7 @@ Drawn for this app, in one style: objects, as solid dark shapes. Each has to rea
 The inside of one workout, in Steps, the lift and its detail.
 
 - **Run:** each step is as wide as its minutes and as high as its effort out of 10. On one screen, all shapes share a scale.
-- **Lift:** one block per set. Height is the weight against that exercise's heaviest set, raised to the power 1.7 so that back-off sets look different. Warm-ups are narrower and paler.
+- **Lift:** one block per set. Height is the weight against that exercise's heaviest set, raised to the power 1.7 so that lighter sets look different. Warm-ups are narrower and paler.
 
 ### Color
 
@@ -764,7 +812,7 @@ Numbers that change use fixed-width digits. Titles may wrap to two lines. Nothin
 - Phone: 22 pt side margins, 30 pt above a heading, 8 pt below. Rows at least 52 pt high.
 - Rounded full-width buttons, 52 pt. Set blocks have a 9 pt radius.
 - No cards inside cards. Groups are separated by space and thin lines. A quiet fill marks only a note or a control.
-- Watch: 12 pt side margins. Main button at least 50 pt high, 64 pt for logging a set. Bottom corners follow the screen's curve.
+- Watch: 12 pt side margins. Main button at least 50 pt high, 64 pt for logging a set. On the 40 mm watch 44 pt to start one or to go on to the next exercise, and 52 pt for logging while a line above it has something to say. Bottom corners follow the screen's curve.
 
 ### Charts
 
@@ -796,7 +844,7 @@ The log button settles in 0.2 seconds, and the rest only counts. A [piece goes i
 - **Contrast** at least 4.5 to 1 for text in both modes. Higher with Increase Contrast.
 - **Touch targets** at least 44 pt on the phone, cells and past weeks included. On the watch, 40 pt high, except the small top buttons, which get a larger touch area than their drawing.
 - **Timed screens** (changeover, skip reasons) wait for the user when VoiceOver, Switch Control or AssistiveTouch is on.
-- **Haptics and sound:** end of rest is a haptic, a screen change and, if turned on, a sound.
+- **Haptics and sound:** end of rest is a screen change and, if turned on, a haptic, with a sound or without.
 
 ### VoiceOver and large text in the honeycomb
 
@@ -857,7 +905,7 @@ These came up while drawing the screens. Points 1 to 3 are now in recommendation
 | 3 | Rounding for miles | Down to the nearest quarter mile, for runs and limits |
 | 4 | A dull spread ache when hopping, in a bone area | Still `worse`. Both hop questions are asked |
 | 5 | A new sore spot on the watch | Inside "Something feels wrong", so there is one place to look |
-| 6 | Double Tap on the rest screen means "Go now", so a second pinch right after logging would skip the rest | Ignored for the same 1.5 seconds |
+| 6 | Double Tap on the rest screen means "Start set 1", so a second pinch right after logging would skip the rest | Ignored for the same 1.5 seconds |
 | 7 | Days a week differ from person to person | Always [seven cells](#the-week). A day off is a rest cell, as whole as the others |
 | 8 | A long day could have a larger cell | No. The cells would no longer fit, and a light week would look small |
 | 9 | A workout that wasn't done could leave a hole | No. It looks like damage, and it would stay for good. It is a plain cell |
