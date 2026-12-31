@@ -28,6 +28,8 @@ struct ChangeWeek: View {
 struct DayOptions: View {
     let weekday: Weekday
     var showsEditor = true
+    /// Today has the button already.
+    var showsStart = true
     @State private var moving = false
     @Environment(AppModel.self) private var model
 
@@ -35,12 +37,16 @@ struct DayOptions: View {
         if let cell = model.known.cells(model.pick).first(where: { $0.day.weekday == weekday.rawValue }) {
             VStack(alignment: .leading, spacing: 12) {
                 RunLinks(runs: model.known.weekRuns.filter { $0.run.day == cell.day })
+                if cell.day == model.known.today, showsStart, let workout = model.startsToday {
+                    StartButton(workout: workout).frame(maxWidth: .infinity)
+                }
                 if cell.day == model.known.today, cell.kind == .lift, !model.pick.isDone {
                     LiftLink()
+                    if model.liftGoingOn == nil, let lift = model.todaysLift { LiftLines(next: lift) }
                 }
                 if cell.canMove {
                     Button("Move to another day") { moving = true }
-                        .buttonStyle(.main)
+                        .buttonStyle(.quiet)
                         .sheet(isPresented: $moving) { MoveSheet(cell: cell) }
                 } else {
                     Text(note(cell)).foregroundStyle(.quietText)

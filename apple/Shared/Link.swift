@@ -10,13 +10,15 @@ import WatchConnectivity
 @MainActor
 final class Link: NSObject {
     /// The names in the dictionaries that WatchConnectivity takes.
-    private enum Kind: String { case day, records, receipts, hello }
+    private enum Kind: String { case day, records, receipts, hello, onScreen }
 
     /// Called for everything that comes in.
     var onDay: (Data) -> Void = { _ in }
     var onMessage: (Data) -> Void = { _ in }
     /// The time to send what is left: the connection is ready, or the other app has just come up.
     var onReady: () -> Void = {}
+    /// The watch app is on screen, and whether a workout is going on there.
+    var onScreen: (_ isBusy: Bool) -> Void = { _ in }
     /// The last day couldn't be delivered.
     var onDayLost: () -> Void = {}
 
@@ -50,7 +52,34 @@ final class Link: NSObject {
         #endif
     }
 
+    #if os(iOS)
+        /// What there is to start a workout on. `unknown` until the system has said it.
+        enum Watch { case unknown, none, noApp, ready }
+
+        var watch: Watch {
+            #if DEBUG && targetEnvironment(simulator)
+                // `-watch none` or `noApp`. The simulator never says it.
+                if folder != nil { return .ready }
+                switch UserDefaults.standard.string(forKey: "watch") {
+                case "none": return .none
+                case "noApp": return .noApp
+                default: break
+                }
+            #endif
+            guard WCSession.isSupported() else { return .none }
+            guard session.activationState == .activated else { return .unknown }
+            return !session.isPaired ? .none : session.isWatchAppInstalled ? .ready : .noApp
+        }
+    #endif
+
     // MARK: Sending
+
+    /// The watch app is on screen now. One that can't go at once is dropped, because later it wouldn't be true.
+    func sayOnScreen(isBusy: Bool) {
+        let data = Data([isBusy ? 1 : 0])
+        guard isReady, !isSentToFolder([data], .onScreen), session.isReachable else { return }
+        session.sendMessage([Kind.onScreen.rawValue: data], replyHandler: nil, errorHandler: { @Sendable _ in })
+    }
 
     /// Records, which the system queues until they are delivered, also when this app is closed. If the other
     /// app is open they go at once too. Getting them twice does no harm.
@@ -148,6 +177,7 @@ final class Link: NSObject {
             switch kind {
             case .day: onDay(data)
             case .records, .receipts, .hello: onMessage(data)
+            case .onScreen: onScreen(data.first == 1)
             }
         }
     }

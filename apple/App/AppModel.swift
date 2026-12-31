@@ -117,8 +117,10 @@ final class AppModel {
     /// Goes up with what the user said about them, which doesn't wait for a long read. And how far `records` is.
     @ObservationIgnored private var recordsSaid = 0
     @ObservationIgnored private var recordsKnown = 0
+    private(set) var watch = Link.Watch.unknown
     /// There is a watch with the app, so a run starts there.
-    private(set) var hasWatch = false
+    var hasWatch: Bool { watch == .ready }
+    let watchOpener = WatchOpener()
 
     // MARK: Opening
 
@@ -788,6 +790,7 @@ final class AppModel {
     func refresh() async {
         open()
         guard phase == .ready else { return }
+        watchOpener.forget()
         _ = attempt("Something can't be read") { try load(isReading: local.hasBegun) }
         // Beside the rest. Nothing waits for the server.
         server?.activate()
@@ -810,6 +813,7 @@ final class AppModel {
         link.onMessage = { [weak self] in self?.receive($0) }
         link.onDayLost = { [weak self] in try? self?.exchange?.dayWasLost() }
         link.onReady = { [weak self] in self?.sendToWatch(day: self?.reading == nil) }
+        link.onScreen = { [watchOpener] in watchOpener.watchIsOn(isBusy: $0) }
         link.start()
     }
 
@@ -817,7 +821,7 @@ final class AppModel {
     ///
     /// - Parameter again: The watch asked for the day.
     private func sendToWatch(day: Bool, again: Bool = false) {
-        hasWatch = link.isReady
+        watch = link.watch
         guard hasWatch, phase == .ready, local.isSetUp else { return }
         // What can't be sent now stays on the list.
         if let records = try? exchange.unsent(), !records.isEmpty { link.send(records) }

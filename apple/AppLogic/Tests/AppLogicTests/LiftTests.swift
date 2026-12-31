@@ -733,6 +733,51 @@ private actor FakeLiftHealth: LiftHealth {
     #expect(try others(at: now + 120).0 == OtherStarts())
 }
 
+/// The button on the phone. Each stop counts by itself, also with a pick from before it.
+@Test func theButtonOnThePhoneKeepsToTheStops() async throws {
+    let pair = try await Pair().withWorkouts()
+    func lift(_ pick: Recommendation, at time: Date) throws -> NextLift? {
+        try pair.phone.store.read { try $0.nextLift(Lifting($0), for: pick, now: time) }
+    }
+    func pick(_ choice: Core::Choice, at time: Date) throws -> Recommendation {
+        try pair.phone.known(at: time).decide(choosing: choice)
+    }
+    let before = try pair.phone.known(at: now)
+    let first = before.decide()
+    let options = first.alternatives + first.somethingElse + (first.yourOwn ?? [])
+    let run = try pick(#require(options.first { $0.choice.kind == .easy }).choice, at: now)
+    let lifts =
+        first.pick.kind == .lift
+        ? first : try pick(#require(options.first { $0.choice.kind == .lift }).choice, at: now)
+    let next = try #require(try lift(lifts, at: now))
+    #expect(before.start(run, lift: nil) == .run && before.start(lifts, lift: next) == .lift)
+    #expect(before.start(lifts, lift: nil) == nil, "no workouts in the app")
+    #expect(before.start(before.decide(choosing: .notToday), lift: next) == nil)
+
+    func after(_ time: Date, _ change: (Writer) throws -> Void) throws -> Known {
+        try pair.phone.store.write(now: time, change)
+        return try pair.phone.known(at: time)
+    }
+    func open(_ area: BodyArea, _ sign: PainSign, at time: Date) throws -> Known {
+        var draft = SpotDraft(area: area)
+        (draft.side, draft.isNew, draft.signs) = (.left, true, [sign])
+        let known = try pair.phone.known(at: time)
+        return try after(time) { _ = try $0.openSpot(draft, known) }
+    }
+    let sick = try after(now + 1) { try $0.saveFeel(.ill, on: Day(today)) }
+    #expect(sick.start(run, lift: nil) == nil && sick.start(lifts, lift: next) == nil)
+    let well = try after(now + 2) {
+        try $0.takeBack($0.reader.openReports(), because: .passed, undoMinutes: 60, today: Day(today))
+        try $0.saveFeel(.fine, on: Day(today))
+    }
+    #expect(well.start(run, lift: nil) == .run)
+
+    let stopped = try open(.knee, .cantBearWeight, at: now + 60)
+    #expect(stopped.start(run, lift: nil) == nil)
+    let clot = try open(.calf, .clotSigns, at: now + 120)
+    #expect(clot.start(run, lift: nil) == nil && clot.start(lifts, lift: next) == nil)
+}
+
 /// Nothing came of the tap, so the choice from before it is back. One that the user made since stays.
 @Test func aTapThatStartsNothingIsTakenBack() async throws {
     let pair = try await Pair().withWorkouts()

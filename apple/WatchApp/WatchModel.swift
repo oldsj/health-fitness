@@ -34,6 +34,10 @@ final class WatchModel {
     var isBack = false
     /// Something wasn't saved.
     var hasProblem = false
+    /// The app is in front of the user.
+    var isOnScreen = false
+    /// Goes up with every tap on the phone's button.
+    private(set) var phoneTaps = 0
     /// The screens that can say so, the one on top last.
     var screens: [UUID] = []
     /// The user chose another workout and starts it right away, as the sheet had it. `PickPage` does it.
@@ -180,6 +184,7 @@ final class WatchModel {
     /// When the app comes to the front.
     func refresh() async {
         open()
+        tellPhone()
         guard phase == .ready, !isRunning else { return }
         if case .saved(let run, _) = recorder.phase, LocalDate(run.endedAt) != LocalDate(.now) {
             recorder.done()
@@ -262,6 +267,7 @@ final class WatchModel {
             guard let self else { return }
             open()
             guard phase == .ready else { return }
+            tellPhone()
             if let records = try? exchange.unsent() { link.send(records) }
             askForDay()
         }
@@ -269,6 +275,18 @@ final class WatchModel {
     }
 
     func finishReceiving() async { await link.finishReceiving() }
+
+    /// The system may do this in the background. It starts and saves nothing.
+    func wasOpenedByPhone() {
+        phoneTaps += 1
+        tellPhone()
+    }
+
+    /// The phone says that the app was opened only once it hears it from here.
+    private func tellPhone() {
+        guard isOnScreen else { return }
+        link.sayOnScreen(isBusy: isRunning || lifting.lift?.state == .live || isOutOnRun)
+    }
 
     /// Wakes the phone's app for a new day, if the one here isn't enough or last night isn't in it. It also
     /// tells the phone that this watch is there.
