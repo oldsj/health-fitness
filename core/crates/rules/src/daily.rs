@@ -11,7 +11,7 @@ use crate::running::{AfterRace, RunBreak};
 use crate::wellbeing::{
     EmergencySign, FIRST_RUN_MINUTES, Feel, LONG_ILL_DAYS, Wellbeing, WellbeingDay,
 };
-use crate::{Config, Day, DayLog, LiftLimit, Limits, RideLimit, RunKinds, TrainingLevel};
+use crate::{Config, Day, DayLog, Limits, RideLimit, RunKinds, TrainingLevel};
 
 /// The daily rules, in the order of the table.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -607,21 +607,11 @@ impl DailyRules {
             }
             // R13. The week's distances are the taper's. Until the app knows what is in a lift, every
             // one counts as leg lifting.
-            if let Some(days) = input.days_to_race.filter(|it| (1..=7).contains(it)) {
-                let lift = if days <= 2 {
-                    LiftLimit::None
-                } else {
-                    LiftLimit::Light
-                };
-                let limits = Limits {
-                    lift,
-                    ..Limits::default()
-                };
-                fire(
-                    RuleId::RaceWeek,
-                    vec![RuleReason::RaceSoon { days }],
-                    limits,
-                );
+            if let Some(days) = input.days_to_race
+                && let Some(limits) = Limits::race_week(days)
+            {
+                let reasons = vec![RuleReason::RaceSoon { days }];
+                fire(RuleId::RaceWeek, reasons, limits);
             }
             // R14
             if let (Some(minutes), Some(needed)) = (input.minutes_available, input.minutes_needed)

@@ -57,18 +57,18 @@ Not built. This is what it can start from in the [Rust core](architecture.md#the
 | Part | In `rules` or `gate` | Only in Swift |
 | --- | --- | --- |
 | **Today** | `DailyRules::new`, with all of R0 to R14 and what is missing. `Limits::allows` for one workout | What a person's choice changes for one kind, such as a light lift on a day without one (`Decision.byHand`). The recovery score, which Rust gets ready-made |
-| **A later day** | `DailyRules.later`. The distance cap, what is left of a week and the days after a race are there too, but private to the crate | Putting them together for one date, with the easy days and the first run after being ill, and race week (`WeekPlanner.limits(on:)`) |
-| **"As if the days before had been done"** | `DayLog::add` takes workouts that were done | Making one out of a planned workout, with its load and whether it is hard on the legs (`DayLog.add(planned:)`) |
+| **A later day** | `DaysAhead::limits`: the distance cap, what is left of a week, the easy days and the first run after being ill, the days after a race, and race week. **It gives the number of runs in 7 days, a day between runs and shares of the week, but doesn't count them** | Counting those: they are rules between days, below |
+| **"As if the days before had been done"** | `DaysAhead::add`, with the load of the workout and whether it is hard on the legs | |
 | **How far a run with steps goes** | The person's usual pace, private to the crate | The sum over the steps with a hard pace (`QualitySession.runKm`), and the paces (`RunPaces`). Until a run in minutes has a distance, no cap can hold it |
 | **Rules between days** (W1 to W7: hard runs and lifts apart, rest days, free days) | Only the ones a sore spot sets | `WeekLayout.brokenRules`, which already checks a week that is given |
-| **A week far over the usual load** | The ratio for today, from `planned_km` and `planned_load` | The load of a planned workout, and the same for a later day |
+| **A week far over the usual load** | The ratio for today, from `planned_km` and `planned_load` | The same for a later day, now that a planned workout has a load |
 | **The smaller version** | `gate::today::pass` makes one run shorter or refuses it, and `gate::week::pass` does it for the rest of the week. Both are proved. Rounding down is there | Which shorter session to take, with its steps (`RunLengths`, `QualitySession.sizes`), and walking breaks |
 | **Which hard session is due** | | `HardSession.fewestRuns` |
 | **A lift** | Whether it may be, light or not, and what to spare | What is in a workout, and a short one |
 | **The line that says why** | The reasons, as values | The words (`Reasons.swift`, `Words.swift`) |
 
 - **The gate has no way in yet.** What turns the log into its input is only in a test (`rules/tests/support/gate.rs`).
-- **An order that works:** the limits of a later day, then a planned workout in the log, then how far steps go, then the rules between days, then the four words. The smaller version comes last. Until then such a day can say "Not possible" and stay open, which is the careful answer.
+- **An order that works:** the limits of a later day and a planned workout in the log, which are done. Then how far steps go, then the rules between days, then the four words. No later day may say "Fits" before the rules between days are there. The smaller version comes last. Until then such a day can say "Not possible" and stay open, which is the careful answer.
 - **To settle before that:** what a day gets when the plan gives no length, and what a race in a plan means when it isn't the one in the app.
 
 ## Three ways to it

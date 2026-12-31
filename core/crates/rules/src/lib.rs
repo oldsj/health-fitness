@@ -2,8 +2,9 @@
 //! and no network, so the same input gives the same answer on every device.
 //!
 //! So far this is the training log, made out of single workouts, what a sore spot allows today, and
-//! with every other rule what the day may hold at most. The app doesn't use it yet: it still asks the
-//! Swift package `packages/Core`, and `make core-rust` checks that both answer alike.
+//! with every other rule what the day may hold at most, and each day after it. The app doesn't use it
+//! yet: it still asks the Swift package `packages/Core`, and `make core-rust` checks that both answer
+//! alike.
 //! docs/architecture.md says what is still missing here.
 //!
 //! Numbers must be finite. IDs are plain ASCII, as the app makes them.
@@ -14,6 +15,7 @@
 
 extern crate alloc;
 
+mod ahead;
 mod caution;
 mod config;
 mod daily;
@@ -23,6 +25,7 @@ mod load;
 mod log;
 mod meters;
 pub mod pain;
+mod planned;
 mod report;
 mod running;
 mod sessions;
@@ -30,6 +33,7 @@ mod start;
 mod wellbeing;
 mod workout;
 
+pub use ahead::DaysAhead;
 pub use caution::{
     Caution, CautionSign, Recovery, RecoveryBand, RecoveryCaution, RecoveryScore, RecoveryStatus,
 };

@@ -576,7 +576,8 @@ fn recovery_caution(value: &Value) -> RecoveryCaution {
     word(value, &words)
 }
 
-pub fn workout(value: &Object) -> Workout {
+pub fn workout(value: &Value) -> Workout {
+    let value = Object::new(value);
     let runs = [
         ("run_easy", RunKind::Easy),
         ("run_long", RunKind::Long),
@@ -598,6 +599,8 @@ pub fn workout(value: &Object) -> Workout {
             is_light: it.get("isLight", yes),
             avoid: it.get("avoid", list(area)).into_iter().collect(),
             go_easy: it.get("goEasy", list(area)).into_iter().collect(),
+            has_light_legs: it.get("hasLightLegs", yes),
+            most_sets: it.maybe("mostSets", int),
         }
     });
     Workout {

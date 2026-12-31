@@ -39,6 +39,10 @@ pub struct PlannedLift {
     pub is_light: bool,
     pub avoid: BTreeSet<BodyArea>,
     pub go_easy: BTreeSet<BodyArea>,
+    /// Leg exercises go light, because of a hard run the day after.
+    pub has_light_legs: bool,
+    /// No more work sets than this. `None` is the whole workout.
+    pub most_sets: Option<i64>,
 }
 
 /// One workout of the plan as it was. `None` in all of these if nobody knows.
