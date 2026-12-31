@@ -6,7 +6,7 @@ The pictures are in [mockups/index.html](mockups/index.html). Open it in a brows
 
 The [week](#the-honeycomb) is a jigsaw of seven pieces, drawn in `apple/Design`. The app is newer than the mock-ups and places the piece when the workout is saved. [mockups/round-2.html](mockups/round-2.html) is still right for four release 1 screens: Change today, a day that's getting worse, "I saw someone" and settings. For the first launch there are three ideas in [mockups/opening/index.html](mockups/opening/index.html). The owner picked **B**, "Your weeks fall into place", and [the opening](#the-opening) here is newer.
 
-[recommendation.md](recommendation.md) owns the rules and [architecture.md](architecture.md) the data. If this page disagrees with them, they win. [food-and-weight.md](food-and-weight.md) has the food rules, and [records.md](records.md#where-it-shows) what the screens about bests and progress say. Filming a jump and bar speed are in [measuring.md](measuring.md), not drawn yet. How a run is recorded is in [running.md](running.md). [plan.md](plan.md) owns the order of work.
+[recommendation.md](recommendation.md) owns the rules and [architecture.md](architecture.md) the data. If this page disagrees with them, they win. [food-and-weight.md](food-and-weight.md) has the food rules, and [records.md](records.md#where-it-shows) what the screens about bests and progress say. Filming a jump and measuring bar speed are in [measuring.md](measuring.md). How a run is recorded is in [running.md](running.md). [plan.md](plan.md) owns the order of work.
 
 **Contents:** [Principles](#principles) · [Navigation](#navigation) · [Releases](#which-release) · [Phone](#phone-screens) · [The honeycomb](#the-honeycomb) · [Sore spots](#sore-spots) · [Something feels wrong](#something-feels-wrong) · [Watch](#watch-screens) · [Watch lift logger](#watch-lift-logger) · [Taps](#taps-for-the-key-jobs) · [Look](#the-look) · [Accessibility](#accessibility) · [Missing data](#empty-missing-and-stale-data) · [Settled during design](#settled-during-design)
 
@@ -314,6 +314,10 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 **Exercise settings.** Straight, Top set or Ramp, later drawn as blocks at their real proportions. Then sets, reps, back-off drop, step, what happens after three misses, rests, and swaps for a sore spot. The swap list leaves out exercises that load all the same areas, and says what each one spares.
 
 **A lift in progress.** The phone follows the watch. It shows the current exercise, reps, weight, last set and rest clock. Each work set has a block. Yellow means done, and an outline marks the next one. Log sets on the watch.
+
+**Bar path and speed.** Open a past lift in the debug app. Film a set, pick a video, or try an example. All results are invented for now. A clean shows peak speed. A squat or incline bench shows average speed on the way up. Tap a rep to play it with its speed. The line gets thicker as the bar moves faster. Reduce Motion shows the whole path at once.
+
+Tap “Sideways ×4” for true proportions. The optional question about the lifter’s side comes after the result and only changes “toward” and “away”. “Rough” explains what can throw the measurement off. Earlier sets of the same exercise share one scale. An unclear video gets a reason and no numbers.
 
 **Planned for phone logging.** The blocks become buttons.
 

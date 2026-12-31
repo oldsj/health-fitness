@@ -55,13 +55,21 @@ targets:
       - App
       - Demo
       - Shared
+      # One silent recorder and level in the test app and the debug phone app.
+      - Probe/Phone/LiftCamera.swift
+      - Probe/Phone/LiftFilming.swift
+      - Probe/Phone/LiftFinder.swift
+      - Probe/Phone/LiftRecorder.swift
       # Invented sore spots, for the test copy only.
       - path: ../vectors/pain.json
         buildPhase: resources
     settings:
       configs:
+        Debug:
+          INFOPLIST_KEY_NSCameraUsageDescription: Films your lift from the side to show the bar’s path.
+          INFOPLIST_KEY_NSMotionUsageDescription: Shows how to turn your phone to keep the camera level.
         Release:
-          EXCLUDED_SOURCE_FILE_NAMES: pain.json
+          EXCLUDED_SOURCE_FILE_NAMES: pain.json LiftCamera.swift LiftFilming.swift LiftFinder.swift LiftRecorder.swift
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
         CODE_SIGN_ENTITLEMENTS: App/App.entitlements
@@ -76,6 +84,7 @@ targets:
       - package: Core
       - package: Store
       - package: Design
+      - package: ProbeLogic
       - package: AppLogic
         products: [AppLogic, Invented]
       - package: BarVideo

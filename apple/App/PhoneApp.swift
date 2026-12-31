@@ -2,6 +2,10 @@ import Design
 import Store
 import SwiftUI
 
+#if DEBUG
+    import ProbeLogic
+#endif
+
 @main
 struct PhoneApp: App {
     /// Here and not in a view, because the watch and Health can wake the app in the background, without a screen.
@@ -9,6 +13,7 @@ struct PhoneApp: App {
 
     init() {
         #if DEBUG
+            try? LiftClips().clear()
             if Demo() != nil { return }
         #endif
         model.connectWatch()

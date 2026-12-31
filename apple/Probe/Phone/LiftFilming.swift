@@ -1,6 +1,5 @@
 import AVFoundation
 import CoreMotion
-import Photos
 import ProbeLogic
 import SwiftUI
 
@@ -12,10 +11,16 @@ final class LiftFilming {
         case starting, recording, finishing, result
     }
 
-    let camera = LiftCamera()
+    let camera: LiftCamera
+    private let require240: Bool
+
+    init(require240: Bool = false) {
+        self.require240 = require240
+        camera = LiftCamera(require240: require240)
+    }
     private let sensors = CMMotionManager()
     private var countdown: Task<Void, Never>?
-    private var visible = false
+    private(set) var visible = false
     private var current: LiftAngles?
     private(set) var level: LiftLevel?
     private(set) var phase = Phase.waiting
@@ -26,8 +31,8 @@ final class LiftFilming {
     private(set) var movement: LiftMovement?
     private(set) var rate: Double?
     private(set) var movie: URL?
-    private(set) var saving = false
-    private(set) var message: String?
+    var saving = false
+    var message: String?
 
     func open() async {
         visible = true
@@ -43,7 +48,11 @@ final class LiftFilming {
                 aspect = try await camera.run()
                 guard !Task.isCancelled, visible else { return }
                 phase = .ready
+            } catch LiftCamera.Problem.rateUnavailable {
+                message = "This camera can’t film at 240 frames per second. Pick a video instead."
+                cameraMissing = true
             } catch {
+                if !allowed { message = "Allow camera access in Settings to film a set." }
                 cameraMissing = true
             }
         #endif
@@ -108,6 +117,7 @@ final class LiftFilming {
         visible = !leaving
         cancelCountdown()
         if phase == .ready { phase = .waiting }
+        if phase == .starting { phase = .finishing }
         if phase == .recording { stop() }
         current = nil
         level = nil
@@ -158,7 +168,11 @@ final class LiftFilming {
                 for await event in events {
                     switch event {
                     case .started:
-                        began()
+                        if visible && phase == .starting {
+                            began()
+                        } else {
+                            await camera.stopRecording()
+                        }
                     case .finished(let url):
                         phase = .finishing
                         await camera.close()
@@ -166,7 +180,7 @@ final class LiftFilming {
                             try? FileManager.default.removeItem(at: url)
                             return
                         }
-                        rate = try? await camera.frameRate(url)
+                        if !require240 { rate = try? await camera.frameRate(url) }
                         movie = url
                         if !visible { deleteMovie() }
                         phase = .result
@@ -192,6 +206,12 @@ final class LiftFilming {
         #endif
     }
 
+    /// The caller now owns the temporary file and must delete it even on cancellation.
+    func takeMovie() -> URL? {
+        defer { movie = nil }
+        return movie
+    }
+
     func deleteMovie() {
         guard let movie else { return }
         do {
@@ -200,29 +220,6 @@ final class LiftFilming {
             message = "Video deleted."
         } catch {
             message = "Couldn’t delete the video. Try again."
-        }
-    }
-
-    func save() async {
-        guard let movie, !saving else { return }
-        saving = true
-        defer {
-            saving = false
-            if !visible { deleteMovie() }
-        }
-        let permission = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard permission == .authorized || permission == .limited else {
-            message = "Allow adding to Photos in Settings to save this video."
-            return
-        }
-        do {
-            try await PHPhotoLibrary.shared().performChanges {
-                PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: movie, options: nil)
-            }
-            deleteMovie()
-            if self.movie == nil { message = "Saved to Photos." }
-        } catch {
-            message = "Couldn’t save to Photos. Try again or delete the video."
         }
     }
 
