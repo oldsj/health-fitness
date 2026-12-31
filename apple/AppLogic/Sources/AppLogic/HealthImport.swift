@@ -359,7 +359,8 @@ public struct HealthImport: Sendable {
             .filter { !isOurs($0.body.sourceBundle, own: own) }
             .sorted { ($0.body.startedAt, $0.id) < ($1.body.startedAt, $1.id) }
         func there(_ workouts: [Saved<Store::Workout>]) async throws -> Set<RecordID> {
-            let found = try await source.stillThere(of: Set(workouts.compactMap { UUID(uuidString: $0.id.text) }))
+            let found = try await source.stillThere(
+                of: Set(workouts.compactMap { UUID(uuidString: $0.id.text) }))
             try Task.checkCancellation()
             return Set(found.map(RecordID.init))
         }

@@ -164,7 +164,8 @@ func noDayIsLeftOutWhenHealthOpensLater(_ first: String, after days: Int) async 
 /// goes only if Health is asked for it and clearly shows the ones around it. Everything else stays.
 @Test(arguments: [
     "deleted", "deleted, and the state file is lost", "stopped halfway", "locked while it asks",
-    "permission taken away", "only the last month is shared", "a copy on a new phone", "most of it is missing",
+    "permission taken away", "only the last month is shared", "a copy on a new phone",
+    "most of it is missing",
 ])
 func aFullReadRemovesOnlyWhatWasDeleted(_ what: String) async throws {
     let phone = try Phone()
