@@ -74,6 +74,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 61 | **The rules in one Rust core,** for phone, watch, server and later Android | No | 52 | 14 to 29 | |
 | 58 | **Plan with Claude by copy and paste,** and paste a plan you already have | Partly | 7, 45 | 14 to 29 | |
 | 59 | **Plan with Claude inside the app,** with the person's own key | Yes | 58, 61 | 14 to 29 | |
+| 62 | **All readings on the user's own server,** body weight included | Partly | 21 | 14 to 29 | |
 | 41 | Optional logs: rules, and storage that isn't synced | No | Gate 1, 4, 24 | 11 to 23 | |
 | 42 | Optional logs on the phone | Yes | 8, 12, 41 | 13 to 23 | |
 | 43 | "Say more": typed words become suggested taps | Yes | 42 | 13 to 26 | 40 sentences |
@@ -697,6 +698,18 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
   - an error for every field in the file that Rust doesn't read, also inside a list of cases
   - each of the 89 planted mistakes that nothing noticed: caught, or shown to change nothing.
 - **To settle in Swift first:** `suggestVisitDays` of 0 divides by zero, counting on the last day of the calendar never ends, and two visits with the same ID and time have no fixed order. No setting or screen of the app leads there today.
+
+### 62. All readings on the user's own server
+
+The server is [the home of the whole record](architecture.md#what-the-server-is-for), so every other reading from Apple Health and body weight go there too. In this order:
+
+1. **The server is up,** and a restore was tested there with invented data (step 21).
+2. **Guards for body weight.** Today sync and the server refuse it, and tests hold that. The new guards are written and tested before the old ones go: sealed like every other record, in no log, never in a pick or its reasons, not on the watch, and in no answer to Claude or another assistant without its own switch.
+3. **One value a day for each kind,** as the phone keeps it in `health_day`, with its unit and the lowest and highest. No single sample and no route. A day that changes is sent again and counts once. What the user deletes in Apple Health is deleted on the server too, and never comes back from there.
+4. **The page that turns the server on names all of it.** For someone who said yes to a shorter list, nothing more is sent until they say yes to the new one.
+
+- **Done when:** with invented data, years of days arrive once and complete, also after a week without a connection. A deleted day is gone on both sides. A new phone gets them back. An older server that doesn't know them loses nothing. A backup with them was restored.
+- **Reviewed by an agent that wrote none of it.** Real data only after OK 5 and the yes on that page.
 
 ### 58. Plan with Claude by copy and paste
 

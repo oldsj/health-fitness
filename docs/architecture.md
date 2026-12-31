@@ -160,7 +160,7 @@ It is the home of the whole record: runs, lifts, nights, check-ins, sore spots, 
 
 - **The rules still run on the devices.** What is logged is saved there first and sent when there is signal. The server never decides a workout and never ends a pain stop.
 - **Today it isn't live,** and the phone sends it nothing. Until then the phone has the only full record, with a [file export](#before-the-server-ships).
-- **Weight and food belong there too, but don't go there yet.** They aren't sent, as [food-and-weight.md](food-and-weight.md) says, until new guards for them are written and tested. The old guard is replaced then, not dropped.
+- **Weight and food belong there too, but don't go there yet.** They aren't sent, as [food-and-weight.md](food-and-weight.md) says, until new guards for them are written and tested. The old guard is replaced then, not dropped. The other daily readings from Apple Health follow after that: [step 62](plan.md#62-all-readings-on-the-users-own-server).
 
 | Release 3 | Later |
 |---|---|
