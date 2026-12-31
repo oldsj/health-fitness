@@ -7,6 +7,10 @@ import Observation
 import Store
 import UIKit
 
+#if DEBUG
+    import Invented
+#endif
+
 /// The open database, and what the screens show from it.
 @Observable @MainActor
 final class AppModel {
@@ -101,6 +105,12 @@ final class AppModel {
     @ObservationIgnored private var older: Task<Void, Never>?
     @ObservationIgnored private var isReadingOlder = false
     @ObservationIgnored private let longRead = LongRead()
+    /// The user's bests, as of `recordsChanged`. `nil` until a screen shows some of them.
+    private(set) var records: RecordLog?
+    /// Goes up with everything that can change them.
+    private(set) var recordsChanged = 0
+    /// Every run in Health was looked at since the app started.
+    @ObservationIgnored private var areRunsRead = false
     /// There is a watch with the app, so a run starts there.
     private(set) var hasWatch = false
 
@@ -114,6 +124,11 @@ final class AppModel {
             file = LocalStateFile(beside: url, of: store, now: .now)
             exchange = Exchange(store, file: file)
             server = ServerModel(store) { [weak self] in self?.serverHadNews() }
+            #if DEBUG
+                if TestData.hasRecords, try store.read({ try $0.all(SavedResult.self) }).isEmpty {
+                    try InventedRecords.save(into: store, now: .now, calendar: .current)
+                }
+            #endif
             try load(isReading: true)
             phase = .ready
         } catch {
@@ -152,6 +167,7 @@ final class AppModel {
         }
         sendToWatch(day: !isReading)
         server?.look(isLifting: liftGoingOn != nil)
+        recordsChanged += 1
         if !isReading { hasOpenChange = false }
     }
 
@@ -320,6 +336,63 @@ final class AppModel {
         if case .failure(let error) = result { problem = Problem(title: title, text: error.words) }
         return try? result.get()
     }
+
+    // MARK: Records
+
+    /// Works the bests out again, away from the screen. `View.readsRecords` calls it whenever that is due.
+    func readRecords() async {
+        // During a read much comes in at once.
+        if records != nil { try? await Task.sleep(for: .milliseconds(100)) }
+        guard phase == .ready, !Task.isCancelled else { return }
+        let (known, lifting, change) = (known!, lifting!, recordsChanged)
+        let areRunsRead = local.older?.finishedAt != nil && areRunsRead
+        let isAllIn = local.older?.finishedAt != nil
+        let new = await away("Something can't be read") { store in
+            try store.read { reader in
+                try RecordLog(
+                    reader, known, lifting,
+                    areRunsRead: areRunsRead || isAllIn && EffortImport.isDone(reader, on: known.today))
+            }
+        }
+        // Or a newer one is on its way.
+        if let new, change == recordsChanged { records = new }
+    }
+
+    /// What the user says about their bests. No pick looks at it, so nothing else is worked out again.
+    @discardableResult
+    func changeRecords(_ change: (Writer) throws -> Void) -> Bool {
+        attempt("That wasn't saved") {
+            try store.write(now: .now, change)
+            recordsChanged += 1
+            sendToWatch(day: false)
+            server?.look(isLifting: liftGoingOn != nil)
+        }
+    }
+
+    /// - Parameters:
+    ///   - about: A run, or one exercise in a lift.
+    ///   - isRecord: "It's right" or "Not a record". `nil` takes the last answer back.
+    @discardableResult
+    func answer(_ about: RecordID, isRecord: Bool?) -> Bool {
+        changeRecords {
+            try $0.answer(
+                Question.notARecord, isRecord.map { .bool(!$0) } ?? .string("open"), on: known.today,
+                about: about)
+        }
+    }
+
+    /// The best stretches of runs that weren't looked at yet.
+    private func readEfforts(days: Int? = nil) async throws {
+        var source: any DistanceSource = HealthKitDistances()
+        #if DEBUG
+            if let invented = TestData.distances { source = invented }
+        #endif
+        try await EffortImport(into: store, from: source).run(days: days, now: .now, in: .current) {
+            await self.foundTimes()
+        }
+    }
+
+    private func foundTimes() { recordsChanged += 1 }
 
     // MARK: Lifting
 
@@ -571,15 +644,21 @@ final class AppModel {
         }
         older = Task(priority: .utility) {
             await before?.value
+            // The runs that people look at now. The rest of them waits for everything older.
+            try? await readEfforts(days: HealthImport.months * 30)
             let isDone: Void? = try? await past.readOlder(now: .now, in: .current, isWake: isWake) {
                 await self.wentBack($0, past)
             }
             // Only the last one ends it.
             guard !Task.isCancelled else { return }
-            (readingBackTo, isReadingOlder) = (nil, false)
+            readingBackTo = nil
             local = file.state
             longRead.end(isDone: isDone != nil && local.older?.finishedAt != nil)
             look(at: past)
+            let areAllRead: Void? = try? await readEfforts()
+            guard !Task.isCancelled else { return }
+            (isReadingOlder, areRunsRead) = (false, areAllRead != nil)
+            recordsChanged += 1
         }
     }
 

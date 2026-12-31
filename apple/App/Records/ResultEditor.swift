@@ -1,119 +1,169 @@
-#if DEBUG
-    import Core
-    import Design
-    import SwiftUI
+import AppLogic
+import Core
+import Design
+import Store
+import SwiftUI
 
-    struct ResultEditor: View {
-        let editing: Bool
-        let save: (DemoResult) -> Void
-        @Environment(\.dismiss) private var dismiss
-        @State private var item: DemoResult
-        @State private var time: String
-        @State private var amount: Int?
-        @State private var more = false
+/// What the sheet opens with: a new result, or a typed one to correct.
+struct ResultEntry: Identifiable {
+    let id = UUID()
+    /// The one that it corrects.
+    let old: RecordID?
+    let draft: ResultDraft
 
-        init(result: DemoResult, editing: Bool, save: @escaping (DemoResult) -> Void) {
-            self.editing = editing
-            self.save = save
-            _item = State(initialValue: result)
-            _time = State(initialValue: result.event.distance != nil && editing ? result.value : "")
-            _amount = State(initialValue: result.event.distance == nil && editing ? result.milli : nil)
+    @MainActor init(new model: AppModel) {
+        old = nil
+        let lift = model.runs ? nil : model.firstExercise.map(ResultDraft.Item.lift)
+        draft = ResultDraft(lift ?? .run(.k5), on: model.known.today, unit: model.weightUnit)
+    }
+
+    @MainActor init?(_ row: RecordRow, _ model: AppModel) {
+        guard let saved = model.records?.result(row.id), let id = RecordID(row.id),
+            let draft = ResultDraft(saved, unit: model.weightUnit)
+        else { return nil }
+        (old, self.draft) = (id, draft)
+    }
+}
+
+extension AppModel {
+    fileprivate var weightUnit: WeightUnit {
+        lifting.gym?.body.gear.unit ?? (week?.weightUnit).map { WeightUnit($0) } ?? .kg
+    }
+
+    fileprivate var firstExercise: RecordID? {
+        lifting.workouts.first?.workout.slots.first.flatMap { RecordID($0.exerciseID) }
+    }
+}
+
+struct ResultEditor: View {
+    let old: RecordID?
+    /// Called with the card that it is on.
+    let onSave: (RecordKey) -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: ResultDraft
+    @State private var time: String
+    @State private var more = false
+
+    init(entry: ResultEntry, onSave: @escaping (RecordKey) -> Void) {
+        (old, self.onSave) = (entry.old, onSave)
+        _draft = State(initialValue: entry.draft)
+        if case .run(let distance) = entry.draft.item, let milli = entry.draft.milli {
+            _time = State(initialValue: runTime(milli, for: distance))
+        } else {
+            _time = State(initialValue: "")
         }
+    }
 
-        /// A time is entered as minutes and seconds, with or without the colon on the keypad.
-        private var entered: DemoResult? {
-            var result = item
-            if let distance = item.event.distance {
-                let digits = time.replacing(":", with: "")
-                guard (3...6).contains(digits.count), digits.allSatisfy(\.isNumber),
-                    time == digits || time == digits.dropLast(2) + ":" + digits.suffix(2),
-                    let minutes = Int(digits.dropLast(2)), let seconds = Int(digits.suffix(2)), seconds < 60
-                else { return nil }
-                result.milli = (minutes * 60 + seconds) * 1000
-                guard let run = result.run,
-                    RunRecords(efforts: [], typed: [run]).results(
-                        distance, treadmill: item.method == .treadmill
-                    )
-                    .first?.status == .counts
-                else { return nil }
-            } else {
-                guard let amount, amount > 0 else { return nil }
-                result.milli = amount
+    private var distance: RunDistance? { if case .run(let distance) = draft.item { distance } else { nil } }
+    private var exercise: SavedExercise? {
+        guard case .lift(let id) = draft.item else { return nil }
+        return model.lifting.exercises[id] ?? KnownExercise.all.first { $0.id == id }?.saved
+    }
+    private var saved: SavedResult? { draft.saved(isAdded: exercise?.rules.equipment == .added) }
+
+    /// The user's own exercises, or the ones that the app knows as long as there are none.
+    private var exercises: [(id: RecordID, name: String)] {
+        var all = model.lifting.exercises.mapValues(\.name)
+        if all.isEmpty { all = Dictionary(uniqueKeysWithValues: KnownExercise.all.map { ($0.id, $0.name) }) }
+        if case .lift(let id) = draft.item { all[id] = exercise?.name ?? "Exercise" }
+        return all.map { ($0.key, $0.value) }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Page(
+                title: old == nil ? "Add a result" : "Edit result",
+                note: more ? nil : "The app finds your bests automatically. Adding one here is optional.",
+                button: "Done", isReady: saved != nil
+            ) {
+                guard let saved else { return }
+                let isSaved = model.changeRecords {
+                    if let old { try $0.save(saved, id: old) } else { try $0.save(saved) }
+                }
+                guard isSaved else { return }
+                onSave(draft.key)
+                dismiss()
+            } content: {
+                Section {
+                    Picker("What", selection: Binding(get: { draft.item }, set: { draft.choose($0) })) {
+                        Section("Runs") {
+                            ForEach(RunDistance.allCases, id: \.self) {
+                                Text($0.name).tag(ResultDraft.Item.run($0))
+                            }
+                        }
+                        Section("Lifts") {
+                            ForEach(exercises, id: \.id) { Text($0.name).tag(ResultDraft.Item.lift($0.id)) }
+                        }
+                        Section("Jumps") {
+                            ForEach(JumpKind.allCases, id: \.self) {
+                                Text($0.name).tag(ResultDraft.Item.jump($0))
+                            }
+                        }
+                    }
+                    .onChange(of: draft.item) { time = "" }
+                    number
+                    DisclosureGroup("More", isExpanded: $more) { details }
+                } footer: {
+                    if let distance, !time.isEmpty, saved == nil {
+                        Text(
+                            distance.meters < 1000
+                                ? "Check the time. Use seconds, like 31.2, or minutes and seconds, like 1:05.3."
+                                : "Check the time. Use minutes and seconds, like 24:05.")
+                    }
+                }
             }
-            return result
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+            .scrollDismissesKeyboard(.immediately)
         }
+    }
 
-        var body: some View {
-            NavigationStack {
-                Page(
-                    title: editing ? "Edit result" : "Add a result",
-                    note: more ? nil : "The app finds your bests automatically. Adding one here is optional.",
-                    button: "Done", isReady: entered != nil
-                ) {
-                    if let entered {
-                        save(entered)
-                        dismiss()
-                    }
-                } content: {
-                    Section {
-                        Picker("What", selection: $item.event) {
-                            ForEach(RecordEvent.allCases, id: \.self) { event in
-                                Text(event.rawValue).tag(event)
-                            }
-                        }
-                        .onChange(of: item.event) {
-                            time = ""
-                            amount = nil
-                            item.method = item.event.methods[0]
-                            item.race = false
-                        }
-                        if item.event.distance != nil {
-                            LabeledContent("Time") {
-                                TextField("Time", text: $time, prompt: Text("Min:sec"))
-                                    .multilineTextAlignment(.trailing).keyboardType(.numbersAndPunctuation)
-                                    .monospacedDigit()
-                            }
-                        } else {
-                            let label = item.event.isLift ? "Weight, kg" : "Distance, cm"
-                            LabeledContent(label) {
-                                NumberField(label: label, prompt: "Enter a number", milli: $amount)
-                            }
-                            if item.event.isLift {
-                                Stepper(counted(item.reps, "rep"), value: $item.reps, in: 1...999)
-                            }
-                        }
-                        DisclosureGroup("More", isExpanded: $more) {
-                            DatePicker(
-                                "Day",
-                                selection: Binding(get: { item.day.date }, set: { item.day = LocalDate($0) }),
-                                in: ...RecordHistory.today.date, displayedComponents: .date)
-                            if item.event.distance != nil {
-                                Toggle("Race", isOn: $item.race)
-                                    .onChange(of: item.race) {
-                                        if !item.race && item.method == .race { item.method = .handTimed }
-                                    }
-                            }
-                            if !item.event.isLift {
-                                Picker("Measured", selection: $item.method) {
-                                    ForEach(item.event.methods, id: \.self) { method in
-                                        Text(method == .race ? "Race clock" : method.label).tag(method)
-                                    }
-                                }
-                                .onChange(of: item.method) { if item.method == .race { item.race = true } }
-                            }
-                            TextField("Note", text: $item.note, axis: .vertical)
-                        }
-                    } footer: {
-                        if item.event.distance != nil, !time.isEmpty, entered == nil {
-                            Text("Check the time. Use minutes and seconds, like 24:05.")
-                        }
-                    }
-                }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                }
-                .scrollDismissesKeyboard(.immediately)
+    @ViewBuilder private var number: some View {
+        if let distance {
+            LabeledContent("Time") {
+                TextField("Time", text: $time, prompt: Text("Min:sec"))
+                    .multilineTextAlignment(.trailing).keyboardType(.numbersAndPunctuation)
+                    .monospacedDigit()
+                    .onChange(of: time) { draft.milli = distance.milliseconds(time) }
+            }
+        } else if let exercise {
+            let isAdded = exercise.rules.equipment == .added
+            let label = "\(isAdded ? "Added weight" : "Weight"), \(draft.weightUnit.rawValue)"
+            LabeledContent(label) {
+                NumberField(label: label, prompt: "Enter a number", milli: $draft.milli)
+            }
+            Stepper(counted(draft.reps, "rep"), value: $draft.reps, in: 1...999)
+        } else {
+            let isBroad = draft.item == .jump(.broad)
+            let label = "\(isBroad ? "Distance" : "Height"), \(draft.jumpUnit.rawValue)"
+            LabeledContent(label) {
+                NumberField(label: label, prompt: "Enter a number", milli: $draft.milli)
             }
         }
     }
-#endif
+
+    @ViewBuilder private var details: some View {
+        DatePicker(
+            "Day", selection: Binding(get: { draft.day.date }, set: { draft.day = LocalDate($0) }),
+            in: ...model.known.today.date, displayedComponents: .date)
+        if distance != nil {
+            Toggle("Race", isOn: $draft.isRace)
+                .onChange(of: draft.isRace) {
+                    if !draft.isRace && draft.method == .race { draft.method = .handTimed }
+                }
+        }
+        if exercise == nil {
+            Picker("Measured", selection: $draft.method) {
+                let usual = ResultDraft.methods(draft.item)
+                // One from a file can have another.
+                ForEach(usual.contains(draft.method) ? usual : usual + [draft.method], id: \.self) { method in
+                    Text(method == .race ? "Race clock" : method.label).tag(method)
+                }
+            }
+            .onChange(of: draft.method) { if draft.method == .race { draft.isRace = true } }
+        }
+        TextField("Note", text: $draft.note, axis: .vertical)
+    }
+}

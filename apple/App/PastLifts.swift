@@ -20,7 +20,7 @@ struct PastLiftRow: View {
 }
 
 /// One lift with every set. A tap on a set corrects it.
-private struct PastLiftScreen: View {
+struct PastLiftScreen: View {
     let id: RecordID
     @State private var editing: LiftSession.Set?
     @Environment(AppModel.self) private var model
@@ -31,6 +31,9 @@ private struct PastLiftScreen: View {
         if let (lift, results) = model.lift(id) {
             let rests = lift.rests
             List {
+                if let records = model.records, let note = records.note(on: id) {
+                    Section(records.card(note.key)?.title ?? "") { RecordNoteView(workout: id) }
+                }
                 ForEach(lift.exercises) { exercise in
                     let rules = exercise.plan.exercise
                     Section {
@@ -68,6 +71,7 @@ private struct PastLiftScreen: View {
                     }
                 }
             }
+            .readsRecords()
             .navigationTitle("\(lift.start.workoutName), \(lift.day.date.text())")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $editing) { set in

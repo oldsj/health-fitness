@@ -338,7 +338,7 @@ The app finds bests on its own. "Add a result" is optional. Pick what you did, e
 
 For a time that looks too fast, show "Was it measured right?" instead, with neither answer chosen. It stays out of Progress bests until confirmed.
 
-The design preview runs only with invented data in a debug build (`-invented runner -records YES`). It includes a short list of past workouts. Changes last until the app closes.
+Below Progress are the last 6 workouts. In a debug build, `-invented runner -records YES` saves an invented history once, with a new best in a lift and a run and a mile that looks too fast. It goes through the same screens and the same database as a real one.
 
 **Saved workouts** will sit below Progress. Pick List or Calendar at the top of that section. To open a workout from [Past weeks](#past-weeks) on Plan, tap a week, then a cell.
 
