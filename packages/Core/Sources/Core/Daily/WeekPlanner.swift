@@ -210,7 +210,9 @@ final class WeekPlanner: Sendable {
         }
         var hold: WeekHold?
         if let planBefore {
-            hold = WeekHold(planBefore, from: day, keepsDays: !own.daysCanMove)
+            hold = WeekHold(
+                planBefore, from: day, keepsDays: !own.daysCanMove,
+                isTodayMissed: choice == .notToday && log[day]?.isTraining != true)
             hold?.remove(
                 doneToday: DoneWeek(log, on: day, mix: Mix()).kinds(on: day),
                 hasTrained: log[day]?.isTraining == true)

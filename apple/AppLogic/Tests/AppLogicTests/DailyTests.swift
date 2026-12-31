@@ -233,6 +233,40 @@ func aRunIsHeldAgainstItsPickForAMonth(asPlanned: Bool, isStarted: Bool) async t
     #expect(saved.restDays.isEmpty && !saved.daysCanMove)
 }
 
+/// "Not today" on a lift is the same as simply not doing it, on every morning of the rest of the week.
+@Test(arguments: [[60, 0, 60, 60, 60, 60, 90], [60, 0, 60, 60, 0, 90, 90], [60, 60, 60, 60, 60, 0, 90]])
+func notTodayOnALiftIsLikeMissingIt(minutes: [Int]) async throws {
+    var weeks: [[WeekPlan]] = []
+    for isTapped in [false, true] {
+        let phone = try Phone()
+        try phone.setUp(.running) {
+            $0.mix = WeekMix(long: 1, easy: 2, lift: 2)
+            ($0.minutes, $0.restDays) = (minutes, [])
+        }
+        let health = FakeHealth(InventedHealth(.runner, now: morning(-2), calendar: calendar).all)
+        var (seen, isMissed): ([WeekPlan], Bool) = ([], false)
+        // From Monday on, with everything done but the first lift.
+        for days in -2...4 {
+            let time = morning(days)
+            try await phone.read(health, at: time)
+            let (known, pick) = try phone.open(at: time)
+            if isMissed { seen.append(pick.week) }
+            if !isMissed, pick.pick.kind == .lift {
+                isMissed = true
+                guard isTapped else { continue }
+                let later = time.addingTimeInterval(60)
+                try phone.store.write(now: later) { try $0.choose(.notToday, insteadOf: pick, known) }
+                #expect(try phone.open(at: later.addingTimeInterval(1)).pick.pick.kind == .rest)
+            } else {
+                await health.record(pick.pick, at: time.addingTimeInterval(3_600))
+            }
+        }
+        #expect(!seen.isEmpty)
+        weeks.append(seen)
+    }
+    #expect(weeks[0] == weeks[1])
+}
+
 /// The first pick of a week makes its plan, and the ones after it on that day are held to it.
 @Test(arguments: StartingMix.allCases, [true, false])
 func openingAgainOnTheSameDayChangesNothing(_ start: StartingMix, daysCanMove: Bool) async throws {

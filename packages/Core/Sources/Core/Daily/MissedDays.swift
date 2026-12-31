@@ -4,8 +4,9 @@ public struct PastPlan: Hashable, Codable, Sendable {
     /// in here too, one that the rules made a rest day isn't.
     public var workouts: [Workout]
     /// The plan that holds the rest of this week in place, with its lengths, from the day of its pick on. That is
-    /// the last one from before today, so that what moved once isn't there twice. With Keep my days it is the
-    /// one that the week's first day ended with.
+    /// the last one from before today, so that what moved once isn't there twice. If that day ended with "Not
+    /// today", it is the one from before the tap, as if the workout had simply been missed. With Keep my days it is
+    /// the one that the week's first day ended with.
     public var week: [Workout]
     /// The day of this week's first pick. Until it is over, the week is laid out anew each time.
     public var madeOn: LocalDate?
@@ -185,12 +186,15 @@ struct WeekHold {
     /// A lift was missed, so one may take the place of an easy run, a ride or a walk.
     let hasMissedLift: Bool
 
-    init(_ plan: [PastPlan.Workout], from day: LocalDate, keepsDays: Bool) {
+    /// - Parameter isTodayMissed: After "Not today", which counts like a missed day from then on.
+    init(_ plan: [PastPlan.Workout], from day: LocalDate, keepsDays: Bool, isTodayMissed: Bool = false) {
         self.day = day
         slots = plan.sorted { $0.day < $1.day }
         planned = Dictionary(grouping: plan.filter { $0.day >= day }, by: \.day).mapValues { $0.map(\.kind) }
         self.keepsDays = keepsDays
-        hasMissedLift = !keepsDays && plan.contains { $0.day < day && $0.kind == .lift }
+        hasMissedLift =
+            !keepsDays
+            && plan.contains { $0.kind == .lift && ($0.day < day || isTodayMissed && $0.day == day) }
     }
 
     /// With what moves left out: what was missed, and what today was for and can't have.
