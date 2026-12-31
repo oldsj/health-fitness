@@ -263,6 +263,7 @@ enum Samples {
                         with: [HealthDay(kind: kind, day: date, value: value, unit: unit)])
                 }
                 try writer.replaceHealthDays(of: ["FlightsClimbed"], from: nil, through: date, with: [])
+                try writer.settleHealthDays(of: [["FlightsClimbed"]])
             }
             for due in try writer.reader.painStatesDue() where try writer.reader.knee?.id == due.issueID {
                 try writer.savePainStates(

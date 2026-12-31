@@ -52,7 +52,9 @@ extension Store {
 
     /// With the readings, it is the same file as the server's export.
     func export(withReadings: Bool) throws -> Data {
-        try read { ExportFile.write(try $0.records().filter { withReadings || $0.kind != .healthDay }) }
+        // Left out while reading, because years of them would fill the memory for nothing.
+        let kinds = Kind.allCases.filter { withReadings || $0 != .healthDay }
+        return try read { ExportFile.write(try $0.records(of: kinds)) }
     }
 
     /// Throws if the file couldn't be brought in again. It changes nothing.

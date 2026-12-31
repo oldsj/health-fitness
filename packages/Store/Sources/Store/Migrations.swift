@@ -20,7 +20,7 @@ enum Migrations {
         }
         migrator.registerMigration("9") { db in
             try HealthDay.makeRecords(db)
-            try db.execute(sql: ServerLink.listColumn)
+            try db.execute(sql: ServerLink.columnsForReadings)
         }
         return migrator
     }

@@ -27,6 +27,10 @@ public struct ServerLink: Hashable, Sendable {
     public let cursor: Int
     /// It has been through all that the server had, once.
     public let hasReadAll: Bool
+    /// The same for everything but the readings, which come last because there are years of them. How far that is has a
+    /// cursor of its own.
+    public let hasReadOthers: Bool
+    public let othersCursor: Int
     /// Since when this phone sends to this store.
     public let beganAt: Date
     /// When the server last had everything, and this phone all that the server has.
@@ -41,14 +45,36 @@ public struct ServerLink: Hashable, Sendable {
     public let hasUnread: Bool
     /// How many records the server hasn't confirmed, with those it refused.
     public let waiting: Int
+    /// How many of them are readings from Apple Health.
+    public let waitingReadings: Int
+    /// The last day, in UTC, on which the server took readings, and how many it took then.
+    public let readingsDay: Day?
+    public let readingsSent: Int
     /// Those that it refused, as they are now. One that was changed since is only waiting.
     public let refused: [RefusedRecord]
     /// How many more wait of a kind that the server doesn't know yet. It refused one of them, and the others would only
     /// be refused too.
     public let held: [Kind: Int]
 
-    /// Something waits that it hasn't refused.
-    public var hasNew: Bool { waiting > refused.count + held.values.reduce(0, +) }
+    /// Something waits that it hasn't refused and that may go now.
+    public func hasNew(at now: Date) -> Bool {
+        hasNewBesidesReadings || newReadings > 0 && !isFullForToday(at: now)
+    }
+    /// A lift, a sore spot, an answer or whatever else isn't a reading.
+    public var hasNewBesidesReadings: Bool {
+        let refused = refused.count { $0.kind != .healthDay }
+        let held = held.filter { $0.key != .healthDay }.values.reduce(0, +)
+        return waiting - waitingReadings > refused + held
+    }
+    /// How many readings wait that it hasn't refused.
+    public var newReadings: Int {
+        waitingReadings - refused.count { $0.kind == .healthDay } - held[.healthDay, default: 0]
+    }
+    /// The next readings go tomorrow, see `Writer.mostReadingsADay`.
+    public func isFullForToday(at now: Date) -> Bool { readingsLeft(at: now) == 0 }
+    func readingsLeft(at now: Date) -> Int {
+        max(0, Writer.mostReadingsADay - (readingsDay == Day(inUTC: now) ? readingsSent : 0))
+    }
     /// More goes there now than they said yes to.
     public var asksForMore: Bool { isOn && list < Kind.newestServerList }
 }
@@ -93,8 +119,20 @@ extension ServerLink {
         ) STRICT, WITHOUT ROWID;
         """
 
-    /// Version 9. Whoever turned it on before that said yes to the first list.
-    static let listColumn = "ALTER TABLE server ADD COLUMN list INTEGER NOT NULL DEFAULT 1"
+    /// Version 9. Whoever turned it on before that said yes to the first list, and has read all that isn't a reading.
+    static let columnsForReadings = """
+        ALTER TABLE server ADD COLUMN list INTEGER NOT NULL DEFAULT 1;
+        ALTER TABLE server ADD COLUMN others_cursor INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE server ADD COLUMN has_read_others INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE server ADD COLUMN readings_day TEXT;
+        ALTER TABLE server ADD COLUMN readings_sent INTEGER NOT NULL DEFAULT 0;
+        UPDATE server SET others_cursor = cursor, has_read_others = has_read_all;
+        """
+}
+
+extension Day {
+    /// The day that Cloudflare counts by.
+    init(inUTC time: Date) { self.init(String(Moment(time).text.prefix(10)))! }
 }
 
 extension Reader {
@@ -122,10 +160,14 @@ extension Reader {
             userID: (row["user_id"] as String?).flatMap(RecordID.init),
             asksAbout: (row["asks_about"] as String?).flatMap(RecordID.init),
             storeID: (row["store_id"] as String?).flatMap(RecordID.init), cursor: row["cursor"],
-            hasReadAll: row["has_read_all"], beganAt: beganAt, sentAllAt: date("sent_all_at"),
+            hasReadAll: row["has_read_all"], hasReadOthers: row["has_read_others"],
+            othersCursor: row["others_cursor"], beganAt: beganAt, sentAllAt: date("sent_all_at"),
             liftsSent: row["lifts_sent"],
             backupAt: date("backup_at"), problem: row["problem"], hasUnread: row["unread_from"] != nil,
-            waiting: try waiting(), refused: refused,
+            waiting: try waiting(), waitingReadings: try waiting(.healthDay),
+            readingsDay: (row["readings_day"] as String?).flatMap(Day.init),
+            readingsSent: row["readings_sent"],
+            refused: refused,
             held: Dictionary(uniqueKeysWithValues: held).filter { $0.value > 0 })
     }
 
@@ -137,20 +179,38 @@ extension Reader {
             arguments: [link.turn.text, link.storeID?.text])!
     }
 
-    /// Whether anything was ever logged in a lift here.
-    public func hasLiftEvents() throws -> Bool {
-        try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM lift_event)")!
-    }
-
-    public func hasLiftEvent(among ids: [RecordID]) throws -> Bool {
+    /// The server has sore spots, stops or answers that this phone may not know yet. Until they are here, nobody can say
+    /// whether a run is fine.
+    public func waitsForServer() throws -> Bool {
         try Bool.fetchOne(
             db,
-            sql: "SELECT EXISTS (SELECT 1 FROM json_each(?) t JOIN lift_event e ON e.id = t.value)",
+            sql: """
+                SELECT EXISTS (SELECT 1 FROM server WHERE is_on AND asks_about IS NULL AND store_id IS NOT NULL
+                AND NOT has_read_others)
+                """)!
+    }
+
+    /// Whether this phone has something of a person: a lift, a workout, or what its Health said of a day.
+    public func hasOwnData() throws -> Bool {
+        try Bool.fetchOne(
+            db,
+            sql: """
+                SELECT EXISTS (SELECT 1 FROM lift_event) OR EXISTS (SELECT 1 FROM workout)
+                OR EXISTS (SELECT 1 FROM daily_metric) OR EXISTS (SELECT 1 FROM health_day WHERE in_health > 0)
+                OR EXISTS (SELECT 1 FROM weight_day)
+                """)!
+    }
+
+    /// Whether one of these is here. Its ID was drawn on one device or by Apple Health, so then it is the same person.
+    public func hasAny(of kind: Kind, among ids: [RecordID]) throws -> Bool {
+        try Bool.fetchOne(
+            db,
+            sql: "SELECT EXISTS (SELECT 1 FROM json_each(?) t JOIN \(kind.rawValue) e ON e.id = t.value)",
             arguments: [ids.map(\.text).json.text])!
     }
 
-    /// The lifts that came from the server while this phone hasn't been through all that it has, so the rest of their
-    /// sets can still come. One with something that was here before isn't among them, whoever logged it.
+    /// The lifts that came from the server while this phone hasn't been through all that it has of them, so the rest of
+    /// their sets can still come. One with something that was here before isn't among them, whoever logged it.
     ///
     /// For a day at most, because the server can stay away for longer.
     public func liftsStillComing(now: Date) throws -> Set<RecordID> {
@@ -159,7 +219,7 @@ extension Reader {
             sql: """
                 SELECT e.session_id FROM server s JOIN lift_event e
                 LEFT JOIN server_version v ON v.kind = 'lift_event' AND v.id = e.id
-                WHERE s.is_on AND NOT s.has_read_all AND s.began_at BETWEEN ? AND ?
+                WHERE s.is_on AND NOT s.has_read_others AND s.began_at BETWEEN ? AND ?
                 GROUP BY e.session_id HAVING MIN(COALESCE(v.came_from_there, 0))
                 """, arguments: [Moment(now.addingTimeInterval(-86_400)).text, Moment(now).text])
         return Set(ids.compactMap(RecordID.init))
@@ -178,6 +238,10 @@ extension Writer {
     static let refusedWait = 86_400.0
     /// The most that the server takes in one body.
     static let mostBodyBytes = 1_048_576
+    /// How many readings go to the server in one day, in UTC. At Cloudflare a new one writes 2 rows and a changed one 3,
+    /// and its free plan has 100,000 a day. Past that, nothing at all is saved there until midnight. Years of readings
+    /// take some days this way, and two phones and the rest still fit.
+    public static let mostReadingsADay = 15_000
 
     // MARK: On and off
 
@@ -194,12 +258,13 @@ extension Writer {
         try db.execute(
             sql: """
                 INSERT OR REPLACE INTO server
-                (one, is_on, host, turn, user_id, cursor, has_read_all, began_at, lifts_sent, app_build, list)
-                VALUES (1, 1, ?, ?, ?, 0, 0, ?, 0, ?, ?)
+                (one, is_on, host, turn, user_id, cursor, has_read_all, began_at, lifts_sent, app_build, list,
+                readings_day, readings_sent)
+                VALUES (1, 1, ?, ?, ?, 0, 0, ?, 0, ?, ?, ?, ?)
                 """,
             arguments: [
                 host, RecordID.new().text, last?.host == host ? last?.userID?.text : nil, now.text, build,
-                Kind.newestServerList,
+                Kind.newestServerList, last?.readingsDay?.text, last?.readingsSent ?? 0,
             ])
         try forgetServerVersions()
         try connect(to: ServerLink.peer, sending: agreed(kinds))
@@ -235,7 +300,8 @@ extension Writer {
         try db.execute(
             sql: """
                 UPDATE server SET is_on = 0, asks_about = NULL, store_id = NULL, cursor = 0, has_read_all = 0,
-                sent_all_at = NULL, lifts_sent = 0, backup_at = NULL, problem = NULL, unread_from = NULL
+                others_cursor = 0, has_read_others = 0, sent_all_at = NULL, lifts_sent = 0, backup_at = NULL,
+                problem = NULL, unread_from = NULL
                 """)
     }
 
@@ -257,14 +323,16 @@ extension Writer {
     }
 
     /// The server has this data in a store that the phone doesn't know, such as after a restore. Everything goes on
-    /// the list again, because that store may lack any of it, and what it has comes from its start.
+    /// the list again, because that store may lack any of it, and what it has comes from its start. A phone that had
+    /// everything of this user still has it.
     public func startServerOver(store: RecordID, user: RecordID, sending kinds: Set<Kind>) throws {
         try forgetServerVersions()
         try db.execute(
             sql: """
-                UPDATE server SET user_id = ?, store_id = ?, cursor = 0, has_read_all = 0, began_at = ?,
+                UPDATE server SET has_read_others = has_read_others AND user_id IS :user, others_cursor = 0,
+                user_id = :user, store_id = :store, cursor = 0, has_read_all = 0, began_at = :now,
                 sent_all_at = NULL, lifts_sent = 0, backup_at = NULL, problem = NULL, unread_from = NULL
-                """, arguments: [user.text, store.text, now.text])
+                """, arguments: ["user": user.text, "store": store.text, "now": now.text])
         try connect(to: ServerLink.peer, sending: agreed(kinds))
     }
 
@@ -290,13 +358,15 @@ extension Writer {
     // MARK: Sending
 
     /// The next records for the server, in the order they were saved, so that a stop sign goes before the pick that
-    /// knows it. The readings come last: years of them must not hold up what somebody just said or lifted. Those that
-    /// it refused a short while ago are left out, unless they have changed since.
+    /// knows it. The readings come last: years of them must not hold up what somebody just said or lifted. And they
+    /// come only once this phone has seen all that the server has, so that it doesn't send what is there already, and
+    /// only so many a day. Those that it refused a short while ago are left out, unless they have changed since.
     public func changesForServer(most: Int = 500, mostBytes: Int = 4_000_000) throws -> [ServerChange] {
         var (changes, tooLarge): ([ServerChange], [Record]) = ([], [])
         var bytes = 0
         let held = try kindsHeld()
         for isReading in [false, true] {
+            let most = isReading ? min(most, changes.count + (try readingsLeft())) : most
             // By number and not by the index, so that only as many rows are read as go out.
             let rows = try Row.fetchCursor(
                 db,
@@ -328,6 +398,11 @@ extension Writer {
         return changes
     }
 
+    private func readingsLeft() throws -> Int {
+        guard let link = try reader.server(), link.hasReadAll else { return 0 }
+        return link.readingsLeft(at: now.date)
+    }
+
     /// Whether the server refused it so short a while ago that it would only do so again.
     private func isFresh(_ time: String) -> Bool {
         guard let at = Moment(time)?.date, at <= now.date else { return false }
@@ -346,6 +421,14 @@ extension Writer {
     public func serverSaved(_ record: Record, as version: Int) throws {
         try serverHas(record, as: version, cameFromThere: false)
         try confirm([Receipt(for: record)], from: ServerLink.peer)
+        guard record.kind == .healthDay else { return }
+        // Counted once the server says so. One whose answer was lost is sent again, and writes nothing then.
+        try db.cachedStatement(
+            sql: """
+                UPDATE server SET readings_day = :day,
+                readings_sent = 1 + CASE WHEN readings_day IS :day THEN readings_sent ELSE 0 END
+                """
+        ).execute(arguments: ["day": Day(inUTC: now.date).text])
     }
 
     /// This phone has seen what the server has of the record. Never for one that wasn't merged: the next change would go
@@ -400,11 +483,16 @@ extension Writer {
     /// Everything up to `cursor` is here now, but for what this version of the app can't read. The oldest version of
     /// that is kept, so that an update goes back to it.
     ///
-    /// - Parameter hasMore: The server has more than what it gave.
-    public func serverWasRead(to cursor: Int, unreadFrom: Int?, backupAt: Moment?, hasMore: Bool) throws {
+    /// - Parameters:
+    ///   - isWithoutReadings: The server was asked for everything but those.
+    ///   - hasMore: The server has more than what it gave.
+    public func serverWasRead(
+        to cursor: Int, isWithoutReadings: Bool, unreadFrom: Int?, backupAt: Moment?, hasMore: Bool
+    ) throws {
         try db.execute(
             sql: """
-                UPDATE server SET cursor = :cursor, backup_at = :backup, problem = NULL,
+                UPDATE server SET \(isWithoutReadings ? "others_cursor" : "cursor") = :cursor, backup_at = :backup,
+                problem = NULL,
                 unread_from = MIN(COALESCE(unread_from, :unread), COALESCE(:unread, unread_from))
                 """, arguments: ["cursor": cursor, "backup": backupAt?.text, "unread": unreadFrom])
         // One that was merged, or that the server has after all.
@@ -414,10 +502,12 @@ extension Writer {
                 WHERE u.peer_id = ? AND u.kind = server_refused.kind AND u.id = server_refused.id)
                 """, arguments: [ServerLink.peer.text])
         guard !hasMore else { return }
-        try db.execute(sql: "UPDATE server SET has_read_all = 1")
+        try db.execute(sql: "UPDATE server SET has_read_others = 1")
         if try reader.waiting(.liftEvent) == 0 {
             try db.execute(sql: "UPDATE server SET lifts_sent = ?", arguments: [try reader.liftCount()])
         }
+        guard !isWithoutReadings else { return }
+        try db.execute(sql: "UPDATE server SET has_read_all = 1, others_cursor = cursor")
         if try reader.waiting() == 0 {
             try db.execute(sql: "UPDATE server SET sent_all_at = ?", arguments: [now.text])
         }

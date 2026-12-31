@@ -177,6 +177,21 @@ private func nextVersion(_ change: @escaping @Sendable (Database) throws -> Void
     _ = try folder.store().export()
 }
 
+/// Too little room is said before anything is written, and the next try goes on as if nothing had been.
+@Test func anUpgradeWithoutRoomChangesNothing() throws {
+    let folder = try TestFolder()
+    let store = try folder.store()
+    try Samples.fill(store)
+    let (all, before) = (try store.export(), try Data(contentsOf: folder.file()))
+    let next = nextVersion { try $0.execute(sql: "DELETE FROM pick") }
+    #expect(throws: StoreError.noSpace) {
+        try Store(url: folder.file(), as: .phone, migrator: next) { _, _ in false }
+    }
+    #expect(try Data(contentsOf: folder.file()) == before && Store.copies(beside: folder.file()).isEmpty)
+    #expect(try folder.store().export() == all)
+    #expect(try Store(url: folder.file(), as: .phone, migrator: next) { _, _ in true }.export() != all)
+}
+
 @Test func leavesADatabaseFromANewerAppAlone() throws {
     let folder = try TestFolder()
     _ = try Store(url: folder.file(), as: .phone, migrator: nextVersion { _ in })
@@ -247,7 +262,8 @@ private func nextVersion(_ change: @escaping @Sendable (Database) throws -> Void
     let old: [(kind: String, day: String, value: Double)] = [
         ("StepCount", "2026-03-01", 6_200), ("StepCount", "2026-03-02", 7_100.5),
         ("HeartRate", "2026-03-02", 71), ("StepCount", "1969-12-31", 12), ("BodyMass", "2026-03-02", 70),
-        ("BodyFatPercentage", "2026-03-02", 20), ("StepCount", "2026-03-03", 1e300),
+        ("BodyFatPercentage", "2026-03-02", 20), ("BasalEnergyBurned", "2026-03-02", 1_600),
+        ("StepCount", "2026-03-03", 1e300),
     ]
     try database.write { db in
         try db.execute(sql: "INSERT INTO device VALUES (?, 1)", arguments: [device.text])
@@ -271,6 +287,7 @@ private func nextVersion(_ change: @escaping @Sendable (Database) throws -> Void
     #expect(try store.read { try $0.healthDays("StepCount") }.map(\.value) == [12, 6_200, 7_100.5])
     #expect(try store.read { try $0.healthDays("BodyMass") }.map(\.value) == [70])
     #expect(try store.read { try $0.healthDays("BodyFatPercentage") }.map(\.value) == [20])
+    #expect(try store.read { try $0.healthDays("BasalEnergyBurned") }.map(\.value) == [1_600])
     let link = try #require(try store.read { try $0.server() })
     #expect(link.isOn && link.list == 1 && link.asksForMore && link.waiting == 0)
 

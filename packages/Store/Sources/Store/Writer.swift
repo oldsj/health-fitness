@@ -496,7 +496,10 @@ public final class Writer {
         var result = MergeResult()
         for (index, incoming) in records.enumerated() {
             let old = try reader.record(incoming.kind, incoming.id)
-            let new = try old?.merged(with: incoming) ?? incoming
+            let isFromServer = sender == ServerLink.peer
+            let new =
+                try (isFromServer ? serverReading(incoming, over: old) : nil)
+                ?? old?.merged(with: incoming) ?? incoming
             if let old, old.isIdentical(to: new) {
                 result.unchanged += 1
             } else {
@@ -639,6 +642,7 @@ public final class Writer {
         let isReading = record.kind == .healthDay
         // The watch has no use for them, whoever sends them.
         guard !isReading || role == .phone else { throw StoreError.refused("health_day") }
+        if isReading { try keepGone(before: record) }
         let kind = record.kind.rawValue
         let head: [(any DatabaseValueConvertible)?] = [
             record.id.text, record.editedAt.text, record.deviceID.text,

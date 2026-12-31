@@ -14,6 +14,7 @@ extension Store {
     func readHealth(_ time: String, _ days: [HealthDay], kind: String = "stepCount") throws -> [Record] {
         try write(now: at(time)) {
             try $0.replaceHealthDays(of: [kind], from: nil, through: day("2026-03-04"), with: days)
+            try $0.settleHealthDays(of: [[kind]])
         }
     }
     fileprivate func steps() throws -> [HealthDay] { try read { try $0.healthDays("stepCount") } }
@@ -30,6 +31,7 @@ extension Store {
         try $0.replaceHealthDays(
             of: ["stepCount"], from: day("2026-03-02"), through: day("2026-03-03"),
             with: [steps("2026-03-03", 3)])
+        try $0.settleHealthDays(of: [["stepCount"], ["heartRate"]])
     }
     #expect(try store.read { try $0.healthDays("stepCount") } == [all[0], steps("2026-03-03", 3), all[2]])
     #expect(try store.read { try $0.healthDays("heartRate") } == [other])
@@ -90,6 +92,92 @@ extension Store {
     #expect(try new.steps() == [days[1]])
 }
 
+/// Months of steps before the last day of `readHealth`.
+private func months(_ days: Int, kind: String = "stepCount") -> [HealthDay] {
+    (0..<days).map {
+        HealthDay(
+            kind: kind, day: Day(day("2026-03-04").date.adding(days: -$0)), value: Double($0 + 1),
+            unit: "count")
+    }
+}
+
+/// A month of days is what somebody can delete. More at once is a Health that was emptied, and nothing goes for that
+/// before the user said so.
+@Test(arguments: [true, false]) func aHealthThatWasEmptiedIsAskedAbout(keep: Bool) throws {
+    let store = try TestFolder().store()
+    try store.readHealth("04T07:00", months(61))
+    #expect(try store.readHealth("04T08:00", Array(months(61).dropLast(30))).count == 30)
+    #expect(try store.steps().count == 31 && store.read { try $0.missingHealthDays() } == nil)
+
+    #expect(try store.readHealth("04T09:00", []).isEmpty)
+    let missing = try #require(try store.read { try $0.missingHealthDays() })
+    #expect(missing.days == 31 && missing.kinds.map(\.kind) == ["stepCount"])
+    #expect(missing.from == day("2026-02-02") && missing.through == day("2026-03-04"))
+    #expect(try store.steps().count == 31)
+    // One of them is there again, so it isn't asked about any more.
+    #expect(try store.readHealth("04T09:30", [months(1)[0]]).isEmpty)
+    #expect(try store.read { try $0.missingHealthDays() }?.days == 30)
+
+    let changes = try store.write(now: at("04T10:00")) { try $0.answerMissingHealthDays(keep: keep) }
+    #expect(changes.count == (keep ? 0 : 30) && changes.allSatisfy { $0.body == nil })
+    #expect(try store.read { try $0.missingHealthDays() } == nil)
+    // What they kept has nothing to do with Health any more, until it is there again.
+    #expect(try store.readHealth("04T11:00", [months(1)[0]]).isEmpty)
+    #expect(try store.steps().count == (keep ? 31 : 1))
+    #expect(try store.readHealth("04T12:00", months(5)).count == (keep ? 0 : 4))
+    #expect(try store.readHealth("04T13:00", months(4)).map(\.body) == [nil])
+}
+
+/// A few days of several kinds, and nothing is left of any. The weight counts too, wherever it is.
+@Test func severalKindsThatAreEmptiedAtOnceAreAskedAbout() throws {
+    let store = try TestFolder().store()
+    let kinds = ["stepCount", "Headache", "BodyMass"]
+    func read(_ time: String, _ days: Int, of kinds: ArraySlice<String>) throws -> [Record] {
+        try store.write(now: at(time)) {
+            for kind in kinds {
+                try $0.replaceHealthDays(
+                    of: [kind], from: nil, through: day("2026-03-04"), with: months(days, kind: kind))
+            }
+            try $0.settleHealthDays(of: kinds.map { [$0] })
+        }
+    }
+    #expect(try read("04T07:00", 3, of: kinds[...]).count == 6)
+    #expect(try read("04T08:00", 0, of: kinds[1...]).count == 3)
+    #expect(try store.read { try $0.healthDays("BodyMass") }.isEmpty)
+    #expect(try read("04T09:00", 3, of: kinds[...]).count == 3)
+    #expect(try read("04T10:00", 0, of: kinds[...]).isEmpty)
+    #expect(try store.read { try $0.missingHealthDays() }?.days == 9)
+    #expect(try kinds.allSatisfy { kind in try store.read { try $0.healthDays(kind) }.count == 3 })
+}
+
+/// Another phone, with a Health of its own, deleted it. Health here still has it, and that never brings it back.
+@Test func aValueDeletedElsewhereStaysDeleted() throws {
+    let folder = try TestFolder()
+    let (here, elsewhere, new) = (
+        try folder.store("here"), try folder.store("elsewhere"), try folder.store("new")
+    )
+    let days = [steps("2026-03-01", 1), steps("2026-03-02", 2)]
+    try here.merge(try elsewhere.readHealth("04T07:00", days), from: ServerLink.peer)
+    #expect(try here.readHealth("04T08:00", days).isEmpty)
+    let deleted = try elsewhere.readHealth("04T09:00", [days[0]])
+    for store in [here, new] {
+        try store.merge(deleted, from: ServerLink.peer)
+        for time in ["04T10:00", "04T11:00"] {
+            #expect(try store.readHealth(time, [days[1]]).filter { $0.body != nil }.isEmpty)
+            #expect(try !store.steps().contains(days[1]))
+        }
+        // Another value on that day is a new one.
+        #expect(try store.readHealth("04T12:00", [steps("2026-03-02", 3)]).count == 1)
+    }
+    // So is the same one, once Health here had lost it too.
+    let last = steps("2026-03-02", 3)
+    try elsewhere.readHealth("04T13:00", [last])
+    try here.merge(try elsewhere.readHealth("04T13:30", []), from: ServerLink.peer)
+    #expect(try here.readHealth("04T14:00", [last]).isEmpty && here.steps().isEmpty)
+    try here.readHealth("04T14:30", [])
+    #expect(try here.readHealth("04T15:00", [last]).count == 1)
+}
+
 /// A copy, the watch and whoever doesn't take them get none.
 @Test func readingsAreInNoCopyAndNotOnTheWatch() throws {
     let folder = try TestFolder()
@@ -108,14 +196,17 @@ extension Store {
     #expect(throws: StoreError.self) { try watch.merge(changes) }
 }
 
-/// Body weight is on this phone only, with all that it can be worked out from. No record can hold it.
-@Test(arguments: ["BodyMass", "bodyMass", "BodyMassIndex", "LeanBodyMass", "BodyFatPercentage"])
+/// Body weight is on this phone only, with all that gives it away. No record can hold it.
+@Test(arguments: [
+    "BodyMass", "bodyMass", "BodyMassIndex", "LeanBodyMass", "BodyFatPercentage", "WaistCircumference",
+    "HipCircumference", "BasalEnergyBurned", "ActiveEnergyBurned", "PhysicalEffort", "RunningPower",
+])
 func bodyWeightIsInNoRecord(kind: String) throws {
     let folder = try TestFolder()
     let store = try folder.store()
     try store.write(now: at("04T12:00")) { try $0.connect(to: server, sending: Set(Kind.allCases)) }
     let before = (try store.export(withReadings: true), try store.read { try $0.unsent(to: server) })
-    let weight = HealthDay(kind: kind, day: day("2026-03-04"), value: 98_765.25, unit: "kg")
+    let weight = HealthDay(kind: kind, day: day("2026-03-04"), value: 98_765.25, unit: "count")
     #expect(try store.readHealth("04T12:00", [weight], kind: kind).isEmpty)
     #expect(try store.read { try $0.healthDays(kind) } == [weight])
     #expect(try store.export(withReadings: true) == before.0)
@@ -126,4 +217,10 @@ func bodyWeightIsInNoRecord(kind: String) throws {
         body: weight.json)
     #expect(throws: StoreError.damaged("health_day: kind")) { try Record(json: record.json) }
     #expect(throws: StoreError.self) { try folder.store("other").importFile(ExportFile.write([record])) }
+    // Nor anything else in kilograms, whatever its name is.
+    let other = HealthDay(kind: "StepCount", day: day("2026-03-04"), value: 70, unit: "kg")
+    let odd = Record(
+        kind: .healthDay, id: other.fixedID!, editedAt: moment("04T12:00"), deviceID: Samples.device,
+        body: other.json)
+    #expect(throws: StoreError.damaged("health_day: unit")) { try Record(json: odd.json) }
 }

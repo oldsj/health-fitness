@@ -361,6 +361,8 @@ public enum StoreError: Error, Equatable {
     case needsApp
     /// The copy made before an upgrade doesn't match the database, so the upgrade didn't start.
     case copyFailed
+    /// There is too little room for the copy and the upgrade. Nothing was changed.
+    case noSpace
     /// The change isn't allowed, such as replanning a run that was already done.
     case refused(String)
 }
