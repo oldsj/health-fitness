@@ -2,7 +2,7 @@
 //! those. The edge of something dark points to its middle, so many of its points together give the place.
 use crate::{
     Picture,
-    plate::{self, Circle, Plate},
+    plate::{self, Plate},
 };
 use std::f64::consts::TAU;
 
@@ -12,12 +12,7 @@ const SMALL: usize = 4;
 const NEAR: usize = 7;
 const FAR: usize = 40;
 /// Places to look at in a frame.
-const PLACES: usize = 6;
-
-fn darkness(p: &[u8]) -> f64 {
-    // Close enough to how bright it looks, with red and blue in either order.
-    255. - (f64::from(p[0]) + 2. * f64::from(p[1]) + f64::from(p[2])) / 4.
-}
+const PLACES: usize = 16;
 
 /// A point on an edge, and the way to the brighter side.
 struct Rim {
@@ -65,30 +60,6 @@ fn rims(picture: &Picture) -> (usize, usize, Vec<Rim>) {
     (w, h, out)
 }
 
-/// Whether something round goes on outside this circle. Then it is a ring or a letter on a plate whose own rim is hard to
-/// see, and with the wrong size every number would be wrong. What is behind a plate isn't round, so all around it the
-/// middle one of the steps in light is about 0.
-fn inside_another(picture: &Picture, c: Circle) -> bool {
-    let bytes = picture.layout.bytes();
-    let light = |angle: f64, r: f64| {
-        let (x, y) = (c.0 + r * angle.cos() + 0.5, c.1 + r * angle.sin() + 0.5);
-        let within = x >= 0. && y >= 0. && x < picture.width as f64 && y < picture.height as f64;
-        within.then(|| {
-            let i = y as usize * picture.row + x as usize * bytes;
-            darkness(&picture.pixels[i..i + 3])
-        })
-    };
-    (4..=(0.7 * c.2) as usize).any(|out| {
-        let r = c.2 + out as f64;
-        let mut steps: Vec<_> = (0..72)
-            .map(|i| f64::from(i) * TAU / 72.)
-            .filter_map(|a| Some(light(a, r + 1.5)? - light(a, r - 1.5)?))
-            .collect();
-        steps.sort_by(f64::total_cmp);
-        steps.len() > 20 && steps[steps.len() / 2].abs() > 3.
-    })
-}
-
 pub fn find(picture: &Picture) -> Vec<Plate> {
     let (w, h, rims) = rims(picture);
     let mut votes = vec![0u32; w * h];
@@ -109,6 +80,11 @@ pub fn find(picture: &Picture) -> Vec<Plate> {
                 .sum();
         }
     }
+    let known = |found: &[Plate], x: f64, y: f64| {
+        found
+            .iter()
+            .any(|p| (p.circle.0 - x).hypot(p.circle.1 - y) < 0.2 * p.circle.2)
+    };
     let mut out: Vec<Plate> = Vec::new();
     for _ in 0..PLACES {
         let Some(best) = (0..sums.len()).max_by_key(|&i| sums[i]) else {
@@ -123,13 +99,20 @@ pub fn find(picture: &Picture) -> Vec<Plate> {
                 sums[y * w + x] = 0;
             }
         }
+        let middle = ((cx * SMALL) as f64 + 1.5, (cy * SMALL) as f64 + 1.5);
+        if known(&out, middle.0, middle.1) {
+            continue;
+        }
         // How much of a circle there is at each radius. A plate has rings inside, so take the outermost clear one.
         let mut ring = [0f64; FAR + 3];
         for r in &rims {
             let (x, y) = (r.x - cx as f64, r.y - cy as f64);
-            let d = (x * x + y * y).sqrt();
-            if d < (FAR + 2) as f64 && (x * r.dx + y * r.dy) > 0.93 * d {
-                ring[d.round() as usize] += 1.;
+            let square = x * x + y * y;
+            if square < ((FAR + 2) * (FAR + 2)) as f64 {
+                let d = square.sqrt();
+                if x * r.dx + y * r.dy > 0.93 * d {
+                    ring[d.round() as usize] += 1.;
+                }
             }
         }
         let part = |d: usize| (ring[d - 1] + ring[d] + ring[d + 1]) / (TAU * d as f64);
@@ -137,18 +120,19 @@ pub fn find(picture: &Picture) -> Vec<Plate> {
             .rev()
             .filter(|&d| part(d) > 0.6 && part(d) >= part(d + 1) && part(d) >= part(d - 1))
         {
-            let mut c = (
-                ((cx * SMALL) as f64) + 1.5,
-                ((cy * SMALL) as f64) + 1.5,
-                (d * SMALL) as f64,
-            );
-            let mut edge = plate::edges(picture, c, darkness);
-            for _ in 0..2 {
+            let mut c = (middle.0, middle.1, (d * SMALL) as f64);
+            let mut edge = plate::edges(picture, c, plate::darkness);
+            // Another edge close by, such as the plate on the far end, can pull the first guess well off to one side.
+            for _ in 0..10 {
                 if edge.len() < 40 {
                     break;
                 }
+                let last = c;
                 c = plate::fit(&edge, c, None);
-                edge = plate::edges(picture, c, darkness);
+                edge = plate::edges(picture, c, plate::darkness);
+                if (c.0 - last.0).hypot(c.1 - last.1) < 0.05 {
+                    break;
+                }
             }
             let on = edge
                 .iter()
@@ -157,11 +141,9 @@ pub fn find(picture: &Picture) -> Vec<Plate> {
             if on < 55 || !c.2.is_finite() {
                 continue;
             }
-            let known = out
-                .iter()
-                .any(|p| (p.circle.0 - c.0).hypot(p.circle.1 - c.1) < 0.2 * p.circle.2);
-            if !known && !inside_another(picture, c) {
+            if !known(&out, c.0, c.1) {
                 out.push(Plate {
+                    around: plate::around(picture, c),
                     circle: c,
                     edge,
                     hue: 0.,

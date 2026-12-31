@@ -11,9 +11,12 @@ fn ease(t: f64) -> f64 {
     t * t * t * (10. - 15. * t + 6. * t * t)
 }
 
-/// One rep of 50 cm: 0.8 s down, 0.2 s of pause, and 0.8 s up. The plate has a broad bright ring from 14.5 to 18.5 cm,
-/// and the lifter stands behind it.
-fn film(behind: u8) -> Result<Set<lowered::Rep>, Reason> {
+const WHITE: [f64; 3] = [225.; 3];
+const ORANGE: [f64; 3] = [20., 120., 235.];
+
+/// One rep of 50 cm: 0.8 s down, 0.2 s of pause, and 0.8 s up. The plate has a broad ring from 14.5 to 18.5 cm, and the
+/// lifter stands behind it.
+fn film(behind: u8, ring: [f64; 3]) -> Result<Set<lowered::Rep>, Reason> {
     let mut clip = Clip::new(Setup::default())?;
     let mut noise = 3u32;
     for frame in 0..156 {
@@ -26,11 +29,16 @@ fn film(behind: u8) -> Result<Set<lowered::Rep>, Reason> {
             let lifter = (x + 0.05).abs() < 0.12 && y < 0.35;
             let d = x.hypot(y);
             let edge = ((0.225 - d) * SCALE + 0.5).clamp(0., 1.);
-            let plate = if (d - 0.165).abs() < 0.02 { 225. } else { 24. };
+            let plate = if (d - 0.165).abs() < 0.02 {
+                ring
+            } else {
+                [24.; 3]
+            };
             let back = if lifter { 30. } else { f64::from(behind) };
             noise = noise.wrapping_mul(1664525).wrapping_add(1013904223);
-            let light = back + edge * (plate - back) + f64::from(noise >> 29);
-            p[..3].fill(light as u8);
+            for (light, plate) in p.iter_mut().zip(plate) {
+                *light = (back + edge * (plate - back) + f64::from(noise >> 29)) as u8;
+            }
         }
         clip.add(time, &Picture::new(&pixels, W, H, W * 4, Layout::Bgra)?)?;
     }
@@ -39,23 +47,20 @@ fn film(behind: u8) -> Result<Set<lowered::Rep>, Reason> {
 
 #[test]
 fn a_black_plate_in_front_of_a_window() {
-    let reps = film(230).unwrap().reps;
-    assert_eq!(reps.len(), 1);
-    assert!(
-        (reps[0].distance - 0.5).abs() < 0.01,
-        "{}",
-        reps[0].distance
-    );
-    // 1.875 × 0.5 m in 0.8 s, at the middle of the way up.
-    assert!(
-        (reps[0].peak.speed - 1.172).abs() < 0.03,
-        "{}",
-        reps[0].peak.speed
-    );
+    for ring in [WHITE, ORANGE] {
+        let set = film(230, ring).unwrap();
+        assert_eq!(set.reps.len(), 1);
+        let rep = &set.reps[0];
+        assert!((rep.distance - 0.5).abs() < 0.01, "{}", rep.distance);
+        // 1.875 × 0.5 m in 0.8 s, at the middle of the way up.
+        assert!((rep.peak.speed - 1.172).abs() < 0.03, "{}", rep.peak.speed);
+    }
 }
 
 /// Here only the ring shows. Taken for the plate, it would make every distance half too long.
 #[test]
 fn a_ring_is_no_plate() {
-    assert!(film(32).unwrap_err().contains("No plate"));
+    for ring in [WHITE, ORANGE] {
+        assert!(film(32, ring).unwrap_err().contains("Only a ring"));
+    }
 }

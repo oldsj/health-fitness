@@ -17,6 +17,24 @@ fn motion(track: &Track) -> f64 {
 
 const NONE: Reason = "No plate with a clear round edge. Check the light, framing or color.";
 const STAYS: Reason = "No clear lift. Keep the moving plate visible.";
+const RING: Reason =
+    "Only a ring on the plate stands out, not its rim. Change the light or what is behind it.";
+
+/// Whether this is only a ring on a plate whose own rim is harder to see. Its size would be wrong, and every number with
+/// it. In one frame what is behind can look round too, so it takes most of the places that it went to.
+fn ring(track: &Track) -> bool {
+    let mut places: Vec<&Plate> = vec![track[0].1];
+    for (_, p) in track {
+        let last = places[places.len() - 1].circle;
+        if (p.circle.0 - last.0).hypot(p.circle.1 - last.1) > 0.2 * last.2 {
+            places.push(p);
+        }
+    }
+    (0..32).any(|i| {
+        let near = (0b111u64 << i >> 1) as u32;
+        places.iter().filter(|p| p.around & near != 0).count() * 2 > places.len()
+    })
+}
 
 fn moving<'a>(
     frames: &[&'a Frame],
@@ -81,6 +99,9 @@ fn moving<'a>(
         .any(|t| t.len() > frames.len() / 2 && motion(t) > 0.06 && motion(t) <= 1.)
     {
         return Err("Another plate moved. Check that the camera stayed still.");
+    }
+    if ring(active) {
+        return Err(RING);
     }
     Ok(active.clone())
 }
@@ -166,7 +187,7 @@ fn calibrate(rims: &[Rim], cam: &Camera) -> Result<(f64, f64, f64), Reason> {
 pub fn positions(frames: &[&Frame], cam: &Camera) -> Result<(Vec<Sample>, f64), Reason> {
     // A color is the surest sign, so a dark plate only counts if nothing with a color moved.
     let active = match moving(frames, |f| &f.plates) {
-        Err(why) if why == NONE || why == STAYS => {
+        Err(why) if [NONE, STAYS, RING].contains(&why) => {
             moving(frames, |f| &f.dark).map_err(|dark| if dark == NONE { why } else { dark })?
         }
         found => found?,
