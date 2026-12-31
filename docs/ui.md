@@ -648,12 +648,14 @@ It must be at least as quick as StrongLifts. The [speed table](architecture.md#s
 
 **Start** says what the workout takes, and when it was cut: "A, cut to 6 of 15 sets to fit 40 min", or "still over 40 min" if what is never cut takes longer. One page down are its exercises with the weight of every set, "135 lb × 3, then 3 × 3 at 120 lb", the warm-ups on a line of their own, and "Do B instead". That holds until the user asks for something else on the phone.
 
-**The set.** From the top: ⋯ and Undo, exercise and which set, a row of blocks for all its sets, the weight with a ± button, plates a side with the [heart rate](#heart-rate-in-a-lift), last time if there is room, and the big button: "✓ 5 reps". One tap logs the set with the planned reps and starts the rest. Warm-ups work the same way. Only the last one has a rest after it.
+**When there is little room,** things are left out, never cut. At the normal text size no number is cut on the 40 mm watch, nothing hangs over the edge, and the main button is whole without a scroll. With very large text the page may scroll.
 
-**Rest.** It starts by itself with each logged set and counts up, with how long is planned: "Rest 1:32 of 3:00". It goes on counting when that is over. No color and no word about being late. Before a warm-up no rest is planned, so it is only "Rest 0:40". After 15 minutes it says "Long break" and stops counting. The rest of the screen is the next set already: exercise, which set, blocks, weight and plates. A tap on the weight changes it while the rest goes on. With [bar speed](measuring.md#bar-speed) turned on, one line with the last set's speed. So nothing large on it is about the last set. The top says "Next: Set 1 of 4", and the reps stand beside the weight: "135 lb × 3". At the bottom:
+**The set.** From the top: ⋯ and Undo, exercise and which set, a row of blocks for all its sets, the weight with a ± button, plates a side with the [heart rate](#heart-rate-in-a-lift), one line if there is something to say, such as last time, and the big button: "✓ 5 reps". When a rest came before the set, its clock takes the place of the blocks. "Alone? Set the safety bars." shows only until the first set of the exercise is logged, because the page before Start says it too. One tap logs the set with the planned reps and starts the rest. Warm-ups work the same way. Only the last one has a rest after it.
+
+**Rest.** It starts by itself with each logged set and counts up, with how long is planned: "Rest 1:32 of 3:00". It goes on counting when that is over. No color and no word about being late. Before a warm-up no rest is planned, so it is only "Rest 0:40". After 15 minutes it says "Long break" and stops counting. The rest of the screen is the next set already. In the color of the exercise: "Next: Set 2 of 3", the last line that may get smaller. Then the weight with its reps, "122.5 lb × 8", and the plates with the heart rate. If those two don't fit beside each other, the plates lose "a side". There are no blocks and no ±, but a tap on the weight still changes it while the rest goes on, and so does "Change the weight" in ⋯. With [bar speed](measuring.md#bar-speed) turned on, one line with the last set's speed. So nothing large on it is about the last set. At the bottom:
 
 - **"Start set 1"** ends the rest. It logs nothing.
-- **Above it, small: "Last set: 5 done"** with − and +, for a missed set or one more. Not after a warm-up: nothing depends on its reps, and beside the next set they read as its plan.
+- **Above it, small: "Did 5 reps"**, or "Did 5", with − and +, for a missed set or one more. Not after a warm-up: nothing depends on its reps, and beside the next set they read as its plan.
 
 When the planned rest is over, the big button takes their place without a word, and the clock goes on counting. So a set still costs one tap.
 
@@ -661,10 +663,10 @@ When the planned rest is over, the big button takes their place without a word, 
 
 1. For about 1.5 seconds after a set is logged, "Start set" does nothing, so a quick extra tap can't end the rest.
 2. Undo stays at the top left from the moment a set is logged.
-3. After an exercise's last set there is no rest. Without a rest screen there would be nowhere to correct the reps, so a short **changeover** screen shows the last set with − and +, next time's weight and the next exercise. It moves on by itself after about 8 seconds, or with Next. After the last exercise it moves on to "All sets done", because the user may want to undo something.
+3. After an exercise's last set there is no rest. Without a rest screen there would be nowhere to correct the reps, so a short **changeover** screen shows the last set with − and +, next time's weight on a line of its own and the next exercise. On a small watch it leaves out the plates first, then "+1 set". It moves on by itself after about 8 seconds, or with Next. After the last exercise it moves on to "All sets done", because the user may want to undo something.
 4. For 0.6 seconds after any tap or new screen, nothing is logged, undone or finished. The buttons of the rest are where the big button comes.
 
-**Missed reps.** The rest grows to 5 minutes, and a missed top set shows the new weight of the lighter sets at once: "Lighter sets drop to 155".
+**Missed reps.** The rest grows to 5 minutes, and a missed top set shows the new weight of the lighter sets at once, with "Lighter sets drop to 155" where there is room.
 
 **Change weight.** Tap the weight, also the next one during the rest, turn the Crown or tap − and +, Done. If the wrist goes down before Done, the number is still there afterwards. A drawing shows the plates. If the top set changes, "Lighter sets follow: 170".
 
@@ -682,7 +684,7 @@ When the planned rest is over, the big button takes their place without a word, 
 
 ### Heart rate in a lift
 
-The last beat stands small at the end of the line with the plates, on the set and during the rest. For the first minute without one there is a dash. When something is wrong, "No heart rate" takes the place of last time's sets. A tap on it says why, as far as the app can know, and what to do:
+The last beat stands small at the end of the line with the plates, on the set and during the rest. For the first minute without one there is a dash. When something is wrong, a crossed out heart is there, and "No heart rate" on the line below it, before anything else but "not saved". During a rest on the smallest watch there is only the heart. A tap on either says why, as far as the app can know, and what to do:
 
 | What happened | What the page says |
 | --- | --- |
@@ -810,7 +812,7 @@ Numbers that change use fixed-width digits. Titles may wrap to two lines. Nothin
 - Phone: 22 pt side margins, 30 pt above a heading, 8 pt below. Rows at least 52 pt high.
 - Rounded full-width buttons, 52 pt. Set blocks have a 9 pt radius.
 - No cards inside cards. Groups are separated by space and thin lines. A quiet fill marks only a note or a control.
-- Watch: 12 pt side margins. Main button at least 50 pt high, 64 pt for logging a set. Bottom corners follow the screen's curve.
+- Watch: 12 pt side margins. Main button at least 50 pt high, 64 pt for logging a set. On the 40 mm watch 44 pt to start one or to go on to the next exercise, and 52 pt for logging while a line above it has something to say. Bottom corners follow the screen's curve.
 
 ### Charts
 

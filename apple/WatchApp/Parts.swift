@@ -5,6 +5,7 @@ import SwiftUI
 struct MainButton: ButtonStyle {
     var fill = AnyShapeStyle(.white)
     var ink = Color.black
+    var minHeight = 50.0
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -14,7 +15,7 @@ struct MainButton: ButtonStyle {
             .foregroundStyle(ink)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .frame(maxWidth: .infinity, minHeight: minHeight)
             .background(fill, in: .rect(cornerRadius: 25))
             .opacity(!isEnabled ? 0.35 : configuration.isPressed ? 0.7 : 1)
     }

@@ -3,6 +3,7 @@ import Core
 import Design
 import Store
 import SwiftUI
+import WatchKit
 
 /// What the user opens over the lift.
 enum LiftPage { case menu, others, weight, finish, heart, rest }
@@ -112,77 +113,153 @@ private struct SetScreen: View {
     var isResting = false
     @Binding var page: LiftPage?
 
+    /// How much of the height the screen may take. Things are left out rather than made small, and the big button is
+    /// always whole.
+    private enum Room { case all, little, least }
+
     var body: some View {
         if let exercise = lifting.exercise(of: set) {
             ViewThatFits(in: .vertical) {
-                content(exercise, hasLast: true)
-                // On the smallest watch. The button never gets smaller, and never needs a scroll.
-                content(exercise, hasLast: false)
+                screen(exercise, .all)
+                screen(exercise, .little)
+                screen(exercise, .least)
+                // Only with very large text.
+                ScrollView { screen(exercise, .least) }
             }
             .padding(.horizontal, 10)
-            .padding(.bottom, 5)
+            .padding(.bottom, isSmallWatch ? 2 : 5)
             .liftToolbar(lifting, onMenu: { page = .menu })
         }
     }
 
-    private func content(_ exercise: LiftSession.Exercise, hasLast: Bool) -> some View {
-        VStack(spacing: hasLast ? 3 : 2) {
+    @ViewBuilder private func screen(_ exercise: LiftSession.Exercise, _ room: Room) -> some View {
+        if isResting { rest(exercise, room) } else { content(exercise, room) }
+    }
+
+    private func content(_ exercise: LiftSession.Exercise, _ room: Room) -> some View {
+        VStack(spacing: room == .all ? 3 : 1) {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(exercise.plan.name).font(.subheadline.bold()).foregroundStyle(PieceKind.lift.color)
                 Spacer(minLength: 0)
-                Text((isResting ? "Next: " : "") + exercise.name(of: set))
-                    .font(.caption2).foregroundStyle(.secondary)
+                Text(exercise.name(of: set)).font(.caption2).foregroundStyle(.secondary)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.5)
-            HStack(spacing: 6) {
-                SetBlocks(exercise: exercise, current: set.id)
-                if let start = lifting.restStart {
-                    Button {
-                        page = .rest
-                    } label: {
-                        RestClock(start: start, seconds: lifting.restSeconds)
-                            // Easier to hit than it looks.
-                            .padding(.vertical, 12).contentShape(.rect).padding(.vertical, -12)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Changes the rest and its reminder")
-                }
-            }
-            .frame(height: hasLast ? 18 : 12)
-            WeightButton(exercise: exercise, set: set, showsReps: isResting) { page = .weight }
-                .frame(height: hasLast ? 42 : 34)
-            details(exercise, hasLast: hasLast)
-            Spacer(minLength: 0)
-            if isResting {
-                LastSetLine(lifting: lifting)
-                Button("Start \(exercise.shortName(of: set))") { lifting.goNow() }
-                    .buttonStyle(DarkButton(height: hasLast ? 50 : 44))
+            .fixedSize(horizontal: false, vertical: true)
+            // There is no room for both beside each other.
+            if let start = lifting.restStart {
+                restClock(since: start)
             } else {
-                logButton(exercise)
+                SetBlocks(exercise: exercise, current: set.id).frame(height: room == .all ? 18 : 12)
+            }
+            weightButton(exercise, room)
+            plates(exercise)
+            if room == .all || mustSay { line(exercise, room) }
+            Spacer(minLength: 0)
+            // With a line that has to be there, the smallest watch has a little less room for it.
+            logButton(exercise, height: room == .least && mustSay ? 52 : 64)
+        }
+    }
+
+    /// The set after the rest, and nothing large about the last one.
+    private func rest(_ exercise: LiftSession.Exercise, _ room: Room) -> some View {
+        VStack(spacing: room == .all ? 3 : room == .little ? 1 : 0) {
+            if let start = lifting.restStart { restClock(since: start) }
+            Text("Next: \(exercise.name(of: set, isLong: true))")
+                .font(.headline).foregroundStyle(PieceKind.lift.color)
+                .lineLimit(1).minimumScaleFactor(0.5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel("Next: \(exercise.plan.name), \(exercise.name(of: set, isLong: true))")
+            weightButton(exercise, room)
+            if room == .least, lifting.isNotSaved {
+                small("That wasn't saved", .stop)
+            } else {
+                plates(exercise)
+            }
+            if room != .least { line(exercise, room) }
+            Spacer(minLength: 0)
+            LastSetLine(lifting: lifting)
+            Button("Start \(exercise.shortName(of: set))") { lifting.goNow() }
+                .buttonStyle(DarkButton(height: room == .all ? 50 : 44))
+        }
+    }
+
+    private func weightButton(_ exercise: LiftSession.Exercise, _ room: Room) -> some View {
+        let height: CGFloat = room == .all ? 42 : room == .little ? 30 : 28
+        return WeightButton(exercise: exercise, set: set, isResting: isResting) { page = .weight }
+            .frame(minHeight: 26, idealHeight: height, maxHeight: height)
+    }
+
+    private func restClock(since start: Date) -> some View {
+        Button {
+            page = .rest
+        } label: {
+            RestClock(start: start, seconds: lifting.restSeconds)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // Easier to hit than it looks.
+                .padding(.vertical, 10).contentShape(.rect).padding(.vertical, -10)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Changes the rest and its reminder")
+    }
+
+    /// With the heart rate. The plates are never cut: they lose "a side" first.
+    private func plates(_ exercise: LiftSession.Exercise) -> some View {
+        let loading =
+            lifting.lift.flatMap { exercise.plan.exercise.loading(set.weight, in: $0.start.gym) } ?? " "
+        let short = loading.replacing(" a side", with: "")
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                Text(loading)
+                Spacer(minLength: 0)
+                heartRate
+            }
+            HStack(spacing: 4) {
+                Text(short).minimumScaleFactor(0.6)
+                Spacer(minLength: 0)
+                heartRate
+            }
+        }
+        .font(.footnote).foregroundStyle(.mainText).lineLimit(1)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var heartRate: some View {
+        if let heart = lifting.recorder?.heart {
+            if heart.isMissing {
+                Button {
+                    page = .heart
+                } label: {
+                    HeartRate(heart: heart)
+                        // Easier to hit than it looks.
+                        .padding(12).contentShape(.rect).padding(-12)
+                }
+                .buttonStyle(.plain)
+            } else {
+                HeartRate(heart: heart)
             }
         }
     }
 
-    @ViewBuilder private func details(_ exercise: LiftSession.Exercise, hasLast: Bool) -> some View {
-        let loading = lifting.lift.flatMap { exercise.plan.exercise.loading(set.weight, in: $0.start.gym) }
-        HStack(spacing: 6) {
-            small(loading ?? " ", .mainText)
-            Spacer(minLength: 0)
-            if let heart = lifting.recorder?.heart { HeartRate(heart: heart) }
-        }
+    private var hasNoHeartRate: Bool { lifting.recorder?.heart.isMissing == true }
+
+    /// Something in `line` that can't be left out.
+    private var mustSay: Bool { lifting.isNotSaved || hasNoHeartRate || needsSafetyBars || set.weight == nil }
+
+    /// Once for each exercise. It is on the page before Start too.
+    private var needsSafetyBars: Bool {
+        guard !isResting, let exercise = lifting.exercise(of: set),
+            lifting.lift?.needsSafetyBars(at: set) == true
+        else { return false }
+        return !exercise.sets.contains { $0.state == .done }
+    }
+
+    @ViewBuilder private func line(_ exercise: LiftSession.Exercise, _ room: Room) -> some View {
         if lifting.isNotSaved {
             small("That wasn't saved", .stop)
-        } else if lifting.lift?.needsSafetyBars(at: set) == true {
-            // Two lines where there is room for them.
-            Text(hasLast ? NextLift.safetyBars : "Alone? Set the safety bars.")
-                .font(.footnote).foregroundStyle(.mainText).lineLimit(hasLast ? 2 : 1).minimumScaleFactor(0.7)
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-        } else if set.weight == nil {
-            small("Start light, up to 7 out of 10", .quietText)
-        } else if isResting, let drop {
-            small(drop, .mainText)
-        } else if lifting.recorder?.heart.isMissing == true {
+        } else if hasNoHeartRate {
             Button {
                 page = .heart
             } label: {
@@ -191,7 +268,17 @@ private struct SetScreen: View {
                     .padding(.vertical, 7).contentShape(.rect).padding(.vertical, -7)
             }
             .buttonStyle(.plain)
-        } else if hasLast {
+        } else if needsSafetyBars {
+            // Two lines where there is room for them.
+            Text(room == .all ? NextLift.safetyBars : "Alone? Set the safety bars.")
+                .font(.footnote).foregroundStyle(.mainText).lineLimit(room == .all ? 2 : 1)
+                .minimumScaleFactor(0.5).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if set.weight == nil {
+            small("Start light, up to 7 out of 10", .quietText)
+        } else if isResting, let drop {
+            small(drop, .mainText)
+        } else if room == .all {
             small(
                 exercise.lastTime(for: set) ?? (isBeforeWarmUp(exercise) ? "No rest after" : " "), .quietText)
         }
@@ -213,10 +300,11 @@ private struct SetScreen: View {
 
     private func small(_ text: Text, _ style: SurfaceStyle) -> some View {
         text.font(.footnote).foregroundStyle(style).lineLimit(1).minimumScaleFactor(0.7)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// Without a weight there is nothing to log yet.
-    private func logButton(_ exercise: LiftSession.Exercise) -> some View {
+    private func logButton(_ exercise: LiftSession.Exercise, height: CGFloat) -> some View {
         Button {
             if set.weight == nil { page = .weight } else { lifting.log() }
         } label: {
@@ -229,7 +317,7 @@ private struct SetScreen: View {
                     .font(.system(.title2, weight: .heavy).width(.expanded))
             }
         }
-        .buttonStyle(LogButton())
+        .buttonStyle(LogButton(height: height))
         .handGestureShortcut(.primaryAction)
         .accessibilityLabel(spoken(exercise))
         .accessibilityAction(named: "Change weight") { page = .weight }
@@ -244,33 +332,41 @@ private struct SetScreen: View {
     }
 }
 
-/// The last beat that the watch measured. What is wrong when there is none has a line of its own.
+/// The last beat that the watch measured, or a crossed out heart when something is wrong. Then a tap says what.
 private struct HeartRate: View {
     let heart: LiftRecorder.Heart
 
     var body: some View {
         let beats: Int? = if case .beats(let beats) = heart { beats } else { nil }
         HStack(spacing: 3) {
-            Image(systemName: "heart.fill").imageScale(.small)
-            Text(beats.map(String.init) ?? "–").monospacedDigit()
+            if heart.isMissing {
+                Image(systemName: "heart.slash.fill")
+                Image(systemName: "chevron.right").imageScale(.small)
+            } else {
+                Image(systemName: "heart.fill").imageScale(.small)
+                Text(beats.map(String.init) ?? "–").monospacedDigit()
+            }
         }
         .font(.footnote.weight(.semibold))
         .foregroundStyle(.secondary)
         .fixedSize()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(beats.map { "Heart rate \($0)" } ?? "No heart rate yet")
+        .accessibilityLabel(
+            beats.map { "Heart rate \($0)" } ?? (heart.isMissing ? "No heart rate" : "No heart rate yet"))
     }
 }
 
 /// 64 points high, so it can be hit without looking.
 private struct LogButton: ButtonStyle {
+    var height = 64.0
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .lineLimit(1)
             .minimumScaleFactor(0.4)
             .foregroundStyle(PieceKind.lift.ink)
             .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 64)
+            .frame(maxWidth: .infinity, minHeight: height)
             .background(PieceKind.lift.color, in: .rect(cornerRadius: 28))
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
@@ -279,40 +375,48 @@ private struct LogButton: ButtonStyle {
 private struct WeightButton: View {
     let exercise: LiftSession.Exercise
     let set: LiftSession.Set
-    /// While no button on the screen has them.
-    let showsReps: Bool
+    /// With the reps, because no button on the screen has them then, and without the mark for a change.
+    let isResting: Bool
     let change: () -> Void
 
     var body: some View {
         Button(action: change) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                if let weight = set.weight {
-                    let isAdded = exercise.plan.exercise.equipment == .added
-                    if isAdded, weight.milli == 0 {
-                        Text("Body weight").font(.system(.title3, weight: .heavy).width(.expanded))
-                    } else {
-                        Text((isAdded && weight.milli > 0 ? "+" : "") + weight.number)
-                            .font(.system(size: 36, weight: .heavy).width(.expanded).monospacedDigit())
-                        Text(weight.unit.rawValue + (weight.milli < 0 ? " help" : "")).font(.footnote.bold())
-                    }
-                } else {
-                    Text("No weight yet").font(.headline)
-                }
-                if showsReps {
-                    Text("× \(set.goal)" + (exercise.isSeconds ? " sec" : ""))
-                        .font(.system(.title2, weight: .heavy).width(.expanded).monospacedDigit())
-                }
+                // One text, so that it gets smaller in one piece and no digit is ever cut off.
+                words
                 Spacer(minLength: 0)
-                Image(systemName: "plus.forwardslash.minus").font(.headline).foregroundStyle(.secondary)
+                if !isResting {
+                    Image(systemName: "plus.forwardslash.minus").font(.headline).foregroundStyle(.secondary)
+                        .fixedSize()
+                }
             }
             .lineLimit(1)
-            .minimumScaleFactor(0.6)
+            .minimumScaleFactor(0.3)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
             "Weight, \(set.weight.map(exercise.plan.exercise.words) ?? "none yet")"
-                + (showsReps ? ", \(exercise.reps(set.goal))" : "") + ". Change")
+                + (isResting ? ", \(exercise.reps(set.goal))" : "") + ". Change")
+    }
+
+    /// "122.5 lb × 8"
+    private var words: Text {
+        let reps = Text(isResting ? " × \(set.goal)" + (exercise.isSeconds ? " sec" : "") : "")
+            .font(.system(.title2, weight: .heavy).width(.expanded).monospacedDigit())
+        guard let weight = set.weight else { return Text("\(Text("No weight yet").font(.headline))\(reps)") }
+        let isAdded = exercise.plan.exercise.equipment == .added
+        if isAdded, weight.milli == 0 {
+            // Words and reps in one size, or the words get too small beside "× 30 sec".
+            return Text(
+                "Body weight\(isResting ? " × \(exercise.isSeconds ? "\(set.goal) sec" : "\(set.goal)")" : "")"
+            )
+            .font(.system(.title3, weight: .heavy).width(isResting ? .standard : .expanded).monospacedDigit())
+        }
+        let number = Text((isAdded && weight.milli > 0 ? "+" : "") + weight.number)
+            .font(.system(size: 36, weight: .heavy).width(.expanded).monospacedDigit())
+        let unit = Text(" " + weight.unit.rawValue + (weight.milli < 0 ? " help" : "")).font(.footnote.bold())
+        return Text("\(number)\(unit)\(reps)")
     }
 }
 
@@ -373,12 +477,13 @@ private struct RestClock: View {
         }
         .font(.footnote.weight(.semibold).monospacedDigit())
         .lineLimit(1)
-        .fixedSize()
+        .minimumScaleFactor(0.6)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// "Last set: 5 done", with one fewer and one more. Not after a warm-up: nothing depends on its reps, and beside the
+/// "Did 5 reps", with one fewer and one more. Not after a warm-up: nothing depends on its reps, and beside the
 /// next set they would read as its plan.
 private struct LastSetLine: View {
     let lifting: LiftModel
@@ -388,9 +493,14 @@ private struct LastSetLine: View {
             let exercise = lifting.exercise(of: set)
         {
             HStack(spacing: 6) {
-                Text("Last set: \(reps)\(exercise.isSeconds ? " sec" : "") done")
-                    .font(.footnote).foregroundStyle(.quietText).lineLimit(1).minimumScaleFactor(0.7)
-                    .accessibilityLabel("Last set: \(exercise.reps(reps)) done")
+                ViewThatFits(in: .horizontal) {
+                    Text("Did \(exercise.reps(reps))")
+                    Text("Did \(reps)")
+                    Text("\(reps)")
+                }
+                .font(.footnote).foregroundStyle(.quietText).lineLimit(1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Last set: \(exercise.reps(reps)) done")
                 Spacer(minLength: 0)
                 change("minus", to: reps - lifting.repStep, "One fewer in the last set").disabled(reps == 0)
                 change("plus", to: reps + lifting.repStep, "One more in the last set")
@@ -449,28 +559,45 @@ private struct ChangeoverScreen: View {
     let changeover: LiftModel.Changeover
     @Binding var page: LiftPage?
 
+    /// What is left out first when the watch is small.
+    private enum Room { case all, noPlates, noExtraSet }
+
     var body: some View {
-        VStack(spacing: 3) {
+        ViewThatFits(in: .vertical) {
+            content(.all)
+            content(.noPlates)
+            content(.noExtraSet)
+            // Only with very large text.
+            ScrollView { content(.noExtraSet) }
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, isSmallWatch ? 0 : 6)
+        .padding(.bottom, isSmallWatch ? 2 : 8)
+        .liftToolbar(lifting, onMenu: { page = .menu })
+    }
+
+    private func content(_ room: Room) -> some View {
+        VStack(spacing: room == .noExtraSet ? 0 : 3) {
             HStack(spacing: 4) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("\(changeover.done.plan.name) done").foregroundStyle(.secondary)
-                    if let next = changeover.done.nextTime(changeover.result) {
-                        Text("Next time \(next)").fontWeight(.semibold)
-                    }
-                }
-                .font(.footnote)
-                Spacer(minLength: 0)
-                if lifting.exerciseToAddTo != nil {
+                Text("\(changeover.done.plan.name) done").foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                // It is in ⋯ too.
+                if room != .noExtraSet, lifting.exerciseToAddTo != nil {
                     Button("+1 set") { lifting.addSet() }.buttonStyle(SmallButton())
                         .accessibilityLabel("One more set of \(changeover.done.plan.name)")
                 }
+            }
+            .font(.footnote)
+            if let next = changeover.done.nextTime(changeover.result) {
+                Text("Next time \(next)").font(.footnote.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             Spacer(minLength: 0)
             if let set = lifting.current, let exercise = lifting.exercise(of: set) {
                 Text(exercise.plan.name).font(.system(.title3, weight: .heavy).width(.expanded))
                     .foregroundStyle(PieceKind.lift.color)
                 Text(exercise.load(of: set)).font(.headline)
-                if let gym = lifting.lift?.start.gym,
+                if room == .all, let gym = lifting.lift?.start.gym,
                     let loading = exercise.plan.exercise.loading(set.weight, in: gym)
                 {
                     Text(loading).font(.footnote).foregroundStyle(.secondary)
@@ -481,13 +608,15 @@ private struct ChangeoverScreen: View {
             Spacer(minLength: 0)
             LastSetLine(lifting: lifting)
             Button(lifting.current == nil ? "Finish" : "Next") { lifting.goNow() }
-                .buttonStyle(MainButton(fill: AnyShapeStyle(PieceKind.lift.color), ink: PieceKind.lift.ink))
+                .buttonStyle(
+                    MainButton(
+                        fill: AnyShapeStyle(PieceKind.lift.color), ink: PieceKind.lift.ink,
+                        minHeight: room == .noExtraSet ? 44 : 50)
+                )
                 .handGestureShortcut(.primaryAction)
         }
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .padding(8)
-        .liftToolbar(lifting, onMenu: { page = .menu })
+        .minimumScaleFactor(0.6)
     }
 }
 
@@ -591,8 +720,10 @@ private struct DimmedLift: View {
 
 // MARK: The buttons at the top
 
+/// 40 mm
+@MainActor private let isSmallWatch = WKInterfaceDevice.current().screenBounds.height < 205
 /// The clock has the right half of it.
-private let liftToolbarHeight = 42.0
+@MainActor private let liftToolbarHeight = isSmallWatch ? 38.0 : 42.0
 
 private struct RoundButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

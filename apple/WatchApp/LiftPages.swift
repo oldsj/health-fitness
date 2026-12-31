@@ -112,7 +112,10 @@ struct LiftMenu: View {
                         lifting.skipWarmUps()
                     }
                 }
-                Button("Rest and reminder") { page = .rest }
+                if lifting.current != nil {
+                    Button("Change the weight") { page = .weight }
+                    Button("Rest and reminder") { page = .rest }
+                }
                 Button("Finish the lift") { page = .finish }
             }
             .buttonStyle(QuietButton(minHeight: 44))
@@ -136,12 +139,12 @@ struct RestPage: View {
             VStack(spacing: 5) {
                 Text("Rest for \(exercise.plan.name.lowercased())")
                     .font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.6)
-                HStack(spacing: 4) {
+                Text(clock(now))
+                    .font(.system(.title, weight: .heavy).width(.expanded).monospacedDigit())
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .accessibilityLabel("Rest \(clock(now))")
+                HStack(spacing: 5) {
                     step("minus", "Shorter", now - LiftSession.restStep)
-                    Text(clock(now))
-                        .font(.system(.title, weight: .heavy).width(.expanded).monospacedDigit())
-                        .lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: .infinity)
-                        .accessibilityLabel("Rest \(clock(now))")
                     step("plus", "Longer", now + LiftSession.restStep)
                 }
                 Text("When it is over").font(.footnote).foregroundStyle(.secondary).padding(.top, 4)
@@ -180,8 +183,7 @@ struct RestPage: View {
         } label: {
             Image(systemName: symbol).font(.title3.bold())
         }
-        .buttonStyle(QuietButton(minHeight: 44, sides: 2))
-        .frame(width: 44)
+        .buttonStyle(QuietButton(minHeight: 40, sides: 2))
         .disabled(!LiftSession.restBounds.contains(new))
         .accessibilityLabel(name)
     }

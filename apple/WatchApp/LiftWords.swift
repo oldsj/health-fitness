@@ -41,13 +41,16 @@ extension LiftSession.Exercise {
     }
 
     /// "Top set", "Warm-up 2/4", "Lighter set 1/2" or "Set 1 of 3".
-    func name(of set: LiftSession.Set) -> String {
+    ///
+    /// - Parameter isLong: "Lighter set 1 of 2" and not "Lighter set 1/2".
+    func name(of set: LiftSession.Set, isLong: Bool = false) -> String {
         let same = sets.filter { $0.role == set.role }
         let number = (same.firstIndex { $0.id == set.id } ?? 0) + 1
+        let of = isLong ? " of " : "/"
         return switch set.role {
         case .top: "Top set"
-        case .warmup: "Warm-up \(number)/\(same.count)"
-        case .backoff: "Lighter set \(number)/\(same.count)"
+        case .warmup: "Warm-up \(number)\(of)\(same.count)"
+        case .backoff: "Lighter set \(number)\(of)\(same.count)"
         case .work, .ramp: "Set \(number) of \(same.count)"
         }
     }
