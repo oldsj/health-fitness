@@ -125,7 +125,7 @@ final class AppModel {
     let watchOpener = WatchOpener()
     /// Many readings that are here and not in Apple Health any more. The user says what becomes of them.
     private(set) var missingDays: MissingHealthDays?
-    /// The lift on this phone. `nil` while no screen uses it: only in a debug build with `-phoneLift YES`.
+    /// The lift on this phone. Only in a debug build with `-phoneLift YES`.
     private(set) var phoneLift: PhoneLift?
 
     // MARK: Opening

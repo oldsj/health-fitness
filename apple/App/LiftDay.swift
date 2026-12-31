@@ -17,9 +17,18 @@ struct LiftLink: View {
     var landing = false
     var open: (() -> Void)?
     @Environment(AppModel.self) private var model
+    @Environment(\.liftPresented) private var presented
 
     var body: some View {
-        if landing || model.liftGoingOn != nil || model.todaysLift != nil {
+        if model.canOpenLift {
+            Button {
+                presented.wrappedValue = true
+            } label: {
+                label
+            }.buttonStyle(.plain)
+        } else if (model.phoneLift == nil || !model.liftPaused)
+            && (landing || model.liftGoingOn != nil || model.todaysLift != nil)
+        {
             Group {
                 if let open {
                     Button(action: open) { label }
@@ -38,7 +47,11 @@ struct LiftLink: View {
     private var label: some View {
         HStack(spacing: 10) {
             IconShape(PieceKind.lift).frame(width: 24, height: 24).accessibilityHidden(true)
-            Text(model.liftGoingOn == nil ? "Today’s lift" : "Lift in progress").font(.headline)
+            Text(
+                model.phoneLift?.flow.screen == .summary
+                    ? "Lift done"
+                    : model.liftGoingOn == nil ? "Today’s lift" : "Lift in progress"
+            ).font(.headline)
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.quietText)
         }
@@ -54,7 +67,14 @@ struct LiftDay: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                if let lift = model.liftGoingOn {
+                if model.phoneLift != nil, model.liftPaused {
+                    Text("No training today").sectionHeading()
+                } else if model.canOpenLift {
+                    LiftLink()
+                    if let lift = model.phoneLift?.flow.lift, lift.state == .live {
+                        SetsFromNextTime(lift: lift)
+                    }
+                } else if let lift = model.liftGoingOn {
                     TrainingColumns {
                         VStack(alignment: .leading, spacing: 10) {
                             heading(lift.start.workoutName, lift.setsDone, "On your watch")
@@ -71,7 +91,9 @@ struct LiftDay: View {
                                 model.lifting.workoutName(next.plan.workoutID),
                                 counted(next.plan.workSets, "set"), "Today’s lift")
                             Text(next.why(model.lifting, on: model.known.today)).font(.headline)
-                            if !next.plan.exercises.isEmpty {
+                            if let phone = model.phoneLift {
+                                StartLift(phone: phone)
+                            } else if !next.plan.exercises.isEmpty {
                                 Text("Open the app on your watch to start.").foregroundStyle(.quietText)
                             }
                             if !next.needSafetyBars(model.lifting.name).isEmpty {

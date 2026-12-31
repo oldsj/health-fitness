@@ -34,7 +34,7 @@ struct LiftScreen: View {
                         VStack(alignment: .leading, spacing: 12) {
                             ScreenTitle("Lift")
                             LiftLink { showingLift = true }
-                            if let lift = model.liftGoingOn {
+                            if let lift = model.phoneLift?.flow.lift ?? model.liftGoingOn {
                                 Text(lift.start.workoutName + " · " + lift.setsDone).font(.headline)
                             } else if let next = model.todaysLift {
                                 let plan = next.plan
@@ -44,6 +44,7 @@ struct LiftScreen: View {
                                 )
                                 .font(.headline)
                                 Text(next.why(lifting, on: model.known.today)).foregroundStyle(.quietText)
+                                if let phone = model.phoneLift { StartLift(phone: phone) }
                             }
                         }
                     } second: {

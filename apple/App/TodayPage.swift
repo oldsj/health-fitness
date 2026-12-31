@@ -176,6 +176,7 @@ struct TodayPage: View {
                     }
                     if let nextLift = model.nextLift {
                         LiftCard(next: nextLift, advice: model.own.liftAdvice?.text)
+                        if let phone = model.phoneLift { StartLift(phone: phone) }
                     } else if model.lifts, !known.hasPossibleClot {
                         fact(
                             "Record a lift",
@@ -247,8 +248,13 @@ struct TodayPage: View {
                                 stillGetting
                                 if let start = shown.start {
                                     // Until the piece is in, nothing moves, but nothing starts either.
-                                    StartButton(workout: start).allowsHitTesting(landing == nil)
-                                        .padding(.top, 6)
+                                    Group {
+                                        if start == .lift, let phone = model.phoneLift {
+                                            StartLift(phone: phone)
+                                        } else {
+                                            StartButton(workout: start)
+                                        }
+                                    }.disabled(landing != nil).padding(.top, 6)
                                 }
                                 if !wide || shown.sets == nil {
                                     LiftLink(landing: landing?.week.today?.kind == .lift) {
@@ -427,7 +433,9 @@ struct TodayPage: View {
 
     /// What to do where `StartButton` has nothing to start.
     private var next: String? {
-        if model.liftGoingOn != nil { return "Lift in progress on your watch." }
+        if model.liftGoingOn != nil {
+            return model.phoneLift == nil ? "Lift in progress on your watch." : nil
+        }
         guard model.startsToday == nil else { return nil }
         return switch pick.pick.kind {
         case .rest: nil

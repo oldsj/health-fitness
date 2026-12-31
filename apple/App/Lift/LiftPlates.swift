@@ -115,7 +115,7 @@ struct PlateInventory: View {
             {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("\(next.exercise.plan.name) · \(weight.text)").font(.headline)
-                    LiftPlates(weight: weight, exercise: next.exercise.plan.exercise, gym: gym)
+                    LiftPlates(weight: weight, exercise: next.exercise.plan.exercise, gym: gym, small: true)
                 }
             }
         } header: {
