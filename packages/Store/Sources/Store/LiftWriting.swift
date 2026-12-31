@@ -95,6 +95,33 @@ extension Writer {
         return try log(lift, [.setReopened(shown.id, undoes: shown.logs)])
     }
 
+    /// The answer about a `secondLog`. If it was another set, that becomes the next open one of its kind, or an added one,
+    /// with the time and the reps it was logged with.
+    @discardableResult
+    public func settle(_ shown: LiftSession.Set, wasAnotherSet: Bool, in lift: RecordID) throws -> LiftSession
+    {
+        let (session, exercise, index) = try find(shown.id, in: lift)
+        let set = exercise.sets[index]
+        // Answered on the other device, or there is more to it by now.
+        guard let second = shown.secondLog, set.secondLog == second else { return session }
+        var events: [LiftEvent.What] = [.setReopened(set.id, undoes: [second.event])]
+        if wasAnotherSet {
+            let place: RecordID
+            if let open = exercise.openSets.first(where: { $0.role == set.role }) {
+                place = open.id
+            } else {
+                let plan = more(of: set)
+                events.append(.setAdded(plan, exercise: exercise.id, insteadOf: nil))
+                place = plan.id
+            }
+            events.append(.setLogged(second.result.with(setID: place, doneAt: second.at)))
+        } else if set.counted == second.event, let result = set.result {
+            // What was on the screen stays.
+            events.append(.setEdited(result.with(doneAt: nil)))
+        }
+        return try log(lift, events)
+    }
+
     /// Changes the weight of an open set and of the ones after it with the same role. Back-off sets
     /// follow a changed top set. Sets that are done, or that the user changed, keep theirs.
     @discardableResult
@@ -167,10 +194,13 @@ extension Writer {
         guard let exercise = try find(lift).exercises.first(where: { $0.id == exercise }),
             let last = exercise.sets.last
         else { throw StoreError.refused("no such exercise") }
-        let set = SetPlan(
-            id: .new(), role: last.role == .top ? .work : last.role, weight: last.weight,
-            reps: last.plan.reps, aim: last.plan.reps, restSeconds: last.plan.restSeconds)
-        return try log(lift, [.setAdded(set, exercise: exercise.id, insteadOf: nil)])
+        return try log(lift, [.setAdded(more(of: last), exercise: exercise.id, insteadOf: nil)])
+    }
+
+    private func more(of set: LiftSession.Set) -> SetPlan {
+        SetPlan(
+            id: .new(), role: set.role == .top ? .work : set.role, weight: set.weight, reps: set.plan.reps,
+            aim: set.plan.reps, restSeconds: set.plan.restSeconds)
     }
 
     /// A note on the lift, or on one exercise of it. An empty one removes it.
@@ -245,6 +275,9 @@ extension Writer {
 
     /// Puts two lifts together, from `Reader.liftsToMerge`. The sets of `second` take the place of open
     /// sets of `first`, or become added sets. Then `second` is discarded. All of its sets stay in the log.
+    ///
+    /// A set that was logged in both within `secondsOfOneSet` is one set. If something changes in `second` after this,
+    /// because the other device didn't know of it yet, do it again: that brings over what is new, and nothing twice.
     @discardableResult
     public func mergeLift(_ second: LiftSession, into first: LiftSession) throws -> LiftSession {
         // As they are now: more may have arrived since the user was asked. If the other device has already
@@ -262,19 +295,34 @@ extension Writer {
         for exercise in second.exercises {
             guard let target = first.exercises.first(where: { exercise.isSame(as: $0) }) else { continue }
             var open = target.sets.filter { $0.state == .open }
+            // What was logged there, and not brought over.
+            var own = target.sets.filter { $0.state == .done && !$0.id.isMade }
             for set in exercise.sets {
                 let new = id("set", set.id)
-                guard let done = set.result?.with(setID: new, doneAt: set.loggedAt),
-                    !target.sets.contains(where: { $0.id == new })
-                else { continue }
-                let place = open.firstIndex { $0.role == set.role }.map { open.remove(at: $0).id }
-                events += [
-                    (
-                        id("added", set.id),
-                        .setAdded(set.plan.with(id: new), exercise: target.id, insteadOf: place)
-                    ),
-                    (id("logged", set.id), set.loggedAt == nil ? .setEdited(done) : .setLogged(done)),
-                ]
+                let there = target.sets.first { $0.id == new }
+                guard let done = set.result?.with(setID: new, doneAt: set.loggedAt), let counted = set.counted
+                else {
+                    // It was taken back after it was brought over. What the user corrected since stays.
+                    if let logs = there?.logs.filter(\.isMade), let last = logs.last {
+                        events.append((id("undone", last), .setReopened(new, undoes: logs)))
+                    }
+                    continue
+                }
+                if there == nil {
+                    if let same = own.firstIndex(where: { $0.isSame(as: set) }) {
+                        own.remove(at: same)
+                        continue
+                    }
+                    let place = open.firstIndex { $0.role == set.role }.map { open.remove(at: $0).id }
+                    events.append(
+                        (
+                            id("added", set.id),
+                            .setAdded(set.plan.with(id: new), exercise: target.id, insteadOf: place)
+                        ))
+                }
+                // Nothing is saved if this log or correction was brought over before.
+                let isNews = there?.state != .done && set.loggedAt != nil
+                events.append((id("logged", counted), isNews ? .setLogged(done) : .setEdited(done)))
             }
             if exercise.reason == .pain, target.reason != .pain {
                 events.append((id("pain", exercise.id), .exerciseSkipped(target.id, .pain)))
@@ -295,8 +343,15 @@ extension Writer {
         }
         if first.effort == nil, let effort = second.effort { details("effort", effort: effort) }
         if first.healthID == nil, let health = second.healthID { details("health", healthID: health) }
-        if first.state == .finished, second.state == .live {
+        // The user finished one of them. A set after that says that they went on.
+        if first.state == .finished, second.state == .live, let end = first.endedAt, second.lastActivity > end
+        {
             events.append((id("resumed", second.id), .resumed))
+        }
+        if first.state == .live, second.state == .finished, let end = second.endedAt,
+            first.lastActivity <= end
+        {
+            events.append((id("finished", second.id), .finished(at: end)))
         }
         try add(events, to: first.id)
         if second.state != .discarded { try log(second.id, [.discarded(seen: second.logs)]) }
@@ -437,6 +492,14 @@ extension LoggedSet {
         LoggedSet(
             setID: setID ?? self.setID, reps: reps, otherSideReps: otherSideReps, weight: weight,
             effort: effort, restSeconds: restSeconds, backoffWeight: backoffWeight, doneAt: doneAt)
+    }
+}
+
+extension LiftSession.Set {
+    /// Whether the user did both of these, from two lifts, at once.
+    fileprivate func isSame(as other: Self) -> Bool {
+        guard role == other.role, let a = loggedAt, let b = other.loggedAt else { return false }
+        return LiftSession.isOneSet(a, b)
     }
 }
 

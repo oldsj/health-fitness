@@ -171,13 +171,12 @@ extension Reader {
     private static let order = "started_at, id"
 
     /// Whether the lifts `a` and `b` are the same one, started on two devices that didn't know of each
-    /// other.
+    /// other. Each device starts its own pick of the day, so the same workout can have two plans.
     private static func areTwins(_ a: String, _ b: String) -> String {
         """
         (\(a).device_id <> \(b).device_id AND \(a).state <> 'discarded' AND \(b).state <> 'discarded'
-        AND CASE WHEN \(a).planned_session_id IS NULL OR \(b).planned_session_id IS NULL
-        THEN \(a).workout_id = \(b).workout_id AND \(a).day = \(b).day
-        ELSE \(a).planned_session_id = \(b).planned_session_id END
+        AND (\(a).planned_session_id = \(b).planned_session_id
+        OR (\(a).workout_id = \(b).workout_id AND \(a).day = \(b).day))
         AND \(a).started_at <= COALESCE(\(b).ended_at, '9') AND \(b).started_at <= COALESCE(\(a).ended_at, '9'))
         """
     }
@@ -215,6 +214,21 @@ extension Reader {
             else { return nil }
             return (first, second)
         }
+    }
+
+    /// How many events there are of a lift, and those of them that `peer` hasn't confirmed, oldest first. An event is
+    /// never changed or deleted, so two devices with the same number that have confirmed each other's have the same lift.
+    public func liftEvents(of lift: RecordID, unsentTo peer: RecordID) throws -> (all: Int, unsent: [Moment])
+    {
+        let all = try Int.fetchOne(
+            db, sql: "SELECT COUNT(*) FROM lift_event WHERE session_id = ?", arguments: [lift.text])!
+        let unsent = try String.fetchAll(
+            db,
+            sql: """
+                SELECT e.edited_at FROM unsent u JOIN lift_event e ON e.id = u.id
+                WHERE u.peer_id = ? AND u.kind = 'lift_event' AND e.session_id = ? ORDER BY e.edited_at
+                """, arguments: [peer.text, lift.text])
+        return (all, unsent.compactMap { Moment($0) })
     }
 
     /// Every time an exercise was done, oldest first, for its history and `LiftBests`. Whether a sore

@@ -150,6 +150,8 @@ struct Place {
     is_warmup: bool,
     planned: Option<Weight>,
     done: Option<Logged>,
+    /// A correction counts, also when the other device logs the set as planned later, not knowing of it.
+    is_corrected: bool,
 }
 
 struct Logged {
@@ -180,12 +182,52 @@ impl Place {
             is_warmup: plan.word("role") == Some("warmup"),
             planned: plan.at("weight").and_then(Weight::new),
             done: None,
+            is_corrected: false,
         })
     }
 }
 
 fn keys(list: &[Seen]) -> impl Iterator<Item = &Key> {
     list.iter().filter_map(Seen::as_key)
+}
+
+/// Second logs of a set that say nothing about it: the person did the next one, and tapped on both devices while one of
+/// them still showed this one.
+fn echoes<'a>(logs: impl Iterator<Item = &'a Event>, places: &[Place]) -> BTreeSet<&'a Key> {
+    let mut taps: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for event in logs.filter(|event| event.kind == "set_logged") {
+        let done_at = event.payload().and_then(|done| done.moment("done_at"));
+        if let (Some(set), Some(at)) = (event.set(), done_at.or(event.at.as_moment())) {
+            let tap = (at, &event.id, &event.order.1);
+            taps.entry(set).or_default().push(tap);
+        }
+    }
+    taps.values_mut().for_each(|taps| taps.sort());
+    let exercise = |set: &Key| {
+        let place = places.iter().find(|place| place.id == *set);
+        place.map(|place| &place.exercise)
+    };
+    let is_one_set = |a: Moment, b: Moment| a.minutes_since(b).abs() < 1.0;
+    let firsts = taps
+        .iter()
+        .filter_map(|(set, taps)| Some((*set, *taps.first()?)));
+    let firsts: Vec<_> = firsts.collect();
+    let mut echoes = BTreeSet::new();
+    for (set, own) in &taps {
+        let Some((first, later)) = own.split_first() else {
+            continue;
+        };
+        for (at, event, device) in later.iter().filter(|tap| !is_one_set(first.0, tap.0)) {
+            let is_counted_there = firsts.iter().any(|(other, tap)| {
+                let is_beside = other != set && exercise(other) == exercise(set);
+                is_beside && tap.2 != *device && is_one_set(tap.0, *at)
+            });
+            if is_counted_there && exercise(set).is_some() {
+                echoes.insert(*event);
+            }
+        }
+    }
+    echoes
 }
 
 /// `None` unless it is over, wasn't discarded, and has a work set that was done.
@@ -248,14 +290,17 @@ fn lift(id: Key, mut log: Vec<Event>) -> Option<Lift> {
         places.push(added);
     }
 
-    for event in logs() {
+    let echoes = echoes(logs(), &places);
+    for event in logs().filter(|event| !echoes.contains(&event.id)) {
         let Some(done) = event.payload() else {
             continue;
         };
         let place = places
             .iter_mut()
             .find(|place| Some(&place.id) == event.set());
-        if let Some(place) = place {
+        let is_correction = event.kind == "set_edited";
+        if let Some(place) = place.filter(|place| is_correction || !place.is_corrected) {
+            place.is_corrected = is_correction;
             place.done = Some(Logged {
                 weight: done.at("weight").and_then(Weight::new).or(place.planned),
                 reps: done.number("reps"),
