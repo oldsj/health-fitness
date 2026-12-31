@@ -406,16 +406,21 @@ The day has to be right before anyone opens the app, on the watch too. So on the
 
 - **It comes after everything that the pick needs,** so more kinds make the first weeks no slower. First the last 90 days of every kind, then a year at a time, or 90 days for a kind with thousands of samples a day.
 - **Changes** come from an anchored query for each kind once a day, and only the days that they touch are read again. The kinds in `HealthKind.shown`, which a screen shows, are asked about whenever the app is opened, at most every 15 minutes, and never while it is closed. Health doesn't say from which day a deleted sample was. So then the last 90 days are read again at once, and everything older once a week at most, because Health itself joins and deletes samples all the time.
+- **A day is summed up in the time zone it was lived in** (`Progress.zones`). The app notes the day on which the phone was in another one, and reads each day in the zone of its time. Otherwise every trip would change nearly every total of all years, here and on the server.
 - **The oldest day** of a kind is asked for only when something says that it may be another one: a change from before it, a deletion, a kind that is shared more, or Apple's question. Once a week it is asked for in any case, because Health doesn't say when the user allows a kind in its own settings.
 - **The user shares more, or less:** Health says for each kind from which day on it is shared. If that day moves back or goes away, the kind starts over from the newest days, or the days in between would stay empty. Nothing from before it is ever deleted, because Health only shows those days as empty. Right after Apple's question nothing waits for the next day.
 - **The user takes the access back:** Health then shows an app only what it saved itself, and doesn't say so. It looks as if everything older had been deleted. So the oldest day that Health had is remembered, and it moves later only when Health tells of a deletion. If Health shows less than that, nothing is read or deleted, and a deletion that still waits goes on waiting. Once Health shows it again, all of the kind is read again.
 - **"Read Apple Health again"** reads every kind once more, beginning with today. What is here stays until its day is read.
 - **A kind that can't be read stops no other.** Units, sums and permissions that don't fit a type are errors that no Swift code can catch and that close the app, so each kind is checked against the type before it is asked for.
 - **Each is a record for the user's own server,** one for each kind and day, with an ID made from both. So reading a day again, or on another phone, can't make a second one. `Writer.replaceHealthDays` compares what Health has with what is here, and only a day that differs is an edit. Sums of the same samples can differ in the last digits, so a difference of less than a billionth is none.
-- **Deleted in Health** is deleted here and on the server, and the tombstone keeps an older copy from bringing it back. That counts only for a value that this phone's own Health had before (`read_here`). A new phone gets the days back from the server while its Health may still be empty, and an empty Health must not delete years. The price: what the user deletes in Health while the app isn't installed comes back from the server.
+- **Deleted in Health** is deleted here and on the server, and the tombstone keeps an older copy from bringing it back. That counts only for a value that this phone's own Health had before (`in_health`). A new phone gets the days back from the server while its Health may still be empty, and an empty Health must not delete years.
+- **Much missing at once is a question.** Reading only marks what is gone, and `settleHealthDays` decides once all of it was read. Up to 30 days go without a word. More than that, or all of three kinds, looks like a Health that was emptied, so all of it stays, here and there, until the user answers "Keep" or "Delete" on Today. Whatever goes missing while the question is open joins it. What they keep stays for good, and Health has no more say in it.
+- **After the app was installed again,** nobody told it what was deleted meanwhile. So once, a week after sending began and when all of Health is in, what the server has and Health doesn't is asked about in the same way.
+- **Deleted on another phone** stays deleted, also if Health here still has the same value: `health_gone` keeps what this Health had then. Another value on that day is new, and so is one that comes after Health here lacked it. If this phone has never been in touch with the server, what was deleted there counts too.
+- **The same value on both sides is no edit.** The phone then takes the server's copy (`serverReading`). So a new install that has read Health before it hears of the server sends none of its years again.
 - **Nowhere else.** They aren't in a saved copy, because Health has them and years of them would be most of the file. The watch never gets them, and its database refuses them. No tool that answers questions has them, and no pick.
-- **Body weight is no record.** Weight, body mass index, lean mass and body fat are in `weight_day`, a table on the phone only, because each of them gives the weight away, alone or with another reading. `HealthDay.isWeight` is the list. The server refuses the same names.
-- **How much it is:** 8 years with 40 values a day are about 117,000 records, 34 MB on the phone and 234 requests the first time. On a Mac the update that made records of that many took under a second, and the server backed them up and restored them in 15 seconds. **[Not confirmed]** on an iPhone and at Cloudflare.
+- **Body weight is no record.** It is in `weight_day`, a table on the phone only, with [what gives it away](health.md#what-gives-the-weight-away), alone or with another reading. `HealthDay.isWeight` is the list. The server refuses the same names. Both refuse any reading in kilograms too, in case a new kind is missing from the list.
+- **How much it is:** 8 years with 40 values a day are about 117,000 records, 34 MB on the phone and 234 requests. At most 15,000 go up in a day, so the first time takes 8 days ([why](#cost)). On a Mac the update that made records of that many took about 2.5 seconds in a debug build, and the server backed them up and restored them in 15 seconds. **[Not confirmed]** on an iPhone and at Cloudflare.
 
 ### More than one source
 
@@ -460,6 +465,8 @@ A finished run links to its plan by `workoutPlan` ID, which is the ID of the pic
 Both devices use SQLite through [GRDB](https://github.com/groue/GRDB.swift). It gives plain SQL, explicit migrations and tests that run on a Mac without Xcode (checked: 7.12.1 builds and runs). SwiftData would hide the queries that charts and merging depend on.
 
 The tables are in `packages/Store` (`Migrations.swift`, and `LiftTables.swift` for lifting). Each synced table also has three columns that the lists below leave out: `id`, `edited_at` (UTC, with milliseconds) and `device_id` (where it was last edited). Of two edits, the later one has the later `edited_at`, then the higher `device_id`. An edit always gets a time after the version it replaces, even if the clock was set back.
+
+Before an upgrade the app keeps a copy of the database, and before that it asks the system for five times the database's size and 20 MB more. Without that room nothing is written, and the app says that the device is too full. It asks by reserving it in a file that is gone at once, because reading how much is free needs a reason in a [privacy manifest](#uploading-to-testflight).
 
 - **IDs.** A UUID in lower case. Where only one row may exist, such as one check-in per issue and morning, the ID is a hash of those parts, so two devices write to the same row. An ID never spells out a body part, but a hash of a few known values can be guessed, so record IDs aren't logged either.
 - **Nothing is saved that can't be read back.** `Store` refuses whole numbers past 2^53 − 1, infinity, NaN, and JSON more than 100 levels deep.
@@ -526,17 +533,22 @@ run_effort     (workout_uuid, day, method_version, trusted, indoor, efforts_json
                -- best stretches of a run, one row each. Fixed ID from the workout, see records.md
 result         (day, what, value_milli, unit, reps, method, race, workout_uuid, exercise_id,
                 source, source_key, note)                         -- typed in, or from a file
-health_day     (kind, day, value, min, max, unit, read_here)      -- fixed ID from kind and day
+health_day     (kind, day, value, min, max, unit, in_health)      -- fixed ID from kind and day
                -- only for the server: in no saved copy, never on the watch, see health.md
-               -- read_here: this phone's own Health had it. No part of the record
-weight_day     (kind, day, value, min, max, unit)                 -- key: kind and day. On the phone only
-               -- weight, BMI, lean mass, body fat. No record: never synced, exported or in a copy
+               -- in_health: never | there | gone | asked | kept. What this phone's own Health says of it.
+               -- No part of the record
+weight_day     (kind, day, value, min, max, unit, in_health)      -- key: kind and day. On the phone only
+               -- the weight and what gives it away. No record: never synced, exported or in a copy
+health_gone    (id, kind, day, value, min, max, unit)             -- on the phone only
+               -- deleted elsewhere, with the value that Health here had then
 
 -- what the phone knows of the server. No records either, and never in an export. The key isn't here
-server         (is_on, host, turn, user_id, asks_about, store_id, cursor, has_read_all, began_at,
-                sent_all_at, lifts_sent, backup_at, problem, app_build, unread_from, list)     -- one row
+server         (is_on, host, turn, user_id, asks_about, store_id, cursor, has_read_all, others_cursor,
+                has_read_others, began_at, sent_all_at, lifts_sent, backup_at, problem, app_build,
+                unread_from, list, readings_day, readings_sent)   -- one row
                -- turn: drawn each time sending is turned on. asks_about: the user it asks about
                -- list: the number of the list of what is sent that the user said yes to
+               -- others: everything but the readings. readings_sent: on readings_day, in UTC
 server_version (kind, id, version, came_from_there)               -- the version last seen there
 server_refused (kind, id, hash, reason, at)                       -- hash: of the version that was refused
 
@@ -828,7 +840,7 @@ The phone is the only uploader. The watch goes through the phone, so it needs no
                 "edited_at": "…", "device_id": "…", "body": {} } }] }
 ```
 
-A `record` is the same as in the [export file](../schemas/README.md). A deleted one has `"deleted": true` and no body. The answer has one result for each change, in the same order:
+With `"skips": ["health_day"]` the answer leaves the readings out, and its cursor counts only for everything else. A server that doesn't know the field sends all of it, which is right too. A `record` is the same as in the [export file](../schemas/README.md). A deleted one has `"deleted": true` and no body. The answer has one result for each change, in the same order:
 
 ```json
 { "store_id": "…", "cursor": 1051, "more": false,
@@ -860,7 +872,7 @@ A `record` is the same as in the [export file](../schemas/README.md). A deleted 
 
 - **Nothing goes out before the user pasted this phone's key in Settings and tapped the button** that says what goes where. A build without an address has no such section. The address is `SERVER_HOST_LIVE` in `apple/Config`, and `SERVER_HOST_LAB` for the test copy, so the test copy can't reach the real data.
 - **The first request holds no records.** It only asks whose data the server has, and in which store. The answer's `user_id` stays on the phone, also after "Stop sending", so a key that belongs to someone else is noticed later too. An answer without a `user_id` counts as someone else's.
-- **The first key on a phone can be someone else's,** and what was brought together once can't be taken apart. So a phone that knows no user yet looks through the store first, and takes nothing from it. If there are lifts here and there, and no `lift_event` is in both, it stops and asks whether the data is the user's own. Until they answer, nothing is sent, taken in or remembered as theirs. **What it can't recognize:** a store without lifts, such as an empty one of someone else, or a phone without lifts. Then it goes on without a question. So check which user a phone is registered for before its key is pasted. If it went wrong, the phone keeps that user and refuses the right key. The way out is to save a copy, install the app again, and bring the copy in. That worked in a test with invented data, but wasn't tried on a real iPhone. The look reads the store once more, which is 10 answers for 5,000 records, and only the first time.
+- **The first key on a phone can be someone else's,** and what was brought together once can't be taken apart. So a phone that knows no user yet looks through the store first, and takes nothing from it. If this phone has a lift, a workout, a night or a reading, and the store has anything at all, one `lift_event` or workout has to be in both: their IDs were drawn on one device or by Apple Health. If none is, it stops and asks whether the data is the user's own. Until they answer, nothing is sent, taken in or remembered as theirs. Someone who only has readings on both sides is asked too, because two people can walk the same number of steps. **What it can't recognize:** an empty store of someone else, or a phone with nothing on it, such as one whose key is pasted before Apple Health was read. Then it goes on without a question. So check which user a phone is registered for before its key is pasted. If it went wrong, the phone keeps that user and refuses the right key. The way out is to save a copy, install the app again, and bring the copy in. That worked in a test with invented data, but wasn't tried on a real iPhone. The look reads the store once more, which is 10 answers for 5,000 records, and only the first time.
 - **Each time sending is turned on counts by itself** (`turn`). An answer that comes after the user stopped, or after they began again with another key, changes nothing. A new address in the build counts as off until the user turns it on again, and nothing is known of its users yet.
 - **An answer counts only as a whole.** Another store than the one asked for, fewer results than changes, versions out of order, a cursor that goes back, or anything but our JSON is no answer: nothing is taken from it and nothing is confirmed. A good one is taken in with one transaction: what it saved, what is new, and the cursor. If the app ends before that, all of it comes again.
 - **Only a 401 says that the server doesn't know this phone.** 429, 503 and any other 5xx mean later. A redirect, a web page or a 403 comes from something in between. None of them deletes or forgets anything, and neither does the 401. Our own 400, 404 or 413 means that the app and the server don't fit together, and Settings says that.
@@ -869,6 +881,8 @@ A `record` is the same as in the [export file](../schemas/README.md). A deleted 
 - **To send another kind,** give it a number in `Kind.serverList`, raise `Kind.newestServerList` to it, and name it on the page in `ServerRows.swift`. A kind without a number is refused here too if it comes.
 - **The user said yes to a list, and nothing beyond it is sent.** The phone keeps the number of that list. After an update with a longer one, what they said yes to goes on as before, and what is new waits until they tap the button under "There is more to send now". Then only the new kinds are added to what still has to be sent. Turning sending on, and pasting a key, is a yes to the list as it is then. List 1 is everything before the readings from Apple Health, and list 2 has those.
 - **The readings go last.** Years of days are more than 200 requests, and a sign or a lift never waits for them. A request holds 500, and each answer is taken in before the next one, so it goes on wherever it stopped.
+- **At most 15,000 readings go up in a day,** counted in UTC as [Cloudflare does](#cost), and only once this phone has everything that the server has. The count is in the database, so a restart, "Stop sending" or a new key doesn't begin it again. The rest goes the next day, and Settings says so without a warning. Everything else goes at once. Each phone counts for itself.
+- **They come down last too.** A new phone asks for everything else first (`skips`), with a cursor of its own. The same goes for any later time when an answer isn't the last one, such as after weeks without a connection. **Until everything else is there, no workout is offered** (`Known.waitsForServer`), on the phone or for the watch: a sore spot or a stop can be among it. Today says what it waits for. "Stop sending" is the way out without a connection. After every answer with something other than readings, the screens load again.
 - **A kind that the server doesn't know yet** is tried with one request a day. Its first `newer_app` holds the rest of that kind back, or an older server would be sent years of days every time. Nothing is lost: all of it still waits, and Settings says how much. The other kinds go on.
 - **When:** as the app comes to the front, 10 seconds after a save, so that what belongs together goes together, and once a night in the same background task as [the copy](#before-the-server-ships), if the system gives it time. During a lift at most every 15 minutes, because the sets are on the watch and the phone already. After a failure 5 minutes later. If the user has to put something right, only when the app comes to the front and at night.
 - **Nothing waits for it.** It runs beside the rest, and what goes wrong is only in Settings. Taking in 500 records held the database for about a quarter of a second on a Mac, which happens on a new phone and after a restore. **[Not confirmed]** on an iPhone.
@@ -885,11 +899,14 @@ One Worker handles routing, sign-in and limits. It has two SQLite-backed Durable
 ```sql
 record (version INTEGER PRIMARY KEY,
         name BLOB UNIQUE,                -- a keyed hash of the kind and ID
-        sealed BLOB)                     -- everything else, encrypted
+        sealed BLOB,                     -- everything else, encrypted
+        is_reading INTEGER)              -- 1 for a day's reading from Apple Health
 kept   (version INTEGER PRIMARY KEY,     -- what was replaced or deleted
         last_day INTEGER,                -- goes after this day
         sealed BLOB)
 ```
+
+`is_reading` is there so that everything else can be read first. An index has only the rows without it, so a phone that asks for the rest reads none of the years of steps. It says how many readings somebody has, and nothing about them.
 
 In `record`, what is [sealed](#encryption-with-our-own-key) is the record as the exact text of the export file, so an export needs no conversion, and when the store got it. The record's `device_id` and `edited_at` are about the device where it was edited, which can be the watch. Nothing says which device sent it. A store gets "this is this device of this user" from the Worker, and never learns how somebody signed in.
 
@@ -1090,7 +1107,7 @@ An import is checked in full before anything is written, and then written at onc
 
 | Item | Cost |
 |---|---|
-| Durable Objects and Workers | From day to day one user is far below the [free limits](https://developers.cloudflare.com/durable-objects/platform/pricing/). The first time that [years of readings](#a-value-for-each-day) go up isn't: 8 years with 40 values a day are about 117,000 records, and the free plan ends at 100,000 rows written a day. Then nothing on the account answers until midnight UTC. The phone goes on by itself the next day and loses nothing, but the paid plan, $5 a month for the whole account, avoids it |
+| Durable Objects and Workers | From day to day one user is far below the [free limits](https://developers.cloudflare.com/durable-objects/platform/pricing/). [Years of readings](#a-value-for-each-day) aren't: the free plan ends at 100,000 rows written a day, and past that every object of the account refuses to save until midnight UTC. A new reading writes 2 rows, because the hash of its name has an index, and a changed or deleted one 3. So 8 years with 40 values a day, about 117,000 records, are 234,000 rows, more than two days of the whole limit. At 15,000 readings a day it is 30,000 rows, or 45,000 if all of them are changes, and takes 8 days. Two phones still fit. **A restore can't be spread out:** it writes 2 or 3 rows for each record at once, so from about 50,000 records on it needs the paid plan, $5 a month for the whole account |
 | R2 | $0 under [10 GB a month](https://developers.cloudflare.com/r2/pricing/) |
 | Apple Developer Program | $99 a year |
 | GitHub Actions | $0 for a [public repo](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) on standard runners |
