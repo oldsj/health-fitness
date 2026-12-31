@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import ProbeLogic
+@testable import LiftFilm
 
 @Test func portraitGravity() {
     let rightAndUp = LiftAngles(x: 0.5, y: -0.5, z: sqrt(0.5))

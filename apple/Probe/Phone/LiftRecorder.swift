@@ -1,4 +1,4 @@
-import ProbeLogic
+import LiftFilm
 import SwiftUI
 
 struct LiftRecorder<Result: View>: View {

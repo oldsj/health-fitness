@@ -1,5 +1,5 @@
+import LiftFilm
 import Photos
-import ProbeLogic
 import SwiftUI
 
 struct FilmLiftView: View {
