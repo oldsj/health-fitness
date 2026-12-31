@@ -183,7 +183,7 @@
             ScrollView {
                 VStack(spacing: 16) {
                     Text("Finding the bar…").font(.title.bold())
-                    Text("The video stays on your phone.").foregroundStyle(.quietText)
+                    Text("Training looks for the plate in each frame.").foregroundStyle(.quietText)
                     ProgressView(value: progress)
                         .accessibilityLabel("Finding the bar")
                         .accessibilityValue(progress.formatted(.percent))
