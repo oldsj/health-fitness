@@ -28,6 +28,8 @@ The same records always give the same bytes, so two files can be compared:
 
 A reader accepts any order and spacing.
 
+A file that the app saved can end with `],"kept":["…"]}`: the IDs of the readings in it that the user [chose to keep](../docs/architecture.md#a-value-for-each-day). They are marked again when it is brought in. The server's files never have it.
+
 ## Rules for every record
 
 - **A field that isn't known is left out.** It is never `null` and never 0. The parts that only the engine reads (`spec`, `opening`, `score_parts`, `from`, `to`, `value`, `output`, `values`, and in a lift `core`, `cuts`, `skipped`, `settings`) can hold any JSON, up to 100 levels deep.
@@ -35,7 +37,7 @@ A reader accepts any order and spacing.
 - **Whole numbers stay within 2^53 − 1**, because JavaScript can't hold larger ones.
 - **Text has no NUL character.**
 - **Only the kinds that `record.json` lists can be deleted.** A record has a `body` or `deleted`, never both.
-- **Some readings are refused by their name:** a `health_day` with the body weight, or with [what gives it away](../docs/health.md#what-gives-the-weight-away). So is one in kilograms. The files that the app saves have no `health_day` at all, but it reads them, because the server's own export and backups have them.
+- **Some readings are refused by their name:** a `health_day` with the body weight, or with [what gives it away](../docs/health.md#what-gives-the-weight-away). So is one in kilograms. The files that the app saves have only those `health_day` that Apple Health doesn't have and the user chose to keep. It reads all of them, because the server's own export and backups have them.
 - **A sign is a list of reports,** sorted by `at` and then `device_id`, each once. It is on while any report has no `cleared`. Two versions merge by keeping every report.
 - **Days and times have a `format`,** so a validator that checks formats refuses February 30. Many don't unless asked to.
 - **IDs that a schema can't check,** such as a morning check-in's ID that must match its issue and day, are checked by the app and the server. So is the order in a list of reports, session IDs or muscles, that a rep range goes up, that a lift doesn't have the same set twice, that the stretches of a run are in order and there once, and that nothing inside a record is later than its `edited_at`. `vectors/records.json` has a case for each.
