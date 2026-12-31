@@ -917,6 +917,7 @@ A **track** holds the current weight, misses in a row and last session. How each
 | **Missed** | A set was tried and fell short of the target (or the bottom of the range) | Same weight. Misses + 1 |
 | **3 misses in a row** | `miss_limit` | 10% lighter, then build again. Misses back to 0 |
 | **Fewer sets** | Every set done was good, but fewer than planned | Same weight. Not a miss; the miss count doesn't change |
+| **Heavy, then lighter** | Equal sets were planned. Whatever had the planned weight or more was made, and other sets were lighter | Same weight. Not a miss, also if a lighter set fell short; the miss count doesn't change |
 | **Skipped** | No sets done | Nothing changes: weight, count, and "last time" still show the last session actually done |
 | **Light day** or stopped for pain | The app or pain held it back | Nothing changes |
 
@@ -931,7 +932,8 @@ Details:
 - **Heavier than suggested and missed:** it counts as a miss, and the planned weight comes back.
 - **Stuck:** a second 10% cut at about the same weight within 8 weeks brings one suggestion: a smaller step, two successes per step, a rep range, or top and back-off sets. For a range, "stuck" is 4 sessions with no more total reps.
 - **No scheduled deload weeks.** In a trial, a planned week off didn't help size and cost some strength.
-- **User's own weight.** Any weight can be changed. The next suggestion builds on what was actually lifted. If the user went *lighter* than suggested and made it, the next suggestion returns to the planned weight; after two lighter sessions in a row it continues from the lighter one.
+- **User's own weight.** Any weight can be changed. The next suggestion builds on what was actually lifted. If the user went *lighter* than suggested and made it, the next suggestion returns to the planned weight; after two lighter sessions in a row it continues from the lighter one. That is about going lighter in *every* set.
+- **One heavy set, then lighter ones,** in a plan of equal sets, in any order. The lighter sets never lower the plan, and such a session ends a row of lighter ones. The weight doesn't go up either: a step comes when *every* planned set reached its reps, and one heavy set doesn't show that the others would have. Going up would also reward dropping the weight. Someone who wants the heavy set alone to move the weight plans [a top set and lighter ones](#top-set-and-back-off-sets), and the app says so. An easy rating counts for the lighter set that it was given for, so it doesn't double the next step. A long gap cuts from the planned weight, which was lifted. A sore spot allows no more than *every* set of that session had. If a heavy set fell short, the session is a miss as always.
 
 **Same exercise in A and B** (`track_scope`): `auto` by default. If both use the same style and rep target they **share** one track, so a success in A raises B. If the style or reps differ (heavy 5s in A, 10s in B), each keeps its own. The user can force `shared` or `per_workout`. "Last time" always shows the last session of that track. With separate tracks a second line shows the other: "In B, 3 days ago: 3 × 10 at 40 kg."
 

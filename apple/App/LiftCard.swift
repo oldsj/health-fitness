@@ -110,7 +110,7 @@ struct LiftCard: View {
         }
         if !isLighter || planned.sets.first?.weight == nil {
             let words = planned.reason.words(
-                equipment, hasHistory: planned.last != nil, hasTop: planned.sets.contains { $0.role == .top })
+                equipment, last: planned.last, hasTop: planned.sets.contains { $0.role == .top })
             switch planned.reason.direction {
             case .up: Label(words, systemImage: "arrow.up")
             case .same: Label(words, systemImage: "equal")

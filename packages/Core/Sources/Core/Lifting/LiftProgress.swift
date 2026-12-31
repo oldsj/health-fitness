@@ -138,7 +138,6 @@ private struct Judge {
     func apply(to update: inout LiftTrackUpdate) {
         let isEarly = update.track.sessions < 2
         update.track.sessions += 1
-        if isEarly, let effort, effort <= 6 { update.track.doubleNextStep = true }
 
         let done = sets.filter { reps($0) != nil }
         let missed = done.filter { reps($0)! < target.low }
@@ -147,7 +146,12 @@ private struct Judge {
         if let planned = done.first?.planned, planned != update.track.weight.flatMap({ loads.fit($0) }) {
             update.track.moveTo(planned, because: .start)
         }
-        if update.track.weight == nil {
+        let isLighter = choseLighter(done, update.track)
+        // The rating is of the last set, so an easy one says nothing about the plan if that set was lighter.
+        if isEarly, !isLighter, let effort, effort <= 6 { update.track.doubleNextStep = true }
+        if isLighter {
+            update.outcome = keepPlan(done, missed: missed, track: &update.track)
+        } else if update.track.weight == nil {
             update.outcome = foundStart(done, missed: missed, track: &update.track)
         } else if !missed.isEmpty {
             update.outcome = .missed
@@ -170,6 +174,30 @@ private struct Judge {
         } else {
             update.track.fewerInARow = 0
         }
+    }
+
+    /// In a plan of equal sets: whatever had the planned weight or more was made, and other sets were lighter. So the
+    /// plan is right, and the user wanted less for the rest. In any order.
+    private func choseLighter(_ done: [LiftSetResult], _ track: LiftTrack) -> Bool {
+        guard isStraight, let stored = track.weight else { return false }
+        let planned = done.first?.planned ?? stored
+        let heavy = done.filter { !($0.lifted ?? planned).isLighter(than: planned) }
+        return !heavy.isEmpty && heavy.count < done.count && heavy.allSatisfy { reps($0)! >= target.low }
+    }
+
+    /// The weight stays. One heavy set doesn't show that all of them would go well, so it doesn't go up, and earlier
+    /// misses still count. The lighter sets can't be a miss, because the plan never asked for them.
+    private func keepPlan(_ done: [LiftSetResult], missed: [LiftSetResult], track: inout LiftTrack)
+        -> LiftOutcome
+    {
+        track.lighterInARow = 0
+        track.lastWeight = done.first?.planned ?? track.weight
+        guard done.count == sets.count else {
+            track.reason = .sameAfterFewerSets
+            return .fewer
+        }
+        track.reason = .backToPlanned
+        return missed.isEmpty ? .success : .held
     }
 
     /// The heaviest set that was made is the starting weight.
