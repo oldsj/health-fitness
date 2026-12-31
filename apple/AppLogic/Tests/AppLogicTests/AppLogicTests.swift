@@ -181,8 +181,13 @@ actor FakeHealth: HealthSource {
     private var efforts = 0
     /// Rates a workout, or brings in the rest of its heart rate, and Health says nothing about the workout.
     func rate(_ id: UUID, _ effort: Double) {
+        tie(id, effort)
+        tellOfEffort()
+    }
+    /// The two parts of it, which can come one after the other.
+    func tellOfEffort() { efforts += 1 }
+    func tie(_ id: UUID, _ effort: Double) {
         for index in all.indices where all[index].id == id { all[index].effort = effort }
-        efforts += 1
     }
     func heart(_ id: UUID, _ average: Double?) {
         for index in all.indices where all[index].id == id { all[index].averageHeartRate = average }
@@ -273,6 +278,27 @@ actor FakeHealth: HealthSource {
     await health.rate(run.id, 6)
     try await phone.read(health, at: now.addingTimeInterval(1_200))
     #expect(try saved(run.id)?.effort == 6 && saved(older.id)?.effort == 8)
+}
+
+/// Health tells of the effort first, and only later that it belongs to the run.
+@Test func anEffortThatIsTiedToItsRunLaterArrives() async throws {
+    let phone = try Phone()
+    let run = workout(.run, afterHours: -3)
+    let health = FakeHealth(InventedHealth(.runner, now: now, calendar: calendar).all + [run])
+    try await phone.read(health)
+    func read(after hours: Double) async throws -> Double? {
+        try await phone.read(health, at: now.addingTimeInterval(hours * 3_600))
+        return try phone.store.read { try $0.find(Store::Workout.self, RecordID(run.id)) }?.body.effort
+    }
+    _ = try await read(after: 1.5)
+    await health.tellOfEffort()
+    #expect(try await read(after: 2) == nil)
+    await health.tie(run.id, 7)
+    // Nobody looked in the hour after it.
+    #expect(try await read(after: 6) == 7)
+    let asked = await health.asked.count
+    _ = try await read(after: 7)
+    #expect(await health.asked.count == asked, "And after that not again")
 }
 
 /// Health can't be read while the phone is locked. What is known then isn't from that day.

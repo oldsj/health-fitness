@@ -76,19 +76,33 @@ public struct NightImport: Sendable {
             let readings: Int
             /// There were too few of them for the night.
             let isMissing: Bool
+            /// When the night was first read, or was last another one than before.
+            var changedAt: Date
         }
 
         fileprivate mutating func add(_ found: NightReader.Found) {
             hasFound = found.hasNight || hasFound
+            if var last = found.lastHeartRate {
+                let day = Day(last.day).text
+                let (old, new) = (madeFrom?[day], found.madeFrom[day])
+                // Only reading it again gives it no more time.
+                if let before = lastHeartRate, before.night == last.night, before.readings == last.readings,
+                    old == new || old == nil || new == nil
+                {
+                    last.changedAt = before.changedAt
+                }
+                lastHeartRate = last
+            }
             madeFrom = (madeFrom ?? [:]).merging(found.madeFrom) { $1 }
-            lastHeartRate = found.lastHeartRate ?? lastHeartRate
         }
 
         /// Whether more of last night's heart rate can still come in. Health isn't asked what is new of it, because
         /// that is the whole day's.
         func canHaveLateHeartRate(now: Date, today: LocalDate) -> Bool {
             guard let last = lastHeartRate, last.day == today else { return false }
-            return last.isMissing || now.timeIntervalSince(last.night.end) < NightImport.lateHours * 3_600
+            // A watch that was away from the phone brings all of a night late, and the heart rate after the sleep.
+            let since = max(last.night.end, last.changedAt)
+            return last.isMissing || now.timeIntervalSince(since) < NightImport.lateHours * 3_600
         }
 
         /// Until then the usual isn't known, so the nights don't count yet.
@@ -101,7 +115,8 @@ public struct NightImport: Sendable {
     static let nights = parts * nightsInPart
     /// Raise it when a night's numbers are worked out in another way. Then all of them are read again.
     static let method = 1
-    /// The watch can bring the heart rate of a night so long after it. Later than that it is read on the next day.
+    /// The watch can bring the heart rate of a night so long after it, or after the night itself came in. Later than
+    /// that it is read on the next day.
     static let lateHours = 6.0
 
     let store: Store
@@ -151,17 +166,23 @@ public struct NightImport: Sendable {
         // Always from the day before the last time, because heart readings can arrive after the sleep.
         let recent = max(oldest, min(today, progress.lastRead ?? today).adding(days: -1))
         let isNewDay = progress.lastRead != today
+        let hasNews = isNewDay || changes.added != nil || changes.hasDeleted
+        // Health doesn't tell of what was there before the user allowed it, so last night is looked for until it's here.
+        let last = try store.read { try $0.all(DailyMetric.self, days: Day(today)...Day(today)) }.first?.body
+        let isIncomplete = last?.missing.contains("hrv") ?? true
         var hasReadLast = false
-        if isNewDay || changes.added != nil || changes.hasDeleted {
+        if hasNews || isIncomplete {
             // On a new day all of them, because of heart rate that came later than anyone looked.
             let found = try await reader.read(
-                recent...today, hasDeleted: changes.hasDeleted,
+                (hasNews ? recent : today)...today, hasDeleted: changes.hasDeleted,
                 knowing: isNewDay ? [:] : progress.madeFrom ?? [:])
             hasReadLast = found.lastHeartRate != nil
             progress.add(found)
         }
-        if !hasReadLast, progress.canHaveLateHeartRate(now: now, today: today) {
-            let last = progress.lastHeartRate!
+        // When the watch brings anything, it can bring this too.
+        if !hasReadLast, let last = progress.lastHeartRate, last.day == today,
+            changes.added != nil || progress.canHaveLateHeartRate(now: now, today: today)
+        {
             let readings = try await source.heartRate(during: last.night).count
             if readings != last.readings { progress.add(try await reader.read(today...today, knowing: [:])) }
         }
@@ -261,7 +282,7 @@ struct NightReader {
             if night.day == today {
                 result.lastHeartRate = .init(
                     day: today, night: time, readings: heartRate.count,
-                    isMissing: values.sleepingHeartRate == nil)
+                    isMissing: values.sleepingHeartRate == nil, changedAt: now)
             }
         }
 

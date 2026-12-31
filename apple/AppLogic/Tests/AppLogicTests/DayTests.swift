@@ -18,7 +18,8 @@ actor FakeDays: DaySource {
     private var broken: Set<String> = []
     /// The user shares only so many days before today.
     private var limit: Int?
-    private var isShut = false
+    /// Without access Health shows only what the app saved itself on these days.
+    private var own: Set<LocalDate>?
     private(set) var reads = 0
     /// How many questions of any kind.
     private(set) var questions = 0
@@ -31,8 +32,9 @@ actor FakeDays: DaySource {
     }
     func lock(after reads: Int) { readsUntilLock = reads }
     func share(_ days: Int?) { limit = days }
-    /// The user takes the access back, or gives it again. Health tells nobody.
-    func shut(_ isShut: Bool) { self.isShut = isShut }
+    /// The user takes the access back. Health tells nobody, and may count what comes in meanwhile as told.
+    func shut(leaving own: [Int] = []) { self.own = Set(own.map { today.adding(days: -$0) }) }
+    func open() { own = nil }
     /// Without access there were only those that the app saved itself.
     func open(_ kind: String, _ days: Int) {
         for ago in 0..<days { samples[kind, default: [:]][today.adding(days: -ago)] = Double(ago + 1) }
@@ -66,7 +68,7 @@ actor FakeDays: DaySource {
         limit.map { today.adding(days: -$0) }
     }
     private func shared(_ kind: HealthKind) -> [LocalDate: Double] {
-        if isShut { return [:] }
+        if let own { return (samples[kind.name] ?? [:]).filter { own.contains($0.key) } }
         return (samples[kind.name] ?? [:]).filter {
             $0.key >= limit.map { today.adding(days: -$0) } ?? $0.key
         }
@@ -74,7 +76,9 @@ actor FakeDays: DaySource {
     func bookmark(of kind: HealthKind, now: Date) -> Data? { Data(String(changed.count).utf8) }
     func changes(of kind: HealthKind, since bookmark: Data, in timeZone: TimeZone) -> DayChanges {
         questions += 1
-        if isShut { return DayChanges(days: [], hasDeleted: false, bookmark: bookmark) }
+        if own != nil {
+            return DayChanges(days: [], hasDeleted: false, bookmark: Data(String(changed.count).utf8))
+        }
         let new = changed.dropFirst(Int(String(decoding: bookmark, as: UTF8.self))!).filter {
             $0.kind == kind.name
         }
@@ -261,12 +265,39 @@ private func later(_ days: Int) -> Date { now.addingTimeInterval(Double(days) * 
     try await phone.readValues(days, at: later(3))
     await days.delete("BodyMass", 1_000...1_000)
     try await phone.readValues(days, at: later(4))
-    await days.shut(true)
+    await days.shut()
     try await phone.readValues(days, at: later(12))
     #expect(try phone.values("BodyMass").count == 1_099 && phone.values("StepCount").count == 1_500)
-    await days.shut(false)
+    await days.open()
     try await phone.readValues(days, at: later(13))
     #expect(try phone.values("BodyMass").count == 1_098 && phone.values("StepCount").count == 1_500)
+}
+
+/// Health still shows the app what it saved itself. That looks as if everything before it had been deleted.
+@Test func accessTakenBackKeepsWhatIsOlderThanOurOwnValues() async throws {
+    let phone = try await Phone.installed()
+    let days = FakeDays(["BodyMass": 400])
+    try await phone.readValues(days)
+    await days.delete("BodyMass", 300...300)
+    try await phone.readValues(days, at: later(1))
+    #expect(try phone.values("BodyMass").count == 399)
+    // One in the middle and the oldest ones wait for their week.
+    await days.delete("BodyMass", 200...200)
+    await days.delete("BodyMass", 398...399)
+    try await phone.readValues(days, at: later(2))
+
+    await days.shut(leaving: [3, 9])
+    for day in [8, 9, 16] {
+        await days.add("BodyMass", -day, 70)
+        try await phone.readValues(days, at: later(day))
+        #expect(try phone.values("BodyMass").count == 399, "\(day)")
+    }
+    // What the user did delete goes then, and what came in meanwhile is read.
+    await days.open()
+    try await phone.readValues(days, at: later(17))
+    let here = try phone.values("BodyMass")
+    #expect(here.count == 396 + 3 && here[today.adding(days: 9)] == 70)
+    #expect([200, 300, 398, 399].allSatisfy { here[today.adding(days: -$0)] == nil })
 }
 
 /// Health always gives an app what it saved itself, and doesn't say when it may read the rest.

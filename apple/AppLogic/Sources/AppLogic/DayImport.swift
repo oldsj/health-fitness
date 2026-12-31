@@ -57,7 +57,10 @@ public struct DayImport: Sendable {
             var isIn = false
             /// When Health was last asked for the oldest day. `nil` from a version that asked every time.
             var oldestAskedOn: LocalDate?
-            /// Health had nothing of it then, so the user may have taken the access back.
+            /// The oldest day that Health had. It moves later only when Health tells of a deletion.
+            var oldest: LocalDate?
+            /// Health showed nothing of it then, or less than before without telling of a deletion. So the user took
+            /// the access back: then Health shows an app only what it saved itself, and nothing here may go for that.
             var isShut: Bool?
             /// Something was deleted, on a day that Health doesn't tell. So all of it has to be read again.
             var hasDeletions = false
@@ -172,8 +175,9 @@ public struct DayImport: Sendable {
             let before = progress.kinds[kind.name]
             let startsAgain = before.map { $0.hasDeletions && isWeekAgo($0.lastAgain) } ?? false
             let sharesMore = before?.sharedFrom.map { old in sharedFrom.map { $0 < old } ?? true } ?? false
+            let wasShut = before?.isShut == true
             // Nothing says that its past is another one now.
-            if let before, before.isIn, before.again == nil, !startsAgain, !sharesMore,
+            if let before, before.isIn, before.again == nil, !startsAgain, !sharesMore, !wasShut,
                 !isWeekAgo(before.oldestAskedOn)
             {
                 progress.kinds[kind.name]!.sharedFrom = sharedFrom
@@ -184,8 +188,11 @@ public struct DayImport: Sendable {
                 oldest[kind.name] = try await source.oldest(of: kind, in: timeZone)
             }
             try Task.checkCancellation()
-            guard let oldest = oldest[kind.name] else {
-                // Without access there is nothing in it either, and then what was read stays.
+            // Where only a part is shared, the rest is left alone anyway. A day later is only another time zone.
+            let known = sharedFrom == nil && before?.bookmark != nil ? before?.oldest?.adding(days: 1) : nil
+            guard let oldest = oldest[kind.name], known.map({ oldest <= $0 }) ?? true else {
+                // What was read stays, and what is still to be read waits.
+                self.oldest[kind.name] = nil
                 if var state = before {
                     (state.oldestAskedOn, state.isShut) = (today, true)
                     progress.kinds[kind.name] = state
@@ -198,11 +205,9 @@ public struct DayImport: Sendable {
                 // All of it was in, and Health didn't tell of anything older. So the app may read more now than only
                 // what it saved itself. A day more is only another time zone.
                 let mayReadMore = before.isIn && oldest.adding(days: 1) < before.from
-                if sharesMore || mayReadMore {
-                    // So the days that were empty because of it are read like new ones.
-                    try await read(kind, recent...today)
-                    state.from = recent
-                }
+                // So the days that were empty because of it are read like new ones.
+                if sharesMore || mayReadMore || wasShut { try await read(kind, recent...today) }
+                if sharesMore || mayReadMore { state.from = recent }
             } else {
                 // Marked first, so that nothing that changes while it reads is missed.
                 let bookmark = try await source.bookmark(of: kind, now: now)
@@ -210,9 +215,10 @@ public struct DayImport: Sendable {
                 state = .init(from: recent, bookmark: bookmark)
             }
             (state.sharedFrom, state.oldestAskedOn, state.isShut) = (sharedFrom, today, nil)
+            state.oldest = min(state.oldest ?? oldest, oldest)
             // Another app can bring in its past, and the user can share more than before.
             state.isIn = oldest >= state.from
-            if startsAgain {
+            if startsAgain || wasShut {
                 state.again = max(state.again ?? recent, recent)
                 (state.hasDeletions, state.lastAgain) = (false, today)
             }
@@ -250,6 +256,7 @@ public struct DayImport: Sendable {
                         progress.kinds[kind.name] = nil
                         return
                     }
+                    progress.kinds[kind.name]!.oldest = oldest[kind.name]
                     progress.kinds[kind.name]!.hasDeletions = true
                     let first = max(from, recent)
                     days.formUnion((0...today.days(since: first)).map { first.adding(days: $0) })

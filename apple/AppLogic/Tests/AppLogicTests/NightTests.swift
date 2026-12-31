@@ -23,6 +23,10 @@ actor FakeNights: NightSource {
     func fail(after parts: Int) { partsUntilFailure = parts }
     func forgetAsked() { asked = [] }
     func shutOff() { (nights, hasDeleted) = ([], false) }
+    /// What the user doesn't let the app read. Health tells nobody when that changes.
+    private var hidden: Hidden?
+    enum Hidden: CaseIterable { case hrv, lastNight }
+    func hide(_ hidden: Hidden?) { self.hidden = hidden }
     /// Leaves only some of a night's sleep.
     func cut(_ ago: Int, to pieces: Int) {
         nights[ago].sleep = Array(nights[ago].sleep.prefix(pieces))
@@ -39,17 +43,22 @@ actor FakeNights: NightSource {
         if partsUntilFailure == 0 { throw CocoaError(.fileReadUnknown) }
         partsUntilFailure -= 1
         questions += 1
-        return nights.flatMap(\.sleep).filter { $0.start < to && $0.end > from }
+        return nights.dropFirst(hidden == .lastNight ? 1 : 0).flatMap(\.sleep)
+            .filter { $0.start < to && $0.end > from }
     }
-    func beats(during night: DateInterval) -> [BeatSeries] { nights.flatMap(\.beats) }
-    func sdnn(during night: DateInterval) -> [Reading] { nights.flatMap(\.sdnn) }
+    func beats(during night: DateInterval) -> [BeatSeries] {
+        hidden == .hrv ? [] : nights.flatMap(\.beats)
+    }
+    func sdnn(during night: DateInterval) -> [Reading] { hidden == .hrv ? [] : nights.flatMap(\.sdnn) }
     func heartRate(during night: DateInterval) -> [Reading] {
         asked.append(night.start)
         return nights.flatMap(\.heartRate).filter { night.start <= $0.time && $0.time <= night.end }
     }
     func readings(from: Date, to: Date) -> [NightReading] {
         questions += 1
-        return InventedNights.readings(nights).filter { $0.start < to && $0.end > from }
+        return InventedNights.readings(hidden == .hrv ? [] : nights).filter {
+            $0.start < to && $0.end > from
+        }
     }
     func bookmark(from: Date) -> Data { Data() }
     func changes(since bookmark: Data, from: Date) -> NightChanges {
@@ -124,6 +133,53 @@ func lateHeartRateOfLastNightArrives(_ readings: [Double: Int]) async throws {
         #expect(count == 0 || night.sleepingHR != before)
         before = night.sleepingHR
     }
+}
+
+/// The watch was away from the phone all morning. It brings the sleep and an hour of heart rate, and then the rest.
+@Test func aNightThatComesInLateGetsAllOfItsHeartRate() async throws {
+    let phone = try Phone()
+    let health = FakeNights(at: now)
+    let last = await health.nights[0]
+    await health.hide(.lastNight)
+    try await phone.read(health, at: now.addingTimeInterval(-4 * 3_600))
+    #expect(try phone.night(0) == nil)
+
+    func read(at hours: Double) async throws -> Int {
+        await health.forgetAsked()
+        try await phone.read(health, at: now.addingTimeInterval(hours * 3_600))
+        return await health.asked.count
+    }
+    await health.hide(nil)
+    var some = last
+    some.heartRate = last.heartRate.prefix(50).map {
+        Reading(source: $0.source, time: $0.time, value: $0.value + 9)
+    }
+    await health.add(some, 0)
+    _ = try await read(at: 1.5)
+    let first = try #require(try phone.night(0)?.sleepingHR)
+    await health.bringHeartRate(last.heartRate, 0)
+    _ = try await read(at: 1.6)
+    #expect(try #require(try phone.night(0)?.sleepingHR) < first - 5)
+
+    // It is looked for as long after that, and looking gives it no more time.
+    for hours in [3.0, 5, 7.5] { #expect(try await read(at: hours) == 1) }
+    for hours in [7.7, 9, 11] { #expect(try await read(at: hours) == 0) }
+    // Then only when the watch brings something else.
+    await health.add(last, 0)
+    #expect(try await read(at: 11.5) == 1)
+}
+
+/// Health doesn't tell of what was there before.
+@Test(arguments: FakeNights.Hidden.allCases)
+func accessGivenLaterTheSameDayBringsLastNight(_ hidden: FakeNights.Hidden) async throws {
+    let phone = try Phone()
+    let health = FakeNights(at: now)
+    await health.hide(hidden)
+    try await phone.read(health)
+    #expect(try phone.night(0)?.hrvRMSSD == nil && phone.night(1) != nil)
+    await health.hide(nil)
+    try await phone.read(health, at: now.addingTimeInterval(8 * 3_600))
+    #expect(try phone.night(0)?.hrvRMSSD != nil && phone.night(0)?.sleepingHR != nil)
 }
 
 @Test func aChangeInHealthChangesAPastNight() async throws {

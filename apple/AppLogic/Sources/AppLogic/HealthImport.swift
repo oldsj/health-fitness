@@ -94,6 +94,8 @@ public struct HealthImport: Sendable {
         var bookmark: Data?
         /// The same for the efforts. `nil` from a version that didn't have it.
         var effortBookmark: Data?
+        /// Since when an effort may still be without its workout: Health can tie the two together after it told of it.
+        var effortChangedAt: Date?
         var sharedFrom: Date?
         /// The last time everything up to then was read.
         public internal(set) var lastRead: Date?
@@ -222,13 +224,18 @@ public struct HealthImport: Sendable {
         let efforts = try? await source.effortChanges(since: progress.effortBookmark)
         try Task.checkCancellation()
         let isNewDay = progress.lastRead.flatMap { LocalMoment($0, in: timeZone)?.day } != today.date
-        var hasNews = isNewDay || efforts?.hasChanged != false
+        if efforts?.hasChanged != false { progress.effortChangedAt = now }
+        var hasNews = isNewDay || progress.effortChangedAt != nil
         if !hasNews { hasNews = try await hasLateHeartRate(besides: changes.added, now: now, today: today) }
         let lately = hasNews ? try await workouts(from: now.addingTimeInterval(-7 * Self.day), to: now) : []
         progress.hasFound =
             try save(changes, and: lately, from: startedAt, now: now, today: today) || progress.hasFound
         progress.bookmark = changes.bookmark
         progress.effortBookmark = efforts?.bookmark
+        // Until a read that is long enough after it, however late that one comes.
+        if let changed = progress.effortChangedAt, abs(now.timeIntervalSince(changed)) >= Self.effortSeconds {
+            progress.effortChangedAt = nil
+        }
         progress.lastRead = now
         try file.update { $0.health = progress }
     }
@@ -256,6 +263,7 @@ public struct HealthImport: Sendable {
         return false
     }
     private static let sameHeartRate = 0.5
+    private static let effortSeconds = 3_600.0
 
     /// Health can answer long after a run was given up and another one has taken its place. Nothing of the first is
     /// saved then: where it got to would replace what is known by now.
