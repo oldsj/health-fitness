@@ -120,6 +120,7 @@
         func averageHeartRate(from: Date, to: Date) async throws -> Double? { throw Failure() }
         func sharedFrom() async throws -> Date? { throw Failure() }
         func oldest() async throws -> Date? { throw Failure() }
+        func stillThere(of ids: Set<UUID>) async throws -> Set<UUID> { throw Failure() }
     }
 
     private struct SlowHealth: HealthSource {
@@ -144,6 +145,7 @@
         }
         func sharedFrom() async throws -> Date? { source.sharedFrom() }
         func oldest() async throws -> Date? { source.oldest() }
+        func stillThere(of ids: Set<UUID>) async throws -> Set<UUID> { source.stillThere(of: ids) }
     }
 
     private struct SlowNights: NightSource {

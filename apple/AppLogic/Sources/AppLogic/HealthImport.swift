@@ -78,6 +78,8 @@ public protocol HealthSource: Sendable {
     func sharedFrom() async throws -> Date?
     /// When the oldest workout that the app may read started.
     func oldest() async throws -> Date?
+    /// Which of these workouts Health shows the app right now.
+    func stillThere(of ids: Set<UUID>) async throws -> Set<UUID>
 }
 
 /// From `changes`: nobody can tell any more what the bookmark stood for.
@@ -337,6 +339,38 @@ public struct HealthImport: Sendable {
             try writer.linkCheckIns(today: today)
         }
         return !found.isEmpty
+    }
+
+    /// Takes out the workouts that were deleted in Health while nobody could hear of it. Only after all of Health was
+    /// read again, because that only shows what is there.
+    ///
+    /// Health looks the same to an app that may read less than before, or while another phone's history is still on its
+    /// way. So each workout is asked for by its ID, and none goes unless all of this holds:
+    ///
+    /// - It came from another app, and this phone itself had it. What our app recorded or brought in stays.
+    /// - Nothing from a copy or another phone is missing in Health here, so Health has its past.
+    /// - Health has at least as many as are missing.
+    /// - When it is asked once more, Health shows an older one from another app, and still not this one. Without the
+    ///   permission it would show only ours, and with less of it only newer ones.
+    func removeDeleted(now: Date, today: Day) async throws {
+        // Without a name for our own nobody can tell them from the others.
+        guard store.role == .phone, own?.isEmpty == false else { return }
+        let all = try store.read { try $0.all(Store::Workout.self) }
+            .filter { !isOurs($0.body.sourceBundle, own: own) }
+            .sorted { ($0.body.startedAt, $0.id) < ($1.body.startedAt, $1.id) }
+        func there(_ workouts: [Saved<Store::Workout>]) async throws -> Set<RecordID> {
+            let found = try await source.stillThere(of: Set(workouts.compactMap { UUID(uuidString: $0.id.text) }))
+            try Task.checkCancellation()
+            return Set(found.map(RecordID.init))
+        }
+        let here = try await there(all)
+        let missing = all.filter { !here.contains($0.id) }
+        guard missing.allSatisfy({ $0.deviceID == store.deviceID }), missing.count <= here.count,
+            let oldest = all.first(where: { here.contains($0.id) })
+        else { return }
+        let gone = missing.filter { $0.body.startedAt > oldest.body.startedAt }
+        guard !gone.isEmpty, try await there([oldest] + gone) == [oldest.id] else { return }
+        _ = try save([], deleted: gone.compactMap { UUID(uuidString: $0.id.text) }, now: now, today: today)
     }
 }
 

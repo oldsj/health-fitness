@@ -24,6 +24,8 @@ public struct OlderImport: Sendable {
         public internal(set) var finishedAt: Date?
         /// Every workout was in, whether there were nights or not. `nil` also from a version that didn't remember it.
         var workoutsAreIn: Bool?
+        /// All workouts are being read again. Once they are in, those that are gone from Health go here too.
+        var mustRemoveDeleted: Bool?
 
         /// No older workout is still to come.
         public var hasAllWorkouts: Bool { workoutsAreIn == true || finishedAt != nil }
@@ -82,7 +84,7 @@ public struct OlderImport: Sendable {
             health.hasFound || day(progress.workoutsSince) != day(startedAt)
         {
             (progress.workoutsSince, progress.workoutsFrom, progress.finishedAt) = (startedAt, nil, nil)
-            progress.workoutsAreIn = nil
+            (progress.workoutsAreIn, progress.mustRemoveDeleted) = (nil, true)
         }
         let start = HealthImport.start(ofMonth: HealthImport.months - 1, before: startedAt)
         var workoutsFrom = progress.workoutsFrom ?? day(start)!
@@ -120,6 +122,17 @@ public struct OlderImport: Sendable {
             if openWorkouts == nil, areWorkoutsRead, progress.workoutsAreIn != true {
                 (progress.workoutsAreIn, progress.workoutsFrom) = (true, workoutsFrom)
                 try file.update { $0.older = progress }
+            }
+            if openWorkouts == nil, areWorkoutsRead, progress.mustRemoveDeleted == true {
+                do {
+                    try await workouts.removeDeleted(now: now, today: Day(today))
+                    progress.mustRemoveDeleted = nil
+                    try file.update { $0.older = progress }
+                } catch {
+                    // The next run asks again.
+                    try Task.checkCancellation()
+                    (areWorkoutsRead, problem) = (false, problem ?? error)
+                }
             }
             let openNights = nightsFrom.flatMap { from in oldestNight.flatMap { $0 < from ? from : nil } }
             if openWorkouts == nil, openNights == nil, problem == nil, !isFinished {

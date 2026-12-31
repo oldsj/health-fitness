@@ -159,3 +159,85 @@ func noDayIsLeftOutWhenHealthOpensLater(_ first: String, after days: Int) async 
     #expect(soon?.checkIns.first?.session?.id == RecordID(run.id).text)
     #expect(try phone.known(at: now.addingTimeInterval(300 * 86_400)).spots.first?.record == soon)
 }
+
+/// Reading all of Health again only shows what is there, and Health's own news of a deletion can be lost. A workout
+/// goes only if Health is asked for it and clearly shows the ones around it. Everything else stays.
+@Test(arguments: [
+    "deleted", "deleted, and the state file is lost", "stopped halfway", "locked while it asks",
+    "permission taken away", "only the last month is shared", "a copy on a new phone", "most of it is missing",
+])
+func aFullReadRemovesOnlyWhatWasDeleted(_ what: String) async throws {
+    let phone = try Phone()
+    func ours(_ kind: HealthWorkout.Kind, daysAgo: Double, lift: UUID? = nil) -> HealthWorkout {
+        let start = now.addingTimeInterval(-daysAgo * 86_400)
+        return HealthWorkout(
+            id: UUID(), kind: kind, start: start, end: start.addingTimeInterval(1_800), timeZone: zone,
+            source: "com.example.app.watchkitapp", km: kind == .run ? 3 : nil, liftID: lift)
+    }
+    let own = [ours(.run, daysAgo: 5), ours(.lift, daysAgo: 40, lift: UUID()), ours(.run, daysAgo: 200)]
+    let theirs = InventedHealth(.runner, days: 300, now: now, calendar: calendar).all
+    let everything = theirs + own
+    let nights = InventedNights(.nothing, now: now, calendar: calendar)
+    func ids() throws -> Set<RecordID> {
+        try phone.store.read { Set(try $0.all(Store::Workout.self).map(\.id)) }
+    }
+
+    let isCopy = what == "a copy on a new phone"
+    if isCopy {
+        let old = try Phone()
+        try await old.read(FakeHealth(everything))
+        try await old.readOlder(FakeHealth(everything), nights)
+        _ = try phone.store.bringIn(old.store.export(), now: now, in: zone, own: "com.example.app")
+    } else {
+        try await phone.read(FakeHealth(everything))
+        try await phone.readOlder(FakeHealth(everything), nights)
+    }
+    let before = try ids()
+    #expect(before == Set(everything.map { RecordID($0.id) }))
+
+    // Deleted while nobody listened: one of the last days, one of long ago, and one of ours.
+    let gone = [theirs[3], theirs[80], own[0]]
+    var left = everything.filter { workout in !gone.contains { $0.id == workout.id } }
+    switch what {
+    case "permission taken away": left = Array(own.dropFirst())
+    case "most of it is missing": left = left.enumerated().filter { $0.offset % 3 == 0 }.map(\.element)
+    default: break
+    }
+    let isShort = what == "only the last month is shared"
+    let health = FakeHealth(left, from: isShort ? now.addingTimeInterval(-30 * 86_400) : nil)
+    await health.loseBookmark()
+    let later = now.addingTimeInterval(60)
+    var file = phone.file
+    if what == "deleted, and the state file is lost" {
+        try FileManager.default.removeItem(
+            at: phone.url.deletingPathExtension().appendingPathExtension("local.json"))
+        file = LocalStateFile(beside: phone.url, of: phone.store, now: later)
+    } else {
+        try file.update { $0.health.readAgain() }
+    }
+    func read() async throws {
+        try await HealthImport(into: phone.store, from: health, file: file, own: "com.example.app")
+            .run(now: later, in: zone)
+        try await OlderImport(
+            into: phone.store, workouts: health, nights: nights, file: file, own: "com.example.app"
+        ).run(now: later, in: zone)
+    }
+    let removed = before.subtracting([theirs[3], theirs[80]].map { RecordID($0.id) })
+    switch what {
+    case "deleted", "deleted, and the state file is lost":
+        try await read()
+        #expect(try ids() == removed)
+    case "stopped halfway", "locked while it asks":
+        if what == "stopped halfway" { await health.fail(after: 5) } else { await health.lockForIDs(true) }
+        await #expect(throws: CocoaError.self) { try await read() }
+        #expect(try ids() == before)
+        // The next one gets to the end.
+        await health.fail(after: .max)
+        await health.lockForIDs(false)
+        try await read()
+        #expect(try ids() == removed)
+    default:
+        try await read()
+        #expect(try ids() == before)
+    }
+}

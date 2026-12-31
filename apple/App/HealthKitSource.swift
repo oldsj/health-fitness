@@ -113,6 +113,20 @@ struct HealthKitSource: HealthSource {
         ).result(for: store).first?.startDate
     }
 
+    /// Also one that `read` leaves out, because it is there all the same.
+    func stillThere(of ids: Set<UUID>) async throws -> Set<UUID> {
+        let all = Array(ids)
+        var found: Set<UUID> = []
+        // Apple doesn't say how many IDs one question can hold.
+        for start in stride(from: 0, to: all.count, by: 200) {
+            let part = HKQuery.predicateForObjects(with: Set(all[start..<min(start + 200, all.count)]))
+            found.formUnion(
+                try await HKSampleQueryDescriptor(predicates: [.workout(part)], sortDescriptors: [])
+                    .result(for: store).map(\.uuid))
+        }
+        return found
+    }
+
     // MARK: One workout
 
     private func read(_ workouts: [HKWorkout]) async throws -> [HealthWorkout] {
