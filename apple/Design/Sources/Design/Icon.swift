@@ -3,7 +3,7 @@ import SwiftUI
 /// The pictures of the week, drawn for this app. Never SF Symbols, which mean other things.
 public enum Icon: String, Hashable, Sendable, CaseIterable {
     case lift, easyRun, hardRun, longRun, ride, walk, rest
-    case food, sleep
+    case sleep
 
     public init(_ kind: PieceKind) {
         switch kind {
@@ -71,10 +71,6 @@ enum Drawing {
             join(
                 foot.applying(turned(-10, x: 5, y: 12).concatenating(.init(translationX: 3, y: -1))),
                 foot.applying(turned(10, x: 5, y: 12).concatenating(.init(translationX: 18, y: 6))))
-        case .food:
-            join(
-                line("M4 4V12Q4 17 9 17T14 12V4M9 4V28", 2.65),
-                fill("M26 3Q19 6 19 18L24 19V28Q26 31 28 28V5Q28 2 26 3Z"))
         // The owner saw the next three in docs/mockups/snap and hasn't confirmed them. Each stands by
         // itself, so another drawing can be pasted in from a mock-up's icons.js.
         case .longRun:

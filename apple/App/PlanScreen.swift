@@ -133,8 +133,9 @@ struct PlanScreen: View {
     }
 
     private func dayRow(_ cell: WeekCell) -> some View {
-        HStack(spacing: 12) {
-            DayBadge(kind: DayPiece(cell).kind)
+        let day = DayPiece(cell)
+        return HStack(spacing: 12) {
+            DayBadge(kind: day.kind, weekday: day.weekday)
             VStack(alignment: .leading, spacing: 2) {
                 Text(cell.day.text()).font(.headline)
                 Text(words(cell)).foregroundStyle(.quietText)

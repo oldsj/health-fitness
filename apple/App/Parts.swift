@@ -85,6 +85,7 @@ struct DayLines: View {
 struct WeekPicture: View {
     let week: WeekPiece
     var hasList = false
+    var isLanding = false
     var select: ((DayPiece) -> Void)?
     @State private var opened: DayPiece?
     @State private var runDay: DayPiece?
@@ -94,7 +95,8 @@ struct WeekPicture: View {
 
     var body: some View {
         VStack(spacing: 30) {
-            WeekView(week, onTap: open).accessibilityHidden(hasList || textSize.isAccessibilitySize)
+            WeekView(week, isLanding: isLanding, onTap: open).accessibilityHidden(
+                hasList || textSize.isAccessibilitySize)
             if !hasList, textSize.isAccessibilitySize { DayLines(week: week, open: open) }
         }
         .sheet(item: $opened) { DaySheet(day: $0) }
@@ -114,7 +116,7 @@ struct WeekPicture: View {
     }
 }
 
-/// One day of the week: its whole piece, and what the two layers under it are.
+/// One day of the week: its piece and the available actions.
 struct DaySheet: View {
     let day: DayPiece
     @Environment(\.dismiss) private var dismiss
@@ -134,7 +136,6 @@ struct DaySheet: View {
                     if model != nil {
                         DayOptions(weekday: day.weekday).padding(.bottom, 18)
                     }
-                    LayerKey()
                 }
                 .padding(.horizontal, 22)
                 .frame(maxWidth: .infinity)
@@ -177,13 +178,10 @@ extension Text {
 /// The same face as a day in the week, small enough for a single row.
 struct DayBadge: View {
     let kind: PieceKind
+    var weekday: Weekday = .monday
 
     var body: some View {
-        IconShape(kind).fill(kind.ink)
-            .frame(width: 19, height: 19)
-            .frame(width: 34, height: 38)
-            .background(kind.color, in: BadgeShape())
-            .accessibilityHidden(true)
+        FlatPiece(kind, weekday: weekday).frame(width: 38, height: 38)
     }
 }
 

@@ -71,7 +71,7 @@ struct Arrival {
             Self.eased(part, 0, 0.52), Self.eased(part, 0.52, 0.77), Self.eased(part, 0.77, 1)
         )
         let left = mix(mix(1, 0.18, near), 0, down)
-        let place = WeekLook.current.middle(day)
+        let place = Honeycomb.middle(day)
         offset = CGPoint(x: place.x * 0.35 * left, y: (place.y * 0.4 - 20) * left + 2 * (down - still))
         opacity = near
     }

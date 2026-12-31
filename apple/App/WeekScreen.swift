@@ -84,7 +84,7 @@ struct WeekScreen: View {
                             opened = day
                         } label: {
                             HStack(spacing: 12) {
-                                DayBadge(kind: day.kind)
+                                DayBadge(kind: day.kind, weekday: day.weekday)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(day.weekday.name).font(.headline)
                                     Text(day.words).font(.subheadline).foregroundStyle(.quietText)

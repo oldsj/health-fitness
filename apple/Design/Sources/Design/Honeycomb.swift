@@ -1,19 +1,10 @@
 import SwiftUI
 
-/// Where the seven cells go and how they are cut. From docs/mockups/snap/honeycomb.js, version B,
-/// with the same numbers, so the two can be compared.
+/// Centers are one piece apart horizontally. The upper point meets the shoulders of the next row.
 enum Honeycomb {
-    /// From the middle of a cell to a corner. All drawing uses this size and is scaled at the end.
-    static let radius: CGFloat = 56
-    /// The phone looks at the cells a little from the front. The watch sees them straight from above.
-    static let tilt: CGFloat = 0.9
-    /// Half the width of a cell, and the distance from one row to the next as it is seen.
-    static let half = radius * 3.0.squareRoot() / 2
-    static let rise = 1.5 * radius * tilt
-    /// Every piece is as thick as every other: the workout, then sleep, then food.
-    static let cap: CGFloat = 7
-    static let band: CGFloat = 16
-    static let depth = cap + 2 * band
+    static let half: CGFloat = 28 * 3.0.squareRoot()
+    static let rise: CGFloat = 100
+    static let depth: CGFloat = 5
 
     /// Rows of 2, 3 and 2 that read like text. A step to the side is half a cell.
     private static func spot(_ day: Weekday) -> (column: Int, row: Int) {
@@ -27,9 +18,6 @@ enum Honeycomb {
         case .sunday: (1, 2)
         }
     }
-    static func row(_ day: Weekday) -> Int { spot(day).row }
-    /// -1 for the left half, 1 for the right half, 0 for the middle.
-    static func side(_ day: Weekday) -> CGFloat { CGFloat(spot(day).column.signum()) }
     /// The middle of a cell's top. 0, 0 is the middle of Thursday.
     static func middle(_ day: Weekday) -> CGPoint {
         CGPoint(x: CGFloat(spot(day).column) * half, y: CGFloat(spot(day).row - 1) * rise)
@@ -43,63 +31,87 @@ enum Honeycomb {
         }
     }
 
-    /// The corners of a cell, clockwise from the top.
-    static let corners: [CGPoint] = [
-        CGPoint(x: 0, y: -radius), CGPoint(x: half, y: -radius / 2), CGPoint(x: half, y: radius / 2),
-        CGPoint(x: 0, y: radius), CGPoint(x: -half, y: radius / 2), CGPoint(x: -half, y: -radius / 2),
-    ]
+}
 
-    /// The outline of a day's piece around 0, 0. Each edge that it shares has the same small tab: it
-    /// sticks out on the right sides, and is cut into the left sides of the piece beside it. The
-    /// outside of the week stays straight. Without a day the cell has no tabs.
-    static func outline(_ day: Weekday?, tilt: CGFloat = tilt) -> Path {
-        let shared = day.map { neighbors($0).map { $0 != nil } } ?? Array(repeating: false, count: 6)
-        return Path { path in
-            path.move(to: CGPoint(x: 0, y: -radius * tilt))
-            for edge in 0..<6 {
-                let (from, to) = (corners[edge], corners[(edge + 1) % 6])
-                if shared[edge] {
-                    addTab(to: &path, from: from, to: to, outward: edge < 3, tilt: tilt)
+struct PuzzleCut {
+    /// Room for the left cut without squeezing the largest text or the loose icon.
+    let inset: CGFloat
+    let outline: Path
+    let top: Path
+
+    static let week: [Weekday: Self] = Dictionary(
+        uniqueKeysWithValues: Weekday.allCases.map { ($0, Self($0)) })
+
+    private init(_ day: Weekday) {
+        let half = Honeycomb.half
+        let peak: CGFloat = 64
+        let shoulder: CGFloat = 36
+        let corners = [
+            CGPoint(x: 0, y: -peak), CGPoint(x: half, y: -shoulder), CGPoint(x: half, y: shoulder),
+            CGPoint(x: 0, y: peak), CGPoint(x: -half, y: shoulder), CGPoint(x: -half, y: -shoulder),
+        ]
+        let neighbors = Honeycomb.neighbors(day)
+        inset = neighbors[4] == nil ? 0 : 5
+        // Round the outside more than the joins. A shared edge keeps a small
+        // radius so the three pieces still meet around each corner.
+        func shoulderPoint(_ i: Int, toward j: Int) -> CGPoint {
+            let corner = corners[i]
+            let adjacent = corners[j]
+            let outer = neighbors[i] == nil && neighbors[(i + 5) % 6] == nil
+            let radius: CGFloat = outer ? 9 : 3.5
+            let ratio = radius / hypot(adjacent.x - corner.x, adjacent.y - corner.y)
+            return CGPoint(x: mix(corner.x, adjacent.x, ratio), y: mix(corner.y, adjacent.y, ratio))
+        }
+        let cut = Path { path in
+            path.move(to: shoulderPoint(0, toward: 1))
+            for edge in corners.indices {
+                let from = corners[edge]
+                let to = corners[(edge + 1) % 6]
+                if neighbors[edge] != nil {
+                    Self.knob(&path, from: from, to: to, edge: edge)
                 }
-                path.addLine(to: CGPoint(x: to.x, y: to.y * tilt))
+                let next = (edge + 1) % 6
+                path.addLine(to: shoulderPoint(next, toward: edge))
+                path.addQuadCurve(to: shoulderPoint(next, toward: (next + 1) % 6), control: to)
             }
             path.closeSubpath()
         }
+        // Cut the gap equally from both sides of the very same curve. Keep the
+        // untrimmed shape for hit testing, including the round head.
+        outline = cut
+        top = cut.subtracting(cut.strokedPath(StrokeStyle(lineWidth: 2.7, lineJoin: .round)))
     }
 
-    /// A short tongue with round shoulders in the middle of an edge.
-    private static func addTab(
-        to path: inout Path, from: CGPoint, to: CGPoint, outward: Bool, tilt: CGFloat
+    private static func knob(
+        _ path: inout Path, from: CGPoint, to: CGPoint, edge: Int
     ) {
-        let along = CGPoint(x: (to.x - from.x) / radius, y: (to.y - from.y) / radius)
-        let sign: CGFloat = outward ? 1 : -1
-        func point(_ a: CGFloat, _ b: CGFloat) -> CGPoint {
-            CGPoint(
-                x: (from.x + to.x) / 2 + along.x * a + sign * along.y * b,
-                y: ((from.y + to.y) / 2 + along.y * a - sign * along.x * b) * tilt)
+        let length = hypot(to.x - from.x, to.y - from.y)
+        let x = (to.x - from.x) / length
+        let y = (to.y - from.y) / length
+        let side = edge == 1 || edge == 4
+        // A diagonal socket sits toward its own point, clear of the type.
+        let center = side ? length / 2 : (edge == 0 || edge == 5 ? length - 17 : 17)
+        let radius: CGFloat = side ? 12 : 10
+        let sign: CGFloat = edge < 3 ? 1 : -1
+        func point(_ along: CGFloat, _ out: CGFloat) -> CGPoint {
+            let a = center + along * radius
+            let b = sign * out * radius
+            return CGPoint(x: from.x + x * a + y * b, y: from.y + y * a - x * b)
         }
-        path.addLine(to: point(-8, 0))
-        path.addQuadCurve(to: point(-6, 2), control: point(-6, 0))
-        path.addLine(to: point(-6, 4.5))
-        path.addQuadCurve(to: point(-3, 7.5), control: point(-6, 7.5))
-        path.addLine(to: point(3, 7.5))
-        path.addQuadCurve(to: point(6, 4.5), control: point(6, 7.5))
-        path.addLine(to: point(6, 2))
-        path.addQuadCurve(to: point(8, 0), control: point(6, 0))
+        path.addLine(to: point(-0.94, 0))
+        path.addCurve(to: point(-0.72, 0.45), control1: point(-0.53, 0), control2: point(-0.44, 0.14))
+        path.addCurve(to: point(0, 2.08), control1: point(-1.35, 1.09), control2: point(-0.92, 2.08))
+        path.addCurve(to: point(0.72, 0.45), control1: point(0.92, 2.08), control2: point(1.35, 1.09))
+        path.addCurve(to: point(0.94, 0), control1: point(0.44, 0.14), control2: point(0.53, 0))
     }
+}
 
-    /// What is left inside today's ring. Around the cuts it is thinner, to leave room for the words.
-    static func hollow(_ day: Weekday?, ring: CGFloat, tilt: CGFloat = tilt) -> Path {
-        func inside(_ outline: Path, _ ring: CGFloat) -> Path {
-            outline.subtracting(outline.strokedPath(StrokeStyle(lineWidth: 2 * ring, lineJoin: .round)))
-        }
-        return inside(outline(nil, tilt: tilt), ring)
-            .intersection(inside(outline(day, tilt: tilt), min(ring, 2.5)))
+/// The full cut includes the narrow seam, so each knob is part of its own button.
+struct PuzzleTarget: Shape {
+    let day: Weekday
+
+    func path(in rect: CGRect) -> Path {
+        guard let cut = PuzzleCut.week[day] else { return Path() }
+        return cut.outline.offsetBy(dx: rect.midX, dy: rect.midY)
     }
-
-    /// Made once, because the snap draws them for every frame.
-    static let tops = Dictionary(uniqueKeysWithValues: Weekday.allCases.map { ($0, outline($0)) })
-    static let hollows = Dictionary(
-        uniqueKeysWithValues: Weekday.allCases.map { ($0, hollow($0, ring: 5.5)) })
-    static let plainTop = outline(nil)
 }

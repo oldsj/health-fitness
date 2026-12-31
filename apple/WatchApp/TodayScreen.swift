@@ -66,7 +66,7 @@ struct TodayScreen: View {
             VStack(spacing: 6) {
                 place
                 name
-                Text(day.kind == .rest ? reason : day.state == .skipped ? "No workout" : "Done")
+                Text(result)
                     .font(day.kind == .rest ? .footnote : .body)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -83,6 +83,12 @@ struct TodayScreen: View {
         }
     }
 
+    private var result: String {
+        if day.state == .skipped { return "No workout" }
+        if day.kind == .rest { return reason }
+        return day.amount.map { "Done · \($0)" } ?? "Done"
+    }
+
     private var ready: some View {
         VStack(spacing: 8) {
             // Beside the name there is room for the piece, except with very large text.
@@ -90,7 +96,7 @@ struct TodayScreen: View {
                 textSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
-                FlatPiece(day.kind).frame(height: 44)
+                FlatPiece(day.kind, weekday: day.weekday).frame(height: 44)
                 VStack(alignment: textSize.isAccessibilitySize ? .center : .leading, spacing: 0) {
                     name
                     if let amount = day.amount { Text(amount).foregroundStyle(.secondary) }

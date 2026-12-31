@@ -10,6 +10,7 @@
         @State private var demo: Demo
         @State private var screen: Screen
         @State private var isLanding = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var opened: DayPiece?
 
         init(demo: Demo) {
@@ -22,7 +23,7 @@
 
         var body: some View {
             TabView(selection: $screen) {
-                Tab("Today", systemImage: "hexagon", value: .today) {
+                Tab("Today", systemImage: "puzzlepiece", value: .today) {
                     page {
                         ScrollView {
                             TodayScreen(
@@ -36,7 +37,7 @@
                         .background(.paper)
                     }
                 }
-                Tab("Week", systemImage: "circle.hexagongrid", value: .week) {
+                Tab("Week", systemImage: "puzzlepiece.extension", value: .week) {
                     page { WeekScreen(week: demo.week, change: demo.change) }
                 }
             }
@@ -51,7 +52,7 @@
 
         private func workoutSaved() {
             guard demo.week.today != nil, !isLanding else { return }
-            withAnimation(.pieceDrop) {
+            withAnimation(reduceMotion ? nil : .pieceDrop) {
                 isLanding = true
             } completion: {
                 demo.step = .done

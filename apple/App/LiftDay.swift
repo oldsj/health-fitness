@@ -14,11 +14,12 @@ extension AppModel {
 }
 
 struct LiftLink: View {
+    var landing = false
     var open: (() -> Void)?
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if model.liftGoingOn != nil || model.todaysLift != nil {
+        if landing || model.liftGoingOn != nil || model.todaysLift != nil {
             Group {
                 if let open {
                     Button(action: open) { label }
@@ -36,7 +37,7 @@ struct LiftLink: View {
 
     private var label: some View {
         HStack(spacing: 10) {
-            DayBadge(kind: .lift)
+            IconShape(PieceKind.lift).frame(width: 24, height: 24).accessibilityHidden(true)
             Text(model.liftGoingOn == nil ? "Today’s lift" : "Lift in progress").font(.headline)
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.quietText)

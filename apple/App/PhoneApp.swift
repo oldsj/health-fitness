@@ -80,7 +80,7 @@ private struct Tabs: View {
 
     var body: some View {
         TabView {
-            Tab("Today", systemImage: "hexagon") { TodayPage() }
+            Tab("Today", systemImage: "puzzlepiece") { TodayPage() }
             Tab("Plan", systemImage: "calendar") { PlanScreen() }
             Tab("Body", systemImage: "figure.arms.open") { BodyScreen() }
             if model.lifts || !model.lifting.workouts.isEmpty {
