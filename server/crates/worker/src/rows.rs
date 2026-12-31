@@ -2,8 +2,8 @@
 //! table has only what SQL needs: the version, a keyed hash that finds a kind and ID again, and whether it is a
 //! reading from Apple Health.
 //!
-//! A version that was replaced or deleted moves to a table of its own, and stays for 90 days. One of a
-//! reading from Apple Health is gone at once.
+//! A version that was replaced or deleted moves to a table of its own, and stays for 90 days, unless
+//! `keeps_versions` says that its kind has no use for it. One of a reading from Apple Health is gone at once.
 use crate::{
     directory::now,
     fault::{Fault, Outcome},

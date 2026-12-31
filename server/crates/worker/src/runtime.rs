@@ -68,6 +68,13 @@ extern "C" {
     #[wasm_bindgen(method, catch, js_name = getAuthTag)]
     fn tag(this: &Cipher) -> Result<js_sys::Uint8Array, JsValue>;
 
+    #[wasm_bindgen(js_namespace = Intl, js_name = DateTimeFormat)]
+    type DateFormat;
+    #[wasm_bindgen(constructor, catch, js_namespace = Intl, js_class = "DateTimeFormat")]
+    fn new(locale: &str, options: &JsValue) -> Result<DateFormat, JsValue>;
+    #[wasm_bindgen(method, catch)]
+    fn format(this: &DateFormat, at: f64) -> Result<String, JsValue>;
+
     type FixedLengthStream;
     #[wasm_bindgen(constructor, catch)]
     fn new(length: f64) -> Result<FixedLengthStream, JsValue>;
@@ -116,6 +123,23 @@ pub fn set_word(storage: &Storage, key: &str, value: &str) -> Result<(), JsValue
 pub fn number(env: &worker::Env, name: &str) -> Result<f64, JsValue> {
     let value = js_sys::Reflect::get(env, &name.into())?;
     value.as_f64().ok_or(JsValue::NULL)
+}
+
+/// The date at a time in a time zone, such as `2026-03-01`. `None` if the runtime doesn't know the zone.
+pub fn day_in(zone: &str, at: i64) -> Option<String> {
+    let options = js_sys::Object::new();
+    let wanted = [
+        ("timeZone", zone),
+        ("year", "numeric"),
+        ("month", "2-digit"),
+        ("day", "2-digit"),
+    ];
+    for (name, value) in wanted {
+        js_sys::Reflect::set(&options, &name.into(), &value.into()).ok()?;
+    }
+    // Sweden writes a date the way a record does.
+    let format = DateFormat::new("sv-SE", &options).ok()?;
+    format.format(at as f64).ok()
 }
 
 /// Both ends of a pipe that takes this many bytes, neither fewer nor more.

@@ -42,6 +42,17 @@ pub struct Shared {
 }
 
 impl Shared {
+    /// From the names of the groups. One that nobody knows opens nothing.
+    pub fn of<'a>(names: impl IntoIterator<Item = &'a str>) -> Shared {
+        let mut shared = Shared::default();
+        for name in names {
+            shared.sleep_and_heart |= name == Group::SleepAndHeart.name();
+            shared.pain_and_illness |= name == Group::PainAndIllness.name();
+            shared.weight_and_food |= name == Group::WeightAndFood.name();
+        }
+        shared
+    }
+
     pub fn has(self, group: Group) -> bool {
         match group {
             Group::SleepAndHeart => self.sleep_and_heart,

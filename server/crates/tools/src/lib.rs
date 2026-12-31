@@ -63,6 +63,10 @@ pub const TOOLS: &[Tool] = &[
     tool::goal::TOOL,
 ];
 
+/// Which list of what can go out this is. **Raise it whenever something more can,** and change the page that asks in
+/// the app with it: a yes counts only for the list that the person saw. A test notices if you forget.
+pub const LIST: u32 = 1;
+
 /// One question.
 pub(crate) struct Asked<'a> {
     reader: Reader<'a>,

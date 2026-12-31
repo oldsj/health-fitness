@@ -5,7 +5,7 @@
   "main": "crates/worker/build/index.js",
   "build": {
     "command": "npm run build",
-    "watch_dir": ["crates/records/src", "crates/worker/src"]
+    "watch_dir": ["crates/mcp/src", "crates/records/src", "crates/tools/src", "crates/worker/src"]
   },
   "compatibility_date": "2026-12-17",
   // For `node:crypto`, which hashes in one go. `crypto.subtle` would let other requests in between.
@@ -39,15 +39,16 @@
   // sealed with, see crates/worker/src/seal.rs. Neither key is ever here.
   "secrets": { "required": ["OPERATOR_KEY_HASH", "DATA_KEYS"] },
   // BACKUP_DAYS_AFTER_DELETE: how many days backups stay after a user deletes everything. 0 deletes
-  // them at once. ACCESS_TEAM: Cloudflare Access's address for our team. ACCESS_AUD and
-  // ACCESS_PHONE_AUD: the tags of its applications in front of the operator's routes and the phones',
-  // see crates/worker/src/sign_in.rs. They stay empty here, which lets nobody in. A release passes the
-  // real ones.
+  // them at once. ACCESS_TEAM: Cloudflare Access's address for our team. ACCESS_AUD,
+  // ACCESS_PHONE_AUD and ACCESS_CLAUDE_AUD: the tags of its applications in front of the operator's
+  // routes, the phones' and Claude's, see crates/worker/src/sign_in.rs. They stay empty here, which
+  // lets nobody in. A release passes the real ones.
   "vars": {
     "BACKUP_DAYS_AFTER_DELETE": 0,
     "ACCESS_TEAM": "",
     "ACCESS_AUD": "",
-    "ACCESS_PHONE_AUD": ""
+    "ACCESS_PHONE_AUD": "",
+    "ACCESS_CLAUDE_AUD": ""
   },
 
   "env": {
@@ -67,7 +68,8 @@
         "BACKUP_DAYS_AFTER_DELETE": 0,
         "ACCESS_TEAM": "",
         "ACCESS_AUD": "",
-        "ACCESS_PHONE_AUD": ""
+        "ACCESS_PHONE_AUD": "",
+        "ACCESS_CLAUDE_AUD": ""
       }
     },
     "live": {
@@ -86,7 +88,8 @@
         "BACKUP_DAYS_AFTER_DELETE": 0,
         "ACCESS_TEAM": "",
         "ACCESS_AUD": "",
-        "ACCESS_PHONE_AUD": ""
+        "ACCESS_PHONE_AUD": "",
+        "ACCESS_CLAUDE_AUD": ""
       }
     }
   }

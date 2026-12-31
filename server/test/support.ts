@@ -55,6 +55,7 @@ const config = {
   vars: {
     ...settings.vars,
     ...{ ACCESS_TEAM: access.team, ACCESS_AUD: access.aud, ACCESS_PHONE_AUD: access.phoneAud },
+    ACCESS_CLAUDE_AUD: access.claudeAud,
   },
   main: "test/world.js",
   alias: { "built-worker": `./${main}` },

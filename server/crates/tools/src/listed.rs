@@ -83,6 +83,9 @@ pub(crate) const LISTED: Named = &[
     ("pick", PICK),
     ("pick_start", PICK_START),
     ("profile", PROFILE),
+    // Claude's own. `propose.rs` reads them by itself, and says only what our own code has words for.
+    ("proposal", Never),
+    ("proposal_answer", Never),
     ("result", Never),
     ("routine_version", ROUTINE),
     ("run_effort", Never),

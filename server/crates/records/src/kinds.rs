@@ -64,6 +64,12 @@ const KINDS: &[(&str, Merge, Files)] = &[
         &[(1, schema!("kinds/planned_session.1"))],
     ),
     ("profile", Latest, &[(1, schema!("kinds/profile.1"))]),
+    ("proposal", Latest, &[(1, schema!("kinds/proposal.1"))]),
+    (
+        "proposal_answer",
+        AddOnly,
+        &[(1, schema!("kinds/proposal_answer.1"))],
+    ),
     ("result", Latest, &[(1, schema!("kinds/result.1"))]),
     (
         "routine_version",
@@ -103,9 +109,10 @@ pub fn is_reading(kind: &str) -> bool {
 }
 
 /// Whether a version that was replaced or deleted stays for a while. A reading changes many times a day and is never
-/// put back, and what the user deletes in Apple Health has to be gone here.
+/// put back, and what the user deletes in Apple Health has to be gone here. A proposal that nobody took has no use
+/// later.
 pub fn keeps_versions(kind: &str) -> bool {
-    !is_reading(kind)
+    !is_reading(kind) && kind != "proposal"
 }
 
 pub struct Kinds {

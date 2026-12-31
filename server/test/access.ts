@@ -15,6 +15,8 @@ export class Access {
   readonly aud = "invented-application";
   /** The application for phones. */
   readonly phoneAud = "invented-application-for-phones";
+  /** The application for Claude. */
+  readonly claudeAud = "invented-application-for-claude";
   /** Who signs in, and must be in no log. */
   readonly email = "operator@example.com";
   /** How often someone asked for the keys. */
@@ -73,6 +75,11 @@ export class Access {
   phoneToken(client_id: string, claims = {}, head = {}, key = this.#keys.privateKey): string {
     const phone = { aud: [this.phoneAud], common_name: client_id, sub: "" };
     return this.token({ ...phone, email: undefined, nbf: undefined, ...claims }, head, key);
+  }
+
+  /** The token that comes with Claude's requests, after this person signed in for it. */
+  claudeToken(sub = "invented", claims = {}): string {
+    return this.token({ aud: [this.claudeAud], sub, ...claims });
   }
 
   close(): void {
