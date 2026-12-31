@@ -11,6 +11,7 @@ mod exercises;
 mod input;
 mod lifting;
 mod listed;
+mod one_lift;
 mod open;
 mod picks;
 pub mod propose;

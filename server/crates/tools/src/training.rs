@@ -203,8 +203,7 @@ impl Workouts {
         let others = self.0.iter().filter(|workout| workout.kind != "run");
         let others = others.filter(|workout| !workout.left_out).map(|workout| {
             let minutes = workout.body.number("active_min");
-            let lift = workout.body.key("lift_session_id");
-            let lift = lifts.iter().find(|ours| Some(&ours.id) == lift);
+            let lift = lifts.iter().find(|ours| ours.is_in(&workout.body));
             let pick = workout.body.key("planned_session_id");
             Done {
                 day: workout.day,
@@ -240,8 +239,7 @@ impl Workouts {
         let mut lifts = self.0.iter().filter(|workout| workout.kind == "lift");
         lifts.any(|workout| {
             let time = (workout.start, workout.end);
-            workout.body.key("lift_session_id") == Some(&lift.id)
-                || are_one((lift.start, lift.end), time)
+            lift.is_in(&workout.body) || are_one((lift.start, lift.end), time)
         })
     }
 
@@ -251,9 +249,8 @@ impl Workouts {
         let workouts = workouts.filter(|workout| !workout.left_out && is_in(workout.day));
         let is_ours = |workout: &Workout| {
             let time = (workout.start, workout.end);
-            let id = workout.body.key("lift_session_id");
             let mut lifts = lifts.iter();
-            lifts.any(|lift| Some(&lift.id) == id || are_one((lift.start, lift.end), time))
+            lifts.any(|lift| lift.is_in(&workout.body) || are_one((lift.start, lift.end), time))
         };
         workouts.filter(|workout| !is_ours(workout)).count()
     }

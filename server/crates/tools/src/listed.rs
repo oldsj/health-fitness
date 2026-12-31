@@ -96,6 +96,17 @@ pub(crate) const LISTED: Named = &[
     ("workout", WORKOUT),
 ];
 
+macro_rules! about_lifts {
+    ($value:expr) => {
+        Fields(&[
+            ("question", Never),
+            ("day", Never),
+            ("value", $value),
+            ("workout_uuid", Never),
+        ])
+    };
+}
+
 /// A question that isn't here is closed with its answer.
 const ANSWER: Open = Tagged(
     "question",
@@ -104,6 +115,17 @@ const ANSWER: Open = Tagged(
         ("was_race", ABOUT_A_WORKOUT),
         ("wrong_distance", ABOUT_A_WORKOUT),
         ("new_sore_spot", With(PainAndIllness, &ABOUT_A_DAY)),
+        // Which starts are one lift, and which logs are one set.
+        ("same_lift", about_lifts!(List(&Key))),
+        (
+            "same_set",
+            about_lifts!(Fields(&[
+                ("lift", Key),
+                ("logs", List(&Key)),
+                ("is_one", Flag),
+                ("by_clock", Flag),
+            ])),
+        ),
         ("doctor_allows_easy", Never),
         ("longest_run_km", Never),
         ("trained_legs", Never),
@@ -314,7 +336,7 @@ const LIFT_START: Open = Fields(&[
             (
                 "slot",
                 Fields(&[
-                    ("id", Never),
+                    ("id", Key),
                     ("exercise_id", Never),
                     ("track_id", Never),
                     (
@@ -358,7 +380,7 @@ const SET_DONE: Open = Fields(&[
     ("effort", Never),
     ("rest_s", Never),
     ("backoff_weight", Never),
-    ("done_at", Never),
+    ("done_at", Moment),
 ]);
 const WEIGHT: Open = Fields(&[("milli", Number), ("unit", Word(&["kg", "lb"]))]);
 
