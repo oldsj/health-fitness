@@ -113,7 +113,8 @@ private struct Diary {
         past.workouts += now.map { .init(day, $0) }
         // With Keep my days it is what the app itself had on the first day.
         if config.plan.daysCanMove {
-            past.week = PastPlan.ahead(last.week, from: day)
+            // "Not today" is held to what the app showed before the tap, like a day that was simply missed.
+            past.week = PastPlan.ahead((choice == .notToday ? own : last).week, from: day)
         } else if past.madeOn == day {
             past.week = PastPlan.ahead(own.week, from: day)
         }
@@ -310,7 +311,7 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
         }
         let evening = diary.end(pick, choice: choice, feel: feel, isDone: isDone)
         if isDone, hasMissed || !canMove { expectNothingNew(evening, after: pick) }
-        if canMove { stood = days(evening.week, from: day) }
+        if canMove, choice != .notToday { stood = days(evening.week, from: day) }
         if diary.week == nil { stood = [:] }
     }
 }
@@ -420,5 +421,49 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
         diary.go(to: on(5))
         #expect(lifts(diary.pick()) == [on(6)])
         #expect(diary.workouts.count == 2, "Monday and Thursday")
+    }
+}
+
+/// "Not today" on a lift is the same as simply missing it: every morning after it has the same week. And right after
+/// the tap no lift is gone that the next morning has.
+@Test(arguments: 1...40)
+func notTodayOnALiftIsLikeMissingIt(seed: Int) throws {
+    var random = SeededRandom(seed)
+    var diary = Diary(from: monday) { plan in
+        plan.mix = Mix(
+            long: random.int(0...1), quality: random.int(0...1), easy: random.int(1...3),
+            ride: random.pick([0, 0, 1]), lift: random.int(1...3))
+        let days = (1...7).map { _ in random.pick([0, 0, 0, 0, 1, 2]) }
+        plan.freeDays = days.enumerated().filter { $0.element == 0 }.map {
+            PlanConfig.FreeDay(weekday: $0.offset + 1)
+        }
+        plan.restDays = days.enumerated().filter { $0.element == 1 }.map { $0.offset + 1 }
+        plan.maxTrainDays = random.int(4...6)
+        plan.daysCanMove = random.chance(0.8)
+    }
+    diary.trainsLegs = random.chance(0.5)
+    func lifts(_ pick: Recommendation, after day: LocalDate) -> Int {
+        pick.week.days.filter { $0.day > day }.flatMap(\.workouts).count { $0.kind == .lift }
+    }
+    while diary.day < monday.adding(days: 7) {
+        let (day, pick) = (diary.day, diary.pick())
+        if pick.pick.kind == .lift {
+            var (missed, notToday) = (diary, diary)
+            missed.end(pick, isDone: false)
+            notToday.open(pick)
+            let tapped = notToday.pick(.notToday)
+            notToday.end(tapped, choice: .notToday, isDone: false)
+            // A usual rest day opens only once the day is over.
+            if day.weekday < 7, diary.config.plan.restDays.isEmpty {
+                #expect(lifts(tapped, after: day) == lifts(missed.pick(), after: day), "\(day)")
+            }
+            while missed.day < monday.adding(days: 14) {
+                let (one, other) = (missed.pick(), notToday.pick())
+                try #require(one.week == other.week, "Not on \(day), seen on \(missed.day)")
+                missed.end(one, isDone: true)
+                notToday.end(other, isDone: true)
+            }
+        }
+        diary.end(pick, isDone: true)
     }
 }

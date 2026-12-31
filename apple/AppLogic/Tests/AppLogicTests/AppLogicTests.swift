@@ -178,6 +178,13 @@ actor FakeHealth: HealthSource {
             Array(deleted.dropFirst(known.first.flatMap { Int($0) } ?? 0)), self.bookmark()
         )
     }
+    private var isLockedForIDs = false
+    func lockForIDs(_ isLocked: Bool) { isLockedForIDs = isLocked }
+    func stillThere(of ids: Set<UUID>) throws -> Set<UUID> {
+        if isLockedForIDs { throw CocoaError(.fileReadUnknown) }
+        questions += 1
+        return ids.intersection(all.map(\.id))
+    }
     private var efforts = 0
     /// Rates a workout, or brings in the rest of its heart rate, and Health says nothing about the workout.
     func rate(_ id: UUID, _ effort: Double) {

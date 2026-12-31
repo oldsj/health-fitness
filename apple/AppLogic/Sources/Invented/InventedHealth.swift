@@ -107,4 +107,5 @@ public struct InventedHealth: HealthSource {
         person == .newRunner ? now.addingTimeInterval(-30 * 86_400) : nil
     }
     public func oldest() -> Date? { all.map(\.start).min() }
+    public func stillThere(of ids: Set<UUID>) -> Set<UUID> { ids.intersection(all.map(\.id)) }
 }

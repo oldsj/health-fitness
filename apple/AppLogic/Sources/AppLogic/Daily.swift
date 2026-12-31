@@ -44,7 +44,8 @@ struct PastPicks: Sendable {
     private var meant: [LocalDate: Pick] = [:]
     /// The app's own, without what the user chose. That holds the days ahead only once it is done.
     private var own: [LocalDate: Pick] = [:]
-    /// The last of each day.
+    /// The last of each day, and for one that ended with "Not today" the one from before the tap. The days after it go
+    /// on from that, as if the workout had simply been missed.
     private var last: [LocalDate: Pick] = [:]
     /// The first one this week with the settings and the race of now.
     private var first: Pick?
@@ -74,12 +75,13 @@ struct PastPicks: Sendable {
             WorkoutKind(rawValue: $0.rawValue)?.runKind
         }
         for (day, picks) in Dictionary(grouping: all, by: \.body.day.date) {
-            last[day] = picks.last.flatMap(read)
             open[day] = picks.reversed().lazy.compactMap(read).first(where: \.isOpen)
             own[day] = picks.reversed().lazy.compactMap(read).first { $0.isOpen && $0.isByHand != true }
             meant[day] =
                 open[day]?.isNotToday == true
                 ? picks.reversed().lazy.compactMap(read).first { $0.isOpen && !$0.isNotToday } : open[day]
+            let newest = picks.last.flatMap(read)
+            last[day] = newest?.isNotToday == true ? meant[day] ?? newest : newest
         }
         for day in (0...Self.runDays).map({ today.adding(days: -$0) }) {
             planned[day] = workouts(on: day).first(where: \.kind.isRun)
@@ -129,6 +131,12 @@ struct PastPicks: Sendable {
             ?? planned(for: day)
     }
 
+    /// The same, also if the user then took it off with "Not today".
+    private func meant(on day: LocalDate) -> [Core::Workout] {
+        meant[day].map { [$0.pick, $0.second?.workout].compactMap(\.self).filter { $0.kind != .rest } }
+            ?? planned(for: day)
+    }
+
     /// What a day was for if the app wasn't opened on it. A Monday is in no earlier pick of its week, but
     /// Sunday's says what tomorrow is. After a longer gap nobody knows.
     private func planned(for day: LocalDate) -> [Core::Workout] {
@@ -167,7 +175,7 @@ struct PastPicks: Sendable {
     func week(on today: LocalDate) -> SavedWeek? {
         let start = today.weekStart
         let latest = (0..<7).map { start.adding(days: $0) }.flatMap { day in
-            (day < today ? workouts(on: day) : moved?.workouts(on: day) ?? planned(for: day, before: today))
+            (day < today ? meant(on: day) : moved?.workouts(on: day) ?? planned(for: day, before: today))
                 .map { PlannedWorkout(day, $0.kind) }
         }
         guard first != nil || !latest.isEmpty else { return nil }
@@ -186,12 +194,7 @@ struct PastPicks: Sendable {
                     ? latest.flatMap { last[$0] } : own[first.day] ?? last[first.day]
             }
         return PastPlan(
-            workouts: days.flatMap { day in
-                (meant[day].map {
-                    [$0.pick, $0.second?.workout].compactMap(\.self).filter { $0.kind != .rest }
-                }
-                    ?? planned(for: day)).map { .init(day, $0) }
-            },
+            workouts: days.flatMap { day in meant(on: day).map { .init(day, $0) } },
             week: holds.map { PastPlan.ahead($0.week, from: $0.day) } ?? [], madeOn: first?.day,
             lastWeek: Self.firstPlan(firstOfLastWeek), keptRest: keptRest)
     }

@@ -573,7 +573,7 @@ What a missed day does to the week is the user's choice (`days_can_move`):
 
 A missed easy run, ride or walk is gone, unless a rest day that it opens is still to come this week. A missed lift can move until Sunday. If no free day is left for it, it takes the place of a later easy run, ride or walk, so there is never a workout more. It never goes to the day before a planned hard run, not even with light legs. So sometimes there is no room for it, and it's gone. A missed quality or long run can move up to `key_move_days`, or to the rest day that it opens, but never at the cost of another hard run.
 
-"Not today" counts as missed from that moment on, and the days ahead are held to what the app showed before the tap. If the app is first opened in a week after a missed day, the week is laid out without that workout first. It's made up for only if every hard run keeps its day.
+"Not today" counts as missed from that moment on, and the days ahead are held to what the app showed before the tap, also on the mornings after it. So the rest of the week is the same as if the workout had simply not been done. Only a usual rest day waits until the day is over before it opens. If the app is first opened in a week after a missed day, the week is laid out without that workout first. It's made up for only if every hard run keeps its day.
 
 When last week's missed day opens a rest day, this week has what it would have had without that. Only the days change.
 
