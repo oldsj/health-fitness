@@ -4,7 +4,7 @@ How the iPhone and Apple Watch apps look, read and behave. It is called "Trainin
 
 The pictures are in [mockups/index.html](mockups/index.html). Open it in a browser, best on a phone. It needs no server and loads nothing from outside. The runner, dates and numbers there are invented and tell one story, so they agree from screen to screen. The watch lift and the watch run can be tapped through.
 
-The look of the week is newer than those pictures. It is a honeycomb of seven pieces that snap together: [mockups/snap/index.html](mockups/snap/index.html), version **B**, drawn for real in `apple/Design`. Where an older mock-up shows bricks, a wall, a color field, a shared base or a tower of weeks, [the honeycomb](#the-honeycomb) as described here wins. In that mock-up a tap places the piece. In the app it happens by itself. [mockups/round-2.html](mockups/round-2.html) is still right for four release 1 screens: Change today, a day that's getting worse, "I saw someone" and settings. For the first launch there are three ideas in [mockups/opening/index.html](mockups/opening/index.html). The owner picked **B**, "Your weeks fall into place", and [the opening](#the-opening) here is newer.
+The [week](#the-honeycomb) is a jigsaw of seven pieces, drawn in `apple/Design`. The app is newer than the mock-ups and places the piece when the workout is saved. [mockups/round-2.html](mockups/round-2.html) is still right for four release 1 screens: Change today, a day that's getting worse, "I saw someone" and settings. For the first launch there are three ideas in [mockups/opening/index.html](mockups/opening/index.html). The owner picked **B**, "Your weeks fall into place", and [the opening](#the-opening) here is newer.
 
 [recommendation.md](recommendation.md) owns the rules and [architecture.md](architecture.md) the data. If this page disagrees with them, they win. [food-and-weight.md](food-and-weight.md) has the food rules, and [records.md](records.md#where-it-shows) what the screens about bests and progress say. Filming a jump and bar speed are in [measuring.md](measuring.md), not drawn yet. How a run is recorded is in [running.md](running.md). [plan.md](plan.md) owns the order of work.
 
@@ -56,7 +56,7 @@ The look of the week is newer than those pictures. It is a honeycomb of seven pi
 
 Settings open from the ⋯ button on Today. Today and Lift both open the phone view of the workout. The standard Back button returns to the tab that opened a workout. On an open iPhone Duo, the week and its details sit side by side. Closing it keeps the selected day and the current page.
 
-**Watch:** one vertical list of pages, turned with the Crown: today's pick, its steps, how you feel, sore spots, change today. Opening the app always lands on the pick. During a lift it lands on the current set, and during a run on [the run](#during-a-run). While a run is out in Apple's app, it lands on "Out on your run".
+**On the watch**, turn the Crown to move from today's pick through its steps, how you feel, sore spots, Change today and This week. The app opens on the pick. During a lift it opens on the current set, and during a run on [the run](#during-a-run). While a run is out in Apple's app, it opens on "Out on your run".
 
 ## Which release
 
@@ -118,12 +118,12 @@ From top to bottom:
 
 1. **The day** shows the workout, weekday and length. Count a lift in sets, as in “Wednesday · 15 sets”. A lift known only to Apple Health says “Lift”. The time available can still be set in the workout options.
 2. **The reason,** one sentence from the engine. Below it, what to do in a line: "6 times 2 minutes hard". Last night is one small line there too.
-3. **[Today's open place with the piece that fits](#today-one-place-one-piece).** At regular width the week replaces the floating piece. Tap a day for its details beside the week. Today’s lift shows its sets there by default. Long notices have room to wrap and scroll in full.
+3. **[The week and today’s piece](#one-place-for-todays-piece).** Tap a day to see its details below the week, or beside it at regular width. Today’s lift shows its sets there by default. Long notices have room to wrap and scroll in full.
 4. **What to do now.** For a run or lift the phone says “Ready on your watch. Open the app there and tap Start.” A lift opens its sets and weights. For a ride, a walk or a run without the watch app, the line is “Start it in the Workout app. It shows up here by itself.”
 5. **How do you feel?** Fine, Tired, Sick. The answers scroll with the workout. [Something feels wrong](#something-feels-wrong) has its own space at the bottom. Once the workout is done, the question goes away. What you did and tomorrow’s workout come first.
 6. **What went into this:** recovery, sleep, the week so far, sore spots. With runs in it, the last 7 days of running. Each row opens its detail.
 7. **What would change it:** up to two lines.
-8. **This week** replaces the floating piece after a workout and all day on a rest day. “This week” opens the picture and a list of the seven days. “Change your week” beside the picture opens the same editor as Settings.
+8. **This week** opens the picture and a list of the seven days. “Change your week” beside the picture opens the same editor as Settings.
 9. **Change today.**
 
 | State | What differs |
@@ -353,26 +353,11 @@ The week as cells that fit together, on Today, Plan and the watch. It shows what
 
 ### The week
 
-- **Always seven cells,** one for each day, for everyone. Everyone sleeps and eats every day, whatever they train. A day without a workout is a whole rest cell, or the walk or easy ride the plan has for it. Nothing says "3 of 7", and no day looks empty.
-- **The days read like text:** left to right, row by row. Seven days are rows of 2, 3 and 2.
-- **All cells are the same size,** so a light week looks as whole as a hard one. Extra workouts never add a cell.
-- **In a cell:** the day, the icon and the minutes or, for a lift, the sets. The color says what kind of day it is.
-- **Each cell is one piece in three layers:** the workout on top, then sleep, then food. Side by side the two lower layers read as one foundation. They have the same thickness, color and strength every day and every week, for everyone, whatever the sleep or food was. No level, number or word.
-- **Small tabs** join the pieces, the same shape on every shared edge. The outside of the week is straight.
-- **Signs:** a moon and a fork beside the front join, once for the whole week. A day that short nights changed gets no moon of its own: the two arrows of a [changed day](#states) and the reason on Today are enough.
-- **A tap on a day** shows what you can do there. Read a finished run, move a workout that can move, or change the week. A day sheet shows both layers. On Today at regular width, the details sit beside the week.
-
-### Trying three puzzle weeks
-
-In a debug build on the phone, use `-week` with one of these names. Leave it out for the layered week above. The watch stays flat.
-
-| Name | What changes |
-| --- | --- |
-| `jigsaw` | Seven hexagons join with round knobs. A thin edge shows how thick each piece is |
-| `tray` | The same seven pieces sit in one tray. A moon and a fork appear once, on its front edge |
-| `classic` | Seven square pieces in staggered rows of two, three and two. Each half of a long seam meets one neighbor |
-
-Only shared edges have knobs. No piece carries sleep or food. On Today, closed or open, the loose piece has the same cuts as its place. The tray comes in with the neighbors. The day sheet shows just the piece.
+- **Seven equal pieces** fit together in rows of two, three and two. Read Monday through Sunday from left to right, starting at the top. A walk takes up as much room as a long run.
+- **Round knobs** join the six-sided pieces. Only shared edges have knobs. A slim edge catches the light on the phone. Small weeks and the watch use the same cuts, flat.
+- **On each piece** are the day, an icon and the amount if known. Lifts use sets. Other workouts use minutes. The color and icon tell the kind of workout. Food and sleep have no marks in the puzzle. Last night still has its own line on Today.
+- **Two workouts** share one piece. It shows the next workout until both are done. Plan lists the second one below the first. When the day is done, the piece shows the first workout recorded.
+- **Tap a day** to read a finished run, see its piece or change the plan. On Today the details open beside the week at regular width.
 
 ### States
 
@@ -381,17 +366,19 @@ Each one differs in form or words, not only in color.
 | State | Looks like |
 | --- | --- |
 | Planned | Gray, with its icon |
-| Today | Hollow, with a thick ring in the color of what goes in. It says "Today" |
+| Today | One solid piece with the weekday in bold rests by its empty place until the workout is saved |
 | Done | In its color, with a check until the week is over |
 | Changed | Two small arrows beside the day, only when the kind of workout changed. Another day or distance leaves no mark |
 | Skipped | A plain cell with only the day. Never a hole, and nothing to fill later |
 | Rest | Gray before, in its color from that morning. A tap explains how to change the week. A day that turns into rest keeps its cell |
 
-### Today: one place, one piece
+### One place for today's piece
 
-One open place with the icon that fits, and one piece above it, with their layers and tabs.
+Today and Plan show the same week. Look through today’s opening to the page behind it. There is no icon in the opening. On the outside, a broken line traces the missing edge. The loose piece turns a little toward the outside of the week. Thursday rests above Wednesday so the whole middle stays open.
 
-**The snap.** When the workout is saved, the other days appear around the place. The piece comes in, is pulled the last few points and clicks, and its neighbors give a little, with one short haptic. It takes about a second, and then Today is the week. It happens by itself, never by a tap that stands in for a workout. With Reduce Motion it fades in.
+Starting a workout leaves the piece where it is. During a lift, the set count comes from the lift in progress. A change puts the new workout on the piece. Rest is already in place that morning because there is nothing to finish. A skipped workout leaves a plain piece in place.
+
+**When the workout is saved**, the piece turns straight and drops into its place. The neighbors move aside a little and settle back with one short haptic. It takes under a second. The week stays in view at the same size. With Reduce Motion the piece is already in.
 
 ### Past weeks
 
@@ -407,11 +394,10 @@ A column of small flat honeycombs, the newest on top, each with its date and wha
 - No reward for a full week, no count of full weeks, no "perfect week", and nothing for training more than planned.
 - No sound, color, shape or word that makes a week look bad, whatever the sleep or food was.
 - No warning in the picture. Sore spots, limits and verdicts have their own words and places.
-- No gap that asks to be filled.
+- Only a workout still ahead today leaves an opening. Nothing stays open to make up later.
 
 ### Still open
 
-- **Two workouts on one day:** one cell, but how it shows both isn't drawn.
 - **Three icons:** a deck chair for rest, a shoe on a road for the long run and a moon for sleep. The owner has seen them but not confirmed them. Rest is a day off training and never means sleep, so its icon has no moon, bed or Z.
 - **Rearranging** in the honeycomb.
 
@@ -547,9 +533,10 @@ Apple's app has the screen during its runs, so our app can't put a button there.
 | Today, in the last 7 days before a race | Also the countdown: "5 days to your 10K" | As that day |
 | Today, race | "Race", the distance on Steps | Start |
 | Today, [waiting for the past](#waiting-for-the-past) | "Waiting for your history", how far away the pick is, how far a run may go today or why there is none, and the user's next workout | Start a run. With a lift also "Start Lift A" |
-| Today, rest | "Rest", the reason, tomorrow. From release 2 the week's cells | None |
-| Today, lift, before there are workouts in the app | "Lift", minutes, the reason, what to avoid, where to log | None |
-| Today, lift | "Lift", minutes, the reason, the workout with its exercises, and what is left out because of a sore spot | Start |
+| Today, rest | "Rest", the reason, tomorrow | None |
+| Today, lift, before there are workouts in the app | "Lift", the reason, what to avoid, where to log | None |
+| Today, lift | "Lift", sets, the reason, the workout with its exercises, and what is left out because of a sore spot | Start |
+| This week | Seven flat pieces with icons. VoiceOver reads each day in order | None |
 | Exercises, one page down from Today, lift | Each exercise with its sets, weight and plates | "Do B instead", for each other workout |
 | During a lift | [The lift logger](#watch-lift-logger), in place of all pages | The set |
 | Steps | Each part with its effort or heart rate limit. Repeats are one block: "6 times" | None |
@@ -601,7 +588,7 @@ The mock-up is [mockups/run/index.html](mockups/run/index.html), with the screen
 
 ### A piece goes in
 
-On the "Run done" screen and the lift summary, today's open place shows and the piece snaps into it in under a second, with one short haptic. It is the flat version of [the phone's](#today-one-place-one-piece), with tabs only where the piece is large enough for them. It adds no screen, no tap and no wait: the button works from the start. It happens once per workout. A workout that arrives later, from the phone or Health, is simply there.
+On the "Run done" screen and the lift summary, the piece snaps into its place in under a second, with one short haptic. It is the flat version of [the phone's piece](#one-place-for-todays-piece), with its name and amount outside the piece. Reduce Motion shows it in place. The button works from the start. It happens once per workout. A workout that arrives later, from the phone or Health, is simply there.
 
 **A rest day has no such moment.** The piece is already in place when the user wakes up, and there is no haptic. A buzz for doing nothing would ask people to look at the watch on the one day they don't need it.
 
@@ -732,10 +719,10 @@ One color per kind of day, the same in light and dark. Cells and pieces have sof
 | Chart mark, light | `#D9A000` | `#12876A` | `#D8481F` | `#2F6FD0` | open | open | `#87939C` |
 | Chart mark, dark | `#C49300` | `#14A07F` | `#D8481F` | `#4C8AE8` | open | open | `#7D8992` |
 
-| | Planned | Icon and text on it | Skipped | Text on it | Sleep layer | Sign on it | Food layer | Sign on it |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Light | `#E0E6EB` | `#526271` | `#CBD3D8` | `#3C4B55` | `#BAC5E5` | `#2B3D69` | `#A8CEC6` | `#184A43` |
-| Dark | `#394550` | `#D5DFE7` | `#55636E` | `#F3F6F8` | `#485680` | `#E3E9FF` | `#305E59` | `#D3FFF5` |
+| | Planned | Icon and text on it | Skipped | Text on it |
+| --- | --- | --- | --- | --- |
+| Light | `#E0E6EB` | `#526271` | `#CBD3D8` | `#3C4B55` |
+| Dark | `#394550` | `#D5DFE7` | `#55636E` | `#F3F6F8` |
 
 | | Text | Second text | Background | Quiet fill | Line | Stop |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -782,7 +769,7 @@ Flat scenes inside an easy or long run and a rest day, where the shape alone say
 
 ### Motion
 
-The log button settles in 0.2 seconds, and the rest only counts. A [piece goes in](#a-piece-goes-in) after a workout, and pieces slide when the week is rearranged. During a run only its numbers and the band change. Nothing else moves, and nothing is drawn again while it stands still. With Reduce Motion the drain goes down in 10 steps, the button only changes color, the piece fades in, and pieces and screens change at once.
+The log button settles in 0.2 seconds, and the rest only counts. A [piece goes in](#a-piece-goes-in) after a workout, and pieces slide when the week is rearranged. During a run only its numbers and the band change. Nothing else moves, and nothing is drawn again while it stands still. With Reduce Motion the drain goes down in 10 steps, the button only changes color, and pieces and screens change at once.
 
 ## Accessibility
 
@@ -864,4 +851,4 @@ These came up while drawing the screens. Points 1 to 3 are now in recommendation
 | 10 | Finished weeks could pile up as a tower | No. Only the top week can be read, and it looks as if it could fall. Past weeks are a column of small flat honeycombs |
 | 11 | Rest days could get the moment when a piece goes in | No. The piece is in place from the morning |
 
-**About the mock-up numbers.** Planned minutes for a run use 10.5 to 11.2 minutes a mile, by kind of run. Lift A shows 42 minutes, the invented user's own average. The default formula gives 52. Rest runs 20 times faster in the tap-through. Nothing on the page can place a call.
+**About the mock-up numbers.** Planned minutes for a run use 10.5 to 11.2 minutes a mile, by kind of run. Rest runs 20 times faster in the tap-through. Nothing on the page can place a call.

@@ -16,9 +16,9 @@ How food fits beside running, lifting and recovery, and the optional logs. The p
 
 Made for people who don't want to track. Someone who never opens a food screen gets all of it.
 
-### Food under the week
+### Food and the weekly puzzle
 
-Food and sleep are two layers under every day of [the week](ui.md#the-honeycomb), and together one base. They look the same every day, for everyone. No answer, weight, training or bad day changes it, and there is nothing in it to fill.
+The [week](ui.md#the-honeycomb) shows workouts and rest days. Food and sleep have no marks to fill in.
 
 ### Hints that earn their place
 
