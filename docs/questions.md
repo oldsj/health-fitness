@@ -2,14 +2,14 @@
 
 "How did I sleep before my best runs?" "What's left this week?" "Why am I resting today?" Claude can only answer that if it can look things up. `server/crates/tools` is the one table of what it can look up, for Claude inside the app and for an MCP server.
 
-**Nothing calls it yet.** There is no route, no MCP server and no Claude in the app, so no answer leaves the server. Before one does, [SECURITY.md](SECURITY.md) has to say who gets it and how the person agreed.
+**Who can ask:** Claude's own apps, at [an address of the server](architecture.md#claude), once the person signed in there and [said yes on their phone](#a-new-yes-for-the-connector). It is built and was tried with invented data. No server is live and no app has that page yet, so no answer goes to anybody today.
 
 **What there is on the phone** is [the page that asks](#the-page-that-asks) and the text of ["Plan with Claude"](planning.md#copy-and-paste), only in the test copy with invented data. That text is written in Swift, in `ClaudeText.swift` of `apple/AppLogic`, because the tools here are part of the server. It keeps to the same groups and to [the same list of what never goes out](#what-never-goes-out).
 
 ## Rules decide, tools report
 
 - The picks are made on the devices. A tool says what was picked and why, from what the app saved. It never works out a pick, a limit or the state of a sore spot, and it never suggests one.
-- A tool can't write, with one exception that is planned: [`propose_week`](planning.md#what-a-proposal-can-say) writes a proposal, which does nothing until the person accepts it. A tool gets a way to read one person's records and gives back an answer.
+- A tool in this table can't write. It gets a way to read one person's records and gives back an answer. Two more, [`propose_changes` and `propose_week`](planning.md#what-a-proposal-can-say), write a proposal, which does nothing until the person accepts it in the app.
 - **A pick can be older than what the person said since.** Then a tool doesn't pass on its workouts. See [Whether a pick still stands](#whether-a-pick-still-stands).
 - **Unknown is not zero.** A missing night, distance or check-in is left out of an average and counted as missing. An average says how many nights or days it rests on. With fewer than five, `before` says `few_cases`. Only a workout that Health or our own recorder has says from when to when days are known. A lift that was logged or came from a file says nothing about the days around it.
 - An answer is JSON of at most 6 KB, about at most a year. What was cut from a list is counted in `left_out`. A unit is in the name of its field, distances are in the unit of the person's profile, and weights are as they were entered.
@@ -19,9 +19,10 @@
 | Tool | What it answers |
 | --- | --- |
 | `today` | What the app picked for a day, why, and what was done |
-| `week` | Each day of a week: planned, moved, done, and what is left |
+| `week` | Each day of a week: planned, moved, done, and what is left. With the `version` that a proposal has to name, and what became of the last proposal |
 | `runs` | The runs of a time, or the fastest or longest: distance, time, pace, kind, effort |
 | `lifts` | One exercise or all: the first time, the latest, the heaviest, and how often |
+| `lift_workouts` | The person's own lift workouts with their exercises and sets, when each was last done, and which other exercises could go in |
 | `nights` | Hours asleep, sleeping heart rate and heart rate variability, with each night for up to 14 days |
 | `before` | What came before some runs or lifts, next to the usual: nights, distance, training the day before, how they felt |
 | `sore_spots` | Where, since when, the last check-ins and visits, and the state the app last gave it |
@@ -43,6 +44,8 @@ Each group has a switch, and all are off unless the caller turns them on:
 | `sleep_and_heart` | Nights, heart rates, the recovery score, and reasons that come from them |
 | `pain_and_illness` | Sore spots, check-ins, visits, being ill, warning signs, and reasons that come from them |
 | `weight_and_food` | Weight, food and the daily log. No such record exists yet, so today it opens nothing. The switch is ready for them |
+
+For Claude's own apps, the switches are on the server beside the yes, and each question is answered by what they say at that moment.
 
 An answer names the closed groups it would have used in `not_shared`. If a closed group had a part in a pick, `today` and `goal` say only: "A limit that isn't shared here is on, or may be. The app has the reason." A new reason sounds the same until it is listed.
 
@@ -66,6 +69,25 @@ An answer names the closed groups it would have used in `not_shared`. If a close
 
 This page is where the yes to real data is given. Until it is shown, Claude gets invented data only.
 
+### A new yes for the connector
+
+With the text above, the person sees all of it and shares it themselves. With [the connector](planning.md#from-the-claude-app), the server answers by itself whenever Claude asks. So the old yes doesn't count for it: the page says something else, has a switch of its own, and that one is off for everybody at first. **The server's half is built. The page isn't.** This is what it has to say:
+
+- **What it does:** "In the Claude app you can ask about your training and have it suggest changes. A suggestion waits here until you use it."
+- **What it reads:** "When you ask Claude something, it can look up your workouts, your lifts and lift workouts, your plan and your race, also older ones. Never your name, your routes or anything you typed as text."
+- **Who gets it:** "Anthropic, the company that makes Claude. Your server answers whenever Claude asks, also while this app is closed."
+- **The same switches** for sleep and heart, and for pain and illness, off at first.
+- **After "Turn on":** since when it is on, when Claude last asked, and one switch that turns it off.
+- **What turning it off doesn't do:** "From now on Claude gets nothing. What it read before is still in your chats there. You can delete those in the Claude app."
+
+How the yes works:
+
+- **The phone tells the server** (`PUT /v1/claude`), with the number of the list that the page showed and the groups that are on. Only a registered phone can. The operator can't, and neither can Claude.
+- **The server looks at it with every message.** Without a yes no record is opened, and Claude hears only that it is switched off, and where to switch it on. Turning it off counts from the next message.
+- **It counts for one list.** `LIST` in `server/crates/tools` is its number. Whoever lets more out than the page said has to raise it, and then all are off until a new yes. No test checks that yet. A phone that shows an older page is refused.
+- **It isn't a record.** It is in no sync, export or backup, so restoring a backup never switches it on again. Deleting the account deletes it.
+- **If the server can't be reached,** the page has to say that it is still on, and never show it as off before the server has answered.
+
 ## Whether a pick still stands
 
 A stop sign can be reported after a run was picked, or even started. "You have a run today" would then be wrong, and worse than admitting that a limit exists. So before `today`, `week`, `goal` and `sore_spots` go by the latest pick, `server/crates/tools/src/standing.rs` checks that it was made knowing all that the person said. That a pick was started doesn't help it: the one that knows most counts, as in [the pick to show](architecture.md#health-pain-and-feel).
@@ -82,7 +104,7 @@ If the pick doesn't stand, `picked` and `left` are "not known here", and no reas
 
 ## What never goes out
 
-- Notes and anything else that somebody typed. That includes names of exercises, because every exercise can be renamed. The ones that come with the app go by our own name for them, and the person's own are "own exercise 1", with equipment and muscles. Asking by the typed name does find them.
+- Notes and anything else that somebody typed. That includes names of exercises, because every exercise can be renamed. The ones that come with the app go by our own name for them, and the person's own are "own exercise 1", with equipment and muscles. Asking by the typed name does find them. The person's lift workouts are "lift workout 1" and so on, for the same reason.
 - IDs, and the names of devices and apps.
 - Clock times and the time zone. An answer has days.
 - The app's own sentences, its other choices and its caps. A sentence can name anything, and a cap without the other limits could sound like leave to do more.
@@ -98,3 +120,5 @@ If the pick doesn't stand, `picked` and `left` are "not known here", and no reas
 - `Records::edits` is asked for what was said in the last days, to see whether a pick still stands. It has kinds that `kinds(shared)` leaves out because their group is closed, and deleted records too. Only times and devices are read from them.
 - `today` is the date where the person is. Records hold their own days, so no time zone is needed.
 - `sent` can be anything. Input that is wrong, or that a tool doesn't take, is refused with a `Wrong`, which quotes nothing of it.
+
+`PROPOSERS` in `propose.rs` is the table of the two that write. `make` takes the same, and a new ID with the time. It gives back the `body` of the `proposal` record to save, and the answer. It saves nothing itself, and a refusal has a text for Claude that quotes nothing either.

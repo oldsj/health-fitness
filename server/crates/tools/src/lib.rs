@@ -64,7 +64,7 @@ pub const TOOLS: &[Tool] = &[
 ];
 
 /// Which list of what can go out this is. **Raise it whenever something more can,** and change the page that asks in
-/// the app with it: a yes counts only for the list that the person saw. A test notices if you forget.
+/// the app with it: a yes counts only for the list that the person saw. Nothing notices yet if you forget.
 pub const LIST: u32 = 1;
 
 /// One question.
