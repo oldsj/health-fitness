@@ -576,6 +576,8 @@ private let weight: Set = [
     server.set { $0.cuts = [nil, nil, nil, .beforeTheServer] }
     await new.run(at: after(3))
     #expect(try new.known().waitsForServer && !new.known().hasPlan && new.readings().isEmpty)
+    // The watch gets a day all the same, or it could record nothing.
+    #expect(try !new.known().isPastRead && Exchange(new.phone.store, file: new.phone.file).isDay(new.known()))
     server.set { $0.cuts = [nil, nil, nil, nil, .beforeTheServer] }
     let heard = Mutex(0)
     let store = new.phone.store
