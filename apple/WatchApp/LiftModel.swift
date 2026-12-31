@@ -95,6 +95,11 @@ final class LiftModel {
     /// The exercise that one more set would be for: the one on the screen, or the one that was just done.
     var exerciseToAddTo: LiftSession.Exercise? { flow?.exerciseToAddTo }
     var canUndo: Bool { flow?.canUndo == true }
+    var loggedTwice: LiftSession.Set? { flow?.loggedTwice }
+
+    func settle(_ set: LiftSession.Set, two: Bool) {
+        tap { try $0.settle(set, wasAnotherSet: two, now: .now) }
+    }
     /// 5 seconds of a hold count as one rep.
     var repStep: Int { flow?.repStep(of: lift?.lastLogged) ?? 1 }
     /// Nobody is told to go on with something that may be over.
@@ -516,6 +521,7 @@ final class LiftModel {
 
     /// Closes the summary.
     func close() {
+        guard loggedTwice == nil else { return }
         flow?.close(now: .now)
         schedule()
         hasChanged()

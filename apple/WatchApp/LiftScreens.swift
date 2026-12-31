@@ -13,6 +13,7 @@ enum LiftPage { case menu, others, weight, finish, heart, rest }
 struct LiftScreens: View {
     let lifting: LiftModel
     @State private var page: LiftPage?
+    @State private var asking: LiftSession.Set?
     /// Opens "Something feels wrong". It is on `Root`, so that "Stop now" stays when an emergency closes this.
     @Binding var isWrong: Bool
     /// Something was said to be sore there since it was opened.
@@ -40,10 +41,28 @@ struct LiftScreens: View {
                         RestPage(lifting: lifting, exercise: exercise, page: $page)
                     }
                 }
+            } else if let asking, asking == question, let exercise = lifting.exercise(of: asking) {
+                Message(
+                    title: "Was that one set or two?",
+                    text:
+                        "\(exercise.plan.name), \(exercise.name(of: asking, isLong: true)) · \(exercise.load(of: asking, reps: asking.result?.reps))"
+                ) {
+                    if lifting.isNotSaved { Text("That wasn’t saved. Try again.") }
+                    Button("One set") { lifting.settle(asking, two: false) }
+                        .buttonStyle(QuietButton(minHeight: 44))
+                    Button("Two sets") { lifting.settle(asking, two: true) }
+                        .buttonStyle(QuietButton(minHeight: 44))
+                }
             } else {
                 screen
             }
         }
+        .task(id: question) {
+            asking = nil
+            guard let question, (try? await Task.sleep(for: .seconds(TapGuard.pause))) != nil else { return }
+            asking = question
+        }
+        .onChange(of: asking) { lifting.notePage() }
         .onChange(of: isWrong) {
             lifting.notePage()
             guard !isWrong else { return }
@@ -56,6 +75,15 @@ struct LiftScreens: View {
         .onChange(of: lifting.mayGoOn) { if !lifting.mayGoOn { page = nil } }
         // The set of a menu may be gone, for example after a message from the phone.
         .onChange(of: lifting.lift?.state) { page = nil }
+    }
+
+    /// A set may come up while the question is waiting. The log button always gets that page.
+    private var question: LiftSession.Set? {
+        guard !isDimmed, !isWrong, page == nil else { return nil }
+        switch lifting.screen {
+        case .rest, .changeover, .nothingLeft, .summary: return lifting.loggedTwice
+        default: return nil
+        }
     }
 
     @ViewBuilder private var screen: some View {
@@ -213,6 +241,25 @@ private struct SetScreen: View {
             lifting.lift.flatMap { exercise.plan.exercise.loading(set.weight, in: $0.start.gym) } ?? " "
         let short = loading.replacing(" a side", with: "")
         return ViewThatFits(in: .horizontal) {
+            if let weight = set.weight, exercise.plan.exercise.equipment == .barbell,
+                let side = lifting.lift?.start.gym.platesOnSide(
+                    for: weight, exerciseID: exercise.plan.exercise.id),
+                side.contains(where: { $0.color != nil })
+            {
+                HStack(spacing: 4) {
+                    PlateRack(
+                        side.map {
+                            let value = Weight(milli: $0.weight, unit: weight.unit)
+                            return PlateStamp(
+                                value.value.formatted(.number.precision(.fractionLength(0...3))),
+                                size: value.value(in: .kg) / 25,
+                                paint: $0.color.flatMap { .init(rawValue: $0.rawValue) })
+                        }, style: .line)
+                    Text("a side")
+                    Spacer(minLength: 0)
+                    heartRate
+                }
+            }
             HStack(spacing: 6) {
                 Text(loading)
                 Spacer(minLength: 0)
