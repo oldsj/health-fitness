@@ -64,9 +64,12 @@ struct HistoryPage: View {
     private func progress(_ cards: [RecordCard], active: RecordKey?) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
+                let top =
+                    size.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
+                top {
                     ScreenTitle("Progress")
-                    Spacer(minLength: 4)
+                    if !size.isAccessibilitySize { Spacer(minLength: 4) }
                     Button {
                         editor = ResultEntry(new: model)
                     } label: {
@@ -214,6 +217,7 @@ private struct ProgressRow: View {
                     line("Next", next)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.quietText)
                 .accessibilityHidden(true)
         }

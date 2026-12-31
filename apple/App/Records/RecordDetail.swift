@@ -36,8 +36,8 @@ struct RecordDetail: View {
                         Spacer()
                         Text(card.value(best)).font(.title2.bold()).monospacedDigit()
                     }
-                    Text("\(best.day.longText()) · \(card.source(best))").foregroundStyle(.quietText)
-                        .padding(.top, -10)
+                    Text("\(best.day.shortText(asOf: card.today)) · \(card.source(best))")
+                        .foregroundStyle(.quietText).padding(.top, -10)
                 }
                 results
             }
