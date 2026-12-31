@@ -44,7 +44,7 @@ Apple's estimate, from walks, runs and hikes outdoors. The range for age and sex
 
 So there are two, side by side: "Blood age" with the date of the test, and "Fitness age" as a range. Each says how sure it is and what it was made from. They change no pick. Before it is built, the numbers of the formula are checked against the paper's own table, and its worked example is a test.
 
-Blood values are typed in or read from Apple's health records. They stay on the phone, as [weight does](SECURITY.md#health-data).
+Blood values are typed in or read from Apple's health records. They aren't sent, as with [weight](SECURITY.md#health-data).
 
 ## What Bevel shows that we don't plan
 
@@ -82,7 +82,7 @@ Someone may have a dashboard at home that needs their health data. Our app reads
 - **It fills gaps by itself.** The app keeps a list of days for each kind, and a day is done only when the place has confirmed it. A place that is only reachable at home gets everything later. A day whose data changes is sent again. Sending twice changes nothing there.
 - **It never stops quietly.** After 2 days without a confirmed delivery although there is something to send, Settings and Today say which kind is waiting since when, and why.
 - **The format is our own and open,** like the [export](../schemas/README.md), in small parts of at most a day, so that nothing needs much memory to read.
-- **Weight and raw heart rate** otherwise [never leave the phone](SECURITY.md#health-data). This is the one exception, each with its own switch, and it needs [OK 8](plan.md#points-that-need-the-owners-explicit-ok).
+- **Weight and raw heart rate** [aren't sent anywhere else](SECURITY.md#health-data). This is the one exception, each with its own switch, and it needs [OK 8](plan.md#points-that-need-the-owners-explicit-ok).
 
 ## When the other apps go
 
@@ -102,7 +102,7 @@ Someone may have a dashboard at home that needs their health data. Our app reads
 | The six, VO2 max, the load, also per muscle group, the trends and the widget are in daily use | The owner still opens Bevel for one of them |
 | **Two weeks side by side,** below | |
 
-**The two weeks** can start as soon as our score is on the phone. Each morning the check page asks once what Bevel says: low, middle or high. It stays on the phone and is deleted at the end. Then the page shows both beside how the user felt.
+**The two weeks** can start as soon as our score is on the phone. Each morning the check page asks once what Bevel says: low, middle or high. It isn't sent, and is deleted at the end. Then the page shows both beside how the user felt.
 
 - **Good enough:** in at least 11 of 14 mornings both are in the same band or ours is the more careful one. (Judgment.)
 - **To look into:** each morning when ours said "ready", Bevel said "low" and the user felt tired. Two of them stop the switch until the reason is found.

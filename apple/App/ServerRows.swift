@@ -70,10 +70,10 @@ private struct ServerSection: View {
         nights, with sleep, heart rate and HRV. How you feel, your sore spots, and what a doctor or physio said \
         about them. Your answers and notes, your week, your goals, and what the app picked for each day.
 
-        Body weight, routes and every other reading from Apple Health stay on this iPhone. Nothing is sent before \
+        Body weight, routes and your other readings from Apple Health aren't included. Nothing is sent before \
         you tap the button.
 
-        The key is the service token that was made for this iPhone. It stays on this iPhone and isn't shown again.
+        The key is the service token that was made for this iPhone. It is saved on this iPhone and isn't shown again.
         """
     private static let asking = """
         It's yours if you logged lifts with this app before, on another iPhone or before you installed it again. \

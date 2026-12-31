@@ -74,7 +74,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 61 | **The rules in one Rust core,** for phone, watch, server and later Android | No | 52 | 14 to 29 | |
 | 58 | **Plan with Claude by copy and paste,** and paste a plan you already have | Partly | 7, 45 | 14 to 29 | |
 | 59 | **Plan with Claude inside the app,** with the person's own key | Yes | 58, 61 | 14 to 29 | |
-| 41 | Optional logs: rules, and storage that stays on the phone | No | Gate 1, 4, 24 | 11 to 23 | |
+| 41 | Optional logs: rules, and storage that isn't synced | No | Gate 1, 4, 24 | 11 to 23 | |
 | 42 | Optional logs on the phone | Yes | 8, 12, 41 | 13 to 23 | |
 | 43 | "Say more": typed words become suggested taps | Yes | 42 | 13 to 26 | 40 sentences |
 | | **Gate 2** | | | | |
@@ -164,7 +164,7 @@ Work stops at each one until the owner says yes. An agent's message is never a y
 |---|---|---|
 | **OK 1** | The repo goes public. **Given by the owner on 2026-12-24,** if the full check of its content and history is clean | Everything in it is public for good |
 | **OK 2** | The test app reads real Health data, in step 5. **Given by the owner on 2026-12-23,** for reading on the owner's own devices, with nothing sent | It shows counts and times on the devices and stores nothing |
-| **OK 3** | The first wrist version loads real history, in step 7 | It stays on the phone and watch |
+| **OK 3** | The first wrist version loads real history, in step 7 | It goes to the phone and watch |
 | **OK 4** | The first deploy to Cloudflare, in step 21 | Invented data only |
 | **OK 5** | Real data goes to the server, in step 21 | From here on Cloudflare holds a copy |
 | **OK 6** | Import of the real StrongLifts file, in step 22 | Can be undone as a batch |
@@ -362,7 +362,7 @@ None of them stops the first wrist version.
   - Health import of runs, rides, walks and lifts, newest month first, safe to stop and resume. [Duplicates](architecture.md#duplicates-and-other-apps) are counted once. Each workout keeps whether it was indoors and its time without pauses.
   - "What I found": how many of each kind. With runs: usual week, longest run in 30 days, today's cap. Runs can be marked as a race or left out.
   - The Today screen with [the week](ui.md#the-week) and Change today. The pictures are already in `apple/Design`; this step gives them real days. The sore spots part of Body: opening an issue, check-in, "I saw someone". The Plan, Lift and History tabs stay hidden until their steps.
-  - A page "The last 30 mornings": for each day, what the app would have picked with only what was known that morning, beside what the user did. No recovery score, and past feel and pain are left out. It stays on the phone. The full check is step 9.
+  - A page "The last 30 mornings": for each day, what the app would have picked with only what was known that morning, beside what the user did. No recovery score, and past feel and pain are left out. It isn't sent. The full check is step 9.
   - The settings screen in [ui.md](ui.md).
   - Export and import, and the days left on this build. A new phone offers the import on its first page.
   - The database, and the copy kept before an upgrade, with file protection "until first unlock" and left out of device backups ([why](architecture.md#privacy-backup-and-deletion)).
@@ -513,7 +513,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 ### 41. Optional logs: rules and storage
 
-- **Builds:** [which question is on when](food-and-weight.md#optional-logs), the sentence about drinks and the two messages. The kinds `day_log`, `week_food` and `log_setting` in a new migration, as the first records that [never leave the phone](food-and-weight.md#for-builders). Step 26 uses the same way for weight.
+- **Builds:** [which question is on when](food-and-weight.md#optional-logs), the sentence about drinks and the two messages. The kinds `day_log`, `week_food` and `log_setting` in a new migration, as the first records that [aren't sent](food-and-weight.md#for-builders). Step 26 uses the same way for weight.
 - **Done when:**
   - Every pick, and the picture of the week, is the same with any log and with none.
   - Sync, the server's schemas and the watch refuse all three kinds, with a guarded test. They come back the same from a saved copy, and are missing from one saved without them. A new phone that syncs with the server doesn't have them.
@@ -787,7 +787,7 @@ Light, because there is one user and the design will change. No tests of screens
 | Sign-in: wrong, used, expired and revoked | 16, 21 |
 | Delete removes everything, and only that user's data | 16 |
 | Import never guesses and never drops silently | 17 |
-| The limits on losing weight, and weight and the logs staying on the phone | 25, 26, 41, 42 |
+| The limits on losing weight, and weight and the logs not being sent | 25, 26, 41, 42 |
 | Video and raw motion are deleted, and never in sync, the export or a log | 33 to 36 |
 
 A bug that reached the owner gets a test. Everything in architecture.md marked "by hand" is checked on the real devices, in the test copy.

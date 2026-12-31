@@ -201,7 +201,7 @@ struct BeforeFirstRun: View {
         Message(
             title: "Your first run",
             text:
-                "Your watch now asks for two things: to save the run in Health, and to use your location for its route. The route goes to Health and nowhere else."
+                "Your watch now asks for two things: to save the run in Health, and to use your location for its route, which is saved with the run."
         ) {
             Button("Go on", action: goOn).buttonStyle(.main)
             Button("Not now", action: notNow).buttonStyle(.quiet)

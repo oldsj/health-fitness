@@ -99,8 +99,8 @@ struct SourcesScreen: View {
             } footer: {
                 Text(
                     """
-                    \(model.whereHealthStays) To change what the app may read, open the Health app, \
-                    tap your picture, then Apps.
+                    To change what the app may read, open the Health app, tap your picture, then \
+                    Apps.\(model.whereHealthGoes)
                     """)
             }
             Section {
@@ -179,7 +179,7 @@ struct HealthKindsScreen: View {
                 } footer: {
                     Text(
                         """
-                        One value a day of each, only on this iPhone. Today's workout is picked from your workouts, \
+                        One value a day of each. Today's workout is picked from your workouts, \
                         sleep, heart rate and its variability, and effort. The rest changes nothing yet. \
                         Not asked for: doctor's records, medications, cycle and sexual health, and mood.
                         """)
@@ -221,9 +221,6 @@ struct MoreHealth: View {
                 }
             ) {
                 Section {
-                    line(
-                        "iphone", "All of this stays on this iPhone. None of it goes to a server or to an AI."
-                    )
                     line("hexagon", "Today's workout is picked from the same things as before.")
                     line(
                         "eye.slash",

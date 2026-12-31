@@ -737,11 +737,9 @@ final class AppModel {
         _ = attempt("Something can't be read") { try loadMany(isUnseen: isUnseen) }
     }
 
-    /// What is worked out from Health goes to the server too, once the user turned that on.
-    var whereHealthStays: String {
-        server?.link?.isOn == true
-            ? "It stays on this iPhone, your watch and your own server."
-            : "It stays on this iPhone and your watch."
+    /// Where Health data is sent, for the texts that name it. Never a promise about where it stays.
+    var whereHealthGoes: String {
+        server?.link?.isOn == true ? " Your workouts and nights are sent to your own server." : ""
     }
 
     func startSending(with key: ServerKey) async {

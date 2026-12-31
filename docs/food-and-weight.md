@@ -95,7 +95,7 @@ Under the taps is a line, "Say more". Someone types "burger, two beers, slept ba
 - **A suggestion is not an answer.** It gets a dashed outline and "From your words. Right?". One tap saves it. Without a tap nothing is saved except the words.
 - **What wasn't said stays open.** A burger doesn't say whether protein was enough all day.
 - **The words are kept** as that day's note. They can be changed or deleted, and "Keep my words" can be turned off.
-- **The words never leave the phone.** No server, not Apple's either, and no assistant. One exception isn't ours: with some languages and settings, Apple's dictation sends speech to Apple.
+- **The words aren't sent.** No server, not Apple's either, and no assistant. One exception isn't ours: with some languages and settings, Apple's dictation sends speech to Apple.
 - **The model decides nothing.** It can only pick from the answers to the questions that are on.
 - **Nobody reads along.** Under the field: "Nobody reads this. If something feels wrong, tap here." It opens [Something feels wrong](ui.md#something-feels-wrong).
 - **Without the model** the line is kept as a note, and the taps work as always. It needs an iPhone 15 Pro, or an iPhone 16 or later, with Apple Intelligence on, downloaded, and in one of its languages.
@@ -251,9 +251,9 @@ After an answer on the left, or a second pause in one cut:
 
 *This will change: the [server is to be the home](architecture.md#what-the-server-is-for) of the whole record, weight too. The rule below holds until its replacement is built and tested.*
 
-**Weight never leaves the phone by itself.** Not to the watch, not to our server, and not into a pick or its reasons, which are synced. The one exception is a file the user saves by hand. Readings stay in Apple Health and are never copied into our database. Our server only learns that a cut is on, and its dates.
+**Weight isn't sent.** Not to the watch, not to our server, and not into a pick or its reasons, which are synced. The one exception is a file the user saves by hand. Readings stay in Apple Health and are never copied into our database. Our server only learns that a cut is on, and its dates.
 
-**The optional logs don't leave it either:** no answer, no words, not even which questions are on. That a question about drinks is hidden can say as much as an answer.
+**The optional logs aren't sent either:** no answer, no words, not even which questions are on. That a question about drinks is hidden can say as much as an answer.
 
 | | What it means |
 | --- | --- |

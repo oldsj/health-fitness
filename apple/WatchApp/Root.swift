@@ -55,7 +55,7 @@ struct Root: View {
         .alert("A run can't be read", isPresented: .constant(model.recorder.hasUnreadRun)) {
             Button("OK") { model.recorder.noted() }
         } message: {
-            Text("It stays on your watch. A newer version of the app may open it.")
+            Text("Nothing was deleted. A newer version of the app may open it.")
         }
         .onChange(of: phase, initial: true) {
             if phase == .background { wasAway = true }

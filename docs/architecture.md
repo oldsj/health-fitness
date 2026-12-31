@@ -54,7 +54,7 @@ flowchart LR
 
 ### Why the engine is on the devices
 
-- **Health data exists only on the devices.** A server engine could only see what the phone last uploaded.
+- **Apple Health can be read only on the devices.** A server engine could only see what the phone last uploaded.
 - **The phone is often locked when the pick is needed.** HealthKit data can't be read while the phone is locked ([Apple Platform Security](https://support.apple.com/guide/security/protecting-access-to-users-health-data-sec88be9900f/web)). The watch is unlocked on the wrist and recorded last night's heart rate variability (HRV) and sleep itself.
 - **It must work with no network.** Early morning, on a trail, or in a gym basement.
 - **The rules are small and deterministic.** They need no server compute.
@@ -146,7 +146,7 @@ It is the home of the whole record: runs, lifts, nights, check-ins, sore spots, 
 
 - **The rules still run on the devices.** What is logged is saved there first and sent when there is signal. The server never decides a workout and never ends a pain stop.
 - **Today it isn't live,** and the phone sends it nothing. Until then the phone has the only full record, with a [file export](#before-the-server-ships).
-- **Weight and food belong there too, but don't go there yet.** They stay on the phone, as [food-and-weight.md](food-and-weight.md) says, until new guards for them are written and tested. The old guard is replaced then, not dropped.
+- **Weight and food belong there too, but don't go there yet.** They aren't sent, as [food-and-weight.md](food-and-weight.md) says, until new guards for them are written and tested. The old guard is replaced then, not dropped.
 
 | Release 3 | Later |
 |---|---|
@@ -954,7 +954,7 @@ Built and tested with invented data. Nothing is deployed yet.
 
 ### Privacy, backup and deletion
 
-- **Upload less.** Send daily numbers, workout summaries, pain and feel check-ins, goals, plans and lift logs. Raw heart rate stays in Health, and so do [GPS routes](running.md#where-the-route-is-kept), which our app never keeps. Weight, food answers and the daily log [stay on the phone](food-and-weight.md#privacy). [Video and raw motion](measuring.md#video-and-motion-data) are never uploaded or kept.
+- **Upload less.** Send daily numbers, workout summaries, pain and feel check-ins, goals, plans and lift logs. Raw heart rate isn't sent, and neither are [GPS routes](running.md#where-the-route-is-kept), which our app never keeps. Weight, food answers and the daily log [aren't sent yet](food-and-weight.md#privacy). [Video and raw motion](measuring.md#video-and-motion-data) are never uploaded or kept.
 - **No iCloud.** Apps may not store personal health information there ([guideline 5.1.3](https://developer.apple.com/app-store/review/guidelines/)). Don't use CloudKit, and exclude our database from device backups. That is a cautious reading of the rule, and it makes our server the only automatic backup, beside a folder that [the user picks](#before-the-server-ships).
 - **Encryption.** TLS in transit. Cloudflare [encrypts Durable Object data at rest](https://developers.cloudflare.com/durable-objects/reference/data-security/) with its own keys, and the Worker does so first [with ours](#encryption-with-our-own-key). Encrypting on the phone would keep Cloudflare from reading the data but would rule out a web view, and a lost key would mean lost data. Not planned.
 - **On the device,** use file protection "until first unlock". The phone must be able to save sets while locked.
