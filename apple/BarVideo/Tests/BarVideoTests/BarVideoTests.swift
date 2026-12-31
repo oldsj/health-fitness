@@ -12,6 +12,10 @@ import Testing
     #expect(abs(answer.rate - 240) < 0.5)
     #expect(answer.reps.count == 1)
     let rep = try #require(answer.reps.first)
+    // Drawn 1100 from the top and in the middle of a picture that is 720 wide.
+    #expect(abs(answer.plate.x - 0.5) < 0.005)
+    #expect(abs(answer.plate.y - 1100 / 720) < 0.005)
+    #expect(abs(answer.plate.radius - 0.2) < 0.005)
     #expect(abs(rep.peak.speed - 2.5) < 0.05)
     #expect(abs(rep.top.height - (Drawn.radius + 1.2)) < 0.01)
     #expect(abs(rep.caught.height - (Drawn.radius + 1.08)) < 0.01)

@@ -59,6 +59,7 @@ let cleans = try await BarVideo.cleans(in: AVURLAsset(url: file)) { progress in 
 ```
 
 - **It gives the reps,** each with its path, or throws a `BarError` whose `reason` can be shown as it is. Canceling the task stops it. Nothing is logged, and no frame is written to disk.
+- **`plate` is the plate's circle in the upright picture,** at the moment the first rep begins, to draw over the video: the middle from the left, the middle from the top and the radius, all as parts of the picture's width. If the circle isn't on the rim, the numbers are wrong too. That rep's path starts in its middle, and the radius is half the plate's size, so the path can be drawn with the same numbers. That is rough, because it leaves out how the camera is tilted.
 - **Frames are made smaller while they are decoded,** to at most 960 on the long side. A video that lies on its side isn't turned: the edges are.
 - **A video in HDR** is changed to normal colors first, or a plate would look pale. This hasn't been tried with a real one.
 - **The app has to stay in front.** iOS takes the decoder away from an app in the background, and then the reason says so.

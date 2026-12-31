@@ -92,12 +92,26 @@ pub struct BarClean {
     pub interrupted: bool,
 }
 
+/// The plate in the upright picture, to draw over the video. The path of the first rep starts in its middle, and its radius
+/// is half of the plate's real size, so the path can be drawn with it too.
+#[derive(uniffi::Record)]
+pub struct BarPlate {
+    /// Seconds in the clip: where the first rep begins.
+    pub time: f64,
+    /// The middle, from the left. This and the next two are parts of the picture's width.
+    pub x: f64,
+    /// The middle, from the top.
+    pub y: f64,
+    pub radius: f64,
+}
+
 #[derive(uniffi::Record)]
 pub struct BarCleans {
     /// Frames a second.
     pub rate: f64,
     /// How far the camera looked up, in degrees: given, or worked out from the plate.
     pub tilt: f64,
+    pub plate: BarPlate,
     /// At least one.
     pub reps: Vec<BarClean>,
 }
@@ -129,8 +143,20 @@ pub struct BarLoweredSet {
     pub rate: f64,
     /// How far the camera looked up, in degrees: given, or worked out from the plate.
     pub tilt: f64,
+    pub plate: BarPlate,
     /// At least one.
     pub reps: Vec<BarLowered>,
+}
+
+impl From<bar::Circle> for BarPlate {
+    fn from(c: bar::Circle) -> Self {
+        Self {
+            time: c.time,
+            x: c.x,
+            y: c.y,
+            radius: c.radius,
+        }
+    }
 }
 
 impl From<bar::Point> for BarPoint {
@@ -249,6 +275,7 @@ impl BarClip {
             Ok(BarCleans {
                 rate: cleans.rate,
                 tilt: cleans.tilt,
+                plate: cleans.plate.into(),
                 reps: cleans.reps.into_iter().map(Into::into).collect(),
             })
         })
@@ -261,6 +288,7 @@ impl BarClip {
             Ok(BarLoweredSet {
                 rate: set.rate,
                 tilt: set.tilt,
+                plate: set.plate.into(),
                 reps: set.reps.into_iter().map(Into::into).collect(),
             })
         })

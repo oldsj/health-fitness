@@ -54,6 +54,8 @@ fn a_black_plate_in_front_of_a_window() {
         assert!((rep.distance - 0.5).abs() < 0.01, "{}", rep.distance);
         // 1.875 × 0.5 m in 0.8 s, at the middle of the way up.
         assert!((rep.peak.speed - 1.172).abs() < 0.03, "{}", rep.peak.speed);
+        // 45 pixels in a picture that is 270 wide.
+        assert!((set.plate.radius - 1. / 6.).abs() < 0.004);
     }
 }
 

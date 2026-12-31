@@ -1,5 +1,5 @@
 //! A clip, frame by frame.
-use crate::{Reason, Sample, cadence, clean, dark, lowered, plate, track};
+use crate::{Point, Reason, Sample, cadence, clean, dark, lowered, plate, track};
 
 const UNREADABLE: Reason = "Could not read the video.";
 /// The longest side of a frame. The steps for finding an edge are made for pictures up to this size.
@@ -128,6 +128,18 @@ pub struct Clip {
     frames: Vec<Frame>,
 }
 
+/// The plate in the upright picture, to draw over the video. A path starts in its middle, and its radius is half of
+/// `plate_mm`, so the path can be drawn with it too.
+#[derive(Clone, Copy, Debug)]
+pub struct Circle {
+    /// Seconds in the clip: where the first rep begins.
+    pub time: f64,
+    /// The middle from the left, the middle from the top, and the radius. All three are parts of the picture's width.
+    pub x: f64,
+    pub y: f64,
+    pub radius: f64,
+}
+
 /// The reps in a clip.
 #[derive(Debug)]
 pub struct Set<Rep> {
@@ -135,6 +147,7 @@ pub struct Set<Rep> {
     pub rate: f64,
     /// Degrees, given or worked out.
     pub tilt: f64,
+    pub plate: Circle,
     pub reps: Vec<Rep>,
 }
 
@@ -176,20 +189,23 @@ impl Clip {
 
     /// The power cleans, from every `step`th frame.
     pub fn cleans(&self, step: usize) -> Result<Set<clean::Rep>, Reason> {
-        self.set(step, |samples| {
-            clean::measure(samples, self.setup.plate_mm / 2000.)
-        })
+        self.set(
+            step,
+            |samples| clean::measure(samples, self.setup.plate_mm / 2000.),
+            |rep| &rep.path,
+        )
     }
 
     /// The reps of a squat, a bench press or another lift that is lowered first, from every `step`th frame.
     pub fn lowered(&self, step: usize) -> Result<Set<lowered::Rep>, Reason> {
-        self.set(step, lowered::measure)
+        self.set(step, lowered::measure, |rep| &rep.path)
     }
 
     fn set<Rep>(
         &self,
         step: usize,
         measure: impl Fn(&[Sample]) -> Result<Vec<Rep>, Reason>,
+        path: impl Fn(&Rep) -> &[Point],
     ) -> Result<Set<Rep>, Reason> {
         let mut frames: Vec<_> = self.frames.iter().collect();
         frames.sort_by(|a, b| a.time.total_cmp(&b.time));
@@ -203,8 +219,29 @@ impl Clip {
             tilt: self.setup.tilt,
             radius: self.setup.plate_mm / 2000.,
         };
-        let (samples, tilt) = track::positions(&frames, &camera)?;
+        let (samples, tilt, active) = track::positions(&frames, &camera)?;
         let reps = measure(&samples)?;
-        Ok(Set { rate, tilt, reps })
+        let start = reps.first().and_then(|rep| path(rep).first());
+        let time = start.ok_or(UNREADABLE)?.time;
+        let (_, plate) = active
+            .iter()
+            .rfind(|(i, _)| frames[*i].time <= time)
+            .ok_or(UNREADABLE)?;
+        let (mut x, mut y) = (plate.circle.0 + 0.5, plate.circle.1 + 0.5);
+        let (mut width, mut height) = (width as f64, height as f64);
+        for _ in 0..self.setup.turns % 4 {
+            (x, y, width, height) = (height - y, x, height, width);
+        }
+        Ok(Set {
+            rate,
+            tilt,
+            plate: Circle {
+                time,
+                x: x / width,
+                y: y / width,
+                radius: plate.circle.2 / width,
+            },
+            reps,
+        })
     }
 }

@@ -5,7 +5,8 @@ use crate::{
     plate::{self, Circle, Plate, XY},
 };
 
-type Track<'a> = Vec<(usize, &'a Plate)>;
+/// Which frame, and the plate in it.
+pub type Track<'a> = Vec<(usize, &'a Plate)>;
 
 fn motion(track: &Track) -> f64 {
     let start = track[0].1.circle;
@@ -184,7 +185,11 @@ fn calibrate(rims: &[Rim], cam: &Camera) -> Result<(f64, f64, f64), Reason> {
     Ok((b, tilt, mean))
 }
 
-pub fn positions(frames: &[&Frame], cam: &Camera) -> Result<(Vec<Sample>, f64), Reason> {
+/// Where the bar was, the camera's tilt, and the plate that it was read from.
+pub fn positions<'a>(
+    frames: &[&'a Frame],
+    cam: &Camera,
+) -> Result<(Vec<Sample>, f64, Track<'a>), Reason> {
     // A color is the surest sign, so a dark plate only counts if nothing with a color moved.
     let active = match moving(frames, |f| &f.plates) {
         Err(why) if [NONE, STAYS, RING].contains(&why) => {
@@ -237,5 +242,5 @@ pub fn positions(frames: &[&Frame], cam: &Camera) -> Result<(Vec<Sample>, f64), 
     if clear >= 4 && narrow * 2 > clear {
         return Err("The plate looks narrow. Film square to its side.");
     }
-    Ok((samples, tilt.to_degrees()))
+    Ok((samples, tilt.to_degrees(), active))
 }

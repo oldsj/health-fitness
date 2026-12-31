@@ -11,7 +11,7 @@ pub mod lowered;
 mod plate;
 mod track;
 
-pub use clip::{Clip, Frame, Layout, Picture, Set, Setup, Side};
+pub use clip::{Circle, Clip, Frame, Layout, Picture, Set, Setup, Side};
 
 /// Why there is no number, in plain words.
 pub type Reason = &'static str;
