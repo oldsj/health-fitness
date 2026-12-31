@@ -207,7 +207,7 @@ Phone on a tripod, about 3 m to the side, at the height of the middle of the lif
 
 ## Video and motion data
 
-- **All on the phone and watch.** Video is worked on where it was filmed. No server, no cloud model.
+- **Video is worked on where it was filmed.** It isn't sent to a server or a cloud model.
 - **Deleted when you leave the result** in the test app, or sooner if you tap Delete or Save to Photos. Anything left over from a crash is deleted at the next start.
 - **Keeping it** puts it in the user's own Photos. The app says that Photos may copy it to iCloud. It keeps no copy.
 - **Never in sync, a backup, the export file or a log.** Only numbers are stored.

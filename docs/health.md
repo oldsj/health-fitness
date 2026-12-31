@@ -2,7 +2,7 @@
 
 The app asks once, in one go, for pretty much everything that Apple lets an app read. It only reads: nothing new is written. The runs and lifts that it records itself are saved to Health as before, and nothing else is.
 
-**All of it stays on the user's own iPhone, also what nothing uses yet.** The daily values below never go to the watch, the server and its tools, a log, a spreadsheet file, a saved copy or an AI. Sending any of it anywhere needs a page of its own on which the user says yes first, and that page doesn't exist.
+**Where it goes now:** the daily values below are in the app's database on the phone. The app doesn't send them to the watch, the server and its tools, a log, a spreadsheet file, a saved copy or an AI. Sending any of it needs a page of its own on which the user says yes first, and that page doesn't exist yet. This is how it is built today and no promise to the user: the [server is to be the home](architecture.md#what-the-server-is-for) of the whole record. So no text in the app says that data stays on the device.
 
 **What the pick is made from** is only this, as before: workouts, sleep, heart rate, heart rate variability with the beats it is worked out from, walking and running distance, and effort. How is in [recommendation.md](recommendation.md). No other kind changes a pick. A test holds that.
 
