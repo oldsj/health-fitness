@@ -203,7 +203,7 @@ extension LiftBook {
 
         var weight = track.weight
         if limit.kind != .none || needs.mode == .maintain || needs.mode == .taper || needs.mostSets != nil {
-            weight = weight?.lighter(of: track.lastWeight)
+            weight = weight?.lighter(of: track.lastInEverySet)
         }
         weight = weight.flatMap { loads.fit($0) }
         if weight == nil, track.weight != nil { notes.append(.nothingToLoad) }
@@ -223,7 +223,7 @@ extension LiftBook {
         }
         if limit.mustBeLighter {
             guard let weight, let full = track.weight,
-                weight.isLighter(than: full.lighter(of: track.lastWeight))
+                weight.isLighter(than: full.lighter(of: track.lastInEverySet))
             else { return nil }
         }
         if let area = limit.area {

@@ -87,33 +87,11 @@ struct WorkoutEditor: View {
             .sheetButtons(isReady: draft.isReady, save: save)
             .interactiveDismissDisabled(original != nil && draft != original)
             .onAppear { original = original ?? draft }
-            .confirmationDialog(
-                "Which weight stays?",
-                isPresented: Binding {
-                    question != nil
-                } set: {
-                    if !$0 { question = nil }
-                },
-                titleVisibility: .visible, presenting: question?.choices.first
-            ) { choice in
-                ForEach(choice.tracks.sorted { $0.key < $1.key }, id: \.key) { id, track in
-                    Button(track.weight?.text(equipment(choice)) ?? "Find a new one") {
-                        keeping.insert(id)
-                        if save() { dismiss() }
-                    }
-                }
-            } message: { choice in
-                Text(
-                    """
-                    \(draft.exercise(choice.exercise.text)?.name ?? "This exercise") now has the same sets in two \
-                    workouts, so it goes on with one weight.
-                    """)
+            .asksWhichWeight($question, in: draft) { id in
+                keeping.insert(id)
+                if save() { dismiss() }
             }
         }
-    }
-
-    private func equipment(_ choice: TrackChoice) -> LiftEquipment {
-        draft.exercise(choice.exercise.text)?.rules.equipment ?? .barbell
     }
 
     private func save() -> Bool {
@@ -250,41 +228,20 @@ struct SlotEditor: View {
 
     // MARK: Sets
 
-    private enum Style: Hashable { case straight, top, ramp }
-
-    private func style(_ slot: LiftSlot) -> Binding<Style> {
+    private func style(_ slot: LiftSlot) -> Binding<SetStyle> {
         Binding {
-            switch (self.slot ?? slot).scheme {
-            case .straight: .straight
-            case .topAndBackoff: .top
-            case .ramp: .ramp
-            }
+            (self.slot ?? slot).scheme.style
         } set: { style in
             guard let index = draft.slots.firstIndex(where: { $0.id == id }) else { return }
-            let count = max(2, slot.scheme.setCount)
-            draft.slots[index].scheme =
-                switch style {
-                case .straight: .straight(sets: count)
-                case .top:
-                    .topAndBackoff(
-                        backoffs: count - 1, reps: slot.target.isSeconds ? slot.target : RepTarget(8))
-                case .ramp: .ramp(percents: Self.percents(count - 1))
-                }
+            draft.slots[index].change(to: style, draft.exercise(slot.exerciseID))
         }
-    }
-
-    /// Even steps up to the last set.
-    private static func percents(_ count: Int) -> [Int] {
-        (0..<count).map { max(40, 100 - 15 * (count - $0)) }
     }
 
     @ViewBuilder private func sets(_ slot: LiftSlot) -> some View {
         let scheme = change(\.scheme, slot)
         Section {
             Picker("Kind of sets", selection: style(slot)) {
-                Text("All the same").tag(Style.straight)
-                Text("Top set, then lighter").tag(Style.top)
-                Text("Each heavier").tag(Style.ramp)
+                ForEach([SetStyle.straight, .top, .ramp], id: \.self) { Text($0.name).tag($0) }
             }
             // Its own page, because a menu cuts the words short with large text.
             .pickerStyle(.navigationLink)
@@ -294,7 +251,7 @@ struct SlotEditor: View {
             case .topAndBackoff: EmptyView()
             case .ramp(let percents):
                 stepper("Sets before the last", percents.count, 1...6) {
-                    scheme.wrappedValue = .ramp(percents: Self.percents($0))
+                    scheme.wrappedValue = .evenRamp($0)
                 }
                 ForEach(percents.indices, id: \.self) { index in
                     stepper("Set \(index + 1)", percents[index], 10...95, by: 5, "% of the last") {
@@ -305,7 +262,8 @@ struct SlotEditor: View {
                 }
             }
             TargetRows(
-                name: slot.scheme.isTop ? "Reps in the top set" : "Reps", target: change(\.target, slot))
+                name: slot.scheme.style == .top ? "Reps in the top set" : "Reps",
+                target: change(\.target, slot))
         } header: {
             Text("Sets and reps")
         }
@@ -331,10 +289,6 @@ struct SlotEditor: View {
             }
         }
     }
-}
-
-extension SetScheme {
-    fileprivate var isTop: Bool { if case .topAndBackoff = self { true } else { false } }
 }
 
 /// A stepper with its number, which wraps with large text.

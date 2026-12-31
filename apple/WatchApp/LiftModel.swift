@@ -48,8 +48,6 @@ final class LiftModel {
     private(set) var results: [LiftResult] = []
     /// The last tap didn't reach the disk.
     private(set) var isNotSaved = false
-    /// The first tap on the reps gives them the Crown.
-    private(set) var hasCrown = false
     private(set) var recorder: LiftRecorder?
 
     private var rest: LiftSession.Break?
@@ -64,7 +62,7 @@ final class LiftModel {
     private var chosen: RecordID?
     /// Nothing is being recorded: nothing was found after a launch, or it ended in a long break.
     @ObservationIgnored private var recordsFromNextSet = false
-    /// When a tap last changed the reps or logged a set.
+    /// When a tap last logged a set.
     private var lastTap = Date.distantPast
     @ObservationIgnored private var taps = TapGuard()
     /// Chosen on the weight page, but not with Done yet. It is here because that page goes away with the wrist
@@ -83,8 +81,7 @@ final class LiftModel {
 
     static let changeoverSeconds = 8.0
     private static let skipSeconds = 6.0
-    /// So long after a tap that logged a set or changed its reps, the whole bottom of the rest screen is the
-    /// reps button, and a quick extra tap can't start the next set.
+    /// So long after a tap that logged a set, a quick extra tap can't start the next one.
     private static let extraTapSeconds = 1.5
 
     /// - Parameters:
@@ -407,7 +404,7 @@ final class LiftModel {
         // Yesterday's lift can still be on the screen. Then the tap wasn't meant for it.
         guard !endIfLeftOpen(), let set = current, taps.allows(.now) else { return }
         guard change(.success, { try $0.log(set, reps: set.goal, in: $1) }) else { return }
-        (chosen, hasCrown, lastTap, picked) = (nil, false, .now, nil)
+        (chosen, lastTap, picked) = (nil, .now, nil)
         taps.note(.now)
         rest = newRest(lift)
         if set.role != .warmup, let done = exercise(of: set), !done.isOpen { showChangeover(done) }
@@ -418,13 +415,6 @@ final class LiftModel {
         }
     }
 
-    /// The reps button during the rest: one less with each tap.
-    func fewer() {
-        guard let last = lift?.lastLogged?.result else { return }
-        setReps(last.reps - repStep, haptic: .click)
-        hasCrown = true
-    }
-
     /// 5 seconds of a hold count as one rep.
     var repStep: Int { exercise(of: lift?.lastLogged)?.plan.planned?.isSeconds == true ? 5 : 1 }
 
@@ -433,19 +423,14 @@ final class LiftModel {
         guard let last = lift?.lastLogged, let old = last.result?.reps, max(0, reps) != old,
             change(haptic, { try $0.log(last, reps: max(0, reps), in: $1) })
         else { return }
-        lastTap = .now
         taps.note(.now)
         if rest != nil { rest = newRest(lift) }
         if changeover != nil, let done = exercise(of: last) { showChangeover(done) }
         schedule()
     }
 
-    /// Go now or Next. Right after a logged set it may be a late tap for one rep less, or on the changeover a
-    /// second Double Tap, which does nothing.
-    func goNow() {
-        guard Date.now.timeIntervalSince(lastTap) < Self.extraTapSeconds else { return moveOn() }
-        if changeover == nil { fewer() }
-    }
+    /// "Start set 1" or Next. Right after a logged set it may be a second tap or Double Tap, which does nothing.
+    func goNow() { if Date.now.timeIntervalSince(lastTap) >= Self.extraTapSeconds { moveOn() } }
 
     var canUndo: Bool { skip != nil || lift?.lastLogged != nil }
 
@@ -608,7 +593,7 @@ final class LiftModel {
     private func clear() {
         taps.note(.now)
         picked = nil
-        (rest, changeover, skip, stopQuestion, chosen, hasCrown) = (nil, nil, nil, nil, nil, false)
+        (rest, changeover, skip, stopQuestion, chosen) = (nil, nil, nil, nil, nil)
     }
 
     private func stop() {
@@ -626,7 +611,7 @@ final class LiftModel {
     func moveOn(isByItself: Bool = false) {
         let restEnd = rest?.end
         taps.note(.now)
-        (rest, changeover, skip, hasCrown) = (nil, nil, nil, false)
+        (rest, changeover, skip) = (nil, nil, nil)
         // Only a tap finishes. The user may want to undo something, or take an exercise up again.
         guard current != nil || isByItself else { return end() }
         if isByItself {

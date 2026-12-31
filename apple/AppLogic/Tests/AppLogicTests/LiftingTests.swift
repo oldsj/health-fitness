@@ -167,6 +167,38 @@ extension NextLift {
     #expect(try Set(phone.lifting().workouts.map { $0.workout.slots[0].trackID }) == [heavy.text])
 }
 
+/// The choice in today's lift: the sets change at once, the weight stays, and the other workout keeps its own.
+@Test func todaysSetsGetLighterAfterTheFirst() throws {
+    let phone = try Phone()
+    for _ in 0..<2 {
+        var draft = WorkoutDraft(in: try phone.lifting(), unit: .lb)
+        let clean = draft.add(KnownExercise.number(130).id, sets: 4)!
+        draft.setWeight(.lb(115), of: clean)
+        try phone.store.write(now: now) { writer in
+            do { try writer.save(draft) } catch let open as WeightQuestion {
+                try writer.save(draft, keeping: [open.choices[0].tracks.keys.min()!])
+            }
+        }
+    }
+    let lifting = try phone.lifting()
+    let before = try #require(try phone.next(phone.liftDay()))
+    let workout = try #require(lifting.workouts.first { $0.workout.id == before.plan.workoutID })
+    var draft = WorkoutDraft(workout, in: lifting, unit: .lb)
+    draft.slots[0].change(to: .top, draft.exercise(draft.slots[0].exerciseID))
+    let shown = try #require(before.planned(draft.slots[0], on: today))
+    try phone.store.write(now: now) { try $0.save(draft) }
+
+    let after = try #require(try phone.next(phone.liftDay()))
+    #expect(after.plan.exercises[0].sets == shown.sets)
+    #expect(shown.sets.map(\.weight) == [.lb(115), .lb(105), .lb(105), .lb(105)])
+    #expect(shown.sets.map(\.reps) == [3, 3, 3, 3])
+    // They shared one weight. Now each has its own, and it is the same one.
+    let saved = try phone.lifting()
+    let other = try #require(saved.workouts.first { $0.workout.id != workout.workout.id }).workout.slots[0]
+    #expect(other.scheme == .straight(sets: 4) && saved.book?.tracks[other.trackID]?.weight == .lb(115))
+    #expect(other.trackID != after.plan.exercises[0].trackID)
+}
+
 @Test func aSoreKneeSwapsWhatLoadsIt() throws {
     let phone = try Phone()
     _ = try phone.start()

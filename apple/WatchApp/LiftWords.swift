@@ -40,15 +40,26 @@ extension LiftSession.Exercise {
         isSeconds ? "\(count) sec" : count == 1 ? "1 rep" : "\(count) reps"
     }
 
-    /// "Top set", "Warm-up 2/4", "Back-off 1/2" or "Set 1 of 3".
+    /// "Top set", "Warm-up 2/4", "Lighter set 1/2" or "Set 1 of 3".
     func name(of set: LiftSession.Set) -> String {
         let same = sets.filter { $0.role == set.role }
         let number = (same.firstIndex { $0.id == set.id } ?? 0) + 1
         return switch set.role {
         case .top: "Top set"
         case .warmup: "Warm-up \(number)/\(same.count)"
-        case .backoff: "Back-off \(number)/\(same.count)"
+        case .backoff: "Lighter set \(number)/\(same.count)"
         case .work, .ramp: "Set \(number) of \(same.count)"
+        }
+    }
+
+    /// After "Start": "top set", "warm-up 2", "lighter set 1" or "set 1".
+    func shortName(of set: LiftSession.Set) -> String {
+        let number = (sets.filter { $0.role == set.role }.firstIndex { $0.id == set.id } ?? 0) + 1
+        return switch set.role {
+        case .top: "top set"
+        case .warmup: "warm-up \(number)"
+        case .backoff: "lighter set \(number)"
+        case .work, .ramp: "set \(number)"
         }
     }
 
@@ -81,23 +92,13 @@ extension LiftSession.Exercise {
 }
 
 extension PlannedExercise {
-    /// "3 × 5 at 185 lb", a line for each weight.
-    func lines(_ exercise: LiftExercise) -> [String] {
-        var groups: [(set: PlannedSet, count: Int)] = []
-        for set in sets {
-            if let last = groups.last?.set,
-                (last.weight, last.role, last.aim) == (set.weight, set.role, set.aim)
-            {
-                groups[groups.count - 1].count += 1
-            } else {
-                groups.append((set, 1))
-            }
-        }
-        return groups.map { set, count in
-            let goal = "\(count) × \(max(set.reps, set.aim))" + (isSeconds ? " sec" : "")
-            return set.weight.map { "\(goal) at \(exercise.words(for: $0).lowercasedFirst)" }
-                ?? "\(goal), no weight yet"
-        }
+    /// The weight of every set: "135 lb × 3, then 3 × 3 at 120 lb".
+    func sets(_ exercise: LiftExercise) -> String {
+        // `loading` says "each side".
+        var whole = exercise
+        whole.oneSided = false
+        let words = setsInWords(whole, seconds: " sec") { exercise.words(for: $0).lowercasedFirst }
+        return sets.contains { $0.weight == nil } ? words + ", no weight yet" : words
     }
 }
 

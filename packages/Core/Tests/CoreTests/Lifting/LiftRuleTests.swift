@@ -93,6 +93,72 @@ func gapBands(days: Int, weight: Double) {
     #expect(bench.track.weight == .kg(80) && bench.track.misses == 1)
 }
 
+/// A plan of 3 × 5 at 80 kg, and what someone made of it by hand.
+struct OwnSets: Sendable {
+    var sets: [(kg: Double, reps: Int?)]
+    var outcome: LiftOutcome
+    var weight = 80.0
+    var misses = 1
+
+    /// Twice in a row, on a track with one miss.
+    func track() -> (LiftTrack, [LiftOutcome]) {
+        var squat = Follow(slot("squat"), at: .kg(80))
+        squat.session([5, 5, 4])
+        var outcomes: [LiftOutcome] = []
+        for week in 1...2 {
+            let update = squat.track.recording(
+                LiftExerciseResult(
+                    sets: sets.map { LiftSetResult(planned: .kg(80), weight: .kg($0.kg), reps: $0.reps) }),
+                on: day(7 * week + 7), slot: squat.slot, exercise: squat.exercise, loads: squat.loads)
+            squat.track = update.track
+            outcomes.append(update.outcome)
+        }
+        return (squat.track, outcomes)
+    }
+}
+
+@Test(arguments: [
+    OwnSets(sets: [(80, 5), (70, 5), (70, 5)], outcome: .success),
+    OwnSets(sets: [(85, 5), (70, 5), (70, 5)], outcome: .success),
+    OwnSets(sets: [(60, 5), (70, 5), (80, 5)], outcome: .success),
+    OwnSets(sets: [(80, 5), (70, 5), (70, 3)], outcome: .held),
+    OwnSets(sets: [(80, 5), (70, 5), (70, nil)], outcome: .fewer),
+    // As before: every set lighter, and a heavy set that fell short, also beside one that was made.
+    OwnSets(sets: [(70, 5), (70, 5), (70, 5)], outcome: .success, weight: 72.5, misses: 0),
+    OwnSets(sets: [(80, 3), (70, 5), (70, 5)], outcome: .missed, weight: 72.5, misses: 0),
+    OwnSets(sets: [(80, 5), (80, 3), (70, 5)], outcome: .missed, weight: 72.5, misses: 0),
+])
+func lighterSetsAfterAHeavyOne(_ own: OwnSets) {
+    let (track, outcomes) = own.track()
+    #expect(outcomes == [own.outcome, own.outcome])
+    #expect(track.weight == .kg(own.weight) && track.misses == own.misses)
+}
+
+@Test func aHeavySetWithLighterOnesIsNoProofForMore() throws {
+    let sets = [80.0, 70, 70].map { LiftSetResult(planned: .kg(80), weight: .kg($0), reps: 5) }
+    var squat = Follow(slot("squat"), at: .kg(80))
+    func record(_ track: LiftTrack, effort: Double? = nil) -> LiftTrack {
+        track.recording(
+            LiftExerciseResult(sets: sets, effort: effort), on: day(0), slot: squat.slot,
+            exercise: squat.exercise, loads: squat.loads
+        ).track
+    }
+    // Judged again after an older session was corrected: from the weight that it was planned with.
+    #expect(record(LiftTrack(weight: .kg(77.5))).weight == .kg(80))
+    // The easy set was a lighter one, so the next step is a normal one.
+    squat.track = record(squat.track, effort: 5)
+    #expect(!squat.track.doubleNextStep && squat.track.reason == .backToPlanned)
+
+    // A gap counts from the heavy set. A sore spot gets no more than every set had.
+    let gap = squat.track.afterGap(on: day(30), loads: squat.loads, config: LiftConfig()).0
+    #expect(gap.weight == .kg(72.5) && gap.returnTo == .kg(80))
+    let book = LiftBook(
+        exercises: lifts, workouts: [LiftWorkout(id: "A", slots: [slot("squat")])],
+        tracks: ["squat": squat.track], gym: kgGym)
+    let sore = try #require(book.plan("A", on: day(7), needs: LiftNeeds(areas: [.knee: .noIncrease])))
+    #expect(sore.exercises[0].sets.map(\.weight) == [.kg(70), .kg(70), .kg(70)])
+}
+
 @Test func hardSetsRepeatOnceAndStuckIsNoticed() {
     var squat = Follow(slot("squat"), at: .kg(80))
     squat.session([5, 5, 5], effort: 9.5)
