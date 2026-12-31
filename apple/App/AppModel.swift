@@ -42,7 +42,7 @@ final class AppModel {
     private(set) var local: LocalState!
     /// The user's workouts, gym and lifts.
     private(set) var lifting: Lifting!
-    /// The lift under way on the watch, with the sets that have come in so far. Each is sent as soon as it is logged.
+    /// The lift under way, on either device, with the sets that have come in so far. Each is sent as soon as it is logged.
     private(set) var liftGoingOn: LiftSession?
     /// Today's lift. `nil` without workouts, or when no lift is allowed.
     private(set) var nextLift: NextLift?
@@ -125,6 +125,8 @@ final class AppModel {
     let watchOpener = WatchOpener()
     /// Many readings that are here and not in Apple Health any more. The user says what becomes of them.
     private(set) var missingDays: MissingHealthDays?
+    /// The lift on this phone. `nil` while no screen uses it: only in a debug build with `-phoneLift YES`.
+    private(set) var phoneLift: PhoneLift?
 
     // MARK: Opening
 
@@ -137,6 +139,7 @@ final class AppModel {
             exchange = Exchange(store, file: file)
             server = ServerModel(store) { [weak self] in self?.serverHadNews() }
             #if DEBUG
+                if UserDefaults.standard.bool(forKey: "phoneLift") { openPhoneLift() }
                 if TestData.hasRecords, try store.read({ try $0.all(SavedResult.self) }).isEmpty {
                     try InventedRecords.save(into: store, now: .now, calendar: .current)
                     if TestData.recordYears > 0 {
@@ -183,6 +186,7 @@ final class AppModel {
                 : try reader.nextLift(
                     lifting, own, on: known.today, wishes: local.liftWishes, now: .now)
         }
+        try phoneLift?.look(known, pick, own)
         // One that nobody saw would become a plan that wasn't followed.
         if local.isSetUp, !isReading, !isUnseen, known.hasPlan {
             try store.write(now: .now) { try $0.keep(pick, known) }
@@ -191,6 +195,20 @@ final class AppModel {
         server?.look(isLifting: liftGoingOn != nil)
         recordsChanged += 1
         if !isReading { hasOpenChange = false }
+    }
+
+    private func openPhoneLift() {
+        phoneLift = PhoneLift(store, file) { [weak self] records in
+            guard let self, let messages = try? exchange.messages(with: records) else { return }
+            link.sendToo(messages)
+        } openWatch: { [weak self] in
+            guard let self else { return }
+            Task { await self.watchOpener.open(.lift, self.pick) }
+        } askForHeart: { [weak self] in
+            await self?.link.askForHeart()
+        } hasChanged: { [weak self] in
+            _ = self?.attempt("Something can't be read") { try self?.loadChange() }
+        }
     }
 
     /// After a change here or on the watch. During a read, the end of that read keeps the pick.
@@ -855,6 +873,7 @@ final class AppModel {
         open()
         guard phase == .ready, let received = try? exchange.receive(message, now: .now) else { return }
         if let reply = received.reply { link.send(receipts: reply) }
+        phoneLift?.heard()
         if received.hasChanges {
             _ = attempt("Something can't be read") { try loadChange() }
         } else if received.isNewDevice {
