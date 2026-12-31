@@ -41,6 +41,36 @@ The rules that pick a workout check each day of the proposal in order, as if the
 - **The usual week stays what it was.** A week from Claude holds for its own days. The mix in Settings doesn't change.
 - **A day that was missed** is handled by [the same rule](recommendation.md#a-missed-day). The app doesn't ask Claude by itself.
 
+### How far the check is
+
+Not built. This is what it can start from in the [Rust core](architecture.md#the-rust-core), and what is only in Swift today.
+
+**How the four words could follow from the rules:**
+
+| Word | From |
+| --- | --- |
+| **Fits** | The workout is inside `DailyRules.limits` for that day and breaks no rule of the week |
+| **Fits, but** | It is outside `limits` and inside `by_hand`, which is what a person can't go past by choosing something else. The reason is in `fired` |
+| **Made smaller** | It is outside `by_hand`, by its kind, its distance or its walking breaks, and `by_hand` still leaves some run |
+| **Not possible** | `by_hand` leaves no run at all, or the reader left the day open. For a ride, a walk or a lift: `by_hand` rules it out |
+
+| Part | In `rules` or `gate` | Only in Swift |
+| --- | --- | --- |
+| **Today** | `DailyRules::new`, with all of R0 to R14 and what is missing. `Limits::allows` for one workout | What a person's choice changes for one kind, such as a light lift on a day without one (`Decision.byHand`). The recovery score, which Rust gets ready-made |
+| **A later day** | `DailyRules.later`. The distance cap, what is left of a week and the days after a race are there too, but private to the crate | Putting them together for one date, with the easy days and the first run after being ill, and race week (`WeekPlanner.limits(on:)`) |
+| **"As if the days before had been done"** | `DayLog::add` takes workouts that were done | Making one out of a planned workout, with its load and whether it is hard on the legs (`DayLog.add(planned:)`) |
+| **How far a run with steps goes** | The person's usual pace, private to the crate | The sum over the steps with a hard pace (`QualitySession.runKm`), and the paces (`RunPaces`). Until a run in minutes has a distance, no cap can hold it |
+| **Rules between days** (W1 to W7: hard runs and lifts apart, rest days, free days) | Only the ones a sore spot sets | `WeekLayout.brokenRules`, which already checks a week that is given |
+| **A week far over the usual load** | The ratio for today, from `planned_km` and `planned_load` | The load of a planned workout, and the same for a later day |
+| **The smaller version** | `gate::today::pass` makes one run shorter or refuses it, and `gate::week::pass` does it for the rest of the week. Both are proved. Rounding down is there | Which shorter session to take, with its steps (`RunLengths`, `QualitySession.sizes`), and walking breaks |
+| **Which hard session is due** | | `HardSession.fewestRuns` |
+| **A lift** | Whether it may be, light or not, and what to spare | What is in a workout, and a short one |
+| **The line that says why** | The reasons, as values | The words (`Reasons.swift`, `Words.swift`) |
+
+- **The gate has no way in yet.** What turns the log into its input is only in a test (`rules/tests/support/gate.rs`).
+- **An order that works:** the limits of a later day, then a planned workout in the log, then how far steps go, then the rules between days, then the four words. The smaller version comes last. Until then such a day can say "Not possible" and stay open, which is the careful answer.
+- **To settle before that:** what a day gets when the plan gives no length, and what a race in a plan means when it isn't the one in the app.
+
 ## Three ways to it
 
 | | How | Needs | Step |
@@ -51,11 +81,11 @@ The rules that pick a workout check each day of the proposal in order, as if the
 
 ### Copy and paste
 
-**The first half is built, but not shown yet:** the page that asks and the text, only in debug builds with invented data. "Paste a plan" and the check come next, in the Rust core.
+**The first half is built, but not shown yet:** the page that asks and the text, only in debug builds with invented data. Of "Paste a plan" [the reader](#what-the-reader-reads) is built, in the Rust core. No app uses it yet. [The check](#how-far-the-check-is) comes next.
 
 - **"Plan with Claude"** is on the Plan tab once the person turned Claude on, on [the page that asks](questions.md#the-page-that-asks). It shows the whole text before anything is shared. It holds the last 28 days, what is planned for the rest of this week, the race, days that aren't free, the groups that are switched on, and how to answer. The same rules decide [what never goes out](questions.md#what-never-goes-out).
 - **What isn't known is said,** and so is which groups aren't shared. If one of them had a part in today's pick, the text says only that a limit may be on.
-- **A lift is just "lift" in the text's own example.** The names of the workouts are typed, so they don't go out. Whether the answer can say which one, as "lift A" below, is open until "Paste a plan" is built.
+- **A lift is just "lift" in the text's own example.** The names of the workouts are typed, so they don't go out. The reader knows them, so a person can write "lift A" as below.
 - **"Paste a plan"** is there for everybody, because it sends nothing.
 - **The format is plain lines** that a person can read and write too:
 
@@ -75,6 +105,29 @@ Sun run long 12 km
 Any text can be pasted: from a chat, a book or a message. The app reads the days, kinds, lengths and repeats that it is sure of, without any AI. **What it isn't sure of it doesn't guess.** The line stays beside the day, and the person picks the kind with a tap. For a text that is too free for that, "Plan with Claude" can take it along and give it back in the lines above.
 
 Up to 16 weeks can be pasted at once. They are accepted together and checked together, and each week is checked again when it begins, with what was really done until then.
+
+### What the reader reads
+
+`core/crates/plan` gets the text, today's date and the names of the person's own lift workouts. It gives back weeks with days, and the lines it didn't use.
+
+**One word that it doesn't know leaves the day open,** because it could change what the others mean. The line stays beside the day, for the person to choose.
+
+| | Read | Left open |
+| --- | --- | --- |
+| **Kinds** | rest, easy, long, threshold, steady, quick, intervals, race pace, ride, lift, walk, race | "run" or "5 km" alone. "Tempo" and "zone 2", which mean different things to different people. Any other sport |
+| **Lengths** | 5k, 5 km, 3 miles, 40 min, 40', 1h30, 400 m | 8-10 km, "20 m" (minutes?), a number alone |
+| **Steps** | 3 x 8 min threshold / 2 min easy, 3 x (1 min run / 2 min walk), warm-up and cool-down, one on each line | "3 x 8 min threshold, 10 min easy": between the repeats, or after them? "Threshold 20 min": all of it, or the hard part? Steps that don't add up to the length beside them |
+| **Days** | Mon, Monday, "Tue and Thu", "Mon-Wed". Two workouts with a plus. Bullets, bold and tables from a chat | Sat/Sun: one or both? A third workout, or two of a kind |
+| **Dates** | 2026-03-02, March 2, 2 March. 3/2 if only one way to read it fits the weekday. Without a year, the nearest one | A day that doesn't exist, a "week of" that isn't a Monday, a weekday that isn't on its date |
+
+- **A length that the text doesn't say is missing,** and so is the easy part between repeats. The reader adds nothing.
+- **A day that is over** is marked as past, and nothing of it can be used.
+- **The same day twice** keeps both, and the person picks one. If both say the same, it is one.
+- **Days without a week** have no date until the person says which week the plan begins in. "Week 3" then comes two weeks after "Week 1".
+- **A sentence** counts as one if it ends like one and stands after the workout, on the line below it or above the week. One that has a length in it, or begins with "or", "then" or "finish", may be part of the workout, so the day stays open.
+- **A pace** isn't used, because the app has [its own](running.md#paces-from-your-own-runs). The reader says that there was one. A lift with exercises, sets or weights stays open.
+- **The text of "Plan with Claude" itself** isn't read as a plan. After it, only the answer is.
+- **At most** 16 weeks from this one on, 1,000 lines and 64 KB. More weeks are left out and counted. A longer text isn't read at all.
 
 ### From the Claude app
 
