@@ -39,8 +39,11 @@
                     Text(
                         "The dashed line runs through the starting point. Tap the sideways scale to switch between four times the width and true proportions."
                     )
-                    Text("These are examples. No video has been measured.")
-                        .font(.subheadline).foregroundStyle(.quietText)
+                    ForEach(set.reading?.notes ?? [], id: \.self) { Text($0) }
+                    if set.isExample {
+                        Text("These are examples. No video has been measured.")
+                            .font(.subheadline).foregroundStyle(.quietText)
+                    }
                 }
             }
         }
@@ -48,6 +51,7 @@
 
     private struct BarSheet<Content: View>: View {
         let title: String
+        var isTall = false
         @ViewBuilder let content: () -> Content
         @Environment(\.dismiss) private var dismiss
         @Environment(\.dynamicTypeSize) private var type
@@ -61,8 +65,52 @@
                 }
                 .padding(22)
             }
-            .presentationDetents(type.isAccessibilitySize ? [.large] : [.medium, .large])
+            .presentationDetents(isTall || type.isAccessibilitySize ? [.large] : [.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+    }
+
+    /// Whether the circle that was followed is the rim of the plate.
+    struct PlateCheck: View {
+        let set: BarSet
+        let still: BarStill
+        @Environment(\.scenePhase) private var scene
+
+        var body: some View {
+            BarSheet(title: "Check the plate", isTall: true) {
+                Text(
+                    "The circle should sit on the rim of the plate. If it doesn’t, the numbers are wrong. Film the set again from the side, with the whole plate in view."
+                )
+                Image(decorative: still.image, scale: 1).resizable().scaledToFit()
+                    .overlay { Canvas { context, size in draw(&context, size.width) } }
+                    // The system takes a picture of an app that leaves the screen.
+                    .opacity(scene == .active ? 1 : 0)
+                    .clipShape(.rect(cornerRadius: 15))
+                    .frame(maxWidth: .infinity, maxHeight: 520)
+                    .accessibilityElement()
+                    .accessibilityLabel("The video with a circle around the plate and the path of rep 1.")
+            }
+        }
+
+        private func draw(_ context: inout GraphicsContext, _ width: Double) {
+            let middle = CGPoint(x: still.x * width, y: still.y * width)
+            let radius = still.radius * width
+            var path = Path()
+            if let points = set.reps.first?.path, let start = points.first {
+                let scale = radius / BarStill.plateRadius
+                path.addLines(
+                    points.map {
+                        CGPoint(
+                            x: middle.x + $0.right * scale, y: middle.y - ($0.height - start.height) * scale)
+                    })
+            }
+            let circle = Path(
+                ellipseIn: CGRect(
+                    x: middle.x - radius, y: middle.y - radius, width: 2 * radius, height: 2 * radius))
+            for line in [path, circle] {
+                context.stroke(line, with: .color(.black.opacity(0.7)), lineWidth: 5)
+                context.stroke(line, with: .color(PieceKind.lift.color), lineWidth: 2.5)
+            }
         }
     }
 
@@ -86,12 +134,17 @@
             guard let first = rep.path.first, let last = rep.path.last, let turn = rep.bottom else {
                 return [distance, "—", "—"]
             }
-            return [distance, seconds(turn.time - first.time), seconds(last.time - turn.time)]
+            return [
+                distance, seconds(rep.down ?? turn.time - first.time),
+                seconds(rep.up ?? last.time - turn.time),
+            ]
         }
 
         var body: some View {
             BarSheet(title: set.details) {
-                Text("Rough · Example set").font(.subheadline.bold()).foregroundStyle(.quietText)
+                Text(set.isExample ? "Rough · Example set" : "Rough · From your video").font(
+                    .subheadline.bold()
+                ).foregroundStyle(.quietText)
                 Text(
                     set.shape == .clean
                         ? "Heights run from the floor to the center of the plate. Drop is the distance from the top to the catch."

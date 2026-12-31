@@ -32,8 +32,11 @@ struct PastLiftScreen: View {
             let rests = lift.rests
             List {
                 #if DEBUG
-                    Section {
-                        NavigationLink("Bar path and speed") { BarScreen() }
+                    let barSets = lift.barSets
+                    if !barSets.isEmpty {
+                        Section {
+                            NavigationLink("Bar path and speed") { BarScreen(sets: barSets) }
+                        }
                     }
                 #endif
                 if let records = model.records, let note = records.note(on: id) {

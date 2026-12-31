@@ -33,7 +33,7 @@
                                 VStack(spacing: 4) {
                                     Text(index == 0 ? "This set" : "Earlier").font(.footnote)
                                     Text(item.date).font(.headline)
-                                    Text(item.weight).font(.subheadline)
+                                    Text(item.weight ?? "").font(.subheadline)
                                     Text("Rough").font(.footnote).foregroundStyle(.quietText)
                                     let indices = selected.map { [$0] } ?? Array(item.reps.indices)
                                     BarPath(
@@ -102,7 +102,7 @@
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(item.date), \(item.weight), rough. \(item.words(rep))")
+            .accessibilityLabel("\(item.date), \(item.weight ?? ""), rough. \(item.words(rep))")
             .accessibilityHint("Show rep \(rep + 1) in all sets.")
             .accessibilityAddTraits(selected == rep ? .isSelected : [])
         }

@@ -188,7 +188,7 @@ private struct BarDrawing {
                 rule, with: .style(SurfaceStyle.quietText.opacity(0.23)), lineWidth: tick == 0 ? 1.5 : 0.8)
             if !mini, head.map({ abs($0.y - row) > font * 1.5 }) ?? true {
                 let unit = tick == Int(bounds.high * 4) ? " cm" : ""
-                let title = tick == 0 ? "Floor" : "\(tick * 25)" + unit
+                let title = tick == 0 ? (bounds.floorStart ? "Floor" : "Start") : "\(tick * 25)" + unit
                 context.draw(
                     Text(title).font(.system(size: font)).foregroundStyle(.quietText),
                     at: CGPoint(x: 0, y: row), anchor: .leading)

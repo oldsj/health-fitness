@@ -5,12 +5,24 @@
     import SwiftUI
 
     struct BarScreen: View {
+        let sets: [LoggedBarSet]
+        @State private var chosen: LoggedBarSet?
         @State private var request: BarRequest?
-        private let set = BarExample.clean.sets[0]
+
+        init(sets: [LoggedBarSet]) {
+            self.sets = sets
+            _chosen = State(initialValue: sets.onlyOne)
+        }
+
+        /// The exercise is sure if the lift has only one that can be filmed.
+        private var title: String {
+            if let chosen { return chosen.exercise }
+            return Set(sets.map(\.exercise)).count == 1 ? sets[0].exercise : "Which set?"
+        }
 
         var body: some View {
             BarPage { size in
-                BarHeading(set: set)
+                BarHeading(exercise: title) { SetMenu(sets: sets, chosen: $chosen) }
                 BarColumns {
                     PlatePicture(blocked: false)
                         .frame(height: min(340, max(178, size.height * 0.34)))
@@ -18,26 +30,31 @@
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Bar path and speed").font(.title.bold())
                         Text("See how the bar moved on each rep.").foregroundStyle(.quietText)
-                        VideoButtons { request = $0 }.padding(.top, 12)
+                        VideoButtons { request = $0 }.padding(.top, 12).disabled(chosen == nil)
                         Text(
-                            "Film without sound at 240 frames per second. The recording is deleted when you finish or go back."
+                            chosen == nil
+                                ? "Choose the set first."
+                                : "Training follows the plate through the video to work out its path and speed. Film without sound at 240 frames per second. The recording is deleted once it is measured, or when you go back."
                         )
                         .font(.footnote).foregroundStyle(.quietText)
                     }
                 }
                 .frame(maxHeight: .infinity)
-                Examples { request = $0 }
+                Examples(note: "Demo · The examples are made up.") { request = $0 }
             }
-            .navigationTitle("Set complete")
+            .navigationTitle("Bar path")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
-            .navigationDestination(item: $request) { BarAttempt(request: $0) }
+            .navigationDestination(item: $request) {
+                BarAttempt(sets: sets, chosen: $chosen, request: $0)
+            }
         }
     }
 
     private enum BarRequest: Hashable {
         case film
-        case pick(PhotosPickerItem)
+        /// The video's ID in Photos.
+        case pick(String?)
         case example(BarExample)
         case unclear
     }
@@ -54,7 +71,8 @@
                     Label("Film a set", systemImage: "video")
                 }
                 .buttonStyle(.main)
-                PhotosPicker(selection: $picked, matching: .videos, preferredItemEncoding: .current) {
+                // Only with the shared library does a picked video say which one it is.
+                PhotosPicker(selection: $picked, matching: .videos, photoLibrary: .shared()) {
                     Label("Pick a video", systemImage: "photo.on.rectangle")
                         .font(.headline).padding(.horizontal)
                         .frame(maxWidth: .widestButton, minHeight: 52)
@@ -64,13 +82,14 @@
                 .onChange(of: picked) {
                     guard let picked else { return }
                     self.picked = nil
-                    start(.pick(picked))
+                    start(.pick(picked.itemIdentifier))
                 }
             }
         }
     }
 
     private struct Examples: View {
+        var note = "Demo · All results are made up."
         let start: (BarRequest) -> Void
 
         var body: some View {
@@ -88,68 +107,134 @@
                         .buttonStyle(TextButton())
                 }
                 .font(.subheadline.weight(.semibold))
-                Text("Demo · All results are made up.").font(.footnote)
+                Text(note).font(.footnote)
             }
             .foregroundStyle(.quietText)
         }
     }
 
     private struct BarAttempt: View {
+        let sets: [LoggedBarSet]
+        @Binding var chosen: LoggedBarSet?
         @State var request: BarRequest
-        @State private var result: BarSet?
-        @State private var problem: String?
-        @State private var earlier: [BarSet] = []
+        @State private var result: Outcome?
+        @Environment(\.openURL) private var openURL
+
+        private enum Outcome {
+            /// Saving will be one call, with this and the chosen set. See docs/measuring.md.
+            case reading(BarReading)
+            case example(BarExample)
+            case problem(NoBarReading)
+        }
 
         var body: some View {
             Group {
-                if let result {
-                    BarResult(set: result, earlier: earlier) {
-                        Examples { restart($0) }
-                    }
-                } else if let problem {
-                    BarPage { size in
-                        BarColumns {
-                            PlatePicture(blocked: true)
-                                .frame(height: min(292, max(160, size.height * 0.32)))
-                        } second: {
-                            VStack(alignment: .leading, spacing: 14) {
-                                Text("The plate went out of view").font(.title.bold())
-                                Text(problem).foregroundStyle(.quietText)
-                                VideoButtons { restart($0) }
+                switch result {
+                case .reading(let reading):
+                    if let chosen {
+                        BarResult(set: BarSet(chosen, reading), earlier: []) {
+                            BarHeading(exercise: chosen.exercise) {
+                                // Another kind of lift would have to be measured again.
+                                SetMenu(sets: sets.filter { $0.shape == reading.shape }, chosen: $chosen)
                             }
+                        } footer: {
+                            Examples(note: "Measured from your video. Not saved yet.", start: restart)
                         }
-                        .frame(maxHeight: .infinity)
-                        Examples { restart($0) }
                     }
-                    .navigationTitle("Bar path")
-                } else if request == .film {
-                    Filming { film in
-                        working { .recorded(film.takeMovie(), film.movement, gap: film.motionGap) }
+                case .example(let example):
+                    let set = example.sets[0]
+                    BarResult(set: set, earlier: Array(example.sets.dropFirst())) {
+                        BarHeading(exercise: set.exercise) {
+                            Text(
+                                [set.weight, repWords(set.reps.count)].compactMap(\.self).joined(
+                                    separator: " · "))
+                        }
+                    } footer: {
+                        Examples(start: restart)
                     }
-                } else {
-                    working { .request(request) }
+                case .problem(let problem): unclear(problem)
+                case nil: attempt
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
         }
 
-        private func restart(_ source: BarRequest) {
-            result = nil
-            problem = nil
-            earlier = []
-            request = source
+        @ViewBuilder private var attempt: some View {
+            switch request {
+            case .film:
+                Filming { film in
+                    measuring { .recorded(film.takeMovie(), film.movement, gap: film.motionGap) }
+                }
+            case .pick(let id): measuring { .photo(id) }
+            case .example(let example):
+                Measuring {
+                    try await pretend($0)
+                } finished: {
+                    result = .example(example)
+                } failed: {
+                    result = .problem($0)
+                }
+            case .unclear:
+                Measuring { progress in
+                    try await pretend(progress)
+                    throw NoBarReading(
+                        reason:
+                            "The rack hid the plate. Move the phone so the whole plate stays in view throughout the lift."
+                    )
+                } finished: {
+                } failed: {
+                    result = .problem($0)
+                }
+            }
         }
 
-        private func working(_ video: @escaping () -> BarVideoInput) -> some View {
-            Measuring(video: video) { measured in
-                if let example = BarExample(rawValue: measured.exercise) {
-                    earlier = Array(example.sets.dropFirst())
-                }
-                result = measured
-            } unclear: {
-                problem = $0
+        private func measuring(_ source: @escaping () -> BarSource) -> some View {
+            Measuring { progress in
+                guard let chosen else { throw NoBarReading(reason: "Choose the set first.") }
+                return try await BarReading.read(source(), as: chosen.shape, progress: progress)
+            } finished: {
+                result = .reading($0)
+            } failed: {
+                result = .problem($0)
             }
+        }
+
+        private func unclear(_ problem: NoBarReading) -> some View {
+            BarPage { size in
+                BarColumns {
+                    PlatePicture(blocked: request == .unclear)
+                        .frame(height: min(292, max(160, size.height * 0.32)))
+                } second: {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("No numbers from this video").font(.title.bold())
+                        Text(problem.reason).foregroundStyle(.quietText)
+                        if problem.opensSettings {
+                            Button("Open Settings") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                            }
+                            .buttonStyle(TextButton())
+                        }
+                        if chosen != nil { VideoButtons { restart($0) } }
+                    }
+                }
+                .frame(maxHeight: .infinity)
+                Examples(note: "Demo · The examples are made up.", start: restart)
+            }
+            .navigationTitle("Bar path")
+        }
+
+        private func restart(_ source: BarRequest) {
+            result = nil
+            request = source
+        }
+    }
+
+    /// Stands in for the reader, for the examples.
+    private func pretend(_ progress: (BarProgress) -> Void) async throws {
+        for step in 1...40 {
+            try await Task.sleep(for: .milliseconds(40))
+            progress(.measuring(Double(step) / 40))
         }
     }
 
@@ -163,30 +248,30 @@
         }
     }
 
-    private enum BarVideoInput {
-        case recorded(URL?, LiftMovement?, gap: Bool)
-        case request(BarRequest)
-    }
-
-    private struct UnclearVideo: Error {
-        let reason: String
-    }
-
-    private struct Measuring: View {
-        let video: () -> BarVideoInput
-        let finished: (BarSet) -> Void
-        let unclear: (String) -> Void
+    private struct Measuring<Answer>: View {
+        let read: (@escaping @Sendable (BarProgress) -> Void) async throws -> Answer
+        let finished: (Answer) -> Void
+        let failed: (NoBarReading) -> Void
         @Environment(\.dismiss) private var dismiss
+        @Environment(\.scenePhase) private var scene
+        @State private var getting: Double?
         @State private var progress = 0.0
+        @State private var wasAway = false
 
         var body: some View {
             ScrollView {
                 VStack(spacing: 16) {
-                    Text("Finding the bar…").font(.title.bold())
-                    Text("Training looks for the plate in each frame.").foregroundStyle(.quietText)
-                    ProgressView(value: progress)
-                        .accessibilityLabel("Finding the bar")
-                        .accessibilityValue(progress.formatted(.percent))
+                    Text(getting == nil ? "Finding the bar…" : "Getting the video…").font(.title.bold())
+                    Text(
+                        getting == nil
+                            ? "Training looks for the plate in each frame."
+                            : "Photos is getting the original."
+                    )
+                    .foregroundStyle(.quietText)
+                    ProgressView(value: getting ?? progress)
+                        .accessibilityLabel(getting == nil ? "Finding the bar" : "Getting the video")
+                        .accessibilityValue(
+                            (getting ?? progress).formatted(.percent.precision(.fractionLength(0))))
                     Button("Cancel") { dismiss() }.buttonStyle(TextButton())
                 }
                 .multilineTextAlignment(.center)
@@ -195,41 +280,34 @@
             }
             .defaultScrollAnchor(.center, for: .alignment)
             .navigationTitle("Bar path")
+            .onChange(of: scene) { if scene == .background { wasAway = true } }
             .task {
+                // A locked phone stops the reader, like leaving the app.
+                UIApplication.shared.isIdleTimerDisabled = true
+                defer { UIApplication.shared.isIdleTimerDisabled = false }
                 do {
-                    let set = try await measure(video()) { progress = $0 }
+                    let answer = try await read { step in Task { @MainActor in show(step) } }
                     try Task.checkCancellation()
-                    finished(set)
+                    finished(answer)
                 } catch is CancellationError {
                     return
                 } catch {
                     guard !Task.isCancelled else { return }
-                    unclear((error as? UnclearVideo)?.reason ?? "Couldn’t read this video. Try the original.")
+                    failed(
+                        wasAway
+                            ? NoBarReading(reason: "Measuring stopped. Keep the app open until it is done.")
+                            : error as? NoBarReading ?? NoBarReading(reason: "Could not read the video."))
                 }
             }
         }
 
-        /// Join BarVideo here. A picked item stays in Photos until there is a reader.
-        /// Only recordings belong to us. Release them before showing a result or reason.
-        private func measure(_ video: BarVideoInput, progress: (Double) -> Void) async throws -> BarSet {
-            defer {
-                if case .recorded(let url?, _, _) = video { try? FileManager.default.removeItem(at: url) }
-            }
-            progress(0)
-            for step in 1...40 {
-                try await Task.sleep(for: .milliseconds(40))
-                progress(Double(step) / 40)
-            }
-            switch video {
-            case .request(.unclear):
-                throw UnclearVideo(
-                    reason:
-                        "The rack hid the plate. Move the phone so the whole plate stays in view throughout the lift."
-                )
-            case .request(.example(let example)):
-                return example.sets[0]
-            default:
-                return BarExample.clean.sets[0]
+        /// The steps may arrive out of order.
+        private func show(_ step: BarProgress) {
+            switch step {
+            case .getting(let part): if progress == 0 { getting = max(getting ?? 0, part) }
+            case .measuring(let part):
+                getting = nil
+                progress = max(progress, part)
             }
         }
     }
