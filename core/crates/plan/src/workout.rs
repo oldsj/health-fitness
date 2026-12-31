@@ -123,55 +123,44 @@ pub(crate) enum About {
     Lift,
     Race,
     Rest,
-    /// A sport or a place that the app has no workout for.
-    Other,
     Easy,
     Long,
+    /// Any hard run. A named session is only that one.
     Hard,
+    Session(Session),
 }
 
 impl About {
-    /// Whether it says nothing that isn't in the workouts of a day.
-    pub(crate) fn agrees(self, workouts: &[Workout]) -> bool {
-        let any = |is: fn(&Kind) -> bool| workouts.iter().any(|it| is(&it.kind));
+    /// Whether it says nothing that isn't in the workout.
+    pub(crate) fn agrees(self, workout: &Workout) -> bool {
+        let kind = &workout.kind;
         match self {
-            About::Run => any(|it| {
+            About::Run => {
                 matches!(
-                    it,
+                    kind,
                     Kind::EasyRun | Kind::LongRun | Kind::HardRun(_) | Kind::Race
                 )
-            }),
-            About::Ride => any(|it| *it == Kind::Ride),
-            About::Walk => any(|it| *it == Kind::Walk),
-            About::Lift => any(|it| matches!(it, Kind::Lift { .. })),
-            About::Race => any(|it| *it == Kind::Race),
-            About::Rest => any(|it| *it == Kind::Rest),
-            About::Other => false,
-            About::Easy => {
-                any(|it| matches!(it, Kind::EasyRun | Kind::LongRun | Kind::Ride | Kind::Walk))
-                    && !any(|it| matches!(it, Kind::HardRun(_) | Kind::Race | Kind::Rest))
             }
-            About::Long => any(|it| *it == Kind::LongRun),
-            About::Hard => any(|it| matches!(it, Kind::HardRun(_))),
+            About::Ride => *kind == Kind::Ride,
+            About::Walk => *kind == Kind::Walk,
+            About::Lift => matches!(kind, Kind::Lift { .. }),
+            About::Race => *kind == Kind::Race,
+            About::Rest => *kind == Kind::Rest,
+            About::Easy => matches!(
+                kind,
+                Kind::EasyRun | Kind::LongRun | Kind::Ride | Kind::Walk
+            ),
+            About::Long => *kind == Kind::LongRun,
+            About::Hard => matches!(kind, Kind::HardRun(_)),
+            About::Session(it) => *kind == Kind::HardRun(Some(it)),
         }
     }
 
-    /// Something else than a run.
     pub(crate) fn is_sport(self) -> bool {
-        matches!(self, About::Ride | About::Walk | About::Lift | About::Other)
-    }
-}
-
-impl Workout {
-    /// Whether this length is in it.
-    pub(crate) fn has(&self, length: Length) -> bool {
-        self.seconds.map(Length::Seconds) == Some(length)
-            || self.distance == Some(length)
-            || self
-                .steps
-                .iter()
-                .flat_map(|it| &it.steps)
-                .any(|it| it.length == length)
+        matches!(
+            self,
+            About::Run | About::Ride | About::Walk | About::Lift | About::Race | About::Rest
+        )
     }
 }
 
@@ -180,13 +169,6 @@ pub(crate) fn pictures(all: &[Token]) -> impl Iterator<Item = About> {
         Token::Picture(about) => Some(*about),
         _ => None,
     })
-}
-
-/// Every length in a sentence.
-pub(crate) fn lengths(all: &[Token]) -> Vec<Length> {
-    (0..all.len())
-        .filter_map(|index| Some(length(all, index)?.0))
-        .collect()
 }
 
 /// Whether a unit such as "km" stands here.
@@ -227,6 +209,9 @@ const PHRASES: &[(&str, Term)] = &[
     ("short repeats", Term::Session(Session::ShortRepeats)),
     ("long repeats", Term::Session(Session::LongRepeats)),
     ("recovery run", Term::Easy),
+    ("conversational pace", Term::Easy),
+    ("nice and easy", Term::Easy),
+    ("nice and slow", Term::Easy),
     ("rest day", Term::Rest),
     ("day off", Term::Rest),
     ("warm up", Term::WarmUp),
@@ -323,7 +308,10 @@ pub(crate) fn content(all: &[Token], lifts: &[String]) -> Option<Content> {
         .map(Draft::finish)
         .collect::<Option<Vec<_>>>()?;
     // "🚴 easy 40 min" is no run.
-    if !pictures.into_iter().all(|it| it.agrees(&workouts)) {
+    if !pictures
+        .iter()
+        .all(|it| workouts.iter().any(|one| it.agrees(one)))
+    {
         return None;
     }
     Some(Content {
@@ -468,8 +456,10 @@ fn parts(all: &[Token]) -> Option<Vec<Part<'_>>> {
     };
     while let Some(token) = all.get(index) {
         let next = all.get(index + 1).and_then(Token::word);
-        // "quick and relaxed" is one thing.
-        let is_and = token.word() == Some("and") && next != Some("relaxed");
+        // "quick and relaxed" and "nice and slow" are one thing.
+        let before = index.checked_sub(1).and_then(|it| all.get(it)?.word());
+        let is_and =
+            token.word() == Some("and") && next != Some("relaxed") && before != Some("nice");
         let is_followed = token.word() == Some("followed") && next == Some("by");
         match token {
             Token::Mark('(') => depth += 1,
@@ -676,6 +666,10 @@ fn repeats(count: u32, all: &[Token]) -> Option<Body> {
 
 /// `None` if there is anything in it but lengths, known words and marks without a meaning.
 fn side(all: &[Token], with_marks: bool) -> Option<Side> {
+    // "Easy 5 km | A": the A isn't an article.
+    if matches!(all.last().and_then(Token::word), Some("a" | "an" | "the")) {
+        return None;
+    }
     let mut side = Side::default();
     let mut has_pace = false;
     let mut index = 0;

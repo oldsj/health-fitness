@@ -1,557 +1,181 @@
-//! Words around the workouts. They never become a field, but they can say that a line isn't meant the way it reads:
-//! "Do it on the bike." So they can open a day, and never anything else.
+//! Words around the workouts. They never become a field. They can only say that something isn't meant the way it reads.
+use alloc::format;
 use alloc::vec::Vec;
 
-use crate::lines::weekday_named;
+use crate::lines::{is_total, names_week, weekday_named};
 use crate::token::Token;
-use crate::workout::{About, Length, Workout, lengths, pictures, unit_at};
+use crate::workout::{About, Session, Workout, pictures};
 
 /// The words that a remark beside a workout may have, on top of the kind and the effort that the workout has itself.
 /// Nothing that changes, repeats, cancels or makes conditional is in here, and no number, unit or day. As in the
 /// workout, **one other word is enough** to leave the day open.
-const HARMLESS: &[&str] = &[
-    "a",
-    "able",
-    "about",
-    "after",
-    "aim",
-    "all",
-    "am",
-    "an",
-    "and",
-    "are",
-    "as",
-    "at",
-    "back",
-    "base",
-    "be",
-    "because",
-    "been",
-    "before",
-    "best",
-    "better",
-    "big",
-    "body",
-    "breath",
-    "breathe",
-    "breathing",
-    "build",
-    "builds",
-    "calf",
-    "calm",
-    "calves",
-    "can",
-    "chat",
-    "comfortable",
-    "comfortably",
-    "consistent",
-    "control",
-    "controlled",
-    "conversation",
-    "conversational",
-    "day",
-    "drink",
-    "effort",
-    "during",
-    "eat",
-    "endurance",
-    "enjoy",
-    "enough",
-    "even",
-    "feel",
-    "feeling",
-    "feels",
-    "feet",
-    "felt",
-    "fine",
-    "fitness",
-    "food",
-    "for",
-    "form",
-    "fresh",
-    "from",
-    "fuel",
-    "full",
-    "fully",
-    "fun",
-    "gentle",
-    "gently",
-    "get",
-    "gets",
-    "gives",
-    "good",
-    "great",
-    "has",
-    "have",
-    "heart",
-    "help",
-    "helps",
-    "here",
-    "hold",
-    "how",
-    "important",
-    "in",
-    "is",
-    "it",
-    "its",
-    "it's",
-    "just",
-    "keep",
-    "keeping",
-    "keeps",
-    "knee",
-    "knees",
-    "leg",
-    "legs",
-    "light",
-    "lightly",
-    "listen",
-    "little",
-    "luck",
-    "lungs",
-    "main",
-    "makes",
-    "mind",
-    "muscles",
-    "my",
-    "need",
-    "needs",
-    "nice",
-    "notes",
-    "of",
-    "on",
-    "one's",
-    "our",
-    "pace",
-    "patient",
-    "perfect",
-    "plenty",
-    "purpose",
-    "ready",
-    "recover",
-    "recovery",
-    "relax",
-    "relaxed",
-    "shake",
-    "should",
-    "sleep",
-    "smooth",
-    "smoothly",
-    "so",
-    "soft",
-    "stay",
-    "staying",
-    "strong",
-    "stronger",
-    "take",
-    "talk",
-    "talking",
-    "that",
-    "that's",
-    "the",
-    "them",
-    "there",
-    "they",
-    "this",
-    "time",
-    "to",
-    "trust",
-    "very",
-    "was",
-    "water",
-    "way",
-    "we",
-    "week",
-    "well",
-    "were",
-    "what",
-    "which",
-    "while",
-    "why",
-    "will",
-    "with",
-    "you",
-    "you'll",
-    "you're",
-    "you've",
-    "your",
-    "yourself",
-];
+const HARMLESS: &str = "a able about aim all am an and are at base be because been best better big body breath breathe breathing \
+    build builds calf calm calves can chat comfortable comfortably consistent control controlled conversation \
+    conversational day drink during eat effort endurance enjoy even feel feeling feels feet felt fine fitness \
+    food for form fresh from fuel full fully fun gentle gently get gets gives good great has have heart help \
+    helps here hold how important in is it it's its keep keeping keeps knee knees leg legs let listen little \
+    luck lungs main makes mind muscles my need needs nice notes of on one's our pace patient perfect plenty \
+    purpose ready recover recovery relax relaxed shake should sleep smooth smoothly so soft start stay staying \
+    strong stronger take talk talking that that's the them there they this time to trust very was way we well \
+    were what which while why will with you you'll you're you've your yourself";
 
-/// What a sentence says about the plan around it.
-#[derive(Clone, PartialEq, Debug, Default)]
-pub(crate) struct Sense {
-    pub weekdays: Vec<u8>,
-    kinds: Vec<About>,
-    /// "on the bike", "on the treadmill"
-    places: Vec<About>,
-    lengths: Vec<Length>,
-    /// "all of these", "every run", "only"
-    is_about_all: bool,
-    /// "Swap", "double": an order, wherever it stands.
-    is_order: bool,
-    /// "If", "not", "shorter": these only count after the plan. Before it they say how it was made.
-    may_change: bool,
-    has_condition: bool,
-    /// "in miles"
-    names_unit: bool,
-    /// How far or how long all of it is.
-    is_total: bool,
-    /// A title, and not a sentence.
-    is_title: bool,
-}
-
-const ALL: &[&str] = &[
-    "all",
-    "always",
-    "any",
-    "anything",
-    "both",
-    "daily",
-    "each",
-    "entire",
-    "every",
-    "everyday",
-    "everything",
-    "only",
-    "these",
-    "those",
-    "throughout",
-    "whole",
-];
-
-const ORDERS: &[&str] = &[
-    "cancel",
-    "convert",
-    "correction",
-    "delete",
-    "disregard",
-    "double",
-    "drop",
-    "except",
-    "exchange",
-    "extend",
-    "forget",
-    "halve",
-    "ignore",
-    "lengthen",
-    "multiply",
-    "omit",
-    "postpone",
-    "reduce",
-    "remove",
-    "repeat",
-    "replace",
-    "reverse",
-    "scrap",
-    "shift",
-    "shorten",
-    "skip",
-    "substitute",
-    "swap",
-    "switch",
-    "treble",
-    "triple",
-    "twice",
-];
-
-const MAY_CHANGE: &[&str] = &[
-    "actually",
-    "add",
-    "again",
-    "alternate",
-    "alternative",
-    "alternatively",
-    "another",
-    "avoid",
-    "but",
-    "change",
-    "cut",
-    "decrease",
-    "delay",
-    "don't",
-    "dont",
-    "either",
-    "else",
-    "extra",
-    "fewer",
-    "half",
-    "if",
-    "increase",
-    "instead",
-    "kidding",
-    "later",
-    "less",
-    "longer",
-    "lower",
-    "make",
-    "maybe",
-    "mistake",
-    "more",
-    "move",
-    "never",
-    "no",
-    "none",
-    "not",
-    "nothing",
-    "optional",
-    "optionally",
-    "or",
-    "otherwise",
-    "perhaps",
-    "raise",
-    "rather",
-    "shorter",
-    "stop",
-    "tomorrow",
-    "turn",
-    "typo",
-    "unless",
-    "until",
-    "when",
-    "without",
-    "wrong",
-];
-
-/// Also before the plan: "Don't do this week if your shin hurts."
-const CONDITIONS: &[&str] = &[
-    "don't",
-    "dont",
-    "example",
-    "if",
-    "maybe",
-    "optional",
-    "optionally",
-    "otherwise",
-    "perhaps",
-    "unless",
-];
-
-const TOTALS: &[&str] = &[
-    "altogether",
-    "overall",
-    "total",
-    "totals",
-    "volume",
-    "weekly",
-];
+/// On top of those, in a sentence outside the days.
+const GREETINGS: &str = "i week plan here's hi hello sure certainly thanks remember hydrated does look looks sound sounds";
 
 /// "Let me know if you'd like changes!" is an offer and changes nothing.
-const OFFERS: &[&[&str]] = &[
-    &["let", "me", "know"],
-    &["want", "me", "to"],
-    &["would", "you", "like"],
-    &["do", "you", "want"],
-    &["if", "you'd", "like"],
-    &["shall", "i"],
-    &["should", "i"],
-    &["feel", "free"],
+const OFFERS: &[&str] = &[
+    "let me know",
+    "tell me",
+    "want me to",
+    "would you like",
+    "do you want",
+    "if you'd like",
+    "happy to",
+    "feel free",
+];
+/// What an offer may say on top.
+const OFFERED: &str = "add adjust after any anything as ask change changes do feel free happy i if i'll know like me move or swap \
+    tell things tweak want would you'd";
+
+/// "I kept the runs easy." How the plan was made.
+const MADE: &str = "chose kept made planned put";
+
+const TOTALS: &str = "around distance h hours k km mi mile mileage miles min minutes overall roughly total totals volume weekly";
+
+/// An order, a change, a condition or a stop. One of these opens the whole week, wherever it stands. What only
+/// compares ("more", "less", "but", "when") isn't here, because nearly every reason for a plan has one of those. Such a
+/// sentence is there to be read.
+const OPENS: &str = "actually alternate alternative alternatively avoid bike cancel canceled cancelled change choose convert \
+    correction cut decrease delay delete disregard don't dont double drop earlier either example except exchange \
+    extend forget half halve halved if ignore increase instead kidding later lengthen make maybe mistake move \
+    multiply never omit optional optionally or otherwise perhaps pick postpone raise reduce remove repeat \
+    replace reverse scrap shift shorten skip stop substitute swap swim switch tomorrow treble triple turn twice \
+    typo unless until wait without wrong";
+const OPENS_TOGETHER: &[&str] = &[
+    "hold off",
+    "week off",
+    "only one of",
+    "one of these",
+    "two times",
+    "not for you",
+    "no run",
+    "no runs",
+    "no running",
 ];
 
-/// Each word by itself. Of these only the kinds and efforts of its own workout may be in a remark.
+/// Whether the word is in one of the lists above, which have a space between two words.
+fn has(list: &str, word: &str) -> bool {
+    list.split(' ').any(|it| it == word)
+}
+
+/// What a sentence outside the days does. The same above, between and below them, and in the title of a week.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Sense {
+    /// Every word in it is known, and none says anything about the workouts.
+    Nothing,
+    /// The person has to read it. That can be anything, also in another language.
+    ToRead,
+    /// It may change the plan, so nothing of the week is used.
+    Opens,
+}
+
+/// Each word by itself.
 fn about(word: &str) -> Option<About> {
     Some(match word {
         "run" | "runs" | "running" | "jog" | "jogs" | "jogging" => About::Run,
-        "ride" | "rides" | "riding" | "bike" | "bikes" | "biking" | "bicycle" | "cycle"
-        | "cycling" | "spin" | "spinning" => About::Ride,
-        "walk" | "walks" | "walking" | "hike" | "hikes" | "hiking" => About::Walk,
+        "ride" | "rides" | "riding" | "bike" | "bikes" | "biking" | "cycle" | "cycling"
+        | "spin" => About::Ride,
+        "walk" | "walks" | "walking" => About::Walk,
         "lift" | "lifts" | "lifting" | "strength" | "weights" | "gym" => About::Lift,
         "race" | "races" | "racing" => About::Race,
         "rest" | "rests" | "resting" | "off" => About::Rest,
-        "swim" | "swims" | "swimming" | "pool" | "row" | "rowing" | "rower" | "elliptical"
-        | "treadmill" | "yoga" | "pilates" | "trail" | "trails" | "hill" | "hills" | "hilly"
-        | "ski" | "skiing" | "cross" | "core" | "climbing" | "stairs" | "track" => About::Other,
         "easy" | "easier" | "easily" | "slow" | "slower" | "slowly" => About::Easy,
         "long" => About::Long,
-        "hard" | "harder" | "fast" | "faster" | "speed" | "interval" | "intervals" | "repeats"
-        | "sprint" | "sprints" | "tempo" | "fartlek" | "threshold" | "steady" | "quick"
-        | "pyramid" | "strides" => About::Hard,
+        "hard" | "harder" | "fast" | "faster" | "speed" | "interval" | "intervals" | "repeats" => {
+            About::Hard
+        }
+        "threshold" => About::Session(Session::Threshold),
+        "steady" => About::Session(Session::Steady),
+        "pyramid" => About::Session(Session::Pyramid),
+        "quick" | "strides" | "sprint" | "sprints" => About::Session(Session::Quick),
         _ => return None,
     })
 }
 
-const NUMBERS: &[&str] = &[
-    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
-    "twelve", "fifteen", "twenty", "thirty", "forty", "fifty", "sixty", "ninety", "hundred",
-];
-
-fn has(list: &[&str], word: &str) -> bool {
-    list.contains(&word)
+fn is_plain_mark(token: &Token) -> bool {
+    matches!(
+        token,
+        Token::Dash
+            | Token::Hyphen
+            | Token::Mark('.' | ',' | '!' | '?' | ':' | ';' | '\'' | '(' | ')')
+    )
 }
 
-/// Whether a remark beside these workouts changes nothing about them.
+/// Whether a remark beside these workouts changes nothing about them. A kind in it has to fit each of them: "Just the
+/// lift is fine" beside a run and a lift takes one away.
 pub(crate) fn is_harmless(all: &[Token], workouts: &[Workout]) -> bool {
-    pictures(all).all(|it| it.agrees(workouts))
+    let fits = |about: About| workouts.iter().all(|it| about.agrees(it));
+    // "A" may be the name of something.
+    let is_name = matches!(all, [Token::Word(it)] if it == "a");
+    !is_name
+        && pictures(all).all(|about| workouts.iter().any(|it| about.agrees(it)))
         && all.iter().all(|token| match token {
-            Token::Word(it) => {
-                about(it).map_or_else(|| has(HARMLESS, it), |about| about.agrees(workouts))
-            }
-            Token::Picture(_) | Token::Dash | Token::Hyphen => true,
-            Token::Mark(it) => matches!(it, '.' | ',' | '!' | '?' | ':' | ';' | '\'' | '(' | ')'),
-            _ => false,
+            Token::Word(it) => about(it).map_or_else(|| has(HARMLESS, it), fits),
+            Token::Picture(_) => true,
+            it => is_plain_mark(it),
         })
 }
 
+/// Whether a remark beside one day is about more than that day: "Thursday is the same", "All of them on the bike".
+pub(crate) fn is_about_others(all: &[Token]) -> bool {
+    const ALL: &str = "all any both each every everything these those whole";
+    let mut words = all.iter().filter_map(Token::word);
+    names_week(all) || words.any(|it| has(ALL, it) || weekday_named(it).is_some())
+}
+
 impl Sense {
-    pub(crate) fn of(all: &[Token], is_title: bool) -> Sense {
+    /// `workouts` is what the weeks have that it can mean.
+    pub(crate) fn of<'a>(all: &[Token], workouts: impl Iterator<Item = &'a Workout>) -> Sense {
         let words: Vec<&str> = all.iter().filter_map(Token::word).collect();
-        let is_offer = OFFERS.iter().any(|it| words.starts_with(it));
-        let mut sense = Sense {
-            lengths: lengths(all),
-            is_title,
-            ..Sense::default()
+        let said = format!(" {} ", words.join(" "));
+        let says = |it: &&str| said.contains(&format!(" {it} "));
+        let is_offer = OFFERS.iter().any(|it| said.trim_start().starts_with(it));
+        let is_offered = |it: &&str| is_offer && has(OFFERED, it);
+        let opens = |it: &&str| has(OPENS, it) && !is_offered(it);
+        if words.iter().any(opens) || OPENS_TOGETHER.iter().any(says) {
+            return Sense::Opens;
+        }
+        let is_total = is_total(all);
+        let is_made = matches!(words.as_slice(), ["i", made, ..] if has(MADE, made));
+        let kinds: Vec<About> = words.iter().filter_map(|it| about(it)).collect();
+        let is_known = |it: &&str| {
+            has(HARMLESS, it)
+                || has(GREETINGS, it)
+                || is_offered(it)
+                || is_total && has(TOTALS, it)
+                || is_made && has(MADE, it)
         };
-        for (index, token) in all.iter().enumerate() {
-            let Some(word) = token.word() else { continue };
-            let before = |back: usize| index.checked_sub(back).and_then(|it| all.get(it)?.word());
-            if let Some(day) = weekday_named(word) {
-                sense.weekdays.push(day);
-            }
-            let after = all.get(index + 1).and_then(Token::word);
-            // "And kept the rest easy" is about the other days.
-            let is_remainder = word == "rest"
-                && (before(1) == Some("the") && !matches!(after, Some("day" | "days"))
-                    || after == Some("of"));
-            sense.is_about_all |= is_remainder && matches!(after, Some("are" | "is" | "of"));
-            if let Some(about) = about(word).filter(|_| !is_remainder) {
-                sense.kinds.push(about);
-                if before(1) == Some("on") || before(2) == Some("on") || before(1) == Some("by") {
-                    sense.places.push(about);
-                }
-            }
-            sense.is_about_all |= has(ALL, word);
-            sense.is_order |= !is_offer && has(ORDERS, word);
-            sense.may_change |= !is_offer && has(MAY_CHANGE, word);
-            sense.has_condition |= !is_offer && has(CONDITIONS, word);
-            sense.is_total |= has(TOTALS, word);
-            sense.names_unit |= unit_at(all, index)
-                && matches!(
-                    before(1),
-                    Some("in" | "are" | "is" | "as" | "to" | "mean" | "means")
-                );
-        }
-        // "ten kilometers"
-        sense.may_change |= words.iter().any(|it| has(NUMBERS, it))
-            && (0..all.len()).any(|index| unit_at(all, index));
-        sense
-    }
-
-    /// Whether it can open anything, so that the rest isn't kept.
-    pub(crate) fn says_something(&self) -> bool {
-        *self
-            != Sense {
-                is_title: self.is_title,
-                is_total: self.is_total,
-                ..Sense::default()
-            }
-    }
-
-    /// Before the plan it says why it is that way: "I kept Tuesday easy, with the long run on Sunday." So a day that it
-    /// names stays, if the words agree with it. `named` is what the days that it names hold.
-    pub(crate) fn opens_below(
-        &self,
-        weekday: Option<u8>,
-        workouts: &[Workout],
-        named: &[&[Workout]],
-    ) -> bool {
-        if (self.is_order || self.has_condition) && self.weekdays.is_empty() || self.names_unit {
-            return true;
-        }
-        let is_named = weekday.is_some_and(|it| self.weekdays.contains(&it));
-        if is_named {
-            let is_one = |about: &About| named.iter().any(|it| about.agrees(it));
-            let is_length =
-                |it: &Length| named.iter().any(|all| all.iter().any(|one| one.has(*it)));
-            return self.is_order
-                || self.may_change
-                || self.has_condition
-                || !self.kinds.iter().all(is_one)
-                || !self.kinds.is_empty() && !self.kinds.iter().any(|it| it.agrees(workouts))
-                || !self.lengths.iter().all(is_length);
-        }
-        self.is_about_all && !self.is_total && !self.lengths.is_empty() || self.conflicts(workouts)
-    }
-
-    /// Below the plan it may correct it. `around` is what all the days that it can mean hold.
-    pub(crate) fn opens_above(
-        &self,
-        weekday: Option<u8>,
-        workouts: &[Workout],
-        around: &[&[Workout]],
-    ) -> bool {
-        if weekday.is_some_and(|it| self.weekdays.contains(&it)) {
-            return true;
-        }
-        if !self.weekdays.is_empty() {
-            // "Do both on Saturday."
-            return self.is_about_all;
-        }
-        let is_missing = |about: &About| {
-            matches!(
-                about,
-                About::Ride | About::Walk | About::Lift | About::Other
-            ) && !around.iter().any(|it| about.agrees(it))
-        };
-        self.is_order
-            || self.may_change
-            || self.has_condition
-            || self.names_unit
-            || !self.is_total && !self.lengths.is_empty()
-            || self.kinds.iter().any(is_missing)
-            || self.conflicts(workouts)
-    }
-
-    /// "Do the long run on Saturday", and the plan has no Saturday. So which day is it instead of?
-    pub(crate) fn moves_to(&self, is_there: impl Fn(u8) -> bool) -> bool {
-        let is_rest = !self.may_change && !self.is_order && self.kinds == [About::Rest];
-        !is_rest && !self.weekdays.iter().all(|it| is_there(*it))
-    }
-
-    /// What stands beside one day opens the others only if it names them, or speaks of all of them.
-    pub(crate) fn opens_beside(
-        &self,
-        weekday: Option<u8>,
-        workouts: &[Workout],
-        around: &[&[Workout]],
-    ) -> bool {
-        (self.is_about_all || !self.weekdays.is_empty())
-            && self.opens_above(weekday, workouts, around)
-    }
-
-    /// "All of these are on the bike", above a run.
-    fn conflicts(&self, workouts: &[Workout]) -> bool {
-        if About::Rest.agrees(workouts) {
-            return self.is_about_all && self.kinds.iter().any(|it| it.is_sport());
-        }
-        if self
-            .places
-            .iter()
-            .any(|it| it.is_sport() && !it.agrees(workouts))
-        {
-            return true;
-        }
-        if !self.is_about_all && !self.is_title {
-            return false;
-        }
-        // "Running and lifting" above a plan names what is in it. "All runs on the bike" doesn't.
-        let is_known = |it: &Workout| {
-            let one = core::slice::from_ref(it);
-            let mut sports = self.kinds.iter().filter(|it| it.is_sport());
-            sports.any(|about| about.agrees(one))
-                || self.kinds.contains(&About::Run) && !self.is_about_all && About::Run.agrees(one)
-        };
-        let has_sport = self.kinds.iter().any(|it| it.is_sport());
-        let is_other_sport = has_sport && !workouts.iter().all(is_known);
-        let is_other_rest = self.is_about_all && self.kinds.contains(&About::Rest);
-        let is_other_effort = workouts.iter().any(|it| {
-            let one = core::slice::from_ref(it);
-            let efforts = [About::Easy, About::Long, About::Hard];
-            (About::Run.agrees(one) || About::Ride.agrees(one))
-                && self
-                    .kinds
-                    .iter()
-                    .any(|about| efforts.contains(about) && !about.agrees(one))
+        let is_fine = all.iter().all(|token| match token {
+            Token::Word(it) => about(it).is_some() || is_known(&it.as_str()),
+            Token::Number(_) => is_total,
+            it => is_plain_mark(it),
         });
-        is_other_sport || is_other_rest || self.is_about_all && is_other_effort
+        if is_fine && (kinds.is_empty() || (is_total || is_made) && are_in(&kinds, workouts)) {
+            Sense::Nothing
+        } else {
+            Sense::ToRead
+        }
     }
+}
+
+/// "I kept the runs easy": one sport, and all that the plan has of it is that way.
+fn are_in<'a>(kinds: &[About], workouts: impl Iterator<Item = &'a Workout>) -> bool {
+    let mut sports = kinds.iter().filter(|it| it.is_sport());
+    let Some(sport) = sports.next() else {
+        return false;
+    };
+    let mut of_it = workouts.filter(|it| sport.agrees(it)).peekable();
+    sports.all(|it| it == sport)
+        && of_it.peek().is_some()
+        && of_it.all(|workout| kinds.iter().all(|it| it.agrees(workout)))
 }

@@ -2,8 +2,9 @@
 //!
 //! - **What it is sure of becomes a field. The rest is never guessed:** the line stays beside its day, for the person
 //!   to choose. One word that it doesn't know is enough for that.
-//! - **The text is data.** It can only become the fields below. A sentence in it is a text of at most 200 characters,
-//!   and there is no field for a link, a limit, a setting, a pace, a sore spot or the weight of a lift.
+//! - **The text is data.** It can only become the fields below. A sentence in it stays a text to be shown, and
+//!   there is no field for a link, a limit, a setting, a pace, a sore spot or the weight of a lift.
+//! - **It doesn't interpret what stands around the days.** The person reads that: `Week::to_read`.
 //! - **Nothing here says that a day is a good idea.** That is up to the rules, for each day, and then to the person.
 //!
 //! What it can read is in docs/planning.md. No clock, no files and no network, as in `rules`.
@@ -23,12 +24,13 @@ mod workout;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::mem::take;
 
 pub use day::Day;
 pub use workout::{Block, Effort, Kind, Length, Session, Step, Workout};
 
-use lines::{Head, head, heading, is_total, names_week};
-use prose::{Sense, is_harmless};
+use lines::{Head, head, heading, is_total, names_date, names_week};
+use prose::{Sense, is_about_others, is_harmless};
 use table::Table;
 use text::{cells, cut, first_sentence, is_sentence, sentence_ends, sentences, tidy};
 use token::{Token, tokens};
@@ -75,7 +77,7 @@ pub struct Proposal {
     pub weeks: Vec<Week>,
     /// How many weeks more the text has than `MOST_WEEKS`.
     pub weeks_left_out: usize,
-    /// Lines that belong to no day, in the order of the text. Nothing in them is used.
+    /// Lines that say nothing about the plan, or belong to nothing in it. Nothing in them is used.
     pub unused: Vec<String>,
 }
 
@@ -85,10 +87,18 @@ pub struct Week {
     pub start: Option<Day>,
     /// "Week 3"
     pub number: Option<u32>,
-    /// One sentence from the text, only to be shown as such.
-    pub says: Option<String>,
+    /// What the text says around the days, word by word. The reader doesn't know what these sentences mean, or they
+    /// may change the plan. **They have to be shown right above the button that uses the week.**
+    pub to_read: Vec<String>,
     /// Only the days that the text names.
     pub days: Vec<PlanDay>,
+}
+
+impl Week {
+    /// Nothing of it may be used before the person has seen `to_read`.
+    pub fn needs_a_look(&self) -> bool {
+        !self.to_read.is_empty()
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -98,6 +108,8 @@ pub struct PlanDay {
     pub when: When,
     /// At least one.
     pub entries: Vec<Entry>,
+    /// Its week does.
+    pub needs_a_look: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -138,6 +150,8 @@ pub struct Entry {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Reading<'a> {
     Ready(&'a [Workout]),
+    /// Filled in, but the text says something around it that the person has to read first: `Week::to_read`.
+    NeedsALook(&'a [Workout]),
     /// The person picks.
     NotClear,
     /// The text has this day more than once, and not with the same. The person picks one of `entries`.
@@ -151,7 +165,11 @@ impl PlanDay {
         if all.any(|it| it != first || it.is_none()) {
             return Reading::Twice;
         }
-        first.map_or(Reading::NotClear, Reading::Ready)
+        match first {
+            None => Reading::NotClear,
+            Some(all) if self.needs_a_look => Reading::NeedsALook(all),
+            Some(all) => Reading::Ready(all),
+        }
     }
 
     /// The date and the workouts, once nothing about them is open.
@@ -196,7 +214,6 @@ struct Section {
     start: Result<Day, NoDate>,
     /// Of a Monday with a date of its own, for the days below it.
     monday: Option<Day>,
-    says: Option<String>,
 }
 
 impl Section {
@@ -205,7 +222,6 @@ impl Section {
             number,
             start,
             monday: None,
-            says: None,
         }
     }
 }
@@ -246,21 +262,21 @@ struct Found {
     entry: Entry,
 }
 
-/// Words that may open days.
+/// A sentence outside the days.
 struct Note {
     section: usize,
-    place: NotePlace,
-    sense: Sense,
+    /// How many days came before it.
+    after: usize,
+    text: String,
+    says: Says,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum NotePlace {
-    /// Above the days of its week.
-    Above,
-    /// Below a day of its week.
-    Below,
-    /// In the line of a day, or right below it.
-    Beside,
+enum Says {
+    Words(Vec<Token>),
+    /// It is beside a day that stays open, so it only has to be read.
+    ToRead,
+    /// Far too much to be read.
+    TooLong,
 }
 
 /// By weekday. The second number keeps apart what has none.
@@ -280,8 +296,10 @@ struct Reader<'a> {
     last_weekday: Option<u8>,
     /// The rows in which a weekday goes back: two weeks, or one that doesn't begin on Monday.
     mixed_rows: BTreeSet<usize>,
-    /// Before the first week and the first day.
-    preface: Option<String>,
+    /// The text has a date that isn't used. So the plan has a place already, and only the person knows which.
+    has_other_date: bool,
+    /// The day above ends with "or", or an "or" stands below it.
+    is_or: bool,
     unused: Vec<String>,
 }
 
@@ -304,13 +322,18 @@ impl Reader<'_> {
             row: 0,
             last_weekday: None,
             mixed_rows: BTreeSet::new(),
-            preface: None,
+            has_other_date: false,
+            is_or: false,
             unused: Vec::new(),
         }
     }
 
     fn section(&self) -> usize {
         self.sections.len() - 1
+    }
+
+    fn is_after_blank(&self) -> bool {
+        self.open.as_ref().is_some_and(|it| it.is_after_blank)
     }
 
     /// Whether its section has a day already.
@@ -348,23 +371,26 @@ impl Reader<'_> {
             .take_while(|it| matches!(it, Token::Picture(_)))
             .count();
         all.rotate_left(pictures);
+        let mut words = all.iter().rev().filter_map(Token::word);
+        if words.next() == Some("or")
+            && let Some(open) = &mut self.open
+            && words.next().is_none()
+        {
+            open.is_lost = true;
+            self.is_or = true;
+            return;
+        }
+        let ends_with_or = all.iter().rev().find_map(Token::word) == Some("or");
         // "Week 2 starts easy again." is a sentence.
         let heading = heading(&all, self.setup.today)
             .filter(|it| it.start.is_ok() || !it.has_more || !is_sentence(&line));
         if is_total(&all) {
-            // It is about the week, and another one may follow.
-            if self.open.as_ref().is_none_or(|it| it.is_after_blank)
-                || !has_length(&all)
-                || names_week(&all)
-            {
-                self.close();
-            }
-            if self.open.is_some() {
+            // It is about the week. Right below a day it may be about that one.
+            if self.open.is_some() && !self.is_after_blank() && !names_week(&all) {
                 self.add_below(&line, all);
             } else {
-                let may_be_new_week = self.may_be_new_week;
-                self.add_text(&line);
-                self.may_be_new_week = may_be_new_week;
+                self.close();
+                self.note(&line, all);
             }
         } else if let Some(it) = heading {
             self.close();
@@ -372,9 +398,16 @@ impl Reader<'_> {
             self.sections.push(Section::new(it.number, it.start));
             self.row += 1;
             self.last_weekday = None;
+            self.has_other_date |= it.start.is_err_and(|it| it != NoDate::NotSaid);
             if it.has_more {
-                self.note(&line, NotePlace::Above);
-                self.unused.push(cut(&line));
+                let mut around = all;
+                around.drain(it.begin..it.end);
+                // "Week 1 – easy"
+                let is_mark =
+                    |it: &&Token| matches!(it, Token::Dash | Token::Mark(':' | ',' | '(' | ')'));
+                let marks = around.iter().take_while(is_mark);
+                around.drain(..marks.count());
+                self.note(&line, around);
             }
         } else if let Some(it) = head(&all, self.setup.today) {
             self.close();
@@ -385,21 +418,41 @@ impl Reader<'_> {
             self.close();
             self.add_text(&line);
         }
+        if ends_with_or && let Some(open) = &mut self.open {
+            open.is_lost = true;
+            self.is_or = true;
+        }
     }
 
-    /// Keeps what a line says about the days around it.
-    fn note(&mut self, line: &str, place: NotePlace) {
-        let section = self.section();
-        let is_title = place == NotePlace::Above && !is_sentence(line);
+    /// Keeps a line outside the days, for the end. `tokens` is what counts of it.
+    fn note(&mut self, line: &str, tokens: Vec<Token>) {
+        self.has_other_date |= names_date(&tokens, self.setup.today);
+        self.keep(line, Says::Words(tokens));
+    }
+
+    /// A line of a day that may be about others too, such as "Tuesday depends on your shin" or "Option B".
+    fn note_to_read(&mut self, line: &str) {
+        self.keep(line, Says::ToRead);
+    }
+
+    /// Word by word, because the person has to read all of it.
+    fn keep(&mut self, line: &str, says: Says) {
+        let is_long = line.len() > MOST_LINE_BYTES;
+        self.notes.push(Note {
+            section: self.section(),
+            after: self.found.len(),
+            text: if is_long {
+                cut(line)
+            } else {
+                line.trim().into()
+            },
+            says: if is_long { Says::TooLong } else { says },
+        });
+    }
+
+    fn note_sentences(&mut self, line: &str) {
         for sentence in sentences(line) {
-            let sense = Sense::of(&tokens(sentence), is_title);
-            if sense.says_something() {
-                self.notes.push(Note {
-                    section,
-                    place,
-                    sense,
-                });
-            }
+            self.note(sentence, tokens(sentence));
         }
     }
 
@@ -432,7 +485,7 @@ impl Reader<'_> {
                     weekday: *weekday,
                     date,
                     has_own: own.is_some(),
-                    needs_week: own.is_none() && date.is_err(),
+                    needs_week: own.is_none() && date == Err(NoDate::NotSaid),
                 }
             })
             .collect()
@@ -446,12 +499,15 @@ impl Reader<'_> {
             let core_head = lines::head(core, today)?;
             (core_head == head).then_some(core_head.end)
         });
+        if is_sentence(line) && !has_length(&split.tokens) && !self.is_clear(&split.tokens) {
+            self.note_to_read(line);
+        }
         self.open = Some(Open {
             days,
             parts: Vec::new(),
             before_blank: None,
             remarks: Vec::new(),
-            is_lost: head.is_either || line.len() > MOST_LINE_BYTES,
+            is_lost: take(&mut self.is_or) || head.is_either || line.len() > MOST_LINE_BYTES,
             text: line.into(),
             says: None,
             is_after_blank: false,
@@ -469,6 +525,11 @@ impl Reader<'_> {
             return;
         }
         let today = self.setup.today;
+        let cells = table::with_date(cells, |it| {
+            let all = tokens(it);
+            head(&all, today).is_some_and(|it| it.end == all.len())
+        });
+        let cells = table::with_names(cells, &self.setup.lifts);
         let line = table::joined(&cells, |it| self.is_clear(&tokens(it)));
         let day = cells.first().map(|it| tokens(it)).and_then(|first| {
             let head = head(&first, today)?;
@@ -489,11 +550,25 @@ impl Reader<'_> {
                 if let Some(it) = head(&all, today) {
                     self.open_day(&line, &all, it);
                     let lifts = &self.setup.lifts;
-                    let workouts = cells
-                        .iter()
-                        .skip(1)
-                        .filter(|it| content(&tokens(it), lifts).is_some());
-                    let is_clear = is_only_day && table.is_clear && workouts.count() <= 1;
+                    let read = |it: &String| {
+                        let all = tokens(it);
+                        Some((has_length(&all), content(&all, lifts)?.workouts))
+                    };
+                    let workouts: Vec<_> = cells.iter().skip(1).filter_map(read).collect();
+                    let is_one = match workouts.as_slice() {
+                        [] | [_] => true,
+                        // "Threshold run | 15 min easy, 3 x 8 min threshold / 2 min easy": a name and its steps.
+                        [(false, _), (_, steps)] => {
+                            steps.iter().all(|it| !it.steps.is_empty())
+                                && self
+                                    .open
+                                    .as_ref()
+                                    .and_then(|it| self.content(it))
+                                    .is_some_and(|it| it.workouts.len() == 1)
+                        }
+                        _ => false,
+                    };
+                    let is_clear = is_only_day && table.is_clear && is_one;
                     if let Some(open) = &mut self.open {
                         open.is_lost |= !is_clear;
                     }
@@ -607,7 +682,11 @@ impl Reader<'_> {
 
     fn push(&mut self, split: Split) {
         if let Some(remark) = &split.remark {
-            self.note(remark, NotePlace::Beside);
+            let all = tokens(remark);
+            if is_about_others(&all) {
+                self.may_be_new_week |= names_week(&all);
+                self.note_sentences(remark);
+            }
         }
         let Some(open) = &mut self.open else { return };
         if !split.tokens.is_empty() {
@@ -633,8 +712,17 @@ impl Reader<'_> {
         let has_length = has_length(&all);
         let split = self.split(line, all, |_| Some(0));
         let is_clear = self.is_clear(&split.tokens);
+        let is_first = self.open.as_ref().is_none_or(|it| it.parts.is_empty());
+        if !is_first && !is_clear && line.ends_with(':') {
+            self.close();
+            self.add_text(line);
+            return;
+        }
+        if !is_first && !is_clear && !has_length && !is_sentence(line) && !self.is_after_blank() {
+            self.note_to_read(line);
+        }
         let Some(open) = &mut self.open else { return };
-        if !open.parts.is_empty() && !is_clear {
+        if !is_first && !is_clear {
             if open.is_after_blank {
                 // With a length it may still be a part of the day.
                 open.is_lost |= has_length && !is_sentence(line);
@@ -665,37 +753,12 @@ impl Reader<'_> {
         }
     }
 
-    /// Between the days. The last sentence before the plan is why it was chosen, and so is the first one below the
-    /// heading of a week.
+    /// Between the days.
     fn add_text(&mut self, line: &str) {
-        let is_new = !self.has_days();
         // "The following week:" and "Option B:". Only a sentence can't be the title of other days.
-        self.may_be_new_week |= !is_new && (names_week(&tokens(line)) || !is_sentence(line));
-        let place = if is_new {
-            NotePlace::Above
-        } else {
-            NotePlace::Below
-        };
-        self.note(line, place);
-        let is_preface = self.section() == 0 && self.found.is_empty();
-        let Some(section) = self.sections.last_mut().filter(|_| is_new) else {
-            self.unused.push(cut(line));
-            return;
-        };
-        if !is_sentence(line) || section.says.is_some() && !is_preface {
-            self.unused.push(cut(line));
-            return;
-        }
-        let (first, more) = first_sentence(line);
-        let says = if is_preface {
-            &mut self.preface
-        } else {
-            &mut section.says
-        };
-        self.unused.extend(says.replace(cut(first)));
-        if !more.is_empty() {
-            self.unused.push(cut(more));
-        }
+        self.may_be_new_week |=
+            self.has_days() && (names_week(&tokens(line)) || !is_sentence(line));
+        self.note_sentences(line);
     }
 
     /// What the lines of a day hold. `None` if a single word in it isn't clear, or beside it.
@@ -753,35 +816,26 @@ impl Reader<'_> {
     fn finish(mut self) -> Proposal {
         self.end_table();
         self.close();
-        self.use_notes();
+        let notes = self.use_notes();
         self.leave_mixed_rows();
         self.date_weeks();
         self.leave_double_weeks();
-        if let Some(first) = self.found.first()
-            && let Some(section) = self.sections.get_mut(first.section)
-            && section.says.is_none()
-        {
-            section.says = self.preface.take();
-        }
-        self.unused.extend(self.preface);
 
-        let mut weeks: BTreeMap<Place, (Week, DaysOfWeek)> = BTreeMap::new();
+        let mut weeks: BTreeMap<Place, (Week, DaysOfWeek, BTreeSet<usize>)> = BTreeMap::new();
         for (index, found) in self.found.into_iter().enumerate() {
             let start = found.date.ok().map(Day::week_start);
             let place = start.map_or(Place::Open(found.section), Place::On);
-            let section = self.sections.get_mut(found.section);
-            let (week, days) = weeks.entry(place).or_insert_with(|| {
+            let section = self.sections.get(found.section);
+            let (_, days, sections) = weeks.entry(place).or_insert_with(|| {
                 let week = Week {
                     start,
-                    number: section.as_ref().and_then(|it| it.number),
-                    says: None,
+                    number: section.and_then(|it| it.number),
+                    to_read: Vec::new(),
                     days: Vec::new(),
                 };
-                (week, BTreeMap::new())
+                (week, BTreeMap::new(), BTreeSet::new())
             });
-            if week.says.is_none() {
-                week.says = section.and_then(|it| it.says.take());
-            }
+            sections.insert(found.section);
             let place = match found.weekday {
                 Some(it) => (it, 0),
                 // Two dates that aren't clear may be two days.
@@ -796,6 +850,7 @@ impl Reader<'_> {
                         Err(it) => When::Unknown(it),
                     },
                     entries: Vec::new(),
+                    needs_a_look: false,
                 })
                 .entries
                 .push(found.entry);
@@ -803,14 +858,24 @@ impl Reader<'_> {
         let this_week = self.setup.today.week_start();
         let mut count = 0;
         let mut all: Vec<Week> = Vec::new();
-        for (mut week, days) in weeks.into_values() {
+        for (mut week, days, sections) in weeks.into_values() {
             week.days = days.into_values().collect();
             if week.start.is_none_or(|it| it >= this_week) {
                 count += 1;
             }
-            if count <= MOST_WEEKS {
-                all.push(week);
+            if count > MOST_WEEKS {
+                continue;
             }
+            for (near, text) in &notes {
+                if sections.iter().any(|it| near.has(*it)) {
+                    week.to_read.push(text.clone());
+                }
+            }
+            let needs_a_look = week.needs_a_look();
+            for day in &mut week.days {
+                day.needs_a_look = needs_a_look;
+            }
+            all.push(week);
         }
         Proposal {
             weeks: all,
@@ -819,49 +884,46 @@ impl Reader<'_> {
         }
     }
 
-    /// Opens the days that the words around them may change.
-    fn use_notes(&mut self) {
-        let last = self.section();
-        for note in &self.notes {
-            let is_near = |it: &Found| match note.place {
-                // Before the first heading, and below the last day, it can be about all of them.
-                NotePlace::Above => note.section == 0 || it.section == note.section,
-                NotePlace::Below => note.section == last || it.section == note.section,
-                NotePlace::Beside => it.section == note.section,
-            };
-            let named = |it: &&Found| {
-                note.place != NotePlace::Above
-                    || it
-                        .weekday
-                        .is_some_and(|it| note.sense.weekdays.contains(&it))
-            };
-            let around: Vec<Option<Vec<Workout>>> = self
-                .found
-                .iter()
-                .filter(|it| is_near(it))
-                .filter(named)
-                .map(|it| it.entry.workouts.clone())
-                .collect();
-            let around: Vec<&[Workout]> = around.iter().filter_map(Option::as_deref).collect();
-            let moves = note.place == NotePlace::Below
-                && note.sense.moves_to(|weekday| {
-                    let mut days = self.found.iter().filter(|it| is_near(it));
-                    days.any(|it| it.weekday == Some(weekday))
-                });
-            for found in self.found.iter_mut().filter(|it| is_near(it)) {
-                let Some(workouts) = found.entry.workouts.as_deref() else {
-                    continue;
-                };
-                let opens = match note.place {
-                    NotePlace::Above => note.sense.opens_below(found.weekday, workouts, &around),
-                    NotePlace::Below => note.sense.opens_above(found.weekday, workouts, &around),
-                    NotePlace::Beside => note.sense.opens_beside(found.weekday, workouts, &around),
-                };
-                if opens || moves {
-                    found.entry.workouts = None;
+    /// Opens the weeks that a sentence around them may change. Gives back what the person has to read, with its weeks.
+    fn use_notes(&mut self) -> Vec<(Near, String)> {
+        let mut all = Vec::new();
+        let mut opens = Vec::new();
+        for note in take(&mut self.notes) {
+            let section_of = |it: Option<&Found>| it.map(|it| it.section);
+            let before = section_of(note.after.checked_sub(1).and_then(|it| self.found.get(it)));
+            let after = section_of(self.found.get(note.after));
+            let near = match (before, after) {
+                // In the title of its week, or below that.
+                (_, Some(after)) if note.section == after && before != Some(after) && after > 0 => {
+                    Near::Weeks(after, after)
                 }
+                (Some(before), Some(after)) => Near::Weeks(before, after),
+                // Above or below the whole plan.
+                _ => Near::All,
+            };
+            let days = self.found.iter().filter(|it| near.has(it.section));
+            let workouts = days.filter_map(|it| it.entry.workouts.as_ref()).flatten();
+            let sense = match note.says {
+                Says::Words(it) => Sense::of(&it, workouts),
+                Says::ToRead => Sense::ToRead,
+                Says::TooLong => Sense::Opens,
+            };
+            match sense {
+                Sense::Nothing => {
+                    self.unused.push(cut(&note.text));
+                    continue;
+                }
+                Sense::ToRead => {}
+                Sense::Opens => opens.push(near),
+            }
+            all.push((near, note.text));
+        }
+        for found in &mut self.found {
+            if opens.iter().any(|it| it.has(found.section)) {
+                found.entry.workouts = None;
             }
         }
+        all
     }
 
     /// "Mon" after "Sun" is in another week, or the week begins on a Sunday. So nobody knows the date of either.
@@ -877,6 +939,11 @@ impl Reader<'_> {
     /// Gives a date to the weeks that have none: by their numbers, from one that has a date or from the week that the
     /// person picked. Only if every week has a number and they go up. Otherwise it isn't clear which week comes when.
     fn date_weeks(&mut self) {
+        if self.has_other_date {
+            for found in self.found.iter_mut().filter(|it| it.needs_week) {
+                found.date = Err(NoDate::NotClear);
+            }
+        }
         let mut weeks: Vec<(usize, Option<u32>)> = Vec::new();
         let mut dated: Vec<(usize, Day)> = Vec::new();
         for found in &self.found {
@@ -888,7 +955,8 @@ impl Reader<'_> {
                 dated.push((found.section, day.week_start()));
             }
         }
-        let first = self.setup.first_week.map(Day::week_start);
+        let first = self.setup.first_week.filter(|_| !self.has_other_date);
+        let first = first.map(Day::week_start);
         // "Week 3" comes two weeks after "Week 1", also if the text leaves one out.
         let start = |number: u32, from: (u32, Day)| {
             let weeks = i64::from(number) - i64::from(from.0);
@@ -956,6 +1024,23 @@ impl Reader<'_> {
             {
                 found.entry.workouts = None;
             }
+        }
+    }
+}
+
+/// The weeks that a sentence can be about.
+#[derive(Clone, Copy)]
+enum Near {
+    All,
+    /// The one above it and the one below it, which can be the same.
+    Weeks(usize, usize),
+}
+
+impl Near {
+    fn has(self, section: usize) -> bool {
+        match self {
+            Near::All => true,
+            Near::Weeks(before, after) => section == before || section == after,
         }
     }
 }

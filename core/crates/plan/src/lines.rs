@@ -2,7 +2,7 @@
 use alloc::vec::Vec;
 
 use crate::token::Token;
-use crate::workout::unit_at;
+use crate::workout::{has_length, unit_at};
 use crate::{Day, NoDate};
 
 const WEEKDAYS: [&[&str]; 7] = [
@@ -69,16 +69,24 @@ pub(crate) fn names_week(all: &[Token]) -> bool {
             .any(|it| WORDS.contains(&it))
 }
 
-/// "Weekly total: 30 km" and "Week 1 total: 30 km".
+/// "Weekly total: 30 km" and "Week 1 total: 30 km". It needs its length, and no other number: "Weekly plan 2" is
+/// something else.
 pub(crate) fn is_total(all: &[Token]) -> bool {
-    let words: Vec<&str> = all.iter().filter_map(Token::word).collect();
-    let is_sum = |it: &&str| matches!(*it, "total" | "totals" | "volume" | "mileage");
-    match words.as_slice() {
-        ["weekly" | "overall", ..] => true,
-        [first, ..] if is_sum(first) => true,
-        ["week" | "w", rest @ ..] => rest.iter().any(is_sum),
-        _ => false,
-    }
+    let all = match all {
+        [Token::Word(it), Token::Number(_), rest @ ..] if it == "week" => rest,
+        _ => all,
+    };
+    let is_number = |it: &&Token| matches!(it, Token::Number(_));
+    let begins = matches!(
+        all.first().and_then(Token::word),
+        Some("weekly" | "overall" | "total" | "totals" | "volume" | "mileage")
+    );
+    begins && has_length(all) && all.iter().filter(is_number).count() == 1
+}
+
+/// Whether a date stands anywhere in it.
+pub(crate) fn names_date(all: &[Token], today: Day) -> bool {
+    (0..all.len()).any(|index| date(all, index, None, today).is_some())
 }
 
 type DateRead = Result<Day, NoDate>;
@@ -275,10 +283,11 @@ fn date(all: &[Token], from: usize, named: Option<u8>, today: Day) -> Option<(Da
 pub(crate) struct Heading {
     pub number: Option<u32>,
     pub start: DateRead,
-    /// It says more than which week it is.
+    /// It says more than which week it is, from the token `end` on.
     pub has_more: bool,
-    /// Which week it is isn't clear: "Week 1-2", "Week 3 (3 weeks to go)".
-    pub is_unknown: bool,
+    pub end: usize,
+    /// Where it begins: "Here's your plan for next week (March 2 – 8)".
+    pub begin: usize,
 }
 
 pub(crate) fn heading(all: &[Token], today: Day) -> Option<Heading> {
@@ -292,11 +301,17 @@ pub(crate) fn heading(all: &[Token], today: Day) -> Option<Heading> {
             number: None,
             start,
             has_more: end < all.len(),
-            is_unknown: false,
+            end,
+            begin: 0,
         });
     }
-    // Also "Block 2 – Week 5".
-    let from = (0..=4).find_map(|index| match all.get(index)?.word()? {
+    // Also "Block 2 – Week 5", and further on in a line that ends with a colon.
+    let most = if all.last() == Some(&Token::Mark(':')) {
+        8
+    } else {
+        4
+    };
+    let from = (0..=most).find_map(|index| match all.get(index)?.word()? {
         "week" | "wk" => Some(index + 1),
         "w" if index == 0 && matches!(all.get(1), Some(Token::Number(_))) => Some(1),
         "w" if all.get(index + 1) == Some(&Token::Mark('/'))
@@ -313,6 +328,12 @@ pub(crate) fn heading(all: &[Token], today: Day) -> Option<Heading> {
                 all.first().and_then(Token::word),
                 Some("the" | "this" | "next")
             );
+    let word = |back: usize| all.get(from.checked_sub(back)?)?.word();
+    let begin = match (word(1), word(2)) {
+        _ if is_beginning => 0,
+        (Some("week" | "wk"), Some("the" | "this" | "next" | "your")) => from - 2,
+        _ => from - 1,
+    };
     let mut is_of = from == 3 && all.get(1) == Some(&Token::Mark('/'));
     let mut number = None;
     let mut start = None;
@@ -328,6 +349,10 @@ pub(crate) fn heading(all: &[Token], today: Day) -> Option<Heading> {
             break;
         }
         match token {
+            // "Week 1 (Mon Mar 9)". On another day of the week the date isn't read.
+            Token::Word(_)
+                if weekday(Some(token)) == Some(1)
+                    && monday(all, after_comma(all, index + 1), today).is_some() => {}
             Token::Number(_) if number.is_none() && !is_of => {
                 number = Some(token.whole().filter(|it| *it < 100)?);
             }
@@ -392,9 +417,14 @@ pub(crate) fn heading(all: &[Token], today: Day) -> Option<Heading> {
         } else {
             unknown
         })),
-        has_more,
-        is_unknown,
+        has_more: has_more || begin > 0,
+        end: index,
+        begin,
     })
+}
+
+fn after_comma(all: &[Token], index: usize) -> usize {
+    index + usize::from(all.get(index) == Some(&Token::Mark(',')))
 }
 
 /// The date of a week has to be its Monday. On another day some mean the week around it, and some the 7 days from it.
@@ -418,16 +448,23 @@ fn range(all: &[Token], from: usize, start: DateRead, today: Day) -> Option<(Dat
     if !is_range {
         return None;
     }
+    // "– Sun Mar 15"
+    let from = from + usize::from(weekday(all.get(from + 1)).is_some());
     let (last, end) = match date(all, from + 1, None, today) {
         Some((read, end)) => (read.ok().map(|it| it.parts().2), end),
         None => {
             let last = all.get(from + 1)?.whole().filter(|it| *it <= 31)?;
+            // "to 8th"
+            let end = match all.get(from + 2).and_then(Token::word) {
+                Some("st" | "nd" | "rd" | "th") => from + 3,
+                _ => from + 2,
+            };
             // "March 2 – 8 km easy"
             let is_end = matches!(
-                all.get(from + 2),
+                all.get(end),
                 None | Some(Token::Mark(':' | ',' | ')' | '.') | Token::Dash)
             );
-            (is_end.then_some(Some(last))?, from + 2)
+            (is_end.then_some(Some(last))?, end)
         }
     };
     let read = start.and_then(|start| {
