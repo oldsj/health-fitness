@@ -442,7 +442,7 @@ public struct Reader {
             .compactMap(Saved.init)
     }
 
-    private func fetch(
+    func fetch(
         _ kind: Kind, where condition: String, _ arguments: StatementArguments, order: String = "id"
     ) throws -> [Record] {
         let statement = try db.cachedStatement(

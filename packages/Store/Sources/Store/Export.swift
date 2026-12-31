@@ -8,16 +8,20 @@ enum ExportFile {
     private static let start = "{\"format\":\"\(format)\""
 
     /// The same records always give the same bytes. The file has no date in it for that reason.
-    static func write(_ records: [Record]) -> Data {
+    ///
+    /// - Parameter kept: The readings that Apple Health doesn't have and the user chose to keep.
+    static func write(_ records: [Record], kept: [RecordID] = []) -> Data {
         var text = start + ",\"version\":\(version),\"records\":["
         for (index, record) in records.enumerated() {
             text += (index == 0 ? "\n" : ",\n") + record.json.text
         }
-        text += "\n]}\n"
+        text += "\n]" + (kept.isEmpty ? "" : ",\"kept\":\(JSON.array(kept.map(\.json)).text)") + "}\n"
         return Data(text.utf8)
     }
 
-    static func read(_ data: Data) throws -> [Record] {
+    static func read(_ data: Data) throws -> [Record] { try readAll(data).records }
+
+    static func readAll(_ data: Data) throws -> (records: [Record], kept: Set<RecordID>) {
         guard let content = try? JSON(parsing: data) else {
             // For example a copy that was cut off.
             throw data.starts(with: Data(start.utf8))
@@ -30,15 +34,19 @@ enum ExportFile {
             throw StoreError.damaged("version")
         }
         guard version <= Self.version else { throw StoreError.fromNewerApp }
-        guard Set(file.keys) == ["format", "version", "records"], case .array(let items) = file["records"]
+        guard Set(file.keys).subtracting(["kept"]) == ["format", "version", "records"],
+            case .array(let items) = file["records"], case .array(let kept) = file["kept"] ?? .array([])
         else { throw StoreError.damaged("unknown field") }
-        return try items.enumerated().map { index, item in
+        let ids = kept.compactMap(RecordID.init(json:))
+        guard ids.count == kept.count else { throw StoreError.damaged("kept") }
+        let records = try items.enumerated().map { index, item in
             do {
                 return try Record(json: item)
             } catch StoreError.damaged(let place) {
                 throw StoreError.damaged("record \(index + 1), \(place)")
             }
         }
+        return (records, Set(ids))
     }
 }
 
@@ -47,15 +55,19 @@ extension Store {
     /// before sharing it.
     ///
     /// The readings are many times more than all the rest, and Health has them. Only the user's own server gets them,
-    /// after a yes of its own.
-    public func export() throws -> Data { try export(withReadings: false) }
-
-    /// With the readings, it is the same file as the server's export.
-    func export(withReadings: Bool) throws -> Data {
-        // Left out while reading, because years of them would fill the memory for nothing.
-        let kinds = Kind.allCases.filter { withReadings || $0 != .healthDay }
-        return try read { ExportFile.write(try $0.records(of: kinds)) }
+    /// after a yes of its own. Those that Health doesn't have any more, and that the user chose to keep, are in it.
+    public func export() throws -> Data {
+        try read { reader in
+            // Left out while reading, because years of them would fill the memory for nothing.
+            let rest = try reader.records(of: Kind.allCases.filter { $0 != .healthDay })
+            let kept = try reader.keptHealthDays()
+            let place = rest.firstIndex { $0.kind.rawValue > Kind.healthDay.rawValue } ?? rest.endIndex
+            return ExportFile.write(Array(rest[..<place]) + kept + rest[place...], kept: kept.map(\.id))
+        }
     }
+
+    /// With all readings, and the same file as the server's export.
+    func exportAll() throws -> Data { try read { ExportFile.write(try $0.records()) } }
 
     /// Throws if the file couldn't be brought in again. It changes nothing.
     public static func check(export data: Data) throws { _ = try ExportFile.read(data) }
@@ -105,11 +117,12 @@ extension Store {
         _ data: Data, afterEach: (Int) throws -> Void, before: (Reader) throws -> Void = { _ in },
         after: (Writer, [Record]) throws -> Void = { _, _ in }
     ) throws -> Writer.MergeResult {
-        let records = try ExportFile.read(data)
+        let (records, kept) = try ExportFile.readAll(data)
         var result = Writer.MergeResult()
         try write(now: Date()) {
             try before($0.reader)
             result = try $0.merge(records, from: nil, afterEach: afterEach)
+            try $0.markKept(kept)
             try after($0, records)
         }
         return result

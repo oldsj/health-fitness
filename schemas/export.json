@@ -21,6 +21,14 @@
       "items": {
         "$ref": "record.json"
       }
+    },
+    "kept": {
+      "description": "Only in a copy that the phone app saved: the IDs of the readings in it, which Apple Health doesn't have and the user chose to keep.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "common.json#/$defs/id"
+      }
     }
   }
 }

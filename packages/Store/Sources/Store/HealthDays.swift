@@ -79,6 +79,8 @@ public struct HealthDay: RecordBody {
 
     /// What this phone's own Health says about a value that is here. No part of the record.
     enum InHealth: Int {
+        /// It came from the server, and Health here has another one that doesn't count. See `Writer.isOlderHere`.
+        case another = -1
         /// It came from the server and was never in this Health. So nothing follows from it not being there.
         case never = 0
         case there = 1
@@ -103,8 +105,9 @@ public struct HealthDay: RecordBody {
     /// Version 9: every kind but the weight becomes a record. Their time is the start of their day, so it is before
     /// every edit, and the same whenever the app is updated. All that is here was in this phone's Health.
     ///
-    /// `health_gone` has what this phone's Health had when it was deleted elsewhere, such as on a second phone. Without a
-    /// value, Health here has lacked it since.
+    /// `health_said` has what this phone's Health said last of a day that was changed or deleted elsewhere, such as on a
+    /// second phone. As long as it says the same, that is no edit, or two phones would go on correcting each other.
+    /// Without a value, Health here lacks it, and whatever it has next is new.
     static func makeRecords(_ db: Database) throws {
         let isWeight = """
             lower(kind) IN ('bodymass', 'bodymassindex', 'leanbodymass', 'bodyfatpercentage', 'waistcircumference',
@@ -122,9 +125,8 @@ public struct HealthDay: RecordBody {
                 CREATE INDEX health_day_kind ON health_day (kind, day);
                 CREATE INDEX health_day_open ON health_day (in_health) WHERE in_health > 1;
                 CREATE INDEX weight_day_open ON weight_day (in_health) WHERE in_health > 1;
-                CREATE TABLE health_gone (
-                    id TEXT PRIMARY KEY, kind TEXT NOT NULL, day TEXT NOT NULL, value REAL, min REAL, max REAL,
-                    unit TEXT NOT NULL
+                CREATE TABLE health_said (
+                    id TEXT PRIMARY KEY, kind TEXT, day TEXT, value REAL, min REAL, max REAL, unit TEXT
                 ) STRICT, WITHOUT ROWID;
                 """)
         // Without one the database is new, and has no days.
@@ -213,6 +215,12 @@ public struct MissingHealthDays: Hashable, Sendable {
 }
 
 extension Reader {
+    /// The readings that Health doesn't have and the user chose to keep. They are in no other place that would bring
+    /// them back but the server, so a saved copy has them. Not the weight, which no record can hold.
+    func keptHealthDays() throws -> [Record] {
+        try fetch(.healthDay, where: "in_health = ?", [HealthDay.InHealth.kept.rawValue])
+    }
+
     fileprivate static let dayTables = [HealthDay.kind.rawValue, HealthDay.weightTable]
 
     /// `nil` if there is nothing to ask.
@@ -290,7 +298,7 @@ extension Writer {
         for kind in kinds {
             let days = found[kind, default: [:]]
             try replaceHealthDays(of: kind, [kind, from?.text, through.text], with: days)
-            try forgetGone([kind, from?.text, through.text], but: days)
+            try forgetSaid([kind, from?.text, through.text], but: days)
         }
     }
 
@@ -302,10 +310,12 @@ extension Writer {
     ) throws {
         let isWeight = HealthDay.isWeight(kind)
         let table = isWeight ? HealthDay.weightTable : HealthDay.kind.rawValue
-        var here: [String: (day: HealthDay, state: Int)] = [:]
+        var here: [String: (day: HealthDay, state: HealthDay.InHealth)] = [:]
         for row in try Row.fetchAll(db, sql: "SELECT * FROM \(table) \(Self.inRange)", arguments: range) {
-            guard let day = HealthDay(row) else { throw StoreError.damaged("health_day") }
-            here[day.day.text] = (day, row["in_health"])
+            guard let day = HealthDay(row), let state = HealthDay.InHealth(rawValue: row["in_health"]) else {
+                throw StoreError.damaged("health_day")
+            }
+            here[day.day.text] = (day, state)
         }
         func mark(_ day: String, _ state: HealthDay.InHealth) throws {
             try db.cachedStatement(sql: "UPDATE \(table) SET in_health = ? WHERE kind = ? AND day = ?")
@@ -314,89 +324,150 @@ extension Writer {
         for (text, day) in days.sorted(by: { $0.key < $1.key }) {
             let old = here.removeValue(forKey: text)
             if let old, old.day.isSame(as: day) {
-                if old.state != HealthDay.InHealth.there.rawValue { try mark(text, .there) }
+                if old.state != .there { try mark(text, .there) }
             } else if isWeight {
                 try db.cachedStatement(
                     sql: "INSERT OR REPLACE INTO \(table) VALUES (?, ?, ?, ?, ?, ?, 1)"
                 ).execute(arguments: [kind, text, day.value, day.min, day.max, day.unit])
-            } else if try old != nil || !wasDeletedElsewhere(day) {
+            } else if let old, [.never, .another].contains(old.state), try isOlderHere(day.day) {
+                if old.state == .never { try mark(text, .another) }
+            } else if try isNew(day, isHere: old != nil) {
                 try put(day, id: day.fixedID!)
                 try mark(text, .there)
             }
         }
-        for (text, old) in here where old.state == HealthDay.InHealth.there.rawValue {
-            try mark(text, .gone)
+        for (text, old) in here {
+            if old.state == .there { try mark(text, .gone) }
+            if old.state == .another { try mark(text, .never) }
         }
     }
 
-    // MARK: Deleted elsewhere
+    // MARK: Changed or deleted elsewhere
 
-    /// Whether this is the value that was deleted on another phone, whose Health is another one. Health here still has
-    /// it, and that is no reason to bring it back. Another value on that day is.
-    private func wasDeletedElsewhere(_ day: HealthDay) throws -> Bool {
+    /// Whether the day is from before this phone sent anything. The Health of a new phone fills up over some days, and
+    /// may never have all of it. So on these days the server's value stays, until Health here has had the same once.
+    private func isOlderHere(_ day: Day) throws -> Bool {
+        try String.fetchOne(db.cachedStatement(sql: "SELECT began_on FROM server")).map { day.text < $0 }
+            ?? false
+    }
+
+    /// Whether Health says something else than the last time. What it said then can have been changed or deleted on
+    /// another phone, and that it still says so is no reason to take that back.
+    private func isNew(_ day: HealthDay, isHere: Bool) throws -> Bool {
         let id = day.fixedID!
-        guard try isDeleted(elsewhere: id) else { return false }
-        let gone = "SELECT * FROM health_gone WHERE id = ?"
-        guard let row = try Row.fetchOne(db, sql: gone, arguments: [id.text]) else {
-            // It was deleted before this phone had it. So this is what was meant.
-            try remember(day, value: day.value)
-            return true
-        }
-        return HealthDay(row)?.isSame(as: day) == true
+        if let said = try said(id) { return said.map { !$0.isSame(as: day) } ?? true }
+        guard !isHere, try isDeleted(elsewhere: id) else { return true }
+        // It was deleted before this phone had it, and nobody wrote down which value that was. So this one is held back,
+        // until Health has another one or the user has all of it read again.
+        try remember(day)
+        return false
+    }
+
+    /// What Health said last, see `HealthDay.makeRecords`. The inner `nil` is that it lacks it.
+    private func said(_ id: RecordID) throws -> HealthDay?? {
+        let statement = try db.cachedStatement(sql: "SELECT * FROM health_said WHERE id = ?")
+        guard let row = try Row.fetchOne(statement, arguments: [id.text]) else { return nil }
+        return .some(row["value"] as Double? == nil ? nil : HealthDay(row))
     }
 
     private func isDeleted(elsewhere id: RecordID) throws -> Bool {
-        try String.fetchOne(
-            db, sql: "SELECT device_id FROM deleted_record WHERE kind = ? AND id = ?",
-            arguments: [Kind.healthDay.rawValue, id.text]
-        ).map { $0 != deviceID.text } ?? false
+        let statement = try db.cachedStatement(
+            sql: "SELECT device_id FROM deleted_record WHERE kind = ? AND id = ?")
+        return try String.fetchOne(statement, arguments: [Kind.healthDay.rawValue, id.text])
+            .map { $0 != deviceID.text } ?? false
     }
 
-    private func remember(_ day: HealthDay, value: Double?) throws {
+    private func remember(_ day: HealthDay) throws {
         try db.execute(
-            sql: "INSERT OR REPLACE INTO health_gone VALUES (?, ?, ?, ?, ?, ?, ?)",
-            arguments: [day.fixedID!.text, day.kind, day.day.text, value, day.min, day.max, day.unit])
+            sql: "INSERT OR REPLACE INTO health_said VALUES (?, ?, ?, ?, ?, ?, ?)",
+            arguments: [day.fixedID!.text, day.kind, day.day.text, day.value, day.min, day.max, day.unit])
     }
 
-    /// Health here lacks them too by now. Whatever comes there later is new.
-    private func forgetGone(_ range: StatementArguments, but days: [String: HealthDay]) throws {
-        let gone = try String.fetchAll(
-            db, sql: "SELECT day FROM health_gone \(Self.inRange) AND value IS NOT NULL", arguments: range)
-        for day in gone where days[day] == nil {
+    private func forgetSaid(_ id: RecordID) throws {
+        try db.cachedStatement(sql: "DELETE FROM health_said WHERE id = ?").execute(arguments: [id.text])
+    }
+
+    /// Health here lacks them by now. Whatever comes there later is new.
+    private func forgetSaid(_ range: StatementArguments, but days: [String: HealthDay]) throws {
+        let said = try String.fetchAll(
+            db, sql: "SELECT day FROM health_said \(Self.inRange) AND value IS NOT NULL", arguments: range)
+        for day in said where days[day] == nil {
             try db.execute(
-                sql: "UPDATE health_gone SET value = NULL \(Self.inRange) AND day = ?",
+                sql: "UPDATE health_said SET value = NULL \(Self.inRange) AND day = ?",
                 arguments: range + [day])
         }
     }
 
-    /// Before a reading's row is written: what this phone's Health had is kept when somebody else deletes it.
-    func keepGone(before record: Record) throws {
-        guard record.body == nil else {
-            return try db.cachedStatement(sql: "DELETE FROM health_gone WHERE id = ?")
-                .execute(arguments: [record.id.text])
+    /// The user wants all of Health read again. So what it has now counts, also what was held back because it had been
+    /// deleted on another phone. What they deleted in this Health isn't there, so it can't come back by this.
+    public func takeWhatHealthHas() throws {
+        try db.execute(
+            sql: """
+                INSERT OR REPLACE INTO health_said (id) SELECT id FROM deleted_record
+                WHERE kind = ? AND device_id <> ?
+                """, arguments: [Kind.healthDay.rawValue, deviceID.text])
+    }
+
+    /// Before a reading is written that isn't from this phone: what its Health says is kept.
+    func keepSaid(before record: Record) throws {
+        guard record.deviceID != deviceID else { return try forgetSaid(record.id) }
+        let said = try said(record.id)
+        let row = try Row.fetchOne(
+            db, sql: "SELECT * FROM health_day WHERE id = ?", arguments: [record.id.text])
+        let state = (row?["in_health"]).flatMap(HealthDay.InHealth.init) ?? .never
+        let here = row.flatMap(HealthDay.init)
+        if let body = record.body {
+            let new = try HealthDay.read(body)
+            if let said {
+                // Then the row says all there is to know.
+                if said.map({ $0.isSame(as: new) }) ?? true { try forgetSaid(record.id) }
+            } else if state == .there, let here, !here.isSame(as: new) {
+                try remember(here)
+            }
+        } else if state == .there, said == nil, let here {
+            try remember(here)
+        } else if state.rawValue > HealthDay.InHealth.there.rawValue {
+            try db.execute(
+                sql: "INSERT OR REPLACE INTO health_said (id) VALUES (?)", arguments: [record.id.text])
         }
-        guard record.deviceID != deviceID,
-            let row = try Row.fetchOne(
-                db, sql: "SELECT * FROM health_day WHERE id = ?", arguments: [record.id.text]),
-            let day = HealthDay(row)
-        else { return }
-        let isThere = row["in_health"] == HealthDay.InHealth.there.rawValue
-        try remember(day, value: isThere ? day.value : nil)
+    }
+
+    /// After it: of a day that Health here has too, its deletion counts.
+    func markSaid(_ id: RecordID) throws {
+        try db.cachedStatement(
+            sql: """
+                UPDATE health_day SET in_health = ? WHERE id = ? AND in_health = ?
+                AND EXISTS (SELECT 1 FROM health_said s WHERE s.id = health_day.id)
+                """
+        ).execute(arguments: [
+            HealthDay.InHealth.there.rawValue, id.text, HealthDay.InHealth.never.rawValue,
+        ])
     }
 
     /// What the server's copy of a reading does to the one here. `nil` for the usual rule: the later edit counts.
     ///
     /// - The same value on both sides is no edit, whoever read it first. So a new install sends none of its years again.
-    /// - One that was deleted there before this phone ever exchanged it stays deleted. The phone only read it later.
+    /// - The first time that this phone meets the server's data, it hasn't seen any of it. So one that was deleted there
+    ///   stays deleted, and one from before this phone sent anything stays as it is there (`isOlderHere`).
     func serverReading(_ incoming: Record, over old: Record?) throws -> Record? {
-        guard incoming.kind == .healthDay, let old, let here = old.body else { return nil }
-        if let there = incoming.body {
-            return try HealthDay.read(there).isSame(as: HealthDay.read(here)) ? incoming : nil
+        guard incoming.kind == .healthDay, let old, let here = try old.body.map(HealthDay.read) else {
+            return nil
         }
-        let isKnown = try Bool.fetchOne(
-            db, sql: "SELECT EXISTS (SELECT 1 FROM server_version WHERE kind = ? AND id = ?)",
-            arguments: [incoming.kind.rawValue, incoming.id.text])!
-        return isKnown || incoming.deviceID == deviceID ? nil : incoming
+        let there = try incoming.body.map(HealthDay.read)
+        if there?.isSame(as: here) == true { return incoming }
+        let hasSeen = try Bool.fetchOne(
+            db,
+            sql: """
+                SELECT EXISTS (SELECT 1 FROM server WHERE has_read_readings)
+                OR EXISTS (SELECT 1 FROM server_version WHERE kind = ? AND id = ?)
+                """, arguments: [incoming.kind.rawValue, incoming.id.text])!
+        guard !hasSeen, incoming.deviceID != deviceID else { return nil }
+        guard there != nil else { return incoming }
+        guard try isOlderHere(here.day) else { return nil }
+        try db.execute(
+            sql: "UPDATE health_day SET in_health = ? WHERE id = ?",
+            arguments: [HealthDay.InHealth.another.rawValue, incoming.id.text])
+        return incoming
     }
 
     // MARK: Deleted in Health
@@ -433,6 +504,15 @@ extension Writer {
     /// The user's answer about `Reader.missingHealthDays`. They aren't asked again about what they keep.
     public func answerMissingHealthDays(keep: Bool) throws {
         if keep { try move(.asked, to: .kept) } else { try deleteHealthDays(.asked) }
+    }
+
+    /// From a saved copy, so that they aren't asked about these again. One that Health has here goes on as it is.
+    func markKept(_ ids: Set<RecordID>) throws {
+        for id in ids {
+            try db.execute(
+                sql: "UPDATE health_day SET in_health = ? WHERE id = ? AND in_health = ?",
+                arguments: [HealthDay.InHealth.kept.rawValue, id.text, HealthDay.InHealth.never.rawValue])
+        }
     }
 
     private func move(_ old: HealthDay.InHealth, to new: HealthDay.InHealth) throws {

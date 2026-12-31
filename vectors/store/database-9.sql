@@ -20,7 +20,7 @@ CREATE TABLE config (
     id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
     version INTEGER NOT NULL, values_json TEXT NOT NULL
 ) STRICT;
-INSERT INTO config VALUES('121ff3c7-3998-4439-8bb7-2f9b02cbf82a','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001',2,'{"long_run_days":[6,7],"run_step":0.1}');
+INSERT INTO config VALUES('239779e6-695f-4bd9-aef1-20a918e70cd3','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001',2,'{"long_run_days":[6,7],"run_step":0.1}');
 CREATE TABLE availability (
     id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
     date TEXT NOT NULL, minutes INTEGER NOT NULL, two_sessions_ok INTEGER NOT NULL
@@ -40,9 +40,9 @@ CREATE TABLE planned_session (
     kind TEXT NOT NULL, light INTEGER NOT NULL, minutes INTEGER, spec_json TEXT,
     state TEXT NOT NULL, reason TEXT, moved_from TEXT, revision INTEGER NOT NULL
 ) STRICT;
-INSERT INTO planned_session VALUES('79d2f932-a52c-4792-be6a-270c97ffdf9a','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-02','2026-03-05',1,'run_quality',1,48,'{"hr_max":150,"steps":[{"km":1.5,"repeat":4}]}','dropped','Your knee needs a quiet day','2026-03-04',3);
-INSERT INTO planned_session VALUES('2299556c-124f-4d68-aa6d-0e1b73410268','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-02','2026-03-03',0,'rest',0,NULL,NULL,'planned',NULL,NULL,0);
-INSERT INTO planned_session VALUES('9c3ba378-7864-42a2-948a-a6383b9d5804','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-02','2026-03-04',0,'ride',0,40,NULL,'planned',NULL,NULL,0);
+INSERT INTO planned_session VALUES('1bc66496-9d29-4b26-a8b1-8acd91cba82c','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-02','2026-03-05',1,'run_quality',1,48,'{"hr_max":150,"steps":[{"km":1.5,"repeat":4}]}','dropped','Your knee needs a quiet day','2026-03-04',3);
+INSERT INTO planned_session VALUES('0c980d3d-64b8-4c33-8b88-196d7a0898dd','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-02','2026-03-03',0,'rest',0,NULL,NULL,'planned',NULL,NULL,0);
+INSERT INTO planned_session VALUES('c9e02c76-99b4-424e-a5b0-fef5aea2e09a','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-02','2026-03-04',0,'ride',0,40,NULL,'planned',NULL,NULL,0);
 CREATE TABLE first_plan (
     id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
     week_start TEXT NOT NULL, sessions_json TEXT NOT NULL
@@ -59,8 +59,8 @@ CREATE TABLE issued_plan (
     planned_session_id TEXT NOT NULL, spec_hash TEXT NOT NULL, scheduled_for TEXT,
     state TEXT NOT NULL
 ) STRICT;
-INSERT INTO issued_plan VALUES('9862bbf6-a4a2-4238-9214-d0f4be55864a','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000002','9f2c','2026-03-05','removed');
-INSERT INTO issued_plan VALUES('25dcf8e8-afd2-49d6-8d1b-22ab129229ce','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000002','9f2d',NULL,'issued');
+INSERT INTO issued_plan VALUES('3a031b91-a076-41e0-9bc6-911efa788d22','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000002','9f2c','2026-03-05','removed');
+INSERT INTO issued_plan VALUES('ba3e5fe9-05b5-47b8-b340-a26af5df3235','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000002','9f2d',NULL,'issued');
 CREATE TABLE notice (
     id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
     key TEXT NOT NULL, subject_id TEXT, day TEXT NOT NULL
@@ -82,8 +82,8 @@ CREATE TABLE workout (
     indoor INTEGER, km REAL, active_min REAL, avg_hr REAL, effort REAL, effort_source TEXT, session_load REAL, run_class TEXT,
     hard_run INTEGER, heavy_legs INTEGER, planned_session_id TEXT, lift_session_id TEXT
 ) STRICT;
-INSERT INTO workout VALUES('6f02b580-8ca1-4900-9581-98bdc266733f','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','run','2026-03-02T06:00:00.000Z','2026-03-02T06:47:00.000Z','2026-03-02','Europe/Lisbon','com.example.runs','0c0c0c0c-0000-4000-8000-000000000001',1,0,8.043,45.5,144.6,4.0,'default',188.0,'easy',0,0,'0c0c0c0c-0000-4000-8000-000000000002','0c0c0c0c-0000-4000-8000-000000000001');
-INSERT INTO workout VALUES('21d03c3f-5984-43c4-a4ea-973a305f7003','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','lift','2026-03-03T06:00:00.000Z','2026-03-03T06:30:00.000Z','2026-03-03','UTC','com.example.lifts',NULL,1,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+INSERT INTO workout VALUES('818bb40d-643e-45da-a9ce-b6e93c4337ef','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','run','2026-03-02T06:00:00.000Z','2026-03-02T06:47:00.000Z','2026-03-02','Europe/Lisbon','com.example.runs','0c0c0c0c-0000-4000-8000-000000000001',1,0,8.043,45.5,144.6,4.0,'default',188.0,'easy',0,0,'0c0c0c0c-0000-4000-8000-000000000002','0c0c0c0c-0000-4000-8000-000000000001');
+INSERT INTO workout VALUES('ff95c3ad-4458-488a-9e88-498dacd3917c','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','lift','2026-03-03T06:00:00.000Z','2026-03-03T06:30:00.000Z','2026-03-03','UTC','com.example.lifts',NULL,1,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
 CREATE TABLE day_feel (
     id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
     day TEXT NOT NULL, feel_json TEXT, ill_json TEXT, emergency_json TEXT NOT NULL
@@ -97,14 +97,14 @@ CREATE TABLE pain_issue (
     usual_morning INTEGER, opening_json TEXT, signs_json TEXT NOT NULL, hold_week_km REAL,
     hold_longest_km REAL, closing_json TEXT, note TEXT
 ) STRICT;
-INSERT INTO pain_issue VALUES('5d6f0045-aaf3-4a31-afe3-63e8592aa4f8','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','knee','left','tendon','2026-03-01','already_had','2026-01-15','steady',3,0,'{"below_kneecap":true,"one_spot":false}','{"swelling_little":[{"at":"2026-03-02T06:00:00.000Z","cleared":{"at":"2026-03-02T08:00:00.000Z","on":"2026-03-02","reason":"issue_closed"},"device_id":"0c0c0c0c-0000-4000-8000-000000000001"},{"at":"2026-03-02T07:00:00.000Z","device_id":"0c0c0c0c-0000-4000-8000-000000000002"}]}',21.4,9.0,'{"at":"2026-03-02T08:00:00.000Z","device_id":"0c0c0c0c-0000-4000-8000-000000000001","on":"2026-03-30","seen_pain":[{"at":"2026-03-02T07:00:00.000Z","device_id":"0c0c0c0c-0000-4000-8000-000000000001"}]}',unistr('Só depois de correr 🏃 "stairs"\u000aand hills'));
-INSERT INTO pain_issue VALUES('d0f08305-5553-491e-8442-04d26c32cd54','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','shin',NULL,'joint','2026-03-03','new',NULL,NULL,NULL,NULL,NULL,'{}',NULL,NULL,NULL,NULL);
+INSERT INTO pain_issue VALUES('0a0a2d43-0f0a-44a7-85d5-9a30be74065f','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','knee','left','tendon','2026-03-01','already_had','2026-01-15','steady',3,0,'{"below_kneecap":true,"one_spot":false}','{"swelling_little":[{"at":"2026-03-02T06:00:00.000Z","cleared":{"at":"2026-03-02T08:00:00.000Z","on":"2026-03-02","reason":"issue_closed"},"device_id":"0c0c0c0c-0000-4000-8000-000000000001"},{"at":"2026-03-02T07:00:00.000Z","device_id":"0c0c0c0c-0000-4000-8000-000000000002"}]}',21.4,9.0,'{"at":"2026-03-02T08:00:00.000Z","device_id":"0c0c0c0c-0000-4000-8000-000000000001","on":"2026-03-30","seen_pain":[{"at":"2026-03-02T07:00:00.000Z","device_id":"0c0c0c0c-0000-4000-8000-000000000001"}]}',unistr('Só depois de correr 🏃 "stairs"\u000aand hills'));
+INSERT INTO pain_issue VALUES('c6dba28c-8e38-4af5-85c7-994839a4e956','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','shin',NULL,'joint','2026-03-03','new',NULL,NULL,NULL,NULL,NULL,'{}',NULL,NULL,NULL,NULL);
 CREATE TABLE pain_check (
     id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
     issue_id TEXT NOT NULL, day TEXT NOT NULL, moment TEXT NOT NULL, workout_uuid TEXT,
     during_json TEXT, this_morning_json TEXT, signs_json TEXT
 ) STRICT;
-INSERT INTO pain_check VALUES('5f0ab4ec-4c83-44a2-b50f-d8fb0b5fade1','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000003','2026-03-02','after_session','0c0c0c0c-0000-4000-8000-000000000002','{"at":"2026-03-02T07:00:00.000Z","device_id":"0c0c0c0c-0000-4000-8000-000000000001","value":4}','{"at":"2026-03-02T07:01:00.000Z","device_id":"0c0c0c0c-0000-4000-8000-000000000002","value":0}','{"limp_running":[{"at":"2026-03-02T07:00:00.000Z","device_id":"0c0c0c0c-0000-4000-8000-000000000001"}],"pop":[{"at":"2026-03-02T06:00:00.000Z","cleared":{"at":"2026-03-02T08:00:00.000Z","on":"2026-03-02","reason":"mistake"},"device_id":"0c0c0c0c-0000-4000-8000-000000000001"},{"at":"2026-03-02T07:00:00.000Z","device_id":"0c0c0c0c-0000-4000-8000-000000000002"}]}');
+INSERT INTO pain_check VALUES('988cf1e3-7d59-4955-9990-a99ab133367d','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000003','2026-03-02','after_session','0c0c0c0c-0000-4000-8000-000000000002','{"at":"2026-03-02T07:00:00.000Z","device_id":"0c0c0c0c-0000-4000-8000-000000000001","value":4}','{"at":"2026-03-02T07:01:00.000Z","device_id":"0c0c0c0c-0000-4000-8000-000000000002","value":0}','{"limp_running":[{"at":"2026-03-02T07:00:00.000Z","device_id":"0c0c0c0c-0000-4000-8000-000000000001"}],"pop":[{"at":"2026-03-02T06:00:00.000Z","cleared":{"at":"2026-03-02T08:00:00.000Z","on":"2026-03-02","reason":"mistake"},"device_id":"0c0c0c0c-0000-4000-8000-000000000001"},{"at":"2026-03-02T07:00:00.000Z","device_id":"0c0c0c0c-0000-4000-8000-000000000002"}]}');
 INSERT INTO pain_check VALUES('95bc80a8-6960-8780-b9a2-62ee2ce70bf0','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000003','2026-03-03','morning',NULL,NULL,NULL,NULL);
 INSERT INTO pain_check VALUES('03545e79-4d1f-81f8-a81a-91b90adc0058','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000003','2026-03-04','morning',NULL,NULL,NULL,'{}');
 CREATE TABLE visit (
@@ -113,30 +113,30 @@ CREATE TABLE visit (
     no_run_until TEXT, riding_ok INTEGER, tissue TEXT, limits_json TEXT, limits_until TEXT,
     signs_json TEXT NOT NULL, pain_at_visit INTEGER, replaces_id TEXT
 ) STRICT;
-INSERT INTO visit VALUES('6b36cada-877b-4cfd-a6d4-80a44eaf74ef','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000003','2026-03-04','physio','ok_with_limits','2026-03-06',1,'joint','{"avoid":["Jumps"],"longest_km":5.5,"no_hills":false,"no_speed":true,"pain_max":2,"runs_per_week":3}','2026-04-01','["swelling_little"]',2,'0c0c0c0c-0000-4000-8000-000000000002');
-INSERT INTO visit VALUES('8fcab56e-3689-4d73-a323-4416a3cd44fe','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000003','2026-03-04','doctor','ok',NULL,NULL,NULL,'{}',NULL,'[]',NULL,NULL);
-INSERT INTO visit VALUES('a363e03b-e700-469a-a1f9-63e6d1d3b91f','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000003','2026-03-04','other','withdrawn',NULL,NULL,NULL,NULL,NULL,'[]',NULL,'0c0c0c0c-0000-4000-8000-000000000002');
+INSERT INTO visit VALUES('92b7280a-7973-4629-81c1-889f1beae6c5','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000003','2026-03-04','physio','ok_with_limits','2026-03-06',1,'joint','{"avoid":["Jumps"],"longest_km":5.5,"no_hills":false,"no_speed":true,"pain_max":2,"runs_per_week":3}','2026-04-01','["swelling_little"]',2,'0c0c0c0c-0000-4000-8000-000000000002');
+INSERT INTO visit VALUES('77f05568-7148-4846-85d8-f4c1ae5c9e91','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000003','2026-03-04','doctor','ok',NULL,NULL,NULL,'{}',NULL,'[]',NULL,NULL);
+INSERT INTO visit VALUES('b3056b70-dc0f-421d-ad35-6d438c40712c','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000003','2026-03-04','other','withdrawn',NULL,NULL,NULL,NULL,NULL,'[]',NULL,'0c0c0c0c-0000-4000-8000-000000000002');
 CREATE TABLE answer (
     id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
     day TEXT NOT NULL, question TEXT NOT NULL, workout_uuid TEXT, value_json TEXT NOT NULL
 ) STRICT;
-INSERT INTO answer VALUES('d1d5c99f-72a0-42aa-9b40-60f6f408aae8','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-03','trained_legs','0c0c0c0c-0000-4000-8000-000000000002','true');
-INSERT INTO answer VALUES('9668c3ca-c943-47ed-bd52-7f01e2bef200','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-03','longest_run_km',NULL,'12.5');
+INSERT INTO answer VALUES('7ae05b4a-d3bf-4eba-85b1-a4e2c2d1009a','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-03','trained_legs','0c0c0c0c-0000-4000-8000-000000000002','true');
+INSERT INTO answer VALUES('5f84d767-3218-43ca-a57c-d114b31d6f16','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-03','longest_run_km',NULL,'12.5');
 CREATE TABLE user_override (
     id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
     day TEXT NOT NULL, pick_id TEXT, kind TEXT NOT NULL, from_json TEXT NOT NULL, to_json TEXT,
     reason TEXT
 ) STRICT;
-INSERT INTO user_override VALUES('78f8eae2-8a21-4282-b397-eb184214568c','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-03','0c0c0c0c-0000-4000-8000-000000000002','easier','{"km":8}','{"km":5}','tired');
-INSERT INTO user_override VALUES('e6f8e97a-d55a-4fed-95e6-8dad10103651','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-04',NULL,'not_today','null',NULL,NULL);
+INSERT INTO user_override VALUES('2ae81e1c-5fe6-4849-8adb-a3114888f83c','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-03','0c0c0c0c-0000-4000-8000-000000000002','easier','{"km":8}','{"km":5}','tired');
+INSERT INTO user_override VALUES('644a2522-976e-4c38-8c43-f1a85b83eafb','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-04',NULL,'not_today','null',NULL,NULL);
 CREATE TABLE pick (
     id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
     day TEXT NOT NULL, kind TEXT NOT NULL, planned_session_id TEXT, output_json TEXT NOT NULL,
     inputs_hash TEXT NOT NULL, engine_version TEXT NOT NULL, config_version INTEGER NOT NULL,
     made_on TEXT NOT NULL, has_last_night INTEGER NOT NULL, input_counter INTEGER NOT NULL
 ) STRICT;
-INSERT INTO pick VALUES('68542e0b-24d2-49a5-a436-6e1fc5231358','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-02','run_easy','0c0c0c0c-0000-4000-8000-000000000002','{"km":8,"list":[null,true,""],"reason":"Easy day.","tiny":1e-7}','9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f','1',2,'watch',1,1772434800000);
-INSERT INTO pick VALUES('ff9bd797-256e-43d1-810c-4768a6a294f7','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-03','rest',NULL,'{}','9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f','1',1,'phone',0,1);
+INSERT INTO pick VALUES('66747982-096d-4c28-b09e-c0fdfc68b5d5','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-02','run_easy','0c0c0c0c-0000-4000-8000-000000000002','{"km":8,"list":[null,true,""],"reason":"Easy day.","tiny":1e-7}','9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f','1',2,'watch',1,1772434800000);
+INSERT INTO pick VALUES('1828222c-cc71-4801-b954-615d0a2ae9f1','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-03','rest',NULL,'{}','9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f','1',1,'phone',0,1);
 CREATE TABLE pick_start (
     id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
     pick_id TEXT NOT NULL, day TEXT NOT NULL
@@ -146,10 +146,10 @@ CREATE TABLE deleted_record (
     kind TEXT NOT NULL, id TEXT NOT NULL, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
     PRIMARY KEY (kind, id)
 ) STRICT;
-INSERT INTO deleted_record VALUES('availability','646649b0-a73f-8802-ac07-e424301c2668','2026-03-31T13:00:00.001Z','e1d12d12-f954-4cff-a903-bc0e3b3f2176');
-INSERT INTO deleted_record VALUES('health_day','4ace846d-7146-807b-8c35-94c98ea64043','2026-03-31T13:00:00.001Z','e1d12d12-f954-4cff-a903-bc0e3b3f2176');
+INSERT INTO deleted_record VALUES('availability','646649b0-a73f-8802-ac07-e424301c2668','2026-03-31T13:00:00.001Z','93353712-23ad-4b8a-b984-9d7a4a2cc718');
+INSERT INTO deleted_record VALUES('health_day','4ace846d-7146-807b-8c35-94c98ea64043','2026-03-31T13:00:00.001Z','93353712-23ad-4b8a-b984-9d7a4a2cc718');
 CREATE TABLE device (id TEXT PRIMARY KEY, input_counter INTEGER NOT NULL) STRICT;
-INSERT INTO device VALUES('e1d12d12-f954-4cff-a903-bc0e3b3f2176',1798752845339);
+INSERT INTO device VALUES('93353712-23ad-4b8a-b984-9d7a4a2cc718',1798756376765);
 CREATE TABLE peer (id TEXT PRIMARY KEY, takes TEXT NOT NULL) STRICT;
 CREATE TABLE unsent (
     number INTEGER PRIMARY KEY, kind TEXT NOT NULL, id TEXT NOT NULL,
@@ -164,10 +164,10 @@ CREATE TABLE pain_state (
     engine_version TEXT NOT NULL,
     PRIMARY KEY (issue_id, from_day)
 ) STRICT;
-INSERT INTO pain_state VALUES('5d6f0045-aaf3-4a31-afe3-63e8592aa4f8','2026-03-01','managed','known','1');
+INSERT INTO pain_state VALUES('0a0a2d43-0f0a-44a7-85d5-9a30be74065f','2026-03-01','managed','known','1');
 CREATE TABLE pain_state_due (issue_id TEXT PRIMARY KEY, mark TEXT NOT NULL) STRICT;
-INSERT INTO pain_state_due VALUES('d0f08305-5553-491e-8442-04d26c32cd54','28e9d344-13ab-4710-8540-017b68b55831');
-INSERT INTO pain_state_due VALUES('0c0c0c0c-0000-4000-8000-000000000003','403348c3-8de9-49f1-bf13-4c06d8eb8985');
+INSERT INTO pain_state_due VALUES('c6dba28c-8e38-4af5-85c7-994839a4e956','3b7ec7dd-51d1-4c26-86c4-aa261a935c29');
+INSERT INTO pain_state_due VALUES('0c0c0c0c-0000-4000-8000-000000000003','31e4dd93-c502-42ff-af00-fbbdc10c2da1');
 CREATE TABLE gym (
     id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
     name TEXT NOT NULL, gear_json TEXT NOT NULL
@@ -267,15 +267,15 @@ CREATE TABLE run_session (
     tz TEXT NOT NULL, indoor INTEGER NOT NULL, active_s REAL NOT NULL, km REAL, most_km REAL,
     ended_as TEXT NOT NULL, parts_json TEXT NOT NULL, splits_json TEXT NOT NULL
 ) STRICT;
-INSERT INTO run_session VALUES('1d11fdd3-a2c2-4d7d-accf-56e76276d443','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000002','2026-03-04T06:00:00.000Z','2026-03-04T06:20:00.000Z','2026-03-04','Europe/Lisbon',0,1090.5,2.75,6.2,'felt_wrong','[{"avg_hr":131.5,"km":1.4,"result":"done","role":"warm_up","seconds":600,"target":{"at_most":150,"by":"heart_rate"}},{"avg_hr":163,"km":0.65,"of":6,"repeat":1,"result":"done","role":"hard","seconds":240,"target":{"by":"pace","fastest":360,"slowest":375}},{"km":0.25,"of":6,"repeat":1,"result":"skipped","role":"recovery","seconds":120,"target":{"by":"feel"}},{"of":6,"repeat":2,"result":"short","role":"hard","seconds":130.5}]','[{"avg_hr":128,"km":1,"seconds":425.5},{"km":0.75,"seconds":240}]');
-INSERT INTO run_session VALUES('041ca003-ced5-4265-bbb0-e56b25de2939','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001',NULL,'2026-03-05T06:00:00.000Z','2026-03-05T06:30:00.000Z','2026-03-05','UTC',1,1800.0,NULL,NULL,'lost','[]','[]');
+INSERT INTO run_session VALUES('29d7fc1e-76c8-4173-8560-60a29ff056f6','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','0c0c0c0c-0000-4000-8000-000000000002','2026-03-04T06:00:00.000Z','2026-03-04T06:20:00.000Z','2026-03-04','Europe/Lisbon',0,1090.5,2.75,6.2,'felt_wrong','[{"avg_hr":131.5,"km":1.4,"result":"done","role":"warm_up","seconds":600,"target":{"at_most":150,"by":"heart_rate"}},{"avg_hr":163,"km":0.65,"of":6,"repeat":1,"result":"done","role":"hard","seconds":240,"target":{"by":"pace","fastest":360,"slowest":375}},{"km":0.25,"of":6,"repeat":1,"result":"skipped","role":"recovery","seconds":120,"target":{"by":"feel"}},{"of":6,"repeat":2,"result":"short","role":"hard","seconds":130.5}]','[{"avg_hr":128,"km":1,"seconds":425.5},{"km":0.75,"seconds":240}]');
+INSERT INTO run_session VALUES('2c43dd98-2817-4db5-8089-01aeb088b5bc','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001',NULL,'2026-03-05T06:00:00.000Z','2026-03-05T06:30:00.000Z','2026-03-05','UTC',1,1800.0,NULL,NULL,'lost','[]','[]');
 CREATE TABLE goal (
     id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
     set_on TEXT NOT NULL, race_day TEXT NOT NULL, km REAL NOT NULL, target_seconds INTEGER,
     mix_json TEXT, risk_json TEXT, state TEXT NOT NULL
 ) STRICT;
-INSERT INTO goal VALUES('dbf1cda6-b544-45c5-842f-529728b899df','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-02','2026-06-14',21.0975,7200,'{"easy":2,"lift":2,"long":1,"quality":1,"ride":0,"walk":1}','{"at":"2026-03-02T07:00:00.000Z","shown_text":"Your longest run would be about 9 km."}','active');
-INSERT INTO goal VALUES('1e6733b0-9ce6-481e-843a-217ef3d33669','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-01','2026-05-10',5.0,NULL,NULL,NULL,'ended');
+INSERT INTO goal VALUES('234fffb4-fe50-4a20-a679-59f69074f868','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-02','2026-06-14',21.0975,7200,'{"easy":2,"lift":2,"long":1,"quality":1,"ride":0,"walk":1}','{"at":"2026-03-02T07:00:00.000Z","shown_text":"Your longest run would be about 9 km."}','active');
+INSERT INTO goal VALUES('3705c79d-d3b5-4c5e-a052-7891f7e191b7','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-03-01','2026-05-10',5.0,NULL,NULL,NULL,'ended');
 CREATE TABLE IF NOT EXISTS "weight_day" (
     kind TEXT NOT NULL, day TEXT NOT NULL, value REAL NOT NULL, min REAL, max REAL, unit TEXT NOT NULL, in_health INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (kind, day)
@@ -286,7 +286,7 @@ CREATE TABLE server (
     user_id TEXT, asks_about TEXT, store_id TEXT, cursor INTEGER NOT NULL, has_read_all INTEGER NOT NULL,
     began_at TEXT NOT NULL, sent_all_at TEXT, lifts_sent INTEGER NOT NULL, backup_at TEXT, problem TEXT,
     app_build TEXT NOT NULL, unread_from INTEGER
-, list INTEGER NOT NULL DEFAULT 1, others_cursor INTEGER NOT NULL DEFAULT 0, has_read_others INTEGER NOT NULL DEFAULT 0, readings_day TEXT, readings_sent INTEGER NOT NULL DEFAULT 0) STRICT;
+, list INTEGER NOT NULL DEFAULT 1, others_cursor INTEGER NOT NULL DEFAULT 0, has_read_others INTEGER NOT NULL DEFAULT 0, has_read_readings INTEGER NOT NULL DEFAULT 0, began_on TEXT, waits INTEGER NOT NULL DEFAULT 0, readings_day TEXT, readings_sent INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE TABLE server_version (
     kind TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL, came_from_there INTEGER NOT NULL,
     PRIMARY KEY (kind, id)
@@ -308,8 +308,8 @@ CREATE TABLE result (
     reps INTEGER, method TEXT NOT NULL, race INTEGER, workout_uuid TEXT, exercise_id TEXT,
     source TEXT, source_key TEXT, note TEXT
 ) STRICT;
-INSERT INTO result VALUES('23d44371-07c5-43f4-8d2f-a9be3fc22d7a','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-02-14','run_5k',1623400,'s',NULL,'race_clock',1,'0c0c0c0c-0000-4000-8000-000000000002',NULL,NULL,NULL,'Cold, "flat" and windy');
-INSERT INTO result VALUES('763728b9-a390-4c79-b048-0f2afaf6ab7f','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-02-20','lift_bench_press',-7500,'kg',5,'lifted',NULL,NULL,'0c0c0c0c-0000-4000-8000-000000000002',NULL,NULL,NULL);
+INSERT INTO result VALUES('dc001b79-a1a4-4c00-84b1-fb324c3deaf4','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-02-14','run_5k',1623400,'s',NULL,'race_clock',1,'0c0c0c0c-0000-4000-8000-000000000002',NULL,NULL,NULL,'Cold, "flat" and windy');
+INSERT INTO result VALUES('08b8943b-5f59-4645-8448-63a025bc6974','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-02-20','lift_bench_press',-7500,'kg',5,'lifted',NULL,NULL,'0c0c0c0c-0000-4000-8000-000000000002',NULL,NULL,NULL);
 INSERT INTO result VALUES('43a8d33e-1641-8b32-a0d0-2ef3df71b885','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','2026-02-21','jump_broad',71250,'in',NULL,'tape',NULL,NULL,NULL,'jump_file','2026-02-21 broad 71.25',NULL);
 CREATE TABLE health_day (
     id TEXT PRIMARY KEY, edited_at TEXT NOT NULL, device_id TEXT NOT NULL,
@@ -317,11 +317,10 @@ CREATE TABLE health_day (
     unit TEXT NOT NULL, in_health INTEGER NOT NULL DEFAULT 0
 ) STRICT, WITHOUT ROWID;
 INSERT INTO health_day VALUES('3c44b4c0-56ca-83ad-9ce0-55ea6e6e5451','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','StepCount','2026-03-02',6200.0,NULL,NULL,'count',0);
-INSERT INTO health_day VALUES('87742660-c959-80c3-b50e-a7bb21452cfc','2026-03-31T13:00:00.000Z','e1d12d12-f954-4cff-a903-bc0e3b3f2176','OxygenSaturation','2026-03-02',97.5,NULL,NULL,'%',1);
+INSERT INTO health_day VALUES('87742660-c959-80c3-b50e-a7bb21452cfc','2026-03-31T13:00:00.000Z','93353712-23ad-4b8a-b984-9d7a4a2cc718','OxygenSaturation','2026-03-02',97.5,NULL,NULL,'%',1);
 INSERT INTO health_day VALUES('aee4c192-e467-8e1e-8186-0b5823373bc1','2026-03-31T12:00:00.000Z','0c0c0c0c-0000-4000-8000-000000000001','HeartRate','2026-03-02',71.25,48.0,163.0,'count/min',0);
-CREATE TABLE health_gone (
-    id TEXT PRIMARY KEY, kind TEXT NOT NULL, day TEXT NOT NULL, value REAL, min REAL, max REAL,
-    unit TEXT NOT NULL
+CREATE TABLE health_said (
+    id TEXT PRIMARY KEY, kind TEXT, day TEXT, value REAL, min REAL, max REAL, unit TEXT
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX planned_session_week ON planned_session (week_start);
 CREATE INDEX planned_session_date ON planned_session (date);

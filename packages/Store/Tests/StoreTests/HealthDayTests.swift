@@ -178,6 +178,45 @@ private func months(_ days: Int, kind: String = "stepCount") -> [HealthDay] {
     #expect(try here.readHealth("04T15:00", [last]).count == 1)
 }
 
+/// Nobody knows which value was deleted, so the one in Health here is held back, and may be a corrected one. The user can
+/// have all of it read again. What they deleted in this Health isn't in it, so that never comes back.
+@Test func readingAgainTakesWhatHealthHas() throws {
+    let folder = try TestFolder()
+    let (new, elsewhere) = (try folder.store("new"), try folder.store("elsewhere"))
+    let days = [steps("2026-03-01", 1), steps("2026-03-02", 2), steps("2026-03-03", 3)]
+    try elsewhere.readHealth("04T07:00", days)
+    try new.merge(try elsewhere.readHealth("04T08:00", [days[2]]), from: ServerLink.peer)
+    let corrected = [steps("2026-03-01", 10), days[2]]
+    #expect(try new.readHealth("04T09:00", corrected).count == 1 && new.steps() == [days[2]])
+    #expect(try new.readHealth("04T10:00", [corrected[0]]).map(\.body) == [nil])
+
+    try new.write(now: at("04T11:00")) { try $0.takeWhatHealthHas() }
+    #expect(try new.readHealth("04T11:00", [corrected[0]]).count == 1 && new.steps() == [corrected[0]])
+    #expect(try new.readHealth("04T12:00", [corrected[0]]).isEmpty)
+}
+
+/// Nothing else would bring them back, so a saved copy has them, and says so. The rest is in Health.
+@Test func whatTheUserKeptIsInTheCopy() throws {
+    let folder = try TestFolder()
+    let (store, new) = (try folder.store(), try folder.store("new"))
+    try store.readHealth("04T07:00", months(61))
+    try store.readHealth("04T08:00", months(20))
+    try store.write(now: at("04T09:00")) { try $0.answerMissingHealthDays(keep: true) }
+    let copy = try store.export()
+    #expect(try ExportFile.read(copy).count == 41)
+    #expect(try SchemaChecker().accepts(JSON(parsing: copy), "export.json"))
+
+    try new.importFile(copy)
+    #expect(try new.steps() == Array(store.steps().prefix(41)) && new.export() == copy)
+    // They have said it, so nobody asks again.
+    try new.write(now: at("04T10:00")) {
+        try $0.askAboutHealthDaysOnServer(from: ["stepCount": day("2025-01-01")])
+    }
+    #expect(try new.read { try $0.missingHealthDays() } == nil)
+    #expect(try JSON(parsing: copy).text.contains("\"kept\":["))
+    #expect(try !JSON(parsing: new.exportAll()).text.contains("kept"))
+}
+
 /// A copy, the watch and whoever doesn't take them get none.
 @Test func readingsAreInNoCopyAndNotOnTheWatch() throws {
     let folder = try TestFolder()
@@ -205,11 +244,11 @@ func bodyWeightIsInNoRecord(kind: String) throws {
     let folder = try TestFolder()
     let store = try folder.store()
     try store.write(now: at("04T12:00")) { try $0.connect(to: server, sending: Set(Kind.allCases)) }
-    let before = (try store.export(withReadings: true), try store.read { try $0.unsent(to: server) })
+    let before = (try store.exportAll(), try store.read { try $0.unsent(to: server) })
     let weight = HealthDay(kind: kind, day: day("2026-03-04"), value: 98_765.25, unit: "count")
     #expect(try store.readHealth("04T12:00", [weight], kind: kind).isEmpty)
     #expect(try store.read { try $0.healthDays(kind) } == [weight])
-    #expect(try store.export(withReadings: true) == before.0)
+    #expect(try store.exportAll() == before.0)
     #expect(try store.read { try $0.unsent(to: server) } == before.1)
 
     let record = Record(

@@ -27,9 +27,10 @@ public struct ServerLink: Hashable, Sendable {
     public let cursor: Int
     /// It has been through all that the server had, once.
     public let hasReadAll: Bool
-    /// The same for everything but the readings, which come last because there are years of them. How far that is has a
-    /// cursor of its own.
+    /// This phone once had everything of this user but the readings, which come last because there are years of them. It
+    /// stays when sending is stopped.
     public let hasReadOthers: Bool
+    /// How far it has read those in this store.
     public let othersCursor: Int
     /// Since when this phone sends to this store.
     public let beganAt: Date
@@ -75,6 +76,9 @@ public struct ServerLink: Hashable, Sendable {
     func readingsLeft(at now: Date) -> Int {
         max(0, Writer.mostReadingsADay - (readingsDay == Day(inUTC: now) ? readingsSent : 0))
     }
+    /// The server has sore spots, stops, lifts or answers that this phone may not know yet. Whoever used it before goes on
+    /// meanwhile, see `Reader.waitsForServer`.
+    public var isGettingRest: Bool { isOn && asksAbout == nil && storeID != nil && !hasReadOthers }
     /// More goes there now than they said yes to.
     public var asksForMore: Bool { isOn && list < Kind.newestServerList }
 }
@@ -120,10 +124,16 @@ extension ServerLink {
         """
 
     /// Version 9. Whoever turned it on before that said yes to the first list, and has read all that isn't a reading.
+    ///
+    /// `has_read_others`, `has_read_readings` and `began_on` are about this phone and the user's data, whatever store it
+    /// is in: they stay when sending is stopped and when the server was restored. `began_on` is the user's day.
     static let columnsForReadings = """
         ALTER TABLE server ADD COLUMN list INTEGER NOT NULL DEFAULT 1;
         ALTER TABLE server ADD COLUMN others_cursor INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE server ADD COLUMN has_read_others INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE server ADD COLUMN has_read_readings INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE server ADD COLUMN began_on TEXT;
+        ALTER TABLE server ADD COLUMN waits INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE server ADD COLUMN readings_day TEXT;
         ALTER TABLE server ADD COLUMN readings_sent INTEGER NOT NULL DEFAULT 0;
         UPDATE server SET others_cursor = cursor, has_read_others = has_read_all;
@@ -179,26 +189,21 @@ extension Reader {
             arguments: [link.turn.text, link.storeID?.text])!
     }
 
-    /// The server has sore spots, stops or answers that this phone may not know yet. Until they are here, nobody can say
-    /// whether a run is fine.
+    /// This phone was new when it met the server, which has data. A sore spot or a stop can be among it, so there is no
+    /// pick before it is here. A phone in use has its own, and never waits, see `Writer.startServerOver`.
     public func waitsForServer() throws -> Bool {
-        try Bool.fetchOne(
-            db,
-            sql: """
-                SELECT EXISTS (SELECT 1 FROM server WHERE is_on AND asks_about IS NULL AND store_id IS NOT NULL
-                AND NOT has_read_others)
-                """)!
+        try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM server WHERE waits)")!
     }
 
-    /// Whether this phone has something of a person: a lift, a workout, or what its Health said of a day.
+    /// Whether this phone has something of a person: what they did, what they said, or what its Health said of a day.
     public func hasOwnData() throws -> Bool {
-        try Bool.fetchOne(
-            db,
-            sql: """
-                SELECT EXISTS (SELECT 1 FROM lift_event) OR EXISTS (SELECT 1 FROM workout)
-                OR EXISTS (SELECT 1 FROM daily_metric) OR EXISTS (SELECT 1 FROM health_day WHERE in_health > 0)
-                OR EXISTS (SELECT 1 FROM weight_day)
-                """)!
+        let tables = [
+            "lift_event", "workout", "run_session", "daily_metric", "weight_day", "pain_issue", "day_feel",
+            "answer", "goal", "health_day WHERE in_health > 0",
+        ]
+        return try tables.contains {
+            try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM \($0))")!
+        }
     }
 
     /// Whether one of these is here. Its ID was drawn on one device or by Apple Health, so then it is the same person.
@@ -219,7 +224,7 @@ extension Reader {
             sql: """
                 SELECT e.session_id FROM server s JOIN lift_event e
                 LEFT JOIN server_version v ON v.kind = 'lift_event' AND v.id = e.id
-                WHERE s.is_on AND NOT s.has_read_others AND s.began_at BETWEEN ? AND ?
+                WHERE s.is_on AND NOT s.has_read_all AND s.began_at BETWEEN ? AND ?
                 GROUP BY e.session_id HAVING MIN(COALESCE(v.came_from_there, 0))
                 """, arguments: [Moment(now.addingTimeInterval(-86_400)).text, Moment(now).text])
         return Set(ids.compactMap(RecordID.init))
@@ -254,19 +259,22 @@ extension Writer {
     public func turnOnServer(at host: String, sending kinds: Set<Kind>, build: String) throws {
         // The watch has no key, and goes through the phone.
         guard role == .phone else { throw StoreError.refused("server") }
-        let last = try reader.server()
+        // What the row of the last time says about this phone and that user stays, and so does the day's count.
+        try turnOffServer()
         try db.execute(
             sql: """
-                INSERT OR REPLACE INTO server
-                (one, is_on, host, turn, user_id, cursor, has_read_all, began_at, lifts_sent, app_build, list,
-                readings_day, readings_sent)
-                VALUES (1, 1, ?, ?, ?, 0, 0, ?, 0, ?, ?, ?, ?)
+                UPDATE server SET user_id = NULL, has_read_others = 0, has_read_readings = 0, began_on = NULL
+                WHERE host <> ?
+                """, arguments: [host])
+        try db.execute(
+            sql: """
+                INSERT INTO server
+                (one, is_on, host, turn, cursor, has_read_all, began_at, lifts_sent, app_build, list)
+                VALUES (1, 1, ?, ?, 0, 0, ?, 0, ?, ?)
+                ON CONFLICT DO UPDATE SET is_on = 1, host = excluded.host, turn = excluded.turn,
+                began_at = excluded.began_at, app_build = excluded.app_build, list = excluded.list
                 """,
-            arguments: [
-                host, RecordID.new().text, last?.host == host ? last?.userID?.text : nil, now.text, build,
-                Kind.newestServerList, last?.readingsDay?.text, last?.readingsSent ?? 0,
-            ])
-        try forgetServerVersions()
+            arguments: [host, RecordID.new().text, now.text, build, Kind.newestServerList])
         try connect(to: ServerLink.peer, sending: agreed(kinds))
     }
 
@@ -300,7 +308,7 @@ extension Writer {
         try db.execute(
             sql: """
                 UPDATE server SET is_on = 0, asks_about = NULL, store_id = NULL, cursor = 0, has_read_all = 0,
-                others_cursor = 0, has_read_others = 0, sent_all_at = NULL, lifts_sent = 0, backup_at = NULL,
+                others_cursor = 0, waits = 0, sent_all_at = NULL, lifts_sent = 0, backup_at = NULL,
                 problem = NULL, unread_from = NULL
                 """)
     }
@@ -323,16 +331,31 @@ extension Writer {
     }
 
     /// The server has this data in a store that the phone doesn't know, such as after a restore. Everything goes on
-    /// the list again, because that store may lack any of it, and what it has comes from its start. A phone that had
-    /// everything of this user still has it.
-    public func startServerOver(store: RecordID, user: RecordID, sending kinds: Set<Kind>) throws {
+    /// the list again, because that store may lack any of it, and what it has comes from its start.
+    ///
+    /// A phone that was never used waits until it has what isn't a reading. One that has a pick, a workout, a run or a
+    /// lift goes on with what it knows, and so does one that had everything of this user once.
+    ///
+    /// - Parameters:
+    ///   - isEmpty: The store has nothing.
+    ///   - today: The user's day.
+    public func startServerOver(
+        store: RecordID, user: RecordID, isEmpty: Bool, today: Day, sending kinds: Set<Kind>
+    ) throws {
         try forgetServerVersions()
         try db.execute(
             sql: """
-                UPDATE server SET has_read_others = has_read_others AND user_id IS :user, others_cursor = 0,
-                user_id = :user, store_id = :store, cursor = 0, has_read_all = 0, began_at = :now,
-                sent_all_at = NULL, lifts_sent = 0, backup_at = NULL, problem = NULL, unread_from = NULL
-                """, arguments: ["user": user.text, "store": store.text, "now": now.text])
+                UPDATE server SET waits = NOT :empty AND NOT has_read_others AND (waits OR NOT (
+                    EXISTS (SELECT 1 FROM pick) OR EXISTS (SELECT 1 FROM workout)
+                    OR EXISTS (SELECT 1 FROM run_session) OR EXISTS (SELECT 1 FROM lift_event))),
+                user_id = :user, store_id = :store, cursor = 0, others_cursor = 0, has_read_all = 0,
+                began_at = :now, began_on = COALESCE(began_on, :today), sent_all_at = NULL, lifts_sent = 0,
+                backup_at = NULL, problem = NULL, unread_from = NULL
+                """,
+            arguments: [
+                "empty": isEmpty, "user": user.text, "store": store.text, "now": now.text,
+                "today": today.text,
+            ])
         try connect(to: ServerLink.peer, sending: agreed(kinds))
     }
 
@@ -358,27 +381,36 @@ extension Writer {
     // MARK: Sending
 
     /// The next records for the server, in the order they were saved, so that a stop sign goes before the pick that
-    /// knows it. The readings come last: years of them must not hold up what somebody just said or lifted. And they
-    /// come only once this phone has seen all that the server has, so that it doesn't send what is there already, and
-    /// only so many a day. Those that it refused a short while ago are left out, unless they have changed since.
+    /// knows it. The readings come last: years of them must not hold up what somebody just said or lifted. Of those, the
+    /// ones that were deleted go first. And they come only once this phone has seen all that the server has, so that it
+    /// doesn't send what is there already, and only so many a day. Those that it refused a short while ago are left out,
+    /// unless they have changed since.
     public func changesForServer(most: Int = 500, mostBytes: Int = 4_000_000) throws -> [ServerChange] {
         var (changes, tooLarge): ([ServerChange], [Record]) = ([], [])
         var bytes = 0
         let held = try kindsHeld()
-        for isReading in [false, true] {
-            let most = isReading ? min(most, changes.count + (try readingsLeft())) : most
+        var (most, deletions) = (most, Set<RecordID>())
+        let all = "unsent u NOT INDEXED"
+        for (table, condition, isReading) in [
+            (all, "u.kind <> :reading", false),
+            // They are few, and lie anywhere among years of readings.
+            ("deleted_record d CROSS JOIN unsent u USING (kind, id)", "d.kind = :reading", true),
+            (all, "u.kind = :reading", true),
+        ] {
+            if isReading, deletions.isEmpty { most = min(most, changes.count + (try readingsLeft())) }
             // By number and not by the index, so that only as many rows are read as go out.
             let rows = try Row.fetchCursor(
                 db,
                 sql: """
-                    SELECT u.kind, u.id, v.version, r.hash, r.at FROM unsent u NOT INDEXED
+                    SELECT u.kind, u.id, v.version, r.hash, r.at FROM \(table)
                     LEFT JOIN server_version v ON v.kind = u.kind AND v.id = u.id
                     LEFT JOIN server_refused r ON r.kind = u.kind AND r.id = u.id
-                    WHERE u.peer_id = ? AND (u.kind = ?) = ? ORDER BY u.number
-                    """, arguments: [ServerLink.peer.text, Kind.healthDay.rawValue, isReading])
+                    WHERE u.peer_id = :peer AND \(condition) ORDER BY u.number
+                    """, arguments: ["peer": ServerLink.peer.text, "reading": Kind.healthDay.rawValue])
             while changes.count < most, let row = try rows.next() {
                 guard let kind = Kind(rawValue: row["kind"]), !held.contains(kind),
-                    let id = RecordID(row["id"]), let record = try reader.record(kind, id)
+                    let id = RecordID(row["id"]), !deletions.contains(id),
+                    let record = try reader.record(kind, id)
                 else { continue }
                 if let hash = row["hash"] as String?, hash == record.version, isFresh(row["at"]) { continue }
                 // The server would say the same, but only to a request that it takes at all.
@@ -391,6 +423,7 @@ extension Writer {
                 bytes += text.utf8.count + 64
                 guard bytes <= mostBytes || changes.isEmpty else { break }
                 changes.append(ServerChange(record: record, baseVersion: row["version"] ?? 0, text: text))
+                if record.body == nil, isReading { deletions.insert(id) }
             }
             if bytes > mostBytes { break }
         }
@@ -502,12 +535,13 @@ extension Writer {
                 WHERE u.peer_id = ? AND u.kind = server_refused.kind AND u.id = server_refused.id)
                 """, arguments: [ServerLink.peer.text])
         guard !hasMore else { return }
-        try db.execute(sql: "UPDATE server SET has_read_others = 1")
+        try db.execute(sql: "UPDATE server SET has_read_others = 1, waits = 0")
         if try reader.waiting(.liftEvent) == 0 {
             try db.execute(sql: "UPDATE server SET lifts_sent = ?", arguments: [try reader.liftCount()])
         }
         guard !isWithoutReadings else { return }
-        try db.execute(sql: "UPDATE server SET has_read_all = 1, others_cursor = cursor")
+        try db.execute(
+            sql: "UPDATE server SET has_read_all = 1, has_read_readings = 1, others_cursor = cursor")
         if try reader.waiting() == 0 {
             try db.execute(sql: "UPDATE server SET sent_all_at = ?", arguments: [now.text])
         }

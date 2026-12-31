@@ -32,7 +32,7 @@ private func tables(_ database: DatabaseQueue) throws -> [String] {
     let export = try {
         let store = try folder.store()
         try Samples.fill(store)
-        return try store.export(withReadings: true)
+        return try store.exportAll()
     }()
     let dump = Process()
     dump.executableURL = URL(filePath: "/usr/bin/sqlite3")
@@ -53,7 +53,7 @@ private func tables(_ database: DatabaseQueue) throws -> [String] {
     let store = try folder.store()
     // The same records, each in the format of now. For this app's own version, that is the same file.
     let file = try Data(contentsOf: fixture("export-\(version).json"))
-    let here = try store.export(withReadings: true)
+    let here = try store.exportAll()
     #expect(try here == ExportFile.write(ExportFile.read(file)))
     if version == versions.last { #expect(here == file) }
     // The weight is in none of them, and still here.
@@ -95,7 +95,7 @@ private func tables(_ database: DatabaseQueue) throws -> [String] {
     let file = try Data(contentsOf: fixture("export-\(version).json"))
     let store = try TestFolder().store()
     #expect(try store.importFile(file).added == ExportFile.read(file).count)
-    if version == versions.last { #expect(try store.export(withReadings: true) == file) }
+    if version == versions.last { #expect(try store.exportAll() == file) }
 }
 
 /// This app's database, with one more version after it.

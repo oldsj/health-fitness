@@ -151,7 +151,7 @@ private func changed(_ value: JSON) -> [JSON] {
 @Test func exportMatchesItsSchema() throws {
     let store = try TestFolder().store()
     try Samples.fill(store)
-    let file = try JSON(parsing: store.export(withReadings: true))
+    let file = try JSON(parsing: store.exportAll())
     #expect(try SchemaChecker().accepts(file, "export.json"))
     guard case .object(let fields) = file, case .array(let records) = fields["records"] else { return }
     #expect(records.count == Samples.all.count + 3)

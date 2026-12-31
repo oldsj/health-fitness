@@ -642,7 +642,7 @@ public final class Writer {
         let isReading = record.kind == .healthDay
         // The watch has no use for them, whoever sends them.
         guard !isReading || role == .phone else { throw StoreError.refused("health_day") }
-        if isReading { try keepGone(before: record) }
+        if isReading { try keepSaid(before: record) }
         let kind = record.kind.rawValue
         let head: [(any DatabaseValueConvertible)?] = [
             record.id.text, record.editedAt.text, record.deviceID.text,
@@ -660,6 +660,7 @@ public final class Writer {
                     VALUES (\(marks)) \(isReading ? "ON CONFLICT (id) DO UPDATE SET \(update)" : "")
                     """
             ).execute(arguments: StatementArguments(head + columns.map { Self.value(of: $0, in: fields) }))
+            if isReading { try markSaid(record.id) }
             try db.cachedStatement(sql: "DELETE FROM deleted_record WHERE kind = ? AND id = ?")
                 .execute(arguments: [kind, record.id.text])
         } else {
