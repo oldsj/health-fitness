@@ -161,7 +161,7 @@ A run or a lift starts on the watch, so the button says “Start on your watch�
 | Not tapped yet | “Opens Training there. Tap Start on the watch to begin.” |
 | The watch app says that it is on screen | “Opened on your watch. Tap Start there.” |
 | The same, but with a workout going on | “Your watch is busy with a workout.” |
-| Nothing from the watch for 8 seconds | “Your watch didn't answer. Open Training there and tap Start.” |
+| Nothing from the watch for 8 seconds, or the system says that it failed | “Your watch didn't answer. Open Training there and tap Start.” |
 
 Apple doesn’t promise that the app comes to the front, so the phone says “Opened” only after the watch app itself has said so.
 

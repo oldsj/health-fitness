@@ -42,6 +42,8 @@ final class WatchOpener {
                 try await HKHealthStore().startWatchApp(toHandle: configuration)
                 Self.log.notice("asked the watch")
             } catch {
+                // The app may still get there, and then says so.
+                if answer == nil { answer = Answer.none }
                 let error = error as NSError
                 Self.log.error("the watch: \(error.domain, privacy: .public) \(error.code, privacy: .public)")
             }
@@ -81,10 +83,13 @@ struct StartButton: View {
                 .disabled(opener.isAsking)
                 line(answer)
             case .noApp:
-                line("\(app) isn't on your watch yet. Install \(app) from the Watch app on this iPhone.\(orElse)")
+                line(
+                    "\(app) isn't on your watch yet. Install \(app) from the Watch app on this iPhone.\(orElse)"
+                )
             case .none:
                 line(
-                    "This starts on an Apple Watch. Pair one, then install \(app) from the Watch app on this iPhone.\(orElse)"
+                    "This starts on an Apple Watch. Pair one, then install \(app) from the Watch app on this "
+                        + "iPhone.\(orElse)"
                 )
             }
         }
@@ -133,6 +138,7 @@ struct LiftLines: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Text(sets(exercise)).monospacedDigit().foregroundStyle(.quietText)
                         .multilineTextAlignment(size.isAccessibilitySize ? .leading : .trailing)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
             }
