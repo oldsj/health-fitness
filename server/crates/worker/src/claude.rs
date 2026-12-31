@@ -41,7 +41,7 @@ const INSTRUCTIONS: &str = "Training is one person's training app for iPhone and
     - Dates are the person's own. Weeks run from Monday to Sunday.";
 
 const OFF: &str = "Claude is switched off in the Training app, so nothing was looked at. The person can switch it on \
-    there, on their iPhone: Settings, then Claude. Tell them that, and don't try again until they say that it is on.";
+    there, on their iPhone: Settings, then Plan with Claude. Tell them that, and don't try again until they say that it is on.";
 const TOO_MUCH: &str =
     "That was too much for one hour, so nothing was looked at. Tell the person to try again later.";
 
