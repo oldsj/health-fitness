@@ -188,7 +188,8 @@ private struct SetScreen: View {
     private func weightButton(_ exercise: LiftSession.Exercise, _ room: Room) -> some View {
         let height: CGFloat = room == .all ? 42 : room == .little ? 30 : 28
         return WeightButton(exercise: exercise, set: set, isResting: isResting) { page = .weight }
-            .frame(minHeight: 26, idealHeight: height, maxHeight: height)
+            // It takes what is left over, up to its full size.
+            .frame(minHeight: 26, idealHeight: height, maxHeight: 42)
     }
 
     private func restClock(since start: Date) -> some View {
