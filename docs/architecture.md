@@ -82,6 +82,8 @@ The owner decided that all rules move to one core in Rust, which the phone, the 
   - About 3,300 days with all rules for each, once more when the length of the week is known, and for each of them workouts that pass the last check or don't. The [examples](../vectors/README.md#daysjson) and 240 invented people are the days as a pick sees them. The other 1,500 cases are at random, with no, one or two sore spots in either order and often in the same place, all three levels, other settings in 4 of 10, and runs, races, breaks and gaps that end on the day a rule does, or one day before or after it. [`weeks.json`](../vectors/README.md#weeksjson) isn't in here: its reader doesn't give out what it asks.
 - **A field that is new in Swift fails the comparison** until Rust reads it or the test says why it doesn't need to.
 
+- **Another crate that is only in Rust:** `crates/plan` [reads a pasted plan](planning.md#what-the-reader-reads). It depends on nothing, also not on `rules`, and no app uses it yet. Nothing in Swift does the same, so there is nothing to compare. One of its tests reads the example in `ClaudeText.swift`, so the format that the app asks for and the reader can't drift apart.
+
 #### What is proved
 
 `core/crates/gate` is a last gate that every run the app plans or offers would pass. **The app doesn't ask it yet.** It works out the limits again by itself, in whole meters, days and counts, and can only make a run shorter or refuse it. `make prove` has [Verus](https://github.com/verus-lang/verus) prove what it promises, for every input. Nothing in it is trusted or assumed. CI runs it on every pull request. The prover is a copy from the owner's app template: [`core/prover`](../core/prover/README.md).
@@ -1263,6 +1265,7 @@ core/                     the same rules in Rust, one by one. The apps don't use
   crates/gate/            a last gate for runs, proved
   crates/bar/             the path and speed of a bar, from the frames of a video. For tools/bar and the phone
   crates/phone/           what Swift can call. crates/bindgen writes the Swift side of it
+  crates/plan/            reads a pasted plan. No app uses it yet
 packages/Measure/         from step 31: the math for jump video and bar speed. Foundation only
 packages/Store/           GRDB database and queries
 server/                   Worker and Durable Objects, in Rust, with tests in TypeScript

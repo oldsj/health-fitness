@@ -1,0 +1,12 @@
+[package]
+name = "plan"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Reads a plan that somebody pasted: weeks, days and workouts, and nothing it isn't sure of"
+
+# None on purpose: the text comes from outside, and reading it needs no more than the language.
+[dependencies]
+
+[lints]
+workspace = true

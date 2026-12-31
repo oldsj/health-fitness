@@ -268,28 +268,34 @@ private struct ClaudeText {
 
     // MARK: How to answer
 
-    /// The lines are those of docs/planning.md. The example says nothing about the user.
+    /// The lines are the format of docs/planning.md, to the letter: any other word in the answer makes it a draft.
+    /// The example says nothing about the user.
     var howToAnswer: String {
         let unit = isMetric ? "km" : "mi"
+        let monday = today.weekStart.adding(days: 7)
+        func date(_ day: Int) -> String { monday.adding(days: day).text }
         return """
             How to answer
-            - If I haven't said what I want from the week, ask me first.
+            - If I haven't said what I want from the week, or a day depends on something, ask me first.
             - "Not known" isn't zero. If something is missing that matters, ask.
             - Don't plan around a limit, a sore spot or being ill, and don't guess what a limit is about.
             - Leave the weights of my lifts to my app.
-            - Say in one sentence why you chose this week. Then write it in lines like these, Monday to Sunday, \
-            one line for each day, with nothing else in them:
+            - Say what you want to say about the week first. Then write the plan in a block of its own that I can copy, \
+            with nothing else in it: no title, no notes and no total. One line for the week and one for each day, \
+            Monday to Sunday, each with its full date, exactly like this:
 
-            Week of \(today.weekStart.adding(days: 7).text)
-            Mon rest
-            Tue run threshold: 15 min easy, 3 x 8 min threshold / 2 min easy, 10 min easy
-            Wed lift
-            Thu rest
-            Fri run easy 40 min
-            Sat ride 60 min
-            Sun run long \(isMetric ? 12 : 8) \(unit)
+            Week of \(date(0))
+            Mon \(date(0)) rest
+            Tue \(date(1)) run threshold: 15 min easy, 3 x 8 min threshold / 2 min easy, 10 min easy
+            Wed \(date(2)) lift
+            Thu \(date(3)) rest
+            Fri \(date(4)) run easy 40 min + lift
+            Sat \(date(5)) ride 60 min
+            Sun \(date(6)) run long \(isMetric ? 12 : 8) \(unit)
 
-            That week is only an example. The kinds are: rest, run easy, run long, run threshold, ride, lift, walk.
+            That week is only an example. The kinds are: rest, run easy, run long, run threshold, ride, lift, walk. \
+            One for each day, or two at most, such as a run and a lift, with " + " between them. \
+            Lengths in min, km or mi, and no other words.
             """
     }
 

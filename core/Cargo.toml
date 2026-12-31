@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/bar", "crates/bindgen", "crates/gate", "crates/phone", "crates/rules"]
+members = ["crates/bar", "crates/bindgen", "crates/gate", "crates/phone", "crates/plan", "crates/rules"]
 # All but bindgen, which takes long to compile and is only used on a Mac.
-default-members = ["crates/bar", "crates/gate", "crates/phone", "crates/rules"]
+default-members = ["crates/bar", "crates/gate", "crates/phone", "crates/plan", "crates/rules"]
 
 # A panic would close the app in the middle of a workout.
 [workspace.lints.clippy]
