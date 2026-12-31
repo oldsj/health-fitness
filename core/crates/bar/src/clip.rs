@@ -18,6 +18,9 @@ pub struct Setup {
     pub tilt: Option<f64>,
     /// The plate's hue in degrees, such as 30 for orange. Only needed if another round thing moves too.
     pub hue: Option<f32>,
+    /// How many quarter turns to the right make a frame stand upright. Phones save what the sensor sees, which is lying on
+    /// its side when the phone is upright.
+    pub turns: u8,
 }
 
 impl Default for Setup {
@@ -27,6 +30,7 @@ impl Default for Setup {
             lean: None,
             tilt: None,
             hue: None,
+            turns: 0,
         }
     }
 }
@@ -92,10 +96,28 @@ impl Layout {
     }
 }
 
+/// The plates in one frame, as edges.
+pub struct Frame {
+    pub(crate) time: f64,
+    pub(crate) plates: Vec<plate::Plate>,
+    size: (usize, usize),
+}
+
+impl Frame {
+    /// This is where nearly all of the time goes. `hue` as in the setup.
+    pub fn new(time: f64, picture: &Picture, hue: Option<f32>) -> Self {
+        Self {
+            time,
+            plates: plate::find(picture, hue),
+            size: (picture.width, picture.height),
+        }
+    }
+}
+
 pub struct Clip {
     setup: Setup,
     size: Option<(usize, usize)>,
-    frames: Vec<track::Frame>,
+    frames: Vec<Frame>,
 }
 
 /// The power cleans in a clip.
@@ -127,30 +149,34 @@ impl Clip {
         })
     }
 
-    /// The next frame, in the order they were captured. `time` is when, in seconds.
+    /// Looks at a frame and keeps what it found. `time` is when it was captured, in seconds.
     pub fn add(&mut self, time: f64, picture: &Picture) -> Result<(), Reason> {
-        let size = (picture.width, picture.height);
-        if *self.size.get_or_insert(size) != size {
+        self.keep(Frame::new(time, picture, self.setup.hue))
+    }
+
+    /// Keeps a frame that was looked at elsewhere, for a caller that looks at several at once. They can come in any order.
+    pub fn keep(&mut self, frame: Frame) -> Result<(), Reason> {
+        if *self.size.get_or_insert(frame.size) != frame.size {
             return Err(UNREADABLE);
         }
         if self.frames.len() >= MOST {
             return Err("The clip is too long. Film one set at a time.");
         }
-        self.frames.push(track::Frame {
-            time,
-            plates: plate::find(picture, self.setup.hue),
-        });
+        self.frames.push(frame);
         Ok(())
     }
 
     /// The power cleans, from every `step`th frame.
     pub fn cleans(&self, step: usize) -> Result<Cleans, Reason> {
-        let frames: Vec<_> = self.frames.iter().step_by(step.max(1)).collect();
+        let mut frames: Vec<_> = self.frames.iter().collect();
+        frames.sort_by(|a, b| a.time.total_cmp(&b.time));
+        let frames: Vec<_> = frames.into_iter().step_by(step.max(1)).collect();
         let rate = cadence(&frames.iter().map(|f| f.time).collect::<Vec<_>>())?;
         let (width, height) = self.size.ok_or(UNREADABLE)?;
         let camera = track::Camera {
             center: ((width - 1) as f64 / 2., (height - 1) as f64 / 2.),
-            lean: self.setup.lean.unwrap_or(0.),
+            // Turning a few edges is cheaper than turning every picture.
+            lean: self.setup.lean.unwrap_or(0.) - 90. * f64::from(self.setup.turns),
             tilt: self.setup.tilt,
             radius: self.setup.plate_mm / 2000.,
         };

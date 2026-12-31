@@ -63,7 +63,7 @@ What this costs: rule changes ship as app updates, not server deploys. With one 
 
 ### The Rust core
 
-The owner decided that all rules move to one core in Rust, which the phone, the watch, the server and later Android share. It is in `core/`, joined to Swift with [UniFFI](https://mozilla.github.io/uniffi-rs/). **For now the apps use only the Swift rules in `packages/Core`.** A rule goes over in three steps: it is written in Rust, both give the same answers until they never differ, and only then do the apps use the Rust one and the Swift one goes. Until that last step, a change to a rule that is in both goes into both, in the same pull request.
+The owner decided that all rules move to one core in Rust, which the phone, the watch, the server and later Android share. It is in `core/`, [joined to Swift](#the-join-to-swift) with [UniFFI](https://mozilla.github.io/uniffi-rs/). **For now the apps use only the Swift rules in `packages/Core`.** A rule goes over in three steps: it is written in Rust, both give the same answers until they never differ, and only then do the apps use the Rust one and the Swift one goes. Until that last step, a change to a rule that is in both goes into both, in the same pull request.
 
 | In `core/crates/rules` | Still only in Swift |
 |---|---|
@@ -96,6 +96,17 @@ The owner decided that all rules move to one core in Rust, which the phone, the 
 - **What no proof says:** that a rule is right for a body, that the app asks the gate, or that it tells it the truth. The code that turns the log into the gate's input is only in a test so far.
 - **Kilometers become meters outside the proof** (`meters.rs`), because Verus doesn't calculate with fractions. Limits and earlier runs round down, planned runs and what counts against a limit round up. Normal tests check that.
 - **The gate next to the Swift rules:** on every day of `make core-rust` it lets no run go further than Swift does. If nothing of the last 7 days is missing, its limit is the same to the meter. If something is, it is stricter than the app: the longest run of this week may be in the gap, so there is no step past the one before. A race exactly as long as its limit can be refused too, because a part of a meter rounds against it.
+
+#### The join to Swift
+
+`core/crates/phone` is the only crate that Swift sees, and the only one that goes into the app with dependencies. So far only the [bar](measuring.md#one-version-for-the-mac-and-the-phone) goes through it, for the iPhone and its simulator, not for the watch.
+
+- **Nothing generated is committed.** [`tools/apple/rust-core.sh`](../tools/apple/rust-core.sh) builds the crate as `RustCore.xcframework`, and UniFFI writes its Swift side. Both go into `apple/BarVideo`, where git ignores them.
+- **XcodeGen runs that script** before it makes the project (`preGenCommand` in `project.yml`). So every build has them, also the one for TestFlight on GitHub. It takes under a minute the first time, and half a second when nothing changed. If it fails, no project is made.
+- **It needs [rustup](https://rustup.rs),** which fetches the pinned Rust with its iPhone parts by itself.
+- **A mistake in Rust never closes the app.** Each call catches a panic and turns it into a reason that the user sees.
+- **Frames aren't copied.** Rust reads the decoder's memory during the call, and keeps nothing of it.
+- **No simulator on an Intel Mac.** The core isn't built for it, so `project.yml` leaves it out.
 
 ### The engine in two steps
 
@@ -1195,12 +1206,14 @@ apple/
                           `Invented` in it makes the test copy's data
   RunPlan/                package: our RunSpec, and its conversion to a WorkoutKit plan. For the fallback
   RunRecorder/            package, from step 44: following a run's steps, and recording it
+  BarVideo/               package: reads a video and has the Rust core measure the bar. No screen uses it yet
   Probe/                  the test app of steps 5 and 18
 packages/Core/            Engine, Planner, Lifting, Records. Foundation only
-core/                     the same rules in Rust, one by one. The apps don't use them yet
+core/                     the same rules in Rust, one by one. The apps don't use these yet
   crates/rules/           so far what a sore spot allows today, the log and the limits of a day
   crates/gate/            a last gate for runs, proved
-  crates/bar/             the path and speed of a bar, from the frames of a video. tools/bar uses it on a Mac
+  crates/bar/             the path and speed of a bar, from the frames of a video. For tools/bar and the phone
+  crates/phone/           what Swift can call. crates/bindgen writes the Swift side of it
 packages/Measure/         from step 31: the math for jump video and bar speed. Foundation only
 packages/Store/           GRDB database and queries
 server/                   Worker and Durable Objects, in Rust, with tests in TypeScript
@@ -1218,7 +1231,7 @@ docs/
 **CI,** on GitHub-hosted runners:
 
 - `ubuntu-24.04`: Swift core tests (the image has Swift 6.4), the [Rust core](#the-rust-core) compared with them, the server built and tested, lint, secret scan.
-- `xcode-27`: database tests and unsigned builds. The [image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) defaults to Xcode 27.1, so select 27.3.
+- `xcode-27`: database tests, a drawn video measured through the Rust core, and unsigned builds. The [image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) defaults to Xcode 27.1, so select 27.3.
 - Pin actions by commit. Never use `pull_request_target`.
 - CI holds no key for Cloudflare and puts nothing live. One job, on `main` only, sends a finished batch to the owner's release Worker, [which waits for the owner's yes](#releasing-the-server).
 - TestFlight uploads run only from `main` or a release tag, in an environment that no other branch can use.

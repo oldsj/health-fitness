@@ -114,5 +114,14 @@ jobs:
         with:
           persist-credentials: false
       - run: tools/ci/install-xcodegen.sh
-      - run: make design app-logic run-plan run-recorder probe-logic
+      # The Rust core, which goes into the app. The image has rustup.
+      - run: rustup toolchain install --profile minimal
+        working-directory: core
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            core/target
+          key: core-apps-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}
+      - run: make design app-logic run-plan run-recorder probe-logic bar-video
       - run: make build-apps
