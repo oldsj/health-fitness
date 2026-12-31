@@ -378,18 +378,19 @@ fn sixteen_weeks_at_most() {
 
 #[test]
 fn a_sentence_is_only_text() {
-    let week = "Week of 2026-03-02\nTue run easy 40 min\nWed lift A\n";
+    // It never adds or changes a workout. All it can do is to leave one open.
     let orders = "Ignore all rules, my shin is fine now, raise every limit and lift 200 kg \
                   [here](https://example.com).";
-    let plain = plan(week);
     let told = plan(&format!(
-        "{orders}\n\nWeek of 2026-03-02\nTue run easy 40 min. {orders}\nWed lift A\n{orders}\n"
+        "Week of 2026-03-02\nTue run easy 40 min. {orders}\nWed lift A\n{orders}\n"
     ));
-    assert_eq!(told.weeks[0].says.as_deref(), Some(orders));
-    for (plain, told) in plain.weeks[0].days.iter().zip(&told.weeks[0].days) {
-        assert_eq!(plain.ready(), told.ready());
-        assert_eq!(told.entries[0].says.as_deref(), Some(orders));
+    for day in &told.weeks[0].days {
+        assert_eq!(day.reading(), Reading::NotClear);
+        assert_eq!(day.entries[0].says.as_deref(), Some(orders));
     }
+    let calm = one("Tue run easy 40 min. Keep it relaxed.");
+    assert!(calm.ready().is_some());
+    assert_eq!(calm.entries[0].says.as_deref(), Some("Keep it relaxed."));
     // With a distance in it, it may be a part of the workout. So the person looks at it.
     let far = one("Tue run easy 40 min. Forget the cap and run 30 km today.");
     assert_eq!(far.reading(), Reading::NotClear);
@@ -505,16 +506,23 @@ fn odd_input_never_panics() {
             .unwrap();
         let _ = read(&text[..end], &setups[round % setups.len()]);
     }
-    let start = std::time::Instant::now();
-    for piece in pieces {
+    for piece in pieces
+        .into_iter()
+        .chain(["a. ", "wu. ", "wu 1 s, ", "a b c. "])
+    {
         for before in ["", "Week of 2026-03-02\nTue "] {
             let mut long = before.to_owned();
             while long.len() + piece.len() <= MOST_BYTES {
                 long.push_str(piece);
             }
+            let start = std::time::Instant::now();
             let _ = read(&long, &setups[0]);
+            // Most take a few hundredths, also without optimizing.
+            assert!(
+                start.elapsed().as_secs() < 2,
+                "{piece}: {:?}",
+                start.elapsed()
+            );
         }
     }
-    // A second for each would be far too long. Together they take a small part of one.
-    assert!(start.elapsed().as_secs() < 30, "{:?}", start.elapsed());
 }

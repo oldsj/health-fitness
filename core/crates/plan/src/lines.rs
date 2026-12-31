@@ -2,6 +2,7 @@
 use alloc::vec::Vec;
 
 use crate::token::Token;
+use crate::workout::unit_at;
 use crate::{Day, NoDate};
 
 const WEEKDAYS: [&[&str]; 7] = [
@@ -42,8 +43,42 @@ fn place(lists: &[&[&str]], token: Option<&Token>) -> Option<u8> {
     u8::try_from(place + 1).ok()
 }
 
-fn weekday(token: Option<&Token>) -> Option<u8> {
+pub(crate) fn weekday(token: Option<&Token>) -> Option<u8> {
     place(&WEEKDAYS, token)
+}
+
+/// Also "Tuesdays" and "Tuesday's", inside a sentence.
+pub(crate) fn weekday_named(word: &str) -> Option<u8> {
+    let short = word.strip_suffix("'s").or(word.strip_suffix('s'));
+    [Some(word), short].into_iter().flatten().find_map(|word| {
+        let place = WEEKDAYS.iter().position(|it| it.contains(&word))?;
+        u8::try_from(place + 1).ok()
+    })
+}
+
+/// Another week may begin here, also if the line doesn't say which: "Race week:", "W2", "Phase 2".
+pub(crate) fn names_week(all: &[Token]) -> bool {
+    const WORDS: &[&str] = &[
+        "week", "weeks", "weekly", "week's", "wk", "wks", "phase", "block", "cycle", "month",
+    ];
+    let is_short = matches!(all, [Token::Word(it), Token::Number(_), ..] if it == "w");
+    is_short
+        || all
+            .iter()
+            .filter_map(Token::word)
+            .any(|it| WORDS.contains(&it))
+}
+
+/// "Weekly total: 30 km" and "Week 1 total: 30 km".
+pub(crate) fn is_total(all: &[Token]) -> bool {
+    let words: Vec<&str> = all.iter().filter_map(Token::word).collect();
+    let is_sum = |it: &&str| matches!(*it, "total" | "totals" | "volume" | "mileage");
+    match words.as_slice() {
+        ["weekly" | "overall", ..] => true,
+        [first, ..] if is_sum(first) => true,
+        ["week" | "w", rest @ ..] => rest.iter().any(is_sum),
+        _ => false,
+    }
 }
 
 type DateRead = Result<Day, NoDate>;
@@ -242,6 +277,8 @@ pub(crate) struct Heading {
     pub start: DateRead,
     /// It says more than which week it is.
     pub has_more: bool,
+    /// Which week it is isn't clear: "Week 1-2", "Week 3 (3 weeks to go)".
+    pub is_unknown: bool,
 }
 
 pub(crate) fn heading(all: &[Token], today: Day) -> Option<Heading> {
@@ -255,11 +292,13 @@ pub(crate) fn heading(all: &[Token], today: Day) -> Option<Heading> {
             number: None,
             start,
             has_more: end < all.len(),
+            is_unknown: false,
         });
     }
     // Also "Block 2 – Week 5".
     let from = (0..=4).find_map(|index| match all.get(index)?.word()? {
         "week" | "wk" => Some(index + 1),
+        "w" if index == 0 && matches!(all.get(1), Some(Token::Number(_))) => Some(1),
         "w" if all.get(index + 1) == Some(&Token::Mark('/'))
             && all.get(index + 2)?.word() == Some("c") =>
         {
@@ -268,13 +307,13 @@ pub(crate) fn heading(all: &[Token], today: Day) -> Option<Heading> {
         _ => None,
     })?;
     let is_beginning = from == 1
-        || all.first() == Some(&Token::Word("w".into()))
+        || all.get(1) == Some(&Token::Mark('/'))
         || from == 2
             && matches!(
                 all.first().and_then(Token::word),
                 Some("the" | "this" | "next")
             );
-    let mut is_of = all.first().and_then(Token::word) == Some("w");
+    let mut is_of = from == 3 && all.get(1) == Some(&Token::Mark('/'));
     let mut number = None;
     let mut start = None;
     let mut index = from;
@@ -339,10 +378,22 @@ pub(crate) fn heading(all: &[Token], today: Day) -> Option<Heading> {
     } else {
         NoDate::NotSaid
     };
+    // A second number or a date in it that wasn't read: which one counts? How far the week goes says nothing of that.
+    let has_other = |index: usize| match rest.get(index) {
+        Some(Token::Number(_)) => !unit_at(rest, index + 1),
+        Some(Token::Date(_) | Token::Slashed(..)) => true,
+        _ => false,
+    };
+    let is_unknown = start.is_none() && (0..rest.len()).any(has_other);
     is_heading.then_some(Heading {
-        number,
-        start: start.unwrap_or(Err(unknown)),
+        number: number.filter(|_| !is_unknown),
+        start: start.unwrap_or(Err(if is_unknown {
+            NoDate::NotClear
+        } else {
+            unknown
+        })),
         has_more,
+        is_unknown,
     })
 }
 
@@ -369,10 +420,15 @@ fn range(all: &[Token], from: usize, start: DateRead, today: Day) -> Option<(Dat
     }
     let (last, end) = match date(all, from + 1, None, today) {
         Some((read, end)) => (read.ok().map(|it| it.parts().2), end),
-        None => (
-            Some(all.get(from + 1)?.whole().filter(|it| *it <= 31)?),
-            from + 2,
-        ),
+        None => {
+            let last = all.get(from + 1)?.whole().filter(|it| *it <= 31)?;
+            // "March 2 – 8 km easy"
+            let is_end = matches!(
+                all.get(from + 2),
+                None | Some(Token::Mark(':' | ',' | ')' | '.') | Token::Dash)
+            );
+            (is_end.then_some(Some(last))?, from + 2)
+        }
     };
     let read = start.and_then(|start| {
         let sunday = start.plus(6).parts().2;

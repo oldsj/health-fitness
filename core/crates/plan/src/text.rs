@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 /// The most of any sentence or line that is kept.
 pub(crate) const MOST_CHARACTERS: usize = 200;
 
-/// The line without the marks of a chat (bold, headings, bullets, tables), and without characters that nobody sees
+/// The line without the marks of a chat (bold, headings, bullets), and without characters that nobody sees
 /// but that can turn or hide text.
 pub(crate) fn tidy(line: &str) -> String {
     let seen: Vec<char> = line
@@ -14,6 +14,8 @@ pub(crate) fn tidy(line: &str) -> String {
         .filter(|it| !it.is_control() && !is_hidden(*it))
         .collect();
     let near = |it: Option<&char>| it.is_some_and(char::is_ascii_digit);
+    let first = seen.iter().position(|it| *it != ' ').unwrap_or(0);
+    let mut stars = 0_usize;
     let mut text = String::new();
     for (index, &it) in seen.iter().enumerate() {
         match it {
@@ -21,14 +23,25 @@ pub(crate) fn tidy(line: &str) -> String {
             '*' => {
                 let before = seen.iter().take(index).rev().find(|it| **it != ' ');
                 let after = seen.iter().skip(index + 1).find(|it| **it != ' ');
+                let beside =
+                    |it: Option<usize>| it.and_then(|it| seen.get(it)).is_none_or(|it| *it == ' ');
                 if near(before) && near(after) {
                     text.push('x');
+                } else if beside(index.checked_sub(1)) && beside(Some(index + 1)) {
+                    // A bullet, or the mark of a footnote.
+                    if index != first {
+                        text.push('*');
+                    }
+                } else {
+                    stars += 1;
                 }
             }
-            // The border of a table.
-            '|' => text.push_str(", "),
             _ => text.push(it),
         }
+    }
+    // Bold needs one at each end. What is left over belongs to a footnote.
+    if stars % 2 == 1 {
+        text.push('*');
     }
     let mut rest = text.trim_matches([' ', ',']);
     loop {
@@ -108,6 +121,34 @@ pub(crate) fn first_sentence(text: &str) -> (&str, &str) {
         .unwrap_or(text.len());
     let (first, rest) = text.split_at_checked(end).unwrap_or((text, ""));
     (first.trim(), rest.trim())
+}
+
+/// Each sentence, and the rest as one when there are far too many.
+pub(crate) fn sentences(text: &str) -> Vec<&str> {
+    const MOST: usize = 8;
+    let mut all = Vec::new();
+    let mut from = 0;
+    for end in sentence_ends(text).take(MOST).chain([text.len()]) {
+        all.extend(text.get(from..end));
+        from = end;
+    }
+    all
+}
+
+/// The cells of a row in a table, with bars or with tabs. `None` for any other line.
+pub(crate) fn cells(line: &str) -> Option<Vec<String>> {
+    let line = line.trim();
+    // "-	Tue" is a list.
+    let line = ["-	", "*	", "•	"]
+        .iter()
+        .fold(line, |it, mark| it.strip_prefix(mark).unwrap_or(it));
+    let mark = if line.contains('|') { '|' } else { '\t' };
+    if !line.contains(mark) {
+        return None;
+    }
+    let line = line.strip_prefix('|').unwrap_or(line);
+    let line = line.strip_suffix('|').unwrap_or(line);
+    Some(line.split(mark).map(tidy).collect())
 }
 
 /// Whether these are words to read, and not a part of a workout that nobody understood.

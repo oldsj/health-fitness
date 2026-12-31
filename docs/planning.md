@@ -117,14 +117,20 @@ Up to 16 weeks can be pasted at once. They are accepted together and checked tog
 | **Kinds** | rest, easy, long, threshold, steady, quick, intervals, race pace, ride, lift, walk, race | "run" or "5 km" alone. "Tempo" and "zone 2", which mean different things to different people. Any other sport |
 | **Lengths** | 5k, 5 km, 3 miles, 40 min, 40', 1h30, 400 m | 8-10 km, "20 m" (minutes?), a number alone |
 | **Steps** | 3 x 8 min threshold / 2 min easy, 3 x (1 min run / 2 min walk), warm-up and cool-down, one on each line | "3 x 8 min threshold, 10 min easy": between the repeats, or after them? "Threshold 20 min": all of it, or the hard part? Steps that don't add up to the length beside them |
-| **Days** | Mon, Monday, "Tue and Thu", "Mon-Wed". Two workouts with a plus. Bullets, bold and tables from a chat | Sat/Sun: one or both? A third workout, or two of a kind |
+| **Days** | Mon, Monday, "Tue and Thu", "Mon-Wed". Two workouts with a plus. Bullets and bold from a chat | Sat/Sun: one or both? A third workout, or two of a kind |
+| **Tables** | One day in the first column, and one workout in the others: "Day, Workout, Distance, Notes" | Days, weeks or sports side by side, "Plan" beside "Done", two workouts in a row, a column that it doesn't know |
+| **Emoji** | 🏃 🚴 🚶 💪 😴 🏔️, if they agree with the words. 🎉 and 👍 say nothing | Any other, and signs such as • → ≥ |
 | **Dates** | 2026-03-02, March 2, 2 March. 3/2 if only one way to read it fits the weekday. Without a year, the nearest one | A day that doesn't exist, a "week of" that isn't a Monday, a weekday that isn't on its date |
 
 - **A length that the text doesn't say is missing,** and so is the easy part between repeats. The reader adds nothing.
 - **A day that is over** is marked as past, and nothing of it can be used.
 - **The same day twice** keeps both, and the person picks one. If both say the same, it is one.
-- **Days without a week** have no date until the person says which week the plan begins in. "Week 3" then comes two weeks after "Week 1".
-- **A sentence** counts as one if it ends like one and stands after the workout, on the line below it or above the week. One that has a length in it, or begins with "or", "then" or "finish", may be part of the workout, so the day stays open.
+- **Weeks without a date** get one only if every week has a number and the numbers go up. They count from the weeks that have a date, or else from the week that the person picks. "Week 3" then comes two weeks after "Week 1". A single week without a number begins in the week that the person picks.
+- **A day that may be in another week has no date:** below a title such as "Race week" or "Option B", or when a weekday goes back, as in a week that begins on Sunday.
+- **A week that is there twice** keeps only the days that are in both. The others stay open.
+- **A remark beside a workout** leaves it ready only if every word in it is on a short list, such as "keep it relaxed", or names the workout's own kind. "Do it on the bike" and "if you feel good" open the day.
+- **A sentence around the days** can open them too, and never does more. After the plan, it opens each day that it names. If it names none but may change the plan ("half", "instead", "if"), it opens the week. Before the plan it says why the week was chosen, so there a day stays ready if the sentence agrees with it and sets no condition.
+- **A list under a title of its own,** such as "If you have extra time", isn't part of the day above it.
 - **A pace** isn't used, because the app has [its own](running.md#paces-from-your-own-runs). The reader says that there was one. A lift with exercises, sets or weights stays open.
 - **The text of "Plan with Claude" itself** isn't read as a plan. After it, only the answer is.
 - **At most** 16 weeks from this one on, 1,000 lines and 64 KB. More weeks are left out and counted. A longer text isn't read at all.

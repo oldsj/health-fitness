@@ -4,6 +4,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::Day;
+use crate::workout::About;
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) enum Token {
@@ -22,6 +23,8 @@ pub(crate) enum Token {
     Slashed(u32, u32, Option<u32>),
     /// `6:30`
     Clock,
+    /// 🚴 says something too, so it has to agree with the words.
+    Picture(About),
     /// Something this can't read.
     Odd,
 }
@@ -50,13 +53,26 @@ fn fold(it: char) -> char {
         '\u{2010}'..='\u{2015}' | '−' => '-',
         '’' | '‘' | '′' | 'ʼ' => '\'',
         '“' | '”' | '″' => '"',
-        // Crossed out, and fractions such as ½.
-        '✖' | '✗' | '✘' | '❌' | '❎' | '🚫' | '⛔' => '\0',
-        _ if it.is_ascii() || it.is_alphabetic() => it,
-        _ if it.is_numeric() => '\0',
-        // A little picture.
-        _ => ' ',
+        '…' => '.',
+        // They say nothing. The second line is about the person in a picture.
+        '🎉' | '👍' | '😊' | '🙂' | '✨' => ' ',
+        '♀' | '♂' | '🏻'..='🏿' => ' ',
+        _ if it.is_ascii() || it.is_alphabetic() || picture(it).is_some() => it,
+        // Crossed out, an arrow, a dot between two workouts, ½, and every other picture.
+        _ => '\0',
     }
+}
+
+fn picture(it: char) -> Option<About> {
+    Some(match it {
+        '🏃' => About::Run,
+        '🚴' | '🚲' => About::Ride,
+        '🚶' => About::Walk,
+        '💪' | '🏋' => About::Lift,
+        '😴' | '💤' | '🛌' => About::Rest,
+        '🏔' | '⛰' => About::Long,
+        _ => return None,
+    })
 }
 
 pub(crate) fn tokens(text: &str) -> Vec<Token> {
@@ -106,6 +122,7 @@ pub(crate) fn tokens(text: &str) -> Vec<Token> {
             '-' => Some(Token::Dash),
             '"' if has_quotes => Some(Token::Odd),
             '\0' => Some(Token::Odd),
+            _ if picture(it).is_some() => picture(it).map(Token::Picture),
             _ if it.is_alphabetic() => {
                 let mut word = String::new();
                 loop {
@@ -167,21 +184,14 @@ fn number(
             let length = if has_seconds { count + 6 } else { count + 3 };
             return (Token::Clock, length);
         }
-        mark @ ('.' | ',') if next > 0 => {
+        '.' | ',' if next > 0 => {
             let last = end + 1 + next;
-            // `02.03.2026`, and `1,000`, which is a thousand for some and one for others.
-            let is_odd = next > 3
-                || mark == ',' && next == 3
-                || matches!(at(last), '.' | ',') && at(last + 1).is_ascii_digit();
-            let parts = value(end + 1, next)
-                * match next {
-                    1 => 100,
-                    2 => 10,
-                    _ => 1,
-                };
+            // `02.03.2026`, and `1,000` and `5.000`, which are thousands for some and not for others.
+            let is_odd = next > 2 || matches!(at(last), '.' | ',') && at(last + 1).is_ascii_digit();
             let token = if is_odd {
                 Token::Odd
             } else {
+                let parts = value(end + 1, next) * if next == 1 { 100 } else { 10 };
                 Token::Number(whole * 1_000 + parts)
             };
             return (token, count + 1 + next);

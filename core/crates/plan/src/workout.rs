@@ -114,6 +114,86 @@ impl Length {
     }
 }
 
+/// What a word or a picture beside a workout is about.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum About {
+    Run,
+    Ride,
+    Walk,
+    Lift,
+    Race,
+    Rest,
+    /// A sport or a place that the app has no workout for.
+    Other,
+    Easy,
+    Long,
+    Hard,
+}
+
+impl About {
+    /// Whether it says nothing that isn't in the workouts of a day.
+    pub(crate) fn agrees(self, workouts: &[Workout]) -> bool {
+        let any = |is: fn(&Kind) -> bool| workouts.iter().any(|it| is(&it.kind));
+        match self {
+            About::Run => any(|it| {
+                matches!(
+                    it,
+                    Kind::EasyRun | Kind::LongRun | Kind::HardRun(_) | Kind::Race
+                )
+            }),
+            About::Ride => any(|it| *it == Kind::Ride),
+            About::Walk => any(|it| *it == Kind::Walk),
+            About::Lift => any(|it| matches!(it, Kind::Lift { .. })),
+            About::Race => any(|it| *it == Kind::Race),
+            About::Rest => any(|it| *it == Kind::Rest),
+            About::Other => false,
+            About::Easy => {
+                any(|it| matches!(it, Kind::EasyRun | Kind::LongRun | Kind::Ride | Kind::Walk))
+                    && !any(|it| matches!(it, Kind::HardRun(_) | Kind::Race | Kind::Rest))
+            }
+            About::Long => any(|it| *it == Kind::LongRun),
+            About::Hard => any(|it| matches!(it, Kind::HardRun(_))),
+        }
+    }
+
+    /// Something else than a run.
+    pub(crate) fn is_sport(self) -> bool {
+        matches!(self, About::Ride | About::Walk | About::Lift | About::Other)
+    }
+}
+
+impl Workout {
+    /// Whether this length is in it.
+    pub(crate) fn has(&self, length: Length) -> bool {
+        self.seconds.map(Length::Seconds) == Some(length)
+            || self.distance == Some(length)
+            || self
+                .steps
+                .iter()
+                .flat_map(|it| &it.steps)
+                .any(|it| it.length == length)
+    }
+}
+
+pub(crate) fn pictures(all: &[Token]) -> impl Iterator<Item = About> {
+    all.iter().filter_map(|it| match it {
+        Token::Picture(about) => Some(*about),
+        _ => None,
+    })
+}
+
+/// Every length in a sentence.
+pub(crate) fn lengths(all: &[Token]) -> Vec<Length> {
+    (0..all.len())
+        .filter_map(|index| Some(length(all, index)?.0))
+        .collect()
+}
+
+/// Whether a unit such as "km" stands here.
+pub(crate) fn unit_at(all: &[Token], index: usize) -> bool {
+    all.get(index).is_some_and(|it| it.word().is_some()) && unit(all, index).is_some()
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Term {
     Rest,
@@ -131,14 +211,19 @@ enum Term {
     Recovery,
     /// Changes nothing.
     Filler,
+    /// Can mean two things.
+    Unclear,
 }
 
 /// The longest first.
 const PHRASES: &[(&str, Term)] = &[
     ("quick and relaxed", Term::Session(Session::Quick)),
+    // Fast, or short?
+    ("quick run", Term::Unclear),
     ("half marathon pace", Term::RaceOver(21_097)),
     ("marathon pace", Term::RaceOver(42_195)),
     ("race pace", Term::Session(Session::RacePace)),
+    ("race effort", Term::Session(Session::RacePace)),
     ("short repeats", Term::Session(Session::ShortRepeats)),
     ("long repeats", Term::Session(Session::LongRepeats)),
     ("recovery run", Term::Easy),
@@ -217,11 +302,11 @@ pub(crate) struct Content {
 
 /// `None` if a single word isn't clear. Nothing in `tokens` is passed over.
 pub(crate) fn content(all: &[Token], lifts: &[String]) -> Option<Content> {
-    let mut all = without_end(all).to_vec();
-    let names_pace = take_paces(&mut all);
-    join_labels(&mut all);
+    let (mut all, names_pace) = prepared(all);
+    let pictures: Vec<About> = pictures(&all).collect();
+    all.retain(|it| !matches!(it, Token::Picture(_)));
     let mut drafts: Vec<Draft> = Vec::new();
-    for part in parts(&all) {
+    for part in parts(&all)? {
         add(&mut drafts, part, lifts)?;
     }
     // A day of the app has two parts at most, and never the same kind twice.
@@ -236,7 +321,11 @@ pub(crate) fn content(all: &[Token], lifts: &[String]) -> Option<Content> {
     let workouts = drafts
         .into_iter()
         .map(Draft::finish)
-        .collect::<Option<_>>()?;
+        .collect::<Option<Vec<_>>>()?;
+    // "🚴 easy 40 min" is no run.
+    if !pictures.into_iter().all(|it| it.agrees(&workouts)) {
+        return None;
+    }
     Some(Content {
         workouts,
         names_pace,
@@ -245,32 +334,40 @@ pub(crate) fn content(all: &[Token], lifts: &[String]) -> Option<Content> {
 
 /// Whether each part of the line could belong to a workout, such as "10 min easy" below its day.
 pub(crate) fn is_part(all: &[Token], lifts: &[String]) -> bool {
-    let mut all = without_end(all).to_vec();
-    take_paces(&mut all);
-    join_labels(&mut all);
-    let parts = parts(&all);
+    let (mut all, _) = prepared(all);
+    all.retain(|it| !matches!(it, Token::Picture(_)));
+    let Some(parts) = parts(&all) else {
+        return false;
+    };
     !parts.is_empty() && parts.into_iter().all(|it| read(it.tokens, lifts).is_some())
 }
 
+fn prepared(all: &[Token]) -> (Vec<Token>, bool) {
+    let mut all = without_end(all).to_vec();
+    let names_pace = take_paces(&mut all);
+    (join_labels(&all), names_pace)
+}
+
 /// "Warm-up: 15 min easy" is one part, and not the name of what follows.
-fn join_labels(all: &mut Vec<Token>) {
+fn join_labels(all: &[Token]) -> Vec<Token> {
+    let mut joined = Vec::with_capacity(all.len());
     let mut index = 0;
-    while index < all.len() {
+    while let Some(token) = all.get(index) {
         let end = match phrase(all, index) {
             Some((Term::WarmUp | Term::CoolDown, end)) => end,
             Some((Term::Filler, end)) if end > index + 1 => end,
             _ => {
+                joined.push(token.clone());
                 index += 1;
                 continue;
             }
         };
+        joined.extend(all.get(index..end).unwrap_or_default().iter().cloned());
         let is_label = matches!(all.get(end), Some(Token::Mark(':') | Token::Dash))
             && matches!(all.get(end + 1), Some(Token::Number(_)));
-        if is_label {
-            all.remove(end);
-        }
-        index = end;
+        index = if is_label { end + 1 } else { end };
     }
+    joined
 }
 
 fn without_end(mut all: &[Token]) -> &[Token] {
@@ -280,7 +377,7 @@ fn without_end(mut all: &[Token]) -> &[Token] {
     all
 }
 
-/// Takes out `@ 6:30/km`, `6:00-6:30 per mile` and `at 6:30 pace`.
+/// Takes out `@ 6:30/km`, `6:00-6:30 per mile`, `at 6:30 pace` and `at 9 min pace`.
 fn take_paces(all: &mut Vec<Token>) -> bool {
     let mut kept: Vec<Token> = Vec::with_capacity(all.len());
     let mut index = 0;
@@ -306,6 +403,11 @@ fn take_paces(all: &mut Vec<Token>) -> bool {
 
 fn pace(all: &[Token], from: usize) -> Option<usize> {
     let is_clock = |index: usize| all.get(index) == Some(&Token::Clock);
+    let is_minutes = matches!(all.get(from), Some(Token::Number(_)))
+        && matches!(unit(all, from + 1), Some((Unit::Minute, _)));
+    if is_minutes {
+        return pace_end(all, unit(all, from + 1)?.1);
+    }
     if !is_clock(from) {
         return None;
     }
@@ -315,6 +417,11 @@ fn pace(all: &[Token], from: usize) -> Option<usize> {
     } else {
         from + 1
     };
+    pace_end(all, next)
+}
+
+/// "pace", "/km" or "per mile"
+fn pace_end(all: &[Token], next: usize) -> Option<usize> {
     match all.get(next)? {
         Token::Word(it) if it == "pace" => Some(next + 1),
         it if *it == Token::Mark('/') || it.word() == Some("per") => {
@@ -330,17 +437,34 @@ struct Part<'a> {
     tokens: &'a [Token],
     /// A colon or a dash follows: this is what the others are about.
     is_title: bool,
+    /// A plus, "and" or "then" stands before it: this is something of its own.
+    is_added: bool,
 }
 
-fn parts(all: &[Token]) -> Vec<Part<'_>> {
+fn is_between_numbers(all: &[Token], index: usize) -> bool {
+    let is_number = |it: Option<usize>| {
+        it.and_then(|it| all.get(it))
+            .is_some_and(|it| matches!(it, Token::Number(_)))
+    };
+    is_number(index.checked_sub(1)) && is_number(Some(index + 1))
+}
+
+fn parts(all: &[Token]) -> Option<Vec<Part<'_>>> {
     let mut parts = Vec::new();
     let mut depth = 0_u32;
     let mut from = 0;
     let mut index = 0;
-    let mut end = |from: usize, to: usize, is_title: bool| {
+    let mut is_added = false;
+    let mut end = |from: usize, to: usize, is_title: bool, adds: bool| {
         if let Some(tokens) = all.get(from..to).filter(|it| !it.is_empty()) {
-            parts.push(Part { tokens, is_title });
+            parts.push(Part {
+                tokens,
+                is_title,
+                is_added,
+            });
+            is_added = false;
         }
+        is_added |= adds;
     };
     while let Some(token) = all.get(index) {
         let next = all.get(index + 1).and_then(Token::word);
@@ -351,24 +475,26 @@ fn parts(all: &[Token]) -> Vec<Part<'_>> {
             Token::Mark('(') => depth += 1,
             Token::Mark(')') => depth = depth.saturating_sub(1),
             _ if depth > 0 => {}
+            // "1 h 10 - 15 km": a range, or two things?
+            Token::Dash if is_between_numbers(all, index) => return None,
             Token::Mark(':') | Token::Dash => {
-                end(from, index, true);
+                end(from, index, true, false);
                 from = index + 1;
             }
-            Token::Mark(',' | ';' | '+' | '&') => {
-                end(from, index, false);
+            Token::Mark(it @ (',' | ';' | '+' | '&')) => {
+                end(from, index, false, matches!(it, '+' | '&'));
                 from = index + 1;
             }
             it if is_and || is_followed || matches!(it.word(), Some("then" | "plus")) => {
-                end(from, index, false);
+                end(from, index, false, true);
                 from = index + if is_followed { 2 } else { 1 };
             }
             _ => {}
         }
         index += 1;
     }
-    end(from.min(all.len()), all.len(), false);
-    parts
+    end(from.min(all.len()), all.len(), false, false);
+    Some(parts)
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -391,6 +517,8 @@ struct Side {
     lengths: Vec<Length>,
     /// Each one once, without the fillers.
     terms: Vec<Term>,
+    /// "run" or "jog" is in it.
+    says_run: bool,
 }
 
 impl Side {
@@ -549,6 +677,7 @@ fn repeats(count: u32, all: &[Token]) -> Option<Body> {
 /// `None` if there is anything in it but lengths, known words and marks without a meaning.
 fn side(all: &[Token], with_marks: bool) -> Option<Side> {
     let mut side = Side::default();
+    let mut has_pace = false;
     let mut index = 0;
     while let Some(token) = all.get(index) {
         if let Some((term, next)) = pace_of_a_race(all, index) {
@@ -562,7 +691,18 @@ fn side(all: &[Token], with_marks: bool) -> Option<Side> {
             continue;
         }
         if let Some((term, next)) = phrase(all, index) {
+            if term == Term::Unclear {
+                return None;
+            }
             side.add(term);
+            let words = all.get(index..next).unwrap_or_default();
+            let is_run = |it: &str| matches!(it, "run" | "running" | "jog" | "jogging");
+            side.says_run |= words.iter().filter_map(Token::word).any(is_run);
+            // "a race of a pace"? Only "race pace" is one.
+            has_pace |= words
+                .iter()
+                .filter_map(Token::word)
+                .any(|it| matches!(it, "pace" | "effort"));
             index = next;
             continue;
         }
@@ -573,6 +713,9 @@ fn side(all: &[Token], with_marks: bool) -> Option<Side> {
             _ => return None,
         }
         index += 1;
+    }
+    if has_pace && side.has(Term::Race) {
+        return None;
     }
     (!side.terms.is_empty() || !side.lengths.is_empty()).then_some(side)
 }
@@ -620,13 +763,17 @@ fn length(all: &[Token], from: usize) -> Option<(Length, usize)> {
             } else {
                 (60, Unit::Second)
             };
+            // "1.30 h" is an hour and a half for many.
+            if unit == Unit::Hour && value % 250 != 0 {
+                return None;
+            }
             let first = Length::time(value, seconds)?;
             // `1 h 30 min`, `1h30` and `5 min 30 s`
             let more = number(next).filter(|it| *it < 60).and_then(|more| {
                 let end = match self::unit(all, next + 1) {
                     Some((it, end)) if it == less => end,
                     Some(_) => return None,
-                    None if unit == Unit::Hour && !is_times(all.get(next + 1)) => next + 1,
+                    None if unit == Unit::Hour && ends_time(all.get(next + 1)) => next + 1,
                     None => return None,
                 };
                 Some((more * seconds / 60, end))
@@ -643,6 +790,15 @@ fn length(all: &[Token], from: usize) -> Option<(Length, usize)> {
         // `20 m` may be minutes. `400 m` isn't.
         Unit::M if value >= 200_000 => checked(Length::Meters(value / 1_000)),
         Unit::M => None,
+    }
+}
+
+/// After "1 h 15". Not in "1 h 10 - 15 km" and "1 h 3 x 8 min".
+fn ends_time(token: Option<&Token>) -> bool {
+    match token {
+        None | Some(Token::Mark('+' | ',' | ';' | ')' | ':' | '.' | '&')) => true,
+        Some(Token::Word(_)) => !is_times(token),
+        _ => false,
     }
 }
 
@@ -702,6 +858,8 @@ fn lift(all: &[Token], lifts: &[String]) -> Option<Body> {
         }
         if token.word() == Some("short") {
             is_short = true;
+        } else if index == 0 && all.len() > 1 && matches!(token.word(), Some("a" | "an" | "the")) {
+            // "a strength workout" isn't the one named A.
         } else {
             name.push(token.clone());
         }
@@ -751,7 +909,13 @@ enum Top {
 
 struct Draft {
     kind: Top,
-    parts: Vec<(Body, bool)>,
+    parts: Vec<Piece>,
+}
+
+struct Piece {
+    body: Body,
+    is_title: bool,
+    is_added: bool,
 }
 
 fn add(drafts: &mut Vec<Draft>, part: Part<'_>, lifts: &[String]) -> Option<()> {
@@ -782,9 +946,8 @@ fn add(drafts: &mut Vec<Draft>, part: Part<'_>, lifts: &[String]) -> Option<()> 
             {
                 (last?, false)
             } else {
-                // After a ride only a run that says so.
-                let is_said =
-                    side.has(Term::Run) || matches!(last, None | Some(Top::Run | Top::Lift));
+                // After a ride or a lift only a run that says so. "Lift, easy" is about the lift.
+                let is_said = side.says_run || matches!(last, None | Some(Top::Run));
                 if !is_said {
                     return None;
                 }
@@ -798,8 +961,16 @@ fn add(drafts: &mut Vec<Draft>, part: Part<'_>, lifts: &[String]) -> Option<()> 
             parts: Vec::new(),
         });
     }
+    // "a ride and a ride"
+    if !is_new && part.is_added && kind != Top::Run {
+        return None;
+    }
     let draft = drafts.last_mut().filter(|it| it.kind == kind)?;
-    draft.parts.push((body, part.is_title));
+    draft.parts.push(Piece {
+        body,
+        is_title: part.is_title,
+        is_added: part.is_added && !is_new,
+    });
     Some(())
 }
 
@@ -814,7 +985,7 @@ impl Draft {
             Top::Race => &[Term::Race, Term::Run],
         };
         let mut all = Side::default();
-        for (body, _) in &self.parts {
+        for Piece { body, .. } in &self.parts {
             let Body::Plain(side) = body else { return None };
             all.lengths.extend(&side.lengths);
             side.terms.iter().for_each(|it| all.add(*it));
@@ -838,7 +1009,7 @@ impl Draft {
     fn finish_lift(self) -> Option<Workout> {
         let mut all = Side::default();
         let (mut which, mut is_short_lift) = (None, false);
-        for (body, _) in &self.parts {
+        for Piece { body, .. } in &self.parts {
             match body {
                 Body::Lift {
                     workout,
@@ -872,14 +1043,29 @@ impl Draft {
     }
 }
 
-fn run(parts: &[(Body, bool)]) -> Option<Workout> {
+/// "long run, then easy 5 km" are two runs. Next to a plus each part has to say what it is and how long.
+fn is_whole(parts: &[Piece]) -> bool {
+    let is_step = |it: &Piece| match &it.body {
+        Body::Plain(side) => !side.terms.is_empty() && !side.lengths.is_empty(),
+        _ => true,
+    };
+    parts.windows(2).all(|it| match it {
+        [before, after] => !after.is_added || is_step(before) && is_step(after),
+        _ => true,
+    })
+}
+
+fn run(parts: &[Piece]) -> Option<Workout> {
+    if !is_whole(parts) {
+        return None;
+    }
     // What the run is called and how long all of it is, apart from its steps.
     let mut title = Side::default();
     let mut steps: Vec<&Body> = Vec::new();
     // "10 min easy - 2 km easy" are two parts, and "easy 5 km, 35 min" is one.
     let mut has_whole = false;
     let mut has_loose = false;
-    for (index, (body, is_title)) in parts.iter().enumerate() {
+    for (index, Piece { body, is_title, .. }) in parts.iter().enumerate() {
         let is_title = *is_title && parts.len() > 1;
         match body {
             Body::Plain(side)
@@ -895,7 +1081,10 @@ fn run(parts: &[(Body, bool)]) -> Option<Workout> {
     }
     // "run easy 40 min" is no step: it is the whole run.
     if let [Body::Plain(side)] = steps.as_slice() {
-        if has_whole {
+        // "long run, easy 5 km": how far is the long one?
+        let is_new = |it: &&Term| **it != Term::Run && !title.has(**it);
+        let is_named = title.terms.iter().any(|it| *it != Term::Run);
+        if has_whole || is_named && side.terms.iter().any(|it| is_new(&it)) {
             return None;
         }
         title.lengths.extend(&side.lengths);
