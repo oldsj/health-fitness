@@ -89,7 +89,9 @@ tools/bar/target/release/bar "$clip" "$output" --side right --compare
 
 **What it checks.** The program reads frame presentation times, refuses low rates and jumps, and uses a centered line fit over 72 ms for speed. It needs at least 80 ms at rest before the lift. It looks for a rise of at least 80 cm, peak speed of at least 1 m/s, then a drop of 2.5 to 45 cm followed by a rebound or a hold. Another rep has to start on the floor. More than 45 ms between visible positions during a pull or catch loses the measurement. A shorter interruption gets a warning.
 
-**What to check yourself.** A uniformly stretched export can still look like a high-speed original. The program cannot prove capture timing, plate size, lens, camera distance or that the camera stayed still. It can flag a narrow plate when the full rim is clear near the floor, and camera movement when another plate shifts. It fits the visible rim, corrects for the change in radius with height and uses a distance of 3.5 m to estimate missing tilt. A colored plate with a distinct edge works best. With strong light behind it a plate loses its color, and the program finds none. Following the edge alone works there, and is the next thing to add.
+**What to check yourself.** A uniformly stretched export can still look like a high-speed original. The program cannot prove capture timing, plate size, lens, camera distance or that the camera stayed still. It can flag a narrow plate when the full rim is clear near the floor, and camera movement when another plate shifts. It fits the visible rim, corrects for the change in radius with height and uses a distance of 3.5 m to estimate missing tilt. A colored plate with a distinct edge works best. If nothing with a color moved, it looks for a [dark plate](#dark-plates).
+
+**A black plate with a colored ring gives wrong numbers.** The ring is taken for the whole plate. In a drawn video, distances and speeds came out 21 to 25% too large, without a warning. Such a plate can't be measured yet.
 
 ### Squat and bench press
 
@@ -108,9 +110,18 @@ tools/bar/target/release/bar "$clip" "$output" --side right --compare
 
 **What still fails with real ones:**
 
-- **A dark plate.** Plates are found by their color, so black ones aren't found at all, nor colored ones with strong light behind them.
-- **The plate next to the rack.** A plate of the same color stored right behind the bar can run into it in the picture, and then the edge is lost for a moment. That gives a reason, not a wrong number. How close the bar comes to the hooks isn't measured, because the program doesn't know where they are.
-- **The other end of the bar.** One camera sees one end. If the bar tilts, the number is right for that end only.
+- **A black plate in front of something nearly as dark.** Its edge can't be seen, so there is a reason and no number.
+- **The plate next to the rack.** A plate of the same kind stored right behind the bar can run into it in the picture, and then the edge is lost for a moment. In drawn scenes that gave a reason, never a wrong number. How close the bar comes to the hooks isn't measured, because the program doesn't know where they are.
+- **The other end of the bar.** One camera sees one end. If the bar tilts, the number is right for that end only. The far plate can also peek out behind the near one. That mostly does no harm, and otherwise gives a reason.
+
+### Dark plates
+
+Color can't show a black plate, nor any plate with strong light behind it. So each frame is also searched for dark round edges, by brightness alone. **They only count if no plate with a color moved,** and not at all if a color was given.
+
+- **How:** the edge of something dark points to its middle. Many points of an edge that agree on one place are a plate, and its rim is then measured as for the others. About half of the rim has to stand out from what is behind it, so the lifter may cover the rest.
+- **A ring or letters on a plate** are round too. If anything round goes on outside the circle it found, it isn't the rim, and the circle is dropped. A bright ring right beside the rim hides it, and then there is no number.
+- **It takes about 1 ms more for each frame** on a Mac with an M1 Max.
+- **Tested with drawn scenes only:** black in front of gray, of a window and of a dark wall, with and without a lifter behind it. Distances were right to 2 mm, and what it couldn't see it refused. A real gym is harder. Other dark round things that move with the lifter are the likeliest mistake.
 
 ### On the filming screen
 

@@ -1,10 +1,10 @@
 //! A clip, frame by frame.
-use crate::{Reason, Sample, cadence, clean, lowered, plate, track};
+use crate::{Reason, Sample, cadence, clean, dark, lowered, plate, track};
 
 const UNREADABLE: Reason = "Could not read the video.";
 /// The longest side of a frame. The steps for finding an edge are made for pictures up to this size.
 const LARGEST: usize = 960;
-/// Two minutes at 240 frames a second. The edges of so many frames are about 100 MB.
+/// Two minutes at 240 frames a second. With four plates in each, their edges take about 200 MB.
 const MOST: usize = 28_800;
 
 /// What the pictures can't show.
@@ -16,7 +16,8 @@ pub struct Setup {
     pub lean: Option<f64>,
     /// Degrees, positive looking up. Without it, it is worked out from how the plate's size changes with its height.
     pub tilt: Option<f64>,
-    /// The plate's hue in degrees, such as 30 for orange. Only needed if another round thing moves too.
+    /// The plate's hue in degrees, such as 30 for orange. Only needed if another round thing moves too. With it, nothing of
+    /// another color counts, nor a dark plate.
     pub hue: Option<f32>,
     /// How many quarter turns to the right make a frame stand upright. Phones save what the sensor sees, which is lying on
     /// its side when the phone is upright.
@@ -100,6 +101,8 @@ impl Layout {
 pub struct Frame {
     pub(crate) time: f64,
     pub(crate) plates: Vec<plate::Plate>,
+    /// Found by their edge alone. Only used if no plate with a color moved.
+    pub(crate) dark: Vec<plate::Plate>,
     size: (usize, usize),
 }
 
@@ -109,6 +112,11 @@ impl Frame {
         Self {
             time,
             plates: plate::find(picture, hue),
+            dark: if hue.is_none() {
+                dark::find(picture)
+            } else {
+                Vec::new()
+            },
             size: (picture.width, picture.height),
         }
     }

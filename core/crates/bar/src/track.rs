@@ -15,10 +15,16 @@ fn motion(track: &Track) -> f64 {
         .fold(0., f64::max)
 }
 
-fn moving<'a>(frames: &[&'a Frame]) -> Result<Track<'a>, Reason> {
+const NONE: Reason = "No plate with a clear round edge. Check the light, framing or color.";
+const STAYS: Reason = "No clear lift. Keep the moving plate visible.";
+
+fn moving<'a>(
+    frames: &[&'a Frame],
+    plates: impl Fn(&'a Frame) -> &'a [Plate],
+) -> Result<Track<'a>, Reason> {
     let mut tracks: Vec<Track> = vec![];
     for (i, f) in frames.iter().enumerate() {
-        for p in &f.plates {
+        for p in plates(f) {
             let (x, y, r) = p.circle;
             let best = tracks
                 .iter_mut()
@@ -46,7 +52,7 @@ fn moving<'a>(frames: &[&'a Frame]) -> Result<Track<'a>, Reason> {
         }
     }
     if tracks.is_empty() {
-        return Err("No colored plate with a clear round edge. Check the light, framing or color.");
+        return Err(NONE);
     }
     // A shape that shows up for a moment, as when somebody walks past, is no plate. Nor are specks that come and go.
     let lasts = |t: &Track| {
@@ -63,7 +69,7 @@ fn moving<'a>(frames: &[&'a Frame]) -> Result<Track<'a>, Reason> {
         .iter()
         .filter(|t| motion(t) > 1. && lasts(t) && t[0].1.circle.2 > 0.5 * largest);
     let Some(active) = candidates.next() else {
-        return Err("No clear lift. Keep the moving plate visible.");
+        return Err(STAYS);
     };
     if candidates.next().is_some() {
         return Err(
@@ -158,7 +164,13 @@ fn calibrate(rims: &[Rim], cam: &Camera) -> Result<(f64, f64, f64), Reason> {
 }
 
 pub fn positions(frames: &[&Frame], cam: &Camera) -> Result<(Vec<Sample>, f64), Reason> {
-    let active = moving(frames)?;
+    // A color is the surest sign, so a dark plate only counts if nothing with a color moved.
+    let active = match moving(frames, |f| &f.plates) {
+        Err(why) if why == NONE || why == STAYS => {
+            moving(frames, |f| &f.dark).map_err(|dark| if dark == NONE { why } else { dark })?
+        }
+        found => found?,
+    };
     let rims: Vec<_> = active.iter().map(|(_, p)| Rim::level(p, cam)).collect();
     let (b, tilt, radius) = calibrate(&rims, cam)?;
     let scale = cam.radius / radius;

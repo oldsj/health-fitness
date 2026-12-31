@@ -29,6 +29,10 @@ fn hue([r, g, b]: [u8; 3]) -> f32 {
     }
 }
 
+fn chroma(p: &[u8]) -> f64 {
+    f64::from(p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2]))
+}
+
 pub fn similar(a: f32, b: f32) -> bool {
     b >= 0. && ((a - b).abs() < 28. || (a - b).abs() > 332.)
 }
@@ -103,7 +107,7 @@ pub fn find(picture: &Picture, color: Option<f32>) -> Vec<Plate> {
         if !(15.0..=(w.min(h) as f64 / 2.)).contains(&c.2) {
             continue;
         }
-        let edge = edges(picture, c);
+        let edge = edges(picture, c, chroma);
         if edge.len() < 55 {
             continue;
         }
@@ -135,13 +139,12 @@ pub fn find(picture: &Picture, color: Option<f32>) -> Vec<Plate> {
 
 // Follow radial lines from the rough center. Use the midpoint of the local
 // color contrast across the rim, including a dark plate or a blurred edge.
-fn edges(picture: &Picture, c: Circle) -> Vec<XY> {
+// `strength` is what the plate has more of than what is around it. It gets three colors, with red first or last.
+pub fn edges(picture: &Picture, c: Circle, strength: impl Fn(&[u8]) -> f64) -> Vec<XY> {
     let (w, h) = (picture.width, picture.height);
-    let chroma = |x: usize, y: usize| {
+    let strength = |x: usize, y: usize| {
         let i = y * picture.row + x * picture.layout.bytes();
-        // The order of the colors doesn't matter here.
-        let p = &picture.pixels[i..i + 3];
-        (p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2])) as f64
+        strength(&picture.pixels[i..i + 3])
     };
     let mut edge = Vec::new();
     for i in 0..120 {
@@ -154,7 +157,7 @@ fn edges(picture: &Picture, c: Circle) -> Vec<XY> {
                 continue;
             }
             let (a, b) = (x as usize, y as usize);
-            let line = |j| chroma(a, j) * (1. - x.fract()) + chroma(a + 1, j) * x.fract();
+            let line = |j| strength(a, j) * (1. - x.fract()) + strength(a + 1, j) * x.fract();
             *value = line(b) * (1. - y.fract()) + line(b + 1) * y.fract();
         }
         let inside = (values[0] + values[1]) * 0.5;

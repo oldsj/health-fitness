@@ -6,6 +6,7 @@
 
 pub mod clean;
 mod clip;
+mod dark;
 pub mod lowered;
 mod plate;
 mod track;
