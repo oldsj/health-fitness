@@ -108,9 +108,17 @@ Up to 16 weeks can be pasted at once. They are accepted together and checked tog
 
 ### What the reader reads
 
-`core/crates/plan` gets the text, today's date and the names of the person's own lift workouts. It gives back weeks with days, the sentences that the person has to read, and the lines it didn't use.
+`core/crates/plan` gets the text, today's date and the names of the person's own lift workouts. It gives back weeks with days, and one list of everything that the person has to read.
 
-**One word that it doesn't know leaves the day open,** because it could change what the others mean. The line stays beside the day, for the person to choose.
+**Every piece of the text ends up in one of three places,** and nothing is passed over:
+
+1. **A day,** if its line and the steps below it are understood to the last word.
+2. **Known and dropped:** the title of a week, a greeting or an offer from a short list that has to match word for word, or a total with only its label and length ("Weekly total: 28 km").
+3. **`to_read`:** everything else, word for word and once, also a day that stays open, a row of a table and a lone sign such as ❌. First what leaves days open, then the rest, both in the order of the text.
+
+**The screen shows `to_read` in full right above "Use this week",** for all weeks together, because they are accepted together. **Nothing can be used without it:** while there is something to read, no day is ready by itself.
+
+**One word that it doesn't know leaves the day open,** because it could change what the others mean. The line stays beside the day, for the person to choose, and it is in `to_read` too.
 
 | | Read | Left open |
 | --- | --- | --- |
@@ -124,24 +132,19 @@ Up to 16 weeks can be pasted at once. They are accepted together and checked tog
 
 - **A length that the text doesn't say is missing,** and so is the easy part between repeats. The reader adds nothing.
 - **A day that is over** is marked as past, and nothing of it can be used.
-- **"Or" between two days** leaves both open.
+- **"Or" between two days** opens every day.
 - **The same day twice** keeps both, and the person picks one. If both say the same, it is one.
 - **Weeks without a date** get one only if every week has a number and the numbers go up. They count from the weeks that have a date, or else from the week that the person picks. "Week 3" then comes two weeks after "Week 1". A single week without a number begins in the week that the person picks. **The picked week never takes the place of a date that the text has:** with "Starts on March 9" or "Week of March 4" (a Wednesday), the days stay without one.
 - **A day that may be in another week has no date:** below a title such as "Race week" or "Option B", below a sentence that names a week, or when a weekday goes back, as in a week that begins on Sunday.
 - **A week that is there twice** keeps only the days that are in both. The others stay open.
-- **A remark beside a workout** leaves it ready only if every word in it is on a short list, such as "keep it relaxed", or names a kind that fits every workout of that day. "Do it on the bike", "if you feel good" and "as long as you can" open the day, and so does "just the lift is fine" beside a run and a lift.
-- **A sentence around the days isn't interpreted.** Above, between or below them and in the title of a week, one of three things happens:
-
-  | The sentence | What happens |
-  | --- | --- |
-  | Has only known, harmless words: a greeting, an offer to change something, a total, or how it was made ("I kept the runs easy"), if the plan agrees | Nothing |
-  | Has a word of an order, a change, a condition or a stop: "skip", "swap", "instead", "if", "half", "later", "bike", "week off" | Every day of its week is open, also if it names only one |
-  | Has anything else, also in another language | The days are filled in, but none is ready. The week needs a look |
-
-  In the last two, the sentence is in `to_read`, word by word. **The screen shows it right above "Use this week",** so nobody can use the week without having it in front of them. A sentence between two weeks counts for both, and one above or below the whole plan counts for all of them. A line of more than 600 bytes opens the week.
+- **A remark beside a workout** leaves its day filled in only if every word in it is on a short list, or names a kind or an effort that fits every workout of that day: "keep it relaxed" beside an easy run, not beside a hard one. Otherwise the day is open and its whole line is in `to_read`.
+- **Words of an order, a change, a condition or a stop** ("skip", "swap", "instead", "if", "half", "later", "bike", "week off", ❌) open days. In the line of a day, that is the day and each one that the line names. With a line of their own, also right below a day or in the title of a week, it is every day of the plan, because nobody can tell which one is meant.
+- **Any other sentence,** also in another language, opens nothing but has to be read. The reader doesn't interpret it.
+- **A line of a day that isn't a day of the week,** such as "Tuesday and Thursday cancelled" above or below it, opens the days it names.
+- **Too much text:** with more than 10 sentences or 2,000 characters to read, every day is open, because nobody reads that before a tap. The plan says that this is why, and all of the text is still there.
 - **A list under a title of its own,** such as "If you have extra time", isn't part of the day above it.
 - **A pace** isn't used, because the app has [its own](running.md#paces-from-your-own-runs). The reader says that there was one. A lift with exercises, sets or weights stays open.
-- **The text of "Plan with Claude" itself** isn't read as a plan. After it, only the answer is.
+- **The text of "Plan with Claude" itself** isn't read as a plan. After it, only the answer is, and what stood before it is left out. Only that, and weeks after the sixteenth, aren't shown.
 - **At most** 16 weeks from this one on, 1,000 lines and 64 KB. More weeks are left out and counted. A longer text isn't read at all.
 
 ### From the Claude app

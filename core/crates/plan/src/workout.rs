@@ -155,13 +155,6 @@ impl About {
             About::Session(it) => *kind == Kind::HardRun(Some(it)),
         }
     }
-
-    pub(crate) fn is_sport(self) -> bool {
-        matches!(
-            self,
-            About::Run | About::Ride | About::Walk | About::Lift | About::Race | About::Rest
-        )
-    }
 }
 
 pub(crate) fn pictures(all: &[Token]) -> impl Iterator<Item = About> {
@@ -743,7 +736,7 @@ fn phrase(all: &[Token], from: usize) -> Option<(Term, usize)> {
     })
 }
 
-fn length(all: &[Token], from: usize) -> Option<(Length, usize)> {
+pub(crate) fn length(all: &[Token], from: usize) -> Option<(Length, usize)> {
     let &Token::Number(value) = all.get(from)? else {
         return None;
     };

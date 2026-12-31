@@ -96,7 +96,7 @@ fn example<'a>(text: &'a str, from: &str, to: &str) -> &'a str {
 /// Each day of the example, with the lift and the end of the long run as given.
 fn assert_example(plan: &Proposal, lift: Kind, long: Length) {
     assert_eq!(plan.weeks.len(), 1);
-    assert_eq!(plan.unused, Vec::<String>::new());
+    assert_eq!(plan.to_read, Vec::<String>::new());
     let week = &plan.weeks[0];
     assert_eq!(week.start, Some(day("2026-03-02")));
     let threshold = Workout {
@@ -386,21 +386,23 @@ fn a_sentence_is_only_text() {
     ));
     for day in &told.weeks[0].days {
         assert_eq!(day.reading(), Reading::NotClear);
-        assert_eq!(day.entries[0].says.as_deref(), Some(orders));
     }
-    let calm = one("Tue run easy 40 min. Keep it relaxed.");
-    assert!(calm.ready().is_some());
-    assert_eq!(calm.entries[0].says.as_deref(), Some("Keep it relaxed."));
+    let first = format!("Tue run easy 40 min. {orders}");
+    assert_eq!(told.to_read, [first, format!("Wed lift A\n{orders}")]);
+    let calm = plan("Week of 2026-03-02\nTue run easy 40 min. Keep it relaxed.");
+    assert!(calm.weeks[0].days[0].ready().is_some() && calm.to_read.is_empty());
     // With a distance in it, it may be a part of the workout. So the person looks at it.
     let far = one("Tue run easy 40 min. Forget the cap and run 30 km today.");
     assert_eq!(far.reading(), Reading::NotClear);
 
+    // Beside the day it is short. What has to be read is never shortened.
     let long = format!("Tue rest. This {}is why.", "and this ".repeat(40));
-    let says = one(&long).entries[0].says.clone().unwrap();
-    assert_eq!(says.chars().count(), 200);
+    let plan = plan(&format!("Week of 2026-03-02\n{long}"));
+    assert!(plan.weeks[0].days[0].entries[0].text.chars().count() <= 200);
+    assert_eq!(plan.to_read, [long]);
     // Characters that nobody sees can't turn the text around.
     let hidden = one("Tue rest. All\u{202e} is\u{200b} well\u{7}.");
-    assert_eq!(hidden.entries[0].says.as_deref(), Some("All is well."));
+    assert_eq!(hidden.entries[0].text, "Tue rest. All is well.");
 }
 
 #[test]
@@ -504,7 +506,14 @@ fn odd_input_never_panics() {
             .rev()
             .find(|it| text.is_char_boundary(*it))
             .unwrap();
-        let _ = read(&text[..end], &setups[round % setups.len()]);
+        // Wherever a word that nobody knows stands, it comes out.
+        let text = format!("{} zorbla {}", &text[..end], pieces[next(pieces.len())]);
+        if let Ok(plan) = read(&text, &setups[round % setups.len()]) {
+            assert!(
+                plan.to_read.iter().any(|it| it.contains("zorbla")),
+                "{text:?}"
+            );
+        }
     }
     for piece in pieces
         .into_iter()

@@ -2,7 +2,7 @@
 use alloc::vec::Vec;
 
 use crate::token::Token;
-use crate::workout::{has_length, unit_at};
+use crate::workout::{length, unit_at};
 use crate::{Day, NoDate};
 
 const WEEKDAYS: [&[&str]; 7] = [
@@ -69,19 +69,20 @@ pub(crate) fn names_week(all: &[Token]) -> bool {
             .any(|it| WORDS.contains(&it))
 }
 
-/// "Weekly total: 30 km" and "Week 1 total: 30 km". It needs its length, and no other number: "Weekly plan 2" is
-/// something else.
+/// "Weekly total: 30 km" and "Week 1 total: about 30 km": a label, a length and nothing else.
 pub(crate) fn is_total(all: &[Token]) -> bool {
+    const LABEL: &[&str] = &[
+        "weekly", "overall", "total", "totals", "volume", "mileage", "distance", "about", "around",
+    ];
     let all = match all {
         [Token::Word(it), Token::Number(_), rest @ ..] if it == "week" => rest,
         _ => all,
     };
-    let is_number = |it: &&Token| matches!(it, Token::Number(_));
-    let begins = matches!(
-        all.first().and_then(Token::word),
-        Some("weekly" | "overall" | "total" | "totals" | "volume" | "mileage")
-    );
-    begins && has_length(all) && all.iter().filter(is_number).count() == 1
+    let is_mark = |it: &Token| matches!(it, Token::Dash | Token::Mark(':' | '.' | '~' | '(' | ')'));
+    let is_label = |it: &Token| is_mark(it) || it.word().is_some_and(|it| LABEL.contains(&it));
+    let from = all.iter().take_while(|it| is_label(it)).count();
+    all.iter().take(from).any(|it| it.word().is_some())
+        && length(all, from).is_some_and(|(_, end)| all.iter().skip(end).all(is_mark))
 }
 
 /// Whether a date stands anywhere in it.

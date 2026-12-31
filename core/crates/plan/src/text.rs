@@ -110,29 +110,15 @@ pub(crate) fn sentence_ends(text: &str) -> impl Iterator<Item = usize> {
     })
 }
 
-/// The first sentence and what comes after it.
-pub(crate) fn first_sentence(text: &str) -> (&str, &str) {
-    let end = sentence_ends(text)
-        // "Sure!" says nothing.
-        .find(|end| {
-            text.get(..*end)
-                .is_some_and(|it| it.split(' ').count() >= 3)
-        })
-        .unwrap_or(text.len());
-    let (first, rest) = text.split_at_checked(end).unwrap_or((text, ""));
-    (first.trim(), rest.trim())
-}
-
-/// Each sentence, and the rest as one when there are far too many.
-pub(crate) fn sentences(text: &str) -> Vec<&str> {
-    const MOST: usize = 8;
-    let mut all = Vec::new();
+pub(crate) fn sentences(text: &str) -> impl Iterator<Item = &str> {
     let mut from = 0;
-    for end in sentence_ends(text).take(MOST).chain([text.len()]) {
-        all.extend(text.get(from..end));
-        from = end;
-    }
-    all
+    sentence_ends(text)
+        .chain([text.len()])
+        .filter_map(move |end| {
+            let sentence = text.get(from..end)?.trim();
+            from = end;
+            (!sentence.is_empty()).then_some(sentence)
+        })
 }
 
 /// The cells of a row in a table, with bars or with tabs. `None` for any other line.
