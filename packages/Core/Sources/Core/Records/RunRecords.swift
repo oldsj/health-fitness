@@ -2,7 +2,7 @@
 public struct RunEffort: Hashable, Sendable {
     public var workoutID: String
     public var day: LocalDate
-    /// `nil` if Health doesn't say. Its times then wait for the user's answer.
+    /// `nil` if nobody has said. Its times then wait for the user's answer.
     public var isIndoor: Bool?
     public var meters: Double
     public var stretches: BestStretches
@@ -61,6 +61,8 @@ public struct RunResult: Hashable, Sendable {
         /// "Was it measured right?" Not a best until the user says so. With the time it was
         /// compared with, or `nil` if Health doesn't say whether the run was indoors.
         case asks(comparedWith: Int?)
+        /// An old run, and nobody has said whether it was indoors. All of those are asked about at once.
+        case unplaced
         /// The user said so.
         case notARecord
         /// A typed time for the same run counts instead.
@@ -265,7 +267,7 @@ public struct RunRecords: Sendable {
             if answer == false { return .notARecord }
             if typedWorkouts.contains(result.id) || typedDays.contains(result.day) { return .replaced }
             if answer == true { return .counts }
-            if effort.isIndoor == nil { return .asks(comparedWith: nil) }
+            if effort.isIndoor == nil { return effort.isFromBefore ? .unplaced : .asks(comparedWith: nil) }
             guard let old = bestInYear.best(on: result.day, config) ?? bestSoFar.best(config),
                 isFaster(result, than: old, by: config.askOver, orEqual: false),
                 !(effort.isFromBefore && isBorneOut(result))

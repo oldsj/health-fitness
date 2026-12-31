@@ -1376,6 +1376,11 @@ public struct Answer: RecordBody {
     /// else takes that back. No pick looks at it.
     public static let notARecord = "not_a_record"
 
+    /// Where runs were that Health doesn't say it of. The value lists them, because many old ones are asked about at
+    /// once: `runs` has the IDs, and `place` is `outside` or `treadmill`. Anything else takes that back. No pick looks
+    /// at it.
+    public static let runPlace = "run_place"
+
     public var day: Day
     public var question: String
     public var workoutUUID: RecordID?

@@ -90,9 +90,10 @@ private func rows(_ url: URL, of tables: [String]? = nil) throws -> [String: [St
             SavedResult(
                 day: day("2026-03-04"), what: "run_mile", valueMilli: 425_000, unit: .s, method: "hand_timed")
         )
-        try writer.save(
-            Answer(
-                day: day("2026-03-04"), question: Answer.notARecord, workoutUUID: .new(), value: .bool(true)))
+        for question in [Answer.notARecord, Answer.runPlace] {
+            try writer.save(
+                Answer(day: day("2026-03-04"), question: question, workoutUUID: .new(), value: .bool(true)))
+        }
     }
     try pair.sync()
     #expect(try counters() == before)

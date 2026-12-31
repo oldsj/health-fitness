@@ -105,6 +105,7 @@ const ANSWER: Open = Tagged(
         ("trained_legs", Never),
         ("keep_rest", Never),
         ("not_a_record", Never),
+        ("run_place", Never),
     ],
 );
 const ABOUT_A_WORKOUT: Open = Fields(&[
