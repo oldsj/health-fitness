@@ -22,6 +22,11 @@ public struct OlderImport: Sendable {
         var nightsMethod: Int?
         /// The last time that Health was asked, and everything was in.
         public internal(set) var finishedAt: Date?
+        /// Every workout was in, whether there were nights or not. `nil` also from a version that didn't remember it.
+        var workoutsAreIn: Bool?
+
+        /// No older workout is still to come.
+        public var hasAllWorkouts: Bool { workoutsAreIn == true || finishedAt != nil }
     }
 
     /// A month of workouts, or ten nights, and then it saves how far it got.
@@ -77,6 +82,7 @@ public struct OlderImport: Sendable {
             health.hasFound || day(progress.workoutsSince) != day(startedAt)
         {
             (progress.workoutsSince, progress.workoutsFrom, progress.finishedAt) = (startedAt, nil, nil)
+            progress.workoutsAreIn = nil
         }
         let start = HealthImport.start(ofMonth: HealthImport.months - 1, before: startedAt)
         var workoutsFrom = progress.workoutsFrom ?? day(start)!
@@ -95,6 +101,7 @@ public struct OlderImport: Sendable {
         }
         // All of it was in today already.
         var isFinished = day(progress.finishedAt) == today
+        var areWorkoutsRead = true
         if !isFinished {
             oldestWorkout = day(try await workouts.source.oldest())
             if reader != nil { oldestNight = day(try await nights.source.oldest()) }
@@ -110,6 +117,10 @@ public struct OlderImport: Sendable {
             try Task.checkCancellation()
             // Those that have something older.
             let openWorkouts = oldestWorkout.flatMap { $0 < workoutsFrom ? workoutsFrom : nil }
+            if openWorkouts == nil, areWorkoutsRead, progress.workoutsAreIn != true {
+                (progress.workoutsAreIn, progress.workoutsFrom) = (true, workoutsFrom)
+                try file.update { $0.older = progress }
+            }
             let openNights = nightsFrom.flatMap { from in oldestNight.flatMap { $0 < from ? from : nil } }
             if openWorkouts == nil, openNights == nil, problem == nil, !isFinished {
                 isFinished = true
@@ -148,7 +159,7 @@ public struct OlderImport: Sendable {
             } catch {
                 try Task.checkCancellation()
                 if next == openWorkouts {
-                    oldestWorkout = nil
+                    (oldestWorkout, areWorkoutsRead) = (nil, false)
                 } else if next == openNights {
                     oldestNight = nil
                 } else {

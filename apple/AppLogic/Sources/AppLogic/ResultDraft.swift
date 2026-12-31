@@ -83,9 +83,10 @@ public struct ResultDraft: Equatable, Sendable {
 
     /// What to save, or `nil` as long as it can't be right.
     ///
-    /// - Parameter isAdded: The exercise is done with the body, so nothing added is a result too.
+    /// - Parameter isAdded: The exercise is done with the body, so nothing added is a result too, and so is help,
+    ///   which is less than nothing.
     public func saved(isAdded: Bool = false) -> SavedResult? {
-        guard let milli, isAdded ? milli >= 0 : milli > 0 else { return nil }
+        guard let milli, isAdded || milli > 0 else { return nil }
         let what: String
         let unit: SavedResult.Unit
         var exercise: RecordID?

@@ -14,6 +14,8 @@ public enum Question {
     public static let trainedLegs = "trained_legs"
     /// About a run, or about one exercise in a lift: it is no record. Only `RecordLog` looks at it.
     public static let notARecord = Answer.notARecord
+    /// Where runs were that Health doesn't say it of. Only `RecordLog` looks at it.
+    static let runPlace = Answer.runPlace
     /// In kilometers. 0 is "I haven't run".
     public static let longestRunKm = "longest_run_km"
     /// About a usual rest day that a missed day opened, on that day: it stays a rest day.

@@ -21,6 +21,8 @@ public struct LocalState: Codable, Equatable, Sendable {
     public internal(set) var older: OlderImport.Progress?
     /// On the phone, how far the values of each day and kind were read. `nil` before that began.
     public var days: DayImport.Progress?
+    /// On the phone, which runs to look at again for their best stretches. `nil` as long as there was none.
+    public var efforts: EffortImport.Progress?
     /// `HealthKind.askVersion` when the user was last asked about all of it, or said not now.
     public var askedVersion: Int?
     /// Apple's question was answered, about everything on the list.

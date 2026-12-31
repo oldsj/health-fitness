@@ -111,6 +111,12 @@ final class AppModel {
     private(set) var recordsChanged = 0
     /// Every run in Health was looked at since the app started.
     @ObservationIgnored private var areRunsRead = false
+    /// The time that they are being worked out, and the one after it. There are never more than these two.
+    @ObservationIgnored private var recordsNow: Task<Void, Never>?
+    @ObservationIgnored private var recordsNext: Task<Void, Never>?
+    /// Goes up with what the user said about them, which doesn't wait for a long read. And how far `records` is.
+    @ObservationIgnored private var recordsSaid = 0
+    @ObservationIgnored private var recordsKnown = 0
     /// There is a watch with the app, so a run starts there.
     private(set) var hasWatch = false
 
@@ -127,6 +133,10 @@ final class AppModel {
             #if DEBUG
                 if TestData.hasRecords, try store.read({ try $0.all(SavedResult.self) }).isEmpty {
                     try InventedRecords.save(into: store, now: .now, calendar: .current)
+                    if TestData.recordYears > 0 {
+                        try InventedRecords.saveYears(
+                            TestData.recordYears, into: store, now: .now, calendar: .current)
+                    }
                 }
             #endif
             try load(isReading: true)
@@ -339,23 +349,45 @@ final class AppModel {
 
     // MARK: Records
 
-    /// Works the bests out again, away from the screen. `View.readsRecords` calls it whenever that is due.
+    /// Works the bests out again, away from the screen. `View.readsRecords` calls it whenever that is due. What was
+    /// saved before the call is in them when it returns.
     func readRecords() async {
-        // During a read much comes in at once.
-        if records != nil { try? await Task.sleep(for: .milliseconds(100)) }
-        guard phase == .ready, !Task.isCancelled else { return }
-        let (known, lifting, change) = (known!, lifting!, recordsChanged)
-        let areRunsRead = local.older?.finishedAt != nil && areRunsRead
-        let isAllIn = local.older?.finishedAt != nil
-        let new = await away("Something can't be read") { store in
-            try store.read { reader in
-                try RecordLog(
-                    reader, known, lifting,
-                    areRunsRead: areRunsRead || isAllIn && EffortImport.isDone(reader, on: known.today))
+        if recordsNext == nil {
+            let before = recordsNow
+            recordsNext = Task {
+                await before?.value
+                await waitForRecords()
+                (recordsNow, recordsNext) = (recordsNext, nil)
+                await workOutRecords()
             }
         }
-        // Or a newer one is on its way.
-        if let new, change == recordsChanged { records = new }
+        await recordsNext?.value
+    }
+
+    /// While Health is read, much comes in for minutes, and nobody needs every step of it.
+    private func waitForRecords() async {
+        guard records != nil else { return }
+        for _ in 0..<100 {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard isReadingOlder || isBusy, recordsKnown == recordsSaid else { return }
+        }
+    }
+
+    private func workOutRecords() async {
+        guard phase == .ready else { return }
+        let (known, lifting, state, said) = (known!, lifting!, file.state, recordsSaid)
+        let areAllHere = state.older?.hasAllWorkouts == true
+        let areRunsRead = areRunsRead
+        let new = await away("Something can't be read") { store in
+            let areRunsRead =
+                try areAllHere && (areRunsRead || store.read { try EffortImport.isDone($0, state) })
+            return try RecordLog(store, known, lifting, areRunsRead: areRunsRead)
+        }
+        // One from before the user's last word would take it back on the screen for a moment. The next one is due.
+        guard let new, said == recordsSaid else { return }
+        (records, recordsKnown) = (new, said)
+        // Something was saved meanwhile, and some of it may be missing. Whoever still looks at them asks again.
+        if !new.isWhole { recordsChanged += 1 }
     }
 
     /// What the user says about their bests. No pick looks at it, so nothing else is worked out again.
@@ -363,6 +395,7 @@ final class AppModel {
     func changeRecords(_ change: (Writer) throws -> Void) -> Bool {
         attempt("That wasn't saved") {
             try store.write(now: .now, change)
+            recordsSaid += 1
             recordsChanged += 1
             sendToWatch(day: false)
             server?.look(isLifting: liftGoingOn != nil)
@@ -381,13 +414,20 @@ final class AppModel {
         }
     }
 
+    /// Where old runs were that Health doesn't say it of. `nil` takes the answer back.
+    @discardableResult
+    func say(_ place: RunPlace?, of runs: [RecordID]) -> Bool {
+        changeRecords { try $0.say(place, of: runs, on: known.today) }
+    }
+
     /// The best stretches of runs that weren't looked at yet.
     private func readEfforts(days: Int? = nil) async throws {
         var source: any DistanceSource = HealthKitDistances()
         #if DEBUG
             if let invented = TestData.distances { source = invented }
         #endif
-        try await EffortImport(into: store, from: source).run(days: days, now: .now, in: .current) {
+        try await EffortImport(into: store, from: source, file: file).run(days: days, now: .now, in: .current)
+        {
             await self.foundTimes()
         }
     }
@@ -644,8 +684,9 @@ final class AppModel {
         }
         older = Task(priority: .utility) {
             await before?.value
-            // The runs that people look at now. The rest of them waits for everything older.
-            try? await readEfforts(days: HealthImport.months * 30)
+            // Only the run that was just done. The rest waits for everything older: the system ends a long read that
+            // shows no progress.
+            try? await readEfforts(days: EffortImport.freshDays)
             let isDone: Void? = try? await past.readOlder(now: .now, in: .current, isWake: isWake) {
                 await self.wentBack($0, past)
             }
@@ -679,6 +720,8 @@ final class AppModel {
         try? file.update {
             $0.health.readAgain()
             $0.days?.readAgain(today: LocalDate(.now))
+            $0.efforts = $0.efforts ?? .init()
+            $0.efforts?.readAgain()
         }
         await readHealth(asking: true)
     }

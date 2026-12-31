@@ -45,6 +45,10 @@ public struct RecordRow: Identifiable, Hashable, Sendable {
     public let note: String?
     /// The user's last word on it: `true` is "It's right", `false` is "Not a record".
     public let answer: Bool?
+    /// What it was before that. "Undo" goes back to it.
+    public let answerBefore: Bool?
+    /// Where the user said that the run was. `nil` if Health says it, or nobody.
+    public let place: RunPlace?
     /// What an answer about it is saved under. `nil` for a typed one, which can be corrected instead.
     public let about: RecordID?
 }
@@ -57,6 +61,8 @@ public struct RecordCard: Identifiable, Sendable {
     }
 
     public let key: RecordKey
+    /// The day that it was worked out for.
+    public let today: LocalDate
     /// The name of an exercise and what it is done with.
     public let exercise: (name: String, equipment: LiftEquipment)?
     /// What the user lifts in.
@@ -111,6 +117,8 @@ public struct RecordNote: Hashable, Sendable {
     public let key: RecordKey
     /// What the answer is saved under.
     public let about: RecordID
+    /// The user's last word on it, as in `RecordRow`. The switch goes back to it.
+    public let answer: Bool?
 }
 
 /// The user's bests and everything behind them, worked out from what is saved: runs in Health, the lift log, what was
@@ -121,6 +129,11 @@ public struct RecordLog: Sendable {
     public let unit: WeightUnit
     /// What was done most in the last 28 days first.
     public let cards: [RecordCard]
+    /// Old runs with times that nobody has said the place of. They don't count, and are asked about all at once.
+    /// Empty until every run was looked at, so that the number doesn't grow while someone reads it.
+    public let unplaced: [RecordID]
+    /// Nothing was saved while this was read. Otherwise some of that may be missing here, and it has to be read again.
+    public let isWhole: Bool
     /// By the workout in Health, or the lift. Only of the last days, so nothing old ever brings a message.
     private let notes: [RecordID: RecordNote]
     private let typed: [String: SavedResult]
@@ -130,21 +143,26 @@ public struct RecordLog: Sendable {
     /// A typed result as it is saved, to correct it.
     public func result(_ id: String) -> SavedResult? { typed[id] }
 
-    /// Reads and works out a lot, so only do it away from the screen, and never for a pick.
+    /// Reads and works out a lot, so only do it away from the screen, and never for a pick. It reads in short parts, so
+    /// nothing that is saved meanwhile waits for it. See `RecordReading`.
     ///
     /// - Parameter areRunsRead: Every run in Health was looked at. Until then a faster one may still turn up, so
     ///   nothing is said about a run.
-    public init(_ reader: Reader, _ known: Known, _ lifting: Lifting, areRunsRead: Bool) throws {
+    public init(_ store: Store, _ known: Known, _ lifting: Lifting, areRunsRead: Bool) throws {
         let config = RecordConfig()
-        let limits = try OverLimits(reader, known)
-        let runs = try RunsOnRecord(reader)
-        let lifts = try LiftsOnRecord(reader, lifting)
+        let reading = try RecordReading(
+            store, known, lifting.past.reversed(),
+            exercises: Set(lifting.exercises.keys).union(KnownExercise.ids))
+        isWhole = reading.isWhole
+        let limits = OverLimits(reading.picks, known)
+        let runs = RunsOnRecord(reading)
+        let lifts = LiftsOnRecord(reading, lifting)
         let today = known.today
         self.today = today
         let unit = lifting.gym?.body.gear.unit ?? .kg
         self.unit = unit
-        let results = try reader.all(SavedResult.self)
-        let typed = Dictionary(uniqueKeysWithValues: results.map { ($0.id.text, $0.body) })
+        let results = reading.results
+        let typed = Dictionary(results.map { ($0.id.text, $0.body) }) { $1 }
         self.typed = typed
 
         // What the rest of the app knows today.
@@ -178,9 +196,12 @@ public struct RecordLog: Sendable {
         var cards: [RecordCard] = []
         /// By the run. The longest distance stands for all of it.
         var questions: [String: (key: RecordKey, row: RecordRow, comparedWith: Int?)] = [:]
+        var unplaced: Set<String> = []
         for distance in RunDistance.allCases {
             for isTreadmill in [false, true] {
-                let results = runRecords.results(distance, treadmill: isTreadmill)
+                let everything = runRecords.results(distance, treadmill: isTreadmill)
+                unplaced.formUnion(everything.filter { $0.status == .unplaced }.map(\.id))
+                let results = everything.filter { $0.status != .unplaced }
                 guard results.contains(where: { $0.status != .impossible }) else { continue }
                 let key = RecordKey.run(distance, isTreadmill: isTreadmill)
                 let rows = results.map { result in
@@ -189,10 +210,11 @@ public struct RecordLog: Sendable {
                     return RecordRow(
                         id: result.id, day: result.day, value: .time(milliseconds: result.milliseconds),
                         method: result.method, isRace: run?.isRace ?? saved?.race ?? (result.method == .race),
-                        origin: result.isTyped ? .typed : .recorded, note: saved?.note, answer: run?.answer,
+                        origin: result.isTyped ? .typed : .recorded, note: saved?.note,
+                        answer: run?.answer.now, answerBefore: run?.answer.before, place: run?.place,
                         about: run?.id)
                 }
-                var card = RecordCard(key: key, exercise: nil, unit: unit, rows: rows)
+                var card = RecordCard(key: key, today: today, exercise: nil, unit: unit, rows: rows)
                 let run = runRecords.card(distance, treadmill: isTreadmill, today: today, state: runState)
                 card.bestID = (run.bestInYear ?? run.best)?.id
                 (card.change, card.isStart) = (run.lately, run.isStartingPoint)
@@ -216,6 +238,8 @@ public struct RecordLog: Sendable {
                 cards.append(card)
             }
         }
+
+        self.unplaced = areRunsRead ? runs.all.map(\.id).filter { unplaced.contains($0.text) } : []
 
         // MARK: Lifts
         var typedLifts: [LiftedExercise] = []
@@ -242,7 +266,9 @@ public struct RecordLog: Sendable {
             entry.isOverLimit = limits.lift(on: entry.day, areas: areas)
             return entry
         }
-        func isRefused(_ entry: LiftedExercise) -> Bool { lifts.answer(entry) == false }
+        func isRefused(_ entry: LiftedExercise) -> Bool {
+            lifts.answer(entry.workoutID, entry.exerciseID).now == false
+        }
         let countingLifts = allLifts.filter { !isRefused($0) }
         let liftBests = bests(countingLifts)
         // The rows also have those that are no record.
@@ -252,16 +278,18 @@ public struct RecordLog: Sendable {
             let marks = everyLift.heaviestSets(id)
             guard !marks.isEmpty else { continue }
             let rows = marks.map { mark in
-                RecordRow(
+                let answer = lifts.answer(mark.workoutID, id)
+                return RecordRow(
                     id: mark.workoutID, day: mark.day,
                     value: .lift(mark.weight, reps: mark.reps, isSeconds: mark.isSeconds), method: .lifted,
                     isRace: false,
                     origin: RecordRow.Origin(mark.origin),
-                    note: typed[mark.workoutID]?.note, answer: lifts.answer(mark.workoutID, id),
-                    about: lifts.place(mark.workoutID, id))
+                    note: typed[mark.workoutID]?.note, answer: answer.now, answerBefore: answer.before,
+                    place: nil, about: lifts.place(mark.workoutID, id))
             }
             var card = RecordCard(
-                key: .lift(id), exercise: (exercise.name, exercise.rules.equipment), unit: unit, rows: rows)
+                key: .lift(id), today: today, exercise: (exercise.name, exercise.rules.equipment), unit: unit,
+                rows: rows)
             let areas = exercise.rules.areas
             let lift = liftBests.card(
                 id, book: lifting.book, today: today, state: cardState(isRun: false) { areas[$0] != nil })
@@ -301,10 +329,12 @@ public struct RecordLog: Sendable {
             let rows = jumpRecords.results(kind, method).map { jump in
                 RecordRow(
                     id: jump.id, day: jump.day, value: .jump(milli: jump.milli, jump.unit), method: method,
-                    isRace: false, origin: .typed, note: typed[jump.id]?.note, answer: nil, about: nil)
+                    isRace: false, origin: .typed, note: typed[jump.id]?.note, answer: nil,
+                    answerBefore: nil, place: nil, about: nil)
             }
             guard !rows.isEmpty else { continue }
-            var card = RecordCard(key: .jump(kind, method), exercise: nil, unit: unit, rows: rows)
+            var card = RecordCard(
+                key: .jump(kind, method), today: today, exercise: nil, unit: unit, rows: rows)
             let jump = jumpRecords.card(kind, method, today: today, state: runState)
             card.bestID = (jump.bestInYear ?? jump.best)?.id
             (card.change, card.isStart) = (jump.lately, jump.isStartingPoint)
@@ -330,37 +360,49 @@ public struct RecordLog: Sendable {
         func isNew(_ day: LocalDate) -> Bool { (0..<config.lineDays).contains(today.days(since: day)) }
         var notes: [RecordID: RecordNote] = [:]
         var said: [RecordSubject: LocalDate] = [:]
-        func say(_ line: RecordLine?, on day: LocalDate) {
-            if let line, line.kind == .newBest || line.kind == .bestInAYear { said[line.subject] = day }
+        /// A line is there for a week. It wasn't said if it was held back on every one of those days, or if the app only
+        /// read the run after them.
+        func say(_ line: RecordLine?, of day: LocalDate, from first: LocalDate, _ loads: (BodyArea) -> Bool) {
+            guard let line, line.kind == .newBest || line.kind == .bestInAYear else { return }
+            let last = min(day.adding(days: config.lineDays - 1), today)
+            guard first <= last else { return }
+            let days = (0...last.days(since: first)).lazy.map { first.adding(days: $0) }
+            if let seen = days.first(where: { !limits.isPaused(on: $0, where: loads) }) {
+                said[line.subject] = seen
+            }
         }
         if areRunsRead {
             for run in runs.all where run.day >= from && run.day <= today {
                 // It was said before the user took it back.
-                if run.answer == false {
+                if run.answer.now == false {
                     let open = efforts.map { effort in
                         var effort = effort
                         if effort.workoutID == run.id.text { effort.answer = nil }
                         return effort
                     }
                     let before = RunRecords(efforts: open, typed: typedRuns, config: config)
-                    say(before.line(for: run.id.text, lastSaid: said), on: run.day)
+                    say(
+                        before.line(for: run.id.text, lastSaid: said), of: run.day, from: run.readOn,
+                        \.affectsRunning)
                     if isNew(run.day) {
                         notes[run.id] = RecordNote(
-                            what: .notARecord, key: .run(.k1, isTreadmill: false), about: run.id)
+                            what: .notARecord, key: .run(.k1, isTreadmill: false), about: run.id,
+                            answer: false)
                     }
                     continue
                 }
                 let line = runRecords.line(for: run.id.text, lastSaid: said)
-                say(line, on: run.day)
+                say(line, of: run.day, from: run.readOn, \.affectsRunning)
                 guard isNew(run.day), !runState.isSore, !runState.isIll else { continue }
                 if let question = questions[run.id.text] {
                     notes[run.id] = RecordNote(
                         what: .asks(question.row, comparedWith: question.comparedWith), key: question.key,
-                        about: run.id)
+                        about: run.id, answer: run.answer.now)
                 } else if let line, case .run(let result) = line.result {
                     notes[run.id] = RecordNote(
                         what: .line(line),
-                        key: .run(result.distance, isTreadmill: result.method == .treadmill), about: run.id)
+                        key: .run(result.distance, isTreadmill: result.method == .treadmill), about: run.id,
+                        answer: run.answer.now)
                 }
             }
         }
@@ -372,13 +414,14 @@ public struct RecordLog: Sendable {
             guard let line = shown.line(for: id, lastSaid: said), case .lift(let mark) = line.result,
                 let about = lifts.place(id, mark.exerciseID)
             else { continue }
-            say(line, on: day)
             let areas = rules[mark.exerciseID]?.areas ?? [:]
+            say(line, of: day, from: day) { areas[$0] != nil }
             let state = cardState(isRun: false) { areas[$0] != nil }
             guard isNew(day), !state.isSore, !state.isIll else { continue }
-            let isTakenBack = lifts.answer(id, mark.exerciseID) == false
+            let answer = lifts.answer(id, mark.exerciseID).now
             notes[lift.id] = RecordNote(
-                what: isTakenBack ? .notARecord : .line(line), key: .lift(mark.exerciseID), about: about)
+                what: answer == false ? .notARecord : .line(line), key: .lift(mark.exerciseID), about: about,
+                answer: answer)
         }
         self.notes = notes
     }
@@ -407,11 +450,17 @@ private struct RunsOnRecord {
         let most: Double?
         let effort: Double?
         let isRace: Bool
-        let answer: Bool?
+        let answer: RecordReplies.IsRecord
         let isIndoor: Bool?
+        /// Where the user said it was. `nil` if Health says it.
+        let place: RunPlace?
         /// `nil` until it was read, and for a run whose distance is wrong.
-        let efforts: Saved<SavedRunEffort>?
-        let end: Date
+        let efforts: SavedRunEffort?
+        /// So long after it the app first knew its times.
+        let secondsUntilRead: Double
+
+        /// The first day on which something could be said about it.
+        var readOn: LocalDate { day.adding(days: max(0, Int(secondsUntilRead / 86_400))) }
     }
 
     /// Oldest first.
@@ -420,65 +469,58 @@ private struct RunsOnRecord {
     /// Of runs, rides and everything else but walks.
     let trainingDays: [LocalDate]
 
-    init(_ reader: Reader) throws {
-        let workouts = try reader.all(Store::Workout.self)
+    init(_ reading: RecordReading) {
+        let workouts = reading.workouts
         trainingDays = workouts.filter { $0.body.counts && $0.body.type != "walk" }.map(\.body.day.date)
         let runs = workouts.filter { $0.body.counts && $0.body.type == "run" }
+            .sorted { ($0.body.endedAt, $0.id) < ($1.body.endedAt, $1.id) }
         let ofDay = Dictionary(grouping: runs, by: \.body.day.date)
 
         // An answer can be about a copy, or about our own record of the run.
         var same = Dictionary(
-            uniqueKeysWithValues: workouts.filter { !$0.body.counts }.map {
-                ($0.id, $0.body.groupID ?? $0.id)
-            })
+            workouts.filter { !$0.body.counts }.map { ($0.id, $0.body.groupID ?? $0.id) }
+        ) { $1 }
         var ours: [RecordID: RunSession] = [:]
-        for session in try reader.all(RunSession.self) {
+        for session in reading.sessions {
             let day = session.body.day.date
             let near = [day, day.adding(days: -1), day.adding(days: 1)].flatMap { ofDay[$0] ?? [] }
             guard let run = near.first(where: { session.body.isRun($0.body) }) else { continue }
             same[session.id] = run.id
             ours[run.id] = session.body
         }
-        var replies: [String: [RecordID: JSON]] = [:]
-        for answer in try reader.all(Answer.self).sorted(by: {
-            ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID)
-        }) {
-            guard let id = answer.body.workoutUUID else { continue }
-            replies[answer.body.question, default: [:]][same[id] ?? id] = answer.body.value
-        }
-        func reply(_ question: String, _ id: RecordID) -> Bool? {
-            replies[question]?[id].flatMap(Bool.init(json:))
-        }
-        let efforts = Dictionary(
-            uniqueKeysWithValues: try reader.all(SavedRunEffort.self).map { ($0.body.workoutUUID, $0) })
+        let replies = RecordReplies(reading.answers, same: same)
+        let efforts = Dictionary(reading.efforts.map { ($0.body.workoutUUID, $0) }) { $1 }
 
-        all = runs.filter { reply(Question.leftOut, $0.id) != true }.map { run in
-            let isWrong = reply(Question.wrongDistance, run.id) == true
+        all = runs.filter { !replies.isTrue(Question.leftOut, $0.id) }.map { run in
+            let isWrong = replies.isTrue(Question.wrongDistance, run.id)
             let ours = ours[run.id]
+            let known = run.body.indoor ?? ours?.indoor
+            let place = known == nil ? replies.places[run.id] : nil
+            let read = efforts[run.id]
             return Run(
                 id: run.id, day: run.body.day.date, km: isWrong ? nil : run.body.km ?? ours?.km,
                 most: ours?.mostKm, effort: run.body.effort,
-                isRace: reply(Question.wasRace, run.id) == true,
-                answer: reply(Question.notARecord, run.id).map { !$0 },
-                isIndoor: run.body.indoor ?? ours?.indoor, efforts: isWrong ? nil : efforts[run.id],
-                end: run.body.endedAt.date)
-        }.sorted { ($0.end, $0.id) < ($1.end, $1.id) }
-        byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id.text, $0) })
+                isRace: replies.isTrue(Question.wasRace, run.id), answer: replies.isRecord(run.id),
+                isIndoor: known ?? place.map { $0 == .treadmill }, place: place,
+                efforts: isWrong ? nil : read?.body,
+                secondsUntilRead: read?.editedAt.date.timeIntervalSince(run.body.endedAt.date) ?? 0)
+        }
+        byID = Dictionary(all.map { ($0.id.text, $0) }) { $1 }
     }
 
     func efforts(isOverLimit: (Run) -> Bool) -> [RunEffort] {
         let late = Double(RecordConfig().lineDays) * 86_400
         return all.compactMap { run in
             guard let saved = run.efforts else { return nil }
-            let times = saved.body.efforts.compactMap { stretch in
+            let times = saved.efforts.compactMap { stretch in
                 RunDistance(rawValue: stretch.what).map { ($0, Int((stretch.seconds * 1000).rounded())) }
             }
             return RunEffort(
                 workoutID: run.id.text, day: run.day, isIndoor: run.isIndoor, meters: (run.km ?? 0) * 1000,
                 stretches: BestStretches(
-                    isTrusted: saved.body.trusted, times: Dictionary(uniqueKeysWithValues: times)),
-                isOverLimit: isOverLimit(run), answer: run.answer,
-                isFromBefore: saved.editedAt.date.timeIntervalSince(run.end) > late)
+                    isTrusted: saved.trusted, times: Dictionary(uniqueKeysWithValues: times)),
+                isOverLimit: isOverLimit(run), answer: run.answer.now,
+                isFromBefore: run.secondsUntilRead > late)
         }
     }
 }
@@ -504,56 +546,41 @@ private struct LiftsOnRecord {
     let exercises: [String: Exercise]
     /// What an answer about an exercise in a lift is saved under.
     private let places: [Place: RecordID]
-    private let answers: [Place: Bool]
+    private let answers: [Place: RecordReplies.IsRecord]
 
     var days: [LocalDate] { lifts.map(\.day.date) }
 
-    init(_ reader: Reader, _ lifting: Lifting) throws {
-        let finished = Array(lifting.past.reversed())
-        let twoADay = Dictionary(grouping: finished, by: \.day).values.filter { $0.count > 1 }
-        let twins = try twoADay.reduce(into: Set<RecordID>()) { twins, lifts in
-            twins.formUnion(try lifts.compactMap { try reader.lift($0.id) }.ownTwins().keys)
-        }
-        lifts = finished.filter { !twins.contains($0.id) }
-        let done = try reader.exercisesDone().filter { !twins.contains($0.lift) }
+    init(_ reading: RecordReading, _ lifting: Lifting) {
+        let twins = Dictionary(grouping: reading.twoADay, by: \.day).values
+            .reduce(into: Set<RecordID>()) { $0.formUnion($1.ownTwins().keys) }
+        lifts = lifting.past.reversed().filter { !twins.contains($0.id) }
+        let done = reading.done.filter { !twins.contains($0.lift) }
+        entries = done.map(\.entry)
         places = Dictionary(
             done.map { (Place(lift: $0.lift.text, exercise: $0.exercise.text), $0.id) },
             uniquingKeysWith: { first, _ in first })
-
-        var said: [RecordID: Bool] = [:]
-        for answer in try reader.all(Answer.self).sorted(by: {
-            ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID)
-        }) where answer.body.question == Question.notARecord {
-            guard let id = answer.body.workoutUUID else { continue }
-            said[id] = Bool(json: answer.body.value).map { !$0 }
-        }
-        answers = places.compactMapValues { said[$0] }
+        let replies = RecordReplies(reading.answers)
+        answers = places.mapValues(replies.isRecord)
 
         var exercises = Dictionary(
-            uniqueKeysWithValues: lifting.exercises.map { id, saved in
-                (id.text, Exercise(name: saved.name, rules: saved.exercise(id)))
+            uniqueKeysWithValues: KnownExercise.all.map {
+                ($0.id.text, Exercise(name: $0.name, rules: $0.saved.exercise($0.id)))
             })
-        for known in KnownExercise.all where exercises[known.id.text] == nil {
-            exercises[known.id.text] = Exercise(name: known.name, rules: known.saved.exercise(known.id))
+        for (id, saved) in lifting.exercises {
+            exercises[id.text] = Exercise(name: saved.name, rules: saved.exercise(id))
         }
-        // One that isn't saved any more is as it was in its last lift.
-        let latest = Dictionary(done.map { ($0.exercise, $0.lift) }) { $1 }
-        for (id, lift) in latest where exercises[id.text] == nil {
-            let plan = try reader.lift(lift)?.exercises.last { $0.plan.exercise.id == id.text }?.plan
-            if let plan { exercises[id.text] = Exercise(name: plan.name, rules: plan.exercise) }
+        for (id, plan) in reading.lost {
+            exercises[id.text] = Exercise(name: plan.name, rules: plan.exercise)
         }
         self.exercises = exercises
-        entries = try Set(done.map(\.exercise)).sorted().flatMap { try reader.history(of: $0) }
-            .filter { entry in RecordID(entry.workoutID).map { !twins.contains($0) } ?? true }
     }
 
     func place(_ lift: String, _ exercise: String) -> RecordID? {
         places[Place(lift: lift, exercise: exercise)]
     }
-    func answer(_ lift: String, _ exercise: String) -> Bool? {
-        answers[Place(lift: lift, exercise: exercise)]
+    func answer(_ lift: String, _ exercise: String) -> RecordReplies.IsRecord {
+        answers[Place(lift: lift, exercise: exercise)] ?? .init()
     }
-    func answer(_ entry: LiftedExercise) -> Bool? { answer(entry.workoutID, entry.exerciseID) }
 
     /// The exercise that a typed result is about.
     func exercise(of result: SavedResult) -> String? {
@@ -566,6 +593,8 @@ private struct LiftsOnRecord {
 extension KnownExercise {
     /// Its `what` in a typed result, such as `lift_bench_press`. Part of saved data.
     var resultName: String { "lift_" + name.resultWords }
+
+    fileprivate static let ids = Set(all.map(\.id))
 }
 
 extension String {

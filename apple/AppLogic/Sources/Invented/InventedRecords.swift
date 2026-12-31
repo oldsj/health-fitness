@@ -88,6 +88,64 @@ public enum InventedRecords {
         try saveLifts(into: store, time: { time($0, 16) }, day: day, timeZone: calendar.timeZone)
     }
 
+    /// Years before that, all read just now, as on the first day with the app: four runs a week, three walks, and two
+    /// or three lifts from another app's file. An older app didn't say of every tenth run where it was.
+    public static func saveYears(_ years: Int, into store: Store, now: Date, calendar: Calendar) throws {
+        let all = 100..<max(101, years * 365)
+        func start(_ ago: Int) -> Date {
+            calendar.date(
+                bySettingHour: 7, minute: 10, second: 0,
+                of: calendar.date(byAdding: .day, value: -ago, to: now)!)!
+        }
+        func day(_ ago: Int) -> LocalDate { LocalMoment(start(ago), in: calendar.timeZone)!.day }
+        try store.write(now: now) { writer in
+            for (index, ago) in all.enumerated() {
+                let isRun = ago % 7 % 2 == 0
+                let km = isRun ? [5.1, 8.2, 10.3, 3.4][index % 4] : 2.9
+                // A little faster over the years, and never the same twice in a row.
+                let pace =
+                    isRun ? 330 + 25 * Double(ago) / Double(all.upperBound) + Double(ago * 37 % 23) : 720
+                let isUnknown = isRun && ago > all.upperBound / 2 && index % 5 == 0
+                let (from, indoor) = (start(ago), isUnknown ? nil : false)
+                let id = try writer.save(
+                    Store::Workout(
+                        type: isRun ? "run" : "walk", startedAt: Moment(from),
+                        endedAt: Moment(from.addingTimeInterval(pace * km)), day: Day(day(ago)),
+                        tz: calendar.timeZone.identifier, sourceBundle: "com.example.runs", indoor: indoor,
+                        km: km))
+                guard isRun else { continue }
+                let distances: [(RunDistance, Double)] = [(.k1, 0.93), (.mile, 0.95), (.k5, 0.98), (.k10, 1)]
+                try writer.save(
+                    SavedRunEffort(
+                        workoutUUID: id, day: Day(day(ago)), methodVersion: 1, trusted: true, indoor: indoor,
+                        efforts: distances.filter { $0.0.meters <= km * 1000 }.map { distance, share in
+                            .init(
+                                what: distance.rawValue,
+                                seconds: (pace * share * distance.meters / 1000).rounded())
+                        }))
+            }
+        }
+        var lines = ["Date (yyyy/mm/dd),Workout,Workout Name,Exercise,Start Time (h:mm),End Time (h:mm)"]
+        for set in 1...5 { lines[0] += ",Set \(set) (Reps),Set \(set) (KG)" }
+        for ago in all.reversed() where ago % 7 == 1 || ago % 7 == 3 || ago % 14 == 5 {
+            let done = Double(all.upperBound - ago) / Double(all.count)
+            for (exercise, from, to) in [
+                ("Squat", 40.0, 85.0), ("Bench Press", 30, 70), ("Overhead press", 20, 45),
+                ("Dips", 0, 20),
+            ] {
+                let weight = ((from + (to - from) * done) / 2.5).rounded() * 2.5
+                let date = Day(day(ago)).text.replacing("-", with: "/")
+                lines.append(
+                    "\(date),\(ago),Example,\(exercise),18:00,18:45"
+                        + String(repeating: ",5,\(weight)", count: 5))
+            }
+        }
+        let file = try StrongLiftsFile(Data(lines.joined(separator: "\n").utf8), today: day(0))
+        var draft = try store.read { try LiftImportDraft(file, $0, now: now, in: calendar.timeZone) }
+        draft.takesOffers = false
+        try store.write(now: now) { try $0.save(draft, tz: calendar.timeZone.identifier) }
+    }
+
     private static func id(_ number: Int) -> RecordID {
         RecordID("0c0c0c0c-0000-4000-8021-0000000000\(number)")!
     }

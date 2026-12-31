@@ -198,48 +198,36 @@ public struct SavedResult: RecordBody {
 extension SavedRunEffort: PlainBody, WholeBody {}
 extension SavedResult: PlainBody, WholeBody {}
 
-/// One exercise of a finished lift.
-public struct DoneExercise: Hashable, Sendable {
-    /// What an answer about it is kept under. It never changes.
+/// A run whose samples are still to be read. Only what it is found by, because years of them are read at once.
+public struct RunToRead: Hashable, Sendable {
     public let id: RecordID
-    public let lift: RecordID
-    public let exercise: RecordID
+    public let day: Day
 }
 
 extension Reader {
     /// The runs that count and have no best stretches yet, or only from an older method, the newest first.
-    ///
-    /// - Parameters:
-    ///   - first: Only from this day on.
-    ///   - fresh: From this day on, one that couldn't be trusted is there again: more of it may have come in.
-    public func runsWithoutEfforts(method: Int, from first: Day? = nil, fresh: Day) throws -> [Saved<Workout>]
-    {
-        try fetch(
-            Workout.self,
-            where: """
-                type = 'run' AND counts AND day >= ? AND NOT EXISTS (
-                    SELECT 1 FROM run_effort e WHERE e.workout_uuid = workout.id AND e.method_version >= ?
-                    AND (e.trusted OR workout.day < ?))
-                """, [first?.text ?? "", method, fresh.text]
-        ).sorted { ($0.body.startedAt, $0.id) > ($1.body.startedAt, $1.id) }
+    public func runsWithoutEfforts(method: Int) throws -> [RunToRead] {
+        try runs("id NOT IN (SELECT workout_uuid FROM run_effort WHERE method_version >= ?)", method)
     }
 
-    /// Every exercise with a work set in a finished lift, oldest first.
-    public func exercisesDone() throws -> [DoneExercise] {
+    /// The runs whose samples didn't add up, the newest first. More of them may have come in since.
+    public func runsNotTrusted(method: Int) throws -> [RunToRead] {
+        try runs(
+            "id IN (SELECT workout_uuid FROM run_effort WHERE method_version >= ? AND NOT trusted)", method)
+    }
+
+    private func runs(_ condition: String, _ method: Int) throws -> [RunToRead] {
         try Row.fetchAll(
             db,
             sql: """
-                SELECT e.id, e.session_id, e.exercise_id FROM session_exercise e
-                JOIN lift_session s ON s.id = e.session_id
-                WHERE s.state = 'finished' AND EXISTS (SELECT 1 FROM lift_set l WHERE l.session_id = e.session_id
-                AND l.exercise_position = e.position AND l.state = 'done' AND l.role <> 'warmup')
-                ORDER BY s.started_at, s.id, e.position
-                """
+                SELECT id, day FROM workout WHERE type = 'run' AND counts AND \(condition)
+                ORDER BY started_at DESC, id DESC
+                """, arguments: [method]
         ).map { row in
-            guard let id = RecordID(row["id"]), let lift = RecordID(row["session_id"]),
-                let exercise = RecordID(row["exercise_id"])
-            else { throw StoreError.damaged("session_exercise") }
-            return DoneExercise(id: id, lift: lift, exercise: exercise)
+            guard let id = RecordID(row["id"]), let day = Day(row["day"]) else {
+                throw StoreError.damaged("workout")
+            }
+            return RunToRead(id: id, day: day)
         }
     }
 }

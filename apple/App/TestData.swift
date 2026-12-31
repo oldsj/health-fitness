@@ -60,6 +60,8 @@
         /// `-records YES` adds the invented history of `InventedRecords`, once. Its runs are the only ones with
         /// times then.
         static var hasRecords: Bool { isInvented && UserDefaults.standard.bool(forKey: "records") }
+        /// With that, `-recordYears 6` has six years more of them, some of a place that nobody knows.
+        static var recordYears: Int { UserDefaults.standard.integer(forKey: "recordYears") }
 
         /// The app reads nothing real. As in `health`, without making it.
         static var isInvented: Bool {

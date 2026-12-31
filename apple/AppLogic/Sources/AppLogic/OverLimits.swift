@@ -27,9 +27,14 @@ struct OverLimits {
     private let picks: [LocalDate: Output]
     private let margin: Double
 
-    init(_ reader: Reader, _ known: Known, config records: RecordConfig = RecordConfig()) throws {
+    static func first(before today: LocalDate) -> LocalDate {
+        today.adding(days: 1 - HealthImport.months * 30)
+    }
+
+    /// - Parameter picks: Of the days with a run, from `first` on.
+    init(_ picks: [Saved<Store::Pick>], _ known: Known, config records: RecordConfig = RecordConfig()) {
         (config, log, margin) = (known.config, known.log, 1 + records.capMargin / 100)
-        first = known.today.adding(days: 1 - HealthImport.months * 30)
+        first = Self.first(before: known.today)
         spots = known.spots.map { spot in
             let changes = spot.record.changes(through: known.today, log: known.log, config: known.config)
             return (spot.record, changes)
@@ -41,13 +46,10 @@ struct OverLimits {
             return reports.map { (day.day, $0.cleared?.day) }
                 + (day.feel?.feel == .ill ? [(day.day, day.day.adding(days: 1))] : [])
         }
-        let runDays = Set(known.history.runs.map(\.day))
-        let saved = try reader.all(Store::Pick.self, days: Day(first)...Day(known.today))
-            .filter { runDays.contains($0.body.day.date) }
-            .sorted { ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID) }
+        let saved = picks.sorted { ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID) }
         // The last one from before the run was done. One that can't be read was made by another version, and then
         // that day's limits aren't known.
-        picks = Dictionary(grouping: saved, by: \.body.day.date).compactMapValues { picks in
+        self.picks = Dictionary(grouping: saved, by: \.body.day.date).compactMapValues { picks in
             picks.reversed().lazy.compactMap {
                 try? JSONDecoder().decode(Output.self, from: Data($0.body.output.text.utf8))
             }.first { !$0.isDone }
@@ -73,13 +75,19 @@ struct OverLimits {
         day >= first && isBad(on: day, where: areas.contains)
     }
 
-    /// Ill that day, or with an area that was at `stop` or `worse`, or that hurt over its limit during it or the next
-    /// morning.
+    /// Ill that day, or with an area that was at `stop` or `worse`. Then nothing is said about a best.
+    func isPaused(on day: LocalDate, where loads: (BodyArea) -> Bool) -> Bool {
+        ill.contains { ill in ill.from <= day && ill.to.map { day < $0 } != false }
+            || spots.contains { record, changes in
+                loads(record.issue.area) && changes.last { $0.day <= day }?.state.isBad == true
+            }
+    }
+
+    /// Or with an area that hurt over its limit during it or the next morning.
     private func isBad(on day: LocalDate, where loads: (BodyArea) -> Bool) -> Bool {
-        if ill.contains(where: { ill in ill.from <= day && ill.to.map { day < $0 } != false }) { return true }
-        return spots.contains { record, changes in
+        if isPaused(on: day, where: loads) { return true }
+        return spots.contains { record, _ in
             guard loads(record.issue.area), record.issue.openedOn <= day.adding(days: 1) else { return false }
-            if let state = changes.last(where: { $0.day <= day })?.state, state.isBad { return true }
             let pains = record.checkIns.flatMap { check -> [Int] in
                 let isMorning = check.moment == .morning
                 let session = check.session?.day ?? (isMorning ? check.day.adding(days: -1) : check.day)

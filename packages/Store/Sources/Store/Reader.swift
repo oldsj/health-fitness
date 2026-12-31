@@ -72,6 +72,19 @@ public struct Reader {
             type, where: "\(day) BETWEEN ? AND ?", [days.lowerBound.text, days.upperBound.text])
     }
 
+    /// The next records of a kind after one of them, in the order of their IDs. For a long list that is read in several
+    /// short reads, because a write waits for as long as a read takes.
+    public func some<Body: PlainBody>(_ type: Body.Type, after id: RecordID?, most: Int) throws -> [Saved<
+        Body
+    >] {
+        try fetch(Body.kind, where: "id > ?", [id?.text ?? ""], order: "id LIMIT \(most)").compactMap(
+            Saved.init)
+    }
+
+    /// Goes up with every row that is written, for as long as the store is open. The same number in two reads: nothing
+    /// changed in between.
+    public var changes: Int { db.totalChangesCount }
+
     public func find<Body: PlainBody>(_ type: Body.Type, _ id: RecordID) throws -> Saved<Body>? {
         try saved(type, id)
     }
