@@ -99,8 +99,8 @@ struct Root: View {
             if let pick = model.pick, !known.hasPossibleClot {
                 let days = known.cells(pick).map { cell in
                     var day = DayPiece(cell)
-                    if day.state == .today, day.kind == .lift {
-                        day.sets = model.lifting.next?.lift.plan.workSets
+                    if day.state == .today, day.kind == .lift, let lift = model.lifting.next?.lift {
+                        day.sets = lift.plan.workSets
                     }
                     return day
                 }
@@ -170,7 +170,9 @@ private struct PickPage: View {
             known.cells(pick).first { $0.day == known.today }.map(DayPiece.init)
             ?? DayPiece(Weekday(rawValue: known.today.weekday)!, .rest, state: .done)
         // What this lift has.
-        if let lift = model.lifting.next?.lift { today.sets = lift.plan.workSets }
+        if today.state == .today, today.kind == .lift, let lift = model.lifting.next?.lift {
+            today.sets = lift.plan.workSets
+        }
         return today
     }
     private var kind: WorkoutKind { pick.pick.kind }
