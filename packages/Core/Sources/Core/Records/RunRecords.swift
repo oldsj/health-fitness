@@ -10,10 +10,12 @@ public struct RunEffort: Hashable, Sendable {
     public var isOverLimit: Bool
     /// The user's last answer: `true` is "It's right", `false` is "Not a record".
     public var answer: Bool?
+    /// It was long over when the app first read it, so nobody was asked about it then.
+    public var isFromBefore: Bool
 
     public init(
         workoutID: String, day: LocalDate, isIndoor: Bool?, meters: Double, stretches: BestStretches,
-        isOverLimit: Bool = false, answer: Bool? = nil
+        isOverLimit: Bool = false, answer: Bool? = nil, isFromBefore: Bool = false
     ) {
         self.workoutID = workoutID
         self.day = day
@@ -22,6 +24,7 @@ public struct RunEffort: Hashable, Sendable {
         self.stretches = stretches
         self.isOverLimit = isOverLimit
         self.answer = answer
+        self.isFromBefore = isFromBefore
     }
 }
 
@@ -115,11 +118,7 @@ public struct RunRecords: Sendable {
                     milliseconds: item.milliseconds, method: item.method, isTyped: true,
                     isOverLimit: item.isOverLimit || item.workoutID.map(overLimit.contains) ?? false))
         }
-        var answers: [String: Bool] = [:]
-        var unknownPlace: Set<String> = []
         for effort in efforts where effort.stretches.isTrusted {
-            answers[effort.workoutID] = effort.answer
-            if effort.isIndoor == nil { unknownPlace.insert(effort.workoutID) }
             for (distance, milliseconds) in effort.stretches.times {
                 add(
                     RunResult(
@@ -129,9 +128,8 @@ public struct RunRecords: Sendable {
                         isOverLimit: effort.isOverLimit))
             }
         }
-        for (key, results) in series {
-            series[key] = judged(results, answers: answers, unknownPlace: unknownPlace)
-        }
+        let byID = Dictionary(efforts.map { ($0.workoutID, $0) }, uniquingKeysWith: { first, _ in first })
+        for (key, results) in series { series[key] = judged(results, byID) }
     }
 
     /// Every result, oldest first, also those that don't count.
@@ -200,7 +198,8 @@ public struct RunRecords: Sendable {
                 guard
                     config.allowsNewBest(
                         on: result.day, after: counted.map(\.day),
-                        hasTypedOrImported: counted.contains(where: \.isTyped), lastSaid: lastSaid[subject])
+                        hasOlderTypedOrImported: counted.contains { $0.isTyped && $0.day < result.day },
+                        lastSaid: lastSaid[subject])
                 else { continue }
                 let year = counted.filter { config.isInYear($0.day, before: result.day) }
                 if let gain = gain(of: result, over: counted) {
@@ -224,32 +223,52 @@ public struct RunRecords: Sendable {
     private func isPossible(_ result: RunResult) -> Bool {
         let meters = result.distance.meters
         guard result.milliseconds > 0 else { return false }
-        guard meters >= config.stretchMinMeters else { return result.isTyped && result.method.isOfficial }
-        return Double(result.milliseconds) >= config.fastestPace * meters
+        let isShort = meters < config.stretchMinMeters
+        if isShort, !result.isTyped || !result.method.isOfficial { return false }
+        return Double(result.milliseconds) >= (isShort ? config.fastestSprintPace : config.fastestPace)
+            * meters
     }
 
-    private func judged(
-        _ results: [RunResult], answers: [String: Bool], unknownPlace: Set<String>
-    ) -> [RunResult] {
+    private func judged(_ results: [RunResult], _ efforts: [String: RunEffort]) -> [RunResult] {
         var results = results.sorted {
             ($0.day, $0.isTyped ? 0 : 1, $0.id) < ($1.day, $1.isTyped ? 0 : 1, $1.id)
         }
         let typed = results.filter { $0.isTyped && $0.status == .counts }
         let typedWorkouts = Set(typed.compactMap(\.workoutID))
         let typedDays = Set(typed.filter { $0.workoutID == nil }.map(\.day))
+        // An error of the watch hardly ever comes twice, and what came after an old run is known. So one that was about
+        // as fast bears it out, and so does a faster one that is borne out itself.
+        func bearers(of result: RunResult) -> [RunResult] {
+            results.filter { other in
+                guard other.status == .counts, other.day != result.day,
+                    abs(other.day.days(since: result.day)) <= config.yearDays,
+                    !isFaster(result, than: other, by: config.askOver, orEqual: false)
+                else { return false }
+                guard !other.isTyped, let effort = efforts[other.id] else { return true }
+                return effort.answer ?? (effort.isIndoor != nil)
+            }
+        }
+        func isBorneOut(_ result: RunResult, byFaster: Bool = true) -> Bool {
+            bearers(of: result).contains { other in
+                other.isTyped || efforts[other.id]?.answer == true
+                    || !isFaster(other, than: result, by: config.askOver, orEqual: false)
+                    || byFaster && isBorneOut(other, byFaster: false)
+            }
+        }
         // Of the results that count so far.
         var bestSoFar = Fastest()
         var bestInYear = FastestInYear()
 
         func status(_ result: RunResult) -> RunResult.Status {
-            if result.isTyped { return .counts }
-            let answer = answers[result.id]
+            guard !result.isTyped, let effort = efforts[result.id] else { return .counts }
+            let answer = effort.answer
             if answer == false { return .notARecord }
             if typedWorkouts.contains(result.id) || typedDays.contains(result.day) { return .replaced }
             if answer == true { return .counts }
-            if unknownPlace.contains(result.id) { return .asks(comparedWith: nil) }
+            if effort.isIndoor == nil { return .asks(comparedWith: nil) }
             guard let old = bestInYear.best(on: result.day, config) ?? bestSoFar.best(config),
-                isFaster(result, than: old, by: config.askOver, orEqual: false)
+                isFaster(result, than: old, by: config.askOver, orEqual: false),
+                !(effort.isFromBefore && isBorneOut(result))
             else { return .counts }
             return .asks(comparedWith: old.milliseconds)
         }

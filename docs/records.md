@@ -90,6 +90,7 @@ The user can pin one card. **A pin is only shown first. It never changes the pla
 - **A stretch uses the clock, not moving time,** so pausing can't make a record.
 - **An official time wins for its own race.** From another run, a watch time only replaces a timed one if it is 2% faster.
 - **A big step is asked about once.** If a stretch is more than 3% faster than the best of the past year: "7:05 for a mile, 26 s faster. Was it measured right? A track or a steep downhill can fool the watch." *It's right* or *Not a record*. Until then it isn't shown as a best. With no result in the past year, the best ever is the comparison. A run that Health doesn't mark as indoor or outdoor is asked about too, because it may be a treadmill.
+- **Old runs mostly answer it themselves.** Years of runs come in at once, and nobody remembers each one. So a big step in a run that was more than 7 days old when the app first read it counts without a question, if another run or a typed time within a year of it was about as fast. An error of the watch hardly ever comes twice. One that stands alone is still asked about, only on its own page in Progress.
 - **Longest run** is shown as history, without a next mark or a message. More distance is what the [cap](recommendation.md#quantities) is for.
 - **How far back:** every run in Apple Health, newest first, in the background, only on the phone. The daily rules still use only the last 90 days.
 
@@ -156,13 +157,13 @@ A test that drops out is gone, like a missed easy run. The user can ask again.
 
 | Place | Content |
 | --- | --- |
-| **History, "Progress" on top** | The cards: the pinned one first, then what was done most in the last 28 days. At most 6, then "All". "Add a result". "Show jumps" and "Which cards" are in Settings |
+| **History, "Progress" on top** | The cards: the pinned one first, then what was done most in the last 28 days. At most 6, then "All". "Add a result". "Show jumps" and "Which cards" are in Settings. Pins and those two settings [aren't built yet](plan.md#29-records-on-the-phone), so for now a jump shows once one was typed in |
 | **One exercise or distance** | One sentence, the line over time, bests with dates, each point with how it was measured. A chart needs three points. Edit and delete for typed ones, "Not a record" for the others |
 | **Add a result** | What, number, done. Behind "More": day, race or not, how measured, a note |
 | **Phone, after a run or lift** | Under the summary, "New best: 5 reps at 82.5 kg" or "Best mile in a year: 7:31". Just below it, "Save as a record" starts on |
 | **Watch, Run done and the lift summary** | Only the line. The phone asks. No extra screen, tap or haptic on the watch |
 
-**When the line appears:** only if the result beats the old one by its margin, nothing was over a limit, and there were results on at least 2 earlier days. An older result that was typed or imported also counts as history, but not for jumps, where the first two days are practice. One a workout, the biggest. The same exercise or distance at most once in 14 days. With an open sore spot, the check-in comes first.
+**When the line appears:** only if the result beats the old one by its margin, nothing was over a limit, and there were results on at least 2 earlier days. One typed or imported result from an earlier day is enough history instead of the 2 days, but not for jumps, where the first two days are practice. One a workout, the biggest. It is under a workout for 7 days, so nothing old ever brings one. The same exercise or distance at most once in 14 days. With an open sore spot, the check-in comes first.
 
 **The switch is the choice,** however the page is left. Left alone, it counts as yes. Switched off, it gives the same answer as "Not a record" in Progress. The workout and its sets or time stay in the log. Progress lets you change the answer later.
 
@@ -177,7 +178,7 @@ Every number on this page is judgment, except these:
 - **Supported by a study below:** estimates only from sets of up to 10 reps.
 - **The idea has evidence, the number is ours:** the "about the same" bands, the 2% for an official time, the 1 km minimum for a stretch, and the first two days as practice.
 
-Three more: a new best has to win by 1% for a watch time and 1 cm for a jump, and anything faster than 2:10 a km is an error. The names are in `RecordConfig`.
+Three more: a new best has to win by 1% for a watch time and 1 cm for a jump, and a time that nobody can run is an error: faster than 2:10 a km from 1 km up, and for a typed time over less, faster than 1:30 a km. A sprint is much faster than any longer run, so it has a limit of its own, only against typing errors. The names are in `RecordConfig`.
 
 ## For builders
 
@@ -199,8 +200,9 @@ result     (id, day, what, value_milli, unit, reps, method, race, workout_uuid,
 - **`value_milli` and `unit`:** a whole number of thousandths of what was typed (`s`, `cm`, `in`, `kg`, `lb`), never converted in storage.
 - **`method`:** `race_clock`, `hand_timed`, `watch`, `treadmill`, `tape`, `wall_reach`, `mat`, `phone_app`, `own_video`, `lifted`, `other`.
 - **Bests are never stored.** They are worked out from `run_effort`, `result` and the lift log.
-- **"Not a record" and "It's right"** are an `answer`: question `not_a_record`, the workout, true or false. The last one counts.
-- **Which cards, the pin, last unit and method** are settings in `config`. "Said once" is a `notice`.
+- **"Not a record" and "It's right"** are an `answer`: question `not_a_record`, true or false. For a run it is about the workout, with all its distances. For a lift it is about that exercise in that lift (the ID of the `session_exercise`), so the other exercises keep their bests. The last one counts, and any other value takes the answer back.
+- **Which cards, the pin, last unit and method** will be settings in `config`.
+- **What was said in the last 14 days** isn't saved either. It follows from the results of the last 90 days, worked out again in their order, so it is the same after a restart.
 - **A test day** is `spec` on a planned quality run or lift, not a new kind of session. `decide` gets nothing else from this page.
 - **Test that must hold:** a pick is the same with and without any records.
 
@@ -217,6 +219,9 @@ result     (id, day, what, value_milli, unit, reps, method, race, workout_uuid,
 - No new permission and no routes, so the app can't see that a run was on a track.
 - Runs older than 90 days are [here too](architecture.md#everything-older), so they get their `run_effort` rows in the same way. [Duplicates](architecture.md#duplicates-and-other-apps) are found the same way.
 - One run at a time, safe to stop. Old runs coming in cause no message.
+- Nothing is said about any run until every run in Health was looked at, because an older one may have been faster.
+- A run that the user left out, or whose distance they called wrong, has no result.
+- Best stretches come from the phone. The watch has no `run_effort`, so it shows no line about a record yet.
 
 ### Reading a jump file
 

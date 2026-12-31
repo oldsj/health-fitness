@@ -185,12 +185,14 @@ public struct RecordLine: Hashable, Sendable {
 }
 
 extension RecordConfig {
-    /// Whether a new best may be said at all: the third day, and not again within 14 days.
+    /// Whether a new best may be said at all: from the third day on, and not again within 14 days.
+    ///
+    /// - Parameter hasOlderTypedOrImported: From an earlier day. Then the first two days aren't the user's first.
     func allowsNewBest(
-        on day: LocalDate, after earlier: [LocalDate], hasTypedOrImported: Bool, lastSaid: LocalDate?
+        on day: LocalDate, after earlier: [LocalDate], hasOlderTypedOrImported: Bool, lastSaid: LocalDate?
     ) -> Bool {
         if let lastSaid, day.days(since: lastSaid) < lineGapDays { return false }
-        return hasTypedOrImported || Set(earlier.filter { $0 < day }).count >= firstDays - 1
+        return hasOlderTypedOrImported || Set(earlier.filter { $0 < day }).count >= firstDays - 1
     }
 
     func isInYear(_ day: LocalDate, before today: LocalDate) -> Bool { today.days(since: day) <= yearDays }

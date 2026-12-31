@@ -89,7 +89,7 @@ public struct JumpRecords: Sendable {
         // Every jump is typed, and the first two days are practice, so typing is no shortcut here.
         guard
             config.allowsNewBest(
-                on: jump.day, after: earlier.map(\.day), hasTypedOrImported: false,
+                on: jump.day, after: earlier.map(\.day), hasOlderTypedOrImported: false,
                 lastSaid: lastSaid[subject])
         else { return nil }
         if beats(jump, best(earlier)) { return line(.newBest) }
