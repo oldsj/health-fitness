@@ -15,7 +15,7 @@ public struct Lifting: Sendable {
 
     /// - Parameter config: On the watch, which has the settings only in the day from the phone.
     public init(_ reader: Reader, config: LiftConfig? = nil) throws {
-        gym = try reader.usualGym().flatMap { try reader.find(SavedGym.self, $0) }
+        gym = try reader.usualGym().flatMap(reader.gym)
         exercises = Dictionary(
             uniqueKeysWithValues: try reader.all(SavedExercise.self).map { ($0.id, $0.body) })
         workouts = try reader.workouts()

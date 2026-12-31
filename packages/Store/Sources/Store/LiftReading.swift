@@ -84,7 +84,7 @@ extension Reader {
 
     /// Everything `Core` needs to choose and plan a lift, as of now. `nil` without that gym.
     public func liftBook(gym: RecordID) throws -> LiftBook? {
-        guard let gym = try find(SavedGym.self, gym)?.body.gear else { return nil }
+        guard let gym = try self.gym(gym)?.body.gear else { return nil }
         let settings = try config()?.body.values["lifting"]
         return LiftBook(
             exercises: try all(SavedExercise.self).map { $0.body.exercise($0.id) },
@@ -111,9 +111,13 @@ extension Reader {
 
     // MARK: Lifts
 
-    /// A lift with all that is known of it now.
+    /// A lift with all that is known of it now. Its plates look as they do in the gym now.
     public func lift(_ id: RecordID) throws -> LiftSession? {
-        LiftSession(id, try fetch(LiftEvent.self, where: "session_id = ?", [id.text]))
+        var lift = LiftSession(id, try fetch(LiftEvent.self, where: "session_id = ?", [id.text]))
+        if let start = lift?.start, let gym = start.gymID {
+            lift?.start.gym = try withLooks(start.gym, of: gym)
+        }
+        return lift
     }
 
     /// The lift under way. Ask for it at every launch: after a crash it is as it was, with the same

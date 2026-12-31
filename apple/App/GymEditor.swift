@@ -48,7 +48,7 @@ struct GymEditor: View {
             .closesKeyboard()
             .sheetButtons {
                 model.save { writer in
-                    try writer.saveGym(gym, model.lifting.gym)
+                    try writer.saveGym(gym, model.lifting.gym, on: model.known.today)
                     // Setup asked for the unit too, and there is only one answer.
                     if var week = try WeekSettings(writer.reader), week.weightUnit != .init(gym.unit) {
                         week.weightUnit = .init(gym.unit)

@@ -77,7 +77,7 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
     }
 
     public let id: RecordID
-    public let start: LiftStart
+    public internal(set) var start: LiftStart
     /// Where it came from, if it is from another app's file.
     public let imported: ImportMark?
     /// The device it was started on.

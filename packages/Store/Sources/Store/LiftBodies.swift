@@ -504,7 +504,7 @@ public struct LiftStart: Hashable, FieldGroup {
     public let plannedSessionID: RecordID?
     public let gymID: RecordID?
     /// Only what this lift uses of it.
-    public let gym: Gym
+    public internal(set) var gym: Gym
     public let mode: LiftMode
     /// Why the workout that was next was passed over.
     public let departure: Departure?

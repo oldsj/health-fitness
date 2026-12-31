@@ -1389,6 +1389,10 @@ public struct Answer: RecordBody {
     /// it in the exercise. No pick looks at it.
     public static let restSeconds = "rest_seconds"
 
+    /// How the plates of a gym look, for good: `gym` has its ID. `PlateLooks` says what else is in it. No pick looks at
+    /// it.
+    static let plateLooks = "plate_looks"
+
     public var day: Day
     public var question: String
     public var workoutUUID: RecordID?

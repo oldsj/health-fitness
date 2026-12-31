@@ -228,3 +228,13 @@ extension NextLift {
         }
     }
 }
+
+@Test func aSetOfPlatesCountsNothingTwice() throws {
+    var gym = Gym.usual(.lb)
+    let before = LoadableWeights(for: KnownExercise.number(1).saved.rules, in: gym).values
+    for set in PlateSet.all where set.id == "lb-iron" { gym.add(set) }
+    #expect(LoadableWeights(for: KnownExercise.number(1).saved.rules, in: gym).values == before)
+    #expect(gym.plates.allSatisfy { $0.kind == .iron } && gym.plates.count == 6)
+    for set in PlateSet.all where set.id == "lb-color" { gym.add(set) }
+    #expect(gym.plates.filter { $0.weight == 45_000 }.map(\.kind) == [.iron, .bumper])
+}

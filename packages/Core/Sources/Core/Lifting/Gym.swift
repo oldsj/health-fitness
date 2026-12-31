@@ -10,6 +10,9 @@ public struct Gym: Hashable, Codable, Sendable {
     public var otherBars: [String: Int]
     public var pins: [String: [Int]]
     public var assistance: [String: [Int]]
+    /// Which kind of plate to take first, with every kind in it. `nil` is the usual: bumpers, then iron, then
+    /// small ones.
+    public var plateOrder: [Plate.Kind]?
 
     public init(
         unit: WeightUnit, bar: Int, plates: [Plate], dumbbells: [Int] = [], otherBars: [String: Int] = [:],
@@ -27,32 +30,22 @@ public struct Gym: Hashable, Codable, Sendable {
     public struct Plate: Hashable, Codable, Sendable {
         public var weight: Int
         public var pairs: Int
+        /// `nil` in all three is a plate nobody described, as in every gym from before there were colors. There can
+        /// be two of one weight that look different.
+        public var color: Color?
+        public var kind: Kind?
+        /// Millimeters.
+        public var diameter: Int?
 
-        public init(_ weight: Int, pairs: Int) {
+        public init(
+            _ weight: Int, pairs: Int, _ color: Color? = nil, _ kind: Kind? = nil, diameter: Int? = nil
+        ) {
             self.weight = weight
             self.pairs = pairs
+            self.color = color
+            self.kind = kind
+            self.diameter = diameter
         }
-    }
-
-    /// The plates for one side of the bar, heaviest first. `nil` if they can't make this weight.
-    public func platesPerSide(for weight: Weight, exerciseID: String) -> [Int]? {
-        let onBar = weight.milli - (otherBars[exerciseID] ?? bar)
-        guard weight.unit == unit, onBar >= 0, onBar % 2 == 0 else { return nil }
-        let sizes = plates.filter { $0.weight > 0 && $0.pairs > 0 }.sorted { $0.weight > $1.weight }
-        var deadEnds: Set<[Int]> = []
-        func fill(_ left: Int, from index: Int) -> [Int]? {
-            if left == 0 { return [] }
-            guard index < sizes.count, !deadEnds.contains([left, index]) else { return nil }
-            let size = sizes[index]
-            for count in stride(from: min(size.pairs, left / size.weight), through: 0, by: -1) {
-                if let rest = fill(left - count * size.weight, from: index + 1) {
-                    return Array(repeating: size.weight, count: count) + rest
-                }
-            }
-            deadEnds.insert([left, index])
-            return nil
-        }
-        return fill(onBar / 2, from: 0)
     }
 }
 

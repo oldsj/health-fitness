@@ -14,6 +14,77 @@ import Testing
     #expect(loads.up(from: .kg(120)) == nil)
 }
 
+@Test(arguments: 0..<30)
+func plateLooksChangeNoWeightAndTheFewestGoOn(seed: UInt64) throws {
+    var random = Seeded(state: seed)
+    var gym = Gym(unit: .lb, bar: 45_000, plates: [])
+    for weight in [45_000, 45_000, 35_000, 25_000, 25_000, 10_000, 5000, 2500, 1000, 500] {
+        gym.plates.append(.init(weight, pairs: Int.random(in: 0...2, using: &random)))
+    }
+    let plain = LoadableWeights(for: lift("squat"), in: gym)
+    for index in gym.plates.indices {
+        gym.plates[index].color = Gym.Plate.Color.allCases.randomElement(using: &random)
+        gym.plates[index].kind = Gym.Plate.Kind.allCases.randomElement(using: &random)
+    }
+    gym.plateOrder = Gym.Plate.Kind.allCases.shuffled(using: &random)
+    #expect(LoadableWeights(for: lift("squat"), in: gym).values == plain.values)
+
+    // The fewest for every sum, one pair at a time and without the code under test.
+    var fewest = [0: 0]
+    for plate in gym.plates {
+        for _ in 0..<plate.pairs {
+            for (sum, count) in fewest {
+                fewest[sum + plate.weight] = min(fewest[sum + plate.weight] ?? .max, count + 1)
+            }
+        }
+    }
+    #expect(plain.values == fewest.keys.map { 45_000 + 2 * $0 }.sorted())
+    for (sum, count) in fewest {
+        let side = try #require(
+            gym.platesOnSide(for: Weight(milli: 45_000 + 2 * sum, unit: .lb), exerciseID: "squat"))
+        #expect(side.count == count && side.reduce(0) { $0 + $1.weight } == sum)
+        #expect(side.map(\.weight) == side.map(\.weight).sorted(by: >))
+        for (weight, used) in Dictionary(grouping: side, by: \.weight) {
+            let pairs = gym.plates.filter { $0.weight == weight }.reduce(0) { $0 + $1.pairs }
+            #expect(used.count <= pairs)
+        }
+    }
+}
+
+@Test func theFewestPlatesAndTheColoredOnesFirst() {
+    var gym = Gym(
+        unit: .lb, bar: 45_000,
+        plates: [
+            .init(45_000, pairs: 1, .gray, .iron), .init(45_000, pairs: 1, .blue, .bumper),
+            .init(25_000, pairs: 2), .init(2500, pairs: 2),
+        ])
+    func side(_ weight: Double) -> [PlateOnBar] { gym.platesOnSide(for: .lb(weight), exerciseID: "squat")! }
+    #expect(side(145).map(\.weight) == [25_000, 25_000], "and not 45, 2.5 and 2.5")
+    #expect(side(135).map(\.color) == [.blue])
+    #expect(side(225).map(\.color) == [.blue, .gray])
+    gym.plateOrder = [.iron, .bumper, .small]
+    #expect(side(135).map(\.color) == [.gray])
+    #expect(side(225).map(\.color) == [.gray, .blue])
+}
+
+@Test func aVideoNeedsToKnowHowWideThePlateIs() {
+    func plate(_ plates: [Gym.Plate], _ weight: Double) -> PlateOnVideo {
+        Gym(unit: .lb, bar: 45_000, plates: plates).plateOnVideo(for: .lb(weight), exerciseID: "squat")
+    }
+    let blue = Gym.Plate(45_000, pairs: 1, .blue, .bumper, diameter: 450)
+    let iron = Gym.Plate(25_000, pairs: 1, .gray, .iron)
+    #expect(plate([.init(45_000, pairs: 1)], 135) == .plate(diameter: nil, hue: nil), "as before colors")
+    #expect(plate([blue, iron], 185) == .plate(diameter: 450, hue: 220))
+    #expect(plate([blue, .init(25_000, pairs: 1, .black, .bumper)], 185) == .plate(diameter: 450, hue: nil))
+    #expect(plate([blue, iron], 95) == .noNumbers, "smaller, and nobody said how wide")
+    #expect(plate([blue, iron], 45) == .noNumbers, "an empty bar")
+    #expect(
+        plate([.init(25_000, pairs: 1, .gray, .iron, diameter: 280)], 95) == .plate(diameter: 280, hue: nil))
+    #expect(
+        plate([iron, .init(5000, pairs: 1, .blue, .small, diameter: 190)], 105) == .noNumbers,
+        "the small one isn't the largest")
+}
+
 @Test func aCutIsAlwaysLighterIfItCanBe() {
     let gym = Gym(unit: .kg, bar: 20_000, plates: [], dumbbells: [15_000, 20_000])
     #expect(LoadableWeights(for: lift("dumbbell press"), in: gym).cut(.kg(20), percent: 10) == .kg(15))

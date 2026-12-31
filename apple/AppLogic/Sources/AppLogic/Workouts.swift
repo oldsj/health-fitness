@@ -201,8 +201,9 @@ extension Writer {
     }
 
     /// Saves the gym. The first one has no ID yet.
-    public func saveGym(_ gear: Gym, _ old: Saved<SavedGym>?) throws {
-        try save(SavedGym(name: old?.body.name ?? "Gym", gear: gear.tidy), id: old?.id ?? .new())
+    public func saveGym(_ gear: Gym, _ old: Saved<SavedGym>?, on day: LocalDate) throws {
+        try saveGym(
+            SavedGym(name: old?.body.name ?? "Gym", gear: gear.tidy), id: old?.id ?? .new(), on: Day(day))
     }
 }
 
