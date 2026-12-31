@@ -56,40 +56,12 @@ public struct Gym: Hashable, Codable, Sendable {
     }
 }
 
-/// Every weight the user can load for one exercise in one gym, and how to move between them.
-public struct LoadableWeights: Hashable, Sendable {
-    public let unit: WeightUnit
-    /// Thousandths of `unit`, lightest first. Assistance is negative.
-    public let values: [Int]
-    /// `nil` means the next one there is.
-    let step: Weight?
-    let isAdded: Bool
-
-    public init(for exercise: LiftExercise, in gym: Gym, config: LiftConfig = LiftConfig()) {
-        unit = gym.unit
-        isAdded = exercise.equipment == .added
-        switch exercise.equipment {
-        case .barbell:
-            let bar = gym.otherBars[exercise.id] ?? gym.bar
-            values = Self.sums(gym.plates).map { bar + 2 * $0 }
-            step = exercise.step ?? config.barbellStep.weight(in: gym.unit)
-        case .dumbbells:
-            values = Set(gym.dumbbells.filter { $0 > 0 }).sorted()
-            step = exercise.step
-        case .machine:
-            values = Set((gym.pins[exercise.id] ?? []).filter { $0 > 0 }).sorted()
-            step = exercise.step
-        case .added:
-            // Plates hang from a belt one at a time, so a pair counts as two.
-            let single = gym.plates.map { Gym.Plate($0.weight, pairs: $0.pairs * 2) }
-            let help = Set((gym.assistance[exercise.id] ?? []).filter { $0 > 0 }.map { -$0 })
-            values = help.sorted() + Self.sums(single)
-            step = exercise.step ?? config.addedStep.weight(in: gym.unit)
-        }
-    }
+extension Gym {
+    /// Every weight that can be on one side of the bar.
+    func sidesWithPlates() -> [Int] { Self.sums(plates) }
 
     /// Every total these plates can make, from nothing to half a ton.
-    private static func sums(_ plates: [Gym.Plate]) -> [Int] {
+    static func sums(_ plates: [Plate]) -> [Int] {
         let plates = plates.filter { $0.weight > 0 && $0.pairs > 0 }
         var grain = 0
         for plate in plates {
@@ -111,6 +83,39 @@ public struct LoadableWeights: Hashable, Sendable {
             }
         }
         return reachable.indices.filter { reachable[$0] }.map { $0 * grain }
+    }
+}
+
+/// Every weight the user can load for one exercise in one gym, and how to move between them.
+public struct LoadableWeights: Hashable, Sendable {
+    public let unit: WeightUnit
+    /// Thousandths of `unit`, lightest first. Assistance is negative.
+    public let values: [Int]
+    /// `nil` means the next one there is.
+    let step: Weight?
+    let isAdded: Bool
+
+    public init(for exercise: LiftExercise, in gym: Gym, config: LiftConfig = LiftConfig()) {
+        unit = gym.unit
+        isAdded = exercise.equipment == .added
+        switch exercise.equipment {
+        case .barbell:
+            let bar = gym.otherBars[exercise.id] ?? gym.bar
+            values = gym.sidesWithPlates().map { bar + 2 * $0 }
+            step = exercise.step ?? config.barbellStep.weight(in: gym.unit)
+        case .dumbbells:
+            values = Set(gym.dumbbells.filter { $0 > 0 }).sorted()
+            step = exercise.step
+        case .machine:
+            values = Set((gym.pins[exercise.id] ?? []).filter { $0 > 0 }).sorted()
+            step = exercise.step
+        case .added:
+            // Plates hang from a belt one at a time, so a pair counts as two.
+            let single = gym.plates.map { Gym.Plate($0.weight, pairs: $0.pairs * 2) }
+            let help = Set((gym.assistance[exercise.id] ?? []).filter { $0 > 0 }.map { -$0 })
+            values = help.sorted() + Gym.sums(single)
+            step = exercise.step ?? config.addedStep.weight(in: gym.unit)
+        }
     }
 
     public func contains(_ weight: Weight) -> Bool {

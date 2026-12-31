@@ -983,7 +983,7 @@ One signed number: added weight is positive, assistance is negative, plain bodyw
 
 ### Loadable weights and units
 
-- **Barbell:** bar + 2 × a set of plates the user owns. Plates are set per gym. A step up gives the lightest loadable weight at or above weight + step; everything else rounds to nearest, ties down.
+- **Barbell:** bar + 2 × a set of plates the user owns. Plates are set per gym. A step up gives the lightest loadable weight at or above weight + step; everything else but a warm-up rounds to nearest, ties down.
 - **Dumbbells:** weight per hand, from the user's list. **Machines:** pin steps.
 - **A cut is always lighter.** If 10% less rounds back to the same weight, take the next one down, if there is one. In another gym, a suggestion is never more than 10% above the planned weight when something lighter can be loaded.
 - Weights are stored exactly as entered, with their unit. Changing unit rounds the *next* suggestion and leaves history alone. 1 lb = 0.45359237 kg.
@@ -992,6 +992,22 @@ One signed number: added weight is positive, assistance is negative, plain bodyw
 **Warm-ups** are worked out, never counted, and can be turned off: empty bar × 5, then 40% × 5, 60% × 3 and 80% × 2 of the first work set. Skip a step less than 10% of the work weight above the one before. Dumbbells and machines: 50% × 5 and 75% × 3. If an earlier exercise already worked those muscles, only the last step.
 
 **Rest:** 3 minutes after a good set, 5 after a miss (StrongLifts' defaults), 2 for smaller exercises, none between warm-ups. A barbell lift for the hips and thighs, such as a squat, a deadlift or a clean, has 3 wherever it stands in the workout, because it is heavy or fast. All can be changed per exercise.
+
+### Warm-ups with a barbell
+
+Quick to load, not exact. Work sets, back-off sets and typed weights stay exact, and so does a warm-up that the user changes by hand.
+
+- Each step is rounded **up** to a weight with at most two plates a side, or as many as it takes if two can't reach it. No plate under 2.5 lb or 1.25 kg, and only pairs that the gym has.
+- Up by an eighth of the work weight at most. The steps are a fifth apart, so a step stays below where the next one starts.
+- Never more than 90% of the first work set, the empty bar too. Closer than that, a warm-up tires like a work set. (Judgment, like the eighth.)
+- A step with no such weight is left out. Two are never the same.
+- Of all the ways that leave out the fewest steps, take the one with the fewest plates to put on and take off, also on the way to the work set, and then the lightest.
+
+| Work set, lb | Exact | Quick to load, plates a side |
+| --- | --- | --- |
+| 95 | 45, 57, 76 | 45, **65** (10), **85** (10 + 10) |
+| 135 | 45, 54, 81, 108 | 45, **65** (10), **95** (25), **115** (35) |
+| 315 | 45, 126, 189, 252 | 45, **135** (45), **225** (45 + 45), **275** (45 + 45 + 25) |
 
 ### Time budget
 
