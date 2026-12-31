@@ -703,13 +703,35 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
 
 The server is [the home of the whole record](architecture.md#what-the-server-is-for), so every other reading from Apple Health and body weight go there too. In this order:
 
-1. **The server is up,** and a restore was tested there with invented data (step 21).
-2. **Guards for body weight.** Today sync and the server refuse it, and tests hold that. The new guards are written and tested before the old ones go: sealed like every other record, in no log, never in a pick or its reasons, not on the watch, and in no answer to Claude or another assistant without its own switch.
-3. **One value a day for each kind,** as the phone keeps it in `health_day`, with its unit and the lowest and highest. No single sample and no route. A day that changes is sent again and counts once. What the user deletes in Apple Health is deleted on the server too, and never comes back from there.
-4. **The page that turns the server on names all of it.** For someone who said yes to a shorter list, nothing more is sent until they say yes to the new one.
+1. **One value a day for each kind,** as the phone keeps it in `health_day`, with its unit and the lowest and highest. No single sample and no route. A day that changes is sent again and counts once. What the user deletes in Apple Health is deleted on the server too, and never comes back from there. [How it works](architecture.md#a-value-for-each-day).
+2. **The page that turns the server on names all of it.** For someone who said yes to a shorter list, nothing more is sent until they say yes to the new one. What they said yes to goes on.
+3. **The server is up,** and a restore was tested there with invented data (step 21).
+4. **Body weight,** with [guards of its own](#body-weight-the-guards-that-replace-the-old-ones).
+
+- **Built so far:** 1 and 2, with invented data. The server isn't live and nobody was asked, so no phone sends anything. Body weight is only designed.
 
 - **Done when:** with invented data, years of days arrive once and complete, also after a week without a connection. A deleted day is gone on both sides. A new phone gets them back. An older server that doesn't know them loses nothing. A backup with them was restored.
 - **Reviewed by an agent that wrote none of it.** Real data only after OK 5 and the yes on that page.
+
+#### Body weight: the guards that replace the old ones
+
+Today the weight is in `weight_day`, a table on the phone that no record is made from, and sync and the server refuse it by name. With it are body mass index, lean mass and body fat, because each gives the weight away, alone or with another reading. All four go together, or none does.
+
+**First the owner agrees to new words in `AGENTS.md`,** which now has "weight staying on the phone" among the tests that nobody may drop. Proposed: "weight going only to the user's own server: sealed, after a yes that names it, and never into a log, a pick or its reasons, the watch, or an answer without its own switch". Then it is one small change. The new tests come first, and the old guards go in the same pull request, not before.
+
+| Guard | How | Test |
+|---|---|---|
+| **A kind of its own** | `weight_day` becomes a record that takes only these four names. `health_day` goes on refusing them, so that door stays shut, and no yes, switch or list that covers the other readings covers the weight by accident | The cases in `vectors/records.json` stay as they are. New ones: `weight_day` takes the four and refuses every other name |
+| **Its own yes** | The next number in `Kind.serverList`, and its own words on the page. A yes to an earlier list sends no weight, and everything else goes on without it | `onlyWhatTheySaidYesToIsSent`, once more for this list |
+| **Sealed like the rest** | Nothing to build: a store seals every record, whatever its kind, and each backup too | `npm run restore-check` searches the disk and everything the Worker prints for an invented weight |
+| **In no log** | Nothing to build: only counts, times and IDs of stores and devices are logged. The kind isn't either | `server/test/logs.test.ts`, with an invented weight, also in a record that is refused |
+| **Never in a pick or its reasons** | The rules have no input for it, in Swift or in Rust, and get none. That a cut is on, and its dates, is all they know | The same day with a weight of 60 and of 120 kg gives the same pick, byte for byte, with its reasons and what it was made from |
+| **Not on the watch** | It isn't in `Exchange.kinds`, and the watch's database refuses it | `readingsAreInNoCopyAndNotOnTheWatch`, with this kind |
+| **In no answer without its own switch** | `Never` in `server/crates/tools/src/listed.rs`. It opens later, in a change of its own, and only under the switch `weight_and_food`, which is off by default. The text to share with Claude never has it before that | The test that compares that list with the schemas, and one that no tool answers with it while the switch is off |
+| **Deleted is gone** | As for the other readings: no older version on the server, only the note that it was deleted | `server/test/history.test.ts`, with this kind |
+| **In no saved copy** | The phone's own files leave it out, like the other readings. The server's export and backups have it, because they hold everything that is there | `readingsAreInNoCopyAndNotOnTheWatch`, with this kind |
+
+The migration makes records of the rows in `weight_day` that are there, as version 9 did for the others, and loses none. The server is released before the app that sends it. Weight goals, food answers and the daily log stay on the phone, and get their own guards later.
 
 ### 58. Plan with Claude by copy and paste
 

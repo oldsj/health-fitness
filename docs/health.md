@@ -2,15 +2,17 @@
 
 The app asks once, in one go, for pretty much everything that Apple lets an app read. It only reads: nothing new is written. The runs and lifts that it records itself are saved to Health as before, and nothing else is.
 
-**Where it goes now:** the daily values below are in the app's database on the phone. The app doesn't send them to the watch, the server and its tools, a log, a spreadsheet file, a saved copy or an AI. Sending any of it needs a page of its own on which the user says yes first, and that page doesn't exist yet. This is how it is built today and no promise to the user: the [server is to be the home](architecture.md#what-the-server-is-for) of the whole record. So no text in the app says that data stays on the device.
+**Where it goes:** the daily values below are in the app's database on the phone, and go to the [user's own server](architecture.md#what-the-server-is-for) once they said yes to a list that names them. That server isn't live yet, so nothing goes anywhere today. Someone who turned sending on when the list was shorter is asked again first. They don't go to the watch, into a log, a spreadsheet file or a saved copy, or to an AI, and no tool on the server answers with them.
+
+**Weight, body mass index, lean mass and body fat aren't sent** to that server either, until [their own guards](plan.md#body-weight-the-guards-that-replace-the-old-ones) are there. Height, waist and resting energy are sent. Health works resting energy out from the weight, height, age and sex, so with the height it gives a rough idea of the weight, but not the number. This is how it is built today and no promise to the user, so no text in the app says that data stays on the device.
 
 **What the pick is made from** is only this, as before: workouts, sleep, heart rate, heart rate variability with the beats it is worked out from, walking and running distance, and effort. How is in [recommendation.md](recommendation.md). No other kind changes a pick. A test holds that.
 
 ## How a day is kept
 
-One table, `health_day`, has one value for each day and kind, with its unit and, where it helps, the lowest and highest of the day. A day without a value is unknown, never 0. No single sample is kept: Health has them, and they can be read again. That is also why a saved copy leaves the table out.
+There is one value for each day and kind, with its unit and, where it helps, the lowest and highest of the day. A day without a value is unknown, never 0. No single sample is kept: Health has them, and they can be read again. That is also why a saved copy leaves the days out. They are in the table `health_day`, and those that give the weight away in `weight_day`. What is deleted in Health is deleted here and on the server. [How that works](architecture.md#a-value-for-each-day).
 
-The one list is `HealthKind.all` in `AppLogic`, with the unit and the way a day is summed up. A new kind is one line there and one here, and `askVersion` goes up by one, so that the app asks about it once.
+The one list is `HealthKind.all` in `AppLogic`, with the unit and the way a day is summed up. A new kind is one line there and one here, and `askVersion` goes up by one, so that the app asks about it once. A new kind is sent to the server too. If it says something about the weight, put it in `HealthDay.isWeight` and in `is_weight` on the server first.
 
 | A day is | For |
 |---|---|

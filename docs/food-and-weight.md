@@ -251,7 +251,7 @@ After an answer on the left, or a second pause in one cut:
 
 *This will change: the [server is to be the home](architecture.md#what-the-server-is-for) of the whole record, weight too. The rule below holds until its replacement is built and tested.*
 
-**Weight isn't sent.** Not to the watch, not to our server, and not into a pick or its reasons, which are synced. The one exception is a file the user saves by hand. Readings stay in Apple Health and are never copied into our database. Our server only learns that a cut is on, and its dates.
+**Weight isn't sent.** Not to the watch, not to our server, and not into a pick or its reasons, which are synced. The one exception is a file the user saves by hand. The app keeps one value a day from Apple Health in a table that sync and the copies can't reach, and the same for body fat, lean mass and body mass index. Our server only learns that a cut is on, and its dates. [What replaces this rule](plan.md#body-weight-the-guards-that-replace-the-old-ones) is written down, and not built.
 
 **The optional logs aren't sent either:** no answer, no words, not even which questions are on. That a question about drinks is hidden can say as much as an answer.
 
