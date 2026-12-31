@@ -120,7 +120,8 @@ extension RecordCard {
     var lately: String? {
         if isStart { return "Your starting point" }
         guard let change else { return nil }
-        let month = change.earlierDay.date.formatted(.dateTime.month(.wide))
+        let day = change.earlierDay
+        let month = day.year == today.year ? day.date.formatted(.dateTime.month(.wide)) : day.monthText()
         switch change.verdict {
         case .aboutTheSame: return "About the same"
         case .lower: return isRun ? "Slower than in \(month)" : "Lower than in \(month)"
@@ -134,7 +135,8 @@ extension RecordCard {
     func sentence(pausedBy spot: String?) -> String {
         if let spot { return "Paused while your \(spot) settles." }
         guard let lately else {
-            return best.map { "Your best was \(value($0)) on \($0.day.shortText())." } ?? "No best yet."
+            return best.map { "Your best was \(value($0)) on \($0.day.shortText(asOf: today))." }
+                ?? "No best yet."
         }
         guard let change else { return lately + "." }
         let what = isLift ? "Your estimated max" : isJump ? "Your jump" : "Your time"
@@ -204,9 +206,10 @@ extension RecordCard {
 }
 
 extension RecordRow.Origin {
+    /// Of a lift. It is logged on the watch or here, and can be corrected here.
     var label: String {
         switch self {
-        case .recorded: "From your watch"
+        case .recorded: "Logged"
         case .imported: "Imported"
         case .typed: "Added by hand"
         }

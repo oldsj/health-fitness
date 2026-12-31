@@ -79,7 +79,10 @@ struct RecordNoteView: View {
                         get: { saves },
                         set: { isOn in
                             (switched, saves) = (note, isOn)
-                            if !model.answer(note.about, isRecord: isOn ? nil : false) { saves.toggle() }
+                            // On is what it was before, which can be "It's right".
+                            if !model.answer(note.about, isRecord: isOn ? note.answer : false) {
+                                saves.toggle()
+                            }
                         })
                 )
                 .tint(.green).frame(minHeight: 52)
@@ -112,8 +115,60 @@ struct MeasurementCheck: View {
             }
             .font(.headline).buttonStyle(TextButton())
         }
-        .font(.subheadline)
-        .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
-        .background(.quietFill, in: .rect(cornerRadius: 16))
+        .questionBox()
+    }
+}
+
+/// Years of runs come in at once, and an older app may not have said where they were. That is one question for all of
+/// them. No answer is chosen, and until there is one they don't count.
+struct PlaceQuestion: View {
+    @Environment(AppModel.self) private var model
+    /// The answer, for as long as the page is open.
+    @State private var said: (place: RunPlace, runs: [RecordID])?
+
+    var body: some View {
+        if let said {
+            VStack(alignment: .leading, spacing: 0) {
+                let runs = counted(said.runs.count, "older run")
+                let isOne = said.runs.count == 1
+                Text(
+                    said.place == .outside
+                        ? "\(runs) \(isOne ? "counts" : "count") as outside."
+                        : "\(runs) \(isOne ? "is" : "are") in the treadmill lists.")
+                Button("Undo") { if model.say(nil, of: said.runs) { self.said = nil } }
+                    .font(.headline).buttonStyle(TextButton())
+            }
+            .questionBox()
+        } else if let runs = model.records?.unplaced, !runs.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(
+                    runs.count == 1
+                        ? "1 older run doesn’t say where it was. Was it outside?"
+                        : "\(runs.count) older runs don’t say where they were. Were they outside?"
+                )
+                .font(.headline)
+                Text("They count once you answer. You can change a single run later.")
+                HStack(spacing: 16) {
+                    Button("Outside") { say(.outside, runs) }
+                    Spacer(minLength: 0)
+                    Button("Treadmill") { say(.treadmill, runs) }
+                }
+                .font(.headline).buttonStyle(TextButton())
+            }
+            .questionBox()
+        }
+    }
+
+    private func say(_ place: RunPlace, _ runs: [RecordID]) {
+        if model.say(place, of: runs) { said = (place, runs) }
+    }
+}
+
+extension View {
+    fileprivate func questionBox() -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .font(.subheadline)
+            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
+            .background(.quietFill, in: .rect(cornerRadius: 16))
     }
 }

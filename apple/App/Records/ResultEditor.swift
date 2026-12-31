@@ -102,6 +102,10 @@ struct ResultEditor: View {
                         }
                     }
                     .onChange(of: draft.item) { time = "" }
+                    // Such an exercise starts with body weight.
+                    .onChange(of: draft.item, initial: true) {
+                        if exercise?.rules.equipment == .added, draft.milli == nil { draft.milli = 0 }
+                    }
                     number
                     DisclosureGroup("More", isExpanded: $more) { details }
                 } footer: {
@@ -129,11 +133,15 @@ struct ResultEditor: View {
                     .onChange(of: time) { draft.milli = distance.milliseconds(time) }
             }
         } else if let exercise {
-            let isAdded = exercise.rules.equipment == .added
-            let label = "\(isAdded ? "Added weight" : "Weight"), \(draft.weightUnit.rawValue)"
-            LabeledContent(label) {
-                NumberField(label: label, prompt: "Enter a number", milli: $draft.milli)
-            }
+            // The same rows as for a set, so that an exercise with the body can be typed with help too.
+            WeightRows(
+                equipment: exercise.rules.equipment, unit: draft.weightUnit,
+                weight: Binding(
+                    get: { draft.milli.map { Weight(milli: $0, unit: draft.weightUnit) } },
+                    set: { draft.milli = $0?.milli }),
+                prompt: "Enter a number", needsNumber: true
+            )
+            .id(draft.item)
             Stepper(counted(draft.reps, "rep"), value: $draft.reps, in: 1...999)
         } else {
             let isBroad = draft.item == .jump(.broad)

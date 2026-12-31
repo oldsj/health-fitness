@@ -75,6 +75,7 @@ struct HistoryPage: View {
                     .buttonStyle(TextButton())
                 }
                 .padding(.bottom, 8)
+                PlaceQuestion().padding(.bottom, 8)
                 if cards.isEmpty, model.records != nil {
                     Text("Your first results show up here by themselves.").foregroundStyle(.quietText)
                         .padding(.bottom, 10)

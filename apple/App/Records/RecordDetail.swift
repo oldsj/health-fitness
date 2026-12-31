@@ -10,6 +10,9 @@ struct RecordDetail: View {
     @Binding var editor: ResultEntry?
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var size
+    /// Years of runs are hundreds of rows. The last few are what most people look for.
+    @State private var showsAll = false
+    private static let most = 20
 
     var body: some View {
         ScrollView {
@@ -65,7 +68,7 @@ struct RecordDetail: View {
                     Text(counted(item.reps, "rep")).frame(maxWidth: .infinity, alignment: .leading)
                     Text(card.text(best.weight)).bold().frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: size.isAccessibilitySize ? .leading : .trailing, spacing: 1) {
-                        Text(best.day.shortText())
+                        Text(best.day.shortText(asOf: card.today))
                         Text(RecordRow.Origin(best.origin).label)
                             .font(.caption).foregroundStyle(.quietText)
                     }
@@ -80,10 +83,11 @@ struct RecordDetail: View {
     }
 
     private var results: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let rows = card.rows.filter { $0.id != card.question?.row.id }
+        return LazyVStack(alignment: .leading, spacing: 0) {
             Text("Results").sectionHeading().padding(.vertical, 6)
-            ForEach(card.rows.reversed()) { row in
-                if row.id != card.question?.row.id {
+            ForEach(rows.suffix(showsAll ? rows.count : Self.most).reversed()) { row in
+                VStack(alignment: .leading, spacing: 0) {
                     let layout =
                         size.isAccessibilitySize
                         ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
@@ -92,7 +96,8 @@ struct RecordDetail: View {
                         VStack(alignment: .leading, spacing: 4) {
                             let detail = card.detail(row)
                             Text(card.value(row) + (detail.isEmpty ? "" : " · \(detail)")).font(.headline)
-                            Text("\(row.day.shortText()) · \(card.source(row))").foregroundStyle(.quietText)
+                            Text("\(row.day.shortText(asOf: card.today)) · \(card.source(row))")
+                                .foregroundStyle(.quietText)
                             if let estimate = card.estimates[row.id] {
                                 Text("Estimated max \(card.label(estimate.value)) \(card.unit.rawValue)")
                                     .foregroundStyle(.quietText)
@@ -102,20 +107,63 @@ struct RecordDetail: View {
                         if !size.isAccessibilitySize { Spacer(minLength: 0) }
                         if row.origin == .typed {
                             if let entry = ResultEntry(row, model) { Button("Edit") { editor = entry } }
-                            Button("Delete") { delete(row) }
-                        } else if row.answer == false {
-                            Button("Undo") { answer(row, nil) }
-                        } else if case .asks = card.status[row.id] {
-                            Button("It’s right") { answer(row, true) }
-                        } else if card.status[row.id] == nil || card.status[row.id] == .counts {
-                            Button("Not a record") { answer(row, false) }
+                            DeleteButton(what: "\(card.value(row)) · \(row.day.shortText(asOf: card.today))")
+                            {
+                                delete(row)
+                            }
+                        } else {
+                            VStack(alignment: size.isAccessibilitySize ? .leading : .trailing, spacing: 0) {
+                                if row.answer == false {
+                                    // To what it was before, or a time that the user called right would be asked
+                                    // about again.
+                                    Button("Undo") { answer(row, row.answerBefore) }
+                                } else if case .asks = card.status[row.id] {
+                                    Button("It’s right") { answer(row, true) }
+                                } else if card.status[row.id] == nil || card.status[row.id] == .counts {
+                                    Button("Not a record") { answer(row, false) }
+                                }
+                                if let place = row.place, let about = row.about {
+                                    let other = place == .outside ? RunPlace.treadmill : .outside
+                                    Button(other == .outside ? "Outside" : "Treadmill") {
+                                        model.say(other, of: [about])
+                                    }
+                                    .accessibilityHint("Says that this run was there")
+                                }
+                            }
                         }
                     }
                     .font(.subheadline.weight(.semibold)).buttonStyle(TextButton()).padding(.vertical, 6)
                     Divider()
                 }
             }
+            if rows.count > Self.most {
+                Button {
+                    showsAll.toggle()
+                } label: {
+                    HStack {
+                        Text(showsAll ? "Show fewer" : "Show all \(rows.count)")
+                        Image(systemName: showsAll ? "chevron.up" : "chevron.down").imageScale(.small)
+                    }.font(.headline)
+                }
+                .buttonStyle(TextButton(fullWidth: true))
+            }
         }
+    }
+}
+
+private struct DeleteButton: View {
+    /// Names the result in the question.
+    let what: String
+    let action: () -> Void
+    @State private var isAsking = false
+
+    var body: some View {
+        Button("Delete") { isAsking = true }
+            .confirmationDialog("Delete this result?", isPresented: $isAsking, titleVisibility: .visible) {
+                Button("Delete it", role: .destructive, action: action)
+            } message: {
+                Text(what)
+            }
     }
 }
 
@@ -124,6 +172,9 @@ private struct RecordChart: View {
     let card: RecordCard
     let points: [RecordRow]
     @State private var selected: Date?
+
+    /// With more, the dots would hide the line. The chosen one always has its dot.
+    private var hasDots: Bool { points.count <= 60 }
 
     private var shown: RecordRow {
         guard let selected else { return points.last! }
@@ -153,20 +204,27 @@ private struct RecordChart: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.quietText)
             Text(card.reading(current)).font(.title3.bold()).monospacedDigit()
-            Text("\(current.day.shortText()) · \(card.source(current))").font(.subheadline)
+            Text("\(current.day.shortText(asOf: card.today)) · \(card.source(current))").font(.subheadline)
                 .foregroundStyle(.quietText)
-            Chart(points) { row in
-                LineMark(x: .value("Date", row.day.date), y: .value(title, card.height(row)))
-                    .foregroundStyle(color)
-                    .accessibilityHidden(true)
-                PointMark(x: .value("Date", row.day.date), y: .value(title, card.height(row)))
-                    .symbol {
-                        Circle().fill(current.id == row.id ? SurfaceStyle.mainText : color)
-                            .stroke(.paper, lineWidth: 2)
-                            .frame(width: current.id == row.id ? 13 : 10)
-                    }
-                    .accessibilityLabel("\(row.day.text()), \(card.source(row))")
-                    .accessibilityValue(card.reading(row))
+            Chart {
+                ForEach(points) { row in
+                    LineMark(x: .value("Date", row.day.date), y: .value(title, card.height(row)))
+                        .foregroundStyle(color)
+                        .accessibilityLabel("\(row.day.longText()), \(card.source(row))")
+                        .accessibilityValue(card.reading(row))
+                        .accessibilityHidden(hasDots)
+                }
+                ForEach(hasDots ? points : [current]) { row in
+                    PointMark(x: .value("Date", row.day.date), y: .value(title, card.height(row)))
+                        .symbol {
+                            Circle().fill(current.id == row.id ? SurfaceStyle.mainText : color)
+                                .stroke(.paper, lineWidth: 2)
+                                .frame(width: current.id == row.id ? 13 : 10)
+                        }
+                        .accessibilityLabel("\(row.day.longText()), \(card.source(row))")
+                        .accessibilityValue(card.reading(row))
+                        .accessibilityHidden(!hasDots)
+                }
             }
             .chartYScale(domain: domain)
             .chartXSelection(value: $selected)
@@ -175,7 +233,11 @@ private struct RecordChart: View {
                 AxisMarks(values: [points[0].day.date, points[points.count - 1].day.date]) { tick in
                     AxisValueLabel(anchor: tick.index == 0 ? .topLeading : .topTrailing) {
                         if let date = tick.as(Date.self) {
-                            Text(LocalDate(date).shortText()).foregroundStyle(.quietText)
+                            let day = LocalDate(date)
+                            Text(
+                                points[0].day.year == points.last!.day.year ? day.shortText() : day.longText()
+                            )
+                            .foregroundStyle(.quietText)
                         }
                     }
                 }
