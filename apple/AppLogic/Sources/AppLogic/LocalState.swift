@@ -105,7 +105,9 @@ public struct LocalState: Codable, Equatable, Sendable {
     /// - Parameters:
     ///   - lifts: `Reader.liftCount`.
     ///   - server: Once it has confirmed all lifts, they have a second copy. A file is still wanted every two weeks.
+    ///     One that sending was stopped to doesn't count.
     public func needsCopy(now: Date, lifts: Int, server: ServerLink? = nil) -> CopyNeed? {
+        let server = server?.isOn == true ? server : nil
         let copy = lastCopy.flatMap { $0 <= now ? $0 : nil }
         let onServer = server?.liftsSent ?? 0
         // A copy from before the first lift has none of them.

@@ -1047,3 +1047,8 @@ private func answer(
     try client.sync.stop(now: now)
     #expect(try state.needsCopy(now: now, lifts: lifts, server: client.link) == .liftsHaveNone)
 }
+    // Nor does it say that the server has a copy, though this phone had all of it once.
+    var copied = state
+    copied.copyWasSaved(in: "/Server/Copies", at: now, lifts: lifts)
+    #expect(try client.link.hasReadOthers)
+    #expect(try copied.needsCopy(now: twoWeeks, lifts: lifts, server: client.link) == .other)
