@@ -1,121 +1,53 @@
-//! Power cleans from timed positions. Seconds and meters, up and toward the lifter positive.
-//! The origin can be anywhere. Heights in the result are above the floor.
-#[derive(Clone, Copy, Debug)]
-pub struct Sample {
-    pub time: f64,
-    pub position: Option<(f64, f64)>,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct Point {
-    pub time: f64,
-    pub toward: f64,
-    pub height: f64,
-    pub speed: f64,
-}
+//! Power cleans from timed positions. The origin can be anywhere. Heights in the result are above the floor.
+use crate::{HIDDEN, Point, Reason, Sample, Side, cadence, minimum, smooth};
 
 #[derive(Debug)]
 pub struct Rep {
+    /// From lift-off to the catch. Zero sideways is where the bar left the floor.
     pub path: Vec<Point>,
     pub peak: Point,
     pub average: f64,
     pub top: Point,
     pub catch: Point,
-    pub near_knees: Point,
-    pub furthest: Point,
     pub transition: Option<Point>,
+    /// The plate was hidden for a moment.
     pub interrupted: bool,
+    // Where the bar passes the knees and the hips, as places in the path.
+    knees: usize,
+    hips: usize,
 }
 
-pub type Reason = &'static str;
-const TIMES: Reason = "Frame times jump or are missing. Use the unedited original.";
-const HIDDEN: Reason = "Lost the plate. Check for blur or an obstructed view through the catch.";
+/// How far the bar was toward the lifter at four moments, in meters. Negative is away.
+#[derive(Clone, Copy, Debug)]
+pub struct Toward {
+    /// The closest while the bar rises 12 to 55 cm.
+    pub near_knees: f64,
+    /// The furthest away from then to the top.
+    pub furthest: f64,
+    pub top: f64,
+    pub catch: f64,
+}
+
+impl Rep {
+    pub fn toward(&self, side: Side) -> Toward {
+        let toward = |p: &Point| match side {
+            Side::Left => -p.right,
+            Side::Right => p.right,
+        };
+        let near = self.knees + minimum(&self.path[self.knees..self.hips], |p| -toward(p));
+        let top = self.path.partition_point(|p| p.time < self.top.time);
+        let far = near + minimum(&self.path[near..=top], toward);
+        Toward {
+            near_knees: toward(&self.path[near]),
+            furthest: toward(&self.path[far]),
+            top: toward(&self.top),
+            catch: toward(&self.catch),
+        }
+    }
+}
+
 const CUT: Reason =
     "The pull or catch is incomplete. Include a pause on the floor and the whole catch.";
-
-/// Check capture cadence before dropping frames for a comparison. Use individual
-/// timestamps for all calculations, including clips with a coarse time base.
-pub fn cadence(times: &[f64]) -> Result<f64, Reason> {
-    let mut steps: Vec<_> = times.windows(2).map(|w| w[1] - w[0]).collect();
-    if steps.is_empty() || steps.iter().any(|s| !s.is_finite() || *s <= 0.) {
-        return Err(TIMES);
-    }
-    steps.sort_by(f64::total_cmp);
-    let dt = steps[steps.len() / 2];
-    if dt > 1. / 55. {
-        return Err(
-            "The frame rate is too low or the video was stretched. Use the high-speed original.",
-        );
-    }
-    if steps
-        .iter()
-        .any(|s| (s - dt).abs() > (dt * 0.2).max(0.00101))
-    {
-        return Err(TIMES);
-    }
-    Ok((times.len() - 1) as f64 / (times[times.len() - 1] - times[0]))
-}
-
-/// A centered slope in a fixed time window keeps the smoothing comparable at
-/// different rates. Shorter smoothing for positions preserves the turn at the top.
-fn smooth(samples: &[Sample]) -> Result<Vec<Point>, Reason> {
-    let mut points = Vec::new();
-    for s in samples {
-        if let Some((x, y)) = s.position {
-            if !x.is_finite() || !y.is_finite() {
-                return Err(HIDDEN);
-            }
-            points.push(Point {
-                time: s.time,
-                toward: x,
-                height: y,
-                speed: 0.,
-            });
-        }
-    }
-    if points.len() < 5 {
-        return Err(HIDDEN);
-    }
-    let mut result = Vec::new();
-    for p in &points {
-        let left = points.partition_point(|q| q.time < p.time - 0.036);
-        let right = points.partition_point(|q| q.time <= p.time + 0.036);
-        let (mut n, mut t_sum, mut h_sum, mut tt, mut th) = (0., 0., 0., 0., 0.);
-        let (mut x, mut y, mut count) = (0., 0., 0.);
-        for q in &points[left..right] {
-            let t = q.time - p.time;
-            let dy = q.height - p.height;
-            n += 1.;
-            t_sum += t;
-            h_sum += dy;
-            tt += t * t;
-            th += t * dy;
-            if t.abs() <= 0.018 {
-                x += q.toward;
-                y += q.height;
-                count += 1.;
-            }
-        }
-        let speed = if n < 2. {
-            0.
-        } else {
-            (n * th - t_sum * h_sum) / (n * tt - t_sum * t_sum)
-        };
-        result.push(Point {
-            time: p.time,
-            toward: x / count,
-            height: y / count,
-            speed,
-        });
-    }
-    Ok(result)
-}
-
-fn minimum(points: &[Point], key: impl Fn(&Point) -> f64) -> usize {
-    (0..points.len())
-        .min_by(|&a, &b| key(&points[a]).total_cmp(&key(&points[b])))
-        .unwrap()
-}
 
 // Require a dip between two pulls. A single ramp has no transition to report.
 fn dip(points: &[Point]) -> Option<Point> {
@@ -231,18 +163,18 @@ pub fn measure(samples: &[Sample], radius: f64) -> Result<Vec<Rep>, Reason> {
             let dt = w[1].time - w[0].time;
             if dt > 0.045
                 || (w[1].height - w[0].height).abs() > 4.5 * dt + 0.005
-                || (w[1].toward - w[0].toward).abs() > 2. * dt + 0.005
+                || (w[1].right - w[0].right).abs() > 2. * dt + 0.005
             {
                 return Err(HIDDEN);
             }
             interrupted |= dt * rate > 1.5;
         }
-        let origin = points[start].toward;
+        let origin = points[start].right;
         let path: Vec<_> = points[start..=end]
             .iter()
             .map(|p| Point {
                 height: p.height - floor + radius,
-                toward: p.toward - origin,
+                right: p.right - origin,
                 ..*p
             })
             .collect();
@@ -256,18 +188,16 @@ pub fn measure(samples: &[Sample], radius: f64) -> Result<Vec<Rep>, Reason> {
         if knees >= hips {
             return Err(CUT);
         }
-        let near = knees + minimum(&path[knees..hips], |p| -p.toward);
-        let far = near + minimum(&path[near..=top], |p| p.toward);
         reps.push(Rep {
             peak: path[peak],
             average: (path[peak].height - radius) / (path[peak].time - from),
             top: path[top],
             catch: path[end - start],
-            near_knees: path[near],
-            furthest: path[far],
             transition: dip(&path[..peak]),
             path,
             interrupted,
+            knees,
+            hips,
         });
         // Re-arm only on the floor. A descent, including a hip stop, cannot start a rep.
         cursor = confirmed

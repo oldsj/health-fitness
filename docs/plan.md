@@ -6,7 +6,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 
 ## The short version
 
-- **The first version is steps 2 to 10, up to [gate 1](#gate-1-is-the-daily-pick-good-enough-to-rely-on).** Nothing about records, measuring, food logs or an assistant is built before that gate. One exception is step 27, the record rules: it is already being finished, and then this work stops too. The server side of letting Claude read the data, with made-up data, is a second exception, and it doesn't hold up the first version. The third is [planning a week with Claude](planning.md) by copy and paste, because that is a main way to plan.
+- **The first version is steps 2 to 10, up to [gate 1](#gate-1-is-the-daily-pick-good-enough-to-rely-on).** No food logs and no assistant are built before that gate. **Records, and bar path and speed, don't wait for it:** both are built now, side by side. Two parts of the assistant don't wait either: the server side of letting Claude read the data, with made-up data, which doesn't hold up the first version, and [planning a week with Claude](planning.md) by copy and paste, because that is a main way to plan.
 - **The first version on the wrist is step 7.** It shows today's workout and why, starts a run in Apple's Workout app, and asks how you feel and how a sore spot is doing.
 - **Our own run recorder comes right after it,** in [steps 44 and 45](#recording-runs-steps-44-to-48): first steady runs, then runs with steps. Then nobody builds a workout by hand anymore.
 - **Four of the six steps before it need no Xcode**, so work can start today.
@@ -63,7 +63,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 12 | Goal and week screens | Yes | 7, 11 | 14 to 18 | |
 | 24 | Everyday food rules: a few hints, carbs on long runs | No | 3 | 4 to 23 | |
 | 27 | Record rules: best stretches, what counts, how you've changed, the next mark | No | 1 | | |
-| 28 | Record storage | No | Gate 1, 4 | 11 to 26 | |
+| 28 | Record storage | No | 4 | 11 to 26 | |
 | 29 | Records on the phone: bests from old runs, typed results, the cards | Yes | 6, 27, 28 | 11 to 26 | |
 | 52 | **Three levels of intensity,** with the recovery score leading more on Aggressive | Yes | 7 | 8 to 23 | |
 | 53 | **Lifting at your own pace:** load from sets, a lift that stays open, rest between sets | Partly | 20 | 24 to 29 | |
@@ -97,11 +97,11 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 30 | Test days, and jump results from a file | Partly | 3, 12, 23, 29 | 25, 26 | |
 | | **Measuring: the power clean on camera first, the rest when there is room** | | | | |
 | 50 | **Power cleans on video: a program on a Mac,** then what Claude says about the numbers | No | | Everything | C1 to C5 |
-| 31 | The math: time in the air, bar path, reps, drift, joining watch and camera | No | Gate 1 | 11 to 30 | |
-| 32 | Test pages for bar speed and jumps in the test app | Yes | 5, 31 | 11 to 30 | |
+| 31 | The math: time in the air, bar path, reps, drift, joining watch and camera | No | | Everything | |
+| 32 | Test pages for bar speed and jumps in the test app, where the app's own screens aren't enough | Yes | 5, 31 | Everything | |
 | 33 | Jump from slow-motion video | Yes | 29, 31, 32 | 12 to 30 | M1 M2 |
 | 34 | Bar speed on the watch | Yes | 20, 31, 32 | 21 to 30 | M3 M7 |
-| 35 | Bar speed with the phone's camera, with a level while filming | Yes | 23, 31, 32 | 24 to 30 | M4 C6 |
+| 35 | Bar speed with the phone's camera, with a level while filming | Yes | 50, and the camera's part of 31 | Everything | M4 C6 |
 | 36 | Watch and camera together | Yes | 34, 35 | 24 to 30 | M5 M6 |
 | 51 | Jumps with a run-up, off one foot or two | Yes | 33 | | M8 |
 | 37 | A small trained model, only if M2 or M4 fails | Partly | 33 or 35 | | M2 or M4 again |
@@ -193,7 +193,7 @@ Each goes ahead as recommended unless the owner says otherwise.
 | Are runs still listed ahead in Apple's Workout app (old step 13)? | No. Our own watch app starts any run of the week |
 | Without a race, which hard sessions? | [All kinds in turn](running.md#which-hard-session), one a week, starting with the gentle ones |
 | What does the watch show during a run? | [One big number](ui.md#during-a-run), the one that the step is steered by |
-| Do jump video and bar speed wait for their tests? | No. They are built, and called "rough" until the [test](measuring.md#the-real-tests) is passed. A rough number sets no record |
+| Do jump video and bar speed wait for their tests? | No. They are built, and called "rough" until the [test](measuring.md#the-real-tests) is passed. A rough number sets no record and makes no trend. It may stand beside earlier sets of the same exercise, each marked rough |
 | Can bar speed change a weight? | No. It can only suggest stopping sooner, and only if that is turned on |
 
 ## Gates
@@ -639,11 +639,11 @@ Losing or gaining weight comes first, in steps 25 and 26 below, then step 30. Th
 
 What each does, the invented signals and the pass marks are in [measuring.md](measuring.md). None of these holds up a gate or another step.
 
-**The order:** 50, then the camera (31, 32 and 35), jumps (33, then 51), the watch (34), and watch and camera together (36). The program from step 50 can take a jump clip early, because it reads frames and their times the same way.
+**The order:** 50, then the camera (31 and 35), jumps (33, then 51), the watch (34), and watch and camera together (36). The program from step 50 can take a jump clip early, because it reads frames and their times the same way. The [real tests](measuring.md#the-real-tests) of the camera can be done with the app's own result screen, so step 32 doesn't come before 35.
 
 ### 50. Power cleans on video, on a Mac
 
-- **Builds:** a [small Rust program](measuring.md#running-the-mac-program). It takes a video filmed from the side, and gives [the numbers for each rep](measuring.md#the-power-clean-first) and a drawing of the path with the lifter's side marked. The math is a crate without video in it, so that the phone can use it later. Step 35 brings it to the phone.
+- **Builds:** a [small Rust program](measuring.md#running-the-mac-program). It takes a video filmed from the side, and gives [the numbers for each rep](measuring.md#the-power-clean-first) and a drawing of the path with the lifter's side marked. The measuring is a [crate of its own](measuring.md#one-version-for-the-mac-and-the-phone) that never opens a video, and the program only reads the file and writes the report. Step 35 brings the same crate to the phone.
 - **The first video is drawn,** so its true numbers are known. Then the owner's own, at 240 frames a second, also measured as 120 and 60.
 - **Private:** the owner's videos and their numbers stay in a folder outside the repo. The program sends nothing anywhere, and refuses to write into a repo.
 - **Done when:** C1 and C2 pass, a real video gives numbers or a plain reason why not, and three example answers from Claude, for invented reps, keep to [the rules for coaching](measuring.md#coaching).

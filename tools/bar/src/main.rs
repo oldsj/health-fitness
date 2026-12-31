@@ -1,9 +1,7 @@
 //! Local files only. Nothing about the input path or the results goes in logs.
-mod plate;
 mod report;
-mod track;
 mod video;
-use bar::Reason;
+use bar::{Clip, Reason, Setup, Side};
 use std::{env, path::PathBuf, process::ExitCode};
 
 const HELP: &str = "bar VIDEO OUTPUT --side left|right [--plate-mm 450] [--lean DEGREES] [--tilt DEGREES] [--color HUE] [--compare]
@@ -15,8 +13,8 @@ fn run() -> Result<(), Reason> {
     let mut args = env::args_os().skip(1);
     let video = PathBuf::from(args.next().ok_or(HELP)?);
     let out = PathBuf::from(args.next().ok_or(HELP)?);
-    let (mut sign, mut lean, mut tilt, mut color) = (None, None, None, None);
-    let mut diameter = 450.;
+    let mut side = None;
+    let mut setup = Setup::default();
     let mut compare = false;
     while let Some(arg) = args.next() {
         if arg == "--compare" {
@@ -33,53 +31,31 @@ fn run() -> Result<(), Reason> {
         };
         match arg.to_str() {
             Some("--side") => {
-                sign = Some(match value.as_str() {
-                    "left" => -1.,
-                    "right" => 1.,
+                side = Some(match value.as_str() {
+                    "left" => Side::Left,
+                    "right" => Side::Right,
                     _ => return Err(HELP),
                 })
             }
-            Some("--lean") => lean = Some(number()?),
-            Some("--tilt") => tilt = Some(number()?),
-            Some("--plate-mm") => diameter = number()?,
-            Some("--color") => color = Some(number()? as f32),
+            Some("--lean") => setup.lean = Some(number()?),
+            Some("--tilt") => setup.tilt = Some(number()?),
+            Some("--plate-mm") => setup.plate_mm = number()?,
+            Some("--color") => setup.hue = Some(number()? as f32),
             _ => return Err(HELP),
         }
     }
-    if !(100.0..=600.).contains(&diameter) {
-        return Err("Check the plate diameter in millimeters.");
-    }
-    if lean.unwrap_or(0.).abs() > 45. || tilt.unwrap_or(0.).abs() > 20. {
-        return Err("Level the camera and check the angles.");
-    }
-    if color.is_some_and(|c| !(0.0..360.).contains(&c)) {
-        return Err(HELP);
-    }
-    let sign = sign.ok_or(HELP)?;
+    let mut clip = Clip::new(setup)?;
+    let side = side.ok_or(HELP)?;
     let out = report::destination(&out)?;
-    let (frames, center) = video::load(&video, color)?;
-    let camera = track::Camera {
-        center,
-        lean: lean.unwrap_or(0.),
-        tilt,
-        radius: diameter / 2000.,
-        sign,
-    };
+    video::load(&video, &mut clip)?;
     let mut columns = Vec::new();
     for &step in if compare { &[1, 2, 4][..] } else { &[1][..] } {
-        let selected: Vec<_> = frames.iter().step_by(step).collect();
-        let times: Vec<_> = selected.iter().map(|f| f.time).collect();
-        let rate = bar::cadence(&times)?;
-        let (samples, angle) = track::positions(&selected, &camera)?;
-        let reps = bar::measure(&samples, camera.radius)?;
         columns.push(report::Column {
             step,
-            rate,
-            angle,
-            reps,
+            cleans: clip.cleans(step)?,
         });
     }
-    report::save(&out, &columns, &camera, lean.is_none())
+    report::save(&out, &columns, &setup, side)
 }
 
 fn main() -> ExitCode {

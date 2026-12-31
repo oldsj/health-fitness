@@ -1,0 +1,19 @@
+[package]
+name = "bar"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "The path and speed of a barbell, from the frames of a video. For the phone and for tools/bar"
+
+# None on purpose, as in `rules`.
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+# As in the workspace, but for indexing: a check at each pixel and each point would hide the math. `phone` turns a
+# panic into a reason, so none closes the app.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

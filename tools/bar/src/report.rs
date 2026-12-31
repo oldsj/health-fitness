@@ -1,5 +1,7 @@
-use crate::track::Camera;
-use bar::{Point, Reason, Rep};
+use bar::{
+    Cleans, Point, Reason, Setup, Side,
+    clean::{Rep, Toward},
+};
 use std::{
     fs::{self, OpenOptions},
     io::Write,
@@ -52,13 +54,11 @@ fn write(path: &Path, content: &str) -> Result<(), Reason> {
 
 pub struct Column {
     pub step: usize,
-    pub rate: f64,
-    pub angle: f64,
-    pub reps: Vec<Rep>,
+    pub cleans: Cleans,
 }
 
-fn svg(rep: &Rep, sign: f64) -> String {
-    let x = |p: Point| sign * p.toward * 1000.;
+fn svg(rep: &Rep, side: Side) -> String {
+    let x = |p: Point| p.right * 1000.;
     let y = |p: Point| -p.height * 1000.;
     let extent = rep.path.iter().map(|p| x(*p).abs()).fold(80., f64::max);
     let left = -extent - 280.;
@@ -72,7 +72,7 @@ fn svg(rep: &Rep, sign: f64) -> String {
         .map(|p| format!("{:.1},{:.1}", x(*p), y(*p)))
         .collect::<Vec<_>>()
         .join(" ");
-    let side = if sign > 0. {
+    let side = if side == Side::Right {
         "Lifter →"
     } else {
         "← Lifter"
@@ -104,9 +104,10 @@ fn svg(rep: &Rep, sign: f64) -> String {
     svg + "</svg>\n"
 }
 
-pub fn save(out: &Path, cols: &[Column], cam: &Camera, unknown: bool) -> Result<(), Reason> {
-    let count = cols[0].reps.len();
-    if cols.iter().any(|c| c.reps.len() != count) {
+pub fn save(out: &Path, cols: &[Column], setup: &Setup, side: Side) -> Result<(), Reason> {
+    let count = cols[0].cleans.reps.len();
+    let unknown = setup.lean.is_none();
+    if cols.iter().any(|c| c.cleans.reps.len() != count) {
         return Err("Frame selections disagree on rep count. Check the plate and visibility.");
     }
     let mut text = String::from(
@@ -114,9 +115,9 @@ pub fn save(out: &Path, cols: &[Column], cam: &Camera, unknown: bool) -> Result<
     );
     text += &format!(
         "Plate {:.1} mm. Lifter on the {}. Tilt {}.\n",
-        cam.radius * 2000.,
-        if cam.sign > 0. { "right" } else { "left" },
-        if cam.tilt.is_none() {
+        setup.plate_mm,
+        if side == Side::Right { "right" } else { "left" },
+        if setup.tilt.is_none() {
             "estimated"
         } else {
             "supplied"
@@ -125,7 +126,7 @@ pub fn save(out: &Path, cols: &[Column], cam: &Camera, unknown: bool) -> Result<
     if unknown {
         text += "Lean unknown. Sideways distances are rough. Margin below assumes up to 3 degrees of lean.\n";
     } else {
-        text += &format!("Lean {:.2} degrees.\n", cam.lean)
+        text += &format!("Lean {:.2} degrees.\n", setup.lean.unwrap_or(0.))
     }
     text += "Sideways in cm, positive toward the lifter, negative away. Times in seconds from lift-off.\n";
     for i in 0..count {
@@ -133,7 +134,8 @@ pub fn save(out: &Path, cols: &[Column], cam: &Camera, unknown: bool) -> Result<
         let row = |label: &str, f: &dyn Fn(&Column, &Rep) -> Option<f64>| {
             let mut s = format!("{label:<26}");
             for c in cols {
-                let val = f(c, &c.reps[i]).map_or_else(|| "unclear".into(), |v| format!("{v:.3}"));
+                let val =
+                    f(c, &c.cleans.reps[i]).map_or_else(|| "unclear".into(), |v| format!("{v:.3}"));
                 s += &format!(" {val:>10}");
             }
             s + "\n"
@@ -143,8 +145,8 @@ pub fn save(out: &Path, cols: &[Column], cam: &Camera, unknown: bool) -> Result<
             text += &format!(" {:>10}", c.step);
         }
         text.push('\n');
-        text += &row("Frames/s", &|c, _| Some(c.rate));
-        text += &row("Tilt degrees", &|c, _| Some(c.angle));
+        text += &row("Frames/s", &|c, _| Some(c.cleans.rate));
+        text += &row("Tilt degrees", &|c, _| Some(c.cleans.tilt));
         text += &row("Peak m/s", &|_, r| Some(r.peak.speed));
         text += &row("Average m/s", &|_, r| Some(r.average));
         text += &row("Pull cm", &|_, r| Some(r.top.height * 100.));
@@ -152,22 +154,27 @@ pub fn save(out: &Path, cols: &[Column], cam: &Camera, unknown: bool) -> Result<
         text += &row("Drop cm", &|_, r| {
             Some((r.top.height - r.catch.height) * 100.)
         });
-        text += &row("Closest near knees cm", &|_, r| {
-            Some(r.near_knees.toward * 100.)
-        });
-        text += &row("Furthest cm", &|_, r| Some(r.furthest.toward * 100.));
-        text += &row("At top cm", &|_, r| Some(r.top.toward * 100.));
-        text += &row("At catch cm", &|_, r| Some(r.catch.toward * 100.));
+        for (label, at) in [
+            (
+                "Closest near knees cm",
+                (|t| t.near_knees) as fn(Toward) -> f64,
+            ),
+            ("Furthest cm", |t| t.furthest),
+            ("At top cm", |t| t.top),
+            ("At catch cm", |t| t.catch),
+        ] {
+            text += &row(label, &|_, r| Some(at(r.toward(side)) * 100.));
+        }
         text += &row("Between pulls m/s", &|_, r| r.transition.map(|p| p.speed));
         text += &row("Between pulls s", &|_, r| {
             r.transition.map(|p| p.time - r.path[0].time)
         });
         if unknown {
             text += &row("Lean margin +/- cm", &|_, r| {
-                Some((r.top.height - cam.radius) * 100. * 3f64.to_radians().tan())
+                Some((r.top.height - setup.plate_mm / 2000.) * 100. * 3f64.to_radians().tan())
             })
         }
-        if cols.iter().any(|c| c.reps[i].interrupted) {
+        if cols.iter().any(|c| c.cleans.reps[i].interrupted) {
             text += "Rough. The plate was briefly hidden.\n"
         }
     }
@@ -179,10 +186,10 @@ pub fn save(out: &Path, cols: &[Column], cam: &Camera, unknown: bool) -> Result<
             .map_err(|_| WRITE)?
     }
     for c in cols {
-        for (i, r) in c.reps.iter().enumerate() {
+        for (i, r) in c.cleans.reps.iter().enumerate() {
             write(
                 &folder.join(format!("rep-{}-stride-{}.svg", i + 1, c.step)),
-                &svg(r, cam.sign),
+                &svg(r, side),
             )?;
         }
     }

@@ -1,0 +1,161 @@
+//! A clip, frame by frame.
+use crate::{Reason, cadence, clean, plate, track};
+
+const UNREADABLE: Reason = "Could not read the video.";
+/// The longest side of a frame. The steps for finding an edge are made for pictures up to this size.
+const LARGEST: usize = 960;
+/// Two minutes at 240 frames a second. The edges of so many frames are about 100 MB.
+const MOST: usize = 28_800;
+
+/// What the pictures can't show.
+#[derive(Clone, Copy, Debug)]
+pub struct Setup {
+    /// Across the whole plate: 450 for a full-size one.
+    pub plate_mm: f64,
+    /// Degrees, positive if an upright slopes to the right at the top. Without it 0 is used, and sideways is rough.
+    pub lean: Option<f64>,
+    /// Degrees, positive looking up. Without it, it is worked out from how the plate's size changes with its height.
+    pub tilt: Option<f64>,
+    /// The plate's hue in degrees, such as 30 for orange. Only needed if another round thing moves too.
+    pub hue: Option<f32>,
+}
+
+impl Default for Setup {
+    fn default() -> Self {
+        Self {
+            plate_mm: 450.,
+            lean: None,
+            tilt: None,
+            hue: None,
+        }
+    }
+}
+
+/// The lifter's side in the picture. Heights and speeds don't need it, and the path can't tell it for certain: a bar that
+/// swings away first looks like one that is pulled in, filmed from the other side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layout {
+    /// 3 bytes, from ffmpeg.
+    Rgb,
+    /// 4 bytes, from the phone.
+    Bgra,
+}
+
+/// A frame, only for as long as it is looked at.
+#[derive(Clone, Copy)]
+pub struct Picture<'a> {
+    pub(crate) pixels: &'a [u8],
+    pub(crate) width: usize,
+    pub(crate) height: usize,
+    /// Bytes from one row to the next, which can be more than the row needs.
+    pub(crate) row: usize,
+    pub(crate) layout: Layout,
+}
+
+impl<'a> Picture<'a> {
+    pub fn new(
+        pixels: &'a [u8],
+        width: usize,
+        height: usize,
+        bytes_per_row: usize,
+        layout: Layout,
+    ) -> Result<Self, Reason> {
+        // 1 to 960, so nothing below can overflow.
+        if ![width, height].iter().all(|s| (1..=LARGEST).contains(s))
+            || bytes_per_row < width * layout.bytes()
+            || pixels.len() / height < bytes_per_row
+        {
+            return Err(UNREADABLE);
+        }
+        Ok(Self {
+            pixels,
+            width,
+            height,
+            row: bytes_per_row,
+            layout,
+        })
+    }
+}
+
+impl Layout {
+    pub(crate) fn bytes(self) -> usize {
+        match self {
+            Self::Rgb => 3,
+            Self::Bgra => 4,
+        }
+    }
+}
+
+pub struct Clip {
+    setup: Setup,
+    size: Option<(usize, usize)>,
+    frames: Vec<track::Frame>,
+}
+
+/// The power cleans in a clip.
+#[derive(Debug)]
+pub struct Cleans {
+    /// Frames a second.
+    pub rate: f64,
+    /// Degrees, given or worked out.
+    pub tilt: f64,
+    pub reps: Vec<clean::Rep>,
+}
+
+impl Clip {
+    pub fn new(setup: Setup) -> Result<Self, Reason> {
+        if !(100.0..=600.).contains(&setup.plate_mm) {
+            return Err("Check the plate diameter in millimeters.");
+        }
+        let within = |angle: Option<f64>, most: f64| angle.unwrap_or(0.).abs() <= most;
+        if !within(setup.lean, 45.) || !within(setup.tilt, 20.) {
+            return Err("Level the camera and check the angles.");
+        }
+        if setup.hue.is_some_and(|c| !(0.0..360.).contains(&c)) {
+            return Err("Check the color.");
+        }
+        Ok(Self {
+            setup,
+            size: None,
+            frames: Vec::new(),
+        })
+    }
+
+    /// The next frame, in the order they were captured. `time` is when, in seconds.
+    pub fn add(&mut self, time: f64, picture: &Picture) -> Result<(), Reason> {
+        let size = (picture.width, picture.height);
+        if *self.size.get_or_insert(size) != size {
+            return Err(UNREADABLE);
+        }
+        if self.frames.len() >= MOST {
+            return Err("The clip is too long. Film one set at a time.");
+        }
+        self.frames.push(track::Frame {
+            time,
+            plates: plate::find(picture, self.setup.hue),
+        });
+        Ok(())
+    }
+
+    /// The power cleans, from every `step`th frame.
+    pub fn cleans(&self, step: usize) -> Result<Cleans, Reason> {
+        let frames: Vec<_> = self.frames.iter().step_by(step.max(1)).collect();
+        let rate = cadence(&frames.iter().map(|f| f.time).collect::<Vec<_>>())?;
+        let (width, height) = self.size.ok_or(UNREADABLE)?;
+        let camera = track::Camera {
+            center: ((width - 1) as f64 / 2., (height - 1) as f64 / 2.),
+            lean: self.setup.lean.unwrap_or(0.),
+            tilt: self.setup.tilt,
+            radius: self.setup.plate_mm / 2000.,
+        };
+        let (samples, tilt) = track::positions(&frames, &camera)?;
+        let reps = clean::measure(&samples, camera.radius)?;
+        Ok(Cleans { rate, tilt, reps })
+    }
+}

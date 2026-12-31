@@ -1198,7 +1198,9 @@ apple/
   Probe/                  the test app of steps 5 and 18
 packages/Core/            Engine, Planner, Lifting, Records. Foundation only
 core/                     the same rules in Rust, one by one. The apps don't use them yet
-  crates/rules/           so far what a sore spot allows today
+  crates/rules/           so far what a sore spot allows today, the log and the limits of a day
+  crates/gate/            a last gate for runs, proved
+  crates/bar/             the path and speed of a bar, from the frames of a video. tools/bar uses it on a Mac
 packages/Measure/         from step 31: the math for jump video and bar speed. Foundation only
 packages/Store/           GRDB database and queries
 server/                   Worker and Durable Objects, in Rust, with tests in TypeScript

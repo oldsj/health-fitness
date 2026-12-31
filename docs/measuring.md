@@ -4,13 +4,13 @@ How the app measures how a bar moves and how fast, with the phone's camera, the 
 
 **These are extras.** A jump can always be [typed in](records.md#jumps), and lifts are logged and planned the same way without any of this. Bar speed is off until someone turns it on.
 
-**A number is only called what a test has shown it to be.** Each method has a [test](#the-real-tests) with a pass mark set in advance. Until it passes, its numbers are labeled "rough": they set no [record](records.md) and aren't compared over time.
+**A number is only called what a test has shown it to be.** Each method has a [test](#the-real-tests) with a pass mark set in advance. Until it passes, its numbers are labeled "rough", and they set no [record](records.md). A set may stand beside earlier sets of the same exercise, each marked rough, with no verdict and no trend. Nothing in the plan, the load or a weight uses them.
 
 **Speed never raises a weight and never lifts a limit.**
 
 ## The power clean, first
 
-**The phone's camera and the power clean come before everything else on this page:** before the watch, the squat and jumps. The first try needs no app. A program on a Mac reads a video filmed from the side, follows the plate and measures each rep ([step 50](plan.md#50-power-cleans-on-video-on-a-mac)). The phone gets the same math later.
+**The phone's camera and the power clean come before everything else on this page:** before the watch, the squat and jumps. The first try needs no app. A program on a Mac reads a video filmed from the side, follows the plate and measures each rep ([step 50](plan.md#50-power-cleans-on-video-on-a-mac)). The phone gets [the same crate](#one-version-for-the-mac-and-the-phone), not a second version.
 
 ### What it gives, for each rep
 
@@ -40,6 +40,17 @@ A video that misses one of these gets its reason and no number, where the progra
 | **Distance and lens** | 3 to 4 m, the normal lens, at hip height, and never moved | The wide lens bends lines at the edges |
 | **Light** | Bright enough for a short exposure | The edge of the plate smears |
 | **The plate** | Seen all the time, floor to catch | Hidden for a moment: the rep is marked rough. Longer: no number |
+
+### One version for the Mac and the phone
+
+`core/crates/bar`, in Rust, does everything after reading the video: finding the plate, following it, and working out the reps. It has no dependencies.
+
+- **It takes one frame at a time,** with the time it was captured, and keeps only the edges it found, never the picture. So a clip at 240 frames a second doesn't fill a phone's memory. It takes at most 2 minutes at that rate.
+- **At the end it gives the reps, or one plain reason.** Never both.
+- **What comes with the clip:** the plate's size (45 cm unless changed), and lean and tilt if they are known.
+- **The lifter's side is asked, but not needed.** The path alone can't tell it: a bar that swings away first looks like one that is pulled in, filmed from the other side. Heights and speeds are the same either way. Only "toward" and "away" need the side, so it can be asked after the result, and changing it measures nothing again.
+
+`tools/bar` adds what only a Mac needs: reading the file with ffmpeg, the report and the command line.
 
 ### Running the Mac program
 
@@ -197,7 +208,7 @@ Phone on a tripod, about 3 m to the side, at the height of the middle of the lif
 
 | Use | What the evidence says | In the app |
 | --- | --- | --- |
-| **Progress at the same weight** | Steady for a person, but an error of 0.06 m/s hides small steps | A line on the exercise's page, once its test has passed: "80 kg moved at 0.52 m/s, 0.45 in October" |
+| **Progress at the same weight** | Steady for a person, but an error of 0.06 m/s hides small steps | A line on the exercise's page, once its test has passed: "80 kg moved at 0.52 m/s, 0.45 in October". Until then earlier sets may stand beside it, each marked rough |
 | **How hard a set was** | Off by under 2 reps in the squat and about 1 in the bench. Failed in the trap bar deadlift. Without a device people are off by about 1 | After a slow set: "Looked like a 9. Right?" The user's tap is the rating. Never offered for a set that looked easy, because a low rating can [speed up the next steps](recommendation.md#next-weight) |
 | **Stopping a set** | Same strength as other plans, less muscle | Off. If turned on, a line after the set: "The last rep was a third slower. One set fewer is fine." It can only make a workout shorter |
 | **Today's max** | Off by 6 to 8% in the squat | Not shown |
@@ -231,6 +242,8 @@ Done in the test app. The pass marks are judgment, set before anyone has measure
 | **M8. Run-up** | 20 jumps off each kind of takeoff, on 2 days, touching a chalk mark | The change in touch height from jump to jump | Hip rise follows it within 2 cm in 9 of 10. Time in the air is noted beside it | Stays rough. Touching a height is the only way that sets a record |
 
 ## 31. The math
+
+**The camera's part for the power clean is built,** in Rust: [`core/crates/bar`](#one-version-for-the-mac-and-the-phone). The rest is still to come: jumps, the watch, and both together.
 
 A package of its own, `packages/Measure`: pure Swift, no dependencies, builds on Linux, reads no clock. Input is numbers with times. It never sees a video, a sensor or a device. Each piece has a function that makes invented signals and one that measures them, so a test compares the two. Same seed, same signal.
 
