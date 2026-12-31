@@ -30,17 +30,21 @@ struct SettingsScreen: View {
             }
             if model.lifts || !model.lifting.workouts.isEmpty {
                 Section {
-                    Toggle(
-                        "Tap me when rest is over",
-                        isOn: Binding(
-                            get: { model.local.tapsWhenRestIsOver == true }, set: { model.setRestTap($0) }))
+                    Picker(
+                        "When rest is over",
+                        selection: Binding(get: { model.restReminder }, set: { model.setRestReminder($0) })
+                    ) {
+                        Text("Nothing").tag(RestReminder.off)
+                        Text("Tap").tag(RestReminder.tap)
+                        Text("Tap and sound").tag(RestReminder.sound)
+                    }
                 } header: {
                     Text("Lifting")
                 } footer: {
                     Text(
                         """
-                        One tap on your wrist between sets. Your watch counts your rest either way. With your \
-                        wrist down, the tap needs Apple Health turned on for the app on your watch.
+                        What your watch does once at the end of each rest. It counts your rest either way. You can \
+                        change this on your watch too: tap the rest during a lift.
                         """)
                 }
             }

@@ -1381,6 +1381,14 @@ public struct Answer: RecordBody {
     /// at it.
     public static let runPlace = "run_place"
 
+    /// What the watch does when the planned rest of a lift is over: `off`, `tap` or `sound`. For good and not for a day.
+    /// No pick looks at it.
+    public static let restReminder = "rest_reminder"
+
+    /// The rest that the user chose on the watch, for good: `exercise` has the ID, and `seconds` how long. The phone puts
+    /// it in the exercise. No pick looks at it.
+    public static let restSeconds = "rest_seconds"
+
     public var day: Day
     public var question: String
     public var workoutUUID: RecordID?

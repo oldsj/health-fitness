@@ -184,6 +184,19 @@ extension LiftRecorder.Heart.Reason {
     }
 }
 
+extension RestReminder {
+    var name: String {
+        switch self {
+        case .off: "Nothing"
+        case .tap: "Tap"
+        case .sound: "Tap and sound"
+        }
+    }
+
+    /// To the question before the first lift.
+    var answer: String { self == .off ? "No" : name }
+}
+
 /// "3:00"
 func clock(_ seconds: Int) -> String {
     Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))

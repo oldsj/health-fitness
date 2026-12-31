@@ -207,7 +207,7 @@ From ⋯ on Today. It holds everything about the user's week, their data, and no
 | Group | Rows |
 | --- | --- |
 | Your week | How many runs, rides, lifts and walks, days you can train, time on those days, "Keep it free" or "My usual rest day" for each of the others, "After a missed day": "Days can move" or "Keep my days", long run day, two workouts in a day, "Ride instead of running for now", "How much": Relaxed, Normal or Aggressive, and for each kind "I like this" or "Only what's needed" |
-| Lifting | Time for a lift, "Lift days always train legs" |
+| Lifting | "When rest is over": Nothing, Tap, or Tap and sound. Time for a lift, "Lift days always train legs" |
 | Easy runs and rides | Heart rate limit, with where it comes from. Length of a ride or walk. Units |
 | Optional logs | The day, with Protein and Drinks. The week's food question. Keep my words. All off at first, each with "Never show this" |
 | Your data | Where your data comes from, what the app found, save a copy, share files for a spreadsheet |
@@ -605,7 +605,7 @@ On the "Run done" screen and the lift summary, the piece snaps into its place in
 | **Digital Crown** | Turns pages. It changes a number only on a screen that is about that number (check-in, change weight), or after the reps were tapped. A small bar by the Crown shows when it's live. One click per rep, point or weight step |
 | **Double Tap** | Always the main button: log the set, go now, done, and Next in a run's part that ends by a tap. Never used for None or for anything in "Something feels wrong" |
 | **Action button** (Ultra) | Starts today's lift, then logs sets |
-| **Haptics** | In a run: [five cues](running.md#cues). In a lift: one short pattern when a set is logged, one light tap when rest ends if that is [turned on](#a-lift-with-long-breaks), one when the changeover moves on by itself, one short one when a piece goes in. None for ordinary taps |
+| **Haptics** | In a run: [five cues](running.md#cues). In a lift: one short pattern when a set is logged, one reminder when rest ends if that is [turned on](#rest-and-its-reminder), one when the changeover moves on by itself, one short one when a piece goes in. None for ordinary taps |
 | **Always On** | See below |
 
 ### Complication and Smart Stack
@@ -619,7 +619,7 @@ On the "Run done" screen and the lift summary, the piece snaps into its place in
 
 It must be at least as quick as StrongLifts. The [speed table](architecture.md#speed-requirements) is the test. Tap through it in the mock-ups.
 
-**Before the first lift** Start explains once why the watch is about to ask for Health: to save the heart rate and the workout. It never asks during a lift, and it never asks for notifications, because it sends none.
+**Before the first lift** Start explains once why the watch is about to ask for Health: to save the heart rate and the workout. Then, once and for good, "When your rest is over: Should your watch tell you?" with Tap, Tap and sound, and No ([more](#rest-and-its-reminder)). Somebody who has answered on the phone isn't asked. Every way to start a lift goes through these questions: the pick, "Do B instead", Lift under the pick, Change today and a workout of the user's own. None of them comes during a lift.
 
 **Start** says what the workout takes, and when it was cut: "A, cut to 6 of 15 sets to fit 40 min", or "still over 40 min" if what is never cut takes longer. One page down are its exercises with their weights, and "Do B instead". That holds until the user asks for something else on the phone.
 
@@ -669,6 +669,19 @@ The last beat stands small at the end of the line with the plates, on the set an
 
 Apple Health never says that reading was refused, so the app doesn't say it either. When nothing is being recorded, the text says that the sets are saved all the same. [When it tries again](architecture.md#how-it-works-on-the-watch).
 
+### Rest and its reminder
+
+A tap on the rest, or "Rest and reminder" in ⋯, opens a page with both:
+
+- **How long,** for the exercise on the screen, in steps of 15 seconds. It holds from now on and next time. On the phone it is "Rest" in the exercise. [The usual ones](recommendation.md#lifting) are longer for heavy and fast lifts. After missed reps it is never less than the rest for that.
+- **When it is over:** Nothing, Tap, or Tap and sound. Choosing one plays it. It holds for every lift, and is in the phone's Settings too. The later choice counts, wherever it was made.
+
+There is one reminder for each rest, and nothing after it. It doesn't come when it would be more than 5 seconds late. "Tap" is three short taps, meant to be felt and not heard. "Tap and sound" is the watch's own haptic for a notification, and is quiet in Silent Mode.
+
+With the wrist down the app can only play it while the watch records the lift. Without that, one notification, "Rest is over", takes its place, on the watch only. So the watch asks for notifications when somebody chooses a reminder, and never otherwise.
+
+**On the locked phone** there is nothing yet. That belongs to the lift screen of the phone. It needs: the same choice (`Reader.restReminder`), the end of the rest (`LiftSession.rested` with `Reader.chosenRests`), permission for notifications on the phone, asked only then, and one device that reminds. The watch does if the lift was started or last logged there. The phone takes its notification back when a set is logged, undone or the lift ends on either device.
+
 ### A lift with long breaks
 
 For someone who lifts at home and does other things in between. [Step 53](plan.md#53-lifting-at-your-own-pace) has built it, but for the split over the day.
@@ -677,7 +690,7 @@ For someone who lifts at home and does other things in between. [Step 53](plan.m
 - **At the end of the day** it is saved as of its last set: with the first look at the watch on a later day, an hour or more after that set. So someone who lifts past midnight goes on. There is no summary the next morning. The phone does the same for a lift from the watch, 4 hours after the last set it knows of, so that tomorrow's pick knows of it while the watch is in a drawer. A set that comes in later is added.
 - **Split over the day:** "Go on with this lift" adds sets to one that was finished today. It counts as one lift. Planned.
 - **The watch's workout session ends** after an hour without a set, to save the battery, and starts again with the next set. The lift itself goes on. Apple Health has one workout for it: the one from after the break covers the whole lift and takes the place of the first.
-- **"Tap me when rest is over"** is a choice in the phone's Settings, off for everyone until they turn it on. The watch gets it with the day. It is one light tap at the end of the planned rest, and nothing else. With the wrist down it needs the workout session, so access to Health. A tap that would come more than 5 seconds late doesn't come.
+- **The reminder at the end of a rest** is a [choice](#rest-and-its-reminder). A break has none of its own.
 - **Rest since the last set** is worked out from the moment each set was logged, so it includes the set itself. The phone shows it beside the set in the history: "5 × 185 lb, after 3:10". Over 15 minutes it says "after a long break". A set that was filled in later has none, nor does the one after it, nor one from another app. Two sets logged within 15 seconds were done earlier, so neither has one.
 - **The Lift tab on the phone** shows the lift that is going on: the last set that came in, and the rest since. Every set is sent as it is logged. Without a connection it stays at the last one it knows.
 - **Rests and breaks count for nothing else:** no load, no weight, no pick.
@@ -695,6 +708,7 @@ For someone who lifts at home and does other things in between. [Step 53](plan.m
 | Whole Lift A, all 12 sets and 11 warm-ups | 25, with Start and Finish. Without warm-ups, 14 |
 | Missed 2 reps | 2 more |
 | Go before the rest is over | 1 |
+| Change the rest or its reminder | 2, and a third for each 15 seconds more |
 | Change the weight | 2 and the Crown |
 | Undo | 1 |
 | Skip an exercise | 2 |
@@ -803,7 +817,7 @@ The log button settles in 0.2 seconds, and the rest only counts. A [piece goes i
 - **Contrast** at least 4.5 to 1 for text in both modes. Higher with Increase Contrast.
 - **Touch targets** at least 44 pt on the phone, cells and past weeks included. On the watch, 40 pt high, except the small top buttons, which get a larger touch area than their drawing.
 - **Timed screens** (changeover, skip reasons) wait for the user when VoiceOver, Switch Control or AssistiveTouch is on.
-- **Haptics and sound:** end of rest is a haptic, a screen change and, if turned on, a sound.
+- **Haptics and sound:** end of rest is a screen change and, if turned on, a haptic, with a sound or without.
 
 ### VoiceOver and large text in the honeycomb
 

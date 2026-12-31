@@ -5,7 +5,7 @@ import Store
 import SwiftUI
 
 /// What the user opens over the lift.
-enum LiftPage { case menu, others, weight, finish, heart }
+enum LiftPage { case menu, others, weight, finish, heart, rest }
 
 /// A lift under way, in place of the other pages. The next set, or the rest before it, is always already on
 /// the screen when the wrist comes up.
@@ -34,6 +34,10 @@ struct LiftScreens: View {
                     if let set = lifting.current { WeightPage(lifting: lifting, set: set, page: $page) }
                 case .finish: FinishPage(lifting: lifting, page: $page)
                 case .heart: HeartPage(lifting: lifting, page: $page)
+                case .rest:
+                    if let exercise = lifting.exercise(of: lifting.current) {
+                        RestPage(lifting: lifting, exercise: exercise, page: $page)
+                    }
                 }
             } else {
                 screen
@@ -133,7 +137,17 @@ private struct SetScreen: View {
             .minimumScaleFactor(0.5)
             HStack(spacing: 6) {
                 SetBlocks(exercise: exercise, current: set.id)
-                if let start = lifting.restStart { RestClock(start: start, seconds: lifting.restSeconds) }
+                if let start = lifting.restStart {
+                    Button {
+                        page = .rest
+                    } label: {
+                        RestClock(start: start, seconds: lifting.restSeconds)
+                            // Easier to hit than it looks.
+                            .padding(.vertical, 12).contentShape(.rect).padding(.vertical, -12)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Changes the rest and its reminder")
+                }
             }
             .frame(height: hasLast ? 18 : 12)
             WeightButton(exercise: exercise, set: set, showsReps: isResting) { page = .weight }

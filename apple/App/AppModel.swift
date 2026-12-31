@@ -48,6 +48,8 @@ final class AppModel {
     private(set) var nextLift: NextLift?
     /// All of them, for the reminder to save a copy.
     private var liftCount = 0
+    /// What the watch does when a rest is over.
+    private(set) var restReminder = RestReminder.off
     /// How many are in the copy that is being saved by hand.
     @ObservationIgnored private var liftsInCopy = 0
     /// How much of Health was read, from 0 to 1, while it is being read.
@@ -155,6 +157,7 @@ final class AppModel {
         local = file.state
         // If that fails, the next look tries again.
         try? store.endLiftsLeftOpen(now: .now, in: .current)
+        try? store.takeRestWishes(on: LocalDate(.now), now: .now)
         known = try store.refresh(health: local.health, now: .now, in: .current)
         (week, guess, hasOldAnswers) = try store.read {
             (try WeekSettings($0), try $0.weekGuess(), try $0.hasOldAnswers())
@@ -165,6 +168,7 @@ final class AppModel {
             lifting = try Lifting(reader)
             liftGoingOn = try reader.liveLift()
             liftCount = try reader.liftCount()
+            restReminder = try reader.restReminder(wasOn: local.tapsWhenRestIsOver == true) ?? .off
             nextLift =
                 known.hasPlan
                 ? try reader.nextLift(lifting, for: pick, wishes: local.liftWishes, now: .now)
@@ -308,12 +312,9 @@ final class AppModel {
         save { try $0.answer(Question.nothingOlder(.workouts), .bool(isSo), on: known.today) }
     }
 
-    /// "Tap me when rest is over". The watch gets it with the day.
-    func setRestTap(_ isOn: Bool) {
-        _ = attempt("That wasn't saved") {
-            try file.update { $0.tapsWhenRestIsOver = isOn ? true : nil }
-            try loadChange()
-        }
+    /// On the watch it can be changed too, and the later one counts.
+    func setRestReminder(_ reminder: RestReminder) {
+        save { try $0.save(reminder, on: LocalDate(.now), now: .now) }
     }
 
     /// What the rules would say after a change, without saving it.
@@ -831,7 +832,8 @@ final class AppModel {
         #endif
         return try exchange.day(
             known.snapshot, lastNight: known.lastNight, wishes: local.liftWishes, past: known.pastFacts,
-            tapsWhenRestIsOver: local.tapsWhenRestIsOver == true, again: again, now: .now)
+            // For a watch with a version that knows no more than this.
+            tapsWhenRestIsOver: restReminder != .off, again: again, now: .now)
     }
 
     private func receive(_ message: Data) {

@@ -6,26 +6,41 @@ import SwiftUI
 
 // MARK: Before the first lift
 
-/// Why the watch is about to ask for Health.
+/// Why the watch is about to ask for Health, and once whether it should say when a rest is over.
 struct LiftAccess: View {
     let lifting: LiftModel
     let onDone: () -> Void
     @State private var isAsking = false
 
     var body: some View {
-        Message(
-            title: "Before your first lift",
-            text: "Allow Health, so the watch can save your heart rate and the workout."
-        ) {
-            Button("OK") {
-                isAsking = true
-                Task {
-                    await lifting.ask()
-                    onDone()
+        Group {
+            if lifting.questions.first == .reminder {
+                Message(title: "When your rest is over", text: "Should your watch tell you?") {
+                    ForEach([RestReminder.tap, .sound, .off], id: \.self) { choice in
+                        Button(choice.answer) { answer { await lifting.choose(choice) } }
+                    }
+                    .buttonStyle(QuietButton(minHeight: 44))
+                    Text("Change it in a lift with a tap on the rest.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            } else {
+                Message(
+                    title: "Before your first lift",
+                    text: "Allow Health, so the watch can save your heart rate and the workout."
+                ) {
+                    Button("OK") { answer { await lifting.ask() } }.buttonStyle(.main)
                 }
             }
-            .buttonStyle(.main)
-            .disabled(isAsking)
+        }
+        .disabled(isAsking)
+    }
+
+    private func answer(_ save: @escaping () async -> Void) {
+        isAsking = true
+        Task {
+            await save()
+            isAsking = false
+            if lifting.questions.isEmpty { onDone() }
         }
     }
 }
@@ -94,12 +109,78 @@ struct LiftMenu: View {
                         lifting.skipWarmUps()
                     }
                 }
+                Button("Rest and reminder") { page = .rest }
                 Button("Finish the lift") { page = .finish }
             }
             .buttonStyle(QuietButton(minHeight: 44))
             .scenePadding(.horizontal)
         }
         .closeButton { page = nil }
+    }
+}
+
+/// How long to rest after the sets of this exercise, and what happens then. Both hold from now on.
+struct RestPage: View {
+    let lifting: LiftModel
+    let exercise: LiftSession.Exercise
+    @Binding var page: LiftPage?
+    /// Saved a moment after the last tap.
+    @State private var seconds: Int?
+
+    var body: some View {
+        let now = seconds ?? lifting.restSeconds(of: exercise)
+        ScrollView {
+            VStack(spacing: 5) {
+                Text("Rest for \(exercise.plan.name.lowercased())")
+                    .font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.6)
+                HStack(spacing: 4) {
+                    step("minus", "Shorter", now - LiftSession.restStep)
+                    Text(clock(now))
+                        .font(.system(.title, weight: .heavy).width(.expanded).monospacedDigit())
+                        .lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: .infinity)
+                        .accessibilityLabel("Rest \(clock(now))")
+                    step("plus", "Longer", now + LiftSession.restStep)
+                }
+                Text("When it is over").font(.footnote).foregroundStyle(.secondary).padding(.top, 4)
+                ForEach(RestReminder.allCases, id: \.self) { choice in
+                    let isChosen = (lifting.reminder ?? .off) == choice
+                    Button {
+                        Task { await lifting.choose(choice) }
+                    } label: {
+                        HStack(spacing: 4) {
+                            if isChosen { Image(systemName: "checkmark").font(.footnote.bold()) }
+                            Text(choice.name)
+                        }
+                    }
+                    .buttonStyle(QuietButton(minHeight: 40))
+                    .accessibilityAddTraits(isChosen ? .isSelected : [])
+                }
+            }
+            .scenePadding(.horizontal)
+        }
+        .closeButton { page = nil }
+        .task(id: seconds) {
+            guard seconds != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            save()
+        }
+        // Also when the wrist goes down.
+        .onDisappear(perform: save)
+    }
+
+    private func save() {
+        if let seconds { lifting.setRest(seconds, of: exercise) }
+    }
+
+    private func step(_ symbol: String, _ name: String, _ new: Int) -> some View {
+        Button {
+            seconds = new
+        } label: {
+            Image(systemName: symbol).font(.title3.bold())
+        }
+        .buttonStyle(QuietButton(minHeight: 44, sides: 2))
+        .frame(width: 44)
+        .disabled(!LiftSession.restBounds.contains(new))
+        .accessibilityLabel(name)
     }
 }
 
