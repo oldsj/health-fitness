@@ -35,7 +35,11 @@ struct GymEditor: View {
                         "The usual ones are filled in. Check them against your gym. Lifts you've done keep their unit."
                     )
                 }
-                PlateRows(plates: $gym.plates, unit: gym.unit)
+                if model.phoneLift != nil {
+                    PlateInventory(gym: $gym)
+                } else {
+                    PlateRows(plates: $gym.plates, unit: gym.unit)
+                }
                 Section("Dumbbells") {
                     NavigationLink {
                         WeightList(title: "Dumbbells", unit: gym.unit, weights: $gym.dumbbells)
