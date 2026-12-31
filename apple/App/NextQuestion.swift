@@ -93,8 +93,7 @@ struct MissingDaysQuestion: View {
             "Keep readings that Apple Health doesn't have?",
             note: """
                 The app has \(what), from \(missing.from.date.longText()) to \
-                \(missing.through.date.longText()). Apple Health on this iPhone doesn't have them now. If you didn't \
-                delete them yourself, keep them.
+                \(missing.through.date.longText()). If you didn't delete them yourself, keep them.
                 """
         ) {
             Button {

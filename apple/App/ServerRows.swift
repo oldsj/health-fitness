@@ -31,9 +31,8 @@ private struct ServerSection: View {
                 Text("Is what is on this server yours?").font(.headline)
                 Text(
                     """
-                    The server has somebody's training or readings, and none of the lifts or workouts on this iPhone \
-                    are among them. So this can be the key of somebody else. Nothing was sent, and nothing was taken \
-                    from there.
+                    It has somebody's training or readings, but no lift or workout from this iPhone. So this can be \
+                    somebody else's key. Nothing was sent, and nothing was taken from there.
                     """)
                 Button("It's mine. Bring them together") { model.bringTogether(with: user) }
                 Button("It isn't mine. Stop sending") { model.stopSending() }

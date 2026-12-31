@@ -117,11 +117,11 @@ struct TodayPage: View {
     @ViewBuilder private var waitingForServer: some View {
         if let server = model.server {
             VStack(spacing: 10) {
-                Text("Getting your sore spots, lifts and answers from your server").font(.headline)
+                Text("Getting sore spots and lifts from your server").font(.headline)
                 Text(
                     """
-                    Today's workout is suggested once they are here, because a sore spot can rule one out. This needs \
-                    a connection. To go on without them, tap Stop sending in Settings.
+                    Today's workout comes after that, because a sore spot can rule one out. To go on without them, \
+                    tap Stop sending in Settings.
                     """
                 )
                 .foregroundStyle(.quietText)
@@ -137,7 +137,7 @@ struct TodayPage: View {
     /// A phone that was used before goes on with what it knows, and today is made again when the rest is here.
     @ViewBuilder private var stillGetting: some View {
         if model.server?.link?.isGettingRest == true, !known.waitsForServer {
-            Text("Still getting sore spots, lifts and answers from your server. Today can change by them.")
+            Text("Still getting sore spots and lifts from your server. Today can still change.")
                 .font(.subheadline)
                 .foregroundStyle(.quietText)
                 .multilineTextAlignment(.center)
@@ -869,6 +869,7 @@ struct SafetyLines: View {
     var body: some View {
         ForEach(lines, id: \.self) {
             Text($0).font(.callout.weight(.semibold)).multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
         }
     }
 }

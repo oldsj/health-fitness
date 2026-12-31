@@ -23,8 +23,8 @@ struct OwnPage: View {
                     .accessibilityAddTraits(.isHeader)
                 if known.needsWeek { small("On your phone, say what you want in it.") }
                 if known.waitsForServer {
-                    small("Your phone is getting your sore spots and lifts.")
-                    small("You can record a workout meanwhile.")
+                    // Short, so that the first button is in sight on the smallest watch.
+                    small("Your phone is still getting sore spots.")
                 } else if let wait = known.waitForPlan {
                     small(wait.words.capitalizedFirst)
                 }
