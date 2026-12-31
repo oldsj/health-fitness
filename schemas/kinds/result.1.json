@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/result.1.json",
+  "description": "A time, a lift or a jump that the user typed in, or that came from a file. With a source, the record's ID is made from source and source_key.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "day",
+    "what",
+    "value_milli",
+    "unit",
+    "method"
+  ],
+  "dependentRequired": {
+    "source": [
+      "source_key"
+    ],
+    "source_key": [
+      "source"
+    ]
+  },
+  "properties": {
+    "day": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "what": {
+      "description": "Such as run_mile, jump_broad, or lift_ and the exercise.",
+      "$ref": "../common.json#/$defs/name"
+    },
+    "value_milli": {
+      "description": "Whole thousandths of the unit it was typed in. Never converted.",
+      "type": "integer"
+    },
+    "unit": {
+      "enum": [
+        "s",
+        "cm",
+        "in",
+        "kg",
+        "lb"
+      ]
+    },
+    "reps": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 999
+    },
+    "method": {
+      "description": "Such as race_clock, hand_timed or tape.",
+      "$ref": "../common.json#/$defs/name"
+    },
+    "race": {
+      "type": "boolean"
+    },
+    "workout_uuid": {
+      "$ref": "../common.json#/$defs/id"
+    },
+    "exercise_id": {
+      "description": "The user's own exercise.",
+      "$ref": "../common.json#/$defs/id"
+    },
+    "source": {
+      "$ref": "../common.json#/$defs/name"
+    },
+    "source_key": {
+      "description": "What it is called there.",
+      "$ref": "../common.json#/$defs/text"
+    },
+    "note": {
+      "$ref": "../common.json#/$defs/text"
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "unit": {
+          "enum": [
+            "s",
+            "cm",
+            "in"
+          ]
+        },
+        "value_milli": {
+          "minimum": 1,
+          "maximum": 1000000000
+        }
+      }
+    },
+    {
+      "properties": {
+        "unit": {
+          "enum": [
+            "kg",
+            "lb"
+          ]
+        },
+        "value_milli": {
+          "minimum": -10000000,
+          "maximum": 10000000
+        }
+      }
+    }
+  ]
+}

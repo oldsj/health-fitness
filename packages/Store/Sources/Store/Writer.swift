@@ -502,7 +502,7 @@ public final class Writer {
             } else {
                 try write(new)
                 if old == nil { result.added += 1 } else { result.updated += 1 }
-                if incoming.kind.isUserInput { result.hasNewInput = true }
+                if incoming.isUserInput { result.hasNewInput = true }
             }
             if let sender {
                 // Of a record that nothing replaces, the sender keeps its version too. Ours doesn't go
@@ -626,7 +626,7 @@ public final class Writer {
         try write(record)
         let key = Key(kind: record.kind, id: record.id)
         if changed.updateValue(record, forKey: key) == nil { order.append(key) }
-        if record.kind.isUserInput { try raiseInputCounter() }
+        if record.isUserInput { try raiseInputCounter() }
     }
 
     private func write(_ record: Record) throws {

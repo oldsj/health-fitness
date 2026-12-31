@@ -38,7 +38,7 @@ private struct Client {
 }
 
 private func invented() throws -> Data {
-    let file = URL(filePath: #filePath).appending(path: "../../../../../vectors/store/export-7.json")
+    let file = URL(filePath: #filePath).appending(path: "../../../../../vectors/store/export-8.json")
     return try Data(contentsOf: file.standardized)
 }
 

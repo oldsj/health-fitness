@@ -15,6 +15,7 @@ public enum Kind: String, CaseIterable, Sendable {
     // Worked out from Health
     case dailyMetric = "daily_metric"
     case workout
+    case runEffort = "run_effort"
     // Recorded by our app
     case runSession = "run_session"
     // Only the user knows
@@ -23,6 +24,7 @@ public enum Kind: String, CaseIterable, Sendable {
     case painCheck = "pain_check"
     case visit, answer
     case userOverride = "user_override"
+    case result
     // Lifting
     case gym, exercise
     case routineVersion = "routine_version"
@@ -46,6 +48,7 @@ public enum Kind: String, CaseIterable, Sendable {
         case .notice: Notice.self
         case .dailyMetric: DailyMetric.self
         case .workout: Workout.self
+        case .runEffort: SavedRunEffort.self
         case .runSession: RunSession.self
         case .dayFeel: DayFeel.self
         case .painIssue: PainIssue.self
@@ -53,6 +56,7 @@ public enum Kind: String, CaseIterable, Sendable {
         case .visit: Visit.self
         case .answer: Answer.self
         case .userOverride: UserOverride.self
+        case .result: SavedResult.self
         case .gym: SavedGym.self
         case .exercise: SavedExercise.self
         case .routineVersion: RoutineVersion.self
@@ -63,8 +67,8 @@ public enum Kind: String, CaseIterable, Sendable {
         }
     }
 
-    /// Something only the user can say, and that a pick depends on.
-    var isUserInput: Bool {
+    /// Something only the user can say, and that a pick depends on. Not a `result`: no pick looks at one.
+    fileprivate var isUserInput: Bool {
         switch self {
         case .dayFeel, .painIssue, .painCheck, .visit, .answer, .userOverride, .goal, .handMove: true
         default: false
@@ -76,9 +80,9 @@ public enum Kind: String, CaseIterable, Sendable {
     public var goesToServer: Bool {
         switch self {
         case .profile, .config, .availability, .goal, .planWeek, .plannedSession, .firstPlan, .handMove,
-            .issuedPlan, .notice, .dailyMetric, .workout, .runSession, .dayFeel, .painIssue, .painCheck,
-            .visit, .answer, .userOverride, .gym, .exercise, .routineVersion, .trackEvent, .liftEvent, .pick,
-            .pickStart:
+            .issuedPlan, .notice, .dailyMetric, .workout, .runEffort, .runSession, .dayFeel, .painIssue,
+            .painCheck, .visit, .answer, .userOverride, .result, .gym, .exercise, .routineVersion,
+            .trackEvent, .liftEvent, .pick, .pickStart:
             true
         }
     }
@@ -178,6 +182,15 @@ public struct Record: Hashable, Sendable {
     public let body: JSON?
 
     static let keys: Set = ["kind", "id", "schema", "edited_at", "device_id", "deleted", "body"]
+
+    /// Something only the user can say, and that a pick depends on.
+    var isUserInput: Bool {
+        if kind == .answer, case .object(let fields) = body, fields["question"] == .string(Answer.notARecord)
+        {
+            return false
+        }
+        return kind.isUserInput
+    }
 
     init(kind: Kind, id: RecordID, editedAt: Moment, deviceID: RecordID, body: JSON?) {
         self.kind = kind

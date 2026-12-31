@@ -489,7 +489,10 @@ workout        (type, started_at, ended_at, day, tz, source_bundle, group_id, co
                 planned_session_id, lift_session_id)              -- id: the UUID in Health
                -- effort_source: user | apple | default
                -- indoor: missing if Health doesn't say     active_min: without pauses
-run_effort     -- best stretches of each run. Release 2, see records.md
+run_effort     (workout_uuid, day, method_version, trusted, indoor, efforts_json)
+               -- best stretches of a run, one row each. Fixed ID from the workout, see records.md
+result         (day, what, value_milli, unit, reps, method, race, workout_uuid, exercise_id,
+                source, source_key, note)                         -- typed in, or from a file
 health_day     (kind, day, value, min, max, unit)                 -- key: kind and day. On the phone only
                -- no record: never synced, exported or in a copy, see health.md
 
@@ -684,6 +687,8 @@ A lift is an append-only list of events (`lift_event`): started, set logged, set
 | Data | Written by | Rule |
 |---|---|---|
 | Health-derived rows | Phone | Rebuilt from Health. Latest calculation replaces |
+| Best stretches of a run | Phone | Later one wins. Deleted when the run leaves Health |
+| Typed results | Phone | Later edit wins, and a deletion is an edit |
 | Pain check-in | Either | One per issue, day and moment, and one per workout after a session. The later answer wins for each number, and a question not asked changes nothing. Reports of signs from both sides are kept, and taking back covers only the reports they were shown. Pain of 7 or more is saved as the sign `severe_pain` too, because the later number can be lower |
 | Pain issue | Phone | Latest edit wins, but the signs given at opening merge like those of a check-in, and closing or reopening by its own time. `Store` refuses an edit on the watch, so an old copy there can't undo a corrected tissue. The same area and side opened on two phones on one day is merged into one |
 | Pain state | Whoever runs `decide` | Not synced. Each device recalculates it from the merged check-ins. If the devices disagree, the more careful state holds until then |

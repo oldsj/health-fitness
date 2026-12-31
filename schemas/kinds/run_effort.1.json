@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/run_effort.1.json",
+  "description": "The best stretches of one run in Health. The record's ID is made from the run's.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "workout_uuid",
+    "day",
+    "method_version",
+    "trusted",
+    "efforts"
+  ],
+  "properties": {
+    "workout_uuid": {
+      "$ref": "../common.json#/$defs/id"
+    },
+    "day": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "method_version": {
+      "description": "A row from an older method is worked out again.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "trusted": {
+      "description": "The distance samples add up to the run.",
+      "type": "boolean"
+    },
+    "indoor": {
+      "description": "Left out if Health doesn't say.",
+      "type": "boolean"
+    },
+    "efforts": {
+      "description": "Sorted by what, each once.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "what",
+          "seconds"
+        ],
+        "properties": {
+          "what": {
+            "description": "Such as run_mile.",
+            "$ref": "../common.json#/$defs/name"
+          },
+          "seconds": {
+            "description": "By the clock, also through a pause.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        }
+      }
+    }
+  }
+}

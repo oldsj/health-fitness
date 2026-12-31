@@ -63,11 +63,13 @@ const KINDS: &[(&str, Merge, Files)] = &[
         &[(1, schema!("kinds/planned_session.1"))],
     ),
     ("profile", Latest, &[(1, schema!("kinds/profile.1"))]),
+    ("result", Latest, &[(1, schema!("kinds/result.1"))]),
     (
         "routine_version",
         AddOnly,
         &[(1, schema!("kinds/routine_version.1"))],
     ),
+    ("run_effort", Latest, &[(1, schema!("kinds/run_effort.1"))]),
     (
         "run_session",
         Latest,

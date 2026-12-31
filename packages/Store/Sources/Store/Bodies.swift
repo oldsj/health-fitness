@@ -1372,6 +1372,10 @@ public struct Answer: RecordBody {
     /// until a doctor allows everything, so a version that doesn't know this allows no training at all.
     public static let doctorAllowsEasy = "doctor_allows_easy"
 
+    /// About a run, or about one exercise in a lift: `true` is "Not a record", `false` is "It's right", and anything
+    /// else takes that back. No pick looks at it.
+    public static let notARecord = "not_a_record"
+
     public var day: Day
     public var question: String
     public var workoutUUID: RecordID?

@@ -62,7 +62,7 @@ fi
 ```sh
 cat >.wrangler/verify/ask.sh <<'EOF'
 run=.wrangler/verify
-records=../vectors/store/export-5.json   # invented, one of every kind
+records=../vectors/store/export-8.json   # invented, one of every kind
 # ask <method> <path> <token from Access> [body] [operator key]
 ask() { curl -sS -w '%{stderr}\n%{http_code}\n' -X "$1" "$(cat $run/url)/v1/$2" -H "cf-access-jwt-assertion: $3" -d "${4-}" -H "authorization: Bearer ${5-}"; }
 ops() { ask "$1" "ops/$2" "$(cat $run/access-token)" "${3-}" "$(cat $run/operator-key)"; }
@@ -213,6 +213,7 @@ xcrun simctl io $phone screenshot <file in your scratch folder>.png
 - **Without `-invented`** the app asks the simulator's Health, which is empty: "No data found. Check permissions."
 - **`-lastNight poor`** (or `short`, `missing`, `batteryRanOut`, `withoutHeart`) changes the last invented night. `SIMCTL_CHILD_TZ=<zone>` before `xcrun simctl launch`, with a zone where it is 5 to 10 AM now, shows "Waiting for last night's sleep".
 - **`-pastRace 9`** adds a half marathon 9 days ago that nobody named as a race, so Today asks about it first.
+- **`-records YES`** with `-invented runner` adds an invented history of bests, once: a new best in a lift yesterday and in a 5K two days ago, and a mile four days ago that looks too fast.
 - **Settings, "Test copy"** switches the invented person and last night, loads a sore spot from `vectors/pain.json`, does today's workout after 4 seconds, so that you can watch the piece go in, or starts over.
 - **A race:** the Plan tab sets one. Settings, "Test copy", "Set an invented race" has race day, race week, best effort and the days after a race.
 - **To tap through it,** use a small UI test project in your scratch folder, not in the repo.
