@@ -355,7 +355,7 @@ Tap “Sideways ×4” for true proportions. The optional question about the lif
 - The rest bar at the bottom counts up, [quietly](#a-lift-with-long-breaks), names the next set with its reps and weight, and has "Start set 1".
 - Reps always say whose they are: planned for the next set, or done in the last one. After a warm-up there are none of the last one.
 - A line about the other device only when it is really out of step for more than a few seconds: "Your watch is one set behind". Not when it is only out of reach.
-- One question at the end, or in a rest, if a set was logged on both a minute or more apart: "Set 3 was logged twice, 4 minutes apart. Was that one set or two?"
+- One question at the end, or in a rest, if the two hadn't heard of each other and the app can't tell: "Set 3 was logged on both, 40 seconds apart. Was that one set or two?" Or, if they showed different sets: "Sets 2 and 3 were logged 5 seconds apart. Was that one set or two?"
 
 **One exercise over time.** A sentence first ("Your top set went from 155 to 180 lb since mid-December"), then Top weight, Est. max or Volume, then [bests](records.md#lifts) and sessions. An estimated max says which set it came from, and stands apart from what was lifted.
 

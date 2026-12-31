@@ -308,18 +308,19 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 
 A lift can be started and logged on the phone, on the watch, or on both at once. `LiftFlow` in `apple/AppLogic` is what is on the screen and what each tap does, and both apps run that one. `LiftModel` on the watch and `PhoneLift` on the phone only add haptics, a timer and Apple Health. No screen on the phone uses it yet: a debug build turns it on with `-phoneLift YES`.
 
-**A set is never lost and never counts twice,** because of four rules:
+**No set is lost, and none counts twice without a question,** because of five rules:
 
 1. A tap names the set that it was shown for. The same set from the other device is the same set, whenever it arrives.
 2. A tap is on disk before the screen follows. It looks at the lift as it is on disk, not as it was drawn.
 3. When the other device changes the screen, a tap in the next 1.5 seconds does nothing here, because it was meant for the screen before. The same tap for the set that was shown before finds it done.
 4. What was logged goes to the other device until it is confirmed, as [every record does](#what-still-has-to-be-sent).
+5. Nothing is ever copied or taken back to bring the two together. What the lift is, is worked out from [everything that both know](#one-lift-with-two-starts).
 
 | What happens | Result |
 |---|---|
 | The same set is tapped on both, at once or out of reach | One set |
-| The same set is logged on both, a minute or more apart | One set, and `LiftFlow.loggedTwice` has the question whether it was two. Only the user knows. It is there in a rest or at the end, never before a set |
-| Out of reach, one shows set 2 and the other still set 1. The user does one set and taps on both | One set, set 2, and no question. Nobody does two sets of an exercise within a minute, so the late log of set 1 says nothing about it |
+| The same set is logged on both, 15 seconds or more apart | One set, and `LiftFlow.loggedTwice` has the question whether it was two. Only the user knows. It is there in a rest or at the end, never before a set |
+| Out of reach, one shows set 2 and the other still set 1. The user does one set and taps on both | One set, set 2, and no question if set 1 was logged on the first one before. Otherwise two sets and the question |
 | A tap comes while the screen changes to the next set | Nothing. The next set is never logged unseen |
 | One corrects the reps, the other logs the set as planned, in any order | The correction |
 | One takes a set back that the other logged too, and hasn't heard of that | The set stays, because the other log says that it was done |
@@ -330,14 +331,24 @@ A lift can be started and logged on the phone, on the watch, or on both at once.
 | One skips an exercise while the other logs a set of it | The set counts, and the exercise isn't skipped |
 | One finishes while the other is out of reach and goes on | The lift is over on both once they meet, with every set in it |
 | Start is tapped where a lift is under way | It joins that lift |
-| Both start the same lift out of reach | [One lift](#lift-log), put together without a question. A set that was logged in both within a minute counts once |
+| Both start the same lift out of reach, also with plans that differ | [One lift](#one-lift-with-two-starts), without a question. The sets count as if there had been one start |
 | Messages come late, twice, in another order or not at all | No difference, once all have arrived |
 | An app is killed, at any moment | It opens with the same set or rest. What was tapped is there, and goes out again |
-| The clocks differ | The order of events never uses a clock. A rest never starts in the future |
+| The clocks differ | The order of events never uses a clock. A rest never starts in the future. Which logs are one set goes by corrected times |
 
-Two lifts of *different* workouts, started out of reach, both stay. And one case can't be told apart: both start the same lift out of reach, the same set is tapped on both, and their clocks differ by more than a minute. Then it is there twice, as an added set that can be taken back. The same goes for one set that was tapped on both out of reach, while they showed different sets that neither had logged before, such as after skipping the warm-ups on one of them.
+Two lifts of *different* workouts, started out of reach, both stay.
 
-**What goes between them.** The events of the lift go as they always did. What the user chooses before a set is no event: another exercise first, other reps, or no more rest. That is `NextUp`, in the same messages, and it ends with the next logged set. Each message also says how many events of the lift its sender has.
+**What goes between them.** The events of the lift go as they always did. What the user chooses before a set is no event: another exercise first, other reps, or no more rest. That is `NextUp`, in the same messages, and it ends with the next logged set. Each message also says how many records of the lift its sender has, and when it was sent.
+
+**One set or two.** Nobody does two sets within 15 seconds, not even with the shortest rest. So two logs that close are one set, and all others that could be one are asked about (`LiftSession.loggedTwice` in `OneOrTwo.swift`):
+
+| Two logs, one on each device, that hadn't heard of each other | Under 15 seconds apart | More |
+|---|---|---|
+| Of the same planned set | One | Count as one, and the user is asked |
+| Of the same planned set, and one of them is that close to the log of another set on the other device | One with that other log | |
+| Of different sets, each the only log of its set | Count as two, and the user is asked. Somebody may be catching up | Two |
+
+The clocks of a phone and its watch are nearly the same, but nobody promises that. Each message has the time that it was sent, by its sender's clock, and it can't arrive before that. So each one says how far the other clock is ahead at least, and what the other device found says how much it is at most (`Clocks`). A message each way that didn't have to wait gives that to a second. Until then no two logs are taken as one by their times, and the user is asked instead. Only the device that knows says so, in [a fact](#one-lift-with-two-starts), and reading a lift never looks at a clock again.
 
 **In step** is `Store.inStep`. It asks what the other device has confirmed, not whether it can be reached. Out of reach with nothing new, both still show the same, and there is nothing to say. Something on its way for more than 8 seconds is worth a line on the screen: "apart", since when, and which of the two is behind.
 
@@ -691,6 +702,7 @@ unsent         (peer_id, kind, id, number)                        -- not confirm
 - **A new sore spot on the watch** can't be described there, so it isn't an issue. The watch saves an `answer` for the day with the question `new_sore_spot` (`Answer.newSoreSpot`) and the value `true`. `Core` gives no run that day, and the phone asks the user to describe it.
 - **"Yes, but only easy for now"** after an emergency sign is an `answer` with the question `doctor_allows_easy` (`Answer.doctorAllowsEasy`). Its value lists the reports that the user was shown, `[{at, device_id}]`. The reports themselves stay on until a doctor allows everything, so a version of the app that doesn't know this answer sees an open emergency and allows no training. A report that comes later isn't in the list, so it counts in full.
 - **"There is nothing older"** is an `answer` too, with the question `nothing_older_workouts` or `nothing_older_nights` and the value `true`. It holds for good, not only for its day, until a later one says `false`. So do [`rest_reminder` and `rest_seconds`](#how-it-works-on-the-watch), and [`plate_looks`](#lifting), which no pick looks at.
+- **Two starts that are one lift, and two logs that are one set,** are an `answer` with the question [`same_lift` or `same_set`](#one-lift-with-two-starts). No pick looks at them.
 - **"Keep Tuesday as a rest day"** is an `answer` on that day, with the question `keep_rest` and the value `true`, or `false` once the day is opened again.
 
 ### Where each result lives
@@ -833,18 +845,34 @@ A lift is an append-only list of events (`lift_event`): started, set logged, set
 - Merging means keeping all events from both sides. Applying one twice does nothing. A lift shows up once its `started` event has arrived.
 - Undo and discard name the logs that the user saw. A log they didn't see stays.
 - Pain holds an exercise until the user resumes it, whatever else is logged in it, before or after, on either device. Its outcome is `held`, and the lift goes on with the other exercises.
-- A set from a merged lift has its own ID, and names the open set whose place it takes (`instead_of`). If that one is logged too, both are shown.
+- A correction names the log that it is about by its time (`done_at`). It goes with that log if it turns out to be of another set, and it is over if that log is taken back and the set is done again.
+- Old events can have `instead_of`: a set that was copied from another lift, with the open set whose place it takes. If that one is logged too, both are shown. The app doesn't write them anymore.
 - An event's time is only for the rest timer and the end of the lift.
 
 | Phone and watch disagree | Result |
 |---|---|
-| Both log the same set | One set. The later event wins and the earlier stays in the log. If they are a minute or more apart, `Set.secondLog` says so. Unless the later one came within a minute of the log of another set of the exercise on the other device: then it was a tap for that one, and it changes nothing |
+| Both log the same set | One set. The later event wins and the earlier stays in the log. `LiftSession.unsure` has the two until [somebody says](#one-lift-on-the-phone-and-the-watch) whether it was one set |
 | One corrects a set, the other logs it | The correction, whichever comes later: the other device didn't know of it |
+| One takes a set back and does it again, the other corrects the first log | The new log |
 | One changes the weight while the other logs | The logged set keeps the weight it was logged with |
 | One skips an exercise, the other logs a set in it | The exercise is not skipped. A logged set is never hidden. If it was skipped for pain, its weight still doesn't change |
 | One finishes, then a late set arrives | The set is added and the end time moves if needed |
 | One discards, the other has newer sets, or logs one later | Nothing is discarded. Ask the user |
-| Both start the same planned lift while apart | Two sessions. One without logged sets isn't shown. If both have some, the phone puts them together as soon as it knows both. Nobody is asked, because nothing is left out: it copies the sets of one into the other, and what comes in later for the old one too. A set that was logged in both within a minute is one. Pain, notes, effort and the workout in Health go along. Each device plans with its own pick, so the same lift can have two plans: the same workout on the same day, at the same time, counts as the same lift |
+| Both start the same planned lift while apart | One lift with two starts, as soon as one of the devices knows both |
+
+#### One lift with two starts
+
+Each device plans with its own pick, and can have an older copy of the workout. So a lift that both start out of reach has two `started` events, with two plans. The same workout on the same day, at the same time, is the same lift.
+
+**That they are one is a fact, and nothing else changes.** It is an `answer` with the question `same_lift`, and its value lists the IDs of the starts. Either device writes it as soon as it knows both, and it can be there any number of times. No event is copied, and neither lift is discarded. `LiftSession` reads the events of all starts together:
+
+- The start that was first by its time leads, and the lift has its ID. The ID of the other one finds the same lift.
+- The first set of an exercise is the first set of that exercise in the other plan, the second the second, and so for warm-ups. Exercises and sets that only the other plan has come after the rest, as added ones, which can't be missed.
+- An end on either side ends the lift. So does pain for its exercise. Whoever takes that back says so in every start that they know of, so nobody takes back what they hadn't heard.
+
+**Whether two logs are one set** is the other fact: an `answer` with the question `same_set` and the value `{lift, logs, is_one, by_clock}`. `logs` are the IDs of the two events, so the same answer on both devices is one answer. The latest counts, and what the user says counts more than `by_clock`. A log that is another set than the one it was tapped for goes to the next open set of the exercise, or becomes one more, with an ID made from that of the event.
+
+**Why no events.** An app from before this refuses a kind of event that it doesn't know, and passes on such an answer, [as with colors](#lifting). It shows two lifts until it is updated, and then the same as the other device: `Store.sortOut` brings the rows up to date. The server's tools read lifts by the same rules, in `one_lift.rs`, and `vectors/two-starts.json` checks that both come to the same.
 
 ### Everything else
 
