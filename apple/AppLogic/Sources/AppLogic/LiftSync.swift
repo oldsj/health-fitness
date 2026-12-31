@@ -42,6 +42,44 @@ struct LiftNote: Codable, Equatable, Sendable {
     var isRecorded: Bool?
     /// It says that a message came in, so it needs no answer itself.
     var isAnswer: Bool?
+    /// When it was sent, by the clock of the sender, and what the sender knows of the other clock. See `Clocks`.
+    var sentAt: Date?
+    var ahead: Double?
+}
+
+/// How many seconds the clock of the other device is ahead of this one's. A message never arrives before it was sent, so
+/// each one says how much it is at least. What the other device found in the same way says how much it is at most.
+struct Clocks: Codable, Equatable, Sendable {
+    var atLeast: Double
+    var atMost: Double?
+    var since: Date
+
+    init?(_ note: LiftNote, after old: Clocks?, now: Date) {
+        guard let sentAt = note.sentAt else { return nil }
+        let new = sentAt.timeIntervalSince(now)
+        (atLeast, atMost, since) = (new, note.ahead.map { -$0 }, now)
+        // They run at the same speed, but the user or the system can set one.
+        guard let old, (0..<86_400).contains(now.timeIntervalSince(old.since)) else { return }
+        let (least, most) = (max(new, old.atLeast), [atMost, old.atMost].compactMap(\.self).min())
+        if least <= (most ?? least) + 0.01 { (atLeast, atMost, since) = (least, most, old.since) }
+    }
+
+    /// `nil` until a message went each way without waiting long. That takes a second once they are in reach.
+    var ahead: ClosedRange<Double>? {
+        atMost.flatMap { $0 - atLeast < LiftSession.secondsOfOneSet ? atLeast...max(atLeast, $0) : nil }
+    }
+}
+
+extension Clocks? {
+    /// Whether the user did one set at these two times, one by each clock. Nobody does two so soon after each other. `nil`
+    /// if it may be. As long as the clocks aren't known, that goes by what they show.
+    func areOneSet(here: Date, there: Date) -> Bool? {
+        let seconds = here.timeIntervalSince(there)
+        guard let ahead = self?.ahead else { return abs(seconds) < LiftSession.secondsOfOneSet ? nil : false }
+        let ends = [seconds + ahead.lowerBound, seconds + ahead.upperBound]
+        let isIn = ends.map { abs($0) < LiftSession.secondsOfOneSet }
+        return isIn[0] == isIn[1] ? isIn[0] : nil
+    }
 }
 
 /// What a device remembers of all this.
@@ -54,8 +92,9 @@ struct LiftSync: Codable, Equatable, Sendable {
     var isMissingSince: Date?
     /// The lifts that the watch recorded for Health, the last few.
     var recorded: [String] = []
-    /// On the phone: lifts that it put into another one, with that one.
-    var merged: [String: String] = [:]
+    /// On the watch: the last lift from the phone that it tried to record by itself.
+    var tried: String?
+    var clocks: Clocks?
 
     /// So many lifts are remembered. Health is looked after for a week.
     private static let most = 30
@@ -64,28 +103,28 @@ struct LiftSync: Codable, Equatable, Sendable {
         if !recorded.contains(lift) { recorded = (recorded + [lift]).suffix(Self.most) }
     }
 
-    mutating func isMerged(_ second: RecordID, into first: RecordID) {
-        if merged.count >= Self.most { merged = [:] }
-        merged[second.text] = first.text
+    /// What this device has to say about a lift.
+    func note(on lift: LiftSession, events: Int, now: Date) -> LiftNote {
+        LiftNote(
+            lift: lift.id.text, events: events, nextUp: nextUp.flatMap { lift.isStarted(as: $0.lift) ? $0 : nil },
+            isRecorded: isRecorded(lift) ? true : nil, sentAt: now, ahead: clocks?.atLeast)
     }
 
-    /// What this device has to say about a lift.
-    func note(on lift: RecordID, events: Int) -> LiftNote {
-        LiftNote(
-            lift: lift.text, events: events, nextUp: nextUp?.lift == lift.text ? nextUp : nil,
-            isRecorded: recorded.contains(lift.text) ? true : nil)
-    }
+    func isRecorded(_ lift: LiftSession) -> Bool { recorded.contains(where: lift.isStarted) }
 
     /// Whether the other device hasn't repeated yet what this one knows about a lift.
-    func hasUnsaid(on lift: String) -> Bool {
-        let said = said?.lift == lift ? said : nil
-        if let nextUp, nextUp.lift == lift, nextUp.isLater(than: said?.nextUp) { return true }
-        return recorded.contains(lift) && said?.isRecorded != true
+    func hasUnsaid(on lift: LiftSession) -> Bool {
+        let said = said.flatMap { lift.isStarted(as: $0.lift) ? $0 : nil }
+        if let nextUp, lift.isStarted(as: nextUp.lift), nextUp.isLater(than: said?.nextUp) { return true }
+        return isRecorded(lift) && said?.isRecorded != true
     }
 
     /// Takes in what the other device said. Returns whether that changes anything here.
     mutating func hear(_ note: LiftNote, events: Int, now: Date) -> Bool {
         let before = self
+        clocks = Clocks(note, after: clocks, now: now) ?? clocks
+        var note = note
+        (note.sentAt, note.ahead) = (nil, nil)
         if let next = note.nextUp, next.isLater(than: nextUp) { nextUp = next }
         if note.isRecorded == true { isRecorded(note.lift) }
         if let old = said, old.lift == note.lift, old.events > note.events {
@@ -120,17 +159,17 @@ public enum InStep: Equatable, Sendable {
 
 extension Store {
     /// The answer comes from what the other device has confirmed, not from whether it can be reached.
-    public func inStep(on lift: RecordID, _ file: LocalStateFile, now: Date) throws -> InStep {
+    public func inStep(on lift: LiftSession, _ file: LocalStateFile, now: Date) throws -> InStep {
         let state = file.state
         guard let peer = state.peer.flatMap(RecordID.init) else { return .alone }
-        let (all, unsent) = try read { try $0.liftEvents(of: lift, unsentTo: peer) }
+        let (all, unsent) = try read { try $0.liftRecords(of: lift.id, unsentTo: peer) }
         let sync = state.lifting
-        let said = sync?.said?.lift == lift.text ? sync?.said : nil
+        let said = sync?.said.flatMap { lift.isStarted(as: $0.lift) ? $0 : nil }
         guard said != nil || unsent.count < all else { return .alone }
 
         // What the other one hasn't confirmed, and since when.
         var waiting = unsent.map(\.date)
-        if let next = sync?.nextUp, next.lift == lift.text, next.device == deviceID.text,
+        if let next = sync?.nextUp, lift.isStarted(as: next.lift), next.device == deviceID.text,
             next.isLater(than: said?.nextUp)
         {
             waiting.append(next.at)
@@ -142,43 +181,10 @@ extension Store {
         return .apart(
             since: min(since, now), behind: missing == nil ? .other : waiting.isEmpty ? .this : .both)
     }
+}
 
-    /// The phone and the watch both started the same lift while they were apart. The phone puts them together as soon as it
-    /// knows both, without a question: each set is in it once, and nobody is in the middle of a decision about data.
-    ///
-    /// Only lifts that were logged here within the last days, never an imported one.
-    ///
-    /// - Parameter touched: Lifts that something came in for. The watch may have logged more in one before it heard of this.
-    /// - Returns: What has to go to the watch.
-    func mergeTwins(_ file: LocalStateFile, touched: Set<RecordID>, now: Date) throws -> [Record] {
-        guard role == .phone, !touched.isEmpty else { return [] }
-        let known = file.state.lifting?.merged ?? [:]
-        let pairs = try read { reader in
-            let recent = now.addingTimeInterval(-2 * 86_400)
-            var pairs = try reader.liftsToMerge().filter { pair in
-                [pair.first, pair.second].allSatisfy { $0.imported == nil && $0.startedAt.date > recent }
-            }
-            for second in touched {
-                guard let first = known[second.text].flatMap(RecordID.init),
-                    let into = try reader.lift(first),
-                    into.state != .discarded, let second = try reader.lift(second),
-                    !pairs.contains(where: { $0.second.id == second.id })
-                else { continue }
-                pairs.append((into, second))
-            }
-            return pairs
-        }
-        guard !pairs.isEmpty else { return [] }
-        // Before the merge, so that one that was cut off is done again.
-        try file.update { state in
-            for pair in pairs {
-                state.lifting[orNew: LiftSync()].isMerged(pair.second.id, into: pair.first.id)
-            }
-        }
-        return try write(now: now) { writer in
-            for pair in pairs { try writer.mergeLift(pair.second, into: pair.first) }
-        }
-    }
+extension LiftSession {
+    public func isStarted(as id: String) -> Bool { RecordID(id).map(isStarted) == true }
 }
 
 /// The heart rate that the watch measures during a lift, or why there is none. The phone asks for it while the lift is on
@@ -213,15 +219,21 @@ public struct LiveHeart: Codable, Equatable, Sendable {
 extension LocalStateFile {
     /// The watch records this lift for Health, so the phone leaves that to it. The phone hears of it with the next
     /// message.
-    public func noteRecording(of lift: RecordID) throws {
+    public func noteRecording(of lift: LiftSession) throws {
         guard !hasNotedRecording(of: lift) else { return }
-        try update { $0.lifting[orNew: LiftSync()].isRecorded(lift.text) }
+        try update { $0.lifting[orNew: LiftSync()].isRecorded(lift.id.text) }
     }
 
     /// Also when that recording is over by now.
-    public func hasNotedRecording(of lift: RecordID) -> Bool {
-        state.lifting?.recorded.contains(lift.text) == true
+    public func hasNotedRecording(of lift: LiftSession) -> Bool { state.lifting?.isRecorded(lift) == true }
+
+    /// The watch tries to record a lift from the phone by itself, once. Another app may have the watch's one workout by the
+    /// time that this one is opened again.
+    public func noteTry(of lift: LiftSession) throws {
+        try update { $0.lifting[orNew: LiftSync()].tried = lift.id.text }
     }
+
+    public func hasTried(_ lift: LiftSession) -> Bool { state.lifting?.tried.map(lift.isStarted) == true }
 }
 
 extension Optional {

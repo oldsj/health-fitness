@@ -677,7 +677,7 @@ public final class Writer {
                 try markDue(issue)
             }
         case .visit: try markDue(visit: record.id)
-        case .liftEvent, .trackEvent: try unsettled.add(record)
+        case .liftEvent, .trackEvent, .answer: try unsettled.add(record)
         default: break
         }
     }

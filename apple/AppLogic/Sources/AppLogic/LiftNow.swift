@@ -192,14 +192,17 @@ extension ExercisePlan {
 extension Writer {
     /// Logs a set as the user did it. Both sides of a one-sided exercise get the same reps.
     ///
-    /// - Parameter weight: The one that was on the screen, if the other device can have changed it since.
+    /// - Parameters:
+    ///   - weight: The one that was on the screen, if the other device can have changed it since.
+    ///   - isTap: It was just done, and the screen showed it as the next one. See `logSet`.
     public func log(
-        _ set: LiftSession.Set, reps: Int, in lift: LiftSession, weight: Weight? = nil, effort: Double? = nil
+        _ set: LiftSession.Set, reps: Int, in lift: LiftSession, weight: Weight? = nil, effort: Double? = nil,
+        isTap: Bool = false
     ) throws -> LiftSession {
         let isOneSided = lift.exercise(of: set.id)?.plan.exercise.oneSided == true
         return try logSet(
             set.id, in: lift.id, reps: reps, otherSideReps: isOneSided ? reps : nil, weight: weight,
-            effort: effort)
+            effort: effort, isTap: isTap)
     }
 
     /// Ends a lift now, or as of its last set if that was long ago. Warm-ups alone are no lift: they would count as a

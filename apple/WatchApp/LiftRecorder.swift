@@ -68,10 +68,8 @@ final class LiftRecorder {
     var isMeasuring: Bool { session?.isRunning == true }
     /// The lift that is being recorded.
     var liftID: UUID? {
-        newID ?? (session?.builder.metadata[HKMetadataKeyExternalUUID] as? String).flatMap(UUID.init)
+        (session?.builder.metadata[HKMetadataKeyExternalUUID] as? String).flatMap(UUID.init)
     }
-    /// What `goOn` said about this session.
-    @ObservationIgnored private var newID: UUID?
 
     /// It didn't start, or broke before the first beat.
     var hasFailed: Bool { session == nil && tries.failure != nil }
@@ -97,14 +95,6 @@ final class LiftRecorder {
         }
     }
 
-    /// The phone had started the same lift while they were apart, and both are one now. The recording goes on.
-    func goOn(as lift: UUID) async {
-        guard let session else { return }
-        newID = lift
-        // For after a crash. Saving the workout does it again.
-        try? await session.builder.addMetadata(HealthKitLifts.metadata(for: lift, version: 1))
-    }
-
     enum Recovery {
         case found, none
         /// HealthKit failed, or a run is being recorded. There may be a session of a lift.
@@ -113,10 +103,12 @@ final class LiftRecorder {
 
     /// Goes on with the session from before a crash.
     ///
-    /// - Parameter lift: The one that is going on.
-    func recover(_ lift: UUID?) async -> Recovery {
+    /// - Parameter lifts: The one that is going on, by the ID of each start.
+    func recover(_ lifts: [String]) async -> Recovery {
         if session != nil { return .found }
-        if let lift, (try? String(contentsOf: Self.endedFile, encoding: .utf8)) == lift.uuidString {
+        if let ended = try? String(contentsOf: Self.endedFile, encoding: .utf8),
+            lifts.contains(where: { UUID(uuidString: $0) == UUID(uuidString: ended) })
+        {
             // The other app may still have the watch's one session.
             tries.failed(.ended)
             heart = .none(.ended)
@@ -175,8 +167,11 @@ final class LiftRecorder {
     /// a locked watch can't say. `LiftsToHealth` looks which of these it is.
     ///
     /// Throws while the watch is locked. Then the recording is still here for the next try.
+    ///
+    /// - Parameter lift: For a recording that doesn't say which one it is of.
     func save(lift: UUID, lastSet: Date, endingAt end: Date) async throws -> UUID? {
         guard let session else { return nil }
+        let lift = liftID ?? lift
         await session.stop(at: end)
         stopFollowing()
         for triesLeft in [2, 1, 0] {
@@ -213,7 +208,7 @@ final class LiftRecorder {
     }
 
     private func follow(_ session: WorkoutSession) {
-        (heart, followedSince, newID) = (.waiting, .now, nil)
+        (heart, followedSince) = (.waiting, .now)
         following = [
             Task { [weak self] in
                 for await event in session.events {

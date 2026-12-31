@@ -93,6 +93,12 @@ private struct Home {
         #expect(try derived(phone) == derived(watch))
     }
 
+    /// What the apps say once both starts of a lift are here.
+    func join(on store: Store) throws {
+        let lifts = try store.read { try $0.recentLifts(since: at("01T00:00")) }
+        _ = try store.write(now: at("02T07:20")) { try $0.join(lifts) }
+    }
+
     func weight(_ slot: Int, on store: Store) throws -> Weight? {
         try store.read { reader in
             try reader.track(reader.workouts().track(slot))?.weight
@@ -405,13 +411,12 @@ private func events(seed: Int, in home: Home) throws -> [Record] {
     let home = try Home()
     let onPhone = try home.start(on: home.phone, planned: id(99))
     let onWatch = try home.start(on: home.watch, "02T07:02", planned: id(99))
-    _ = try home.watch.make("02T07:10") { try $0.logSet(onWatch.current!.id, in: onWatch.id, reps: 5) }
+    _ = try home.watch.make("02T07:10") { try $0.logSet(onWatch.sets(.top)[0].id, in: onWatch.id, reps: 5) }
     try home.sync()
     #expect(try home.phone.read { try $0.liveLift() }?.id == onWatch.id)
     #expect(try home.phone.read { try $0.lifts() }.map(\.id) == [onWatch.id])
-    #expect(try home.phone.read { try $0.liftsToMerge() }.isEmpty)
 
-    // The phone logs too, so now there are sets in both. The offer keeps all of them.
+    // The phone logs too, so now there are sets in both. Nobody has said yet that they are one.
     _ = try home.phone.make("02T07:12") { writer in
         let set = onPhone.sets(.top)[0].id
         _ = try writer.logSet(set, in: onPhone.id, reps: 4, weight: .lb(175))
@@ -419,65 +424,175 @@ private func events(seed: Int, in home: Home) throws -> [Record] {
     }
     try home.sync()
     #expect(try home.watch.read { try $0.lifts() }.count == 2)
-    let offer = try #require(try home.watch.read { try $0.liftsToMerge() }.first)
-    #expect(offer.first.id == onPhone.id && offer.second.id == onWatch.id)
-    // Said yes on both.
-    for store in [home.phone, home.watch] {
-        _ = try store.make("02T07:20") { try $0.mergeLift(offer.second, into: offer.first) }
-    }
+    // Both devices say it, which is the same as once.
+    for store in [home.phone, home.watch] { try home.join(on: store) }
     try home.sync()
-    #expect(try home.phone.read { try $0.liftsToMerge() }.isEmpty)
     #expect(try home.phone.read { try $0.lifts() }.map(\.id) == [onPhone.id])
     let after = try #require(try home.phone.read { try $0.liveLift() })
-    #expect(after.done.count == 2 && after.note == "On the phone")
-    #expect(Set(after.done.map(\.loggedAt)) == [moment("02T07:10"), moment("02T07:12")])
+    #expect(try home.watch.read { try $0.lift(onWatch.id) } == after)
+    #expect(after.starts.map(\.id) == [onPhone.id, onWatch.id] && after.note == "On the phone")
+    #expect(after.sets(.top)[0].logs.count == 2 && after.done.count == 1)
+    let twice = try #require(after.unsure.first)
+    #expect([twice.first.at, twice.second.at] == ["02T07:10", "02T07:12"].map(moment))
 }
 
-/// Both started B while apart, and each has a set. The watch's lift is the first, so it stays.
-private func twoLifts(_ home: Home) throws -> (first: LiftSession, second: LiftSession) {
+/// Both started B while apart, and each has a set. The watch's start is the first.
+private func twoStarts(_ home: Home) throws -> (first: LiftSession, second: LiftSession) {
     let first = try home.start(home.b, on: home.watch)
     let second = try home.start(home.b, on: home.phone, "02T07:01")
-    _ = try home.watch.make("02T07:05") { try $0.logSet(first.sets(.work)[0].id, in: first.id, reps: 5) }
-    _ = try home.phone.make("02T07:06") { try $0.logSet(second.sets(.work)[0].id, in: second.id, reps: 1) }
-    try home.sync()
-    return try #require(try home.phone.read { try $0.liftsToMerge() }.first)
+    return (
+        try home.watch.make("02T07:05") { try $0.logSet(first.sets(.work)[0].id, in: first.id, reps: 5) },
+        try home.phone.make("02T07:06") { try $0.logSet(second.sets(.work)[0].id, in: second.id, reps: 1) }
+    )
 }
 
-@Test(arguments: [true, false]) func mergingHidesNoSet(isKnown: Bool) throws {
-    // The first lift gets another set after the offer came up, and the phone may not know it yet.
+/// The other start goes on while this device says that they are one.
+@Test(arguments: [true, false]) func joiningHidesNoSet(isKnown: Bool) throws {
     let home = try Home()
-    let offer = try twoLifts(home)
-    let next = offer.first.sets(.work)[1].id
-    _ = try home.watch.make("02T07:08") { try $0.logSet(next, in: offer.first.id, reps: 4) }
-    if isKnown { try home.sync() }
-    let merged = try home.phone.make("02T07:09") { try $0.mergeLift(offer.second, into: offer.first) }
-    // A correction of the merged set stays with it.
-    let copy = try #require(merged.done.first { $0.result?.reps == 1 })
-    _ = try home.phone.make("02T07:10") { try $0.logSet(copy.id, in: merged.id, reps: 2) }
+    let (first, second) = try twoStarts(home)
     try home.sync()
-    let after = try #require(try home.watch.read { try $0.lift(offer.first.id) })
-    #expect(after.done.map(\.result?.reps) == [5, 4, 2])
+    _ = try home.watch.make("02T07:08") { try $0.logSet(first.sets(.work)[1].id, in: first.id, reps: 4) }
+    if isKnown { try home.sync() }
+    try home.join(on: home.phone)
+    try home.sync()
+    let twice = try #require(try home.watch.read { try $0.lift(second.id) })
+    #expect(twice.done.map(\.result?.reps) == [5, 4] || twice.done.map(\.result?.reps) == [1, 4])
+
+    // The user did both.
+    _ = try home.watch.make("02T07:09") { writer in
+        let pair = try #require(twice.unsure.first)
+        return try writer.settle(pair.first, pair.second, areOne: false, in: twice)
+    }
+    // A correction of it stays with it, also by its ID in the other start.
+    let two = try #require(try home.watch.read { try $0.lift(first.id) })
+    let moved = try #require(two.done.first { $0.result?.reps == 1 })
+    _ = try home.watch.make("02T07:10") { try $0.logSet(moved.id, in: second.id, reps: 2) }
+    try home.sync()
+    let after = try #require(try home.phone.read { try $0.lift(first.id) })
+    #expect(after.done.map(\.result?.reps) == [5, 4, 2] && after.unsure.isEmpty)
     #expect(after.done.map(\.loggedAt) == ["02T07:05", "02T07:08", "02T07:06"].map(moment))
-    #expect(after.sets(.work).count == (isKnown ? 3 : 4))
 
     // Taken back, it leaves the plan as it was.
     let undone = try home.watch.make("02T07:12") { try $0.reopenSet(after.done[2], in: after.id) }
-    #expect(undone.done.count == 2 && undone.sets(.work).map(\.id) == offer.first.sets(.work).map(\.id))
+    #expect(undone.done.count == 2 && undone.sets(.work).map(\.id) == first.sets(.work).map(\.id))
 }
 
-@Test func aSetThatAMergedOneTookThePlaceOfCanStillBeLogged() throws {
+/// The phone doesn't know yet that its lift is one with the watch's. What it does and undoes in its own still counts.
+@Test func oneStartGoesOnWithoutKnowingOfTheOther() throws {
     let home = try Home()
-    let offer = try twoLifts(home)
-    _ = try home.phone.make("02T07:09") { try $0.mergeLift(offer.second, into: offer.first) }
+    let (first, second) = try twoStarts(home)
+    try home.watch.merge(try home.phone.read { try $0.records() })
+    try home.join(on: home.watch)
+    _ = try home.watch.make("02T07:08") { writer in
+        let lift = try #require(try writer.reader.lift(first.id))
+        let pair = try #require(lift.unsure.first)
+        return try writer.settle(pair.first, pair.second, areOne: true, in: lift)
+    }
+    let sets = second.sets(.work)
+    let more = try home.phone.make("02T07:09") { writer in
+        _ = try writer.logSet(sets[0].id, in: second.id, reps: 3)
+        _ = try writer.logSet(sets[1].id, in: second.id, reps: 5)
+        return try writer.logSet(sets[2].id, in: second.id, reps: 5)
+    }
     try home.sync()
-    // Still on the watch's screen, from before the merge.
-    let next = offer.first.sets(.work)[1]
-    let after = try home.watch.make("02T07:10") { try $0.logSet(next.id, in: offer.first.id, reps: 5) }
-    #expect(after.done.map(\.result?.reps) == [5, 5, 1])
-    #expect(after.lastLogged?.id == next.id && after.lastLogged?.weight == .lb(95))
-    // Yes to the old offer once more changes nothing.
-    let again = try home.watch.make("02T07:11") { try $0.mergeLift(offer.second, into: offer.first) }
-    #expect(again == after)
+    let after = try #require(try home.watch.read { try $0.lift(first.id) })
+    #expect(after.done.map(\.result?.reps) == [3, 5, 5] && after.unsure.isEmpty)
+    #expect(after.sets(.work).map(\.id) == first.sets(.work).map(\.id))
+    // Taken back as it was shown before they were one.
+    _ = try home.phone.make("02T07:10") { try $0.reopenSet(more.lastLogged!, in: second.id) }
+    try home.sync()
+    #expect(try home.watch.read { try $0.lift(first.id) }?.done.map(\.result?.reps) == [3, 5])
+}
+
+/// One device had another plan for it. All exercises are there, those of the first start before the rest.
+@Test(arguments: [true, false]) func joiningTwoPlansThatDiffer(longIsFirst: Bool) throws {
+    let home = try Home()
+    let (early, late) = longIsFirst ? (home.phone, home.watch) : (home.watch, home.phone)
+    let first = try home.start(longIsFirst ? home.a : home.b, on: early, planned: id(99))
+    let second = try home.start(longIsFirst ? home.b : home.a, on: late, "02T07:01", planned: id(99))
+    let (long, short) = longIsFirst ? (first, second) : (second, first)
+    let (onLong, onShort) = longIsFirst ? (early, late) : (late, early)
+    // Three sets of squats on one, and then the rows on the other.
+    _ = try onLong.make("02T07:10") { writer in
+        var lift = long
+        for set in long.sets(.top) + long.sets(.backoff) {
+            lift = try writer.logSet(set.id, in: long.id, reps: set.plan.reps)
+        }
+        return lift
+    }
+    _ = try onShort.make("02T07:20") { writer in
+        _ = try writer.logSet(short.sets(.work)[0].id, in: short.id, reps: 5)
+        return try writer.logSet(short.sets(.work)[1].id, in: short.id, reps: 5)
+    }
+    try home.sync()
+    try home.join(on: home.phone)
+    try home.sync()
+    let after = try #require(try home.watch.read { try $0.liveLift() })
+    #expect(after.id == first.id && after.unsure.isEmpty && after.done.count == 5)
+    #expect(
+        after.exercises.map(\.plan.exercise.id)
+            == (longIsFirst ? [home.squat, home.row] : [home.row, home.squat]).map(\.text))
+    #expect(try home.phone.read { try $0.lifts() }.count == 1)
+    // Each exercise is judged once, with all of its sets.
+    let set = try #require(after.exercises.first { $0.plan.exercise.id == home.row.text }?.openSets.last)
+    _ = try home.watch.make("02T07:30") { writer in
+        _ = try writer.logSet(set.id, in: after.id, reps: 5)
+        return try writer.finishLift(after.id)
+    }
+    #expect(try home.weight(51, on: home.watch) == .lb(190))
+    #expect(try home.weight(52, on: home.watch) == .lb(100))
+}
+
+@Test func joiningKeepsTheEndPainAndTheWorkoutInHealth() throws {
+    let home = try Home()
+    let first = try home.start(on: home.phone)
+    let second = try home.start(on: home.watch, "02T07:01")
+    _ = try home.phone.make("02T07:05") { try $0.logSet(first.all[0].id, in: first.id, reps: 5) }
+    _ = try home.watch.make("02T07:06") { writer in
+        _ = try writer.logSet(second.sets(.top)[0].id, in: second.id, reps: 5)
+        _ = try writer.skipExercise(second.exercises[0].id, in: second.id, because: .pain)
+        _ = try writer.finishLift(second.id)
+        return try writer.editLift(second.id, healthID: id(900))
+    }
+    // This phone hasn't heard of any of it, and says that the exercise goes on.
+    _ = try home.phone.make("02T07:07") { writer in
+        _ = try writer.skipExercise(first.exercises[0].id, in: first.id, because: .pain)
+        return try writer.resumeExercise(first.exercises[0].id, in: first.id)
+    }
+    try home.sync()
+    try home.join(on: home.phone)
+    let after = try #require(try home.phone.read { try $0.lift(first.id) })
+    #expect(after.state == .finished && after.endedAt == moment("02T07:06") && after.healthID == id(900))
+    #expect(after.exercises[0].reason == .pain)
+    #expect(try home.weight(51, on: home.phone) == .lb(185))
+    #expect(try home.phone.read { try $0.liveLift() } == nil)
+    // Now it knows, so it can take both back.
+    let again = try home.phone.make("02T07:20") { writer in
+        _ = try writer.resumeLift(second.id)
+        return try writer.resumeExercise(second.exercises[0].id, in: second.id)
+    }
+    #expect(again.state == .live && again.exercises[0].reason == nil)
+}
+
+/// From a version that copied the sets of one lift into the other, and discarded that one.
+@Test func aLiftThatWasPutTogetherBeforeReadsAsItDid() throws {
+    let home = try Home()
+    let lift = try home.start(home.b, on: home.phone)
+    let sets = lift.sets(.work)
+    let copy = SetPlan(id: id(800), role: .work, weight: .lb(95), reps: 5, aim: 5, restSeconds: 90)
+    let log = LoggedSet(setID: copy.id, reps: 4, weight: .lb(95), doneAt: moment("02T07:03"))
+    let old = try home.phone.make("02T07:05") { writer in
+        let added = LiftEvent.What.setAdded(copy, exercise: lift.exercises[0].id, insteadOf: sets[0].id)
+        for (counter, event) in [(2, added), (3, .setLogged(log))] {
+            try writer.put(LiftEvent(sessionID: lift.id, counter: counter, event), id: .new())
+        }
+        try writer.settleLifts()
+        return try #require(try writer.reader.lift(lift.id))
+    }
+    #expect(old.sets(.work).map(\.id) == [copy.id, sets[1].id, sets[2].id])
+    // The set of the plan was logged too, not knowing of that, so both show.
+    let both = try home.phone.make("02T07:06") { try $0.logSet(sets[0].id, in: lift.id, reps: 5) }
+    #expect(both.done.map(\.result?.reps) == [5, 4] && both.unsure.isEmpty)
 }
 
 /// The watch logged a set and took a rep off. The phone, out of reach and with more events of its own, logs it as planned.
@@ -496,32 +611,76 @@ private func twoLifts(_ home: Home) throws -> (first: LiftSession, second: LiftS
     }
     try home.sync()
     for store in [home.phone, home.watch] {
-        let after = try #require(try store.read { try $0.lift(lift.id) })
-        #expect(after.sets(.top)[0].result?.reps == 3 && after.sets(.top)[0].secondLog == nil)
+        #expect(try store.read { try $0.lift(lift.id) }?.sets(.top)[0].result?.reps == 3)
     }
 }
 
+/// The phone corrected a set that the watch took back, not knowing of that. Then the user did it again.
+@Test func aCorrectionDoesNotOutliveItsSet() throws {
+    let home = try Home()
+    let lift = try home.start(home.b, on: home.watch)
+    let set = lift.sets(.work)[0].id
+    let logged = try home.watch.make("02T07:10") { try $0.logSet(set, in: lift.id, reps: 5) }
+    try home.sync()
+    _ = try home.phone.make("02T07:11") { try $0.logSet(set, in: lift.id, reps: 2) }
+    _ = try home.watch.make("02T07:12") { try $0.reopenSet(logged.lastLogged!, in: lift.id) }
+    _ = try home.watch.make("02T07:14") { try $0.logSet(set, in: lift.id, reps: 5) }
+    try home.sync()
+    #expect(try home.phone.read { try $0.lift(lift.id) }?.done.map(\.result?.reps) == [5])
+}
+
 /// The phone still showed the first set when the user did the second. It counts once until they say so.
-@Test(arguments: [true, false]) func aSetLoggedTwiceMinutesApartIsAskedAbout(wasAnotherSet: Bool) throws {
+@Test(arguments: [true, false]) func aSetLoggedTwiceIsAskedAbout(areOne: Bool) throws {
     let home = try Home()
     let lift = try home.start(home.b, on: home.watch)
     try home.sync()
     let set = lift.sets(.work)[0].id
     _ = try home.watch.make("02T07:10") { try $0.logSet(set, in: lift.id, reps: 5) }
-    _ = try home.phone.make("02T07:14") { try $0.logSet(set, in: lift.id, reps: 4) }
+    _ = try home.phone.make("02T07:11") { try $0.logSet(set, in: lift.id, reps: 4) }
     try home.sync()
-    let twice = try #require(try home.phone.read { try $0.lift(lift.id) }).sets(.work)[0]
-    #expect(twice.secondLog?.at == moment("02T07:14") && twice.secondLog?.result.reps == 4)
-    // Answered on both, which is the same as once.
-    let reps = try #require(twice.result?.reps)
-    _ = try home.phone.make("02T07:20") { try $0.settle(twice, wasAnotherSet: wasAnotherSet, in: lift.id) }
-    try home.sync()
-    let after = try home.watch.make("02T07:21") {
-        try $0.settle(twice, wasAnotherSet: wasAnotherSet, in: lift.id)
+    let before = try #require(try home.phone.read { try $0.lift(lift.id) })
+    #expect(before.done.count == 1)
+    let pair = try #require(before.unsure.first)
+    // Answered on both, not knowing of each other, is the same as once.
+    for store in [home.phone, home.watch] {
+        let after = try store.make("02T07:20") {
+            try $0.settle(pair.first, pair.second, areOne: areOne, in: before)
+        }
+        #expect(after.done.count == (areOne ? 1 : 2) && after.unsure.isEmpty)
     }
-    #expect(after.done.map(\.result?.reps) == (wasAnotherSet ? [5, 4] : [reps]))
-    #expect(after.done.map(\.loggedAt) == ["02T07:10", "02T07:14"].prefix(after.done.count).map(moment))
-    #expect(after.done.allSatisfy { $0.secondLog == nil })
+    try home.sync()
+    let after = try #require(try home.watch.read { try $0.lift(lift.id) })
+    #expect(after.done.map(\.result?.reps) == (areOne ? before.done.map(\.result?.reps) : [5, 4]))
+    #expect(areOne || after.done.map(\.loggedAt) == ["02T07:10", "02T07:11"].map(moment))
+    // The last answer counts, and what the user said counts more than the clocks.
+    let other = try home.phone.make("02T07:21") { writer in
+        let lift = try writer.settle(pair.first, pair.second, areOne: !areOne, in: after)
+        return try writer.settle(pair.first, pair.second, areOne: areOne, isByClock: true, in: lift)
+    }
+    #expect(other.done.count == (areOne ? 2 : 1))
+}
+
+/// Every set of the exercise is done, and one more was. It isn't part of the plan.
+@Test func oneSetMoreThanPlannedHasTheSameIDOnBoth() throws {
+    let home = try Home()
+    let lift = try home.start(home.b, on: home.watch)
+    try home.sync()
+    let sets = lift.sets(.work)
+    for (minute, set) in zip(10..., sets) {
+        _ = try home.watch.make("02T07:\(minute)") { try $0.logSet(set.id, in: lift.id, reps: 5) }
+    }
+    _ = try home.phone.make("02T07:14") { try $0.logSet(sets[0].id, in: lift.id, reps: 4) }
+    try home.sync()
+    let pair = try #require(try home.phone.read { try $0.lift(lift.id) }?.unsure.first)
+    for store in [home.phone, home.watch] {
+        _ = try store.make("02T07:20") { try $0.settle(pair.first, pair.second, areOne: false, in: lift) }
+    }
+    try home.sync()
+    let after = try home.watch.make("02T07:21") { try $0.finishLift(lift.id) }
+    #expect(after.done.map(\.result?.reps) == [5, 5, 5, 4] && after.done[3].isAdded)
+    #expect(after.plannedSets == 3 && after.doneSets == 3)
+    try home.sync()
+    #expect(try home.weight(53, on: home.phone) == .lb(100))
 }
 
 /// Out of reach, the phone shows the second set and the watch still the first. The user does one set and taps on both.
@@ -534,64 +693,15 @@ private func twoLifts(_ home: Home) throws -> (first: LiftSession, second: LiftS
     _ = try home.phone.make("02T07:14") { try $0.logSet(sets[1].id, in: lift.id, reps: 5) }
     _ = try home.watch.make("02T07:14") { try $0.logSet(sets[0].id, in: lift.id, reps: 5) }
     try home.sync()
-    for store in [home.phone, home.watch] {
-        let after = try #require(try store.read { try $0.lift(lift.id) })
-        #expect(after.done.map(\.result?.reps) == [4, 5] && after.lastLogged?.id == sets[1].id)
-        #expect(after.done.allSatisfy { $0.secondLog == nil })
-    }
-}
-
-/// Both started B while apart, and the user tapped on both after one set. The merge knows it is one, and doing it again
-/// brings over what the watch did before it heard of the merge.
-@Test func mergingAgainBringsWhatIsNewAndNothingTwice() throws {
-    let home = try Home()
-    let first = try home.start(home.b, on: home.phone)
-    let second = try home.start(home.b, on: home.watch, "02T07:01")
-    _ = try home.phone.make("02T07:05") { try $0.logSet(first.sets(.work)[0].id, in: first.id, reps: 5) }
-    _ = try home.watch.make("02T07:05") { try $0.logSet(second.sets(.work)[0].id, in: second.id, reps: 5) }
-    _ = try home.watch.make("02T07:08") { try $0.logSet(second.sets(.work)[1].id, in: second.id, reps: 4) }
-    try home.sync()
-    func merge(_ time: String) throws -> LiftSession {
-        let second = try #require(try home.phone.read { try $0.lift(second.id) })
-        let first = try #require(try home.phone.read { try $0.lift(first.id) })
-        return try home.phone.make(time) { try $0.mergeLift(second, into: first) }
-    }
-    #expect(try merge("02T07:09").done.map(\.result?.reps) == [5, 4])
-
-    // On the watch, before it knows: one rep fewer, one more set, and that one taken back again.
-    _ = try home.watch.make("02T07:09") { try $0.logSet(second.sets(.work)[1].id, in: second.id, reps: 3) }
-    let more = try home.watch.make("02T07:12") {
-        try $0.logSet(second.sets(.work)[2].id, in: second.id, reps: 5)
+    let before = try #require(try home.phone.read { try $0.lift(lift.id) })
+    let same = before.logged.filter { $0.at == moment("02T07:14") }
+    _ = try home.watch.make("02T07:15") {
+        try $0.settle(same[0], same[1], areOne: true, isByClock: true, in: before)
     }
     try home.sync()
-    #expect(try merge("02T07:13").done.map(\.result?.reps) == [5, 3, 5])
-    #expect(try merge("02T07:13").done.count == 3)
-    _ = try home.watch.make("02T07:14") { try $0.reopenSet(more.lastLogged!, in: second.id) }
-    try home.sync()
-    let after = try merge("02T07:15")
-    #expect(after.done.map(\.result?.reps) == [5, 3] && after.state == .live)
-    #expect(try home.phone.read { try $0.liveLift() }?.id == first.id)
-}
-
-@Test func mergingKeepsPainAndTheWorkoutInHealth() throws {
-    let home = try Home()
-    let first = try home.start(on: home.phone)
-    let second = try home.start(on: home.watch, "02T07:01")
-    _ = try home.phone.make("02T07:05") { try $0.logSet(first.all[0].id, in: first.id, reps: 5) }
-    _ = try home.watch.make("02T07:06") { writer in
-        _ = try writer.logSet(second.sets(.top)[0].id, in: second.id, reps: 5)
-        _ = try writer.skipExercise(second.exercises[0].id, in: second.id, because: .pain)
-        _ = try writer.finishLift(second.id)
-        return try writer.editLift(second.id, healthID: id(900))
-    }
-    try home.sync()
-    let offer = try #require(try home.phone.read { try $0.liftsToMerge() }.first)
-    let merged = try home.phone.make("02T07:20") { writer in
-        _ = try writer.mergeLift(offer.second, into: offer.first)
-        return try writer.finishLift(offer.first.id)
-    }
-    #expect(merged.exercises[0].reason == .pain && merged.healthID == id(900))
-    #expect(try home.weight(51, on: home.phone) == .lb(185))
+    let after = try #require(try home.phone.read { try $0.lift(lift.id) })
+    #expect(after.done.map(\.result?.reps) == [4, 5] && after.unsure.isEmpty)
+    #expect(after.lastLogged?.id == sets[1].id)
 }
 
 // MARK: Logging

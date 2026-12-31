@@ -1,0 +1,124 @@
+import Core
+import Foundation
+import Store
+
+// The phone and the watch can log without hearing of each other. What they did is still one lift, and each set that the user
+// did is in it once. The events say what each device knew. The times say the rest, and where they don't, only the user can.
+
+/// Two logs, one on each device, that may be one set or two. No screen asks before a set, only at a quiet moment.
+public struct LoggedTwice: Equatable, Sendable {
+    public let first: LiftSession.Log
+    public let second: LiftSession.Log
+    /// How they count until the user has said it. Both were logged as the same set, or else each as another one.
+    public let countAsOne: Bool
+}
+
+extension LiftSession {
+    /// Not even with a rest of 15 seconds between them is a set done this soon after another one.
+    static let secondsOfOneSet = 15.0
+
+    /// What the times say about the logs of the two devices.
+    ///
+    /// - Returns: `areOne` has those that are one set. `toAsk` has those that only the user can tell.
+    func loggedTwice(
+        _ clocks: Clocks?, on device: RecordID
+    ) -> (areOne: [(Log, Log)], toAsk: [LoggedTwice]) {
+        func areOne(_ a: Log, _ b: Log) -> Bool? {
+            guard a.device != b.device else { return false }
+            let (here, there) = a.device == device ? (a, b) : (b, a)
+            return clocks.areOneSet(here: here.at.date, there: there.at.date)
+        }
+        /// Each is of another set, and nobody has said anything about them.
+        func areOpen(_ a: Log, _ b: Log) -> Bool { a.device != b.device && a.set != b.set && !isSettled(a, b) }
+        func has(_ set: RecordID, by log: Log) -> Bool {
+            logged.contains { $0.set == set && $0.device == log.device }
+        }
+        var (one, ask): ([(Log, Log)], [LoggedTwice]) = ([], [])
+        for pair in unsure {
+            // One device was behind and still showed a set that was done. The other one logged this set as the next.
+            let next = [pair.second, pair.first].lazy.flatMap { log in logged.map { (log, $0) } }.first {
+                areOpen($0, $1) && !has($1.set, by: $0) && areOne($0, $1) == true
+            }
+            if areOne(pair.first, pair.second) == true {
+                one.append((pair.first, pair.second))
+            } else if let next {
+                one.append(next)
+            } else {
+                ask.append(LoggedTwice(first: pair.first, second: pair.second, countAsOne: true))
+            }
+        }
+        for (index, first) in logged.enumerated() {
+            for second in logged.dropFirst(index + 1)
+            where areOpen(first, second) && !has(first.set, by: second) && !has(second.set, by: first)
+                && areOne(first, second) != false
+            {
+                ask.append(LoggedTwice(first: first, second: second, countAsOne: false))
+            }
+        }
+        return (one, ask)
+    }
+
+    /// Whether both devices started the same lift, not knowing of each other. Each starts its own pick of the day, so the
+    /// same workout can have two plans.
+    ///
+    /// - Parameter ahead: So many seconds the clock of the other device is ahead of this one's.
+    fileprivate func isSame(as other: LiftSession, ahead: Double, on device: RecordID) -> Bool {
+        func times(_ lift: LiftSession) -> ClosedRange<Date> {
+            let late = lift.deviceID == device ? 0 : ahead
+            let start = lift.startedAt.date - late
+            return start...max(start, lift.endedAt.map { $0.date - late } ?? .distantFuture)
+        }
+        let isSamePlan =
+            start.plannedSessionID.map { $0 == other.start.plannedSessionID } == true
+            || start.workoutID == other.start.workoutID && day == other.day
+        let areApart = starts.contains { mine in other.starts.contains { $0.deviceID != mine.deviceID } }
+        return isSamePlan && areApart && times(self).overlaps(times(other))
+    }
+}
+
+extension Store {
+    /// After something came in: says that two lifts are one, and that two logs are one set. Both devices do this, and come to
+    /// the same. Nothing is copied or taken back for it.
+    ///
+    /// - Returns: What has to go to the other device.
+    func sortOut(_ file: LocalStateFile, now: Date) throws -> [Record] {
+        enum Step {
+            case workOutAgain(LiftSession)
+            case join(LiftSession, LiftSession)
+            case one(LiftSession, LiftSession.Log, LiftSession.Log)
+        }
+        let clocks = file.state.lifting?.clocks
+        // As little as the messages allow.
+        let ahead = clocks.map { min(max(0, $0.atLeast), $0.atMost ?? .infinity) } ?? 0
+        func next() throws -> Step? {
+            try read { reader in
+                let lifts = try reader.recentLifts(since: now.addingTimeInterval(-2 * 86_400))
+                for (index, lift) in lifts.enumerated() {
+                    if try !reader.isUpToDate(lift) { return .workOutAgain(lift) }
+                    let same = lifts.dropFirst(index + 1).first { other in
+                        lift.isSame(as: other, ahead: ahead, on: deviceID)
+                    }
+                    if let same { return .join(lift, same) }
+                    if let (a, b) = lift.loggedTwice(clocks, on: deviceID).areOne.first {
+                        return .one(lift, a, b)
+                    }
+                }
+                return nil
+            }
+        }
+        var records: [Record] = []
+        // Each step can bring up the next. There are never many.
+        for _ in 0..<100 {
+            guard let step = try next() else { break }
+            records += try write(now: now) { writer in
+                switch step {
+                case .workOutAgain(let lift): try writer.workOutAgain(lift)
+                case .join(let first, let second): try writer.join([first, second])
+                case .one(let lift, let a, let b):
+                    try writer.settle(a, b, areOne: true, isByClock: true, in: lift)
+                }
+            }
+        }
+        return records
+    }
+}

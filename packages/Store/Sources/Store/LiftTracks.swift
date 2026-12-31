@@ -63,9 +63,15 @@ extension Reader {
             db, sql: "SELECT MAX(at) FROM track_state WHERE track_id = ?", arguments: [track.text])
     }
 
+    /// Of all starts of a lift.
     func lastCounter(in lift: RecordID) throws -> Int {
-        try Int.fetchOne(
-            db, sql: "SELECT MAX(counter) FROM lift_event WHERE session_id = ?", arguments: [lift.text]) ?? 0
+        let starts = try liftFacts().starts(of: lift)
+        return try Int.fetchOne(
+            db,
+            sql: """
+                SELECT MAX(counter) FROM lift_event
+                WHERE session_id IN (\(databaseQuestionMarks(count: starts.count)))
+                """, arguments: StatementArguments(starts.map(\.text))) ?? 0
     }
 }
 
@@ -84,16 +90,20 @@ extension Writer {
             from = min(from ?? place, place)
             tracks.formUnion(changed)
         }
-        for id in unsettled.lifts {
-            let judged = try Row.fetchAll(
-                db, sql: "SELECT track_id, at FROM track_state WHERE source_id = ?", arguments: [id.text])
-            for row in judged {
-                start(at: TrackPlace(at: row["at"], source: id.text), [RecordID(row["track_id"])!])
+        let facts = try reader.liftFacts()
+        // The rows are those of the first start. There are none of the others.
+        for starts in Set(unsettled.lifts.map(facts.starts)) {
+            for id in starts {
+                let judged = try Row.fetchAll(
+                    db, sql: "SELECT track_id, at FROM track_state WHERE source_id = ?", arguments: [id.text])
+                for row in judged {
+                    start(at: TrackPlace(at: row["at"], source: id.text), [RecordID(row["track_id"])!])
+                }
             }
             // Its first event is still on its way.
-            guard let lift = try reader.lift(id) else { continue }
-            settled[id] = lift
-            try saveRows(of: lift)
+            guard let lift = try starts.first.flatMap({ try reader.lift($0, facts) }) else { continue }
+            for id in starts { settled[id] = lift }
+            try saveRows(of: lift, starts)
             if lift.results != nil { start(at: lift.trackPlace, lift.exercises.map(\.plan.trackID)) }
         }
         for (track, place) in unsettled.tracks { start(at: place, [track]) }
@@ -212,13 +222,15 @@ extension Writer {
             ])
     }
 
-    private func saveRows(of lift: LiftSession) throws {
+    private func saveRows(of lift: LiftSession, _ starts: Set<RecordID>) throws {
         for (table, key) in [
             ("lift_session", "id"), ("session_exercise", "session_id"), ("lift_set", "session_id"),
         ] {
-            try db.cachedStatement(sql: "DELETE FROM \(table) WHERE \(key) = ?").execute(arguments: [
-                lift.id.text
-            ])
+            for id in starts {
+                try db.cachedStatement(sql: "DELETE FROM \(table) WHERE \(key) = ?").execute(arguments: [
+                    id.text
+                ])
+            }
         }
         let start = lift.start
         try db.cachedStatement(
@@ -267,6 +279,7 @@ struct Unsettled {
         guard let json = record.body else { return }
         switch record.kind {
         case .liftEvent: lifts.insert(try LiftEvent.read(json).sessionID)
+        case .answer: lifts.formUnion(LiftFacts.lifts(changedBy: try Answer.read(json)))
         case .trackEvent:
             let place = TrackPlace(at: record.editedAt.text, source: record.id.text)
             let track = try TrackEvent.read(json).trackID

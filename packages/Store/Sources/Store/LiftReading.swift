@@ -112,8 +112,16 @@ extension Reader {
     // MARK: Lifts
 
     /// A lift with all that is known of it now. Its plates look as they do in the gym now.
-    public func lift(_ id: RecordID) throws -> LiftSession? {
-        var lift = LiftSession(id, try fetch(LiftEvent.self, where: "session_id = ?", [id.text]))
+    ///
+    /// - Parameter id: Of any of its starts.
+    public func lift(_ id: RecordID) throws -> LiftSession? { try lift(id, liftFacts()) }
+
+    func lift(_ id: RecordID, _ facts: LiftFacts) throws -> LiftSession? {
+        let starts = facts.starts(of: id)
+        let events = try fetch(
+            LiftEvent.self, where: "session_id IN (\(databaseQuestionMarks(count: starts.count)))",
+            StatementArguments(starts.map(\.text)))
+        var lift = LiftSession(events, facts.sets(in: starts))
         if let start = lift?.start, let gym = start.gymID {
             lift?.start.gym = try withLooks(start.gym, of: gym)
         }
@@ -125,7 +133,7 @@ extension Reader {
     public func liveLift() throws -> LiftSession? {
         let me = try Store.deviceID(db)
         let live = try lifts(where: "state = 'live'")
-        let mine = try live.last { try lift($0.id)?.deviceID == me }
+        let mine = try live.last { try lift($0.id)?.starts.contains { $0.deviceID == me } == true }
         return try (mine ?? live.last).flatMap { try lift($0.id) }
     }
 
@@ -171,12 +179,13 @@ extension Reader {
     private static let order = "started_at, id"
 
     /// Whether the lifts `a` and `b` are the same one, started on two devices that didn't know of each
-    /// other. Each device starts its own pick of the day, so the same workout can have two plans.
+    /// other.
     private static func areTwins(_ a: String, _ b: String) -> String {
         """
         (\(a).device_id <> \(b).device_id AND \(a).state <> 'discarded' AND \(b).state <> 'discarded'
-        AND (\(a).planned_session_id = \(b).planned_session_id
-        OR (\(a).workout_id = \(b).workout_id AND \(a).day = \(b).day))
+        AND CASE WHEN \(a).planned_session_id IS NULL OR \(b).planned_session_id IS NULL
+        THEN \(a).workout_id = \(b).workout_id AND \(a).day = \(b).day
+        ELSE \(a).planned_session_id = \(b).planned_session_id END
         AND \(a).started_at <= COALESCE(\(b).ended_at, '9') AND \(b).started_at <= COALESCE(\(a).ended_at, '9'))
         """
     }
@@ -198,37 +207,54 @@ extension Reader {
         ).compactMap(RecordID.init)
     }
 
-    /// Lifts to offer to put together: the phone and the watch both started the same planned lift while
-    /// they were apart, and both have sets. Until the user says yes to `Writer.mergeLift`, both stay.
-    public func liftsToMerge() throws -> [(first: LiftSession, second: LiftSession)] {
-        try Row.fetchAll(
-            db,
-            sql: """
-                SELECT s.id AS first, t.id AS second FROM lift_session s
-                JOIN lift_session t ON \(Self.areTwins("s", "t")) AND (s.started_at, s.id) < (t.started_at, t.id)
-                WHERE s.logged_sets > 0 AND t.logged_sets > 0 ORDER BY s.started_at, s.id, t.started_at, t.id
-                """
-        ).compactMap { row in
-            guard let first = try RecordID(row["first"]).flatMap(lift),
-                let second = try RecordID(row["second"]).flatMap(lift), second.fits(into: first)
-            else { return nil }
-            return (first, second)
+    /// The user's own lifts since then, also one that isn't shown because it has no set. And those from before that aren't
+    /// `isUpToDate` because each start still has its row.
+    public func recentLifts(since: Date) throws -> [LiftSession] {
+        let facts = try liftFacts()
+        let ids = try String.fetchAll(
+            db, sql: "SELECT id FROM lift_session WHERE started_at > ? ORDER BY \(Self.order)",
+            arguments: [Moment(since).text]
+        ).compactMap(RecordID.init)
+        let halves = try facts.joined.filter { starts in
+            try Int.fetchOne(
+                db, sql: "SELECT COUNT(*) FROM lift_session WHERE id IN (SELECT value FROM json_each(?))",
+                arguments: [starts.map(\.text).json.text]) ?? 0 > 1
+        }
+        return try Set(ids.map(facts.starts) + halves).compactMap { starts in
+            try starts.first.flatMap { try lift($0, facts) }
+        }.filter { $0.imported == nil && $0.state != .discarded }.sorted {
+            ($0.startedAt, $0.id) < ($1.startedAt, $1.id)
         }
     }
 
-    /// How many events there are of a lift, and those of them that `peer` hasn't confirmed, oldest first. An event is
-    /// never changed or deleted, so two devices with the same number that have confirmed each other's have the same lift.
-    public func liftEvents(of lift: RecordID, unsentTo peer: RecordID) throws -> (all: Int, unsent: [Moment])
+    /// Whether the rows of a lift are those of what is known of it. A version of the app from before `LiftFacts` keeps what
+    /// was said about a lift, and leaves its rows as they were.
+    public func isUpToDate(_ lift: LiftSession) throws -> Bool {
+        let rows = try Row.fetchAll(
+            db, sql: "SELECT id, state, logged_sets FROM lift_session WHERE id IN (SELECT value FROM json_each(?))",
+            arguments: [lift.starts.map(\.id.text).json.text])
+        let done = lift.exercises.flatMap(\.sets).count { $0.state == .done }
+        return rows.count == 1
+            && rows[0] == ["id": lift.id.text, "state": lift.state.rawValue, "logged_sets": done]
+    }
+
+    /// How many records there are of a lift, and those of them that `peer` hasn't confirmed, oldest first. None of them is
+    /// ever changed or deleted, so two devices with the same number that have confirmed each other's have the same lift.
+    public func liftRecords(of lift: RecordID, unsentTo peer: RecordID) throws -> (all: Int, unsent: [Moment])
     {
-        let all = try Int.fetchOne(
-            db, sql: "SELECT COUNT(*) FROM lift_event WHERE session_id = ?", arguments: [lift.text])!
-        let unsent = try String.fetchAll(
+        let answers = try liftAnswers()
+        let starts = LiftFacts(answers).starts(of: lift)
+        let said = answers.filter { !starts.isDisjoint(with: LiftFacts.lifts(changedBy: $0.body)) }
+        let rows = try Row.fetchAll(
             db,
             sql: """
-                SELECT e.edited_at FROM unsent u JOIN lift_event e ON e.id = u.id
-                WHERE u.peer_id = ? AND u.kind = 'lift_event' AND e.session_id = ? ORDER BY e.edited_at
-                """, arguments: [peer.text, lift.text])
-        return (all, unsent.compactMap { Moment($0) })
+                SELECT r.edited_at, u.id IS NOT NULL AS is_unsent FROM (
+                SELECT 'lift_event' AS kind, id, edited_at FROM lift_event
+                WHERE session_id IN (SELECT value FROM json_each(?)) UNION ALL
+                SELECT 'answer', id, edited_at FROM answer WHERE id IN (SELECT value FROM json_each(?))
+                ) r LEFT JOIN unsent u ON u.peer_id = ? AND u.kind = r.kind AND u.id = r.id ORDER BY r.edited_at
+                """, arguments: [starts.map(\.text).json.text, said.map(\.id.text).json.text, peer.text])
+        return (rows.count, rows.filter { $0["is_unsent"] }.compactMap { Moment($0["edited_at"] as String) })
     }
 
     /// Every time an exercise was done, oldest first, for its history and `LiftBests`. Whether a sore

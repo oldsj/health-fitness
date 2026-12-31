@@ -124,8 +124,10 @@ public struct Exchange: Sendable {
     /// Empty before the two have heard of each other.
     public func unsent(now: Date = .now) throws -> [Data] {
         guard let peer else { return [] }
-        try connect(to: peer, now: .now)
-        try store.write(now: .now) { try $0.holdBackImports(from: peer) }
+        try connect(to: peer, now: now)
+        // A version from before `LiftFacts` may have left something to do.
+        _ = try store.sortOut(file, now: now)
+        try store.write(now: now) { try $0.holdBackImports(from: peer) }
         let records = try parts(
             store.read { reader in
                 let all = try reader.unsent(to: peer, limit: .max)
@@ -133,44 +135,44 @@ public struct Exchange: Sendable {
                 let coming = try reader.liftsStillComing(now: now)
                 guard !coming.isEmpty else { return all }
                 return all.filter { record in Self.lift(of: record).map { !coming.contains($0) } ?? true }
-            })
-        return try records.isEmpty ? unsaid() : records
+            }, now: now)
+        return try records.isEmpty ? unsaid(now) : records
     }
 
     /// What the other device hasn't repeated of `LiftSync`, by itself.
-    private func unsaid() throws -> [Data] {
-        guard let sync = file.state.lifting, let lift = try store.read({ try $0.liveLift() })?.id,
-            sync.hasUnsaid(on: lift.text)
+    private func unsaid(_ now: Date) throws -> [Data] {
+        guard let sync = file.state.lifting, let lift = try store.read({ try $0.liveLift() }),
+            sync.hasUnsaid(on: lift)
         else { return [] }
-        return [try Message(from: store.deviceID, lift: note(on: lift)).data()]
+        return [try Message(from: store.deviceID, lift: note(on: lift.id, now)).data()]
     }
 
-    private func note(on lift: RecordID?) throws -> LiftNote? {
-        guard let lift else { return nil }
-        let events = try store.read { try $0.liftEvents(of: lift, unsentTo: store.deviceID).all }
-        return (file.state.lifting ?? LiftSync()).note(on: lift, events: events)
+    private func note(on lift: RecordID?, _ now: Date) throws -> LiftNote? {
+        guard let lift = try lift.flatMap({ id in try store.read { try $0.lift(id) } }) else { return nil }
+        return try (file.state.lifting ?? LiftSync()).note(on: lift, events: events(of: lift.id), now: now)
     }
 
-    static func lift(of record: Record) -> RecordID? {
-        guard record.kind == .liftEvent, case .object(let fields) = record.body else { return nil }
-        return fields["session_id"].flatMap(RecordID.init(json:))
+    private func events(of lift: RecordID) throws -> Int {
+        try store.read { try $0.liftRecords(of: lift, unsentTo: store.deviceID).all }
     }
+
+    static func lift(of record: Record) -> RecordID? { record.lift }
 
     /// Only what was just saved, so that a set is on its way at once and a long lift isn't sent again with
     /// each of its sets. Until it is confirmed, `unsent` has it too. Without records it is what the user chose during the
     /// lift, if there is something new.
-    public func messages(with records: [Record]) throws -> [Data] {
+    public func messages(with records: [Record], now: Date = .now) throws -> [Data] {
         guard peer != nil else { return [] }
-        return try records.isEmpty ? unsaid() : parts(records.filter { sends.contains($0.kind) })
+        return try records.isEmpty ? unsaid(now) : parts(records.filter { sends.contains($0.kind) }, now: now)
     }
 
-    private func parts(_ records: [Record]) throws -> [Data] {
+    private func parts(_ records: [Record], now: Date) throws -> [Data] {
         guard !records.isEmpty else { return [] }
         let lift = records.lazy.reversed().compactMap(Self.lift).first
-        let data = try Message(from: store.deviceID, records: records, lift: note(on: lift)).data()
+        let data = try Message(from: store.deviceID, records: records, lift: note(on: lift, now)).data()
         guard data.count > Self.mostBytes, records.count > 1 else { return [data] }
         let half = middle(of: records)
-        return try parts(Array(records[..<half])) + parts(Array(records[half...]))
+        return try parts(Array(records[..<half]), now: now) + parts(Array(records[half...]), now: now)
     }
 
     /// Where to cut: as near to the middle as it can be without cutting a lift in two. The other device would show
@@ -266,16 +268,16 @@ public struct Exchange: Sendable {
             try store.write(now: now) { try $0.confirm(message.receipts, from: message.from) }
         }
         let isNews = try message.lift.map { try hear($0, now: now) } ?? false
-        // If this fails, both lifts are still there, and the next message tries again.
-        let lifts = merged.compactMap(Self.lift)
-        let own = (try? store.mergeTwins(file, touched: Set(lifts), now: now)) ?? []
-        received.hasChanges = received.hasChanges || isNews
+        let lift = merged.lazy.reversed().compactMap(Self.lift).first ?? message.lift.flatMap { RecordID($0.lift) }
+        // If this fails, nothing is confirmed, so all of it comes again.
+        let own = lift == nil ? [] : try store.sortOut(file, now: now)
+        received.hasChanges = received.hasChanges || isNews || !own.isEmpty
         // A choice without records has no receipt, so the answer says that it came in, each time.
         let isQuestion =
             message.lift.map { $0.isAnswer != true } == true && message.records.isEmpty
             && message.receipts.isEmpty
         if !merged.isEmpty || isNews || isQuestion {
-            var note = try note(on: lifts.last ?? message.lift.flatMap { RecordID($0.lift) })
+            var note = try note(on: lift, now)
             note?.isAnswer = true
             received.reply = try Message(
                 from: store.deviceID, records: own, receipts: merged.map(Receipt.init), lift: note
@@ -287,7 +289,7 @@ public struct Exchange: Sendable {
     /// Returns whether it changes what is on the screen.
     private func hear(_ note: LiftNote, now: Date) throws -> Bool {
         guard let lift = RecordID(note.lift) else { return false }
-        let events = try store.read { try $0.liftEvents(of: lift, unsentTo: store.deviceID).all }
+        let events = try events(of: lift)
         var isNews = false
         var sync = file.state.lifting ?? LiftSync()
         isNews = sync.hear(note, events: events, now: now)

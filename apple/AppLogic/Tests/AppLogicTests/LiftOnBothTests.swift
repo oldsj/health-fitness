@@ -52,7 +52,7 @@ func twoTapsForOneSetAreOneSet(isApart: Bool) async throws {
     two.watch.isDrawn = true
     try two.meet()
     #expect(two.doneSets == 1)
-    #expect(try two.set(set.id, on: two.watch).secondLog == nil)
+    #expect(try two.questions(on: two.watch, #require(two.watch.lift?.id)).isEmpty)
     #expect(two.phone.flow.current?.id != set.id)
     try two.expectTheSame("one set")
 }
@@ -196,24 +196,79 @@ func theCorrectedRepsCountWhoeverWasLast(isPhoneLast: Bool) async throws {
     }
 }
 
-/// Each device starts its own pick of the day. That is still one lift.
-@Test func startedOnBothItIsOneLift() async throws {
+/// Each device starts its own pick of the day. That is still one lift, whatever arrives first.
+@Test(arguments: [true, false], [0.0, -200, 3_600])
+func startedOnBothItIsOneLift(isPhoneFirst: Bool, offset: Double) async throws {
     let two = try await TwoDevices()
-    two.isConnected = false
-    for device in two.both { try two.start(on: device) }
+    two.watch.offset = offset
+    let device = isPhoneFirst ? two.phone : two.watch
+    let other = two.other(device)
+    for device in [device, other] {
+        try two.start(on: device)
+        try two.wait(5)
+    }
     let plans = two.both.map { $0.lift?.start.plannedSessionID }
     #expect(plans.allSatisfy { $0 != nil } && plans[0] != plans[1])
-    // The same set on both, and one more on the watch.
-    try two.wait(5)
-    for device in two.both { try two.log(on: device) }
-    try two.wait(120)
-    try two.log(on: two.watch)
+    // Three sets, each tapped on both.
+    for _ in 0..<3 {
+        try two.wait(120)
+        two.clock += 2
+        for device in two.both { try two.log(on: device) }
+    }
+    // One by one, and each side answers only at the end.
+    for (from, to) in [(device, other), (other, device)] {
+        let messages = from.quick
+        from.quick = []
+        for message in messages { try to.receive(message, at: two.clock) }
+        #expect(two.doneSets == 3)
+    }
     try two.meet()
     #expect(try two.phone.store.read { try $0.lifts() }.count == 1)
+    let id = try #require(two.phone.lift?.id)
+    #expect(two.doneSets == 3 && two.watch.lift?.id == id)
+    #expect(try two.questions(on: two.phone, id).isEmpty)
+    try two.expectTheSame("one lift")
+}
+
+/// The phone was behind, and still showed the first set when the user did the second. No clock can tell, so they are asked,
+/// also when the clocks are off by just that much.
+@Test(arguments: [18.0, 40, 55, 200], [0.0, -40, 3_600])
+func aSetThatMayBeAnotherIsAskedAbout(seconds: Double, offset: Double) async throws {
+    let two = try await bothLifting()
+    two.watch.offset = offset
+    try two.skipWarmUps()
+    let set = try two.log(on: two.watch)
+    try two.wait(seconds)
+    #expect(try two.phone.tap(at: two.clock) { try $0.log(set, now: $1) })
+    try two.meet()
+    #expect(two.doneSets == 1 && two.phone.flow.loggedTwice != nil)
+    let twice = try #require(two.watch.flow.loggedTwice)
+    #expect(twice.countAsOne)
+    // Answered on both, not knowing of each other. That is the same as once.
+    two.clock += 2
     for device in two.both {
-        #expect(device.lift?.exercises.flatMap(\.sets).count { $0.state == .done } == 2)
+        #expect(try device.tap(at: two.clock) { try $0.settle(twice, areOne: false, now: $1) })
     }
-    #expect(two.phone.lift?.id == two.watch.lift?.id)
+    try two.meet()
+    #expect(two.doneSets == 2 && two.phone.flow.loggedTwice == nil)
+    try two.expectTheSame("two sets")
+}
+
+/// The watch showed the set after the one that the user had done, and they tapped there as well.
+@Test func oneSetLoggedAsTwoIsAskedAbout() async throws {
+    let two = try await bothLifting()
+    try two.skipWarmUps()
+    try two.log(on: two.phone)
+    try two.meet()
+    two.clock += 5
+    try two.log(on: two.watch)
+    try two.meet()
+    let twice = try #require(two.phone.flow.loggedTwice)
+    #expect(two.doneSets == 2 && !twice.countAsOne)
+    #expect(try two.phone.tap(at: two.clock) { try $0.settle(twice, areOne: true, now: $1) })
+    try two.meet()
+    #expect(two.doneSets == 1 && two.watch.flow.loggedTwice == nil)
+    try two.expectTheSame("one set")
 }
 
 @Test func aSecondStartJoinsTheFirst() async throws {
@@ -349,7 +404,7 @@ private func aLiftIsOneWorkoutInHealth(watch: Watch) async throws {
     try two.start(on: two.phone)
     two.clock += 5
     if watch == .startedItsOwn { try two.start(on: two.watch) } else if watch != .none { try two.meet() }
-    if watch != .none { try two.watch.file.noteRecording(of: #require(two.watch.lift?.id)) }
+    if watch != .none { try two.watch.file.noteRecording(of: #require(two.watch.lift)) }
     if watch == .records || watch == .neverSaves {
         try two.watch.tap(at: two.clock) { _, _ in .init() }
         try two.meet()
@@ -409,4 +464,62 @@ private func aLiftIsOneWorkoutInHealth(watch: Watch) async throws {
     #expect(
         lifts.count == 1
             && lifts.first?.healthID == (onPhone.keys.first ?? onWatch.keys.first).flatMap { RecordID($0) })
+}
+
+/// Both had started it. The watch finished its own and saved the recording, and the phone puts the two together before it
+/// hears of that. The lift stays over, and nothing records it again.
+@Test func aFinishStaysThatTheOtherHadNotHeardOf() async throws {
+    let two = try await TwoDevices()
+    let (phone, own) = (OwnHealth(), OwnHealth())
+    try two.start(on: two.phone)
+    try two.wait(5)
+    try two.start(on: two.watch)
+    let mine = try #require(two.watch.lift)
+    try two.watch.file.noteRecording(of: mine)
+    try two.wait(120)
+    two.clock += 2
+    for device in two.both { try two.log(on: device) }
+    let warmUps = two.watch.flow.current.map { set in
+        try? two.watch.tap(at: two.clock + 2) { try $0.skipWarmUps(of: set, now: $1) }
+    }
+    #expect(warmUps == true)
+    try two.wait(120)
+    two.clock += 2
+    try two.log(on: two.watch)
+    let early = two.watch.quick
+    two.watch.quick = []
+    two.clock += 2
+    #expect(try two.watch.tap(at: two.clock) { try $0.finish(now: $1) })
+    let done = try #require(try two.watch.saved(mine.id))
+    try await LiftsToHealth(two.watch.store, own, two.watch.file).save(
+        done, as: own.record(done), now: two.clock)
+
+    for message in early { try two.phone.receive(message, at: two.clock) }
+    #expect(two.phone.lift?.starts.count == 2 && two.phone.lift?.state == .live)
+    try two.meet()
+    for device in two.both {
+        let lifts = try device.store.read { reader in
+            try reader.lifts().compactMap { try reader.lift($0.id) }
+        }
+        #expect(lifts.map(\.state) == [.finished] && lifts[0].endedAt == done.endedAt)
+        #expect(device.lift?.state != .live && lifts[0].starts.contains { $0.id == mine.id })
+    }
+    for hours in [0.0, 1, 30] {
+        let time = two.clock + hours * 3_600
+        try await LiftsToHealth(two.phone.store, phone, two.phone.file).run(now: time)
+        try await LiftsToHealth(two.watch.store, own, two.watch.file).run(now: time)
+        try two.meet()
+    }
+    #expect(await phone.workouts.isEmpty)
+    #expect(await own.workouts.count == 1)
+}
+
+/// The watch may be opened again at any time, and another app may have its one workout by then.
+@Test func theWatchTriesToRecordALiftFromThePhoneOnce() async throws {
+    let two = try await bothLifting()
+    let lift = try #require(two.watch.lift)
+    #expect(!two.watch.file.hasTried(lift))
+    try two.watch.file.noteTry(of: lift)
+    try two.watch.restart(at: two.clock)
+    #expect(two.watch.file.hasTried(lift))
 }

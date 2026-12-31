@@ -1393,6 +1393,12 @@ public struct Answer: RecordBody {
     /// it.
     static let plateLooks = "plate_looks"
 
+    /// Lifts that are one, started on two devices. The value lists them. No pick looks at it.
+    static let sameLift = "same_lift"
+
+    /// Whether two logs of a lift are one set. `LiftFacts` says what is in it. No pick looks at it.
+    static let sameSet = "same_set"
+
     public var day: Day
     public var question: String
     public var workoutUUID: RecordID?

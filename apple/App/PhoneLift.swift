@@ -150,7 +150,7 @@ final class PhoneLift {
     func followHeart() async {
         while !Task.isCancelled {
             let new = await askForHeart().flatMap { try? JSONDecoder().decode(LiveHeart.self, from: $0) }
-            heart = new?.lift == flow.lift?.id.text ? new : nil
+            heart = new.flatMap { new in flow.lift?.isStarted(as: new.lift) == true ? new : nil }
             try? await Task.sleep(for: .seconds(4))
         }
         heart = nil

@@ -281,7 +281,7 @@ extension Reader {
         for id in try lifts().map(\.id) {
             guard let lift = try lift(id) else { continue }
             let same =
-                linked[id].flatMap { rows[$0] }
+                lift.starts.lazy.compactMap { linked[$0.id] }.first.flatMap { rows[$0] }
                 ?? rows.values.filter { row in
                     row.lift == nil && row.workout.map { $0.type == "lift" && lift.isSame(as: $0) } == true
                         && reply(Question.leftOut, row.id) != true

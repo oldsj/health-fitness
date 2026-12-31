@@ -28,8 +28,6 @@ final class LiftModel {
 
     /// Nothing is being recorded: nothing was found after a launch, or it ended in a long break.
     @ObservationIgnored private var recordsFromNextSet = false
-    /// The lift from the phone that was looked at for a recording, once.
-    @ObservationIgnored private var joined: RecordID?
     @ObservationIgnored private var openedByPhone = Date.distantPast
     @ObservationIgnored private let bell = RestBell()
     @ObservationIgnored private var store: Store?
@@ -132,19 +130,10 @@ final class LiftModel {
             try today?.known.wellbeing.isIll
             ?? store.read { try $0.openReports() }.contains { $0.what == .ill }
         if let gone = try flow?.look(today?.known, today?.pick, today?.own, isIll: isIll, now: now),
-            gone.lift.state == .live
+            gone.state == .live
         {
             timer?.cancel()
-            Task {
-                await oneAtATime {
-                    if let new = gone.goesOnAs, isRecording(gone.lift) {
-                        if let id = UUID(uuidString: new.id.text) { await recorder?.goOn(as: id) }
-                        claim(new)
-                    } else {
-                        await endRecording(of: gone.lift.id)
-                    }
-                }
-            }
+            Task { await oneAtATime { await endRecording(of: gone.id) } }
         }
         pause(isEmergency && lift?.state == .live)
         if !endIfLeftOpen() { join() }
@@ -160,17 +149,19 @@ final class LiftModel {
     /// A lift that was started on the phone is recorded here too, as soon as the app is in front. Start on the phone meant
     /// that, as a tap here does. The lift doesn't wait for it.
     ///
-    /// Only once: when the recording ended since, the user may have another app's workout by now. Then, and after a long
-    /// break, the next set here starts it, as for every other lift.
+    /// Only once, also if the app is started again: when the recording ended since, the user may have another app's workout
+    /// by now. Then, and after a long break, the next set here starts it, as for every other lift.
     private func join() {
-        guard let recorder, let lift, lift.state == .live, lift.deviceID != store?.deviceID,
-            joined != lift.id, file?.hasNotedRecording(of: lift.id) != true,
+        guard let recorder, let store, let file, let lift, lift.state == .live,
+            !lift.starts.contains(where: { $0.deviceID == store.deviceID }),
+            !file.hasTried(lift), !file.hasNotedRecording(of: lift),
             recorder.startDate == nil, !isPaused,
             WKApplication.shared().applicationState == .active
                 || abs(openedByPhone.timeIntervalSinceNow) < 60,
             Date.now.timeIntervalSince(lift.lastActivity.date) < LiftSession.longBreak
         else { return }
-        joined = lift.id
+        // If this can't be saved, there is no telling later that it was tried.
+        guard (try? file.noteTry(of: lift)) != nil else { return recordsFromNextSet = true }
         Task { await recover(mayStart: true) }
     }
 
@@ -182,11 +173,11 @@ final class LiftModel {
     func recover(mayStart: Bool = false) async {
         guard let recorder else { return }
         await oneAtATime {
-            let id = lift.flatMap { $0.state == .live ? UUID(uuidString: $0.id.text) : nil }
-            var found = await recorder.recover(id)
+            let ids = lift.flatMap { $0.state == .live ? $0.starts.map(\.id.text) : nil } ?? []
+            var found = await recorder.recover(ids)
             for _ in 0..<2 where found == .unknown {
                 try? await Task.sleep(for: .seconds(1))
-                found = await recorder.recover(id)
+                found = await recorder.recover(ids)
             }
             recordsFromNextSet = false
             switch found {
@@ -265,7 +256,7 @@ final class LiftModel {
 
     /// Tells the phone that it doesn't have to save a workout for this lift.
     private func claim(_ lift: LiftSession) {
-        try? file?.noteRecording(of: lift.id)
+        try? file?.noteRecording(of: lift)
         send([])
     }
 
@@ -279,10 +270,10 @@ final class LiftModel {
         Task { await recover(mayStart: true) }
     }
 
-    /// The recording has the ID of its lift, unless Health refused it at the start.
+    /// The recording has the ID of its lift, or of the start that this watch knew of. Unless Health refused it.
     private func isRecording(_ lift: LiftSession) -> Bool {
         guard let recorder, let started = recorder.startDate else { return false }
-        if let id = recorder.liftID { return id == UUID(uuidString: lift.id.text) }
+        if let id = recorder.liftID { return lift.starts.contains { UUID(uuidString: $0.id.text) == id } }
         return abs(lift.startedAt.date.timeIntervalSince(started)) < 5
     }
 
@@ -393,7 +384,7 @@ final class LiftModel {
         if let touch = outcome.touch { WKInterfaceDevice.current().play(touch.haptic) }
         send(outcome.records)
         schedule()
-        joined = lift?.id
+        if let lift { try? file?.noteTry(of: lift) }
         let isNew = outcome.touch == .started
         Task {
             // It can be one that came from the phone a moment ago.

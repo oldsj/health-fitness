@@ -199,7 +199,7 @@ public struct Record: Hashable, Sendable {
         if kind == .answer, case .object(let fields) = body, case .string(let question)? = fields["question"],
             [
                 Answer.notARecord, Answer.runPlace, Answer.restReminder, Answer.restSeconds,
-                Answer.plateLooks,
+                Answer.plateLooks, Answer.sameLift, Answer.sameSet,
             ].contains(question)
         {
             return false

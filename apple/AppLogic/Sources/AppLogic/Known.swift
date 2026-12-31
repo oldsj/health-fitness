@@ -247,11 +247,11 @@ public struct Known: Sendable {
         var logs: [RecordID: LiftSession] = [:]
         for lift in lifts {
             logs[lift.id] = lift.body.liftSessionID.flatMap { id in
-                logged.first { $0.id == id } ?? twins[id].flatMap { $0.isSame(as: lift.body) ? $0 : nil }
+                logged.first { $0.isStarted(as: id) } ?? twins[id].flatMap { $0.isSame(as: lift.body) ? $0 : nil }
             }
         }
         let linked = Set(all.compactMap(\.body.liftSessionID) + logs.values.map(\.id))
-        for ours in logged where !linked.contains(ours.id) {
+        for ours in logged where !ours.starts.contains(where: { linked.contains($0.id) }) {
             let same = lifts.first {
                 logs[$0.id] == nil && $0.body.liftSessionID == nil && ours.isSame(as: $0.body)
             }
@@ -272,7 +272,7 @@ public struct Known: Sendable {
         }
         // Our own lifts count from the finish, also when Health doesn't have them yet or never gets them.
         let onlyLogged = logged.filter { ours in
-            !linked.contains(ours.id) && !lifts.contains { ours.isSame(as: $0.body) }
+            !ours.starts.contains { linked.contains($0.id) } && !lifts.contains { ours.isSame(as: $0.body) }
         }
         history.lifts += onlyLogged.map { Lift($0) }
         history.rides = workouts.filter { $0.body.type == "ride" }.map {

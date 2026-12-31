@@ -65,13 +65,6 @@ public struct LiftFlow: Sendable {
         public let at: Date
     }
 
-    /// The lift that was on the screen and isn't anymore, by something on the other device.
-    public struct Gone: Sendable {
-        public let lift: LiftSession
-        /// Both devices had started the same one, and it goes on as this one. The recording goes on with it.
-        public let goesOnAs: LiftSession?
-    }
-
     /// Reps always say whose they are.
     public struct Reps: Equatable, Sendable {
         public let set: LiftSession.Set
@@ -141,16 +134,20 @@ public struct LiftFlow: Sendable {
     /// The set to do now or after the rest.
     public var current: LiftSession.Set? {
         guard let lift, lift.state == .live else { return nil }
-        return lift.exercises.first { $0.id.text == chosen?.exercise }?.next ?? lift.current
+        return lift.exercises.first { isChosen($0.id, chosen?.exercise) }?.next ?? lift.current
     }
 
     /// What was chosen before a set, for as long as it holds.
     private var chosen: NextUp? {
-        guard let nextUp, let lift, nextUp.lift == lift.id.text, nextUp.after == lift.lastLogged?.id.text
-        else {
-            return nil
-        }
+        guard let nextUp, let lift, lift.isStarted(as: nextUp.lift),
+            nextUp.after.flatMap(RecordID.init).map(lift.known) == lift.lastLogged?.id
+        else { return nil }
         return nextUp
+    }
+
+    /// What was chosen can have the ID of another start.
+    private func isChosen(_ id: RecordID, _ choice: String?) -> Bool {
+        choice.flatMap(RecordID.init).map { lift?.known($0) == id } == true
     }
 
     public func exercise(of set: LiftSession.Set?) -> LiftSession.Exercise? {
@@ -159,7 +156,7 @@ public struct LiftFlow: Sendable {
 
     /// What the button logs for a set: the plan's reps, or those that were set for it on either device.
     public func reps(of set: LiftSession.Set) -> Int {
-        chosen.flatMap { $0.set == set.id.text ? $0.reps : nil } ?? set.goal
+        chosen.flatMap { isChosen(set.id, $0.set) ? $0.reps : nil } ?? set.goal
     }
 
     /// The next set, with the reps that are planned for it.
@@ -218,7 +215,7 @@ public struct LiftFlow: Sendable {
 
     /// Whether the other device shows the same.
     public func inStep(at now: Date) -> InStep {
-        lift.flatMap { try? store.inStep(on: $0.id, file, now: now) } ?? .alone
+        lift.flatMap { try? store.inStep(on: $0, file, now: now) } ?? .alone
     }
 
     /// When the screen changes by itself, or a long break begins.
@@ -248,11 +245,12 @@ public struct LiftFlow: Sendable {
     /// - Parameters:
     ///   - known: `nil` without a day.
     ///   - isIll: What the reports say, also without a day.
+    /// - Returns: The lift that was on the screen and isn't anymore, by something on the other device.
     @discardableResult
     public mutating func look(
         _ known: Known?, _ pick: Recommendation?, _ own: OwnWorkouts?, isIll: Bool, now: Date
-    ) throws -> Gone? {
-        var gone: Gone?
+    ) throws -> LiftSession? {
+        var gone: LiftSession?
         if lift?.state != .finished {
             let (before, place, choice, oldRests) = (lift, place, nextUp, rests)
             let live = try store.read {
@@ -261,11 +259,7 @@ public struct LiftFlow: Sendable {
             }
             // One that was finished or deleted on the other device has no summary here.
             if live == nil, before != nil { clear(now) }
-            if let before, live?.id != before.id {
-                let isFinished = try store.read { try $0.lift(before.id) }?.state == .finished
-                let isSame = live?.start.workoutID == before.start.workoutID && live?.day == before.day
-                gone = Gone(lift: before, goesOnAs: isSame && !isFinished ? live : nil)
-            }
+            if let before, live?.isStarted(as: before.id.text) != true { gone = before }
             (lift, nextUp) = (live, file.state.lifting?.nextUp ?? nextUp)
             if live != before || nextUp != choice || rests != oldRests { follow(from: before, place, now) }
         }
@@ -299,8 +293,10 @@ public struct LiftFlow: Sendable {
             return
         }
         let last = lift.lastLogged
-        let isOther = last?.id != before?.lastLogged?.id || last?.loggedAt != before?.lastLogged?.loggedAt
-        let isSame = before?.id == lift.id
+        let isOther =
+            last?.id != before?.lastLogged.map { lift.known($0.id) }
+            || last?.loggedAt != before?.lastLogged?.loggedAt
+        let isSame = before.map { lift.isStarted(as: $0.id.text) } == true
         if isOther || !isSame { (changeover, skip) = (nil, nil) }
         // Taken up again there.
         if let done = changeover?.done, lift.exercises.contains(where: { $0.id == done.id && $0.isOpen }) {
@@ -318,7 +314,7 @@ public struct LiftFlow: Sendable {
             lift.exercises.flatMap(\.sets).filter { $0.state == .done }
         }
         let (old, new) = (done(before), done(lift))
-        if isSame, isOther, let last, !old.contains(where: { $0.id == last.id }) {
+        if isSame, isOther, let last, !old.contains(where: { lift.known($0.id) == last.id }) {
             say(.logged(last), now)
             // Where its reps can be corrected, as on the device that it was logged on.
             if last.role != .warmup, let done = lift.exercise(of: last.id), !done.isOpen,
@@ -327,9 +323,9 @@ public struct LiftFlow: Sendable {
             {
                 showChangeover(done, now)
             }
-        } else if isSame, let set = old.first(where: { set in !new.contains { $0.id == set.id } }) {
+        } else if isSame, let set = old.first(where: { set in !new.contains { $0.id == lift.known(set.id) } }) {
             say(.takenBack(set), now)
-        } else if self.place != place {
+        } else if !isSamePlace(as: place) {
             say(.changed, now)
         }
     }
@@ -341,6 +337,17 @@ public struct LiftFlow: Sendable {
         case between(RecordID)
         case skipped(RecordID)
         case other
+    }
+
+    private func isSamePlace(as old: Place) -> Bool {
+        func known(_ id: RecordID) -> RecordID { lift?.known(id) ?? id }
+        return switch old {
+        case .set(let id): place == .set(known(id))
+        case .rest(let id): place == .rest(id.map(known))
+        case .between(let id): place == .between(known(id))
+        case .skipped(let id): place == .skipped(known(id))
+        case .other: place == old
+        }
     }
 
     private var place: Place {
@@ -435,15 +442,24 @@ public struct LiftFlow: Sendable {
         let reps = reps(of: shown)
         // What was on the screen is what was lifted.
         let weight = shown.weight
+        let (clocks, device) = (file.state.lifting?.clocks, store.deviceID)
         var isNew = false
         guard
             let outcome = try save(
                 now, touch: .logged,
                 { writer, lift in
-                    let set = lift.exercise(of: shown.id)?.sets.first { $0.id == shown.id }
-                    if set?.state == .done { return lift }
+                    let id = lift.known(shown.id)
+                    let isDone = lift.exercise(of: id)?.sets.first { $0.id == id }?.state == .done
+                    // It is in already, unless the other device logged it a while ago and this screen didn't show that.
+                    let logs = lift.logged.filter { $0.set == id }
+                    let isIn =
+                        logs.isEmpty
+                        || logs.contains {
+                            $0.device == device || clocks.areOneSet(here: now, there: $0.at.date) == true
+                        }
+                    if isDone, isIn { return lift }
                     isNew = true
-                    return try writer.log(shown, reps: reps, in: lift, weight: weight)
+                    return try writer.log(shown, reps: reps, in: lift, weight: weight, isTap: true)
                 })
         else { return nil }
         guard !outcome.isOver else { return outcome }
@@ -593,19 +609,19 @@ public struct LiftFlow: Sendable {
 
     // MARK: Logged twice
 
-    /// A set that both devices logged minutes apart. It counts once, and only the user knows whether it was two. Only at a
+    /// Two logs that may be one set or two, because the devices hadn't heard of each other. Only the user knows. Only at a
     /// quiet moment: in a rest, between exercises, and at the end.
-    public var loggedTwice: LiftSession.Set? {
+    public var loggedTwice: LoggedTwice? {
         guard let lift, lift.state != .live || rest != nil || changeover != nil || current == nil else {
             return nil
         }
-        return lift.exercises.lazy.flatMap(\.sets).first { $0.secondLog != nil }
+        return lift.loggedTwice(file.state.lifting?.clocks, on: store.deviceID).toAsk.first
     }
 
-    public mutating func settle(
-        _ shown: LiftSession.Set, wasAnotherSet: Bool, now: Date
-    ) throws -> Outcome? {
-        guard let outcome = try save(now, { try $0.settle(shown, wasAnotherSet: wasAnotherSet, in: $1.id) })
+    /// Answered on both devices, it is the same as once.
+    public mutating func settle(_ twice: LoggedTwice, areOne: Bool, now: Date) throws -> Outcome? {
+        guard
+            let outcome = try save(now, { try $0.settle(twice.first, twice.second, areOne: areOne, in: $1) })
         else { return nil }
         if let lift, lift.state == .finished {
             results = (try? store.read { try $0.results(of: lift.id) }) ?? results
