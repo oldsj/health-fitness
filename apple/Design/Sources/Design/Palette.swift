@@ -64,6 +64,7 @@ extension PieceKind {
     /// Chart marks sit directly on paper, so they need more contrast than the face of a piece.
     public var chartMark: SurfaceStyle {
         switch self {
+        case .lift: .init(light: 0xD9A000, dark: 0xC49300)
         case .easyRun: .init(light: 0x12876A, dark: 0x14A07F)
         case .hardRun: .init(light: 0xD8481F, dark: 0xD8481F)
         case .longRun: .init(light: 0x2F6FD0, dark: 0x4C8AE8)
@@ -89,15 +90,8 @@ enum Palette {
     static func tone(_ day: DayPiece, _ look: Look) -> Tone {
         var tone: Tone
         switch day.state {
-        case .done:
+        case .done, .today:
             tone = self.tone(day.kind)
-        case .today:
-            // The bottom of the open place. The ring around it has the color of the kind.
-            let kind = self.tone(day.kind)
-            tone =
-                look.isDark
-                ? Tone(face: RGB(0x171D23), ink: kind.face)
-                : Tone(face: kind.face.lighter(0.72), ink: kind.ink)
         case .planned:
             tone =
                 look.isDark
@@ -113,19 +107,6 @@ enum Palette {
             let isLightInk = tone.ink.contrast(with: RGB(0)) > tone.face.contrast(with: RGB(0))
             tone.ink = isLightInk ? tone.ink.lighter(0.7) : tone.ink.darker(0.75)
         }
-        return tone
-    }
-
-    /// Sleep and food, under every cell. The same every day.
-    static func layer(_ icon: Icon, _ look: Look) -> Tone {
-        var tone =
-            switch (icon == .sleep, look.isDark) {
-            case (true, false): Tone(face: RGB(0xBAC5E5), ink: RGB(0x2B3D69))
-            case (true, true): Tone(face: RGB(0x485680), ink: RGB(0xE3E9FF))
-            case (false, false): Tone(face: RGB(0xA8CEC6), ink: RGB(0x184A43))
-            case (false, true): Tone(face: RGB(0x305E59), ink: RGB(0xD3FFF5))
-            }
-        if look.hasMoreContrast { tone.ink = look.isDark ? tone.ink.lighter(0.7) : tone.ink.darker(0.75) }
         return tone
     }
 }

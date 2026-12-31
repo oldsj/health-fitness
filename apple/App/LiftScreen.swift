@@ -7,6 +7,7 @@ import SwiftUI
 /// The Lift tab: the user's workouts, their gym and what they have lifted.
 struct LiftScreen: View {
     @State private var sheet: Sheet?
+    @State private var showingLift = false
     @State private var deleting: NamedWorkout?
     @State private var isBringingIn = false
     @Environment(AppModel.self) private var model
@@ -28,7 +29,30 @@ struct LiftScreen: View {
     var body: some View {
         NavigationStack {
             List {
-                if let lift = model.liftGoingOn { GoingOn(lift: lift) }
+                Section {
+                    TrainingColumns {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ScreenTitle("Lift")
+                            LiftLink { showingLift = true }
+                            if let lift = model.liftGoingOn {
+                                Text(lift.start.workoutName + " · " + lift.setsDone).font(.headline)
+                            } else if let next = model.todaysLift {
+                                let plan = next.plan
+                                Text(
+                                    lifting.workoutName(plan.workoutID) + " · "
+                                        + counted(plan.workSets, "set")
+                                )
+                                .font(.headline)
+                                Text(next.why(lifting, on: model.known.today)).foregroundStyle(.quietText)
+                            }
+                        }
+                    } second: {
+                        if model.liftGoingOn == nil, let next = model.todaysLift {
+                            PlannedSets(next: next)
+                        }
+                    }
+                }
+                .listRowBackground(Color.clear)
                 if lifting.workouts.isEmpty { start } else { workouts }
                 Section {
                     Button {
@@ -62,7 +86,10 @@ struct LiftScreen: View {
                     }
                 }
             }
-            .navigationTitle("Lift")
+            .navigationDestination(isPresented: $showingLift) { LiftDay() }
+            .navigationBarTitleDisplayMode(.inline)
+            .scrollContentBackground(.hidden)
+            .background(.paper)
             .liftFileImporter(isPresented: $isBringingIn)
         }
         .sheet(item: $sheet) { sheet in
@@ -161,28 +188,8 @@ struct LiftScreen: View {
     }
 }
 
-/// The lift under way on the watch. Its sets are logged there.
-private struct GoingOn: View {
-    let lift: LiftSession
-
-    var body: some View {
-        Section("On your watch") {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(lift.start.workoutName).font(.headline)
-                Text(lift.setsDone).font(.subheadline).foregroundStyle(.quietText)
-            }
-            if let set = lift.lastLogged, let exercise = lift.exercise(of: set.id),
-                let start = lift.restStart(at: .now)
-            {
-                LabeledContent("Last set") { Text("\(exercise.plan.name), \(set.words(exercise.plan))") }
-                LabeledContent("Rest") { RestClock(start: start) }
-            }
-        }
-    }
-}
-
 /// Counts up from the last set, and stops at a long break.
-private struct RestClock: View {
+struct RestClock: View {
     let start: Date
 
     var body: some View {

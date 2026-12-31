@@ -11,8 +11,11 @@ struct TodayPage: View {
     /// What was on screen before the workout was saved, until its piece is in.
     @State private var landing: Shown?
     @State private var isIn = false
-    /// The lines above the picture are still the ones from before, so that it keeps its place until then.
-    @State private var above: Shown?
+    @State private var selected: Weekday?
+    // The link moves between columns when the width changes. Its destination stays here.
+    @State private var showingLift = false
+    private var wide: Bool { width == .regular && !size.isAccessibilitySize }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.horizontalSizeClass) private var width
@@ -42,6 +45,7 @@ struct TodayPage: View {
         var reason: String?
         var next: String?
         var missed: MissedDay?
+        var sets: NextLift?
     }
 
     private var known: Known { model.known }
@@ -62,7 +66,8 @@ struct TodayPage: View {
                     today
                 }
             }
-            .navigationTitle(known.today.text())
+            .navigationDestination(isPresented: $showingLift) { LiftDay() }
+            .navigationTitle(known.hasPlan ? "" : known.today.text())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 NavigationLink {
@@ -188,18 +193,72 @@ struct TodayPage: View {
             day: known.today, week: week, how: how(pick.pick) + night,
             // A possible blood clot also says it after today's workout.
             reason: week.hasReason(on: weekday) || known.hasPossibleClot ? pick.reason.text : nil, next: next,
-            missed: pick.missedDay)
+            missed: pick.missedDay, sets: model.liftGoingOn == nil ? lift : nil)
         let shown = landing ?? now
-        return TodayScreen(
-            week: shown.week, today: weekday, how: (above ?? shown).how, rest: rest,
-            reason: (above ?? shown).reason, next: shown.next, isIn: isIn
-        ) {
-            SafetyLines(pick.safety)
-            if let missed = (above ?? shown).missed { missedDay(missed) }
-        } more: {
-            more
+        return VStack(spacing: 0) {
+            ScrollViewReader { page in
+                ScrollView {
+                    TrainingColumns {
+                        VStack(spacing: 10) {
+                            TodayScreen(
+                                week: shown.week, today: weekday, how: shown.how, rest: rest,
+                                reason: shown.reason, next: shown.next, isIn: isIn,
+                                select: { selected = $0.weekday }
+                            ) {
+                                SafetyLines(pick.safety)
+                                if let missed = shown.missed { missedDay(missed) }
+                                if (pick.isDone || isRest) && landing == nil {
+                                    tomorrow
+                                }
+                            }
+                            weekLinks
+                            checkIn
+                        }
+                        .id("day")
+                    } second: {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if let selected,
+                                let day = shown.week.days.first(where: { $0.weekday == selected })
+                            {
+                                HStack {
+                                    Text(day.weekday.name).sectionHeading()
+                                    Spacer()
+                                    Button("Back to today") {
+                                        self.selected = nil
+                                    }.buttonStyle(TextButton())
+                                }
+                                Text(day.words).font(.headline).foregroundStyle(.quietText)
+                                DayOptions(weekday: selected, showsEditor: !wide)
+                                Divider().padding(.top, 10)
+                                Text("Today").sectionHeading()
+                            } else if wide {
+                                if let sets = shown.sets { PlannedSets(next: sets) }
+                                LiftLink(landing: landing?.week.today?.kind == .lift) { showingLift = true }
+                                if (!pick.isDone && !isRest) || landing != nil {
+                                    Button("Change today") { sheet = .change }.buttonStyle(.main)
+                                }
+                                upcoming(shown.week, after: weekday)
+                            }
+                            more
+                        }
+                        .id("details")
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.top, 10)
+                    .padding(.bottom, 24)
+                }
+                .onChange(of: selected) {
+                    page.scrollTo(selected == nil || wide ? "day" : "details", anchor: .top)
+                }
+                .onChange(of: wide) {
+                    if selected != nil { page.scrollTo(wide ? "day" : "details", anchor: .top) }
+                }
+            }
+            Divider()
+            wrong
         }
-        .safeAreaInset(edge: .bottom) { feel }
+        .background(.paper)
+        .onChange(of: known.today) { selected = nil }
         .task(id: model.isWaitingForLastNight) {
             // It comes in a few minutes after waking up, often while the app is open.
             while model.isWaitingForLastNight, (try? await Task.sleep(for: .seconds(60))) != nil {
@@ -207,17 +266,16 @@ struct TodayPage: View {
             }
         }
         .onChange(of: now) { before, now in
-            guard landing == nil, before.day == now.day, let open = before.week.today,
+            guard !reduceMotion, landing == nil, before.day == now.day, let open = before.week.today,
                 let done = now.week.days.first(where: { $0.id == open.id }), done.state == .done,
                 done.kind != .rest
             else { return }
-            (landing, above) = (before, before)
+            landing = before
             withAnimation(.pieceDrop) {
                 isIn = true
             } completion: {
-                landing = nil
                 isIn = false
-                withAnimation { above = nil }
+                withAnimation(.easeInOut(duration: 0.25)) { landing = nil }
             }
         }
     }
@@ -234,17 +292,75 @@ struct TodayPage: View {
         return [pick.facts.recovery?.line, before].compactMap(\.self)
     }
 
-    /// Today's lift, while the pick has one that isn't done.
-    private var lift: NextLift? {
-        guard !pick.isDone, pick.pick.kind == .lift || pick.second?.workout.kind == .lift else { return nil }
-        return model.nextLift
+    private var lift: NextLift? { model.todaysLift }
+
+    private var weekLinks: some View {
+        VStack(spacing: 6) {
+            if !wide { LiftLink(landing: landing?.week.today?.kind == .lift) { showingLift = true } }
+            let layout =
+                size.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 6))
+                : AnyLayout(HStackLayout(spacing: 10))
+            layout {
+                NavigationLink {
+                    WeekScreen(week: model.picture(), change: changes)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("This week").font(.headline)
+                        Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.quietText)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .background(.quietFill, in: .rect(cornerRadius: 14))
+                ChangeWeek()
+            }
+        }
+    }
+
+    private var tomorrow: some View {
+        let next = pick.tomorrow.main
+        let title = ["Tomorrow", next.name].filter { !$0.isEmpty }.joined(separator: " · ")
+        let length = next.length(unit)
+        return VStack(spacing: 6) {
+            Text(title).font(.headline)
+            if !length.isEmpty { Text(length).font(.callout).foregroundStyle(.quietText) }
+        }
+        .multilineTextAlignment(.center)
+    }
+
+    @ViewBuilder private func upcoming(_ week: WeekPiece, after weekday: Weekday) -> some View {
+        let days = week.days.filter { $0.weekday > weekday }
+        if !days.isEmpty {
+            if landing == nil && (pick.isDone || isRest) { Text("Up next").sectionHeading() }
+            ForEach(days) { day in
+                Button {
+                    selected = day.weekday
+                } label: {
+                    HStack(spacing: 12) {
+                        DayBadge(kind: day.kind, weekday: day.weekday)
+                        fact(
+                            day.weekday.rawValue == weekday.rawValue + 1
+                                && (landing != nil || !pick.isDone && !isRest)
+                                ? "Tomorrow" : day.weekday.name,
+                            day.words, isLink: true)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(minHeight: 66)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                Divider()
+            }
+        }
     }
 
     private func how(_ workout: Core::Workout) -> [String] {
+        guard !pick.isDone else { return [] }
         guard workout.kind == .lift, let lift else { return workout.how(unit) }
-        let exercises = lift.plan.exercises.map { model.lifting.name($0.exerciseID) }
-        return ["\(model.lifting.workoutName(lift.plan.workoutID)): \(exercises.joined(separator: ", "))"]
-            + (lift.needs.mode == .light ? ["About 10% lighter, a third fewer sets"] : [])
+        let limits = workout.how(unit, showsLiftMode: false)
+        return limits + (lift.needs.mode == .light ? ["About 10% lighter, a third fewer sets"] : [])
     }
 
     /// Below the name of a day of rest.
@@ -258,10 +374,12 @@ struct TodayPage: View {
 
     /// Nothing starts on the phone.
     private var next: String? {
-        switch pick.pick.kind {
+        if model.liftGoingOn != nil { return "Lift in progress on your watch." }
+        return switch pick.pick.kind {
         case .rest: nil
         case .lift where model.nextLift == nil:
             "Add your workouts under Lift to log it on your watch. From another app it shows up here by itself."
+        case .lift where lift?.plan.exercises.isEmpty == true: "Nothing in it is fine to do today."
         case .lift where !model.hasWatch: "You log it on your watch, in this app."
         case .lift: "Ready on your watch. Open the app there and tap Start."
         case let kind where kind.isRun && model.hasWatch:
@@ -270,21 +388,33 @@ struct TodayPage: View {
         }
     }
 
+    @ViewBuilder private var checkIn: some View {
+        if landing != nil || !pick.isDone || known.wellbeing.isIll {
+            VStack(spacing: 8) {
+                Divider()
+                if size.isAccessibilitySize {
+                    Button(known.wellbeing.isIll ? "Sick" : "How do you feel?") { sheet = .feel }
+                        .buttonStyle(.main)
+                } else {
+                    FeelButtons()
+                }
+            }
+        }
+    }
+
+    private var wrong: some View {
+        Button("Something feels wrong") { sheet = .wrong }
+            .buttonStyle(TextButton(fullWidth: true))
+            .padding(.horizontal, 22)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(.paper)
+    }
+
     private var feel: some View {
         VStack(spacing: 0) {
-            // Very large text would leave no room for the pick.
-            if size.isAccessibilitySize {
-                Button("How do you feel?") { sheet = .feel }.buttonStyle(.main)
-            } else {
-                FeelButtons()
-            }
-            Button("Something feels wrong") { sheet = .wrong }
-                .buttonStyle(TextButton(fullWidth: true))
+            checkIn.padding(.horizontal, 22)
+            wrong
         }
-        // One line each at the largest text, or the pick would have less than half of the screen.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .padding(.horizontal, 22)
-        .padding(.top, 8)
         .background(.paper)
     }
 
@@ -304,7 +434,7 @@ struct TodayPage: View {
                     [
                         second.workout.length(unit),
                         second.hoursAfter.map { "at least \($0) hours later" } ?? "right after is fine",
-                    ].joined(separator: ", "))
+                    ].filter { !$0.isEmpty }.joined(separator: ", "))
             }
             // Only after a lift, or instead of nothing on a day of rest, which says so itself.
             if !isRest, let offer = pick.optional {
@@ -313,7 +443,6 @@ struct TodayPage: View {
                     "\(offer.length(unit))\(pick.isDone ? "" : ", after the lift"). It's no part of the plan."
                 )
             }
-            if let lift { LiftCard(next: lift) }
             if pick.pick.kind == .lift, !pick.isDone, model.lifting.workouts.isEmpty {
                 fact("Your workouts", "Add them under Lift, and today's weights show here.")
             }
@@ -322,16 +451,11 @@ struct TodayPage: View {
             questions
             nightsQuestion
             ForEach(known.spots.filter { $0.status.state == .worse }) { GettingWorse(spot: $0) }
-            if !pick.isDone || pick.hasMore {
+            if pick.isDone ? pick.hasMore : !wide || isRest || selected != nil {
                 Button(pick.isDone ? "Another workout" : "Change today") { sheet = .change }
                     .font(.headline)
                     .buttonStyle(TextButton(fullWidth: true, minHeight: 50))
                     .background(.quietFill, in: .rect(cornerRadius: 16))
-            }
-            if pick.isDone || isRest {
-                let next = pick.tomorrow.main
-                fact(
-                    "Tomorrow", [next.name, next.length(unit)].filter { !$0.isEmpty }.joined(separator: ", "))
             }
         }
         .padding(.bottom, 24)
@@ -342,14 +466,6 @@ struct TodayPage: View {
             }
             if !pick.wouldChange.isEmpty {
                 group("What would change it") { ForEach(pick.wouldChange, id: \.self) { Text($0) } }
-            }
-            if !pick.isDone, !isRest {
-                NavigationLink {
-                    WeekScreen(week: model.picture(), change: changes)
-                } label: {
-                    fact("This week, day by day", nil, isLink: true)
-                }
-                .buttonStyle(.plain)
             }
             testDays
         }
@@ -554,6 +670,7 @@ struct TodayPage: View {
             }
             .foregroundStyle(color)
             .padding(14)
+            .fixedSize(horizontal: false, vertical: true)
             .background(.quietFill, in: .rect(cornerRadius: 16))
         }
         .buttonStyle(.plain)

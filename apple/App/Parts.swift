@@ -85,6 +85,8 @@ struct DayLines: View {
 struct WeekPicture: View {
     let week: WeekPiece
     var hasList = false
+    var isLanding = false
+    var select: ((DayPiece) -> Void)?
     @State private var opened: DayPiece?
     @State private var runDay: DayPiece?
     // The design demo has a picture but no database.
@@ -93,7 +95,8 @@ struct WeekPicture: View {
 
     var body: some View {
         VStack(spacing: 30) {
-            WeekView(week, onTap: open).accessibilityHidden(hasList || textSize.isAccessibilitySize)
+            WeekView(week, isLanding: isLanding, onTap: open).accessibilityHidden(
+                hasList || textSize.isAccessibilitySize)
             if !hasList, textSize.isAccessibilitySize { DayLines(week: week, open: open) }
         }
         .sheet(item: $opened) { DaySheet(day: $0) }
@@ -101,7 +104,9 @@ struct WeekPicture: View {
     }
 
     private func open(_ day: DayPiece) {
-        if day.state == .done, [.easyRun, .hardRun, .longRun].contains(day.kind),
+        if let select {
+            select(day)
+        } else if day.state == .done, [.easyRun, .hardRun, .longRun].contains(day.kind),
             model?.known.weekRuns.contains(where: { $0.run.day.weekday == day.weekday.rawValue }) == true
         {
             runDay = day
@@ -111,12 +116,14 @@ struct WeekPicture: View {
     }
 }
 
-/// One day of the week: its whole piece, and what the two layers under it are.
+/// One day of the week: its piece and the available actions.
 struct DaySheet: View {
     let day: DayPiece
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var model: AppModel?
 
     var body: some View {
+        let day = model?.picture().days.first { $0.weekday == self.day.weekday } ?? self.day
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
@@ -126,15 +133,68 @@ struct DaySheet: View {
                         .multilineTextAlignment(.center)
                         .padding(.top, 2)
                     PieceView(day).frame(maxWidth: 176).padding(.vertical, 18).accessibilityHidden(true)
-                    LayerKey()
+                    if model != nil {
+                        DayOptions(weekday: day.weekday).padding(.bottom, 18)
+                    }
                 }
                 .padding(.horizontal, 22)
                 .frame(maxWidth: .infinity)
             }
+            .padding(.vertical, 12)
             .scrollBounceBehavior(.basedOnSize)
             .background(.paper)
             .toolbar { Button(role: .close) { dismiss() } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
+    }
+}
+
+/// Keep both parts in the same view tree through a fold, including any links and edits.
+struct TrainingColumns<First: View, Second: View>: View {
+    @ViewBuilder let first: First
+    @ViewBuilder let second: Second
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        let wide = width == .regular && !size.isAccessibilitySize
+        let layout =
+            wide
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 32))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 24))
+        layout {
+            first.frame(maxWidth: .infinity, alignment: .leading)
+            second.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+extension Text {
+    func sectionHeading() -> some View {
+        font(.title2.weight(.heavy)).accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The same face as a day in the week, small enough for a single row.
+struct DayBadge: View {
+    let kind: PieceKind
+    var weekday: Weekday = .monday
+
+    var body: some View {
+        FlatPiece(kind, weekday: weekday).frame(width: 38, height: 38)
+    }
+}
+
+struct BadgeShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.height * 0.25))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.height * 0.75))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.height * 0.75))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.height * 0.25))
+        path.closeSubpath()
+        return path
     }
 }

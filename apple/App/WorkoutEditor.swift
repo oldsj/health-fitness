@@ -50,7 +50,7 @@ struct WorkoutEditor: View {
                 } footer: {
                     if let plan, !draft.slots.isEmpty {
                         Text(
-                            "About \(plan.minutes) min with warm-ups and rests. The first two count as the main ones."
+                            "\(counted(plan.workSets, "set")). The first two exercises are the main ones."
                         )
                     }
                 }

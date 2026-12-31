@@ -221,7 +221,7 @@ struct MoreHealth: View {
                 }
             ) {
                 Section {
-                    line("hexagon", "Today's workout is picked from the same things as before.")
+                    line("puzzlepiece", "Today's workout is picked from the same things as before.")
                     line(
                         "eye.slash",
                         "It doesn't ask for doctor's records, medications, cycle and sexual health, or mood.")

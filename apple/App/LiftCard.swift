@@ -133,16 +133,11 @@ struct LiftCard: View {
                 step: 5
             ) {
                 VStack(alignment: .leading, spacing: 2) {
+                    Text(counted(plan.workSets, "set")).font(.headline)
+                    Text("Adjust time for today").foregroundStyle(.quietText)
                     if let minutes = next.minutes {
-                        Text("Time you have: \(minutes) min").font(.headline)
-                        Text(
-                            plan.fits
-                                ? "This takes about \(plan.minutes)." : "This needs about \(plan.minutes)."
-                        )
-                        .foregroundStyle(.quietText)
-                    } else {
-                        Text("About \(plan.minutes) min").font(.headline)
-                        Text("Less time today? Set it here.").foregroundStyle(.quietText)
+                        Text(Duration.seconds(minutes * 60).formatted(.time(pattern: .hourMinute)))
+                            .monospacedDigit()
                     }
                 }
             }

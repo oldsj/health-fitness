@@ -173,9 +173,11 @@ final class AppModel {
         WeekPiece(
             days: known.cells(pick ?? self.pick).map { cell in
                 var day = DayPiece(cell)
-                // What today's lift has.
-                if pick == nil, cell.kind == .lift, day.state == .today, let nextLift {
-                    day.sets = nextLift.plan.workSets
+                // Once a lift starts, use its own plan even if the next lift changes.
+                if pick == nil, cell.kind == .lift, day.state == .today,
+                    let sets = liftGoingOn?.plannedSets ?? nextLift?.plan.workSets
+                {
+                    day.sets = sets
                 }
                 return day
             })

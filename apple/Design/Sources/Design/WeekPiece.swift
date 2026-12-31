@@ -61,7 +61,7 @@ public struct DayPiece: Hashable, Sendable, Identifiable {
         self.weekday = weekday
         self.kind = kind
         self.title = title
-        self.minutes = minutes
+        self.minutes = kind == .lift ? nil : minutes
         self.sets = sets
         self.state = state
         self.insteadOf = insteadOf

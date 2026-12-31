@@ -118,7 +118,7 @@ struct SettingsScreen: View {
 
 /// Everything about the week, on one page. What the user changes is their own, and the rest goes on following what they
 /// do.
-private struct WeekEditor: View {
+struct WeekEditor: View {
     @State private var week: WeekSettings
     /// What the page showed first.
     private let before: WeekSettings
