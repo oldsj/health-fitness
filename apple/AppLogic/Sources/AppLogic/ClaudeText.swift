@@ -277,8 +277,9 @@ private struct ClaudeText {
             - "Not known" isn't zero. If something is missing that matters, ask.
             - Don't plan around a limit, a sore spot or being ill, and don't guess what a limit is about.
             - Leave the weights of my lifts to my app.
-            - Say in one sentence why you chose this week. Then write it in lines like these, Monday to Sunday, \
-            one line for each day, with nothing else in them:
+            - If a day depends on something, ask me first. Write the plan once you know, without any "if" in it.
+            - Write the plan in lines like these, Monday to Sunday, one line for each day, with nothing else in them. \
+            Around it, write at most two sentences, such as why you chose this week. No tips and no conditions:
 
             Week of \(today.weekStart.adding(days: 7).text)
             Mon rest

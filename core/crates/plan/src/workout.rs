@@ -323,6 +323,69 @@ pub(crate) fn is_part(all: &[Token], lifts: &[String]) -> bool {
     !parts.is_empty() && parts.into_iter().all(|it| read(it.tokens, lifts).is_some())
 }
 
+/// Whether it names a workout and how much of it, clear or not, and has no other word: "tempo 30 min", "easy 8-10 km".
+/// Then only its own day depends on it.
+pub(crate) fn is_about_workout(all: &[Token], lifts: &[String]) -> bool {
+    // Known, but not to everybody the same, or not to the app.
+    const WORDS: &[&str] = &[
+        "tempo",
+        "fartlek",
+        "hill",
+        "hills",
+        "zone",
+        "progression",
+        "aerobic",
+        "sprint",
+        "sprints",
+        "speed",
+        "swim",
+        "swimming",
+        "hike",
+        "yoga",
+        "short",
+        "x",
+        "times",
+        "and",
+        "then",
+        "plus",
+        "with",
+        "w",
+    ];
+    let is_name = |word: &str| {
+        lifts
+            .iter()
+            .flat_map(|it| tokens(it))
+            .any(|it| it.word() == Some(word))
+    };
+    let mut index = 0;
+    while let Some(token) = all.get(index) {
+        let known = phrase(all, index)
+            .map(|it| it.1)
+            .or(unit(all, index).map(|it| it.1));
+        index = match (known, token) {
+            // Of what?
+            (_, Token::Word(it)) if it == "each" => return false,
+            (Some(end), _) => end,
+            (_, Token::Word(it))
+                if WORDS.contains(&it.as_str())
+                    || LIFT_WORDS.contains(&it.as_str())
+                    || is_name(it) =>
+            {
+                index + 1
+            }
+            (
+                _,
+                Token::Number(_) | Token::Clock | Token::Picture(_) | Token::Dash | Token::Hyphen,
+            ) => index + 1,
+            (_, Token::Mark('.' | ',' | ':' | ';' | '+' | '&' | '/' | '-' | '(' | ')' | '@')) => {
+                index + 1
+            }
+            _ => return false,
+        };
+    }
+    true
+}
+
 fn prepared(all: &[Token]) -> (Vec<Token>, bool) {
     let mut all = without_end(all).to_vec();
     let names_pace = take_paces(&mut all);

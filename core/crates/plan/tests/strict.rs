@@ -388,6 +388,48 @@ fn what_stands_at_a_day_can_be_about_others() {
 }
 
 #[test]
+fn an_open_day_with_nothing_but_a_workout_keeps_only_itself_open() {
+    for (line, is_on_day) in [
+        ("Tue tempo 30 min", true),
+        ("Tue easy 8-10 km", true),
+        ("Tue 5 km", true),
+        ("Tue hills 8 x 60 s hard", true),
+        ("Tue lift, 5 km\n40 min", true),
+        ("Tue tempo 30 min, maybe", false),
+        ("Tue tempo 30 min. Skip it if you're tired.", false),
+        ("Tue tempo 30 min\nThe same every day.", false),
+        ("Tue tempo 30 min as on Thursday", false),
+        ("Tue tempo 30 min?", false),
+        ("Tue tempo, 5 km each", false),
+        ("Tue ❌ tempo 30 min", false),
+        ("Sat/Sun tempo 30 min", false),
+        ("Tue 2026-03-04 tempo 30 min", false),
+    ] {
+        let plan = plan(&format!("Week of 2026-03-02\nMon rest\n{line}"), None);
+        assert_eq!(filled(&plan), ["03-02 rest"], "{line}");
+        assert_eq!(plan.to_read.is_empty(), is_on_day, "{line}");
+        let day = plan
+            .weeks
+            .iter()
+            .flat_map(|it| &it.days)
+            .find(|it| it.weekday != Some(1))
+            .unwrap();
+        assert_eq!(
+            (day.reading(), day.entries[0].text.as_str()),
+            (Reading::NotClear, line)
+        );
+    }
+    // Its words are there in full, and it doesn't count as text to read.
+    let long = format!("Tue tempo{}", " 30 min, 5 km".repeat(30));
+    let many: String = (0..12)
+        .map(|it| format!("Week {}\nMon rest\n{long}\n", it + 1))
+        .collect();
+    let plan = plan(&many, Some("2026-03-02"));
+    assert_eq!((filled(&plan).len(), plan.to_read.len()), (12, 0));
+    assert_eq!(plan.weeks[11].days[1].entries[0].text, long);
+}
+
+#[test]
 fn nobody_reads_too_much_text() {
     let text =
         |says: &str, count: usize| format!("{}\n\nWeek of 2026-03-02\n{PLAN}", says.repeat(count));
@@ -437,6 +479,12 @@ fn every_piece_of_a_text_is_somewhere() {
     }
 }
 
+/// All that a day may say that is open and doesn't have to be read above the plan. Without the numbers, so also "".
+const WORKOUT: &str = " mon tue wed thu fri sat sun run running easy long hard fast rest off day lift strength weights \
+    workout a b short ride race walk warm up cool down threshold steady quick strides tempo fartlek hills pace effort \
+    jog recovery km k m mi mile miles meters min h s x and then at of the with w \
+    bike";
+
 fn assert_nothing_is_lost(text: &str) {
     const KNOWN: [&str; 9] = [
         "notes",
@@ -456,20 +504,29 @@ fn assert_nothing_is_lost(text: &str) {
         words.map(|it| format!(" {}", it.to_lowercase())).collect()
     };
     let plan = plan(text, None);
-    let days = plan.weeks.iter().flat_map(|it| &it.days);
-    let understood = days
-        .clone()
-        .filter(|it| it.entries.iter().all(|it| it.workouts.is_some()));
-    // One that something else leaves open. That stands in `to_read`, and what the day says beside it.
-    let opened = days.filter(|_| !plan.to_read.is_empty());
-    let texts = understood
-        .chain(opened)
+    let mut kept: Vec<String> = plan.to_read.iter().map(|it| words(it) + " ").collect();
+    let read = kept.join("");
+    for entry in plan
+        .weeks
+        .iter()
+        .flat_map(|it| &it.days)
         .flat_map(|it| &it.entries)
-        .map(|it| &it.text);
-    let kept: Vec<String> = texts
-        .chain(&plan.to_read)
-        .map(|it| words(it) + " ")
-        .collect();
+    {
+        let said = words(&entry.text) + " ";
+        // A day that is open and that `to_read` doesn't have says nothing but a workout and how much of it. Or
+        // something else opens it, and it was understood by itself.
+        if entry.workouts.is_none() && !read.contains(&said) {
+            let alone = try_plan(&format!("Week of 2026-03-02\n{}", entry.text), None);
+            let is_understood = alone.is_ok_and(|it| !filled(&it).is_empty());
+            let is_known = |it: &str| WORKOUT.split(' ').any(|word| word == it);
+            let is_workout = |it: &str| it.split(char::is_numeric).all(is_known);
+            assert!(
+                is_understood || said.split_whitespace().all(is_workout),
+                "{said:?} in {text}"
+            );
+        }
+        kept.push(said);
+    }
     for line in text.lines() {
         for line in line.split_inclusive(['.', '!', '?']) {
             let line = words(line) + " ";

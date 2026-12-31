@@ -87,6 +87,7 @@ Not built. This is what it can start from in the [Rust core](architecture.md#the
 - **What isn't known is said,** and so is which groups aren't shared. If one of them had a part in today's pick, the text says only that a limit may be on.
 - **A lift is just "lift" in the text's own example.** The names of the workouts are typed, so they don't go out. The reader knows them, so a person can write "lift A" as below.
 - **"Paste a plan"** is there for everybody, because it sends nothing.
+- **Little around the plan:** the text asks for two sentences at most, without tips and conditions. If a day depends on something, Claude is to ask first. Everything around the days has to be read before the plan can be used, and a condition opens all of it.
 - **The format is plain lines** that a person can read and write too:
 
 ```text
@@ -110,15 +111,16 @@ Up to 16 weeks can be pasted at once. They are accepted together and checked tog
 
 `core/crates/plan` gets the text, today's date and the names of the person's own lift workouts. It gives back weeks with days, and one list of everything that the person has to read.
 
-**Every piece of the text ends up in one of three places,** and nothing is passed over:
+**Every piece of the text ends up in one of four places,** and nothing is passed over:
 
 1. **A day,** if its line and the steps below it are understood to the last word.
-2. **Known and dropped:** the title of a week, a greeting or an offer from a short list that has to match word for word, or a total with only its label and length ("Weekly total: 28 km").
-3. **`to_read`:** everything else, word for word and once, also a day that stays open, a row of a table and a lone sign such as ❌. First what leaves days open, then the rest, both in the order of the text.
+2. **An open day,** if its line has nothing but the day, a workout and how much of it, and only the workout isn't clear: "Tue tempo 30 min", "Tue easy 8-10 km". Its words are on that day in full, where the person picks the workout. The other days don't wait for it.
+3. **Known and dropped:** the title of a week, a greeting or an offer from a short list that has to match word for word, or a total with only its label and length ("Weekly total: 28 km").
+4. **`to_read`:** everything else, word for word and once, also the line of a day with any other word in it, a row of a table and a lone sign such as ❌. First what leaves days open, then the rest, both in the order of the text.
 
 **The screen shows `to_read` in full right above "Use this week",** for all weeks together, because they are accepted together. **Nothing can be used without it:** while there is something to read, no day is ready by itself.
 
-**One word that it doesn't know leaves the day open,** because it could change what the others mean. The line stays beside the day, for the person to choose, and it is in `to_read` too.
+**One word that it doesn't know leaves the day open,** because it could change what the others mean. The line stays beside the day, for the person to choose.
 
 | | Read | Left open |
 | --- | --- | --- |

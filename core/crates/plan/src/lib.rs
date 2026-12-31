@@ -1,7 +1,8 @@
 //! Reads a plan that somebody pasted: out of a chat, a book or a message. Text in, a proposal out.
 //!
-//! - **Every piece of the text ends up in one of three places:** a day that was understood to its last word, a short
-//!   list of titles, greetings and totals that change nothing, or `Proposal::to_read`. Nothing else is passed over.
+//! - **Every piece of the text ends up in one place:** a day that was understood to its last word, an open day whose
+//!   words are only about its own workout, a short list of titles, greetings and totals that change nothing, or
+//!   `Proposal::to_read`. Nothing else is passed over.
 //! - **What it is sure of becomes a field. The rest is never guessed:** one word that it doesn't know leaves the day
 //!   open, for the person to choose.
 //! - **The text is data.** It can only become the fields below. A sentence in it stays a text to be shown, and
@@ -36,7 +37,7 @@ use prose::{is_harmless, is_known, opens};
 use table::Table;
 use text::{cells, cut, is_sentence, sentence_ends, sentences, tidy};
 use token::{Token, tokens};
-use workout::{Content, content, has_length, is_part};
+use workout::{Content, content, has_length, is_about_workout, is_part};
 
 /// Far more than 16 weeks take. A longer text isn't a plan, and isn't read at all.
 pub const MOST_BYTES: usize = 64 * 1_024;
@@ -84,7 +85,8 @@ pub struct Proposal {
     pub weeks: Vec<Week>,
     /// How many weeks more the text has than `MOST_WEEKS`.
     pub weeks_left_out: usize,
-    /// Everything in the text that wasn't understood, word by word and each piece once. First what leaves a day open,
+    /// Everything in the text that wasn't understood, word by word and each piece once. Not a day that only has a workout
+    /// that isn't clear: its words are on the day. First what leaves a day open,
     /// then the rest, both in the order of the text. **It has to stand in full right above the button that uses the
     /// plan,** and until the person has read it, no day is ready.
     pub to_read: Vec<String>,
@@ -138,7 +140,7 @@ pub enum NoDate {
 /// One time that the text speaks of this day.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Entry {
-    /// What the text has for the day, at most 200 characters.
+    /// What the text has for the day: at most 200 characters, or all of it if that stands nowhere else.
     pub text: String,
     /// One or two. `None` if anything in it isn't clear.
     pub workouts: Option<Vec<Workout>>,
@@ -241,6 +243,8 @@ struct Open {
     /// Each sentence beside the workout.
     remarks: Vec<Vec<Token>>,
     is_lost: bool,
+    /// "Sat/Sun"
+    is_either: bool,
     /// All that the text has for it.
     text: String,
     is_after_blank: bool,
@@ -273,6 +277,8 @@ struct Found {
 struct Piece {
     text: String,
     opens: Opens,
+    /// A day with a workout that isn't clear, and not a word more. It is shown on that day, where the person picks.
+    is_on_day: bool,
 }
 
 /// The days that a piece leaves open.
@@ -344,6 +350,7 @@ impl Reader<'_> {
         self.pieces.push(Piece {
             text: text.trim().into(),
             opens,
+            is_on_day: false,
         });
     }
 
@@ -463,6 +470,7 @@ impl Reader<'_> {
             parts: Vec::new(),
             before_blank: None,
             remarks: Vec::new(),
+            is_either: head.is_either,
             is_lost: head.is_either || line.len() > MOST_LINE_BYTES,
             text: line.into(),
             is_after_blank: false,
@@ -743,13 +751,26 @@ impl Reader<'_> {
         let section = self.section();
         let content = self.content(&open);
         let is_understood = content.is_some();
+        let has_wrong_date = open.days.iter().any(|it| it.has_own && it.date.is_err());
+        let is_left = !open.is_told && (has_wrong_date || !is_understood);
+        let is_on_day = is_left
+            && !has_wrong_date
+            && !open.is_either
+            && open.text.len() <= MOST_LINE_BYTES
+            && open.remarks.is_empty()
+            && open
+                .parts
+                .iter()
+                .all(|it| is_about_workout(it, &self.setup.lifts));
         let entry = Entry {
-            text: cut(&open.text),
+            text: if is_on_day {
+                open.text.clone()
+            } else {
+                cut(&open.text)
+            },
             names_pace: content.as_ref().is_some_and(|it| it.names_pace),
             workouts: content.filter(|_| !open.is_opened).map(|it| it.workouts),
         };
-        let has_wrong_date = open.days.iter().any(|it| it.has_own && it.date.is_err());
-        let is_left = !open.is_told && (has_wrong_date || !is_understood);
         let piece = is_left.then_some(self.pieces.len());
         for (index, day) in open.days.into_iter().enumerate() {
             self.found.push(Found {
@@ -772,6 +793,9 @@ impl Reader<'_> {
                 .flatten()
                 .collect();
             self.leave(&open.text, &words, open.opens);
+            if let Some(piece) = self.pieces.last_mut() {
+                piece.is_on_day = is_on_day;
+            }
         }
     }
 
@@ -779,6 +803,7 @@ impl Reader<'_> {
         self.end_table();
         self.close();
         self.set_aside();
+        self.pieces.retain(|it| !it.is_on_day);
         let has_too_much_text = self.has_too_much_text();
         self.open_days(has_too_much_text);
         self.leave_mixed_rows();
@@ -888,8 +913,11 @@ impl Reader<'_> {
             }
         }
         for found in aside {
-            let piece = found.piece.and_then(|it| self.pieces.get_mut(it));
-            if let Some(Opens::Days(days)) = piece.map(|it| &mut it.opens) {
+            let Some(piece) = found.piece.and_then(|it| self.pieces.get_mut(it)) else {
+                continue;
+            };
+            piece.is_on_day = false;
+            if let Opens::Days(days) = &mut piece.opens {
                 days.extend(found.weekday);
             }
         }
