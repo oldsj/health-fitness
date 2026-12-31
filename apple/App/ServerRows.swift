@@ -66,9 +66,10 @@ private struct ServerSection: View {
     private static let before = """
         A second copy of your training, on a server of your own at Cloudflare, sent as you go. These go there:
 
-        Your workouts, with times, distance, splits, average heart rate and effort. Every set you lift. Your \
-        nights, with sleep, heart rate and HRV. How you feel, your sore spots, and what a doctor or physio said \
-        about them. Your answers and notes, your week, your goals, and what the app picked for each day.
+        Your workouts, with times, distance, splits, average heart rate and effort. Every set you lift. Your best \
+        times over a distance, and the results you add. Your nights, with sleep, heart rate and HRV. How you \
+        feel, your sore spots, and what a doctor or physio said about them. Your answers and notes, your week, \
+        your goals, and what the app picked for each day.
 
         Body weight, routes and your other readings from Apple Health aren't included. Nothing is sent before \
         you tap the button.

@@ -421,15 +421,14 @@ final class AppModel {
     }
 
     /// The best stretches of runs that weren't looked at yet.
-    private func readEfforts(days: Int? = nil) async throws {
+    private func readEfforts(days: Int? = nil, skipsSeen: Bool) async throws {
         var source: any DistanceSource = HealthKitDistances()
         #if DEBUG
             if let invented = TestData.distances { source = invented }
         #endif
-        try await EffortImport(into: store, from: source, file: file).run(days: days, now: .now, in: .current)
-        {
-            await self.foundTimes()
-        }
+        try await EffortImport(into: store, from: source, file: file).run(
+            days: days, skipsSeen: skipsSeen, now: .now, in: .current
+        ) { await self.foundTimes() }
     }
 
     private func foundTimes() { recordsChanged += 1 }
@@ -686,7 +685,7 @@ final class AppModel {
             await before?.value
             // Only the run that was just done. The rest waits for everything older: the system ends a long read that
             // shows no progress.
-            try? await readEfforts(days: EffortImport.freshDays)
+            try? await readEfforts(days: EffortImport.freshDays, skipsSeen: isWake)
             let isDone: Void? = try? await past.readOlder(now: .now, in: .current, isWake: isWake) {
                 await self.wentBack($0, past)
             }
@@ -696,7 +695,8 @@ final class AppModel {
             local = file.state
             longRead.end(isDone: isDone != nil && local.older?.finishedAt != nil)
             look(at: past)
-            let areAllRead: Void? = try? await readEfforts()
+            // Those of the last days had their look just now.
+            let areAllRead: Void? = try? await readEfforts(skipsSeen: true)
             guard !Task.isCancelled else { return }
             (isReadingOlder, areRunsRead) = (false, areAllRead != nil)
             recordsChanged += 1

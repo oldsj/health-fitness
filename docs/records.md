@@ -224,7 +224,7 @@ result     (id, day, what, value_milli, unit, reps, method, race, workout_uuid,
 - No new permission and no routes, so the app can't see that a run was on a track.
 - Runs older than 90 days are [here too](architecture.md#everything-older), so they get their `run_effort` rows in the same way. [Duplicates](architecture.md#duplicates-and-other-apps) are found the same way.
 - One run at a time, safe to stop. Old runs coming in cause no message.
-- A run whose samples are missing or don't add up has no times. It is read again on the first 3 days, then only when distances came in for its day, and after "Read Apple Health again".
+- A run whose samples are missing or don't add up has no times. It is read again at each opening of the app on the first 3 days, then only when distances came in for its day, which is looked at once a day, and after "Read Apple Health again".
 - A run that Health gives an error for, or doesn't have, is tried 3 times, after all the others. It holds up nothing: after the first try the other runs get their lines.
 - Nothing is said about any run until every run in Health was looked at, because an older one may have been faster.
 - A run that the user left out, or whose distance they called wrong, has no result.

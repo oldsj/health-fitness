@@ -32,8 +32,8 @@ public struct EffortImport: Sendable {
 
     /// How the stretches are worked out. Raise it when `BestStretches` changes, and every run is worked out again.
     static let method = 1
-    /// For so many days a run that couldn't be trusted is read again each time, because more of it can still come in.
-    /// After that only when some of it did.
+    /// For so many days a run that couldn't be trusted is read again whenever the user opens the app, because more of it
+    /// can still come in. After that only when some of it did.
     public static let freshDays = 3
     /// So often it asks for a run that Health has nothing about. After that only when something came in.
     static let looks = 3
@@ -52,12 +52,15 @@ public struct EffortImport: Sendable {
 
     /// - Parameters:
     ///   - days: Only the runs of so many days. `nil` is all of them.
+    ///   - skipsSeen: Leaves out the runs of the last `freshDays` that were looked at before, unless something came in for
+    ///     them. For when nobody is looking, or when they were just read: each one costs two questions to Health.
     ///   - onPart: Called when there is something new, every now and then and at the end.
     ///
     /// Throws if it got no further, such as while the phone is locked. So not throwing means that every run was
     /// looked at.
     @concurrent public func run(
-        days: Int? = nil, now: Date, in timeZone: TimeZone, onPart: @Sendable () async -> Void = {}
+        days: Int? = nil, skipsSeen: Bool = false, now: Date, in timeZone: TimeZone,
+        onPart: @Sendable () async -> Void = {}
     ) async throws {
         guard let today = LocalMoment(now, in: timeZone)?.day else { return }
         var (failures, isNew) = (0, 0)
@@ -69,7 +72,8 @@ public struct EffortImport: Sendable {
             looked = []
         }
         defer { try? saveLooked() }
-        for (run, isFirst) in try open(from: days.map { today.adding(days: 1 - $0) }, today: today) {
+        let first = days.map { today.adding(days: 1 - $0) }
+        for (run, isFirst) in try open(from: first, today: today, skipsSeen: skipsSeen) {
             try Task.checkCancellation()
             let id = run.id.text
             // It can be gone by now, or a copy of another one.
@@ -115,9 +119,9 @@ public struct EffortImport: Sendable {
     }
 
     /// What to look at, the newest first. Those that were asked for in vain come last.
-    private func open(from first: LocalDate?, today: LocalDate) throws
-        -> [(run: RunToRead, isFirst: Bool)]
-    {
+    private func open(
+        from first: LocalDate?, today: LocalDate, skipsSeen: Bool
+    ) throws -> [(run: RunToRead, isFirst: Bool)] {
         let (new, notTrusted) = try store.read {
             (try $0.runsWithoutEfforts(method: Self.method), try $0.runsNotTrusted(method: Self.method))
         }
@@ -125,13 +129,15 @@ public struct EffortImport: Sendable {
         let progress = file.state.efforts ?? Progress()
         let fresh = today.adding(days: 1 - Self.freshDays)
         let again = notTrusted.filter {
-            $0.day.date >= fresh || progress.again.contains($0.id.text)
+            progress.again.contains($0.id.text) || (!skipsSeen && $0.day.date >= fresh)
         }
         let all = (new + again).filter { run in first.map { run.day.date >= $0 } ?? true }
             .sorted { $0.day > $1.day }
         let misses = { (run: RunToRead) in progress.misses[run.id.text] ?? 0 }
         return all.filter { misses($0) == 0 }.map { ($0, true) }
-            + all.filter { (1..<Self.looks).contains(misses($0)) }.map { ($0, false) }
+            + all.filter {
+                (1..<Self.looks).contains(misses($0)) && !(skipsSeen && $0.day.date >= fresh)
+            }.map { ($0, false) }
     }
 
     /// Turns the days that changed into runs. A workout over midnight belongs to one day and has samples on two.

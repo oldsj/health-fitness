@@ -7,7 +7,7 @@ import Testing
 @testable import AppLogic
 
 /// Health's distances, which can stop working, and remember what was asked for.
-private actor FakeDistances: DistanceSource {
+actor FakeDistances: DistanceSource {
     struct Broken: Error {}
     let source: InventedDistances
     private var asked: [UUID] = []
@@ -168,9 +168,10 @@ private func run(_ ago: Int, copy: Bool = false) -> HealthWorkout {
     #expect(await source.newlyAsked().isEmpty)
     #expect(try phone.efforts().allSatisfy { !$0.trusted })
 
-    // Distances came in for one day. That run is asked for once more, whatever comes of it.
+    // Distances came in for one day. That run is asked for once more, whatever comes of it. They are looked at once a
+    // day.
     await days.add(EffortImport.kind, 20, 5.2)
-    try await readValues(at: now.addingTimeInterval(1_200))
+    try await readValues(at: now.addingTimeInterval(86_400))
     for _ in 0..<2 { try await phone.reopened().readRuns(source) }
     #expect(await source.newlyAsked() == [runs[1].id])
 

@@ -216,6 +216,8 @@ public struct DayImport: Sendable {
                 let bookmark = try await source.bookmark(of: kind, now: now)
                 try await read(kind, recent...today)
                 state = .init(from: recent, bookmark: bookmark)
+                // Runs that were read before the app was allowed this kind had no samples.
+                try distancesChanged(kind, on: nil)
             }
             (state.sharedFrom, state.oldestAskedOn, state.isShut) = (sharedFrom, today, nil)
             state.oldest = min(state.oldest ?? oldest, oldest)
