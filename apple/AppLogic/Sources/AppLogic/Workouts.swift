@@ -264,7 +264,8 @@ extension WorkoutDraft {
 
     public func usualRest(_ slot: LiftSlot) -> Int {
         let isMain = slot.size.map { $0 == .main } ?? (slots.prefix(2).contains { $0.id == slot.id })
-        return isMain ? config.rest : config.restSmaller
+        let isLong = isMain || exercise(slot.exerciseID)?.rules.needsLongRest == true
+        return isLong ? config.rest : config.restSmaller
     }
 
     public var usualDrop: Int { config.backoffDrop }

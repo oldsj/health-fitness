@@ -74,6 +74,12 @@ public struct LiftExercise: Hashable, Codable, Sendable {
 
     public var isLegs: Bool { kinds.contains(.legs) }
 
+    /// A barbell lift for the hips and thighs, such as a deadlift or a clean. Heavy or fast, it takes the long rest
+    /// wherever it stands in the workout.
+    public var needsLongRest: Bool {
+        equipment == .barbell && !mainMuscles.isDisjoint(with: [.quads, .hamstrings, .glutes])
+    }
+
     var kinds: Set<MuscleKind> { Set(mainMuscles.map(\.kind)) }
 
     /// A substitute has its own weight and history, so it has its own track.
