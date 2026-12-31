@@ -1265,6 +1265,7 @@ core/                     the same rules in Rust, one by one. The apps don't use
   crates/gate/            a last gate for runs, proved
   crates/bar/             the path and speed of a bar, from the frames of a video. For tools/bar and the phone
   crates/phone/           what Swift can call. crates/bindgen writes the Swift side of it
+  crates/plan/            reads a pasted plan. No app uses it yet
 packages/Measure/         from step 31: the math for jump video and bar speed. Foundation only
 packages/Store/           GRDB database and queries
 server/                   Worker and Durable Objects, in Rust, with tests in TypeScript
