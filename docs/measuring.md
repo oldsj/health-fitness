@@ -52,14 +52,14 @@ A video that misses one of these gets its reason and no number, where the progra
 
 `tools/bar` adds what only a Mac needs: reading the file with ffmpeg, the report and the command line.
 
-**On the phone,** the package `apple/BarVideo` reads the video with Apple's AVFoundation and lends each frame to the crate, through [the join to Swift](architecture.md#the-join-to-swift). The debug app's [bar screens](ui.md#lift) use it, in `apple/App/Bar/BarReading.swift`. One call does all of it, here for power cleans:
+**On the phone,** the package `apple/BarVideo` reads the video with Apple's AVFoundation and lends each frame to the crate, through [the join to Swift](architecture.md#the-join-to-swift). The app's [bar screens](ui.md#lift) use it, in `apple/App/Bar/BarReading.swift`. One call does all of it, here for power cleans:
 
 ```swift
 let cleans = try await BarVideo.cleans(in: AVURLAsset(url: file)) { progress in }
 ```
 
 - **It gives the reps,** each with its path, or throws a `BarError` whose `reason` can be shown as it is. Canceling the task stops it. Nothing is logged, and no frame is written to disk.
-- **`plate` is the plate's circle in the upright picture,** at the moment the first rep begins, to draw over the video: the middle from the left, the middle from the top and the radius, all as parts of the picture's width. If the circle isn't on the rim, the numbers are wrong too. That rep's path starts in its middle, and the radius is half the plate's size, so the path can be drawn with the same numbers. That is rough, because it leaves out how the camera is tilted. The debug app draws both over that one frame, under "Check the plate". It holds the frame in memory until the result is closed, and writes it nowhere.
+- **`plate` is the plate's circle in the upright picture,** at the moment the first rep begins, to draw over the video: the middle from the left, the middle from the top and the radius, all as parts of the picture's width. If the circle isn't on the rim, the numbers are wrong too. That rep's path starts in its middle, and the radius is half the plate's size, so the path can be drawn with the same numbers. That is rough, because it leaves out how the camera is tilted. The app draws both over that one frame, under "Check the plate". It holds the frame in memory until the result is closed, and writes it nowhere.
 - **Frames are made smaller while they are decoded,** to at most 960 on the long side. A video that lies on its side isn't turned: the edges are.
 - **A video in HDR** is changed to normal colors first, or a plate would look pale. This hasn't been tried with a real one.
 - **The app has to stay in front.** iOS takes the decoder away from an app in the background, and then the reason says so.
@@ -71,7 +71,7 @@ let cleans = try await BarVideo.cleans(in: AVURLAsset(url: file)) { progress in 
 2. Find it as a `PHAsset`. This needs the user's permission for Photos, and they can give it for single videos.
 3. Ask `PHImageManager` for it with [`version = .original`](https://developer.apple.com/documentation/photos/phvideorequestoptionsversion/original), which leaves out every edit, the slow part too.
 
-Filming in the app needs none of this, and neither does a file from the Files app. The debug app does steps 1 to 3 and reads the file where Photos keeps it, without a copy. If the video is only in iCloud, Photos gets it first. This was tried with a drawn clip in the simulator, and not yet with a real slow-motion video. A copy that was slowed evenly and saved again at a high frame rate can't be told from an original.
+Filming in the app needs none of this, and neither does a file from the Files app. The app does steps 1 to 3 and reads the file where Photos keeps it, without a copy. If the video is only in iCloud, Photos gets it first. This was tried with a drawn clip in the simulator, and not yet with a real slow-motion video. A copy that was slowed evenly and saved again at a high frame rate can't be told from an original.
 
 ### Running the Mac program
 
@@ -163,6 +163,25 @@ Same rule as below: "rough" until passed. The pass marks were set before anythin
 | **C4. By hand** | 10 reps of the owner's, the plate marked by hand in each frame at 240 | Peak speed within 0.1 m/s in 9 of 10, path within 1.5 cm |
 | **C5. Frames** | The same clips with every 2nd and 4th frame | The lowest rate that still passes C4 becomes the least the app takes |
 | **C6. Level** | One set filmed three times: green, leaning 3 degrees, tilted 8 | After the correction, toward and away within 1 cm of a string with a weight, hung beside the bar |
+
+### The first real try
+
+For the owner, 10 minutes at most, with an app from TestFlight or the Mac. It shows whether filming and picking work on a real phone, not how exact the numbers are: that is C3 to C6.
+
+**You need** a bar with a **full-size plate, 45 cm across**, on the side you film. Smaller plates give wrong numbers without a warning. Take a light weight, no more than a warm-up. Stop if anything hurts.
+
+1. **Set up (3 minutes).** Stand the phone upright on something steady, 3 to 4 m to the side of the bar, at hip height and square to the plate. Good light, and nothing between the phone and the plate.
+2. **Film in the app (3 minutes).** In the Lift tab, under "Past lifts", open one with a power clean, squat or bench press, then "Bar path and speed". Choose a set of the exercise you will film. Nothing is saved, so any set will do. Tap "Film a set", allow the camera, turn the phone until it says "Level", put the plate in the circle, and tap Record. You have five seconds to get to the bar. Do 2 or 3 reps. For a clean the bar rests on the floor before each rep. For a squat or bench press, hold it still for a second before the first one. Then tap Stop, and keep the app open while it measures.
+3. **Check the plate (1 minute).** On the result, tap "Check the plate". The circle should sit on the rim.
+4. **Pick a video (3 minutes).** Use one that the phone's Camera app filmed in slow motion at 240 frames a second, from the side, of the same kind of lift. If there is none, film 2 reps that way now. Go back, tap "Pick a video", choose it, and allow access to that video or to all. Don't edit it first. Check the plate again.
+
+**What to tell us,** in words. No video and no picture is needed:
+
+- For each of the two: did numbers come, or which sentence came instead?
+- Was the number of reps right?
+- Did the circle sit on the rim? If not, was it too big, too small or beside it? What color is the plate, and does it have a ring?
+- About how many seconds did measuring take, and how long was the video?
+- Was anything unclear or in the way: the level, the five seconds, the question about Photos?
 
 ### Coaching
 
@@ -274,7 +293,7 @@ Phone on a tripod, about 3 m to the side, at the height of the middle of the lif
 ## Video and motion data
 
 - **Video is worked on where it was filmed.** It isn't sent to a server or a cloud model.
-- **In the debug phone app,** the recorder requires 240 frames a second. The lean and tilt at the start go into the math. The app deletes the recording as soon as it is measured, refused or canceled, or when the person leaves. A picked video stays in Photos and isn't copied. Saving the numbers comes later: see [what one saved set holds](#what-one-saved-bar-set-holds).
+- **In the phone app,** the recorder requires 240 frames a second. The lean and tilt at the start go into the math. The app deletes the recording as soon as it is measured, refused or canceled, or when the person leaves. A picked video stays in Photos and isn't copied. Saving the numbers comes later: see [what one saved set holds](#what-one-saved-bar-set-holds).
 - **Deleted when you leave the result** in the test app, or sooner if you tap Delete or Save to Photos. Anything left over from a crash is deleted at the next start.
 - **Keeping it** puts it in the user's own Photos. The app says that Photos may copy it to iCloud. It keeps no copy.
 - **Never in sync, a backup, the export file or a log.** Only numbers are stored.

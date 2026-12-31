@@ -315,14 +315,14 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 
 **A lift in progress.** The phone follows the watch. It shows the current exercise, reps, weight, last set and rest clock. Each work set has a block. Yellow means done, and an outline marks the next one. Log sets on the watch.
 
-**Bar path and speed.** In the debug app only, on a past lift with a barbell squat, bench press or clean. Overhead presses and hang cleans aren't offered, because the reader needs the bar to go down first or to start on the floor.
+**Bar path and speed.** An optional extra: nothing in the plan, the load or a weight uses it. It is on a past lift with a barbell squat, bench press or clean. Overhead presses and hang cleans aren't offered, because the reader needs the bar to go down first or to start on the floor.
 
 - **Which set.** The page shows the exercise, the set, its weight and reps, and the day. If the lift has only one set that isn't a warm-up, it is filled in. Otherwise the person chooses it first. One tap changes it, also beside the result.
 - **Film a set or pick a video.** Picking asks for access to Photos, once, after the video is picked. Without it the page says why it is needed, with a button to Settings.
 - **Working it out** shows progress and Cancel. A video that can't be used gets "No numbers from this video" and the reason, whatever it is.
-- **The result.** A clean shows peak speed. A squat or bench press shows average speed on the way up. Tap a rep to play it with its speed. The line gets thicker as the bar moves faster. Reduce Motion shows the whole path at once. If the video has another number of reps than the lift, a line says so, and the lift stays as it is. Nothing is saved yet, and the page says so.
+- **The result.** A clean shows peak speed. A squat or bench press shows average speed on the way up. Tap a rep to play it with its speed. The line gets thicker as the bar moves faster. Reduce Motion shows the whole path at once. If the video has another number of reps than the lift, a line says so, and the lift stays as it is. Nothing is saved yet, and the page says that the numbers are gone when you leave it. "Rough" is always there.
 - **Check the plate** shows one frame of the video with the circle that was followed and the path of the first rep. If the circle isn't on the rim, the numbers are wrong, and the page says so. The frame is hidden while the app isn't in front.
-- **Examples** are invented, marked as a demo, and stay in the debug app.
+- **Examples** are invented, marked as a demo, and only in debug builds.
 
 Tap “Sideways ×4” for true proportions. The optional question about the lifter’s side comes after the result and only changes “toward” and “away”. “Rough” explains what can throw the measurement off, and what was missing for this video, such as the lean of the phone. Earlier sets of the same exercise share one scale. Until sets are saved, only the examples have them.
 

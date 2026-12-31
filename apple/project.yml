@@ -55,7 +55,7 @@ targets:
       - App
       - Demo
       - Shared
-      # One silent recorder and level in the test app and the debug phone app.
+      # One silent recorder and level in the test app and the phone app.
       - Probe/Phone/LiftCamera.swift
       - Probe/Phone/LiftFilming.swift
       - Probe/Phone/LiftFinder.swift
@@ -65,18 +65,18 @@ targets:
         buildPhase: resources
     settings:
       configs:
-        Debug:
-          INFOPLIST_KEY_NSCameraUsageDescription: Films your lift from the side to work out the bar’s path and speed.
-          INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Reads the original of the lift video you pick, to work out the bar’s path and speed. Without this, slow motion comes at the wrong speed.
-          INFOPLIST_KEY_NSMotionUsageDescription: Shows how to turn your phone to keep the camera level.
         Release:
-          EXCLUDED_SOURCE_FILE_NAMES: pain.json LiftCamera.swift LiftFilming.swift LiftFinder.swift LiftRecorder.swift
+          EXCLUDED_SOURCE_FILE_NAMES: pain.json
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
         CODE_SIGN_ENTITLEMENTS: App/App.entitlements
         INFOPLIST_KEY_NSHealthShareUsageDescription: Reads your workouts, sleep and heart data to pick your daily workout, and your activity, body, food, symptoms and other readings for your own charts. To share everything, tap Select All, scroll to the end, and choose all recorded data, not only the last 30 days.
         # App Store Connect wants this one here too. Only the watch records and asks.
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: Saves the workouts you do in this app, so they count in Fitness and your other apps.
+        # Asked for at a tap on "Film a set" or after a video is picked, never before.
+        INFOPLIST_KEY_NSCameraUsageDescription: Films your lift from the side to work out the bar’s path and speed.
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Reads the original of the lift video you pick, to work out the bar’s path and speed. Without this, slow motion comes at the wrong speed.
+        INFOPLIST_KEY_NSMotionUsageDescription: Shows how to turn your phone to keep the camera level.
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         # Only the background mode and its task. The other keys are made from the settings here.
@@ -86,6 +86,7 @@ targets:
       - package: Store
       - package: Design
       - package: ProbeLogic
+        products: [LiftFilm]
       - package: AppLogic
         products: [AppLogic, Invented]
       - package: BarVideo
@@ -138,6 +139,7 @@ targets:
     dependencies:
       - package: RunPlan
       - package: ProbeLogic
+        products: [ProbeLogic, LiftFilm]
       - target: ProbeWatch
     scheme: {}
 
@@ -158,3 +160,4 @@ targets:
       - package: RunRecorder
         products: [RunFollowing, RunRecorder]
       - package: ProbeLogic
+        products: [ProbeLogic]

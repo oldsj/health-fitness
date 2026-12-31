@@ -1,10 +1,7 @@
 import Design
+import LiftFilm
 import Store
 import SwiftUI
-
-#if DEBUG
-    import ProbeLogic
-#endif
 
 @main
 struct PhoneApp: App {
@@ -12,8 +9,9 @@ struct PhoneApp: App {
     private let model = AppModel()
 
     init() {
+        // Recordings that a crash or a closed app left behind.
+        try? LiftClips().clear()
         #if DEBUG
-            try? LiftClips().clear()
             if Demo() != nil { return }
         #endif
         model.connectWatch()

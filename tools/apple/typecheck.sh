@@ -17,7 +17,7 @@ trap 'rm -rf "$out"' EXIT
 
 cp -R RunPlan/Sources/RunPlan "$out/RunPlan"
 mkdir "$out/Probe"
-cp -R Probe/Shared Probe/Phone Probe/Watch Probe/Logic/Sources/ProbeLogic "$out/Probe"
+cp -R Probe/Shared Probe/Phone Probe/Watch Probe/Logic/Sources/ProbeLogic Probe/Logic/Sources/LiftFilm "$out/Probe"
 cp ../tools/apple/stubs/*.swift "$out"
 find "$out/Probe" -name "*.swift" -exec sed -i "" "s/@State /@StateWrapper /" {} +
 
@@ -43,6 +43,7 @@ for platform in catalyst macos; do
   module "$platform" RunPlan RunPlan/*.swift
 done
 module catalyst ProbeLogic Probe/ProbeLogic/*.swift
+module catalyst LiftFilm Probe/LiftFilm/*.swift
 module catalyst WatchKit WatchKit.swift
 
 check catalyst -typecheck -module-name Probe Probe/Shared/*.swift Probe/Phone/*.swift StateWrapper.swift

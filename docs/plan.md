@@ -639,7 +639,7 @@ Losing or gaining weight comes first, in steps 25 and 26 below, then step 30. Th
 
 What each does, the invented signals and the pass marks are in [measuring.md](measuring.md). None of these holds up a gate or another step.
 
-**The order:** 50, then the camera (31 and 35), jumps (33, then 51), the watch (34), and watch and camera together (36). The program from step 50 can take a jump clip early, because it reads frames and their times the same way. The [real tests](measuring.md#the-real-tests) of the camera can be done with the app's own result screen, so step 32 doesn't come before 35. **Built of step 35 so far:** [reading and measuring a video on the phone](measuring.md#one-version-for-the-mac-and-the-phone), and the [screens for it](ui.md#lift) in the debug app. Saving is missing.
+**The order:** 50, then the camera (31 and 35), jumps (33, then 51), the watch (34), and watch and camera together (36). The program from step 50 can take a jump clip early, because it reads frames and their times the same way. The [real tests](measuring.md#the-real-tests) of the camera can be done with the app's own result screen, so step 32 doesn't come before 35. **Built of step 35 so far:** [reading and measuring a video on the phone](measuring.md#one-version-for-the-mac-and-the-phone), and the [screens for it](ui.md#lift). Saving is missing, and so is the [first real try](measuring.md#the-first-real-try).
 
 ### 50. Power cleans on video, on a Mac
 

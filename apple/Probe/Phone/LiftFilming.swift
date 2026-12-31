@@ -1,6 +1,6 @@
 import AVFoundation
 import CoreMotion
-import ProbeLogic
+import LiftFilm
 import SwiftUI
 
 @MainActor @Observable
