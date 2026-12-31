@@ -536,7 +536,7 @@ final class AppModel {
         // In the background the system gives the app only a moment, unless Health woke it or the user asked for all
         // of it just now.
         if UIApplication.shared.applicationState != .background || isNews || longRead.isRunning {
-            readOlder(past)
+            readOlder(past, isWake: isNews)
         } else {
             longRead.end(isDone: false)
         }
@@ -561,7 +561,7 @@ final class AppModel {
 
     /// Goes on with everything older than what the pick needs, and with the kinds that it doesn't need. It stops with
     /// the app or when the phone is locked for a while, and the next time goes on from there.
-    private func readOlder(_ past: PastImport) {
+    private func readOlder(_ past: PastImport, isWake: Bool) {
         let before = older
         isReadingOlder = true
         longRead.onStop = { [weak self] in
@@ -569,7 +569,7 @@ final class AppModel {
         }
         older = Task(priority: .utility) {
             await before?.value
-            let isDone: Void? = try? await past.readOlder(now: .now, in: .current) {
+            let isDone: Void? = try? await past.readOlder(now: .now, in: .current, isWake: isWake) {
                 await self.wentBack($0, past)
             }
             // Only the last one ends it.

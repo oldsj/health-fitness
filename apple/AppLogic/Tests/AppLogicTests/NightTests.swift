@@ -14,6 +14,8 @@ actor FakeNights: NightSource {
     var partsUntilFailure = Int.max
     /// When each night that was read started.
     private(set) var asked: [Date] = []
+    /// How many questions of any kind, but for the ones about one night.
+    private(set) var questions = 0
 
     init(_ person: InventedHealth.Person = .runner, days: Int = 90, at now: Date) {
         nights = (0..<days).map(InventedNights(person, days: days, now: now, calendar: calendar).night)
@@ -21,11 +23,17 @@ actor FakeNights: NightSource {
     func fail(after parts: Int) { partsUntilFailure = parts }
     func forgetAsked() { asked = [] }
     func shutOff() { (nights, hasDeleted) = ([], false) }
+    /// What the user doesn't let the app read. Health tells nobody when that changes.
+    private var hidden: Hidden?
+    enum Hidden: CaseIterable { case hrv, lastNight }
+    func hide(_ hidden: Hidden?) { self.hidden = hidden }
     /// Leaves only some of a night's sleep.
     func cut(_ ago: Int, to pieces: Int) {
         nights[ago].sleep = Array(nights[ago].sleep.prefix(pieces))
         hasDeleted = true
     }
+    /// Health doesn't tell of heart rate as news.
+    func bringHeartRate(_ readings: [Reading], _ ago: Int) { nights[ago].heartRate = readings }
     func add(_ night: InventedNights.Night, _ ago: Int) {
         nights[ago] = night
         changed = night.sleep.first?.start
@@ -34,21 +42,35 @@ actor FakeNights: NightSource {
     func sleep(from: Date, to: Date) throws -> [SleepSegment] {
         if partsUntilFailure == 0 { throw CocoaError(.fileReadUnknown) }
         partsUntilFailure -= 1
-        return nights.flatMap(\.sleep).filter { $0.start < to && $0.end > from }
+        questions += 1
+        return nights.dropFirst(hidden == .lastNight ? 1 : 0).flatMap(\.sleep)
+            .filter { $0.start < to && $0.end > from }
     }
-    func beats(during night: DateInterval) -> [BeatSeries] { nights.flatMap(\.beats) }
-    func sdnn(during night: DateInterval) -> [Reading] { nights.flatMap(\.sdnn) }
+    func beats(during night: DateInterval) -> [BeatSeries] {
+        hidden == .hrv ? [] : nights.flatMap(\.beats)
+    }
+    func sdnn(during night: DateInterval) -> [Reading] { hidden == .hrv ? [] : nights.flatMap(\.sdnn) }
     func heartRate(during night: DateInterval) -> [Reading] {
         asked.append(night.start)
-        return nights.flatMap(\.heartRate)
+        return nights.flatMap(\.heartRate).filter { night.start <= $0.time && $0.time <= night.end }
+    }
+    func readings(from: Date, to: Date) -> [NightReading] {
+        questions += 1
+        return InventedNights.readings(hidden == .hrv ? [] : nights).filter {
+            $0.start < to && $0.end > from
+        }
     }
     func bookmark(from: Date) -> Data { Data() }
     func changes(since bookmark: Data, from: Date) -> NightChanges {
         defer { (changed, hasDeleted) = (nil, false) }
+        questions += 1
         return NightChanges(added: changed, hasDeleted: hasDeleted, bookmark: Data())
     }
     func sharedFrom() -> Date? { nil }
-    func oldest() -> Date? { nights.flatMap(\.sleep).map(\.start).min() }
+    func oldest() -> Date? {
+        questions += 1
+        return nights.flatMap(\.sleep).map(\.start).min()
+    }
 }
 
 extension Phone {
@@ -79,12 +101,85 @@ extension Phone {
     #expect(known.lastRecoveries.count == 14 && known.lastRecoveries.allSatisfy { $0.score != nil })
     #expect(known.lastRecoveries.last == known.decide().facts.recovery)
 
-    // Then only the last two, because heart readings can come late, and nothing is saved twice.
+    // Then only whether more of last night's heart rate came in, and nothing is saved twice. On a new day the last two.
     let before = try phone.store.export()
     await health.forgetAsked()
     try await phone.read(health, at: now.addingTimeInterval(60))
-    #expect(await health.asked.count == 2)
+    #expect(await health.asked.count == 1)
     #expect(try phone.store.export() == before)
+    await health.forgetAsked()
+    try await phone.read(health, at: now.addingTimeInterval(86_400))
+    #expect(await health.asked.count == 2)
+}
+
+/// The sleep and HRV are there, and the watch brings the heart rate later: soon, hours later because there was none
+/// yet, or only after anyone looked for it.
+@Test(arguments: [[-4: 50, -3: 70, 20: 999], [-4: 0, 9: 70, 20: 999]])
+func lateHeartRateOfLastNightArrives(_ readings: [Double: Int]) async throws {
+    let phone = try Phone()
+    let health = FakeNights(at: now)
+    let whole = await health.nights[0].heartRate
+    #expect(whole.count > 80)
+    var before: Double?
+    for (hours, count) in readings.sorted(by: { $0.key < $1.key }) {
+        // Each time another average, so that it shows which of them were read.
+        let some = whole.prefix(count).map {
+            Reading(source: $0.source, time: $0.time, value: $0.value - Double(count) / 20)
+        }
+        await health.bringHeartRate(some, 0)
+        try await phone.read(health, at: now.addingTimeInterval(hours * 3_600))
+        let night = try #require(try phone.night(0))
+        #expect(night.hrvRMSSD != nil && (night.sleepingHR == nil) == (count == 0))
+        #expect(count == 0 || night.sleepingHR != before)
+        before = night.sleepingHR
+    }
+}
+
+/// The watch was away from the phone all morning. It brings the sleep and an hour of heart rate, and then the rest.
+@Test func aNightThatComesInLateGetsAllOfItsHeartRate() async throws {
+    let phone = try Phone()
+    let health = FakeNights(at: now)
+    let last = await health.nights[0]
+    await health.hide(.lastNight)
+    try await phone.read(health, at: now.addingTimeInterval(-4 * 3_600))
+    #expect(try phone.night(0) == nil)
+
+    func read(at hours: Double) async throws -> Int {
+        await health.forgetAsked()
+        try await phone.read(health, at: now.addingTimeInterval(hours * 3_600))
+        return await health.asked.count
+    }
+    await health.hide(nil)
+    var some = last
+    some.heartRate = last.heartRate.prefix(50).map {
+        Reading(source: $0.source, time: $0.time, value: $0.value + 9)
+    }
+    await health.add(some, 0)
+    _ = try await read(at: 1.5)
+    let first = try #require(try phone.night(0)?.sleepingHR)
+    await health.bringHeartRate(last.heartRate, 0)
+    _ = try await read(at: 1.6)
+    #expect(try #require(try phone.night(0)?.sleepingHR) < first - 5)
+
+    // It is looked for as long after that, and looking gives it no more time.
+    for hours in [3.0, 5, 7.5] { #expect(try await read(at: hours) == 1) }
+    for hours in [7.7, 9, 11] { #expect(try await read(at: hours) == 0) }
+    // Then only when the watch brings something else.
+    await health.add(last, 0)
+    #expect(try await read(at: 11.5) == 1)
+}
+
+/// Health doesn't tell of what was there before.
+@Test(arguments: FakeNights.Hidden.allCases)
+func accessGivenLaterTheSameDayBringsLastNight(_ hidden: FakeNights.Hidden) async throws {
+    let phone = try Phone()
+    let health = FakeNights(at: now)
+    await health.hide(hidden)
+    try await phone.read(health)
+    #expect(try phone.night(0)?.hrvRMSSD == nil && phone.night(1) != nil)
+    await health.hide(nil)
+    try await phone.read(health, at: now.addingTimeInterval(8 * 3_600))
+    #expect(try phone.night(0)?.hrvRMSSD != nil && phone.night(0)?.sleepingHR != nil)
 }
 
 @Test func aChangeInHealthChangesAPastNight() async throws {
@@ -96,9 +191,11 @@ extension Phone {
     // Half of one night is deleted, and all of another.
     await health.cut(30, to: 4)
     await health.cut(31, to: 0)
+    await health.forgetAsked()
     try await phone.read(health)
     #expect(try #require(try phone.night(30)?.asleepMin) < 0.6 * whole)
     #expect(try phone.night(31) == nil)
+    #expect(await health.asked.count == 2, "Only the night that changed, and last night's heart rate")
 
     // It comes back later, from a watch that hadn't synced.
     await health.add(InventedNights(.runner, now: now, calendar: calendar).night(31), 31)
@@ -239,6 +336,6 @@ extension Phone {
     #expect(first >= 80)
     try await HealthImport(into: phone.store, from: health, file: file).run(now: now, in: zone)
     try await NightImport(into: phone.store, from: nights, file: file).run(now: now, in: zone)
-    #expect(await nights.asked.count == first + 2)
+    #expect(await nights.asked.count == first + 1)
     #expect(try known().workouts.count == workouts && known().nights?.count == 80)
 }

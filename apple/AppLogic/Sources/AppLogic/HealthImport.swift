@@ -69,6 +69,11 @@ public protocol HealthSource: Sendable {
     func changes(
         since bookmark: Data
     ) async throws -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data)
+    /// Whether the effort of any workout was added or deleted since a bookmark, and a new one. Without a bookmark
+    /// nobody can tell, so one was.
+    func effortChanges(since bookmark: Data?) async throws -> (hasChanged: Bool, bookmark: Data)
+    /// As in `HealthWorkout`, for a workout that took this time.
+    func averageHeartRate(from: Date, to: Date) async throws -> Double?
     /// Set when the user shared only what is newer than this.
     func sharedFrom() async throws -> Date?
     /// When the oldest workout that the app may read started.
@@ -87,6 +92,10 @@ public struct HealthImport: Sendable {
         var startedAt: Date?
         public internal(set) var monthsDone = 0
         var bookmark: Data?
+        /// The same for the efforts. `nil` from a version that didn't have it.
+        var effortBookmark: Data?
+        /// Since when an effort may still be without its workout: Health can tie the two together after it told of it.
+        var effortChangedAt: Date?
         var sharedFrom: Date?
         /// The last time everything up to then was read.
         public internal(set) var lastRead: Date?
@@ -209,14 +218,52 @@ public struct HealthImport: Sendable {
             try file.update { $0.health.readAgain() }
             throw error
         }
-        // An effort rated later, or heart rate that arrives late, doesn't change the workout itself.
-        let lately = try await workouts(from: now.addingTimeInterval(-7 * Self.day), to: now)
+        // An effort rated later, or heart rate that arrives late, doesn't change the workout itself. Asking for each
+        // workout of a week is many questions, so only if one of the two has come, and once on every new day. If that
+        // can't be told, it has.
+        let efforts = try? await source.effortChanges(since: progress.effortBookmark)
+        try Task.checkCancellation()
+        let isNewDay = progress.lastRead.flatMap { LocalMoment($0, in: timeZone)?.day } != today.date
+        if efforts?.hasChanged != false { progress.effortChangedAt = now }
+        var hasNews = isNewDay || progress.effortChangedAt != nil
+        if !hasNews { hasNews = try await hasLateHeartRate(besides: changes.added, now: now, today: today) }
+        let lately = hasNews ? try await workouts(from: now.addingTimeInterval(-7 * Self.day), to: now) : []
         progress.hasFound =
             try save(changes, and: lately, from: startedAt, now: now, today: today) || progress.hasFound
         progress.bookmark = changes.bookmark
+        progress.effortBookmark = efforts?.bookmark
+        // Until a read that is long enough after it, however late that one comes.
+        if let changed = progress.effortChangedAt, abs(now.timeIntervalSince(changed)) >= Self.effortSeconds {
+            progress.effortChangedAt = nil
+        }
         progress.lastRead = now
         try file.update { $0.health = progress }
     }
+
+    /// Whether more of the heart came in for a workout of the last day. The rest of it comes with the workout itself.
+    private func hasLateHeartRate(
+        besides new: [HealthWorkout], now: Date, today: Day
+    ) async throws -> Bool {
+        // With a day more on each side, because a workout has the day of its own time zone.
+        let days = Day(today.date.adding(days: -2))...Day(today.date.adding(days: 1))
+        let saved = try store.read { try $0.all(Store::Workout.self, days: days) }
+        let read = Set(new.map { RecordID($0.id) })
+        for workout in saved
+        where now.timeIntervalSince(workout.body.endedAt.date) < Self.day && !read.contains(workout.id) {
+            let (start, end) = (workout.body.startedAt.date, workout.body.endedAt.date)
+            let average = try? await source.averageHeartRate(from: start, to: end)
+            try Task.checkCancellation()
+            switch (average, workout.body.avgHR) {
+            case (nil, nil): continue
+            // The times are saved in milliseconds, so a sample at the edge can make a small difference.
+            case (let new?, let old?) where abs(new - old) < Self.sameHeartRate: continue
+            default: return true
+            }
+        }
+        return false
+    }
+    private static let sameHeartRate = 0.5
+    private static let effortSeconds = 3_600.0
 
     /// Health can answer long after a run was given up and another one has taken its place. Nothing of the first is
     /// saved then: where it got to would replace what is known by now.

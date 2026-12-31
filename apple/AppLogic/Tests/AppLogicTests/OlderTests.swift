@@ -100,7 +100,7 @@ func noDayIsLeftOutWhenHealthOpensLater(_ first: String, after days: Int) async 
 
     let later = now.addingTimeInterval(Double(days) * 86_400 + 60)
     if first == "only ours" { try phone.file.update { $0.health.readAgain() } }
-    let (health, nights) = (FakeHealth(everything), FakeNights(days: 120, at: now))
+    let (health, nights) = (FakeHealth(everything, isNews: false), FakeNights(days: 120, at: now))
     try await phone.read(health, at: later)
     try await phone.read(nights, at: later)
     try await phone.readOlder(health, nights, at: later)

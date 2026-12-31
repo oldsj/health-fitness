@@ -18,7 +18,11 @@ actor FakeDays: DaySource {
     private var broken: Set<String> = []
     /// The user shares only so many days before today.
     private var limit: Int?
+    /// Without access Health shows only what the app saved itself on these days.
+    private var own: Set<LocalDate>?
     private(set) var reads = 0
+    /// How many questions of any kind.
+    private(set) var questions = 0
 
     /// - Parameter days: How many days there are of each kind, with today.
     init(_ days: [String: Int]) {
@@ -28,6 +32,13 @@ actor FakeDays: DaySource {
     }
     func lock(after reads: Int) { readsUntilLock = reads }
     func share(_ days: Int?) { limit = days }
+    /// The user takes the access back. Health tells nobody, and may count what comes in meanwhile as told.
+    func shut(leaving own: [Int] = []) { self.own = Set(own.map { today.adding(days: -$0) }) }
+    func open() { own = nil }
+    /// Without access there were only those that the app saved itself.
+    func open(_ kind: String, _ days: Int) {
+        for ago in 0..<days { samples[kind, default: [:]][today.adding(days: -ago)] = Double(ago + 1) }
+    }
     func breakKind(_ kind: String?) { broken = Set([kind].compactMap(\.self)) }
     func add(_ kind: String, _ ago: Int, _ value: Double) {
         samples[kind, default: [:]][today.adding(days: -ago)] = value
@@ -43,23 +54,31 @@ actor FakeDays: DaySource {
     {
         guard readsUntilLock > 0 else { throw HealthIsLocked() }
         if broken.contains(kind.name) { throw CocoaError(.fileReadUnknown) }
-        (readsUntilLock, reads) = (readsUntilLock - 1, reads + 1)
+        (readsUntilLock, reads, questions) = (readsUntilLock - 1, reads + 1, questions + 1)
         return shared(kind).filter { days.contains($0.key) }.map {
             HealthDay(kind: kind.name, day: Day($0), value: $1, unit: kind.unit)
         }
     }
     func oldest(of kind: HealthKind, in timeZone: TimeZone) throws -> LocalDate? {
         if broken.contains(kind.name) { throw CocoaError(.fileReadUnknown) }
+        questions += 1
         return shared(kind).keys.min()
     }
     func sharedFrom(of kind: HealthKind, in timeZone: TimeZone) -> LocalDate? {
         limit.map { today.adding(days: -$0) }
     }
     private func shared(_ kind: HealthKind) -> [LocalDate: Double] {
-        (samples[kind.name] ?? [:]).filter { $0.key >= limit.map { today.adding(days: -$0) } ?? $0.key }
+        if let own { return (samples[kind.name] ?? [:]).filter { own.contains($0.key) } }
+        return (samples[kind.name] ?? [:]).filter {
+            $0.key >= limit.map { today.adding(days: -$0) } ?? $0.key
+        }
     }
     func bookmark(of kind: HealthKind, now: Date) -> Data? { Data(String(changed.count).utf8) }
     func changes(of kind: HealthKind, since bookmark: Data, in timeZone: TimeZone) -> DayChanges {
+        questions += 1
+        if own != nil {
+            return DayChanges(days: [], hasDeleted: false, bookmark: Data(String(changed.count).utf8))
+        }
         let new = changed.dropFirst(Int(String(decoding: bookmark, as: UTF8.self))!).filter {
             $0.kind == kind.name
         }
@@ -83,11 +102,13 @@ extension Phone {
     }
 
     /// Goes on from the file, as after the app was closed.
-    fileprivate func readValues(_ days: any DaySource, at time: Date = now) async throws {
+    fileprivate func readValues(
+        _ days: any DaySource, at time: Date = now, isWake: Bool = false
+    ) async throws {
         try await PastImport(
             into: store, workouts: person, nights: sleeper, days: days,
             file: LocalStateFile(beside: url, of: store, now: now), own: "com.example.app"
-        ).readOlder(now: time, in: zone)
+        ).readOlder(now: time, in: zone, isWake: isWake)
     }
 
     fileprivate func values(_ kind: String) throws -> [LocalDate: Double] {
@@ -143,7 +164,11 @@ private func later(_ days: Int) -> Date { now.addingTimeInterval(Double(days) * 
     await days.delete("Headache", 0...2)
     await days.delete("StepCount", 50...50)
     await days.delete("StepCount", 1_200...1_200)
+    // Everything was looked at a moment ago. Once a day is enough for these.
+    let asked = await days.questions
     try await phone.readValues(days, at: later(0))
+    #expect(await days.questions < asked + 5)
+    try await phone.readValues(days, at: later(1))
     let weight = try phone.values("BodyMass")
     func ago(_ days: Int) -> LocalDate { today.adding(days: -days) }
     #expect(weight[ago(700)] == 5 && weight[ago(2_000)] == 6 && weight.count == 1_100 + 1 - 4)
@@ -151,14 +176,18 @@ private func later(_ days: Int) -> Date { now.addingTimeInterval(Double(days) * 
     #expect(try phone.values("Headache").isEmpty)
     #expect(try phone.values("StepCount").count == 1_498)
 
-    // Health joins old samples of a kind with thousands a day all the time. So the old ones wait for a week, and
-    // the last 90 days don't.
-    await days.delete("StepCount", 60...60)
-    await days.delete("StepCount", 1_300...1_300)
-    try await phone.readValues(days, at: later(1))
-    #expect(try phone.values("StepCount").count == 1_497)
+    // Health deletes and joins samples all the time by itself. So the old ones wait for a week, and the last 90 days
+    // don't.
+    for kind in ["StepCount", "BodyMass"] {
+        await days.delete(kind, 60...60)
+        await days.delete(kind, 1_000...1_000)
+    }
+    for day in [2, 7] {
+        try await phone.readValues(days, at: later(day))
+        #expect(try phone.values("StepCount").count == 1_497 && phone.values("BodyMass").count == 1_096)
+    }
     try await phone.readValues(days, at: later(8))
-    #expect(try phone.values("StepCount").count == 1_496)
+    #expect(try phone.values("StepCount").count == 1_496 && phone.values("BodyMass").count == 1_095)
 }
 
 /// What the user deletes in Health by hand stays deleted here, however old it is and also when nothing else is left.
@@ -176,20 +205,20 @@ private func later(_ days: Int) -> Date { now.addingTimeInterval(Double(days) * 
     await days.delete("VO2Max", 300...300)
     await days.delete("VO2Max", 700...700)
     await days.delete("LeanBodyMass", 400...400)
-    try await phone.readValues(days, at: later(0))
+    try await phone.readValues(days, at: later(1))
     #expect(try Set(phone.values("VO2Max").keys) == [ago(5), ago(120)])
     #expect(try phone.values("LeanBodyMass").isEmpty)
 
     // The newest one, and then the last one that is left, which is an old one.
     await days.delete("VO2Max", 5...5)
-    try await phone.readValues(days, at: later(1))
+    try await phone.readValues(days, at: later(2))
     #expect(try Set(phone.values("VO2Max").keys) == [ago(120)])
     await days.delete("VO2Max", 120...120)
-    try await phone.readValues(days, at: later(2))
+    try await phone.readValues(days, at: later(3))
     #expect(try phone.values("VO2Max").isEmpty)
     // And a new one counts again.
     await days.add("VO2Max", 1, 45)
-    try await phone.readValues(days, at: later(3))
+    try await phone.readValues(days, at: later(4))
     #expect(try phone.values("VO2Max") == [ago(1): 45])
 }
 
@@ -221,15 +250,140 @@ private func later(_ days: Int) -> Date { now.addingTimeInterval(Double(days) * 
     #expect(try phone.values("BodyMass").keys.min() == ago(29) && phone.values("BodyMass").count == 30)
 
     await days.share(nil)
-    try await phone.readValues(days, at: later(0))
+    try await phone.readValues(days, at: later(1))
     #expect(try phone.values("BodyMass").count == 1_100 && phone.values("StepCount").count == 1_500)
 
     await days.share(30)
     await days.delete("BodyMass", 10...10)
     await days.delete("Headache", 0...2)
-    try await phone.readValues(days, at: later(1))
+    try await phone.readValues(days, at: later(2))
     #expect(try phone.values("BodyMass").count == 1_099 && phone.values("BodyMass")[ago(10)] == nil)
     #expect(try phone.values("StepCount").count == 1_500 && phone.values("Headache").isEmpty)
+
+    // Without any access Health looks empty and doesn't say why. A deletion from before that goes on waiting.
+    await days.share(nil)
+    try await phone.readValues(days, at: later(3))
+    await days.delete("BodyMass", 1_000...1_000)
+    try await phone.readValues(days, at: later(4))
+    await days.shut()
+    try await phone.readValues(days, at: later(12))
+    #expect(try phone.values("BodyMass").count == 1_099 && phone.values("StepCount").count == 1_500)
+    await days.open()
+    try await phone.readValues(days, at: later(13))
+    #expect(try phone.values("BodyMass").count == 1_098 && phone.values("StepCount").count == 1_500)
+}
+
+/// Health still shows the app what it saved itself. That looks as if everything before it had been deleted.
+@Test func accessTakenBackKeepsWhatIsOlderThanOurOwnValues() async throws {
+    let phone = try await Phone.installed()
+    let days = FakeDays(["BodyMass": 400])
+    try await phone.readValues(days)
+    await days.delete("BodyMass", 300...300)
+    try await phone.readValues(days, at: later(1))
+    #expect(try phone.values("BodyMass").count == 399)
+    // One in the middle and the oldest ones wait for their week.
+    await days.delete("BodyMass", 200...200)
+    await days.delete("BodyMass", 398...399)
+    try await phone.readValues(days, at: later(2))
+
+    await days.shut(leaving: [3, 9])
+    for day in [8, 9, 16] {
+        await days.add("BodyMass", -day, 70)
+        try await phone.readValues(days, at: later(day))
+        #expect(try phone.values("BodyMass").count == 399, "\(day)")
+    }
+    // What the user did delete goes then, and what came in meanwhile is read.
+    await days.open()
+    try await phone.readValues(days, at: later(17))
+    let here = try phone.values("BodyMass")
+    #expect(here.count == 396 + 3 && here[today.adding(days: 9)] == 70)
+    #expect([200, 300, 398, 399].allSatisfy { here[today.adding(days: -$0)] == nil })
+}
+
+/// Health always gives an app what it saved itself, and doesn't say when it may read the rest.
+@Test(arguments: [true, false]) func thePastBehindOurOwnValuesComesIn(_ wasAsked: Bool) async throws {
+    let phone = try await Phone.installed()
+    let days = FakeDays(["DistanceWalkingRunning": 10])
+    try await phone.readValues(days)
+    await days.open("DistanceWalkingRunning", 400)
+    if wasAsked {
+        try LocalStateFile(beside: phone.url, of: phone.store, now: now).update { $0.healthWasAsked() }
+    }
+    // Otherwise it is found within a week.
+    try await phone.readValues(days, at: later(wasAsked ? 0 : 7))
+    #expect(try phone.values("DistanceWalkingRunning").count == 400)
+}
+
+/// Health woke the app thousands of times for questions that had no new answer.
+@Test func aReadWithNothingNewAsksNextToNothing() async throws {
+    let phone = try Phone()
+    let start = now.addingTimeInterval(-3 * 3_600)
+    let run = HealthWorkout(
+        id: UUID(), kind: .run, start: start, end: start.addingTimeInterval(2_400), timeZone: zone,
+        source: "com.apple.health", km: 6, averageHeartRate: 140)
+    let (health, nights, days) = (FakeHealth(person.all + [run]), FakeNights(at: now), FakeDays(usual))
+    func asked(at time: Date, isWake: Bool = false) async throws -> Int {
+        func sum() async -> Int {
+            await health.questions + nights.questions + nights.asked.count + days.questions
+        }
+        let before = await sum()
+        let past = PastImport(
+            into: phone.store, workouts: health, nights: nights, days: days,
+            file: LocalStateFile(beside: phone.url, of: phone.store, now: now), own: "com.example.app")
+        try await past.readRecent(now: time, in: zone)
+        try await past.readOlder(now: time, in: zone, isWake: isWake)
+        return await sum() - before
+    }
+    #expect(try await asked(at: now) > HealthKind.all.count)
+    #expect(try await asked(at: now.addingTimeInterval(1_800)) <= 10)
+    #expect(try await asked(at: now.addingTimeInterval(3_600), isWake: true) <= 5)
+    // Once on the next day everything is asked for.
+    let next = try await asked(at: now.addingTimeInterval(86_400), isWake: true)
+    #expect(next > 100 && next < 200)
+    #expect(try await asked(at: now.addingTimeInterval(88_200), isWake: true) <= 5)
+}
+
+/// What the version before wrote beside its database, with a deletion that waits for its week.
+@Test func theFileOfAnEarlierVersionGoesOn() async throws {
+    let phone = try Phone()
+    let few = ["StepCount": 1_500, "BodyMass": 1_100, "Headache": 3]
+    let (health, nights, days) = (FakeHealth(person.all), FakeNights(days: 120, at: now), FakeDays(few))
+    func read(at time: Date) async throws {
+        let past = PastImport(
+            into: phone.store, workouts: health, nights: nights, days: days,
+            file: LocalStateFile(beside: phone.url, of: phone.store, now: now), own: "com.example.app")
+        try await past.readRecent(now: time, in: zone)
+        try await past.readOlder(now: time, in: zone)
+    }
+    try await read(at: now)
+    for ago in [700, 1_200] { await days.delete("StepCount", ago...ago) }
+    let old = """
+        {"days": {"kinds": {
+          "BodyMass": {"bookmark": "Mg==", "from": "2023-03-15", "hasDeletions": false, "isIn": true},
+          "Headache": {"bookmark": "Mg==", "from": "2025-12-18", "hasDeletions": false, "isIn": true},
+          "StepCount": {"bookmark": "Mg==", "from": "2022-02-08", "hasDeletions": true, "isIn": true,
+            "lastAgain": "2026-03-17"}}, "refreshedAt": 795462000},
+        "deviceID": "\(phone.store.deviceID.text)", "firstOpened": 795546000,
+        "health": {"bookmark": "\(await health.bookmark().base64EncodedString())", "hasFound": true,
+          "hasOthers": true, "lastRead": 795462000, "monthsDone": 3, "startedAt": 795459600,
+          "nights": {"bookmark": "", "changesFrom": 788374800, "hasFound": true, "lastRead": "2026-03-17",
+            "method": 1, "partsDone": 8, "startedOn": "2026-03-17"}},
+        "isSetUp": true,
+        "older": {"finishedAt": 795462000, "nightsFrom": "2025-11-18", "nightsMethod": 1,
+          "nightsSince": "2026-03-17", "workoutsFrom": "2025-08-31", "workoutsSince": 795459600}}
+        """
+    try Data(old.utf8).write(to: phone.url.deletingPathExtension().appendingPathExtension("local.json"))
+    let state = LocalStateFile(beside: phone.url, of: phone.store, now: now).state
+    #expect(state.isSetUp && state.health.nights?.isComplete == true && state.days?.kinds.count == 3)
+
+    func asked() async -> [Int] { [await health.asked.count, await nights.asked.count, await days.reads] }
+    let before = await asked()
+    try await read(at: now)
+    // As on any new day: the last week of workouts, the last nights, and no day of the values.
+    #expect(await asked() == [before[0] + 1, before[1] + 3, before[2]])
+    #expect(try phone.values("StepCount").count == 1_500 && phone.values("BodyMass").count == 1_100)
+    try await read(at: later(6))
+    #expect(try phone.values("StepCount").count == 1_498)
 }
 
 /// "Read Apple Health again", for someone who sees that something is missing.
@@ -294,6 +448,7 @@ private func later(_ days: Int) -> Date { now.addingTimeInterval(Double(days) * 
 @Test func healthKnowsEveryKindInTheList() throws {
     let kinds = HealthKind.all
     #expect(Set(kinds.flatMap(\.names)).count == kinds.flatMap(\.names).count && kinds.count > 150)
+    #expect(kinds.count(where: \.isShown) == HealthKind.shown.count)
     for kind in kinds {
         #expect(!kind.name.hasPrefix("HK"))
         // This Mac can be older than the newest iPhone.

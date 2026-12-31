@@ -62,5 +62,6 @@ Apple has a question of its own for each single item of the vision prescriptions
 - The opening shows Apple's page once, for all of it. No page of ours comes before it besides the first one.
 - **A phone that was set up by an earlier version** gets one page of ours on Today, "Read more from Apple Health?", at a moment when nothing is being read and no sore spot or lift is waiting. Then Apple asks only about what is new. "Not now" is for good. The page stays in Settings, under "Where your data comes from".
 - **Health never says what the user refused.** A kind without values looks the same as one that may not be read, so the app never says that one was refused.
-- **What the user deletes in Health is deleted here,** however old it is: the last 90 days the next time the app reads, and older days right after that. For a kind with thousands of samples a day, older days follow within a week.
-- A kind that this version of iOS or this phone doesn't have, or that can't be read, is left out until the next time. It stops no other kind, and never the opening.
+- **What the user deletes in Health is deleted here,** however old it is: from the last 90 days within a day, and from older days within a week. Workouts and nights go the next time the app reads.
+- **Each kind is looked at once a day,** and the few that the Body screen shows also when the user opens the app, every 15 minutes at most. iOS tells the user how often an app read Health, and every question costs battery. "Read Apple Health again" and Apple's question don't wait for that.
+- A kind that this version of iOS or this phone doesn't have, or that can't be read, is left out until the next day. It stops no other kind, and never the opening.

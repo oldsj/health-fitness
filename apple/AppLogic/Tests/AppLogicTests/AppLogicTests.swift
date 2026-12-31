@@ -89,7 +89,8 @@ private func workout(_ kind: HealthWorkout.Kind, afterHours hours: Double) -> He
 actor FakeHealth: HealthSource {
     var all: [HealthWorkout]
     var deleted: [UUID] = []
-    private var recorded: [HealthWorkout] = []
+    /// Those that were there before the user let the app read them. Health never tells of these as news.
+    private var opened: Set<UUID> = []
     var monthsUntilFailure = Int.max
     /// The next read of workouts waits here until `answer`.
     private var hangs = false
@@ -97,9 +98,13 @@ actor FakeHealth: HealthSource {
     /// The user shared only what is newer than this.
     let shared: Date?
     private(set) var asked: [Date] = []
+    /// How many questions of any kind.
+    private(set) var questions = 0
 
-    init(_ all: [HealthWorkout], from shared: Date? = nil) {
+    /// - Parameter isNews: `false` if Health had them all along, and only the access is new.
+    init(_ all: [HealthWorkout], from shared: Date? = nil, isNews: Bool = true) {
         (self.all, self.shared) = (all.filter { $0.start >= shared ?? .distantPast }, shared)
+        if !isNews { opened = Set(all.map(\.id)) }
     }
     func fail(after months: Int) { monthsUntilFailure = months }
     func hang() { hangs = true }
@@ -109,6 +114,11 @@ actor FakeHealth: HealthSource {
         waiting = nil
     }
     func add(_ workout: HealthWorkout) { all.append(workout) }
+    /// The user lets the app read this one too.
+    func open(_ workout: HealthWorkout) {
+        all.append(workout)
+        opened.insert(workout.id)
+    }
     /// Done as planned, on that day. Health tells of it the next time it is asked.
     func record(_ workout: Core::Workout, at start: Date) {
         let kind: HealthWorkout.Kind
@@ -120,12 +130,11 @@ actor FakeHealth: HealthSource {
         case .easy, .quality, .long, .race: kind = .run
         }
         let minutes = Double(workout.minutes ?? 40)
-        let done = HealthWorkout(
-            id: UUID(), kind: kind, start: start, end: start.addingTimeInterval(minutes * 60),
-            timeZone: zone, source: "com.example.app.watchkitapp", km: workout.run?.km,
-            activeMinutes: minutes)
-        all.append(done)
-        recorded.append(done)
+        all.append(
+            HealthWorkout(
+                id: UUID(), kind: kind, start: start, end: start.addingTimeInterval(minutes * 60),
+                timeZone: zone, source: "com.example.app.watchkitapp", km: workout.run?.km,
+                activeMinutes: minutes))
     }
     func delete(_ id: UUID) {
         all.removeAll { $0.id == id }
@@ -145,26 +154,58 @@ actor FakeHealth: HealthSource {
         }
         if monthsUntilFailure == 0 { throw CocoaError(.fileReadUnknown) }
         monthsUntilFailure -= 1
+        questions += 1
         asked.append(from)
         return all.filter { from <= $0.start && $0.start < to }
     }
     func bookmark() -> Data {
         isBookmarkLost = false
-        return Data([recorded.count, deleted.count].map(UInt8.init))
+        return Data(([String(deleted.count)] + all.map(\.id.uuidString)).joined(separator: " ").utf8)
     }
     func changes(
         since bookmark: Data
     ) throws -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) {
         if isBookmarkLost { throw UnreadableBookmark() }
+        questions += 1
         defer {
             if let id = deletedNext { delete(id) }
             deletedNext = nil
         }
-        let known = (bookmark + [0, 0]).map(Int.init)
-        return (Array(recorded.dropFirst(known[0])), Array(deleted.dropFirst(known[1])), self.bookmark())
+        let known = String(decoding: bookmark, as: UTF8.self).split(separator: " ").map(String.init)
+        let ids = Set(known.dropFirst())
+        return (
+            all.filter { !ids.contains($0.id.uuidString) && !opened.contains($0.id) },
+            Array(deleted.dropFirst(known.first.flatMap { Int($0) } ?? 0)), self.bookmark()
+        )
+    }
+    private var efforts = 0
+    /// Rates a workout, or brings in the rest of its heart rate, and Health says nothing about the workout.
+    func rate(_ id: UUID, _ effort: Double) {
+        tie(id, effort)
+        tellOfEffort()
+    }
+    /// The two parts of it, which can come one after the other.
+    func tellOfEffort() { efforts += 1 }
+    func tie(_ id: UUID, _ effort: Double) {
+        for index in all.indices where all[index].id == id { all[index].effort = effort }
+    }
+    func heart(_ id: UUID, _ average: Double?) {
+        for index in all.indices where all[index].id == id { all[index].averageHeartRate = average }
+    }
+    func effortChanges(since bookmark: Data?) -> (hasChanged: Bool, bookmark: Data) {
+        questions += 1
+        let now = Data([UInt8(efforts)])
+        return (bookmark != now, now)
+    }
+    func averageHeartRate(from: Date, to: Date) -> Double? {
+        questions += 1
+        return all.first { abs($0.start.timeIntervalSince(from)) < 1 }?.averageHeartRate
     }
     func sharedFrom() -> Date? { shared }
-    func oldest() -> Date? { all.map(\.start).min() }
+    func oldest() -> Date? {
+        questions += 1
+        return all.map(\.start).min()
+    }
 }
 
 /// Health always gives an app its own workouts, also when it may read nothing else.
@@ -180,7 +221,7 @@ actor FakeHealth: HealthSource {
     try await phone.read(health)
     #expect(try !phone.known().hasPlan && gap() == .nothingFound)
 
-    for workout in InventedHealth(.runner, now: now, calendar: calendar).all { await health.add(workout) }
+    for workout in InventedHealth(.runner, now: now, calendar: calendar).all { await health.open(workout) }
     try phone.file.update { $0.health.readAgain() }
     // What was known stays until all of it is read again.
     let before = phone.file.state.health
@@ -212,6 +253,52 @@ actor FakeHealth: HealthSource {
     await #expect(throws: UnreadableBookmark.self) { try await phone.read(health, at: later) }
     try await phone.read(health, at: later)
     #expect(phone.file.state.health.lastRead == later)
+}
+
+/// Neither changes the workout itself, so Health doesn't name it.
+@Test func aLaterEffortAndLateHeartRateArrive() async throws {
+    let phone = try Phone()
+    var all = InventedHealth(.runner, now: now, calendar: calendar).all
+    let run = workout(.run, afterHours: -3)
+    all.append(run)
+    let health = FakeHealth(all)
+    try await phone.read(health)
+    func saved(_ id: UUID) throws -> Store::Workout? {
+        try phone.store.read { try $0.find(Store::Workout.self, RecordID(id)) }?.body
+    }
+    #expect(try saved(run.id)?.avgHR == nil && saved(run.id)?.effort == nil)
+
+    await health.heart(run.id, 151)
+    try await phone.read(health, at: now.addingTimeInterval(600))
+    #expect(try saved(run.id)?.avgHR == 151)
+    // Of another day, too.
+    let older = try #require(
+        all.filter { $0.start < now.addingTimeInterval(-3 * 86_400) }.max { $0.start < $1.start })
+    await health.rate(older.id, 8)
+    await health.rate(run.id, 6)
+    try await phone.read(health, at: now.addingTimeInterval(1_200))
+    #expect(try saved(run.id)?.effort == 6 && saved(older.id)?.effort == 8)
+}
+
+/// Health tells of the effort first, and only later that it belongs to the run.
+@Test func anEffortThatIsTiedToItsRunLaterArrives() async throws {
+    let phone = try Phone()
+    let run = workout(.run, afterHours: -3)
+    let health = FakeHealth(InventedHealth(.runner, now: now, calendar: calendar).all + [run])
+    try await phone.read(health)
+    func read(after hours: Double) async throws -> Double? {
+        try await phone.read(health, at: now.addingTimeInterval(hours * 3_600))
+        return try phone.store.read { try $0.find(Store::Workout.self, RecordID(run.id)) }?.body.effort
+    }
+    _ = try await read(after: 1.5)
+    await health.tellOfEffort()
+    #expect(try await read(after: 2) == nil)
+    await health.tie(run.id, 7)
+    // Nobody looked in the hour after it.
+    #expect(try await read(after: 6) == 7)
+    let asked = await health.asked.count
+    _ = try await read(after: 7)
+    #expect(await health.asked.count == asked, "And after that not again")
 }
 
 /// Health can't be read while the phone is locked. What is known then isn't from that day.
@@ -327,19 +414,19 @@ actor FakeHealth: HealthSource {
     var run = HealthWorkout(
         id: UUID(), kind: .run, start: late, end: late.addingTimeInterval(1_500), timeZone: zone,
         isTimeZoneKnown: false, source: "com.example.runs", km: 4)
-    func read() async throws -> Store::Workout? {
-        try await phone.read(FakeHealth([run]), at: run.end.addingTimeInterval(3_600))
+    func read(after days: Double = 0) async throws -> Store::Workout? {
+        try await phone.read(FakeHealth([run]), at: run.end.addingTimeInterval(days * 86_400 + 3_600))
         return try phone.store.read { try $0.find(Store::Workout.self, RecordID(run.id)) }?.body
     }
     #expect(try await read()?.day == Day(today))
 
     // An hour ahead, where it is already the next day.
     run.timeZone = TimeZone(identifier: "America/New_York")!
-    let moved = try await read()
+    let moved = try await read(after: 1)
     #expect(moved?.day == Day(today) && moved?.tz == zone.identifier)
     // What the workout itself says counts.
     run.isTimeZoneKnown = true
-    #expect(try await read()?.day == Day(today.adding(days: 1)))
+    #expect(try await read(after: 2)?.day == Day(today.adding(days: 1)))
 }
 
 @Test func theAnswerAboutThePastMonthRunsOut() throws {

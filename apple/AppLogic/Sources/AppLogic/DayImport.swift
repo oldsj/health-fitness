@@ -40,6 +40,9 @@ public struct HealthIsLocked: Error { public init() {} }
 /// Brings a value for each day and kind of `HealthKind.all` into `HealthDay`, for charts that come later: the last 90
 /// days of every kind, then what is older, newest first. Only on the phone, and no rule looks at any of it.
 ///
+/// After that it asks only what changed: once a day, and more often for the few kinds that a screen shows. Every
+/// question costs battery, and iOS shows the user how many there were.
+///
 /// It can stop at any point. The next one goes on from the last whole part, and reading something twice changes
 /// nothing. A kind that can't be read never stops the others.
 public struct DayImport: Sendable {
@@ -52,6 +55,13 @@ public struct DayImport: Sendable {
             var sharedFrom: LocalDate?
             /// Everything there is was read once.
             var isIn = false
+            /// When Health was last asked for the oldest day. `nil` from a version that asked every time.
+            var oldestAskedOn: LocalDate?
+            /// The oldest day that Health had. It moves later only when Health tells of a deletion.
+            var oldest: LocalDate?
+            /// Health showed nothing of it then, or less than before without telling of a deletion. So the user took
+            /// the access back: then Health shows an app only what it saved itself, and nothing here may go for that.
+            var isShut: Bool?
             /// Something was deleted, on a day that Health doesn't tell. So all of it has to be read again.
             var hasDeletions = false
             /// How far back that got. What was here before stays until then.
@@ -59,17 +69,22 @@ public struct DayImport: Sendable {
             var lastAgain: LocalDate?
         }
         var kinds: [String: Kind] = [:]
-        /// The last time that what is new was read, of every kind.
-        var refreshedAt: Date?
+        /// When each kind was last looked at, also those that Health has nothing of. `nil` from a version that looked
+        /// at all of them at once.
+        var looked: [String: Date]?
 
         /// Reads all of it again, beginning with today. What is here stays until its day is read.
         public mutating func readAgain(today: LocalDate) {
             for name in kinds.keys { kinds[name]!.again = today.adding(days: 1) }
-            refreshedAt = nil
+            looked = nil
         }
 
-        /// The user was just asked about more, so the next one doesn't wait.
-        mutating func wasAsked() { refreshedAt = nil }
+        /// The user was just asked about more, so the next one doesn't wait. Of a kind that is here there can be an
+        /// older past now: without access Health still gives an app what it saved itself.
+        mutating func wasAsked() {
+            for name in kinds.keys { kinds[name]!.oldestAskedOn = nil }
+            looked = nil
+        }
     }
 
     /// The first part of every kind, and what is read again at once when something was deleted.
@@ -77,10 +92,10 @@ public struct DayImport: Sendable {
     /// Of a kind with few samples a day, and of one with thousands.
     static let daysInPart = 365
     static let denseDaysInPart = 90
-    /// Health itself deletes and joins old samples of a kind that has thousands a day. So those are read again
-    /// no more often than this.
-    static let denseDaysBetween = 7
-    /// The screens can ask for news every minute.
+    /// Health itself deletes and joins samples all the time, and doesn't say from when they were. So everything older
+    /// is read again no more often than this. Without any news it is also asked so often for the oldest day.
+    static let daysBetween = 7
+    /// Of a kind that a screen shows, while the app is open. The screens can ask for news every minute.
     static let secondsBetween = 900.0
     /// How often it asks for more of what changed in one kind. The next time goes on from there.
     static let looksAtOnce = 20
@@ -122,64 +137,99 @@ public struct DayImport: Sendable {
         // MARK: What is new
 
         /// The last 90 days of a kind the first time, and after that only what changed.
-        mutating func refresh() async throws {
-            let last = progress.refreshedAt
-            let isDue = last.map { abs(now.timeIntervalSince($0)) >= DayImport.secondsBetween } ?? true
+        ///
+        /// - Parameter isWake: Health woke the app, and nobody is looking.
+        mutating func refresh(isWake: Bool) async throws {
+            var due = 0
             for kind in job.kinds {
+                let (state, isDue) = (progress.kinds[kind.name], isDue(kind, isWake: isWake))
                 // What is still to be read needs the oldest day also when nothing else is due.
-                guard isDue || progress.kinds[kind.name]?.isIn == false else { continue }
+                let isOpen = state.map { (!$0.isIn || $0.again != nil) && $0.isShut != true } ?? false
+                guard isDue || isOpen else { continue }
                 try await skippingErrors(of: kind) { try await $0.refresh(kind, isDue: isDue) }
+                guard isDue else { continue }
+                progress.looked = (progress.looked ?? [:]).merging([kind.name: now]) { $1 }
+                due += 1
+                // If it stops, the next one goes on here. Those that Health has nothing of are many, and quick.
+                if progress.kinds[kind.name] != nil || due % 20 == 0 { try save() }
             }
-            if isDue {
-                progress.refreshedAt = now
-                try save()
-            }
+            if due > 0 { try save() }
+        }
+
+        private func isDue(_ kind: HealthKind, isWake: Bool) -> Bool {
+            if kind.isShown, isWake { return false }
+            guard let last = progress.looked?[kind.name] else { return true }
+            if kind.isShown { return abs(now.timeIntervalSince(last)) >= DayImport.secondsBetween }
+            return LocalMoment(last, in: timeZone)?.day != today
         }
 
         private mutating func refresh(_ kind: HealthKind, isDue: Bool) async throws {
             let sharedFrom = try await source.sharedFrom(of: kind, in: timeZone)
             firstShared[kind.name] = sharedFrom?.adding(days: 1)
             if isDue, progress.kinds[kind.name] != nil { try await readChanges(kind) }
-            let oldest = try await source.oldest(of: kind, in: timeZone)
+
+            func isWeekAgo(_ day: LocalDate?) -> Bool {
+                // Later than today is from a time when the clock was wrong.
+                day.map { abs(today.days(since: $0)) >= DayImport.daysBetween } ?? true
+            }
+            let before = progress.kinds[kind.name]
+            let startsAgain = before.map { $0.hasDeletions && isWeekAgo($0.lastAgain) } ?? false
+            let sharesMore = before?.sharedFrom.map { old in sharedFrom.map { $0 < old } ?? true } ?? false
+            let wasShut = before?.isShut == true
+            // Nothing says that its past is another one now.
+            if let before, before.isIn, before.again == nil, !startsAgain, !sharesMore, !wasShut,
+                !isWeekAgo(before.oldestAskedOn)
+            {
+                progress.kinds[kind.name]!.sharedFrom = sharedFrom
+                return
+            }
+            // Unless it was asked for a moment ago, because something was deleted.
+            if oldest[kind.name] == nil {
+                oldest[kind.name] = try await source.oldest(of: kind, in: timeZone)
+            }
             try Task.checkCancellation()
-            guard let oldest else {
-                // Without access there is nothing in it either, and then what was read stays.
-                if progress.kinds[kind.name]?.hasDeletions == true {
-                    try replace(kind, from: nil, through: today, with: [])
-                    progress.kinds[kind.name] = nil
-                    try save()
+            // Where only a part is shared, the rest is left alone anyway. A day later is only another time zone.
+            let known = sharedFrom == nil && before?.bookmark != nil ? before?.oldest?.adding(days: 1) : nil
+            guard let oldest = oldest[kind.name], known.map({ oldest <= $0 }) ?? true else {
+                // What was read stays, and what is still to be read waits.
+                self.oldest[kind.name] = nil
+                if var state = before {
+                    (state.oldestAskedOn, state.isShut) = (today, true)
+                    progress.kinds[kind.name] = state
                 }
                 return
             }
-            self.oldest[kind.name] = oldest
-            if progress.kinds[kind.name] == nil {
+            var state: Progress.Kind
+            if let before {
+                state = before
+                // All of it was in, and Health didn't tell of anything older. So the app may read more now than only
+                // what it saved itself. A day more is only another time zone.
+                let mayReadMore = before.isIn && oldest.adding(days: 1) < before.from
+                // So the days that were empty because of it are read like new ones.
+                if sharesMore || mayReadMore || wasShut { try await read(kind, recent...today) }
+                if sharesMore || mayReadMore { state.from = recent }
+            } else {
                 // Marked first, so that nothing that changes while it reads is missed.
                 let bookmark = try await source.bookmark(of: kind, now: now)
                 try await read(kind, recent...today)
-                progress.kinds[kind.name] = .init(from: recent, bookmark: bookmark, sharedFrom: sharedFrom)
+                state = .init(from: recent, bookmark: bookmark)
             }
-            var state = progress.kinds[kind.name]!
-            if let before = state.sharedFrom, sharedFrom.map({ $0 < before }) ?? true {
-                // The user shares more now. So the days that were empty because of it are read like new ones.
-                try await read(kind, recent...today)
-                state.from = recent
-            }
-            state.sharedFrom = sharedFrom
+            (state.sharedFrom, state.oldestAskedOn, state.isShut) = (sharedFrom, today, nil)
+            state.oldest = min(state.oldest ?? oldest, oldest)
             // Another app can bring in its past, and the user can share more than before.
             state.isIn = oldest >= state.from
-            let mayAgain = state.lastAgain.map { today.days(since: $0) >= DayImport.denseDaysBetween } ?? true
-            if state.hasDeletions, !kind.isDense || mayAgain {
+            if startsAgain || wasShut {
                 state.again = max(state.again ?? recent, recent)
                 (state.hasDeletions, state.lastAgain) = (false, today)
             }
-            guard state != job.file.state.days?.kinds[kind.name] else { return }
             progress.kinds[kind.name] = state
-            try save()
         }
 
         private mutating func readChanges(_ kind: HealthKind) async throws {
             let from = progress.kinds[kind.name]!.from
             guard var bookmark = progress.kinds[kind.name]!.bookmark else {
+                // Its past can also be another one, and Health won't say so.
+                progress.kinds[kind.name]!.oldestAskedOn = nil
                 return try await read(kind, max(from, today.adding(days: -9))...today)
             }
             for _ in 0..<DayImport.looksAtOnce {
@@ -193,9 +243,20 @@ public struct DayImport: Sendable {
                     progress.kinds[kind.name]!.lastAgain = nil
                 }
                 try Task.checkCancellation()
-                // What is older than what was read is still to come.
+                // What is older than what was read is still to come, also if all of it was in.
+                if changes.days.contains(where: { $0 < from }) { progress.kinds[kind.name]!.isIn = false }
                 var days = changes.days.filter { from <= $0 && $0 <= today }
                 if changes.hasDeleted {
+                    // Asked before the bookmark moves on: later nobody could tell whether the last value was deleted
+                    // or the access was taken back.
+                    oldest[kind.name] = try await source.oldest(of: kind, in: timeZone)
+                    try Task.checkCancellation()
+                    guard oldest[kind.name] != nil else {
+                        try replace(kind, from: nil, through: today, with: [])
+                        progress.kinds[kind.name] = nil
+                        return
+                    }
+                    progress.kinds[kind.name]!.oldest = oldest[kind.name]
                     progress.kinds[kind.name]!.hasDeletions = true
                     let first = max(from, recent)
                     days.formUnion((0...today.days(since: first)).map { first.adding(days: $0) })
@@ -203,8 +264,8 @@ public struct DayImport: Sendable {
                 for part in Self.parts(of: days, most: kind.daysInPart) { try await read(kind, part) }
                 bookmark = changes.bookmark
                 progress.kinds[kind.name]!.bookmark = bookmark
-                try save()
                 if !changes.hasMore { return }
+                try save()
             }
         }
 

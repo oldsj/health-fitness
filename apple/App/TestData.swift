@@ -95,6 +95,10 @@
         func changes(
             since bookmark: Data
         ) async throws -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) { throw Failure() }
+        func effortChanges(since bookmark: Data?) async throws -> (hasChanged: Bool, bookmark: Data) {
+            throw Failure()
+        }
+        func averageHeartRate(from: Date, to: Date) async throws -> Double? { throw Failure() }
         func sharedFrom() async throws -> Date? { throw Failure() }
         func oldest() async throws -> Date? { throw Failure() }
     }
@@ -112,6 +116,12 @@
             since bookmark: Data
         ) async throws -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) {
             source.changes(since: bookmark)
+        }
+        func effortChanges(since bookmark: Data?) async throws -> (hasChanged: Bool, bookmark: Data) {
+            source.effortChanges(since: bookmark)
+        }
+        func averageHeartRate(from: Date, to: Date) async throws -> Double? {
+            source.averageHeartRate(from: from, to: to)
         }
         func sharedFrom() async throws -> Date? { source.sharedFrom() }
         func oldest() async throws -> Date? { source.oldest() }
@@ -133,6 +143,9 @@
         }
         func heartRate(during night: DateInterval) async throws -> [Reading] {
             source.heartRate(during: night)
+        }
+        func readings(from: Date, to: Date) async throws -> [NightReading] {
+            source.readings(from: from, to: to)
         }
         func bookmark(from: Date) async throws -> Data { source.bookmark(from: from) }
         func changes(since bookmark: Data, from: Date) async throws -> NightChanges {

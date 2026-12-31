@@ -20,7 +20,7 @@ public struct OlderImport: Sendable {
         var nightsSince: LocalDate?
         /// How the nights were worked out. See `NightImport.method`.
         var nightsMethod: Int?
-        /// The last time that everything was in.
+        /// The last time that Health was asked, and everything was in.
         public internal(set) var finishedAt: Date?
     }
 
@@ -49,14 +49,16 @@ public struct OlderImport: Sendable {
         public let share: Double
     }
 
-    /// Reads on until there is nothing older. Which day is the oldest is asked each time, because the user can
-    /// share more than before, and another app can bring in its own past.
+    /// Reads on until there is nothing older. Which day is the oldest is asked again on every new day, because
+    /// another app can bring in its own past. If the user shares more than before, it all starts over.
     ///
     /// Workouts, nights and the values of `days` go back side by side, so that one day says how far it is.
     ///
-    /// - Parameter onPart: Called before the first part and after each one.
+    /// - Parameters:
+    ///   - isWake: Health woke the app, and nobody is looking.
+    ///   - onPart: Called before the first part and after each one.
     public func run(
-        now: Date, in timeZone: TimeZone, with days: DayImport? = nil,
+        now: Date, in timeZone: TimeZone, with days: DayImport? = nil, isWake: Bool = false,
         onPart: @Sendable (Part) async -> Void = { _ in }
     ) async throws {
         let health = file.state.health
@@ -78,7 +80,7 @@ public struct OlderImport: Sendable {
         }
         let start = HealthImport.start(ofMonth: HealthImport.months - 1, before: startedAt)
         var workoutsFrom = progress.workoutsFrom ?? day(start)!
-        var oldestWorkout = day(try await workouts.source.oldest())
+        var oldestWorkout: LocalDate?
 
         var nightsFrom: LocalDate?
         var oldestNight: LocalDate?
@@ -90,14 +92,18 @@ public struct OlderImport: Sendable {
                 (progress.nightsFrom, progress.finishedAt) = (nil, nil)
             }
             nightsFrom = progress.nightsFrom ?? recent.startedOn.adding(days: 1 - NightImport.nights)
-            oldestNight = day(try await nights.source.oldest())
+        }
+        // All of it was in today already.
+        var isFinished = day(progress.finishedAt) == today
+        if !isFinished {
+            oldestWorkout = day(try await workouts.source.oldest())
+            if reader != nil { oldestNight = day(try await nights.source.oldest()) }
         }
 
         var values = days?.begin(now: now, in: timeZone)
-        try await values?.refresh()
+        try await values?.refresh(isWake: isWake)
 
         let oldest = [oldestWorkout, oldestNight, values?.oldestDay].compactMap(\.self).min()
-        var isFinished = false
         // One of the three can work without the others.
         var problem: (any Error)?
         while true {

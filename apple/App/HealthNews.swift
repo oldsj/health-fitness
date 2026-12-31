@@ -7,13 +7,16 @@ import UIKit
 /// reads. It doesn't work in the simulator's background.
 @MainActor
 final class HealthNews {
-    /// What the pick is made from. Readings of the heart come in all day long, so they wake the app once an hour
-    /// at most.
+    /// What the pick is made from. HRV and its beats come in all day long, so they wake the app once an hour at most.
     private static let kinds: [(type: HKSampleType, often: HKUpdateFrequency)] = [
         (.workoutType(), .immediate), (HKCategoryType(.sleepAnalysis), .immediate),
-        (HKQuantityType(.heartRate), .hourly), (HKQuantityType(.heartRateVariabilitySDNN), .hourly),
-        (HKSeriesType.heartbeat(), .hourly),
+        (HKQuantityType(.heartRateVariabilitySDNN), .hourly), (HKSeriesType.heartbeat(), .hourly),
     ]
+    /// It would wake the app every hour, day and night, and the pick needs only that of the last night and of a
+    /// workout. Those come in with the sleep, the beats and the workout. What is late is read with the next news,
+    /// on opening, or when the watch asks because last night is still missing. An earlier version asked for it, and
+    /// Health remembers that.
+    private static let silent = HKQuantityType(.heartRate)
 
     /// Reads it. Health stops waking an app that doesn't answer three times, so this has to come back also if
     /// Health can't be read.
@@ -40,6 +43,7 @@ final class HealthNews {
     /// So does one with any other error, such as on a locked phone, but until then it stays: it may still listen.
     func start() {
         guard HKHealthStore.isHealthDataAvailable() else { return }
+        if running.isEmpty { Task { try? await store.disableBackgroundDelivery(for: Self.silent) } }
         for (type, often) in Self.kinds where running[type] == nil || failed.contains(type) {
             running[type].map(store.stop)
             failed.remove(type)
