@@ -28,7 +28,8 @@ extension LiftBook {
     ) -> LiftPlan {
         var drafts = all
         var cuts: [TimeCut] = []
-        var plan = assemble(drafts, shortRests: false)
+        var warmUps: [WarmUpKey: [PlannedSet]] = [:]
+        var plan = assemble(drafts, shortRests: false, &warmUps)
 
         /// Returns `true` once the plan fits.
         func fits() -> Bool { seconds(of: plan) <= minutes * 60 }
@@ -36,7 +37,7 @@ extension LiftBook {
             guard !kept.contains(cut) else { return }
             change(&drafts)
             cuts.append(cut)
-            plan = assemble(drafts, shortRests: cuts.contains(.shorterRests))
+            plan = assemble(drafts, shortRests: cuts.contains(.shorterRests), &warmUps)
         }
         func cutSets(of slotID: String, to count: Int) {
             cut(.fewerSets(slotID: slotID, sets: count)) { drafts in
@@ -49,7 +50,7 @@ extension LiftBook {
         }
 
         // 1. Rests.
-        if !fits(), seconds(of: assemble(drafts, shortRests: true)) < seconds(of: plan) {
+        if !fits(), seconds(of: assemble(drafts, shortRests: true, &warmUps)) < seconds(of: plan) {
             cut(.shorterRests) { _ in }
         }
         // 2. Optional exercises. Something always stays.
@@ -101,14 +102,26 @@ extension LiftBook {
         return sets + max(0, plan.count - 1) * times.changeOfExercise
     }
 
-    /// Adds warm-ups and rests, which depend on what comes before and what was cut.
-    private func assemble(_ drafts: [LiftDraft], shortRests: Bool) -> [PlannedExercise] {
+    private struct WarmUpKey: Hashable {
+        let exerciseID: String
+        let work: Weight?
+        let isWarm: Bool
+    }
+
+    /// Adds warm-ups and rests, which depend on what comes before and what was cut. `known` keeps the warm-ups from
+    /// one cut to the next, because they take longer to work out than the rest.
+    private func assemble(
+        _ drafts: [LiftDraft], shortRests: Bool, _ known: inout [WarmUpKey: [PlannedSet]]
+    ) -> [PlannedExercise] {
         var worked: Set<Muscle> = []
         return drafts.map { draft in
             var plan = draft.plan
             let isWarm =
                 !draft.exercise.mainMuscles.isEmpty && draft.exercise.mainMuscles.isSubset(of: worked)
-            plan.warmUps = warmUps(for: draft, isWarm: isWarm)
+            let key = WarmUpKey(
+                exerciseID: draft.exercise.id, work: draft.plan.sets.first?.weight, isWarm: isWarm)
+            plan.warmUps = known[key] ?? warmUps(for: draft, isWarm: isWarm)
+            known[key] = plan.warmUps
             worked.formUnion(draft.exercise.mainMuscles.union(draft.exercise.helperMuscles))
 
             let rest = draft.exercise.rest ?? (draft.isMain ? config.rest : config.restSmaller)
@@ -129,22 +142,22 @@ extension LiftBook {
         guard draft.exercise.warmsUp, let work = draft.plan.sets.first?.weight, work.milli > 0,
             draft.exercise.equipment != .added
         else { return [] }
-        var steps = [(percent: 50, reps: 5), (percent: 75, reps: 3)]
+        var result: [(weight: Weight, reps: Int)] = []
         if draft.exercise.equipment == .barbell {
-            // 0% is the empty bar, the lightest there is.
-            steps = [
-                (percent: 0, reps: 5), (percent: 40, reps: 5), (percent: 60, reps: 3), (percent: 80, reps: 2),
-            ]
+            result = gym.warmUps(before: work, exerciseID: draft.exercise.id)
+        } else {
+            for (percent, reps) in [(50, 5), (75, 3)] {
+                guard let weight = draft.loads.nearest(work.mass / 100 * Int64(percent)),
+                    weight.isLighter(than: work)
+                else { continue }
+                if let before = result.last?.weight, weight.mass - before.mass < work.mass / 100 * 10 {
+                    continue
+                }
+                result.append((weight, reps))
+            }
         }
-        var result: [PlannedSet] = []
-        for step in steps {
-            guard let weight = draft.loads.nearest(work.mass / 100 * Int64(step.percent)),
-                weight.isLighter(than: work)
-            else { continue }
-            if let before = result.last?.weight, weight.mass - before.mass < work.mass / 100 * 10 { continue }
-            result.append(
-                PlannedSet(role: .warmup, weight: weight, reps: step.reps, aim: step.reps, restBefore: 0))
+        return result.suffix(isWarm ? 1 : result.count).map {
+            PlannedSet(role: .warmup, weight: $0.weight, reps: $0.reps, aim: $0.reps, restBefore: 0)
         }
-        return isWarm ? result.suffix(1) : result
     }
 }
