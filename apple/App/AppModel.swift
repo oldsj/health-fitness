@@ -123,6 +123,8 @@ final class AppModel {
     /// There is a watch with the app, so a run starts there.
     var hasWatch: Bool { watch == .ready }
     let watchOpener = WatchOpener()
+    /// Many readings that are here and not in Apple Health any more. The user says what becomes of them.
+    private(set) var missingDays: MissingHealthDays?
 
     // MARK: Opening
 
@@ -174,6 +176,7 @@ final class AppModel {
             liftGoingOn = try reader.liveLift()
             liftCount = try reader.liftCount()
             restReminder = try reader.restReminder(wasOn: local.tapsWhenRestIsOver == true) ?? .off
+            missingDays = try reader.missingHealthDays()
             nextLift =
                 known.hasPlan
                 ? try reader.nextLift(lifting, for: pick, wishes: local.liftWishes, now: .now)
@@ -701,6 +704,9 @@ final class AppModel {
             local = file.state
             longRead.end(isDone: isDone != nil && local.older?.finishedAt != nil)
             look(at: past)
+            missingDays = try? store.read { try $0.missingHealthDays() }
+            // What was deleted there goes to the server too.
+            server?.look(isLifting: liftGoingOn != nil)
             // Those of the last days had their look just now.
             let areAllRead: Void? = try? await readEfforts(skipsSeen: true)
             guard !Task.isCancelled else { return }
@@ -876,8 +882,11 @@ final class AppModel {
         return link.asksForMore
             ? " Your workouts and nights are sent to your own server."
             : " Your workouts, your nights and one value a day of your other readings are sent to your own server. "
-                + "Weight, BMI, lean mass and body fat aren't."
+                + "Your weight isn't, and neither is what gives it away, such as BMI, waist and energy burned."
     }
+
+    /// The user's answer about `missingDays`.
+    func answerMissingDays(keep: Bool) { save { try $0.answerMissingHealthDays(keep: keep) } }
 
     func startSending(with key: ServerKey) async {
         guard let server else { return }
@@ -899,7 +908,11 @@ final class AppModel {
     }
 
     func stopSending() {
-        _ = attempt("That wasn't saved") { try server?.stop() }
+        _ = attempt("That wasn't saved") {
+            try server?.stop()
+            // A run no longer waits for what is there.
+            if known.waitsForServer { try loadChange() }
+        }
         cancelNight()
     }
 
@@ -1127,6 +1140,7 @@ extension Error {
         case .fromNewerApp: "It was made by a newer version of the app. Update the app first."
         case .damaged(let place): "Something in it can't be right (\(place)). Nothing was changed."
         case .copyFailed: "The copy that is made before an update didn't work, so nothing was changed."
+        case .noSpace: "This device is too full. Free up some space and try again. Nothing was changed."
         case .needsApp: "Open the app first."
         case .refused(let why): "The app doesn't allow it: \(why)."
         case nil: localizedDescription

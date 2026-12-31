@@ -14,7 +14,7 @@ final class ServerModel {
 
     @ObservationIgnored private let store: Store
     @ObservationIgnored private let sync: ServerSync
-    @ObservationIgnored private let onNews: () -> Void
+    @ObservationIgnored private let onNews: @MainActor () -> Void
     @ObservationIgnored private var lastTry: Date?
     @ObservationIgnored private var next: (at: Date, task: Task<Void, Never>)?
     @ObservationIgnored private var isLifting = false
@@ -25,7 +25,7 @@ final class ServerModel {
     /// `nil` in a build without an address.
     ///
     /// - Parameter onNews: Something here changed by what came from the server.
-    init?(_ store: Store, onNews: @escaping () -> Void) {
+    init?(_ store: Store, onNews: @escaping @MainActor () -> Void) {
         let host = Bundle.main.object(forInfoDictionaryKey: "ServerHost") as? String
         guard let address = ServerAddress(host: host) else { return nil }
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
@@ -41,18 +41,17 @@ final class ServerModel {
         self.isLifting = isLifting
         link = try? store.read { try $0.server() }
         let problem = link?.problem.flatMap(ServerProblem.init)
-        guard let link, link.isOn, link.asksAbout == nil, link.hasNew, problem?.needsUser != true else {
-            return
-        }
+        guard let link, link.isOn, link.asksAbout == nil, link.hasNew(at: .now), problem?.needsUser != true
+        else { return }
         plan(
             at: ServerTimes.next(after: lastTry, isLifting: isLifting, hasFailed: problem != nil, now: .now))
     }
 
     /// The app comes to the front.
     func activate() {
-        guard let link, link.isOn, ServerTimes.isDue(after: lastTry, hasNew: link.hasNew, now: .now) else {
-            return
-        }
+        guard let link, link.isOn,
+            ServerTimes.isDue(after: lastTry, hasNew: link.hasNew(at: .now), now: .now)
+        else { return }
         Task { await send() }
     }
 
@@ -63,7 +62,8 @@ final class ServerModel {
         (isSending, lastTry) = (true, .now)
         next?.task.cancel()
         next = nil
-        let run = Task { [sync] in await sync.run() }
+        // A stop or a set counts at once, also while years of readings are still coming.
+        let run = Task { [sync] in await sync.run(onNews: { [weak self] in await self?.onNews() }) }
         running = run
         let time = BackgroundTime { run.cancel() }
         let hasNews = await withTaskCancellationHandler {

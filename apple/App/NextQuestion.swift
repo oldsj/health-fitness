@@ -1,6 +1,7 @@
 import AppLogic
 import Core
 import Design
+import Store
 import SwiftUI
 
 /// What the app asks because a limit follows from it, one thing at a time and below today's workout. Which one is next
@@ -69,6 +70,54 @@ extension AppModel {
         let lifts = week.mix.lift == 1 ? "1 lift" : "\(week.mix.lift) lifts"
         return (past.isEmpty ? "" : "From your last weeks: \(past.usually). ")
             + "Your week has \(lifts) until you change it."
+    }
+}
+
+/// Much is here and on the server that Apple Health doesn't have any more. Nothing of it goes before the user says so.
+struct MissingDaysQuestion: View {
+    let missing: MissingHealthDays
+    @State private var isDeleting = false
+    @Environment(AppModel.self) private var model
+
+    private var isOnServer: Bool { model.server?.link?.isOn == true }
+    /// "1204 values, such as Steps and Heart rate"
+    private var what: String {
+        let titles = HealthKind.all.filter { kind in missing.kinds.contains { kind.names.contains($0.kind) } }
+            .map(\.title)
+        return counted(missing.days, "value")
+            + (titles.isEmpty ? "" : ", such as \(titles.prefix(2).formatted(.list(type: .and)))")
+    }
+
+    var body: some View {
+        QuestionCard(
+            "Keep readings that Apple Health doesn't have?",
+            note: """
+                The app has \(what), from \(missing.from.date.longText()) to \
+                \(missing.through.date.longText()). Apple Health on this iPhone doesn't have them now. If you didn't \
+                delete them yourself, keep them.
+                """
+        ) {
+            Button {
+                model.answerMissingDays(keep: true)
+            } label: {
+                Text("Keep").frame(maxWidth: .infinity)
+            }
+            Button {
+                isDeleting = true
+            } label: {
+                Text("Delete").frame(maxWidth: .infinity)
+            }
+        }
+        .confirmationDialog(
+            isOnServer ? "Delete them here and on your server?" : "Delete them here too?",
+            isPresented: $isDeleting, titleVisibility: .visible
+        ) {
+            Button("Delete \(counted(missing.days, "value"))", role: .destructive) {
+                model.answerMissingDays(keep: false)
+            }
+        } message: {
+            Text("This can't be undone.")
+        }
     }
 }
 

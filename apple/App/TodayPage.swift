@@ -59,6 +59,8 @@ struct TodayPage: View {
             Group {
                 if !known.wellbeing.emergencies.isEmpty {
                     NoTraining()
+                } else if known.waitsForServer {
+                    waitingForServer
                 } else if model.isCatchingUp {
                     catchingUp
                 } else if !known.hasPlan {
@@ -105,6 +107,31 @@ struct TodayPage: View {
         ScrollView {
             VStack(spacing: 24) {
                 ProgressView("Reading your last workouts…").frame(minHeight: 160)
+                possibleClot
+                rows
+            }
+            .padding(.horizontal, 22)
+        }
+        .safeAreaInset(edge: .bottom) { feel }
+    }
+
+    /// No pick, because the server has more than this phone, and a stop can be among it.
+    private var waitingForServer: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                VStack(spacing: 10) {
+                    if model.server?.isSending == true { ProgressView() }
+                    Text("Getting your sore spots, lifts and answers from your server").font(.headline)
+                    Text(
+                        """
+                        There is no workout for today before they are here, because a sore spot can rule one out. \
+                        This needs a connection. To go on without them, tap Stop sending in Settings.
+                        """
+                    )
+                    .foregroundStyle(.quietText)
+                }
+                .multilineTextAlignment(.center)
+                .frame(minHeight: 160)
                 possibleClot
                 rows
             }
@@ -502,6 +529,9 @@ struct TodayPage: View {
         }
         NextQuestion()
         if LongestRunQuestion.isAnswered(model) { LongestRunQuestion() }
+        if model.nextQuestion == nil, let missing = model.missingDays {
+            MissingDaysQuestion(missing: missing)
+        }
     }
 
     @ViewBuilder private var nightsQuestion: some View {

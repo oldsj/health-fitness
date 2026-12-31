@@ -28,11 +28,12 @@ private struct ServerSection: View {
     var body: some View {
         Section {
             if let user = link?.asksAbout {
-                Text("Is the training on this server yours?").font(.headline)
+                Text("Is what is on this server yours?").font(.headline)
                 Text(
                     """
-                    The server has lifts, and none of them are on this iPhone. So this can be the key of somebody else. \
-                    Nothing was sent, and nothing was taken from there.
+                    The server has somebody's training or readings, and none of the lifts or workouts on this iPhone \
+                    are among them. So this can be the key of somebody else. Nothing was sent, and nothing was taken \
+                    from there.
                     """)
                 Button("It's mine. Bring them together") { model.bringTogether(with: user) }
                 Button("It isn't mine. Stop sending") { model.stopSending() }
@@ -50,6 +51,13 @@ private struct ServerSection: View {
                 }
                 LabeledContent("Sent everything", value: server.isSending ? "Sending…" : link.sentAllAt.words)
                 LabeledContent("Still to send", value: link.waiting == 0 ? "Nothing" : "\(link.waiting)")
+                if link.newReadings > 0, link.isFullForToday(at: .now) {
+                    Text(
+                        """
+                        Apple Health readings go there in parts, at most \(Writer.mostReadingsADay.formatted()) a day. \
+                        The rest follows by itself over the next days. Everything else goes at once.
+                        """)
+                }
                 LabeledContent("Last backup there", value: link.backupAt.words)
                 ForEach(link.warnings(now: .now), id: \.self) { warning in
                     Label(warning.words, systemImage: "exclamationmark.triangle")
@@ -83,11 +91,15 @@ private struct ServerSection: View {
         your goals, and what the app picked for each day.
 
         One value a day for each of your other readings from Apple Health, with the lowest and highest of the day. \
-        They are what "What it reads" names, such as steps and activity, heart, breathing, blood pressure and \
-        blood glucose, height and waist, food and drink, symptoms, sound and daylight. What you delete in Apple \
-        Health is deleted there too, and is gone from the backups there after 30 days.
+        They are what "What it reads" names, such as steps and other activity, heart, sleep, breathing, blood \
+        pressure and blood glucose, height, food, water, caffeine and alcohol, symptoms, sound and daylight.
 
-        Body weight, body mass index, lean mass and body fat aren't included. Neither are routes, and the single \
+        What you delete in Apple Health is deleted there only once this app has read Apple Health again. It looks once \
+        a day, and about once a week at what is older than 90 days. It can't while it isn't installed, isn't opened or \
+        has no access. If much is missing at once, it asks you first. From the backups there it is gone 30 days later.
+
+        Your weight isn't included, and neither is what gives it away: body mass index, lean mass, body fat, waist, \
+        hips, resting and active energy, physical effort and running power. Routes aren't either, or the single \
         readings that a day's value is made from.
         """
     private static let before = """
@@ -101,7 +113,7 @@ private struct ServerSection: View {
         The key is the service token that was made for this iPhone. It is saved on this iPhone and isn't shown again.
         """
     private static let asking = """
-        It's yours if you logged lifts with this app before, on another iPhone or before you installed it again. \
+        It's yours if you used this app with this server before, on another iPhone or before you installed it again. \
         Once the two are together, they can't be taken apart.
         """
     private static let after = """
