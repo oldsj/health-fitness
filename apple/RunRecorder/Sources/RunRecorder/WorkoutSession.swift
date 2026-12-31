@@ -91,6 +91,10 @@
         public var startDate: Date? { session.startDate ?? builder.startDate }
         /// When it was stopped, if it was. It can only be saved or discarded then.
         public var stopDate: Date? { session.state == .stopped ? session.endDate ?? .now : nil }
+        /// Why the system ended it, if it said so. For example `errorAnotherWorkoutSessionStarted`.
+        public var failure: (any Error)? { listener.failure.withLock { $0 } }
+        /// It measures, or is paused. Only then does the app go on with the wrist down.
+        public var isRunning: Bool { session.state == .running || session.state == .paused }
         /// By the app or by Auto-Pause.
         public var isPaused: Bool { session.state == .paused || listener.isStandingStill.withLock { $0 } }
 
@@ -192,6 +196,7 @@
             private let events: AsyncStream<Event>.Continuation
             /// Auto-Pause is on right now, and the session itself isn't paused.
             let isStandingStill = Mutex(false)
+            let failure = Mutex<(any Error)?>(nil)
 
             init(_ events: AsyncStream<Event>.Continuation) { self.events = events }
 
@@ -211,6 +216,7 @@
             }
 
             func workoutSession(_ session: HKWorkoutSession, didFailWithError error: any Error) {
+                failure.withLock { $0 = error }
                 events.yield(.ended)
             }
 

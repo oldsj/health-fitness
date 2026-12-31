@@ -95,15 +95,35 @@ struct LiftMenu: View {
                     }
                 }
                 Button("Finish the lift") { page = .finish }
-                if let beats = lifting.recorder?.heartRate {
-                    Label("\(beats)", systemImage: "heart.fill").font(.footnote).foregroundStyle(.secondary)
-                        .accessibilityLabel("Heart rate \(beats)")
-                }
             }
             .buttonStyle(QuietButton(minHeight: 44))
             .scenePadding(.horizontal)
         }
         .closeButton { page = nil }
+    }
+}
+
+/// Why there is no heart rate, as far as the app can know, and what to do.
+struct HeartPage: View {
+    let lifting: LiftModel
+    @Binding var page: LiftPage?
+
+    var body: some View {
+        if case .none(let reason)? = lifting.recorder?.heart {
+            Message(title: "No heart rate", text: reason.words) {
+                if lifting.recorder?.hasFailed == true, lifting.recorder?.mayStart(.asked) == true {
+                    Button("Try again") {
+                        page = nil
+                        lifting.tryToRecord(.asked)
+                    }
+                    .buttonStyle(.main)
+                }
+                Button("Back") { page = nil }.buttonStyle(.quiet)
+            }
+        } else {
+            // It came back.
+            Color.clear.onAppear { page = nil }
+        }
     }
 }
 

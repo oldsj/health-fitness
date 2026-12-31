@@ -769,3 +769,25 @@ private actor FakeLiftHealth: LiftHealth {
     try pair.watch.store.write(now: now + 4) { try $0.choose(choice, insteadOf: pick, known) }
     #expect(try takeBack(again, at: now + 5) == choice)
 }
+
+/// Starting a recording ends the workout of another app, and the app can't ask whether there is one.
+@Test func aRecordingIsNeverStartedOverAnotherApps() {
+    typealias Try = RecordingTries.Moment
+    func tries(_ failure: RecordingTries.Failure?, hasLeft: Bool = false, isRefused: Bool = false) -> [Try] {
+        var tries = RecordingTries()
+        if let failure { tries.failed(failure) }
+        if hasLeft { tries.left() }
+        return [.set, .front, .asked].filter { tries.mayTry($0, isRefused: isRefused) }
+    }
+    // The system ended ours, most likely for another one.
+    #expect(tries(.ended).isEmpty && tries(.ended, hasLeft: true).isEmpty)
+    // While the app stayed in front the user can't have started one. After that only they know.
+    #expect(tries(.other) == [.set, .asked])
+    #expect(tries(.other, hasLeft: true) == [.asked])
+    // They were in Settings to allow it, or the watch was locked.
+    #expect(tries(.refused, hasLeft: true, isRefused: true).isEmpty)
+    #expect(tries(.refused, hasLeft: true) == [.set, .front, .asked])
+    #expect(tries(.tooEarly, hasLeft: true) == [.set, .front, .asked])
+    // After a long break the next set starts it.
+    #expect(tries(nil, hasLeft: true) == [.set, .asked])
+}

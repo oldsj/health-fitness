@@ -97,6 +97,7 @@ final class LiftModel {
         (self.store, self.file, self.recorder) = (store, file, recorder)
         (self.mayRecord, self.send, self.hasChanged) = (mayRecord, send, hasChanged)
         saver = recorder.map { LiftsToHealth(store, $0.health) }
+        recorder?.hasChanged = { [weak self] in self?.schedule() }
         // An older version set some for a lift. Now nothing is ever sent.
         UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
     }
@@ -203,10 +204,11 @@ final class LiftModel {
     func recover(mayStart: Bool = false) async {
         guard let recorder else { return }
         await oneAtATime {
-            var found = await recorder.recover()
+            let id = lift.flatMap { $0.state == .live ? UUID(uuidString: $0.id.text) : nil }
+            var found = await recorder.recover(id)
             for _ in 0..<2 where found == .unknown {
                 try? await Task.sleep(for: .seconds(1))
-                found = await recorder.recover()
+                found = await recorder.recover(id)
             }
             recordsFromNextSet = false
             switch found {
@@ -266,10 +268,24 @@ final class LiftModel {
 
     /// Records the lift that goes on, unless that happens already.
     private func record() async {
-        guard await mayRecord() else { return }
+        guard await mayRecord() else {
+            recordsFromNextSet = true
+            recorder?.waitForNextSet()
+            return
+        }
         guard let lift, lift.state == .live, !isPaused, let id = UUID(uuidString: lift.id.text)
         else { return }
         await recorder?.start(id, at: lift.startedAt.date)
+    }
+
+    /// Starts the recording that isn't there, unless that could end the workout of another app. `recover` looks first
+    /// whether there is one, so there is never a second.
+    func tryToRecord(_ moment: RecordingTries.Moment) {
+        guard let recorder, recordsFromNextSet && moment != .front || recorder.hasFailed,
+            recorder.mayStart(moment)
+        else { return }
+        recordsFromNextSet = false
+        Task { await recover(mayStart: true) }
     }
 
     /// The recording has the ID of its lift, unless Health refused it at the start.
@@ -323,7 +339,11 @@ final class LiftModel {
 
     /// When the wrist comes up. The set is on the screen already, and working out today again would only
     /// delay the first tap.
-    func look() { if !endIfLeftOpen() { schedule() } }
+    func look() {
+        guard !endIfLeftOpen() else { return }
+        schedule()
+        tryToRecord(.front)
+    }
 
     /// An emergency stops the timers, the haptics and the recording. The sets stay.
     private func pause(_ isPaused: Bool) {
@@ -409,10 +429,7 @@ final class LiftModel {
         rest = newRest(lift)
         if set.role != .warmup, let done = exercise(of: set), !done.isOpen { showChangeover(done) }
         schedule()
-        if recordsFromNextSet {
-            recordsFromNextSet = false
-            Task { await recover(mayStart: true) }
-        }
+        tryToRecord(.set)
     }
 
     /// 5 seconds of a hold count as one rep.

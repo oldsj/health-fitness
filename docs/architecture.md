@@ -225,7 +225,7 @@ Our app shows the minutes, and for a ride the heart rate limit. The user starts 
 
 **Use our own session.** WorkoutKit accepts strength workouts with time or open goals (checked by running it on macOS 27), but it can't log a set. Nothing new for strength appeared in the current HealthKit or WorkoutKit docs. Apple Fitness+ added a watch strength logger in 27.3, but [reports](https://9to5mac.com/2026/12/11/apple-fitness-plus-gym-strength-ios-27-3/) mention no developer API.
 
-The watch runs [one workout session at a time](https://developer.apple.com/documentation/healthkit/hkworkoutsession). Starting another app's workout ends ours with `errorAnotherWorkoutSessionStarted`. If that happens, keep logging sets, tell the user heart rate stopped, and save the workout at the end.
+The watch runs [one workout session at a time](https://developer.apple.com/documentation/healthkit/hkworkoutsession). Starting another app's workout ends ours with `errorAnotherWorkoutSessionStarted`. If that happens, keep logging sets, [tell the user](ui.md#heart-rate-in-a-lift) that there is no heart rate, and save the workout at the end.
 
 ## The lift logger
 
@@ -282,6 +282,7 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 ### How it works on the watch
 
 - **Session.** Start `HKWorkoutSession` with `traditionalStrengthTraining`, indoor. `WorkoutSession` in `apple/RunRecorder` starts, recovers and ends it, for lifts and runs alike. Turn on the Workout processing background mode, and the Audio mode, which Apple's [guide](https://developer.apple.com/documentation/healthkit/running-workout-sessions) requires for haptics during a session.
+- **When it couldn't start.** `RecordingTries` decides when to try again. No API says whether another app has a session, and starting ours ends it. So the next logged set tries again only if our app has stayed in front since. After that the user may have started another workout, and only their "Try again" does it. When Health was refused or the watch was locked, coming back to the front tries too, because that is what changes it. When the system ended our session, nothing tries again in that lift, also after a restart of the app. Each try looks for a session to recover first, one at a time, so there is never a second one or a second workout. The log has only the domain and code of an error.
 - **Rest timer.** It counts up from the last logged set, whose time is saved, never from a countdown. So it is right after a crash or relaunch. Nothing about rests is stored: `LiftSession.rests` works them out from the times of the sets.
 - **Haptics with the wrist down.** [`WKInterfaceDevice.play`](https://developer.apple.com/documentation/watchkit/wkinterfacedevice/play(_:)) works in the background only during an active workout session. Heart rate collection pauses while the haptic plays, so use one short pattern. The tap at the end of a rest is off unless the user turns it on, and there is no notification behind it **[S5]**.
 - **Always On.** During a session our screen stays up with the wrist down, at a lower refresh rate, and buttons still work ([Apple](https://developer.apple.com/documentation/watchos-apps/designing-your-app-for-the-always-on-state)). Use system timer text, which keeps updating. Watches without Always On show the same screen on wrist raise.

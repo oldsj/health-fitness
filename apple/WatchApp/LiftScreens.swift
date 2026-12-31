@@ -5,7 +5,7 @@ import Store
 import SwiftUI
 
 /// What the user opens over the lift.
-enum LiftPage { case menu, others, weight, finish }
+enum LiftPage { case menu, others, weight, finish, heart }
 
 /// A lift under way, in place of the other pages. The next set, or the rest before it, is always already on
 /// the screen when the wrist comes up.
@@ -33,6 +33,7 @@ struct LiftScreens: View {
                 case .weight:
                     if let set = lifting.current { WeightPage(lifting: lifting, set: set, page: $page) }
                 case .finish: FinishPage(lifting: lifting, page: $page)
+                case .heart: HeartPage(lifting: lifting, page: $page)
                 }
             } else {
                 screen
@@ -151,11 +152,13 @@ private struct SetScreen: View {
 
     @ViewBuilder private func details(_ exercise: LiftSession.Exercise, hasLast: Bool) -> some View {
         let loading = lifting.lift.flatMap { exercise.plan.exercise.loading(set.weight, in: $0.start.gym) }
-        if let loading { small(loading, .mainText) }
+        HStack(spacing: 6) {
+            small(loading ?? " ", .mainText)
+            Spacer(minLength: 0)
+            if let heart = lifting.recorder?.heart { HeartRate(heart: heart) }
+        }
         if lifting.isNotSaved {
             small("That wasn't saved", .stop)
-        } else if lifting.recorder?.wasTakenOver == true {
-            small("Heart rate stopped. Your sets are saved.", .quietText)
         } else if lifting.lift?.needsSafetyBars(at: set) == true {
             // Two lines where there is room for them.
             Text(hasLast ? NextLift.safetyBars : "Alone? Set the safety bars.")
@@ -165,6 +168,15 @@ private struct SetScreen: View {
             small("Start light, up to 7 out of 10", .quietText)
         } else if isResting, let drop {
             small(drop, .mainText)
+        } else if lifting.recorder?.heart.isMissing == true {
+            Button {
+                page = .heart
+            } label: {
+                small(Text("No heart rate \(Image(systemName: "chevron.right"))"), .mainText)
+                    // Easier to hit than it looks.
+                    .padding(.vertical, 7).contentShape(.rect).padding(.vertical, -7)
+            }
+            .buttonStyle(.plain)
         } else if hasLast {
             small(
                 exercise.lastTime(for: set) ?? (isBeforeWarmUp(exercise) ? "No rest after" : " "), .quietText)
@@ -183,8 +195,10 @@ private struct SetScreen: View {
         set.role == .warmup && exercise.openSets.contains { $0.role == .warmup && $0.id != set.id }
     }
 
-    private func small(_ text: String, _ style: SurfaceStyle) -> some View {
-        Text(text).font(.footnote).foregroundStyle(style).lineLimit(1).minimumScaleFactor(0.7)
+    private func small(_ text: String, _ style: SurfaceStyle) -> some View { small(Text(text), style) }
+
+    private func small(_ text: Text, _ style: SurfaceStyle) -> some View {
+        text.font(.footnote).foregroundStyle(style).lineLimit(1).minimumScaleFactor(0.7)
     }
 
     /// Without a weight there is nothing to log yet.
@@ -213,6 +227,24 @@ private struct SetScreen: View {
             set.weight.map(exercise.plan.exercise.words), exercise.reps(set.goal),
             set.weight == nil ? "Choose the weight" : "Log it",
         ].compactMap(\.self).joined(separator: ", ")
+    }
+}
+
+/// The last beat that the watch measured. What is wrong when there is none has a line of its own.
+private struct HeartRate: View {
+    let heart: LiftRecorder.Heart
+
+    var body: some View {
+        let beats: Int? = if case .beats(let beats) = heart { beats } else { nil }
+        HStack(spacing: 3) {
+            Image(systemName: "heart.fill").imageScale(.small)
+            Text(beats.map(String.init) ?? "–").monospacedDigit()
+        }
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(beats.map { "Heart rate \($0)" } ?? "No heart rate yet")
     }
 }
 
