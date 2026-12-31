@@ -99,8 +99,8 @@ struct LiftScreens: View {
 
 // MARK: The set
 
-/// Everything for one set, and one button that logs it as planned. During the planned rest before it, the reps of the last
-/// one can be corrected there instead.
+/// Everything for one set, and one button that logs it as planned. During the planned rest before it, all that is large
+/// is about this set too. One small line, which says so, is about the last one.
 private struct SetScreen: View {
     let lifting: LiftModel
     let set: LiftSession.Set
@@ -125,25 +125,24 @@ private struct SetScreen: View {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(exercise.plan.name).font(.subheadline.bold()).foregroundStyle(PieceKind.lift.color)
                 Spacer(minLength: 0)
-                Text(exercise.name(of: set)).font(.caption2).foregroundStyle(.secondary)
+                Text((isResting ? "Next: " : "") + exercise.name(of: set))
+                    .font(.caption2).foregroundStyle(.secondary)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             HStack(spacing: 6) {
                 SetBlocks(exercise: exercise, current: set.id)
-                if let start = lifting.restStart { RestClock(start: start) }
+                if let start = lifting.restStart { RestClock(start: start, isNamed: isResting) }
             }
             .frame(height: hasLast ? 18 : 12)
-            WeightButton(exercise: exercise, set: set) { page = .weight }
+            WeightButton(exercise: exercise, set: set, showsReps: isResting) { page = .weight }
                 .frame(height: hasLast ? 42 : 34)
             details(exercise, hasLast: hasLast)
             Spacer(minLength: 0)
             if isResting {
-                HStack(spacing: 6) {
-                    RepsButton(lifting: lifting, height: 64)
-                    Button("Go now") { lifting.goNow() }
-                        .buttonStyle(DarkButton(isNarrow: true, height: 64))
-                }
+                LastSetLine(lifting: lifting)
+                Button("Start \(exercise.shortName(of: set))") { lifting.goNow() }
+                    .buttonStyle(DarkButton(height: hasLast ? 50 : 44))
             } else {
                 logButton(exercise)
             }
@@ -234,6 +233,8 @@ private struct LogButton: ButtonStyle {
 private struct WeightButton: View {
     let exercise: LiftSession.Exercise
     let set: LiftSession.Set
+    /// While no button on the screen has them.
+    let showsReps: Bool
     let change: () -> Void
 
     var body: some View {
@@ -251,6 +252,10 @@ private struct WeightButton: View {
                 } else {
                     Text("No weight yet").font(.headline)
                 }
+                if showsReps {
+                    Text("× \(set.goal)" + (exercise.isSeconds ? " sec" : ""))
+                        .font(.system(.title2, weight: .heavy).width(.expanded).monospacedDigit())
+                }
                 Spacer(minLength: 0)
                 Image(systemName: "plus.forwardslash.minus").font(.headline).foregroundStyle(.secondary)
             }
@@ -259,7 +264,9 @@ private struct WeightButton: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Weight, \(set.weight.map(exercise.plan.exercise.words) ?? "none yet"). Change")
+        .accessibilityLabel(
+            "Weight, \(set.weight.map(exercise.plan.exercise.words) ?? "none yet")"
+                + (showsReps ? ", \(exercise.reps(set.goal))" : "") + ". Change")
     }
 }
 
@@ -299,14 +306,19 @@ struct SetBlocks: View {
 /// counting.
 private struct RestClock: View {
     let start: Date
+    /// "Rest 1:20"
+    var isNamed = false
 
     var body: some View {
         let end = start + LiftSession.longRest
         TimelineView(.explicit([start, end])) { _ in
             if .now < end {
-                // The timer alone would take all the room there is.
-                Text("00:00").hidden().overlay(alignment: .trailing) {
-                    Text(timerInterval: start...end, countsDown: false).multilineTextAlignment(.trailing)
+                HStack(spacing: 3) {
+                    if isNamed { Text("Rest") }
+                    // The timer alone would take all the room there is.
+                    Text("00:00").hidden().overlay(alignment: .trailing) {
+                        Text(timerInterval: start...end, countsDown: false).multilineTextAlignment(.trailing)
+                    }
                 }
             } else {
                 Text("Long break")
@@ -322,49 +334,38 @@ private struct RestClock: View {
     }
 }
 
-/// The reps just logged. Each tap takes one off, and after the first the Crown does it too.
-private struct RepsButton: View {
+/// "Last set: 5 done", with one fewer and one more. Not after a warm-up: nothing depends on its reps, and beside the
+/// next set they would read as its plan.
+private struct LastSetLine: View {
     let lifting: LiftModel
-    var height = 50.0
-    @State private var turned = 0.0
-    @FocusState private var isFocused: Bool
 
     var body: some View {
-        if let set = lifting.lift?.lastLogged, let reps = set.result?.reps,
+        if let set = lifting.lift?.lastLogged, set.role != .warmup, let reps = set.result?.reps,
             let exercise = lifting.exercise(of: set)
         {
-            Button {
-                lifting.fewer()
-            } label: {
-                VStack(spacing: 0) {
-                    Text(exercise.reps(reps)).font(.headline)
-                    Text(set.isMissed ? "of \(set.plan.reps)" : "Fewer? Tap").font(.caption2)
-                        .lineLimit(1).minimumScaleFactor(0.5).opacity(0.85)
-                }
+            HStack(spacing: 6) {
+                Text("Last set: \(reps)\(exercise.isSeconds ? " sec" : "") done")
+                    .font(.footnote).foregroundStyle(.quietText).lineLimit(1).minimumScaleFactor(0.7)
+                    .accessibilityLabel("Last set: \(exercise.reps(reps)) done")
+                Spacer(minLength: 0)
+                change("minus", to: reps - lifting.repStep, "One fewer in the last set").disabled(reps == 0)
+                change("plus", to: reps + lifting.repStep, "One more in the last set")
             }
-            .buttonStyle(DarkButton(isCrowned: lifting.hasCrown, height: height))
-            .focusable(lifting.hasCrown)
-            .focused($isFocused)
-            .digitalCrownRotation(
-                $turned, from: 0, through: Double(max(set.goal, reps) + 5 * lifting.repStep),
-                by: Double(lifting.repStep), sensitivity: .low, isContinuous: false,
-                isHapticFeedbackEnabled: true
-            )
-            .onChange(of: reps, initial: true) { turned = Double(reps) }
-            .onChange(of: turned) {
-                let new = Int(turned.rounded())
-                if lifting.hasCrown, new != reps { lifting.setReps(new) }
-            }
-            .onChange(of: lifting.hasCrown, initial: true) { isFocused = lifting.hasCrown }
-            .accessibilityLabel("\(exercise.reps(reps)) logged. One fewer")
         }
+    }
+
+    private func change(_ sign: String, to reps: Int, _ label: String) -> some View {
+        Button {
+            lifting.setReps(reps, haptic: .click)
+        } label: {
+            Image(systemName: sign).frame(width: 14, height: 14)
+        }
+        .buttonStyle(SmallButton())
+        .accessibilityLabel(label)
     }
 }
 
 private struct DarkButton: ButtonStyle {
-    var isCrowned = false
-    /// Only as wide as its words, and the button beside it gets the rest.
-    var isNarrow = false
     var height = 50.0
 
     func makeBody(configuration: Configuration) -> some View {
@@ -373,12 +374,9 @@ private struct DarkButton: ButtonStyle {
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .foregroundStyle(.white)
-            .padding(.horizontal, isNarrow ? 8 : 4)
-            .frame(maxWidth: isNarrow ? nil : .infinity, minHeight: height)
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, minHeight: height)
             .background(Color(white: 0.13), in: .rect(cornerRadius: 18))
-            .overlay {
-                if isCrowned { RoundedRectangle(cornerRadius: 18).strokeBorder(.green, lineWidth: 2) }
-            }
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
@@ -437,14 +435,10 @@ private struct ChangeoverScreen: View {
                 Text("That's all of it").font(.system(.title3, weight: .heavy).width(.expanded))
             }
             Spacer(minLength: 0)
-            HStack(spacing: 6) {
-                RepsButton(lifting: lifting)
-                Button(lifting.current == nil ? "Finish" : "Next") { lifting.goNow() }
-                    .buttonStyle(
-                        MainButton(fill: AnyShapeStyle(PieceKind.lift.color), ink: PieceKind.lift.ink)
-                    )
-                    .handGestureShortcut(.primaryAction)
-            }
+            LastSetLine(lifting: lifting)
+            Button(lifting.current == nil ? "Finish" : "Next") { lifting.goNow() }
+                .buttonStyle(MainButton(fill: AnyShapeStyle(PieceKind.lift.color), ink: PieceKind.lift.ink))
+                .handGestureShortcut(.primaryAction)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)

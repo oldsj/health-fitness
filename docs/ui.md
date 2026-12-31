@@ -323,7 +323,7 @@ Tap “Sideways ×4” for true proportions. The optional question about the lif
 
 - Tap a block to log it. Tap again to take off a rep. Hold for weight, notes and delete.
 - Logged blocks are yellow, the next one has a dark outline, warm-ups are narrower.
-- The rest bar at the bottom counts up, [quietly](#a-lift-with-long-breaks), names the next set and has "Go now".
+- The rest bar at the bottom counts up, [quietly](#a-lift-with-long-breaks), names the next set with its reps and weight, and has "Start set 1".
 - When the watch runs the lift, the phone follows it, and taps on either count.
 
 **One exercise over time.** A sentence first ("Your top set went from 155 to 180 lb since mid-December"), then Top weight, Est. max or Volume, then [bests](records.md#lifts) and sessions. An estimated max says which set it came from, and stands apart from what was lifted.
@@ -625,18 +625,18 @@ It must be at least as quick as StrongLifts. The [speed table](architecture.md#s
 
 **The set.** From the top: ⋯ and Undo, exercise and which set, a row of blocks for all its sets, the weight with a ± button, plates a side, last time if there is room, and the big button: "✓ 5 reps". One tap logs the set with the planned reps and starts the rest. Warm-ups work the same way. Only the last one has a rest after it.
 
-**Rest.** It starts by itself with each logged set and counts up, small, below the clock. No color, sound or haptic, and no word about being late. After 15 minutes it says "Long break" and stops counting. The rest of the screen is the next set already: exercise, which set, blocks, weight and plates. A tap on the weight changes it while the rest goes on. With [bar speed](measuring.md#bar-speed) turned on, one line with the last set's speed. At the bottom:
+**Rest.** It starts by itself with each logged set and counts up, small, below the clock. No color, sound or haptic, and no word about being late. After 15 minutes it says "Long break" and stops counting. The rest of the screen is the next set already: exercise, which set, blocks, weight and plates. A tap on the weight changes it while the rest goes on. With [bar speed](measuring.md#bar-speed) turned on, one line with the last set's speed. So nothing large on it is about the last set. The top says "Next: Set 1 of 4" and "Rest 1:20", and the reps stand beside the weight: "135 lb × 3". At the bottom:
 
-- **Left:** the reps just logged. Each tap takes one off, for a missed set. The first tap also gives the Crown to that number.
-- **Right:** Go now.
+- **"Start set 1"** ends the rest. It logs nothing.
+- **Above it, small: "Last set: 5 done"** with − and +, for a missed set or one more. Not after a warm-up: nothing depends on its reps, and beside the next set they read as its plan.
 
 When the planned rest is over, the big button takes their place without a word, and the clock goes on counting. So a set still costs one tap.
 
 **Four details that prevent mistakes**
 
-1. For about 1.5 seconds after a set is logged, the whole bottom of the screen counts as the reps button. A quick extra tap can then never land on Go now.
+1. For about 1.5 seconds after a set is logged, "Start set" does nothing, so a quick extra tap can't end the rest.
 2. Undo stays at the top left from the moment a set is logged.
-3. After an exercise's last set there is no rest. Without a rest screen there would be nowhere to correct the reps, so a short **changeover** screen shows the reps button, next time's weight and the next exercise. It moves on by itself after about 8 seconds, or with Next. After the last exercise it moves on to "All sets done", because the user may want to undo something.
+3. After an exercise's last set there is no rest. Without a rest screen there would be nowhere to correct the reps, so a short **changeover** screen shows the last set with − and +, next time's weight and the next exercise. It moves on by itself after about 8 seconds, or with Next. After the last exercise it moves on to "All sets done", because the user may want to undo something.
 4. For 0.6 seconds after any tap or new screen, nothing is logged, undone or finished. The buttons of the rest are where the big button comes.
 
 **Missed reps.** The rest grows to 5 minutes, and a missed top set shows the lighter back-off weight at once: "Back-offs drop to 155".
@@ -850,7 +850,7 @@ These came up while drawing the screens. Points 1 to 3 are now in recommendation
 | 3 | Rounding for miles | Down to the nearest quarter mile, for runs and limits |
 | 4 | A dull spread ache when hopping, in a bone area | Still `worse`. Both hop questions are asked |
 | 5 | A new sore spot on the watch | Inside "Something feels wrong", so there is one place to look |
-| 6 | Double Tap on the rest screen means "Go now", so a second pinch right after logging would skip the rest | Ignored for the same 1.5 seconds |
+| 6 | Double Tap on the rest screen means "Start set 1", so a second pinch right after logging would skip the rest | Ignored for the same 1.5 seconds |
 | 7 | Days a week differ from person to person | Always [seven cells](#the-week). A day off is a rest cell, as whole as the others |
 | 8 | A long day could have a larger cell | No. The cells would no longer fit, and a light week would look small |
 | 9 | A workout that wasn't done could leave a hole | No. It looks like damage, and it would stay for good. It is a plain cell |
