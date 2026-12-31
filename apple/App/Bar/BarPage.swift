@@ -57,14 +57,17 @@
             Menu {
                 ForEach(exercises, id: \.self) { exercise in
                     Picker(exercise, selection: $chosen) {
-                        ForEach(sets.filter { $0.exercise == exercise }) { Text($0.words).tag(Optional($0)) }
+                        ForEach(sets.filter { $0.exercise == exercise }) { set in
+                            Text(exercises.count > 1 ? "\(exercise) · \(set.words)" : set.words).tag(
+                                Optional(set))
+                        }
                     }
                     .pickerStyle(.inline)
                 }
             } label: {
                 HStack(spacing: 6) {
                     if let chosen {
-                        Text("\(chosen.words) · \(chosen.day)").multilineTextAlignment(.leading)
+                        Text("\(chosen.words)\n\(chosen.day)").multilineTextAlignment(.leading)
                     } else {
                         Text("Choose the set").foregroundStyle(.mainText)
                     }

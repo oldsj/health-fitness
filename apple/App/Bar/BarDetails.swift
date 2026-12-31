@@ -51,6 +51,7 @@
 
     private struct BarSheet<Content: View>: View {
         let title: String
+        var isTall = false
         @ViewBuilder let content: () -> Content
         @Environment(\.dismiss) private var dismiss
         @Environment(\.dynamicTypeSize) private var type
@@ -64,7 +65,7 @@
                 }
                 .padding(22)
             }
-            .presentationDetents(type.isAccessibilitySize ? [.large] : [.medium, .large])
+            .presentationDetents(isTall || type.isAccessibilitySize ? [.large] : [.medium, .large])
             .presentationDragIndicator(.visible)
         }
     }
@@ -76,7 +77,7 @@
         @Environment(\.scenePhase) private var scene
 
         var body: some View {
-            BarSheet(title: "Check the plate") {
+            BarSheet(title: "Check the plate", isTall: true) {
                 Text(
                     "The circle should sit on the rim of the plate. If it doesn’t, the numbers are wrong. Film the set again from the side, with the whole plate in view."
                 )
