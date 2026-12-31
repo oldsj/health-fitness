@@ -280,7 +280,7 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 | [Pounds and kilograms](https://support.stronglifts.com/article/172-weight-unit) | Change | Past weights keep the unit they were entered in |
 | [Body weight log](https://support.stronglifts.com/article/175-body-weight) | Change | Read from Apple Health, no second log |
 | Complications, Smart Stack, [widgets](https://support.stronglifts.com/article/186-widget) | Keep | They show today's pick, run or lift |
-| [Live Activity](https://support.stronglifts.com/article/126-live-activities), log from a notification | Later | The watch is the main logger |
+| [Live Activity](https://support.stronglifts.com/article/126-live-activities), log from a notification | Later | [What it needs](#a-live-activity-for-a-lift) |
 | [CSV export](https://support.stronglifts.com/article/131-export) | Keep | |
 | Built-in programs, exercise videos | Later | The user brings their own routine |
 | Optional time budget | New | Not described in its help pages. The trimmed workout is shown before the start |
@@ -304,27 +304,97 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 - **Something hurts during a lift.** `Known.ruledOut(in:)` names the exercises with sets left that a sore spot rules out by now, wherever it was reported. The watch offers nothing else until the user has stopped them.
 - **Long breaks.** After 60 minutes without a set the session is saved and ends. The next set starts a new one, dated back to the start of the lift. Both have the lift's sync identifier, so Health replaces the first when the lift is finished. A lift that is still open when its day is over [is saved as of its last set](ui.md#a-lift-with-long-breaks).
 
-### Phone and watch in the same session
+### One lift on the phone and the watch
 
-The watch owns the session and [mirrors it to the phone](https://developer.apple.com/documentation/healthkit/hkworkoutsession/startmirroringtocompaniondevice(completion:)). HealthKit launches the phone app in the background and keeps start, pause and end in step. Either side can send data with `sendToRemoteWorkoutSession`. If the connection drops, HealthKit reconnects and hands the phone a new session object.
+A lift can be started and logged on the phone, on the watch, or on both at once. `LiftFlow` in `apple/AppLogic` is what is on the screen and what each tap does, and both apps run that one. `LiftModel` on the watch and `PhoneLift` on the phone only add haptics, a timer and Apple Health. No screen on the phone uses it yet: a debug build turns it on with `-phoneLift YES`.
 
-- **Started on the phone:** `startWatchApp(toHandle:)` launches our watch app, which starts the primary session. Until that is built, [the button on the phone](ui.md#start-on-the-phone) only opens the watch app with it, and no session starts there before the user's tap.
-  - **Documented:** it "[launches or wakes the companion watchOS app](https://developer.apple.com/documentation/healthkit/hkhealthstore/startwatchapp(with:completion:))", then the system calls the delegate's `handle(_:)`. That page says "[in the background](https://developer.apple.com/documentation/watchkit/wkapplicationdelegate/handle(_:)-1pfoc)". A session that starts while the app is in the background can fail with `errorBackgroundWorkoutSessionNotAllowed`.
-  - **Not documented [S11]:** whether the app comes to the front, which access the phone needs, what happens with the watch locked, off the wrist or out of reach, how soon the phone hears of a failure, and whether a session has to follow. So the watch app says itself when it is on screen, and the phone waits 8 seconds for that. The system's "done" counts for nothing, and its error only ends the wait. Without a paired watch the simulator gives `com.apple.healthkit` 550, a code that isn't in the documentation.
-- **No watch:** the phone runs its own session. There is no heart rate without an external sensor.
-- **Message delivery:** the docs don't promise order or delivery for mirrored data **[S7]**. Treat it as a fast path only. Every event also goes through `transferUserInfo`, which queues, until the other side confirms it.
+**A set is never lost and never counts twice,** because of four rules:
+
+1. A tap names the set that it was shown for. The same set from the other device is the same set, whenever it arrives.
+2. A tap is on disk before the screen follows. It looks at the lift as it is on disk, not as it was drawn.
+3. When the other device changes the screen, a tap in the next 1.5 seconds does nothing here, because it was meant for the screen before. The same tap for the set that was shown before finds it done.
+4. What was logged goes to the other device until it is confirmed, as [every record does](#what-still-has-to-be-sent).
+
+| What happens | Result |
+|---|---|
+| The same set is tapped on both, at once or out of reach | One set |
+| The same set is logged on both, a minute or more apart | One set, and `LiftFlow.loggedTwice` has the question whether it was two. Only the user knows. It is there in a rest or at the end, never before a set |
+| Out of reach, one shows set 2 and the other still set 1. The user does one set and taps on both | One set, set 2, and no question. Nobody does two sets of an exercise within a minute, so the late log of set 1 says nothing about it |
+| A tap comes while the screen changes to the next set | Nothing. The next set is never logged unseen |
+| One corrects the reps, the other logs the set as planned, in any order | The correction |
+| One takes a set back that the other logged too, and hasn't heard of that | The set stays, because the other log says that it was done |
+| One takes a set back while the other logs the next one | Both happen |
+| One changes the weight or the reps before a set | The other shows it. Nothing is logged by it |
+| Both do that while apart | The later choice, by a number that goes up with each one, never by the clock |
+| One taps "Start set 2" | The rest is over on both |
+| One skips an exercise while the other logs a set of it | The set counts, and the exercise isn't skipped |
+| One finishes while the other is out of reach and goes on | The lift is over on both once they meet, with every set in it |
+| Start is tapped where a lift is under way | It joins that lift |
+| Both start the same lift out of reach | [One lift](#lift-log), put together without a question. A set that was logged in both within a minute counts once |
+| Messages come late, twice, in another order or not at all | No difference, once all have arrived |
+| An app is killed, at any moment | It opens with the same set or rest. What was tapped is there, and goes out again |
+| The clocks differ | The order of events never uses a clock. A rest never starts in the future |
+
+Two lifts of *different* workouts, started out of reach, both stay. And one case can't be told apart: both start the same lift out of reach, the same set is tapped on both, and their clocks differ by more than a minute. Then it is there twice, as an added set that can be taken back. The same goes for one set that was tapped on both out of reach, while they showed different sets that neither had logged before, such as after skipping the warm-ups on one of them.
+
+**What goes between them.** The events of the lift go as they always did. What the user chooses before a set is no event: another exercise first, other reps, or no more rest. That is `NextUp`, in the same messages, and it ends with the next logged set. Each message also says how many events of the lift its sender has.
+
+**In step** is `Store.inStep`. It asks what the other device has confirmed, not whether it can be reached. Out of reach with nothing new, both still show the same, and there is nothing to say. Something on its way for more than 8 seconds is worth a line on the screen: "apart", since when, and which of the two is behind.
+
+**The channel** is WatchConnectivity, for a lift as for everything else:
+
+| | WatchConnectivity | A mirrored workout session |
+|---|---|---|
+| Speed | `sendMessage` goes at once while the other app can be reached. During a workout session that is also with the wrist down | At once while the phone's app runs. Apple says that for one that is suspended [several minutes can pass](https://developer.apple.com/documentation/healthkit/hkworkoutsessiondelegate/workoutsession(_:didreceivedatafromremoteworkoutsession:)) |
+| Delivery | `transferUserInfo` queues until it is delivered, in order, also when either app is closed | In order, with no promise for what is sent while they are apart |
+| Wakes the other app | The watch wakes the phone's. The phone can't wake the watch's | Opens the phone's app once, when the mirroring starts |
+| After a drop | Nothing to do | The session object is over, and the phone gets a new one |
+| Needs | Nothing | A running session on the watch: access to Health, and no other app's workout |
+
+Both together would send each set over two paths that both arrive, and a lift without access to Health would have only one of them. So mirroring isn't used. Its one advantage is that it may start a Live Activity from the background.
+
+A watch app that isn't in front and records no workout can't be reached, so a set from the phone waits for it. The phone opens the watch's app with `startWatchApp(toHandle:)` when a lift starts, as [the button on the phone](ui.md#start-on-the-phone) does. If a lift from the phone is under way by then, the watch records it, and can be reached until the end. Apple [asks for that](https://developer.apple.com/documentation/healthkit/running-workout-sessions): a watch app that is opened during a workout from the phone "should automatically start a workout session". It does so once for each lift, because later the user may have another app's workout. Without one it only shows the day, and nothing starts before the user's tap. How fast all that is on real devices, and with a locked phone, is **[S7]**.
+
+- **Documented:** it "[launches or wakes the companion watchOS app](https://developer.apple.com/documentation/healthkit/hkhealthstore/startwatchapp(with:completion:))", then the system calls the delegate's `handle(_:)`. That page says "[in the background](https://developer.apple.com/documentation/watchkit/wkapplicationdelegate/handle(_:)-1pfoc)". A session that starts while the app is in the background can fail with `errorBackgroundWorkoutSessionNotAllowed`.
+- **Not documented [S11]:** whether the app comes to the front, which access the phone needs, what happens with the watch locked, off the wrist or out of reach, how soon the phone hears of a failure, and whether a session has to follow. So the watch app says itself when it is on screen, and the phone waits 8 seconds for that. The system's "done" counts for nothing, and its error only ends the wait. Without a paired watch the simulator gives `com.apple.healthkit` 550, a code that isn't in the documentation.
+- **A recording that couldn't start in the background** is a normal case. It starts when the app comes to the front, or with the next set on the watch (`RecordingTries`). The lift never waits for it.
+
+**The heart rate** is asked for by the phone every few seconds, while the lift is on its screen. The answer is a number, or why there is none. It is never queued and never saved.
+
+**Access to Health** is asked on each device for itself: since watchOS 6 the watch shows [its own form](https://developer.apple.com/documentation/healthkit/hkhealthstore/requestauthorization(toshare:read:completion:)), and Apple doesn't say that an answer on the phone counts there. So the phone can't settle it before Start. A watch that was never asked shows the question in [the place of the heart rate](ui.md#heart-rate-in-a-lift), and the big button still logs.
+
+**The rest** has the same start and the same end on both. The start is the last logged set, and the end comes from the [rest that the user chose](#how-it-works-on-the-watch), on either device.
+
+**One device reminds** when a rest is over: the one that the last set was logged on, because the user is there. Both work that out from the same events (`LiftFlow.remindsHere`). While they are apart, each knows only its own sets, so both can remind only if the user logged on both. The phone's is a local notification, which goes away when the next set starts on the watch.
 
 ### What goes to Apple Health
 
 A run is one `HKWorkout` too, with its route and parts: [from Start to saved](running.md#from-start-to-saved).
 
-One `HKWorkout` per lift, saved by the device that ran the session:
+One `HKWorkout` per lift:
 
 - type, start, end, heart rate and active energy;
 - `HKMetadataKeySyncIdentifier` and `HKMetadataKeyExternalUUID` set to our lift session ID, so a retry can't create a second workout;
 - an effort score if the user gives one, with the same four answers as [after a hard run](running.md#after-the-run), linked with [`relateWorkoutEffortSample`](https://developer.apple.com/documentation/healthkit/hkhealthstore/relateworkouteffortsample(_:with:activity:completion:)).
 
-`LiftsToHealth` in `AppLogic` makes sure of the one workout. It looks for one with the lift's ID before it saves a plain one, and runs again at every start for the lifts of the last week that this device started. On a locked watch nobody can tell whether it is there, so it waits. It also adds an effort that Health didn't take the first time, unless the workout has one from the user by now.
+**Which device saves it.** The phone and the watch are two apps to Health. Apple doesn't say that a sync identifier holds between them, so each works out by itself whether it is the one:
+
+1. The watch, if it recorded the lift or the lift was started there. It tells the phone as soon as it records.
+2. Otherwise the phone, if the lift was started there: a plain workout with a start and an end. So the lift never waits for a watch that doesn't answer. If the watch said that it records and nothing has come a day after the end, the phone saves one too.
+3. The watch's workout counts whenever there is one, because it has the heart rate. When it comes later, the phone deletes its own.
+
+The phone doesn't run a workout session. `HKWorkoutSession` works on an iPhone since iOS 26, and would keep the app running in the background. But it has no heart rate without a strap or earbuds that measure it, and a plain workout says as much.
+
+`LiftsToHealth` in `AppLogic` makes sure of the one workout. It looks for one with the lift's ID before it saves a plain one, and runs again at every start for the lifts of the last week. On a locked device nobody can tell whether it is there, so it waits. It also adds an effort that Health didn't take the first time, unless the workout has one from the user by now.
+
+### A Live Activity for a lift
+
+Not built. It would show the next set and the rest on the locked phone.
+
+- **It needs** a widget extension: a target of its own, with its own App ID below the app's, and `NSSupportsLiveActivities` in the app. The owner has to let Xcode make that App ID and its profile once, with their account. If the extension reads the lift itself, the database also has to move to an app group, which is a change to real data. It can do without: the app hands it what to show.
+- **Its button can log a set through the same path.** The system runs a `LiveActivityIntent` [in the app's process](https://developer.apple.com/documentation/widgetkit/adding-interactivity-to-widgets-and-live-activities), not in the extension, also in the background. So it can call `LiftFlow.log` for the set that it shows. The set is on disk before the screen changes, and a second tap is the same set. On a locked phone the button does nothing until Face ID has seen the user, so it saves opening the app, not a look at the phone.
+- **It can only be started while the app is in front,** or by such an intent, or by a mirrored workout session. That is enough for a lift that starts on the phone. The system ends it after 8 hours.
+- **The work** is small once the phone's screens are there: the target, one view in three sizes, two intents, and starting, updating and ending it in `PhoneLift`.
 
 HealthKit has no type for sets, reps or weight lifted (searched the current docs index and the 27.3 SDK headers). Don't pack them into metadata: any app allowed to read workouts could see them, and our own store would still be needed to query them. Editing a set later doesn't touch Health unless the start or end time changes.
 
@@ -768,12 +838,13 @@ A lift is an append-only list of events (`lift_event`): started, set logged, set
 
 | Phone and watch disagree | Result |
 |---|---|
-| Both log or edit the same set | One set. The later event wins and the earlier stays in the log |
+| Both log the same set | One set. The later event wins and the earlier stays in the log. If they are a minute or more apart, `Set.secondLog` says so. Unless the later one came within a minute of the log of another set of the exercise on the other device: then it was a tap for that one, and it changes nothing |
+| One corrects a set, the other logs it | The correction, whichever comes later: the other device didn't know of it |
 | One changes the weight while the other logs | The logged set keeps the weight it was logged with |
 | One skips an exercise, the other logs a set in it | The exercise is not skipped. A logged set is never hidden. If it was skipped for pain, its weight still doesn't change |
 | One finishes, then a late set arrives | The set is added and the end time moves if needed |
 | One discards, the other has newer sets, or logs one later | Nothing is discarded. Ask the user |
-| Both start the same planned lift while apart | Two sessions. One without logged sets isn't shown, otherwise offer to merge. Merging copies the sets of one into the other, and none is left out. Pain, notes, effort and the workout in Health go along. Without a plan, the same workout on the same day counts as the same lift |
+| Both start the same planned lift while apart | Two sessions. One without logged sets isn't shown. If both have some, the phone puts them together as soon as it knows both. Nobody is asked, because nothing is left out: it copies the sets of one into the other, and what comes in later for the old one too. A set that was logged in both within a minute is one. Pain, notes, effort and the workout in Health go along. Each device plans with its own pick, so the same lift can have two plans: the same workout on the same day, at the same time, counts as the same lift |
 
 ### Everything else
 
@@ -820,12 +891,12 @@ A sign saved on the watch must reach the phone even if the app dies a moment lat
 | `transferUserInfo` | Gyms, exercises, workouts and their weights, lift events, sore spots, pain check-ins, feel, answers, overrides, picks, and receipts. Queued until delivered |
 | `sendMessage` | The same bytes a second time while both apps are open, because the queue can take minutes and the simulator has none. Getting them twice does no harm |
 | `transferCurrentComplicationUserInfo` | A changed pick, so the complication updates soon |
-| Mirrored session data | Live lift events, as a fast path |
+| `sendMessage` with an answer | The heart rate during a lift, only while the phone shows the lift. Never queued |
 
 `Exchange` in `apple/AppLogic` makes and reads the messages, and `apple/Shared/Link.swift` sends them. The rest is up to these rules:
 
 - **Of imported lifts, the watch gets only what it needs:** the last one of each exercise and of each workout. The others change nothing there, and years of them would keep it busy for days. `Writer.holdBackImports` takes them off its list, but never one that the user changed on the phone, because the watch can have it already. And `Writer.sendingImports` puts one back when it starts to count, also after an edit or an undo.
-- **A message** holds the sender's database ID, records, receipts, and whether the watch asks for a day. It is compressed JSON of at most 40 KB. More records go in several messages, cut between lifts where that is possible. The other side still can't count on it, so an imported lift doesn't exist there until all of its sets have arrived.
+- **A message** holds the sender's database ID, records, receipts, whether the watch asks for a day, and [a note about the lift](#one-lift-on-the-phone-and-the-watch) that they belong to. It is compressed JSON of at most 40 KB. More records go in several messages, cut between lifts where that is possible. The other side still can't count on it, so an imported lift doesn't exist there until all of its sets have arrived.
 - **The first contact** is the day, which names the phone, or the watch's hello. Each side then connects to the other in `Store`. There is one phone and one watch at a time: another one takes the place of the old one and gets everything again.
 - **To send another kind,** add it to `Exchange.kinds`. `LocalState.peerKinds` remembers the kinds that the other device was last brought up to date with. If they aren't the same anymore, each side connects again the first time it sends or hears something, so that what was saved before the update goes out too. An app that doesn't know a kind yet leaves it unconfirmed, and gets it again until it is updated.
 - **A logged set** goes out by itself at once, and doesn't replace what still waits. Everything unconfirmed goes again at the next start of the app.
@@ -1370,7 +1441,7 @@ docs/
 
 1. **Today's pick and runs on the wrist.** Health data, both engine steps, pain check-ins, feel, overrides, the handoff to Workout, then our own run recorder, the complication, and the file export. The week is the user's mix, without a race. On a lift day the app says "lift", the user logs it in StrongLifts, and it comes back through Health.
 2. **Goals and the week plan.** Race goal, verdicts and offers, accepted risk, build-up and taper. Personal bests and progress for people without a goal.
-3. **Lifting, with sync and backup.** Watch logger, next weights, history, the phone's live view, StrongLifts import, and the server. A restore is tested before StrongLifts is dropped.
+3. **Lifting, with sync and backup.** Watch logger, next weights, history, a lift on the phone, StrongLifts import, and the server. A restore is tested before StrongLifts is dropped.
 4. **Later.** Live Activity, web view, more users.
 
 Goals come before lifting because a race date is a deadline and planning is mostly engine code, while the user already has a working lift log. The data model covers all of this from the start, so later releases add tables but don't reshape them.
@@ -1438,7 +1509,7 @@ S1 to S4 run early in release 1, on a small test app. The engine and storage are
 | S4 | When the user wakes, are last night's heartbeat series, heart rate and sleep on the watch with the phone still locked? How far back does its data go? |
 | S5 | Does the rest haptic play on time with the wrist down for a full hour? In Low Power Mode? |
 | S6 | Do Double Tap and the Action button log a set with the wrist down, or only when the screen is active? |
-| S7 | Mirroring: delay, order, reconnecting after walking away from the phone, phone locked |
+| S7 | One lift on both: how long a set takes to the other device, with the phone locked and the wrist down, and after walking away and back |
 | S8 | Force-quit and crash during a lift: does the session recover, and is every set there? |
 | S9 | StrongLifts 5.0 export: columns, units, skipped exercises, added weight, more than five sets, and what its Health workouts contain |
 | S10 | Our own run recorder: distance against Apple's app, cues with the wrist down, a crash, one copy in Health with its route, battery ([how](running.md#the-test-on-a-real-watch)) |

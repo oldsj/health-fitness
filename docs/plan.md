@@ -612,6 +612,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 ### 23. History, charts, phone view of a lift
 
+- **Added by the owner:** a lift starts and is logged on the phone too, with or without a watch, and both show the same during it. The rules, saving and sync [are built](architecture.md#one-lift-on-the-phone-and-the-watch). Still to come: its screens, and one try on a real phone and watch **[S7]**. Until then it isn't finished.
 - **Builds:** history list, calendar, workout detail and editing, charts per exercise, [lift bests](records.md#lifts) from logged and imported sets, notes, CSV export, the live view on the phone, and logging on the phone when there is no watch.
 - **Done when:** every row marked Keep in the StrongLifts table can be shown, and [gate 3](#gate-3-can-stronglifts-go) passes.
 
