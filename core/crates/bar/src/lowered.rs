@@ -3,8 +3,10 @@ use crate::{Point, Reason, Sample, cadence, minimum, seen, smooth};
 
 /// The bar is moving when it is faster than this, in meters a second.
 const MOVING: f64 = 0.05;
-/// Less than this is no rep, in meters: taking the bar out of the rack, a step back, a breath.
+/// Less than this is no rep, in meters: a step back, a breath.
 const LEAST: f64 = 0.12;
+/// Out of the hooks of a rack and back into them is less than this, in meters.
+const RACK: f64 = 0.25;
 
 /// Down, the turn, and up again to where it began, or nearly.
 #[derive(Debug)]
@@ -28,7 +30,7 @@ pub struct Rep {
 }
 
 const STILL: Reason =
-    "Hold the bar still at the top for a moment before the first rep, with the camera running.";
+    "Start filming before you take the bar, or hold it still at the top before the first rep.";
 const RISES: Reason = "The bar went up first. A squat or a bench press goes down first.";
 const CUT: Reason = "A rep is incomplete. Film until the bar is back at the top.";
 const NONE: Reason = "No rep was found. The bar has to go down and up again.";
@@ -42,7 +44,7 @@ fn descent(points: &[Point], from: usize) -> Result<Option<(usize, f64)>, Reason
         if high - p.height >= LEAST {
             return Ok(Some((i, high)));
         }
-        if p.height - low >= LEAST {
+        if p.height - low >= RACK {
             return Err(RISES);
         }
     }
@@ -63,21 +65,36 @@ pub fn measure(samples: &[Sample]) -> Result<Vec<Rep>, Reason> {
             .find(|&i| points[i].speed > -MOVING && points[i].height > high - LEAST / 2.)
             .ok_or(STILL)?;
         if reps.is_empty() {
-            let since = points.partition_point(|p| p.time < points[start].time - 0.25);
-            if since == 0 || points[since..start].iter().any(|p| p.speed.abs() > 0.1) {
+            // At rest before that, in the rack or at the top. Otherwise the clip may begin halfway through a rep.
+            let mut since = 0;
+            let rested = (0..=start).any(|i| {
+                if points[i].speed.abs() > 0.1 {
+                    since = i + 1
+                }
+                i >= since && points[i].time - points[since].time >= 0.25
+            });
+            if !rested {
                 return Err(STILL);
             }
         }
         // It has come up once it is well above its lowest point. Until then it may rock at the bottom.
         let mut lowest = lower;
-        let rising = (lower..points.len())
-            .find(|&i| {
-                if points[i].height < points[lowest].height {
-                    lowest = i
-                }
-                points[i].height > points[lowest].height + LEAST / 2.
-            })
-            .ok_or(CUT)?;
+        let rising = (lower..points.len()).find(|&i| {
+            if points[i].height < points[lowest].height {
+                lowest = i
+            }
+            points[i].height > points[lowest].height + LEAST / 2.
+        });
+        let Some(rising) = rising else {
+            // The set is over if the bar only went back into the rack and rests there. That has to be clearly less than
+            // a rep of this set, or its last one could be missing without a word.
+            let rack = reps.iter().map(|r| 0.6 * r.distance).fold(RACK, f64::min);
+            let rests = points.last().is_some_and(|p| p.speed.abs() < MOVING);
+            if rests && high - points[lowest].height < rack {
+                break;
+            }
+            return Err(CUT);
+        };
         let low = points[lowest].height;
         let near = |i: &usize| points[*i].height < low + LEAST / 4.;
         let bottom = (lower..=lowest)
@@ -107,7 +124,10 @@ pub fn measure(samples: &[Sample]) -> Result<Vec<Rep>, Reason> {
         {
             return Err(crate::HIDDEN);
         }
-        let interrupted = seen(&points[start.saturating_sub(1)..=end], rate)?;
+        // At rest on something, or stuck. In a tenth of a second hands can't move it far and back again.
+        let hidden = seen(&points[start.saturating_sub(1)..=end], 0.1)?;
+        // At this speed a frame that is missing now and then does no harm.
+        let interrupted = hidden > (1.5 / rate).max(0.02);
         let origin = points[start];
         let path: Vec<_> = points[start..=end]
             .iter()

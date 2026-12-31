@@ -158,7 +158,7 @@ pub fn measure(samples: &[Sample], radius: f64) -> Result<Vec<Rep>, Reason> {
         }
         let (end, confirmed) = catch(&points, top, floor)?;
         let from = points[start].time;
-        let interrupted = seen(&points[start.saturating_sub(1)..=confirmed], rate)?;
+        let interrupted = seen(&points[start.saturating_sub(1)..=confirmed], 0.045)? * rate > 1.5;
         let origin = points[start].right;
         let path: Vec<_> = points[start..=end]
             .iter()

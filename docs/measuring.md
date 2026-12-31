@@ -104,15 +104,19 @@ tools/bar/target/release/bar "$clip" "$output" --side right --compare
 | **Distance** | Of the way up |
 | **Path** | Down and up. Zero is where the bar was before it went down |
 
-- **It starts from a still bar at the top,** for at least a quarter of a second. Taking the bar out of the rack and stepping back don't count, nor does putting it back: all of that is less than 12 cm of height.
-- **No number, but a reason,** if the bar goes up first, if the plate is lost during a rep, or if a rep isn't whole: the camera stopped, or the bar stopped short of the top and went down again. One such rep refuses the whole set, so that none is left out without a word.
-- **Tested with drawn positions only,** at 60 and 240 frames a second. Nobody has tried it on a real squat or bench press.
+- **The bar has to be still for a quarter of a second before the first rep,** in the rack or at the top. Otherwise the clip may begin in the middle of one. Taking it out of the rack and putting it back don't count, up to 25 cm of height, nor does a dip of less than 12 cm.
+- **The plate may be hidden** for 45 ms during a rep, and for 0.1 s if the bar hardly moved meanwhile. From 20 ms on, the rep is marked as interrupted.
+- **No number, but a reason,** if the bar goes up first by more than that, if the plate is lost during a rep, or if a rep isn't whole: the camera stopped, or the bar stopped short of the top and went down again. One such rep refuses the whole set, so that none is left out without a word.
+- **The average is a little lower than one timed by eye,** because the slow turn at the bottom and the last slow bit at the top belong to the way up. Compare it only with others from here.
+- **Tested with drawn positions,** at 60 and 240 frames a second. It hasn't been checked against a tape or another device yet ([M4](#the-real-tests)), so it stays **rough**.
 
 **What still fails with real ones:**
 
 - **A black plate in front of something nearly as dark.** Its edge can't be seen, so there is a reason and no number.
 - **The plate next to the rack.** A plate of the same kind stored right behind the bar can run into it in the picture, and then the edge is lost for a moment. In drawn scenes that gave a reason, never a wrong number. How close the bar comes to the hooks isn't measured, because the program doesn't know where they are.
-- **The other end of the bar.** One camera sees one end. If the bar tilts, the number is right for that end only. The far plate can also peek out behind the near one. That mostly does no harm, and otherwise gives a reason.
+- **A bar that touches the rack.** The time it is stuck counts as part of the rep. Nothing says so but the path and the low average.
+- **Filming on while the plates come off.** The plate is followed to the floor, and the set is refused as incomplete.
+- **The other end of the bar.** One camera sees one end. If the bar tilts, the number is right for that end only.
 
 ### Dark plates
 

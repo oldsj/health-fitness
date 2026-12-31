@@ -29,18 +29,18 @@ fn film(rate: f64, parts: &Parts) -> Vec<Sample> {
         .collect()
 }
 
-/// Out of the rack: 5 cm up, half a meter back in two rocking steps, and a second of standing still.
+/// Out of the rack: 14 cm up, half a meter back in two rocking steps, and hardly a moment of standing still.
 fn walk_out() -> Parts {
     vec![
         (0.5, 0., 0.),
-        (0.2, 0.25, 0.),
+        (0.2, 0.7, 0.),
         (0.2, 0., 0.),
         (0.3, -0.08, 0.3),
         (0.3, 0.08, 0.3),
         (0.3, -0.08, 0.3),
         (0.3, 0.08, 0.3),
         (0.3, 0., 0.),
-        (1., 0., 0.),
+        (0.1, 0., 0.),
     ]
 }
 
@@ -83,21 +83,25 @@ fn reps_that_go_down_first() {
             rep(0.01),
             vec![(1., 0., 0.)],
             grind(),
-            // Back into the rack, 4 cm down onto the hooks.
+            // Back into the rack, 15 cm down onto the hooks.
             vec![
                 (1., 0., 0.),
                 (0.4, 0., -0.5),
                 (0.4, 0., 0.),
-                (0.2, -0.2, 0.),
+                (0.2, -0.75, 0.),
                 (0.2, 0., 0.),
                 (1., 0., 0.),
             ],
         ]
         .concat();
         let mut samples = film(rate, &set);
-        // One frame without a plate, in the second rep.
-        let gone = samples.iter().position(|s| s.time > 7.5).unwrap();
-        samples[gone].position = None;
+        // Hidden for a moment, in the second rep.
+        for s in samples
+            .iter_mut()
+            .filter(|s| s.time > 6.6 && s.time < 6.625)
+        {
+            s.position = None;
+        }
         let reps = lowered::measure(&samples).unwrap();
         assert_eq!(reps.len(), 3);
         // The time from 5 cm/s on, so 0.017 s less at each end of the way up and 0.025 at each end of the way down.
@@ -127,7 +131,15 @@ fn no_number_without_a_whole_rep() {
     let half: Parts = rep(0.5)[..5].to_vec();
     let still = || vec![(1., 0., 0.)];
     for (parts, why) in [
-        (walk_out(), "No rep"),
+        // Out of the rack and back into it.
+        (
+            [
+                walk_out(),
+                vec![(0.2, -0.7, 0.), (0.2, 0., 0.), (1., 0., 0.)],
+            ]
+            .concat(),
+            "No rep",
+        ),
         // From the floor, as in a clean.
         (
             [still(), rep(0.5)[4..].to_vec(), still(), rep(0.5)].concat(),

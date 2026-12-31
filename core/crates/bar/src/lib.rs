@@ -117,20 +117,21 @@ fn smooth(samples: &[Sample], reach: f64) -> Result<Vec<Point>, Reason> {
     Ok(result)
 }
 
-/// Refuses a rep in which the plate was hidden or jumped. Otherwise it says whether a frame or two were missing.
-fn seen(points: &[Point], rate: f64) -> Result<bool, Reason> {
-    let mut interrupted = false;
+/// Refuses a rep in which the plate was hidden or jumped. Otherwise it gives the longest time between two places, in
+/// seconds. `rest` is how long that may be if the plate hardly moved meanwhile.
+fn seen(points: &[Point], rest: f64) -> Result<f64, Reason> {
+    let mut longest = 0f64;
     for w in points.windows(2) {
         let dt = w[1].time - w[0].time;
-        if dt > 0.045
-            || (w[1].height - w[0].height).abs() > 4.5 * dt + 0.005
-            || (w[1].right - w[0].right).abs() > 2. * dt + 0.005
-        {
+        let up = (w[1].height - w[0].height).abs();
+        let across = (w[1].right - w[0].right).abs();
+        let most = if up.max(across) < 0.03 { rest } else { 0.045 };
+        if dt > most || up > 4.5 * dt + 0.005 || across > 2. * dt + 0.005 {
             return Err(HIDDEN);
         }
-        interrupted |= dt * rate > 1.5;
+        longest = longest.max(dt);
     }
-    Ok(interrupted)
+    Ok(longest)
 }
 
 /// The place of the smallest one. 0 if there is none.
