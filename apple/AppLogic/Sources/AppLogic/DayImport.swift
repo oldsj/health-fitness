@@ -68,10 +68,44 @@ public struct DayImport: Sendable {
             var again: LocalDate?
             var lastAgain: LocalDate?
         }
+        /// The user was in this time zone from a day on.
+        struct Zone: Codable, Equatable, Sendable {
+            /// `nil` for the first one, which counts for all days before too.
+            var from: LocalDate?
+            var id: String
+        }
         var kinds: [String: Kind] = [:]
         /// When each kind was last looked at, also those that Health has nothing of. `nil` from a version that looked
         /// at all of them at once.
         var looked: [String: Date]?
+        /// Oldest first. A day is always summed up in the zone that it was lived in. Otherwise each trip would change
+        /// every total of all years, here and on the server.
+        var zones: [Zone]?
+        /// What the server has and Health here never had was looked at once, see `Reading.compareWithServer`.
+        var isCompared: Bool?
+
+        /// Two names for the same time are the same place.
+        mutating func isIn(_ timeZone: TimeZone, on today: LocalDate, now: Date) {
+            let last = zones?.last.flatMap { TimeZone(identifier: $0.id) }
+            guard last?.secondsFromGMT(for: now) != timeZone.secondsFromGMT(for: now) else { return }
+            // To the east over the date line, today can be a day that began in the last one already.
+            let before = (zones ?? []).filter { zone in zone.from.map { $0 < today } ?? true }
+            zones = before + [Zone(from: before.isEmpty ? nil : today, id: timeZone.identifier)]
+        }
+
+        /// These days, cut where the user came into another time zone.
+        func parts(of days: ClosedRange<LocalDate>, orIn timeZone: TimeZone) -> [(
+            days: ClosedRange<LocalDate>, zone: TimeZone
+        )] {
+            let zones = zones ?? []
+            return zones.indices.compactMap { index in
+                let first = max(days.lowerBound, zones[index].from ?? days.lowerBound)
+                let next = index + 1 < zones.count ? zones[index + 1].from : nil
+                let last = min(days.upperBound, next?.adding(days: -1) ?? days.upperBound)
+                guard first <= last else { return nil }
+                return (first...last, TimeZone(identifier: zones[index].id) ?? timeZone)
+            }
+        }
 
         /// Reads all of it again, beginning with today. What is here stays until its day is read.
         public mutating func readAgain(today: LocalDate) {
@@ -99,6 +133,8 @@ public struct DayImport: Sendable {
     static let secondsBetween = 900.0
     /// How often it asks for more of what changed in one kind. The next time goes on from there.
     static let looksAtOnce = 20
+    /// The Health of a new phone fills up over some days.
+    static let daysUntilCompared = 7.0
 
     let store: Store
     let source: any DaySource
@@ -129,6 +165,13 @@ public struct DayImport: Sendable {
             (self.job, self.now, self.timeZone) = (job, now, timeZone)
             today = LocalMoment(now, in: timeZone)!.day
             progress = job.file.state.days ?? Progress()
+            progress.isIn(timeZone, on: today, now: now)
+        }
+
+        /// Health tells it in the zone of now, which can be a day later than in the one that the day was lived in.
+        private var daysOff: Int { (progress.zones?.count ?? 1) > 1 ? 1 : 0 }
+        private func oldestDay(of kind: HealthKind) async throws -> LocalDate? {
+            try await source.oldest(of: kind, in: timeZone)?.adding(days: -daysOff)
         }
 
         private var source: any DaySource { job.source }
@@ -154,6 +197,14 @@ public struct DayImport: Sendable {
                 if progress.kinds[kind.name] != nil || due % 20 == 0 { try save() }
             }
             if due > 0 { try save() }
+            // Health may have been emptied. Then the user gets one question about all of it, so the older days don't
+            // wait for their week.
+            guard try job.store.read({ try $0.isMuchMissing(of: job.kinds.map(\.names)) }) else { return }
+            for (name, state) in progress.kinds where state.hasDeletions && state.isShut != true {
+                progress.kinds[name]!.again = max(state.again ?? recent, recent)
+                (progress.kinds[name]!.hasDeletions, progress.kinds[name]!.lastAgain) = (false, today)
+            }
+            try save()
         }
 
         private func isDue(_ kind: HealthKind, isWake: Bool) -> Bool {
@@ -165,7 +216,7 @@ public struct DayImport: Sendable {
 
         private mutating func refresh(_ kind: HealthKind, isDue: Bool) async throws {
             let sharedFrom = try await source.sharedFrom(of: kind, in: timeZone)
-            firstShared[kind.name] = sharedFrom?.adding(days: 1)
+            firstShared[kind.name] = sharedFrom?.adding(days: 1 + daysOff)
             if isDue, progress.kinds[kind.name] != nil { try await readChanges(kind) }
 
             func isWeekAgo(_ day: LocalDate?) -> Bool {
@@ -184,9 +235,7 @@ public struct DayImport: Sendable {
                 return
             }
             // Unless it was asked for a moment ago, because something was deleted.
-            if oldest[kind.name] == nil {
-                oldest[kind.name] = try await source.oldest(of: kind, in: timeZone)
-            }
+            if oldest[kind.name] == nil { oldest[kind.name] = try await oldestDay(of: kind) }
             try Task.checkCancellation()
             // Where only a part is shared, the rest is left alone anyway. A day later is only another time zone.
             let known = sharedFrom == nil && before?.bookmark != nil ? before?.oldest?.adding(days: 1) : nil
@@ -251,11 +300,18 @@ public struct DayImport: Sendable {
                 try Task.checkCancellation()
                 // What is older than what was read is still to come, also if all of it was in.
                 if changes.days.contains(where: { $0 < from }) { progress.kinds[kind.name]!.isIn = false }
-                var days = changes.days.filter { from <= $0 && $0 <= today }
+                var changed = changes.days
+                // Health tells the days in the zone of now, and those from before a trip had another one.
+                if let since = progress.zones?.last?.from {
+                    for day in changes.days where day <= since {
+                        changed.formUnion([day.adding(days: -1), day.adding(days: 1)])
+                    }
+                }
+                var days = changed.filter { from <= $0 && $0 <= today }
                 if changes.hasDeleted {
                     // Asked before the bookmark moves on: later nobody could tell whether the last value was deleted
                     // or the access was taken back.
-                    oldest[kind.name] = try await source.oldest(of: kind, in: timeZone)
+                    oldest[kind.name] = try await oldestDay(of: kind)
                     try Task.checkCancellation()
                     guard oldest[kind.name] != nil else {
                         try replace(kind, from: nil, through: today, with: [])
@@ -333,7 +389,8 @@ public struct DayImport: Sendable {
             }
         }
 
-        /// What was deleted at an unknown day is gone after this. Nobody has to see that it reads again.
+        /// What was deleted at an unknown day is gone after this, unless it is so much that the user is asked. Nobody has
+        /// to see that it reads again.
         mutating func readAgain() async throws {
             for kind in job.kinds {
                 while let oldest = oldest[kind.name], let state = progress.kinds[kind.name],
@@ -354,16 +411,43 @@ public struct DayImport: Sendable {
                     }
                 }
             }
+            let kinds = job.kinds.map(\.names)
+            try job.store.write(now: now) { try $0.settleHealthDays(of: kinds) }
+            try compareWithServer()
+        }
+
+        /// Asks once about what the server has and this Health doesn't: after the app was deleted and installed again,
+        /// nobody told it what was deleted meanwhile. Only of kinds that Health shows, and from the days that it shows.
+        private mutating func compareWithServer() throws {
+            guard progress.isCompared != true,
+                let link = try job.store.read({ try $0.server() }), link.isOn, link.hasReadAll,
+                now.timeIntervalSince(link.beganAt) >= DayImport.daysUntilCompared * 86_400
+            else { return }
+            var from: [String: Day] = [:]
+            for kind in job.kinds {
+                guard let state = progress.kinds[kind.name] else { continue }
+                guard state.isIn, state.again == nil else { return }
+                if state.isShut == true { continue }
+                let first = state.sharedFrom?.adding(days: 1 + daysOff) ?? LocalDate("1900-01-01")!
+                for name in kind.names { from[name] = Day(first) }
+            }
+            // One that isn't in yet can still turn out to be in Health.
+            guard !from.isEmpty else { return }
+            try job.store.write(now: now) { try $0.askAboutHealthDaysOnServer(from: from) }
+            progress.isCompared = true
+            try save()
         }
 
         // MARK: Reading and saving
 
         private func read(_ kind: HealthKind, _ days: ClosedRange<LocalDate>) async throws {
-            try Task.checkCancellation()
-            let found = try await source.days(of: kind, days, in: timeZone)
-            // Another one may have taken its place while Health didn't answer.
-            try Task.checkCancellation()
-            try replace(kind, from: days.lowerBound, through: days.upperBound, with: found)
+            for (days, zone) in progress.parts(of: days, orIn: timeZone) {
+                try Task.checkCancellation()
+                let found = try await source.days(of: kind, days, in: zone)
+                // Another one may have taken its place while Health didn't answer.
+                try Task.checkCancellation()
+                try replace(kind, from: days.lowerBound, through: days.upperBound, with: found)
+            }
         }
 
         /// Days that the user doesn't share any more stay as they are: Health shows them as empty, and they aren't.

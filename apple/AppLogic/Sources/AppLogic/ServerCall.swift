@@ -91,9 +91,12 @@ struct ServerCall: Sendable {
         return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
     }
 
-    /// - Parameter store: `nil` as long as the server hasn't said it. It then answers with it, and takes nothing.
-    func sync(_ changes: [ServerChange], store: RecordID?, cursor: Int, key: ServerKey) async throws -> Reply
-    {
+    /// - Parameters:
+    ///   - store: `nil` as long as the server hasn't said it. It then answers with it, and takes nothing.
+    ///   - isWithoutReadings: Of what is new there, everything but the readings from Apple Health.
+    func sync(
+        _ changes: [ServerChange], store: RecordID?, cursor: Int, isWithoutReadings: Bool, key: ServerKey
+    ) async throws -> Reply {
         var request = URLRequest(url: address.sync)
         request.httpMethod = "POST"
         // Only here: `/v1/health` needs no sign-in, so nothing that asks for it may send these.
@@ -102,8 +105,9 @@ struct ServerCall: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let list = changes.map { #"{"base_version":\#($0.baseVersion),"record":\#($0.text)}"# }
+        let skips = isWithoutReadings ? #""skips":["\#(Kind.healthDay.rawValue)"],"# : ""
         let body =
-            #"{"store_id":"\#(store?.text ?? "")","cursor":\#(cursor),"changes":[\#(list.joined(separator: ","))]}"#
+            #"{"store_id":"\#(store?.text ?? "")","cursor":\#(cursor),\#(skips)"changes":[\#(list.joined(separator: ","))]}"#
         request.httpBody = Data(body.utf8)
         let (data, response): (Data, URLResponse)
         do {

@@ -12,7 +12,7 @@ extension Known {
 
     /// There is a pick, a week and a way to a race. Without them everything else goes on: recording, sore
     /// spots, stops and the limits of today.
-    public var hasPlan: Bool { hasWeek && isPastEnough }
+    public var hasPlan: Bool { hasWeek && isPastEnough && !waitsForServer }
 
     /// The user or their past said what a week holds. Without that the rules have nothing to plan with.
     public var hasWeek: Bool { config.plan.mix != Mix() }
@@ -50,7 +50,7 @@ extension Known {
 
     /// What may be recorded today without a pick, and how far. The stops and limits are those of now.
     ///
-    /// On the watch, never while it `isBehind`: a stop may be on its way.
+    /// Never while the phone `waitsForServer` or the watch `isBehind`: a stop may be on its way.
     public func ownWorkouts() -> OwnWorkouts {
         let inputs = inputs(choosing: nil)
         return inputs.snapshot.ownWorkouts(inputs.today)

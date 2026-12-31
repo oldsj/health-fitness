@@ -123,8 +123,14 @@ final class FakeServer: Sendable {
             else { return .null }
             return take(json, base, &state)
         }
-        let newer = state.rows.values.filter { cursor < $0.version && $0.version <= before }
-            .sorted { $0.version < $1.version }
+        var skips: [JSON] = []
+        if case .array(let kinds) = fields["skips"] { skips = kinds }
+        let newer = state.rows.values.filter { row in
+            guard cursor < row.version, row.version <= before, case .object(let record) = row.record else {
+                return false
+            }
+            return !skips.contains { $0 == record["kind"] }
+        }.sorted { $0.version < $1.version }
         let page = newer.prefix(state.page)
         let hasMore = page.count < newer.count
         return (

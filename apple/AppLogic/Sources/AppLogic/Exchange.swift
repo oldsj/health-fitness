@@ -164,9 +164,10 @@ public struct Exchange: Sendable {
     }
 
     /// Whether what the phone knows is a day for the watch. One from only a part of the past isn't. But a watch that
-    /// has a day goes by it until there is another, so it has to hear that there is no plan any more.
+    /// has a day goes by it until there is another, so it has to hear that there is no plan any more. While the phone
+    /// itself doesn't know all sore spots yet, it has nothing to say about a day.
     public func isDay(_ known: Known) -> Bool {
-        known.isPastRead || known.hasPlan || file.state.lastDay != nil
+        !known.waitsForServer && (known.isPastRead || known.hasPlan || file.state.lastDay != nil)
     }
 
     /// The day for the watch, or `nil` if the last one said the same. Call `sent` once it is on its way.

@@ -453,6 +453,75 @@ func aReadWithNothingNewAsksNextToNothing(_ hasSamples: Bool) async throws {
     #expect(try other.store.read { try $0.healthDaysHere() }.isEmpty)
 }
 
+/// Health on this phone was emptied. One question comes about all of it, and nothing goes before it is answered.
+@Test func anEmptiedHealthIsAskedAboutOnce() async throws {
+    let phone = try await Phone.installed()
+    let days = FakeDays(["StepCount": 1_500, "RestingHeartRate": 1_000, "VO2Max": 12, "BodyMass": 40])
+    try await phone.readValues(days)
+    for (kind, count) in ["StepCount": 1_500, "RestingHeartRate": 1_000, "VO2Max": 12, "BodyMass": 40] {
+        await days.delete(kind, 0...(count - 1))
+    }
+    // A new sample, so that not all of it looks empty.
+    await days.add("StepCount", 0, 9)
+    try await phone.readValues(days, at: later(1))
+    let missing = try #require(try phone.store.read { try $0.missingHealthDays() })
+    #expect(missing.days == 1_499 + 1_000 + 12 + 40)
+    #expect(try phone.values("StepCount").count == 1_500 && phone.values("BodyMass").count == 40)
+
+    try phone.store.write(now: later(1)) { try $0.answerMissingHealthDays(keep: true) }
+    for day in [2, 9] { try await phone.readValues(days, at: later(day)) }
+    #expect(try phone.store.read { try $0.missingHealthDays() } == nil)
+    #expect(try phone.values("StepCount").count == 1_500 && phone.values("VO2Max").count == 12)
+}
+
+/// Health with a sample every hour, so that its days depend on the time zone.
+private actor HourlyDays: DaySource {
+    private let first = now.addingTimeInterval(-200 * 86_400)
+    private var gone = 0
+    func deleteOne() { gone += 1 }
+    func days(of kind: HealthKind, _ days: ClosedRange<LocalDate>, in timeZone: TimeZone) -> [HealthDay] {
+        guard kind.name == "StepCount" else { return [] }
+        var sums: [LocalDate: Double] = [:]
+        for hour in 0..<(200 * 24) {
+            let day = LocalMoment(first.addingTimeInterval(Double(hour) * 3_600), in: timeZone)!.day
+            if days.contains(day) { sums[day, default: 0] += Double(60 + hour % 7) }
+        }
+        return sums.map { HealthDay(kind: kind.name, day: Day($0), value: $1, unit: kind.unit) }
+    }
+    func oldest(of kind: HealthKind, in timeZone: TimeZone) -> LocalDate? {
+        kind.name == "StepCount" ? LocalMoment(first, in: timeZone)?.day : nil
+    }
+    func sharedFrom(of kind: HealthKind, in timeZone: TimeZone) -> LocalDate? { nil }
+    func bookmark(of kind: HealthKind, now: Date) -> Data? { Data(String(gone).utf8) }
+    func changes(of kind: HealthKind, since bookmark: Data, in timeZone: TimeZone) -> DayChanges {
+        DayChanges(
+            days: [], hasDeleted: String(decoding: bookmark, as: UTF8.self) != String(gone),
+            bookmark: Data(String(gone).utf8))
+    }
+}
+
+/// A day keeps the total that it had where it was lived, on a trip, after it, and for someone who moved.
+@Test func anotherTimeZoneChangesNoOldTotal() async throws {
+    let phone = try await Phone.installed()
+    let days = HourlyDays()
+    func read(_ time: Date, in zone: TimeZone) async throws {
+        await days.deleteOne()
+        try await PastImport(
+            into: phone.store, workouts: person, nights: sleeper, days: days,
+            file: LocalStateFile(beside: phone.url, of: phone.store, now: now), own: "com.example.app"
+        ).readOlder(now: time, in: zone, isWake: false)
+    }
+    try await read(now, in: zone)
+    let atHome = try phone.values("StepCount")
+    #expect(atHome.count > 190)
+    for (day, name) in [(8, "America/Los_Angeles"), (16, "Asia/Tokyo"), (60, "Asia/Tokyo")] {
+        try await read(later(day), in: TimeZone(identifier: name)!)
+        #expect(try phone.values("StepCount") == atHome, "\(name)")
+    }
+    try await read(later(70), in: zone)
+    #expect(try phone.values("StepCount") == atHome)
+}
+
 // MARK: The list
 
 /// Health stops the app for a unit or a sum that a kind doesn't have, and for some kinds when it asks for them.
