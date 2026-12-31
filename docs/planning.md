@@ -85,42 +85,54 @@ Not built. This is what it can start from in the [Rust core](architecture.md#the
 
 - **"Plan with Claude"** is on the Plan tab once the person turned Claude on, on [the page that asks](questions.md#the-page-that-asks). It shows the whole text before anything is shared. It holds the last 28 days, what is planned for the rest of this week, the race, days that aren't free, the groups that are switched on, and how to answer. The same rules decide [what never goes out](questions.md#what-never-goes-out).
 - **What isn't known is said,** and so is which groups aren't shared. If one of them had a part in today's pick, the text says only that a limit may be on.
-- **A lift is just "lift" in the text's own example.** The names of the workouts are typed, so they don't go out. The reader knows them, so a person can write "lift A" as below.
+- **A lift is just "lift" in our format.** The names of the workouts are typed, so they don't go out. A person who writes "lift A" gets a draft, and the reader knows the name.
 - **"Paste a plan"** is there for everybody, because it sends nothing.
-- **Little around the plan:** the text asks for two sentences at most, without tips and conditions. If a day depends on something, Claude is to ask first. Everything around the days has to be read before the plan can be used, and a condition opens all of it.
-- **The format is plain lines** that a person can read and write too:
+- **Nothing around the plan:** the text asks Claude to say what it wants to say first, and then to write the plan in a block of its own to copy, in our format. If a day depends on something, Claude is to ask first.
+
+### Our format
 
 ```text
 Week of 2026-03-02
-Mon rest
-Tue run threshold: 15 min easy, 3 x 8 min threshold / 2 min easy, 10 min easy
-Wed lift A short
-Thu rest
-Fri run easy 40 min
-Sat ride 60 min
-Sun run long 12 km
+Mon 2026-03-02 rest
+Tue 2026-03-03 run threshold: 15 min easy, 3 x 8 min threshold / 2 min easy, 10 min easy
+Wed 2026-03-04 lift
+Thu 2026-03-05 rest
+Fri 2026-03-06 run easy 40 min
+Sat 2026-03-07 ride 60 min
+Sun 2026-03-08 run long 12 km
 ```
+
+**A pasted day is ready only if the whole text is written like this, letter for letter.** One word more, wherever it stands and also if it is only a greeting, makes all of it a draft.
+
+- **The week:** "Week of" and the full date of its Monday. Up to 16 weeks, in order.
+- **A day:** three letters, the full date and one workout. Each date once, in order and inside its week. A day may be missing, and then the plan says nothing about it.
+- **A workout:** `rest`, `lift`, or `run easy`, `run long`, `ride` or `walk` with how much of it. A lift may have its minutes.
+- **A hard run:** `run threshold:` and its steps, with a comma between them. A step is a length with `easy` or `threshold`, or repeats such as `3 x 8 min threshold / 2 min easy`.
+- **A length:** `40 min`, `90 s`, `12 km`, `7.5 km`, `400 m` or `8 mi`, each in only one way: "90 min", not "1 h 30 min", and "8 km", not "8.0 km".
+- **Around it** only empty lines, the edges of a block and the marks of a chat for a list or bold.
+
+The reader doesn't check this word by word. It writes again what it read, and the text has to be the same (`core/crates/plan/src/format.rs`). So nothing that it passed over or misread can get through.
+
+**What the format can't say,** so that a plan with one of these is a draft:
+
+- two workouts on one day, such as a run and a lift
+- a race
+- a hard run other than threshold, or a threshold run without its steps
+- a run with walking breaks
+- a warm-up or cool-down by that name (it is "easy")
+- which of the person's lift workouts, or a short one
 
 ### A plan that somebody already has
 
-Any text can be pasted: from a chat, a book or a message. The app reads the days, kinds, lengths and repeats that it is sure of, without any AI. **What it isn't sure of it doesn't guess.** The line stays beside the day, and the person picks the kind with a tap. For a text that is too free for that, "Plan with Claude" can take it along and give it back in the lines above.
+Any text can be pasted: from a chat, a book or a message. **Unless it is in [our format](#our-format), it is a draft.** The app fills in the days, kinds, lengths and repeats that it can read, without any AI. No day is ready: **the person confirms each one, with the whole pasted text beside it.** A wrong guess then costs a tap and never becomes a plan. "Plan with Claude" can also take such a text along and give it back in our format.
 
 Up to 16 weeks can be pasted at once. They are accepted together and checked together, and each week is checked again when it begins, with what was really done until then.
 
 ### What the reader reads
 
-`core/crates/plan` gets the text, today's date and the names of the person's own lift workouts. It gives back weeks with days, and one list of everything that the person has to read.
+`core/crates/plan` gets the text, today's date and the names of the person's own lift workouts. It gives back weeks with days, and whether all of it `is_draft`.
 
-**Every piece of the text ends up in one of four places,** and nothing is passed over:
-
-1. **A day,** if its line and the steps below it are understood to the last word.
-2. **An open day,** if its line has nothing but the day, a workout and how much of it, and only the workout isn't clear: "Tue tempo 30 min", "Tue easy 8-10 km". Its words are on that day in full, where the person picks the workout. The other days don't wait for it.
-3. **Known and dropped:** the title of a week, a greeting or an offer from a short list that has to match word for word, or a total with only its label and length ("Weekly total: 28 km").
-4. **`to_read`:** everything else, word for word and once, also the line of a day with any other word in it, a row of a table and a lone sign such as ❌. First what leaves days open, then the rest, both in the order of the text.
-
-**The screen shows `to_read` in full right above "Use this week",** for all weeks together, because they are accepted together. **Nothing can be used without it:** while there is something to read, no day is ready by itself.
-
-**One word that it doesn't know leaves the day open,** because it could change what the others mean. The line stays beside the day, for the person to choose.
+**In a draft it doesn't interpret what stands around the workouts.** Remarks, notes, totals and conditions change nothing and aren't reported one by one. The person sees them in the text. If the workout itself isn't clear, the day has none, and the person picks one.
 
 | | Read | Left open |
 | --- | --- | --- |
@@ -128,25 +140,18 @@ Up to 16 weeks can be pasted at once. They are accepted together and checked tog
 | **Lengths** | 5k, 5 km, 3 miles, 40 min, 40', 1h30, 400 m | 8-10 km, "20 m" (minutes?), a number alone |
 | **Steps** | 3 x 8 min threshold / 2 min easy, 3 x (1 min run / 2 min walk), warm-up and cool-down, one on each line | "3 x 8 min threshold, 10 min easy": between the repeats, or after them? "Threshold 20 min": all of it, or the hard part? Steps that don't add up to the length beside them |
 | **Days** | Mon, Monday, "Tue and Thu", "Mon-Wed". Two workouts with a plus. Bullets and bold from a chat | Sat/Sun: one or both? A third workout, or two of a kind |
-| **Tables** | One day in the first column, also with its date in the second, and one workout in the others: "Day, Workout, Distance, Notes" | Days, weeks or sports side by side, "Plan" beside "Done", two workouts in a row, a column that it doesn't know |
+| **Tables** | One day in the first column, also with its date in the second, and one workout in the others: "Day, Workout, Distance, Notes" | Days or weeks side by side, "Plan" beside "Done", two workouts in a row |
 | **Emoji** | 🏃 🚴 🚶 💪 😴 🏔️, if they agree with the words. 🎉 and 👍 say nothing | Any other, and signs such as • → ≥ |
 | **Dates** | 2026-03-02, March 2, 2 March. 3/2 if only one way to read it fits the weekday. Without a year, the nearest one | A day that doesn't exist, a "week of" that isn't a Monday, a weekday that isn't on its date |
 
 - **A length that the text doesn't say is missing,** and so is the easy part between repeats. The reader adds nothing.
 - **A day that is over** is marked as past, and nothing of it can be used.
-- **"Or" between two days** opens every day.
 - **The same day twice** keeps both, and the person picks one. If both say the same, it is one.
 - **Weeks without a date** get one only if every week has a number and the numbers go up. They count from the weeks that have a date, or else from the week that the person picks. "Week 3" then comes two weeks after "Week 1". A single week without a number begins in the week that the person picks. **The picked week never takes the place of a date that the text has:** with "Starts on March 9" or "Week of March 4" (a Wednesday), the days stay without one.
-- **A day that may be in another week has no date:** below a title such as "Race week" or "Option B", below a sentence that names a week, or when a weekday goes back, as in a week that begins on Sunday.
-- **A week that is there twice** keeps only the days that are in both. The others stay open.
-- **A remark beside a workout** leaves its day filled in only if every word in it is on a short list, or names a kind or an effort that fits every workout of that day: "keep it relaxed" beside an easy run, not beside a hard one. Otherwise the day is open and its whole line is in `to_read`.
-- **Words of an order, a change, a condition or a stop** ("skip", "swap", "instead", "if", "half", "later", "bike", "week off", ❌) open days. In the line of a day, that is the day and each one that the line names. With a line of their own, also right below a day or in the title of a week, it is every day of the plan, because nobody can tell which one is meant.
-- **Any other sentence,** also in another language, opens nothing but has to be read. The reader doesn't interpret it.
-- **A line of a day that isn't a day of the week,** such as "Tuesday and Thursday cancelled" above or below it, opens the days it names.
-- **Too much text:** with more than 10 sentences or 2,000 characters to read, every day is open, because nobody reads that before a tap. The plan says that this is why, and all of the text is still there.
+- **A day that may be in another week has no date:** below a title such as "Race week" or "Option B", below a line that names a week, or when a weekday goes back, as in a week that begins on Sunday.
 - **A list under a title of its own,** such as "If you have extra time", isn't part of the day above it.
 - **A pace** isn't used, because the app has [its own](running.md#paces-from-your-own-runs). The reader says that there was one. A lift with exercises, sets or weights stays open.
-- **The text of "Plan with Claude" itself** isn't read as a plan. After it, only the answer is, and what stood before it is left out. Only that, and weeks after the sixteenth, aren't shown.
+- **The text of "Plan with Claude" itself** isn't read as a plan. After it, only the answer is, and what stood before it is left out. A pasted talk is always a draft.
 - **At most** 16 weeks from this one on, 1,000 lines and 64 KB. More weeks are left out and counted. A longer text isn't read at all.
 
 ### From the Claude app
@@ -158,4 +163,4 @@ Up to 16 weeks can be pasted at once. They are accepted together and checked tog
 
 ## Text from outside
 
-A pasted text and a proposal are data. They can only become the fields above. A sentence in them is shown as text, never as a link and never as the app's own words, with at most 200 characters beside a day, and in full when the person has to read it before using a week. If it speaks of pain or illness, the app's own state still counts, and its line stands above it.
+A pasted text and a proposal are data. They can only become the fields above. A sentence in them is shown as text, never as a link and never as the app's own words: all of it beside a draft, and at most 200 characters on a day. If it speaks of pain or illness, the app's own state still counts, and its line stands above it.

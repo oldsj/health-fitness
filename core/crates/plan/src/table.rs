@@ -5,44 +5,13 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::text::MOST_CHARACTERS;
-use crate::token::{Token, tokens};
 
-pub(crate) struct Table {
-    /// The first of its days in everything that was found.
-    pub first: usize,
-    /// Nothing of it was read yet.
-    pub is_new: bool,
-    pub is_clear: bool,
-    /// The days that stand across, with what is below them. `None` for a column without a day.
-    pub columns: Vec<Option<String>>,
-}
-
-impl Table {
-    pub(crate) fn new(first: usize, is_clear: bool) -> Table {
-        Table {
-            first,
-            is_new: true,
-            is_clear,
-            columns: Vec::new(),
-        }
-    }
-
-    pub(crate) fn add_columns(&mut self, cells: &[String]) {
-        self.columns = cells
-            .iter()
-            .map(|it| Some(it.clone()).filter(|it| !it.is_empty()))
-            .collect();
-    }
-
-    pub(crate) fn add_cells(&mut self, cells: &[String]) {
-        for (column, cell) in self.columns.iter_mut().zip(cells) {
-            if let Some(text) = column
-                && !cell.is_empty()
-                && text.len() < 4 * MOST_CHARACTERS
-            {
-                text.push_str(", ");
-                text.push_str(cell);
-            }
+/// Puts each cell below its day.
+pub(crate) fn add_cells(columns: &mut [String], cells: &[String]) {
+    for (column, cell) in columns.iter_mut().zip(cells) {
+        if !column.is_empty() && !cell.is_empty() && column.len() < 4 * MOST_CHARACTERS {
+            column.push_str(", ");
+            column.push_str(cell);
         }
     }
 }
@@ -68,37 +37,6 @@ pub(crate) fn joined(cells: &[String], is_clear: impl Fn(&str) -> bool) -> Strin
         before = cell;
     }
     line
-}
-
-/// "Day | Workout | Distance". Not "Day | Bike | Run", and not "Day | Plan | Done".
-pub(crate) fn is_known_header(cells: &[String]) -> bool {
-    const WORDS: &[&str] = &[
-        "day",
-        "date",
-        "workout",
-        "session",
-        "type",
-        "activity",
-        "training",
-        "kind",
-        "plan",
-        "distance",
-        "duration",
-        "length",
-        "time",
-        "details",
-        "description",
-        "notes",
-        "effort",
-        "intensity",
-    ];
-    cells.iter().all(|it| {
-        tokens(it).iter().all(|it| match it {
-            Token::Word(it) => WORDS.contains(&it.as_str()),
-            Token::Mark('/') => true,
-            _ => false,
-        })
-    })
 }
 
 /// "Mon | Mar 2 | Rest": the day and its date are one cell.

@@ -110,17 +110,6 @@ pub(crate) fn sentence_ends(text: &str) -> impl Iterator<Item = usize> {
     })
 }
 
-pub(crate) fn sentences(text: &str) -> impl Iterator<Item = &str> {
-    let mut from = 0;
-    sentence_ends(text)
-        .chain([text.len()])
-        .filter_map(move |end| {
-            let sentence = text.get(from..end)?.trim();
-            from = end;
-            (!sentence.is_empty()).then_some(sentence)
-        })
-}
-
 /// The cells of a row in a table, with bars or with tabs. `None` for any other line.
 pub(crate) fn cells(line: &str) -> Option<Vec<String>> {
     let line = line.trim();

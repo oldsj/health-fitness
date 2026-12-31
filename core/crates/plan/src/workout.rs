@@ -114,54 +114,32 @@ impl Length {
     }
 }
 
-/// What a word or a picture beside a workout is about.
+/// What a picture beside a workout is about.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum About {
     Run,
     Ride,
     Walk,
     Lift,
-    Race,
     Rest,
-    Easy,
     Long,
-    /// Any hard run. A named session is only that one.
-    Hard,
-    Session(Session),
 }
 
 impl About {
-    /// Whether it says nothing that isn't in the workout.
-    pub(crate) fn agrees(self, workout: &Workout) -> bool {
+    fn agrees(self, workout: &Workout) -> bool {
         let kind = &workout.kind;
         match self {
-            About::Run => {
-                matches!(
-                    kind,
-                    Kind::EasyRun | Kind::LongRun | Kind::HardRun(_) | Kind::Race
-                )
-            }
+            About::Run => matches!(
+                kind,
+                Kind::EasyRun | Kind::LongRun | Kind::HardRun(_) | Kind::Race
+            ),
             About::Ride => *kind == Kind::Ride,
             About::Walk => *kind == Kind::Walk,
             About::Lift => matches!(kind, Kind::Lift { .. }),
-            About::Race => *kind == Kind::Race,
             About::Rest => *kind == Kind::Rest,
-            About::Easy => matches!(
-                kind,
-                Kind::EasyRun | Kind::LongRun | Kind::Ride | Kind::Walk
-            ),
             About::Long => *kind == Kind::LongRun,
-            About::Hard => matches!(kind, Kind::HardRun(_)),
-            About::Session(it) => *kind == Kind::HardRun(Some(it)),
         }
     }
-}
-
-pub(crate) fn pictures(all: &[Token]) -> impl Iterator<Item = About> {
-    all.iter().filter_map(|it| match it {
-        Token::Picture(about) => Some(*about),
-        _ => None,
-    })
 }
 
 /// Whether a unit such as "km" stands here.
@@ -281,7 +259,13 @@ pub(crate) struct Content {
 /// `None` if a single word isn't clear. Nothing in `tokens` is passed over.
 pub(crate) fn content(all: &[Token], lifts: &[String]) -> Option<Content> {
     let (mut all, names_pace) = prepared(all);
-    let pictures: Vec<About> = pictures(&all).collect();
+    let pictures: Vec<About> = all
+        .iter()
+        .filter_map(|it| match it {
+            Token::Picture(about) => Some(*about),
+            _ => None,
+        })
+        .collect();
     all.retain(|it| !matches!(it, Token::Picture(_)));
     let mut drafts: Vec<Draft> = Vec::new();
     for part in parts(&all)? {
@@ -321,69 +305,6 @@ pub(crate) fn is_part(all: &[Token], lifts: &[String]) -> bool {
         return false;
     };
     !parts.is_empty() && parts.into_iter().all(|it| read(it.tokens, lifts).is_some())
-}
-
-/// Whether it names a workout and how much of it, clear or not, and has no other word: "tempo 30 min", "easy 8-10 km".
-/// Then only its own day depends on it.
-pub(crate) fn is_about_workout(all: &[Token], lifts: &[String]) -> bool {
-    // Known, but not to everybody the same, or not to the app.
-    const WORDS: &[&str] = &[
-        "tempo",
-        "fartlek",
-        "hill",
-        "hills",
-        "zone",
-        "progression",
-        "aerobic",
-        "sprint",
-        "sprints",
-        "speed",
-        "swim",
-        "swimming",
-        "hike",
-        "yoga",
-        "short",
-        "x",
-        "times",
-        "and",
-        "then",
-        "plus",
-        "with",
-        "w",
-    ];
-    let is_name = |word: &str| {
-        lifts
-            .iter()
-            .flat_map(|it| tokens(it))
-            .any(|it| it.word() == Some(word))
-    };
-    let mut index = 0;
-    while let Some(token) = all.get(index) {
-        let known = phrase(all, index)
-            .map(|it| it.1)
-            .or(unit(all, index).map(|it| it.1));
-        index = match (known, token) {
-            // Of what?
-            (_, Token::Word(it)) if it == "each" => return false,
-            (Some(end), _) => end,
-            (_, Token::Word(it))
-                if WORDS.contains(&it.as_str())
-                    || LIFT_WORDS.contains(&it.as_str())
-                    || is_name(it) =>
-            {
-                index + 1
-            }
-            (
-                _,
-                Token::Number(_) | Token::Clock | Token::Picture(_) | Token::Dash | Token::Hyphen,
-            ) => index + 1,
-            (_, Token::Mark('.' | ',' | ':' | ';' | '+' | '&' | '/' | '-' | '(' | ')' | '@')) => {
-                index + 1
-            }
-            _ => return false,
-        };
-    }
-    true
 }
 
 fn prepared(all: &[Token]) -> (Vec<Token>, bool) {
@@ -799,7 +720,7 @@ fn phrase(all: &[Token], from: usize) -> Option<(Term, usize)> {
     })
 }
 
-pub(crate) fn length(all: &[Token], from: usize) -> Option<(Length, usize)> {
+fn length(all: &[Token], from: usize) -> Option<(Length, usize)> {
     let &Token::Number(value) = all.get(from)? else {
         return None;
     };

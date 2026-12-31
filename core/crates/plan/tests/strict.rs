@@ -1,12 +1,8 @@
-//! Texts that must never be read as something else than they say, and beside them the few that must still be read.
+//! A day is ready only if the whole text is in our own format. Below that: what a draft fills in, and in which week.
 use plan::{Day, Kind, Length, Proposal, Reading, Refused, Setup, When, Workout, read};
 
 fn day(text: &str) -> Day {
     Day::parse(text).unwrap()
-}
-
-fn plan(text: &str, first_week: Option<&str>) -> Proposal {
-    try_plan(text, first_week).unwrap_or_else(|it| panic!("{it:?}: {text}"))
 }
 
 fn try_plan(text: &str, first_week: Option<&str>) -> Result<Proposal, Refused> {
@@ -18,25 +14,209 @@ fn try_plan(text: &str, first_week: Option<&str>) -> Result<Proposal, Refused> {
     read(text, &setup)
 }
 
-fn length(all: &Workout) -> String {
-    match (all.distance, all.seconds) {
-        (Some(Length::Meters(it)), _) => format!(" {} km", it / 1_000),
-        (Some(Length::ThousandthsOfAMile(it)), _) => format!(" {} mi", it / 1_000),
-        (_, Some(it)) => format!(" {} min", it / 60),
-        _ => String::new(),
+fn plan(text: &str, first_week: Option<&str>) -> Proposal {
+    try_plan(text, first_week).unwrap_or_else(|it| panic!("{it:?}: {text}"))
+}
+
+/// How many days are ready.
+fn ready(text: &str) -> usize {
+    try_plan(text, None).map_or(0, |plan| {
+        let days = plan.weeks.iter().flat_map(|it| &it.days);
+        let count = days.filter(|it| it.ready().is_some()).count();
+        assert!(count == 0 || !plan.is_draft);
+        count
+    })
+}
+
+const OURS: &str = "Week of 2026-03-02
+Mon 2026-03-02 rest
+Tue 2026-03-03 run threshold: 15 min easy, 3 x 8 min threshold / 2 min easy, 1.5 km easy
+Wed 2026-03-04 lift
+Thu 2026-03-05 walk 90 s
+Fri 2026-03-06 run easy 400 m
+Sat 2026-03-07 ride 90 min
+Sun 2026-03-08 run long 7.25 mi
+
+Week of 2026-03-09
+Mon 2026-03-09 lift 45 min
+Sun 2026-03-15 run long 12 km
+";
+
+#[test]
+fn our_own_format_is_ready() {
+    for text in [
+        OURS.to_owned(),
+        OURS.replace('\n', "\r\n"),
+        format!("```text\n{OURS}```"),
+        format!("\n```\n{OURS}\n```\n"),
+        OURS.replace("Mon", "- Mon").replace("Tue", "* Tue"),
+        OURS.replace("Mon 2026-03-02", "**Mon 2026-03-02**")
+            .replace("Week of 2026-03-02", "**Week of 2026-03-02**")
+            .replace("Tue", "- **Tue**"),
+    ] {
+        assert_eq!(ready(&text), 9, "{text}");
+    }
+    // The person can't pick another week for it.
+    assert_eq!(plan(OURS, Some("2026-04-06")), plan(OURS, None));
+}
+
+/// **One word or line more, whatever it says and wherever it stands, and no day is ready.**
+#[test]
+fn anything_else_makes_it_a_draft() {
+    let words = [
+        "zorbla",
+        "off",
+        "rest",
+        "easy",
+        "each",
+        "or",
+        "no",
+        "not",
+        "if",
+        "optional",
+        "total",
+        "Thu",
+        "Mon",
+        "week",
+        "lift",
+        "5 km",
+        "2",
+        "2.3.",
+        "?",
+        "!",
+        ".",
+        ",",
+        ":",
+        "-",
+        "/",
+        "(",
+        "|",
+        "**",
+        "~~",
+        "❌",
+        "👍",
+        "```plan",
+        "Enjoy your week!",
+        "Thu off",
+        "Weekly total: 20 km",
+        "Distance: 5 km",
+        "Week 2",
+        "\u{200b}",
+        "\u{202e}",
+    ];
+    for (at, _) in OURS
+        .char_indices()
+        .filter(|it| it.1.is_whitespace())
+        .chain([(0, ' ')])
+    {
+        let (before, after) = OURS.split_at(at);
+        for word in words {
+            let line = format!("{before}\n{word}\n{after}");
+            assert_eq!(ready(&line), 0, "{line}");
+            let inside = format!("{before} {word} {after}");
+            let is_mark = at == 0 && word == "-";
+            if !is_mark {
+                assert_eq!(ready(&inside), 0, "{inside}");
+            }
+        }
+    }
+    // Letters and signs within a word, also those that nobody sees.
+    for (at, _) in OURS.char_indices() {
+        let (before, after) = OURS.split_at(at);
+        for sign in ["x", "~", "\u{200b}", "\u{ad}", "\u{202e}"] {
+            let text = format!("{before}{sign}{after}");
+            assert_eq!(ready(&text), 0, "{text}");
+        }
+    }
+    // The same lines in another order, or one of them twice.
+    let lines: Vec<&str> = OURS.lines().filter(|it| !it.is_empty()).collect();
+    for index in 1..lines.len() {
+        let mut other = lines.clone();
+        other.swap(index - 1, index);
+        assert_eq!(ready(&other.join("\n")), 0, "{other:?}");
+        let mut other = lines.clone();
+        other.push(lines[index]);
+        assert_eq!(ready(&other.join("\n")), 0, "{other:?}");
+    }
+    // Another way to write the same, a date that is wrong, and what the format has no words for.
+    for (ours, other) in [
+        ("90 min", "1 h 30 min"),
+        ("90 min", "90 minutes"),
+        ("90 min", "90.0 min"),
+        ("90 min", "5400 s"),
+        ("90 min", ""),
+        ("12 km", "12k"),
+        ("400 m", "0.4 km"),
+        ("ride 90 min", "ride 90 min 30 km"),
+        ("lift 45 min", "lift A"),
+        ("lift 45 min", "short lift"),
+        ("lift 45 min", "lift + run easy 5 km"),
+        ("run long 12 km", "race 10 km"),
+        ("run easy 400 m", "run steady 400 m"),
+        ("run easy 400 m", "easy run 400 m"),
+        (
+            "run threshold: 15 min easy, 3 x 8 min threshold / 2 min easy, 1.5 km easy",
+            "run threshold 40 min",
+        ),
+        ("Tue 2026", "Tuesday 2026"),
+        ("Tue 2026", "tue 2026"),
+        ("Tue 2026-03-03", "Tue"),
+        ("Tue 2026-03-03", "2026-03-03"),
+        ("Tue 2026-03-03", "Tue 2026-03-04"),
+        ("Sun 2026-03-08", "Sun 2026-03-15"),
+        ("Week of 2026-03-09\n", ""),
+        ("Week of 2026-03-09", "Week of 2026-03-10"),
+        ("Week of 2026-03-09", "Week of March 9"),
+    ] {
+        let text = OURS.replace(ours, other);
+        assert_ne!(text, OURS);
+        assert_eq!(ready(&text), 0, "{text}");
+    }
+    // More weeks than are read.
+    let weeks = |count: i32| -> String {
+        let monday = |it| day("2026-03-02").plus(it * 7);
+        (0..count)
+            .map(|it| format!("Week of {0}\nMon {0} rest\n", monday(it)))
+            .collect()
+    };
+    assert_eq!((ready(&weeks(15)), ready(&weeks(17))), (15, 0));
+}
+
+/// Texts that an earlier reader got wrong, each with a day that it should not have offered.
+#[test]
+fn a_draft_is_never_ready() {
+    for text in [
+        "Thu off\n\nMon Mar 2 rest\nTue easy 5 km\nThu easy 5 km",
+        "Week of 2026-03-02\nTue easy 5 km\nThu easy 5 km\n\nNotes:\n- Thu off",
+        "Mon 2.3.: rest\nTue easy 5 km\nThu lift",
+        "Week of 2026-03-02\nTue 10: easy 5 km\nThu lift",
+        "Week of 2026-03-02\nTue\nEasy run\n\nDistance: 5 km\n\nThu\nLift",
+        "Week of 2026-03-02\nTue easy run\nThu easy run\n\n5 km each",
+        "Week of 2026-03-02\nTue easy run and ride, 30 min each",
+        "Week of 2026-03-02\nTue 3 x 8 min threshold\nSun long run 12 km\n\nRest: 2 min",
+        "Week of 2026-03-02\nTue easy 5 km. How is your knee?",
+        "Week of 2026-03-02\nTue easy 5 km\nSun rest\n\nYour week:\nTue ride 40 min\nSun rest",
+        "I have a fever.\n\nWeek of 2026-03-02\nMon rest\nTue tempo 30 min\nThu lift",
+        "Week of 2026-03-02\nTue rest or\nWed lift\nThu rest",
+        "Week of 2026-03-02\nTue rest\n\nTuesday depends on your shin.",
+        "Week of 2026-03-02\nMon rest\nTue run easy 5 km\n\nDo all of it on the bike.",
+    ] {
+        assert!(plan(text, None).is_draft, "{text}");
+        assert_eq!(ready(text), 0, "{text}");
+        // Also with our own lines beside it.
+        assert_eq!(ready(&format!("{OURS}\n{text}")), 0, "{text}");
     }
 }
 
-/// Every day with a date that is filled in, in a few words.
+/// Every day with a date that a draft fills in, in a few words.
 fn filled(plan: &Proposal) -> Vec<String> {
+    assert!(plan.is_draft);
     let mut days = Vec::new();
     for day in plan.weeks.iter().flat_map(|it| &it.days) {
-        let (Reading::Ready(all) | Reading::NeedsALook(all)) = day.reading() else {
+        assert_eq!(day.ready(), None);
+        let (Reading::Draft(all), When::On(date)) = (day.reading(), day.when) else {
             continue;
         };
-        let When::On(date) = day.when else { continue };
-        // It is ready by itself only if nothing has to be read.
-        assert_eq!(day.ready().is_some(), plan.to_read.is_empty());
         let words: Vec<_> = all
             .iter()
             .map(|it| format!("{}{}", name(it), length(it)))
@@ -59,28 +239,13 @@ fn name(all: &Workout) -> &'static str {
     }
 }
 
-fn ready(text: &str, first_week: Option<&str>) -> Vec<String> {
-    let plan = plan(text, first_week);
-    if plan.to_read.is_empty() {
-        filled(&plan)
-    } else {
-        vec![]
+fn length(all: &Workout) -> String {
+    match (all.distance, all.seconds) {
+        (Some(Length::Meters(it)), _) => format!(" {} km", it / 1_000),
+        (Some(Length::ThousandthsOfAMile(it)), _) => format!(" {} mi", it / 1_000),
+        (_, Some(it)) => format!(" {} min", it / 60),
+        _ => String::new(),
     }
-}
-
-#[test]
-fn leaves_open_what_could_mean_something_else() {
-    let mut count = 0;
-    for line in include_str!("left_open.txt").lines() {
-        if line.starts_with('#') || line.is_empty() {
-            continue;
-        }
-        let text = format!("Week of 2026-03-02\n{}", line.replace(" ⏎ ", "\n"));
-        assert_eq!(ready(&text, None), Vec::<String>::new(), "{line}");
-        assert!(!plan(&text, None).weeks.is_empty(), "{line}");
-        count += 1;
-    }
-    assert!(count > 200);
 }
 
 /// The text, the week that the person picked, and all of it that is filled in with a date.
@@ -134,12 +299,6 @@ fn a_day_never_moves_to_another_week() {
             None,
             &["03-02 rest"],
         ),
-        // Two versions of one week: what isn't the same in both is gone, or new.
-        (
-            "Week of 2026-03-02\nTue easy 5 km\nWed lift\n\nHere is the new version:\n\nWeek of 2026-03-02\nTue easy 5 km\nThu lift",
-            None,
-            &["03-03 easy 5 km"],
-        ),
         // Numbers that go down, that come twice, or that only some weeks have.
         (
             "Week 3\nSun long run 16 km\nWeek 2\nSun long run 12 km",
@@ -190,7 +349,7 @@ fn a_day_never_moves_to_another_week() {
         (
             "Week of 2026-03-02\nTue rest\nNow the second week.\nWed lift",
             None,
-            &[],
+            &["03-03 rest"],
         ),
         (
             "Week of 2026-03-02\nTue rest\n\nWeekly plan 2\nWed lift",
@@ -200,23 +359,7 @@ fn a_day_never_moves_to_another_week() {
         (
             "Week of 2026-03-02\nTue rest\nWeekly total: 40 km\nWed lift",
             None,
-            &["03-03 rest", "03-04 lift"],
-        ),
-        // One of two days, or of more.
-        (
-            "Week of 2026-03-02\nTue rest\nOR\nWed lift\nThu rest",
-            None,
-            &[],
-        ),
-        (
-            "Week of 2026-03-02\nTue rest\n\n- or -\n\nWed lift\nThu rest",
-            None,
-            &[],
-        ),
-        (
-            "Week of 2026-03-02\nTue rest or\nWed lift\nThu rest",
-            None,
-            &[],
+            &["03-03 rest"],
         ),
         // No range of dates.
         (
@@ -225,320 +368,6 @@ fn a_day_never_moves_to_another_week() {
             &["03-02 easy 8 km", "03-03 easy 8 km"],
         ),
     ]);
-}
-
-const PLAN: &str = "Mon rest\nTue run easy 5 km\nWed lift\nSat ride 60 min\nSun run long 8 mi";
-const DAYS: [&str; 5] = [
-    "03-02 rest",
-    "03-03 easy 5 km",
-    "03-04 lift",
-    "03-07 ride 60 min",
-    "03-08 long 8 mi",
-];
-
-/// The same sentence above the week, under its title, in its title and below it.
-fn around(says: &str) -> [String; 4] {
-    [
-        format!("{says}\n\nWeek of 2026-03-02\n{PLAN}"),
-        format!("Week of 2026-03-02\n{says}\n{PLAN}"),
-        format!("Week of 2026-03-02 – {says}\n{PLAN}"),
-        format!("Week of 2026-03-02\n{PLAN}\n\n{says}"),
-    ]
-}
-
-/// The days that are filled in with this sentence anywhere around them, and it has to be read once, word for word.
-fn assert_read(says: &str, expected: &[&str]) {
-    for text in around(says) {
-        let plan = plan(&text, None);
-        assert_eq!(filled(&plan), expected, "{text}");
-        assert!(
-            plan.to_read.len() == 1 && plan.to_read[0].ends_with(says),
-            "{text}: {:?}",
-            plan.to_read
-        );
-    }
-}
-
-#[test]
-fn a_sentence_around_the_days_has_three_outcomes() {
-    // Known from its first word to its last.
-    for says in [
-        "Let me know if you'd like changes!",
-        "Have a great week!",
-        "Here's your week:",
-        "Weekly total: 20 km",
-    ] {
-        for text in around(says) {
-            assert_eq!(ready(&text, None), DAYS, "{text}");
-        }
-    }
-    // It may change the plan. Which days it is about can't be told, also if it names one.
-    for says in [
-        "Do all of it on the bike.",
-        "No running until your shin is fine.",
-        "Skip everything except Tuesday.",
-        "Swap Monday's rest with the long run.",
-        "I'd wait a week with this.",
-        "Hold off on this for now.",
-        "You are tired, so take this week off.",
-        "This week is cancelled.",
-        "Only one of these.",
-        "Pick two of these days.",
-        "Do each run two times.",
-        "Everything should be a day earlier.",
-        "Run everything at half the distance.",
-        "Please swim, no runs.",
-        "Let me know if it hurts, and skip the run.",
-        "Weekly total: 12 miles, all on the bike",
-        "❌ all of it",
-    ] {
-        assert_read(says, &[]);
-    }
-    // Anything else, in any language.
-    for says in [
-        "I put the long run on Sunday so your legs can recover from Wednesday's lift, and kept the rest easy.",
-        "I kept this week lighter, but with more easy running and no extra distance.",
-        "All the runs are on the treadmill.",
-        "I made this week a rest week.",
-        "Hold it for a week.",
-        "Take this week to recover.",
-        "Overall it should be 5 km a day.",
-        "I kept the runs hard.",
-        "This was last week.",
-        "Hoy todo en bicicleta.",
-        "Diese Woche bitte nicht laufen.",
-        "今週は走らないでください。",
-    ] {
-        assert_read(says, &DAYS);
-    }
-    // Between two weeks it can be about any.
-    let text = "Week of 2026-03-02\nTue rest\n\nFrom here on, walk instead.\n\nWeek of 2026-03-09\nTue rest\n\n\
-                Week of 2026-03-16\nTue rest";
-    assert_eq!(filled(&plan(text, None)), [""; 0]);
-}
-
-#[test]
-fn what_stands_at_a_day_can_be_about_others() {
-    for (text, expected, to_read) in [
-        (
-            "Tue rest\nSun rest\nNo running until your shin is fine.",
-            &[][..],
-            "Sun rest\nNo running until your shin is fine.",
-        ),
-        (
-            "Tue rest\nHeute bitte nicht laufen.\nWed lift",
-            &["03-04 lift"],
-            "Tue rest\nHeute bitte nicht laufen.",
-        ),
-        (
-            "Tue rest\nThen a break of seven days.\nWed lift",
-            &["03-04 lift"],
-            "Tue rest\nThen a break of seven days.",
-        ),
-        (
-            "Tue rest. Do it as Wednesday.\nWed lift\nThu rest",
-            &["03-05 rest"],
-            "Tue rest. Do it as Wednesday.",
-        ),
-        (
-            "Tue rest\nThu swap with Tue\nFri rest",
-            &["03-06 rest"],
-            "Thu swap with Tue",
-        ),
-        (
-            "Tue rest\nThu rest\nFri rest\n\nTuesday and Thursday cancelled",
-            &["03-06 rest"],
-            "Tuesday and Thursday cancelled",
-        ),
-        (
-            "Tue rest\nSun rest\n\nTuesday depends on your shin",
-            &["03-08 rest"],
-            "Tuesday depends on your shin",
-        ),
-        (
-            "| Tue | rest |\n| Wed | lift |\n| Note | not now |",
-            &[],
-            "Note | not now",
-        ),
-        (
-            "Tue rest\n\nNote\tnot now",
-            &["03-03 rest"],
-            "Note | not now",
-        ),
-        ("Tue rest\n\n```not now```", &["03-03 rest"], "not now"),
-        ("Tue rest\n\n❌", &[], "❌"),
-    ] {
-        let plan = plan(&format!("Week of 2026-03-02\n{text}"), None);
-        assert_eq!(filled(&plan), expected, "{text}");
-        assert_eq!(plan.to_read, [to_read], "{text}");
-    }
-    // Above the title of the week.
-    let above = plan(
-        "Tuesday cancelled\n\nWeek of 2026-03-02\nTue rest\nWed lift",
-        None,
-    );
-    assert_eq!(filled(&above), ["03-04 lift"]);
-    assert_eq!(above.weeks.len(), 1);
-    // The person has to see first what leaves a day open.
-    let two = plan(
-        "Nice and quiet.\n\nWeek of 2026-03-02\nTue rest\n\nSkip it.",
-        None,
-    );
-    assert_eq!(two.to_read, ["Skip it.", "Nice and quiet."]);
-}
-
-#[test]
-fn an_open_day_with_nothing_but_a_workout_keeps_only_itself_open() {
-    for (line, is_on_day) in [
-        ("Tue tempo 30 min", true),
-        ("Tue easy 8-10 km", true),
-        ("Tue 5 km", true),
-        ("Tue hills 8 x 60 s hard", true),
-        ("Tue lift, 5 km\n40 min", true),
-        ("Tue tempo 30 min, maybe", false),
-        ("Tue tempo 30 min. Skip it if you're tired.", false),
-        ("Tue tempo 30 min\nThe same every day.", false),
-        ("Tue tempo 30 min as on Thursday", false),
-        ("Tue tempo 30 min?", false),
-        ("Tue tempo, 5 km each", false),
-        ("Tue ❌ tempo 30 min", false),
-        ("Sat/Sun tempo 30 min", false),
-        ("Tue 2026-03-04 tempo 30 min", false),
-    ] {
-        let plan = plan(&format!("Week of 2026-03-02\nMon rest\n{line}"), None);
-        assert_eq!(filled(&plan), ["03-02 rest"], "{line}");
-        assert_eq!(plan.to_read.is_empty(), is_on_day, "{line}");
-        let day = plan
-            .weeks
-            .iter()
-            .flat_map(|it| &it.days)
-            .find(|it| it.weekday != Some(1))
-            .unwrap();
-        assert_eq!(
-            (day.reading(), day.entries[0].text.as_str()),
-            (Reading::NotClear, line)
-        );
-    }
-    // Its words are there in full, and it doesn't count as text to read.
-    let long = format!("Tue tempo{}", " 30 min, 5 km".repeat(30));
-    let many: String = (0..12)
-        .map(|it| format!("Week {}\nMon rest\n{long}\n", it + 1))
-        .collect();
-    let plan = plan(&many, Some("2026-03-02"));
-    assert_eq!((filled(&plan).len(), plan.to_read.len()), (12, 0));
-    assert_eq!(plan.weeks[11].days[1].entries[0].text, long);
-}
-
-#[test]
-fn nobody_reads_too_much_text() {
-    let text =
-        |says: &str, count: usize| format!("{}\n\nWeek of 2026-03-02\n{PLAN}", says.repeat(count));
-    let most = plan(&text("You sleep well. ", 10), None);
-    assert_eq!((filled(&most).len(), most.has_too_much_text), (5, false));
-    for text in [text("You sleep well. ", 11), text("You sleep well ", 140)] {
-        let plan = plan(&text, None);
-        assert!(filled(&plan).is_empty() && plan.has_too_much_text);
-        // All of it is still there, once.
-        assert_eq!(
-            plan.to_read.join(" "),
-            text.split("\n\n").next().unwrap().trim()
-        );
-    }
-}
-
-/// **Nothing that was pasted is passed over.** Each line of every text here is a day that says it, or one of a few
-/// known lines, or it has to be read. The same with a word that nobody knows, wherever it stands.
-#[test]
-fn every_piece_of_a_text_is_somewhere() {
-    let mut texts: Vec<String> = include_str!("left_open.txt")
-        .lines()
-        .filter(|it| !it.starts_with('#') && !it.is_empty())
-        .map(|it| format!("Week of 2026-03-02\n{}", it.replace(" ⏎ ", "\n")))
-        .collect();
-    texts.extend(ANSWERS.map(String::from));
-    texts.extend(around("Take this week to recover. Good luck!"));
-    for text in &texts {
-        assert_nothing_is_lost(text);
-        let ends = text
-            .char_indices()
-            .filter(|(_, it)| matches!(it, '\n' | '|' | '.' | ',' | ':'))
-            .map(|it| it.0);
-        for end in ends.chain([0, text.len()]) {
-            for word in [" zorbla ", "\nzorbla\n", "\n\nzorbla\n\n"] {
-                let (before, after) = text.split_at(end);
-                let text = format!("{before}{word}{after}");
-                match try_plan(&text, None) {
-                    Ok(plan) => assert!(
-                        plan.to_read.iter().any(|it| it.contains("zorbla")),
-                        "{text}"
-                    ),
-                    Err(it) => assert_eq!(it, Refused::NoDays, "{text}"),
-                }
-            }
-        }
-    }
-}
-
-/// All that a day may say that is open and doesn't have to be read above the plan. Without the numbers, so also "".
-const WORKOUT: &str = " mon tue wed thu fri sat sun run running easy long hard fast rest off day lift strength weights \
-    workout a b short ride race walk warm up cool down threshold steady quick strides tempo fartlek hills pace effort \
-    jog recovery km k m mi mile miles meters min h s x and then at of the with w \
-    bike";
-
-fn assert_nothing_is_lost(text: &str) {
-    const KNOWN: [&str; 9] = [
-        "notes",
-        "here s your week",
-        "let me know if you d like changes",
-        "good luck",
-        "weekly total 5 km",
-        "here s a plan for next week march 2 8",
-        "text",
-        "day date workout",
-        "day workout details",
-    ];
-    let words = |text: &str| -> String {
-        let words = text
-            .split(|it: char| !it.is_alphanumeric() && it != '½')
-            .filter(|it| !it.is_empty());
-        words.map(|it| format!(" {}", it.to_lowercase())).collect()
-    };
-    let plan = plan(text, None);
-    let mut kept: Vec<String> = plan.to_read.iter().map(|it| words(it) + " ").collect();
-    let read = kept.join("");
-    for entry in plan
-        .weeks
-        .iter()
-        .flat_map(|it| &it.days)
-        .flat_map(|it| &it.entries)
-    {
-        let said = words(&entry.text) + " ";
-        // A day that is open and that `to_read` doesn't have says nothing but a workout and how much of it. Or
-        // something else opens it, and it was understood by itself.
-        if entry.workouts.is_none() && !read.contains(&said) {
-            let alone = try_plan(&format!("Week of 2026-03-02\n{}", entry.text), None);
-            let is_understood = alone.is_ok_and(|it| !filled(&it).is_empty());
-            let is_known = |it: &str| WORKOUT.split(' ').any(|word| word == it);
-            let is_workout = |it: &str| it.split(char::is_numeric).all(is_known);
-            assert!(
-                is_understood || said.split_whitespace().all(is_workout),
-                "{said:?} in {text}"
-            );
-        }
-        kept.push(said);
-    }
-    for line in text.lines() {
-        for line in line.split_inclusive(['.', '!', '?']) {
-            let line = words(line) + " ";
-            let is_known = line.trim().is_empty()
-                || line.starts_with(" week ")
-                || KNOWN.contains(&line.trim());
-            assert!(
-                is_known || kept.iter().any(|it| it.contains(&line)),
-                "{line:?} in {text}"
-            );
-        }
-    }
 }
 
 #[test]
@@ -552,7 +381,7 @@ fn a_table_is_read_only_with_one_workout_in_a_row() {
         (
             "| Day | Week 1 | Week 2 |\n|---|---|---|\n| Tue | Easy 5 km | Easy 6 km |\n| Thu | Lift | |",
             Some("2026-03-02"),
-            &[],
+            &["03-05 lift"],
         ),
         (
             "| Week | Mon | Tue |\n|---|---|---|\n| 1 | Rest | Easy 5 km |\n| 2 | Rest | Lift |",
@@ -562,13 +391,13 @@ fn a_table_is_read_only_with_one_workout_in_a_row() {
         (
             "Week of 2026-03-02\nDay\tBike\tRun\nTue\tEasy 40 min\t\nThu\t\tEasy 5 km",
             None,
-            &[],
+            &["03-03 easy 40 min", "03-05 easy 5 km"],
         ),
         (
             "Week of 2026-03-02\n| Day | Workout | Distance | Notes |\n|---|---|---|---|\n| Tue | Easy run | 5 km | Keep it relaxed. |\n\
              | Wed | Lift | | optional |\n| Sun | Long run | 12 km | |",
             None,
-            &["03-03 easy 5 km", "03-08 long 12 km"],
+            &["03-03 easy 5 km", "03-04 lift", "03-08 long 12 km"],
         ),
     ]);
 }
@@ -586,7 +415,7 @@ const ANSWERS: [&str; 5] = [
 fn still_reads_a_typical_answer() {
     for text in ANSWERS {
         assert_eq!(
-            ready(text, None),
+            filled(&plan(text, None)),
             ["03-02 rest", "03-03 easy 5 km"],
             "{text}"
         );
