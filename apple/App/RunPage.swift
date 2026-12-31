@@ -56,13 +56,13 @@ struct RunLinks: View {
 }
 
 extension FinishedRun {
-    fileprivate var start: String {
+    var start: String {
         var style = Date.FormatStyle.dateTime.hour().minute()
         style.timeZone = timeZone
         return run.start.formatted(style)
     }
 
-    fileprivate var title: String {
+    var title: String {
         switch run.kind {
         case .quality: "Quality run"
         case .long: "Long run"
@@ -72,7 +72,7 @@ extension FinishedRun {
         }
     }
 
-    fileprivate var piece: PieceKind {
+    var piece: PieceKind {
         switch run.kind {
         case .quality, .race: .hardRun
         case .long: .longRun
@@ -111,14 +111,14 @@ extension FinishedRun {
     }
 }
 
-private func duration(_ seconds: Double) -> String {
+func duration(_ seconds: Double) -> String {
     let value = Int(seconds.rounded())
     guard value >= 3600 else { return clock(value) }
     return "\(value / 3600):" + (value % 3600 < 600 ? "0" : "") + clock(value % 3600)
 }
 
 extension Profile.DistanceUnit {
-    fileprivate func distance(_ km: Double) -> String {
+    func distance(_ km: Double) -> String {
         "\(value(ofKm: km).formatted(.number.precision(.fractionLength(2)))) \(symbol)"
     }
 
@@ -171,6 +171,7 @@ struct RunPage: View {
         .foregroundStyle(.mainText)
         .navigationTitle(run.run.day.text() + " · " + run.start)
         .navigationBarTitleDisplayMode(.inline)
+        .readsRecords()
         .task(id: run.workoutID) {
             readings = nil
             #if DEBUG
@@ -205,6 +206,7 @@ struct RunPage: View {
             if let hr = run.averageHR, run.outcome != nil {
                 Text("Average heart rate \(Int(hr.rounded())) bpm").foregroundStyle(.quietText)
             }
+            if let id = run.workoutID { RecordNoteView(workout: RecordID(id)) }
             Divider()
         }
     }

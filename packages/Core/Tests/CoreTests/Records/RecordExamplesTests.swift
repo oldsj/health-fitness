@@ -241,3 +241,50 @@ private func mark(_ line: RecordLine?) -> LiftMark? {
     let close = runs.dropLast() + [effort("2", day(810), [.mile: 456])]
     #expect(RunRecords(efforts: Array(close)).line(for: "2") == nil)
 }
+
+// A real sprint is faster than 2:10 a km, and must not be taken for an error.
+@Test func aTypedSprintCountsButNotATypo() {
+    let records = RunRecords(
+        efforts: [],
+        typed: [typed("real", day(0), .m100, 11.8, .race), typed("typo", day(1), .m100, 1.18, .race)])
+    #expect(records.card(.m100, today: day(2)).best?.id == "real")
+    #expect(records.results(.m100).last?.status == .impossible)
+}
+
+/// An older typed or imported result is history enough for a new best. One of the same day isn't older.
+@Test func oneOlderTypedOrImportedResultIsHistory() {
+    func run(_ on: LocalDate) -> RecordLine.Kind? {
+        RunRecords(
+            efforts: [effort("new", day(10), [.k5: 1500], indoor: false, answer: true)],
+            typed: [typed("old", on, .k5, 1620, .race, run: "other")]
+        ).line(for: "new")?.kind
+    }
+    #expect(run(day(0)) == .newBest && run(day(10)) == nil)
+    func lift(_ on: LocalDate, _ origin: LiftedExercise.Origin) -> RecordLine.Kind? {
+        LiftBests(
+            [
+                lifted("bench", "old", on, .kg(70), 5, origin: origin),
+                lifted("bench", "new", day(10), .kg(75), 5),
+            ], exercises: lifts
+        ).line(for: "new")?.kind
+    }
+    #expect(lift(day(0), .imported) == .newBest && lift(day(0), .typed) == .newBest)
+    #expect(lift(day(10), .typed) == nil && lift(day(0), .logged) == nil)
+}
+
+/// Years of old runs come in at once. A step that another run bears out isn't asked about, and one that stands
+/// alone still is. A new run is always asked about.
+@Test func anOldRunThatAnotherOneBearsOutIsNoError() {
+    func status(_ times: [Double], from before: Bool = true) -> [RunResult.Status] {
+        let efforts = times.enumerated().map { index, time in
+            var run = effort("\(index)", day(index * 30), [.k5: Int(time)])
+            run.isFromBefore = before
+            return run
+        }
+        return RunRecords(efforts: efforts).results(.k5).map(\.status)
+    }
+    #expect(status([1800, 1700, 1500, 1520]).allSatisfy { $0 == .counts })
+    let open = RunResult.Status.asks(comparedWith: 1_800_000)
+    #expect(status([1800, 1500, 1700]) == [.counts, open, open])
+    #expect(status([1800, 1500, 1520], from: false).dropFirst().allSatisfy { $0 != .counts })
+}

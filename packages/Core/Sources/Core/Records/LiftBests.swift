@@ -110,6 +110,19 @@ public struct LiftBests: Sendable {
         }
     }
 
+    /// The heaviest set of each lift, or the longest hold with the most weight, oldest first.
+    public func heaviestSets(_ exerciseID: String) -> [LiftMark] {
+        var result: [LiftMark] = []
+        for mark in marks[exerciseID] ?? [] {
+            guard let index = result.lastIndex(where: { $0.workoutID == mark.workoutID }) else {
+                result.append(mark)
+                continue
+            }
+            result[index] = heaviest([result[index], mark], reps: 1)!
+        }
+        return result
+    }
+
     public func repBests(_ exerciseID: String, today: LocalDate) -> [RepBest] {
         let all = known(exerciseID, today: today).filter { !$0.isSeconds }
         let year = all.filter { config.isInYear($0.day, before: today) }
@@ -207,8 +220,8 @@ public struct LiftBests: Sendable {
             guard
                 config.allowsNewBest(
                     on: first.day, after: earlier.map(\.day),
-                    hasTypedOrImported: earlier.contains { $0.origin != .logged }, lastSaid: lastSaid[subject]
-                )
+                    hasOlderTypedOrImported: earlier.contains { $0.origin != .logged && $0.day < first.day },
+                    lastSaid: lastSaid[subject])
             else { continue }
             let year = earlier.filter { config.isInYear($0.day, before: first.day) }
             for mark in new where mark.isSeconds == first.isSeconds {

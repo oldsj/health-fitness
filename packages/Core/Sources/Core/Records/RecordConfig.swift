@@ -41,14 +41,24 @@ public struct RecordConfig: Hashable, Codable, Sendable {
     // New bests
     public var watchMargin = 1.0
     public var jumpMarginMillimeters = 10
-    /// A new best needs this many days with a result, its own included.
+    /// A new best needs this many days with a result, its own included. An older result that was typed or imported
+    /// is enough by itself: whoever has one isn't new to it. Not for jumps.
     public var firstDays = 3
     public var lineGapDays = 14
+    /// The line is under a workout for this many days, so nothing old ever brings a message.
+    public var lineDays = 7
+
+    // Over a limit
+    /// How far a run may go past the day's cap and still count as within it. Watches measure a little long.
+    public var capMargin = 5.0
 
     // Best stretches
     public var stretchMinMeters = 1000.0
-    /// Seconds a kilometer. Anything faster is an error.
+    /// Seconds a kilometer. Anything faster is an error, from `stretchMinMeters` up.
     public var fastestPace = 130.0
+    /// The same for a typed time over less. A sprint is faster than any longer run, so it has a limit of its own,
+    /// a little faster than anyone has run.
+    public var fastestSprintPace = 90.0
     /// How far the samples may be from the run's own distance.
     public var sampleTotalMargin = 3.0
     /// A sample longer than this says too little about what happened inside it.

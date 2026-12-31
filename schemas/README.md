@@ -37,7 +37,7 @@ A reader accepts any order and spacing.
 - **Only the kinds that `record.json` lists can be deleted.** A record has a `body` or `deleted`, never both.
 - **A sign is a list of reports,** sorted by `at` and then `device_id`, each once. It is on while any report has no `cleared`. Two versions merge by keeping every report.
 - **Days and times have a `format`,** so a validator that checks formats refuses February 30. Many don't unless asked to.
-- **IDs that a schema can't check,** such as a morning check-in's ID that must match its issue and day, are checked by the app and the server. So is the order in a list of reports, session IDs or muscles, that a rep range goes up, that a lift doesn't have the same set twice, and that nothing inside a record is later than its `edited_at`. `vectors/records.json` has a case for each.
+- **IDs that a schema can't check,** such as a morning check-in's ID that must match its issue and day, are checked by the app and the server. So is the order in a list of reports, session IDs or muscles, that a rep range goes up, that a lift doesn't have the same set twice, that the stretches of a run are in order and there once, and that nothing inside a record is later than its `edited_at`. `vectors/records.json` has a case for each.
 - **The server refuses a record that would make a whole file unreadable:** a date that doesn't exist, a leap second, a time before 1970, a whole number past that limit, more than 100 levels, half of a surrogate pair in a text, or a key that is there twice in two spellings. It also refuses a body over 1 MB. It takes the other records of the same sync.
 
 ## Changing a format

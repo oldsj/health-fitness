@@ -299,6 +299,7 @@ public struct HealthImport: Sendable {
                 days.append(old.body.day.date)
                 gone.append(old.body)
                 try writer.delete(Store::Workout.self, id)
+                try writer.delete(SavedRunEffort.self, SavedRunEffort.id(workout: id))
             }
             guard let first = days.min(), let last = days.max() else { return }
             // A copy from another app can be on the day before or after, and so can a copy of that.

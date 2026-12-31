@@ -82,7 +82,9 @@ pub(crate) const LISTED: Named = &[
     ("pick", PICK),
     ("pick_start", PICK_START),
     ("profile", PROFILE),
+    ("result", Never),
     ("routine_version", Never),
+    ("run_effort", Never),
     ("run_session", RUN_SESSION),
     ("track_event", Never),
     ("user_override", Never),
@@ -102,6 +104,8 @@ const ANSWER: Open = Tagged(
         ("longest_run_km", Never),
         ("trained_legs", Never),
         ("keep_rest", Never),
+        ("not_a_record", Never),
+        ("run_place", Never),
     ],
 );
 const ABOUT_A_WORKOUT: Open = Fields(&[

@@ -332,13 +332,15 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 
 Tap a card for a sentence, a line over time once there are three points, and the results with dates and sources. The open Duo keeps the cards on the left and the selected result on the right. Fold it to keep reading that result. For a lift, the line shows an estimate and names the set behind it. The rep bests below it are weights actually lifted.
 
-The app finds bests on its own. "Add a result" is optional. Pick what you did, enter the result and tap Done. "More" has the day, race, method and a note. Edit or delete a typed result. For a time or set the app found, choose "Not a record" to leave it out without changing the workout.
+The app finds bests on its own. "Add a result" is optional. Pick what you did, enter the result and tap Done. "More" has the day, race, method and a note. Edit or delete a typed result; "Delete" asks once more. An exercise done with the body can be with weight added, with help, or neither. For a time or set the app found, choose "Not a record" to leave it out without changing the workout.
 
 **After a run or lift**, ask about a sore spot first if a check-in is due. Show at most one new best under the summary. On the phone, put "Save as a record" just below the line, on by default. The switch sets the answer even if you go back without tapping Done. Off means "Not a record" in Progress. The watch shows only the line.
 
 For a time that looks too fast, show "Was it measured right?" instead, with neither answer chosen. It stays out of Progress bests until confirmed.
 
-The design preview runs only with invented data in a debug build (`-invented runner -records YES`). It includes a short list of past workouts. Changes last until the app closes.
+Old runs that don't say where they were are one question on top of Progress, with "Outside", "Treadmill" and no answer chosen. After a tap the box says what it did, with "Undo", until the page closes.
+
+Below Progress are the last 6 workouts. In a debug build, `-invented runner -records YES` saves an invented history once, with a new best in a lift and a run and a mile that looks too fast. With `-recordYears 6` there are six years more. It goes through the same screens and the same database as a real one.
 
 **Saved workouts** will sit below Progress. Pick List or Calendar at the top of that section. To open a workout from [Past weeks](#past-weeks) on Plan, tap a week, then a cell.
 

@@ -25,6 +25,15 @@ public struct LiftSummary: Hashable, Sendable, Identifiable {
     public var hasWork: Bool { allDoneSets > 0 }
 }
 
+/// One exercise of a finished lift, with its work sets.
+public struct DoneExercise: Hashable, Sendable {
+    /// What an answer about it is kept under. It never changes.
+    public let id: RecordID
+    public let lift: RecordID
+    public let exercise: RecordID
+    public fileprivate(set) var entry: LiftedExercise
+}
+
 /// What a finished lift did to the weight of one exercise.
 public struct LiftResult: Hashable, Sendable {
     /// The exercise in the lift.
@@ -207,23 +216,38 @@ extension Reader {
     /// Every time an exercise was done, oldest first, for its history and `LiftBests`. Whether a sore
     /// spot was over its limit and the body weight aren't in it.
     public func history(of exercise: RecordID) throws -> [LiftedExercise] {
+        try exercisesDone(where: "e.exercise_id = ?", [exercise.text]).map(\.entry)
+    }
+
+    /// The same for every exercise of some lifts.
+    public func exercisesDone(in lifts: [RecordID]) throws -> [DoneExercise] {
+        try exercisesDone(
+            where: "s.id IN (\(databaseQuestionMarks(count: lifts.count)))",
+            StatementArguments(lifts.map(\.text)))
+    }
+
+    private func exercisesDone(where condition: String, _ arguments: StatementArguments) throws
+        -> [DoneExercise]
+    {
         let rows = try Row.fetchAll(
             db,
             sql: """
-                SELECT s.id AS lift, s.day, e.position AS place, e.is_seconds, e.is_light, l.*,
+                SELECT s.id AS lift, s.day, e.id AS done, e.exercise_id AS exercise, e.position AS place,
+                e.is_seconds, e.is_light, l.*,
                 EXISTS (SELECT 1 FROM lift_event v WHERE v.session_id = s.id AND \(ImportMark.isMarked("v"))) AS is_imported
                 FROM session_exercise e
                 JOIN lift_session s ON s.id = e.session_id
                 JOIN lift_set l ON l.session_id = e.session_id AND l.exercise_position = e.position
-                WHERE e.exercise_id = ? AND s.state = 'finished' AND l.state = 'done' AND l.role <> 'warmup'
+                WHERE \(condition) AND s.state = 'finished' AND l.state = 'done' AND l.role <> 'warmup'
                 ORDER BY s.started_at, s.id, e.position, l.position
-                """, arguments: [exercise.text])
-        var result: [LiftedExercise] = []
+                """, arguments: arguments)
+        var result: [DoneExercise] = []
         var last: (String, Int)?
         for row in rows {
-            guard let day = Day(row["day"]), let role = SetRole(rawValue: row["role"]) else {
-                throw StoreError.damaged("lift_set")
-            }
+            guard let day = Day(row["day"]), let role = SetRole(rawValue: row["role"]),
+                let id = RecordID(row["done"]), let lift = RecordID(row["lift"]),
+                let exercise = RecordID(row["exercise"])
+            else { throw StoreError.damaged("lift_set") }
             func weight(_ number: String, _ unit: String) -> Weight? {
                 guard let milli = row[number] as Int?,
                     let unit = (row[unit] as String?).flatMap(WeightUnit.init(rawValue:))
@@ -233,15 +257,17 @@ extension Reader {
             let set = LiftSetResult(
                 role, planned: weight("planned_milli", "planned_unit"), weight: weight("milli", "unit"),
                 reps: row["reps"], otherSideReps: row["other_side_reps"])
-            let place: (String, Int) = (row["lift"], row["place"])
+            let place: (String, Int) = (lift.text, row["place"])
             if let last, last == place {
-                result[result.count - 1].sets.append(set)
+                result[result.count - 1].entry.sets.append(set)
             } else {
                 result.append(
-                    LiftedExercise(
-                        exerciseID: exercise.text, workoutID: place.0, day: day.date, sets: [set],
-                        isSeconds: row["is_seconds"], isLight: row["is_light"],
-                        origin: row["is_imported"] ? .imported : .logged))
+                    DoneExercise(
+                        id: id, lift: lift, exercise: exercise,
+                        entry: LiftedExercise(
+                            exerciseID: exercise.text, workoutID: lift.text, day: day.date, sets: [set],
+                            isSeconds: row["is_seconds"], isLight: row["is_light"],
+                            origin: row["is_imported"] ? .imported : .logged)))
                 last = place
             }
         }

@@ -314,28 +314,39 @@ private func later(_ days: Int) -> Date { now.addingTimeInterval(Double(days) * 
     #expect(try phone.values("DistanceWalkingRunning").count == 400)
 }
 
-/// Health woke the app thousands of times for questions that had no new answer.
-@Test func aReadWithNothingNewAsksNextToNothing() async throws {
+/// Health woke the app thousands of times for questions that had no new answer. The runs are read for their best
+/// stretches in the same order as in `AppModel.readOlder`.
+@Test(arguments: [true, false])
+func aReadWithNothingNewAsksNextToNothing(_ hasSamples: Bool) async throws {
     let phone = try Phone()
     let start = now.addingTimeInterval(-3 * 3_600)
     let run = HealthWorkout(
         id: UUID(), kind: .run, start: start, end: start.addingTimeInterval(2_400), timeZone: zone,
         source: "com.apple.health", km: 6, averageHeartRate: 140)
     let (health, nights, days) = (FakeHealth(person.all + [run]), FakeNights(at: now), FakeDays(usual))
+    let distances = FakeDistances(person.all + [run])
+    // Then more of it can still come in, and it is looked at again whenever the user opens the app.
+    if !hasSamples { await distances.set(empty: [run]) }
     func asked(at time: Date, isWake: Bool = false) async throws -> Int {
         func sum() async -> Int {
             await health.questions + nights.questions + nights.asked.count + days.questions
         }
         let before = await sum()
+        let file = LocalStateFile(beside: phone.url, of: phone.store, now: now)
         let past = PastImport(
-            into: phone.store, workouts: health, nights: nights, days: days,
-            file: LocalStateFile(beside: phone.url, of: phone.store, now: now), own: "com.example.app")
+            into: phone.store, workouts: health, nights: nights, days: days, file: file,
+            own: "com.example.app")
+        let efforts = EffortImport(into: phone.store, from: distances, file: file)
         try await past.readRecent(now: time, in: zone)
+        try await efforts.run(days: EffortImport.freshDays, skipsSeen: isWake, now: time, in: zone)
         try await past.readOlder(now: time, in: zone, isWake: isWake)
-        return await sum() - before
+        try await efforts.run(skipsSeen: true, now: time, in: zone)
+        // For the workout, and for its samples.
+        let runs = 2 * (await distances.newlyAsked().count)
+        return await sum() - before + runs
     }
     #expect(try await asked(at: now) > HealthKind.all.count)
-    #expect(try await asked(at: now.addingTimeInterval(1_800)) <= 10)
+    #expect(try await asked(at: now.addingTimeInterval(1_800)) <= (hasSamples ? 10 : 12))
     #expect(try await asked(at: now.addingTimeInterval(3_600), isWake: true) <= 5)
     // Once on the next day everything is asked for.
     let next = try await asked(at: now.addingTimeInterval(86_400), isWake: true)

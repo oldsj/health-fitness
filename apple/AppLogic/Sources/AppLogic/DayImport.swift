@@ -206,13 +206,18 @@ public struct DayImport: Sendable {
                 // what it saved itself. A day more is only another time zone.
                 let mayReadMore = before.isIn && oldest.adding(days: 1) < before.from
                 // So the days that were empty because of it are read like new ones.
-                if sharesMore || mayReadMore || wasShut { try await read(kind, recent...today) }
+                if sharesMore || mayReadMore || wasShut {
+                    try await read(kind, recent...today)
+                    try distancesChanged(kind, on: nil)
+                }
                 if sharesMore || mayReadMore { state.from = recent }
             } else {
                 // Marked first, so that nothing that changes while it reads is missed.
                 let bookmark = try await source.bookmark(of: kind, now: now)
                 try await read(kind, recent...today)
                 state = .init(from: recent, bookmark: bookmark)
+                // Runs that were read before the app was allowed this kind had no samples.
+                try distancesChanged(kind, on: nil)
             }
             (state.sharedFrom, state.oldestAskedOn, state.isShut) = (sharedFrom, today, nil)
             state.oldest = min(state.oldest ?? oldest, oldest)
@@ -241,6 +246,7 @@ public struct DayImport: Sendable {
                     guard let next = try await source.bookmark(of: kind, now: now) else { return }
                     changes = DayChanges(days: [], hasDeleted: true, bookmark: next)
                     progress.kinds[kind.name]!.lastAgain = nil
+                    try distancesChanged(kind, on: nil)
                 }
                 try Task.checkCancellation()
                 // What is older than what was read is still to come, also if all of it was in.
@@ -262,10 +268,22 @@ public struct DayImport: Sendable {
                     days.formUnion((0...today.days(since: first)).map { first.adding(days: $0) })
                 }
                 for part in Self.parts(of: days, most: kind.daysInPart) { try await read(kind, part) }
+                if !changes.days.isEmpty { try distancesChanged(kind, on: changes.days) }
                 bookmark = changes.bookmark
                 progress.kinds[kind.name]!.bookmark = bookmark
                 if !changes.hasMore { return }
                 try save()
+            }
+        }
+
+        /// The runs of these days get another look for their best stretches. `nil`: nobody can tell which days.
+        private func distancesChanged(_ kind: HealthKind, on days: Set<LocalDate>?) throws {
+            guard kind.name == EffortImport.kind else { return }
+            try job.file.update { state in
+                var efforts = state.efforts ?? .init()
+                efforts.changed.formUnion(days ?? [])
+                if days == nil { efforts.isAllChanged = true }
+                state.efforts = efforts
             }
         }
 

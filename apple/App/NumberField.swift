@@ -60,6 +60,8 @@ struct WeightRows: View {
     var prompt = "Not known yet"
     /// The weights that the gym has. Without them any weight is fine.
     var loads: LoadableWeights?
+    /// "Weight added" or "With help" alone isn't a weight yet.
+    var needsNumber = false
     @State private var kind = Kind.body
 
     enum Kind { case body, added, help }
@@ -94,7 +96,8 @@ struct WeightRows: View {
                 }
             }
         }
-        .onAppear { kind = Self.kind(weight) }
+        // A choice without its number yet stays as it is when the row comes back on screen.
+        .onAppear { if weight != nil { kind = Self.kind(weight) } }
     }
 
     private var name: String {
@@ -113,6 +116,7 @@ struct WeightRows: View {
         case .added: weight = weight.map { Weight(milli: abs($0.milli), unit: $0.unit) }
         case .help: weight = weight.map { Weight(milli: -abs($0.milli), unit: $0.unit) }
         }
+        if needsNumber, kind != .body, weight?.milli == 0 { weight = nil }
     }
 
     private var amount: Binding<Int?> {

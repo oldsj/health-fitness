@@ -63,6 +63,8 @@
             "plan_week",
             "planned_session",
             "profile",
+            "result",
+            "run_effort",
             "run_session",
             "workout"
           ]

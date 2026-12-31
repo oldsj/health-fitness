@@ -26,10 +26,7 @@
                 let person = chosen ?? .runner
             #endif
             let years = UserDefaults.standard.integer(forKey: yearsKey)
-            var health = InventedHealth(
-                person, days: years > 0 ? years * 365 : 500, now: .now, calendar: .current)
-            let raceAgo = UserDefaults.standard.integer(forKey: raceKey)
-            if raceAgo > 0 { health.raceAgo = raceAgo }
+            let health = workouts(person)
             let nights = InventedNights(
                 person, lastNight: lastNight ?? .usual, days: years > 0 ? years * 365 : 200, now: .now,
                 calendar: .current)
@@ -43,6 +40,28 @@
                 days
             )
         }
+
+        private static func workouts(_ person: InventedHealth.Person) -> InventedHealth {
+            let years = UserDefaults.standard.integer(forKey: yearsKey)
+            var health = InventedHealth(
+                person, days: years > 0 ? years * 365 : 500, now: .now, calendar: .current)
+            let raceAgo = UserDefaults.standard.integer(forKey: raceKey)
+            if raceAgo > 0 { health.raceAgo = raceAgo }
+            return health
+        }
+
+        /// How far the invented runs got, second by second.
+        static var distances: InventedDistances? {
+            guard isInvented else { return nil }
+            let person = UserDefaults.standard.string(forKey: key).flatMap(InventedHealth.Person.init)
+            return InventedDistances(hasRecords ? [] : workouts(person ?? .runner).all)
+        }
+
+        /// `-records YES` adds the invented history of `InventedRecords`, once. Its runs are the only ones with
+        /// times then.
+        static var hasRecords: Bool { isInvented && UserDefaults.standard.bool(forKey: "records") }
+        /// With that, `-recordYears 6` has six years more of them, some of a place that nobody knows.
+        static var recordYears: Int { UserDefaults.standard.integer(forKey: "recordYears") }
 
         /// The app reads nothing real. As in `health`, without making it.
         static var isInvented: Bool {

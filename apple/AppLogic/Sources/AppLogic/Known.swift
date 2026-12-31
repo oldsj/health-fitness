@@ -12,6 +12,10 @@ public enum Question {
     public static let wrongDistance = "wrong_distance"
     /// About a lift from another app.
     public static let trainedLegs = "trained_legs"
+    /// About a run, or about one exercise in a lift: it is no record. Only `RecordLog` looks at it.
+    public static let notARecord = Answer.notARecord
+    /// Where runs were that Health doesn't say it of. Only `RecordLog` looks at it.
+    static let runPlace = Answer.runPlace
     /// In kilometers. 0 is "I haven't run".
     public static let longestRunKm = "longest_run_km"
     /// About a usual rest day that a missed day opened, on that day: it stays a rest day.
@@ -50,7 +54,9 @@ public struct Known: Sendable {
     /// From Health, each once, oldest first, as far back as the app looks for a pick. Without what the user
     /// left out.
     public let workouts: [Saved<Store::Workout>]
-    public let weekRuns: [FinishedRun]
+    /// Of the last 28 days, oldest first.
+    public let recentRuns: [FinishedRun]
+    public var weekRuns: [FinishedRun] { recentRuns.filter { $0.run.day.weekStart == today.weekStart } }
     public let races: Set<RecordID>
     /// Runs whose distance the user called wrong, so it is unknown.
     public let wrongDistance: Set<RecordID>
@@ -333,7 +339,7 @@ public struct Known: Sendable {
                 status: record.status(on: today, log: log, config: config))
         }
         self.spots = spots
-        weekRuns = history.runs.filter { $0.day.weekStart == today.weekStart && $0.day <= today }
+        recentRuns = history.runs.filter { (0..<28).contains(today.days(since: $0.day)) }
             .sorted { $0.start < $1.start }.map { run in
                 let id = runRecords[run.id]
                 let workout = workouts.first { $0.id == id }
@@ -525,7 +531,7 @@ extension Lift {
 extension [LiftSession] {
     /// Those from a file that are also here as the user logged them in this app, each with ours. Without a time in the
     /// file it is the one of ours of that day, as when the file comes last.
-    fileprivate func ownTwins() -> [RecordID: LiftSession] {
+    func ownTwins() -> [RecordID: LiftSession] {
         let files = filter { $0.imported?.isAlone == false }
         var twins: [RecordID: LiftSession] = [:]
         guard !files.isEmpty else { return [:] }

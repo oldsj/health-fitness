@@ -14,6 +14,10 @@ enum Migrations {
         migrator.registerMigration("5") { db in try db.execute(sql: Goal.table) }
         migrator.registerMigration("6") { db in try db.execute(sql: HealthDay.table) }
         migrator.registerMigration("7") { db in try db.execute(sql: ServerLink.tables) }
+        migrator.registerMigration("8") { db in
+            try db.execute(sql: SavedRunEffort.table)
+            try db.execute(sql: SavedResult.table)
+        }
         return migrator
     }
 

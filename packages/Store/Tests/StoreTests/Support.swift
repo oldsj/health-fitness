@@ -180,6 +180,12 @@ enum Samples {
             Workout(
                 type: "lift", startedAt: moment("03T06:00"), endedAt: moment("03T06:30"),
                 day: day("2026-03-03"), tz: "UTC", sourceBundle: "com.example.lifts"),
+            SavedRunEffort(
+                workoutUUID: device, day: day("2026-03-02"), methodVersion: 1, trusted: true, indoor: false,
+                efforts: [.init(what: "run_mile", seconds: 541.25)]),
+            SavedRunEffort(
+                workoutUUID: other, day: day("2026-03-05"), methodVersion: 1, trusted: false, indoor: nil,
+                efforts: []),
             RunSession(
                 pickID: other, startedAt: moment("04T06:00"), endedAt: moment("04T06:20"),
                 day: day("2026-03-04"), tz: "Europe/Lisbon", indoor: false, activeSeconds: 1090.5, km: 2.75,
@@ -220,6 +226,15 @@ enum Samples {
                 day: day("2026-03-03"), pickID: other, kind: .easier, from: json(#"{"km":8}"#),
                 to: json(#"{"km":5}"#), reason: "tired"),
             UserOverride(day: day("2026-03-04"), kind: .notToday, from: .null),
+            SavedResult(
+                day: day("2026-02-14"), what: "run_5k", valueMilli: 1_623_400, unit: .s, method: "race_clock",
+                race: true, workoutUUID: other, note: "Cold, \"flat\" and windy"),
+            SavedResult(
+                day: day("2026-02-20"), what: "lift_bench_press", valueMilli: -7_500, unit: .kg, reps: 5,
+                method: "lifted", exerciseID: other),
+            SavedResult(
+                day: day("2026-02-21"), what: "jump_broad", valueMilli: 71_250, unit: .in, method: "tape",
+                source: "jump_file", sourceKey: "2026-02-21 broad 71.25"),
             PickStart(pickID: other, day: day("2026-03-02")),
         ] + picks
     }

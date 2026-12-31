@@ -81,6 +81,9 @@ fn fixed_id(kind: &str, body: &Value, sha256: Sha256) -> Option<String> {
         "notice" => &["key", "subject_id"],
         "daily_metric" | "day_feel" => &["day"],
         "pick_start" => &["pick_id"],
+        "run_effort" => &["workout_uuid"],
+        // One that was typed has an ID of its own.
+        "result" if body.get("source").is_some() => &["source", "source_key"],
         // After a session it can't be checked: it can be made before the workout is known.
         "pain_check" if text(body, "moment") == "morning" => &["issue_id", "moment", "day"],
         _ => return None,
@@ -112,6 +115,10 @@ fn wrong_part(kind: &str, body: &Value) -> Option<String> {
         "plan_week" => {
             let sessions = body.get("session_ids")?.items();
             (!is_rising(sessions, as_text)).then(|| "session_ids".into())
+        }
+        "run_effort" => {
+            let efforts = body.get("efforts")?.items();
+            (!is_rising(efforts, |effort| text(effort, "what"))).then(|| "efforts".into())
         }
         "exercise" => Some(format!("rules/{}", wrong_rules(body.get("rules")?)?)),
         "routine_version" => first(body, "workouts", |workout| {

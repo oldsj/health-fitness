@@ -74,7 +74,7 @@ private struct Root: View {
     }
 }
 
-/// The rest of the tabs in docs/ui.md come with their steps. One with nothing in it isn't shown.
+/// Lift is only there for someone who lifts. History is there from the start, because a result can be added.
 private struct Tabs: View {
     @Environment(AppModel.self) private var model
 
@@ -86,11 +86,7 @@ private struct Tabs: View {
             if model.lifts || !model.lifting.workouts.isEmpty {
                 Tab("Lift", systemImage: "dumbbell") { LiftScreen() }
             }
-            #if DEBUG
-                if TestData.isInvented && UserDefaults.standard.bool(forKey: "records") {
-                    Tab("History", systemImage: "clock.arrow.circlepath") { HistoryPage() }
-                }
-            #endif
+            Tab("History", systemImage: "clock.arrow.circlepath") { HistoryPage() }
         }
     }
 }
