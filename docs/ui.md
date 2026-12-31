@@ -327,7 +327,7 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 
 **Workouts.** The workouts in the user's order, their gym, and past lifts until History has them. Drag the exercises into order on the workout page. Each has its sets and next weight. "Start with a simple A and B" makes two to begin from. The shape of the whole workout and hard sets for each muscle group come later. Today links to the workout, its sets and why it’s next.
 
-**Your gym.** Pounds or kilograms, the bar, pairs of each plate, and dumbbells. The usual ones are filled in. A machine's weights and how much an assisted exercise can help belong to the exercise. A weight that can't be loaded says so while it's typed, with the nearest one that can.
+**Your gym.** Pounds or kilograms, the bar, pairs of each plate, and dumbbells. The usual ones are filled in. A machine's weights and how much an assisted exercise can help belong to the exercise. A weight that can't be loaded says so while it's typed, with the nearest one that can. Colors, kinds and [ready-made sets](architecture.md#lifting) of plates are in the rules and the storage already. Their screens wait for a demo.
 
 **Exercise settings.** "All the same", "Top set, then lighter sets" or "Each heavier", later drawn as blocks at their real proportions. Then sets, reps, how much lighter the later sets are, step, what happens after three misses, rests, and swaps for a sore spot. The swap list leaves out exercises that load all the same areas, and says what each one spares.
 

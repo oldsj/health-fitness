@@ -588,7 +588,7 @@ unsent         (peer_id, kind, id, number)                        -- not confirm
 - **Closing an issue** means it was a mistake and was never there. It takes back the signs that are on, with the reason `issue_closed`, and is refused if the user wasn't shown one of them, or an answer with pain above 0. `closing_json` keeps when and where that was, the day, and the answers with pain that they saw. If a sign is on or there is another answer with pain, in the issue or in one of its check-ins, the issue stays open. Reopening it brings back everything that closing took, and nothing the user took back otherwise. Closing and reopening merge by their own time, so another change to the issue can't undo them. An issue that got better isn't closed: `resolved` is a state that `Core` works out.
 - **A new sore spot on the watch** can't be described there, so it isn't an issue. The watch saves an `answer` for the day with the question `new_sore_spot` (`Answer.newSoreSpot`) and the value `true`. `Core` gives no run that day, and the phone asks the user to describe it.
 - **"Yes, but only easy for now"** after an emergency sign is an `answer` with the question `doctor_allows_easy` (`Answer.doctorAllowsEasy`). Its value lists the reports that the user was shown, `[{at, device_id}]`. The reports themselves stay on until a doctor allows everything, so a version of the app that doesn't know this answer sees an open emergency and allows no training. A report that comes later isn't in the list, so it counts in full.
-- **"There is nothing older"** is an `answer` too, with the question `nothing_older_workouts` or `nothing_older_nights` and the value `true`. It holds for good, not only for its day, until a later one says `false`. So do [`rest_reminder` and `rest_seconds`](#how-it-works-on-the-watch), which no pick looks at.
+- **"There is nothing older"** is an `answer` too, with the question `nothing_older_workouts` or `nothing_older_nights` and the value `true`. It holds for good, not only for its day, until a later one says `false`. So do [`rest_reminder` and `rest_seconds`](#how-it-works-on-the-watch), and [`plate_looks`](#lifting), which no pick looks at.
 - **"Keep Tuesday as a rest day"** is an `answer` on that day, with the question `keep_rest` and the value `true`, or `false` once the day is opened again.
 
 ### Where each result lives
@@ -651,6 +651,42 @@ track_state    (track_id, at, source_id, position, state_json, outcome, suggesti
 An imported lift is made of the same events, so it needs no table. [Importing](#importing-stronglifts-history) says how it is marked.
 
 **Versions.** Editing a routine creates a new `routine_version`. A session starts with a copy of everything it needs: the exercises and their rules, the slots, the gym, the settings and the plan. So history never changes when any of them does.
+
+**Plates and their colors.** A plate has a weight and a number of pairs, and can have a color, a kind (bumper, iron or small) and a diameter in millimeters. There can be two of one weight that look different, each with its own pairs. Colors come from a short list and not from free values, so that light, dark and the watch can each draw them. [Which plates go on](recommendation.md#loadable-weights-and-units) is up to the rules, and a color never changes a weight.
+
+*How it is saved.* An app or server from before colors refuses a gym over a field it doesn't know, and every lift with a copy of that gym. So the looks are an `answer` with the question `plate_looks`, which such a version passes on without a word. No pick looks at it. `PlateLooks` in `packages/Store` reads and writes its value:
+
+```json
+{
+  "gym": "0c0c0c0c-0000-4000-8000-000000000031", "unit": "lb", "order": ["iron", "bumper", "small"],
+  "plates": [
+    { "weight": 45000, "pairs": 2, "color": "blue", "kind": "bumper", "diameter_mm": 450 },
+    { "weight": 5000, "pairs": 1 }
+  ]
+}
+```
+
+- Weights are in thousandths, as in the gym. All plates are in it. What isn't known is left out, and so is `order` for the usual one.
+- **The latest answer about a gym counts.** `Writer.saveGym` gives one only if the looks changed.
+- **`Reader.gym`, `liftBook` and `lift` put the looks on the gym.** `find` doesn't. A lift has no looks of its own: it shows those that its gym has now, also if it was started on an older watch, and also long after.
+- **Looks go to plates of the same weight,** so they stay if an older app edits the plates. If one of two alike is gone, the pairs say which one is left. If they don't, both are drawn neutral, like any plate without looks.
+- **The server's tools** don't read gyms yet. One that does has to read this answer too.
+
+*Ready-made sets* are in `PlateSet`, in `apple/AppLogic`. Adding one gives a plate of the same weight that nobody described its look and keeps its pairs. The rest comes with one pair each. Colors, diameters and sources, looked up on December 31, 2026:
+
+| Set | Plates | Source |
+|---|---|---|
+| Competition colors, kg | 25 red, 20 blue, 15 yellow, 10 green. All 450 mm | [IWF rules 2026](https://iwf.sport/wp-content/uploads/downloads/2026/10/IWF-TCRR-2026.pdf), 3.3.3 |
+| Small plates in competition colors, kg | 5 white 230 mm, 2.5 red 210, 2 blue 190, 1.5 yellow 175, 1 green 160, 0.5 white 135 | Colors: the same rules. Diameters: [one maker](https://www.roguefitness.com/rogue-kg-change-plates) |
+| Color bumpers, lb | 55 red, 45 blue, 35 yellow, 25 green. All 450 mm. 15 and 10 black with 0 pairs, because only the third line has them | [Training](https://www.roguefitness.com/rogue-color-lb-training-2-0-plates), [competition](https://www.roguefitness.com/rogue-competition-plates), [Echo](https://www.roguefitness.com/rogue-color-echo-bumper-plate) |
+| Color change plates, lb | 10 white 230 mm, 5 blue 190, 2.5 green 162, 1.25 white 133 | [Change plates](https://www.roguefitness.com/rogue-lb-change-plates) |
+| Color fractional plates, lb | 1 red 130 mm, 0.75 blue 125, 0.5 yellow 120, 0.25 green 120. [An older version](https://blog.roguefitness.com/2011/12/rogue-fractional-plates/) had 1 black, 0.75 red, 0.5 blue, 0.25 white | [Fractional plates](https://www.roguefitness.com/rogue-lb-fractional-plates) |
+| Black bumpers | 45, 35, 25, 15 and 10 lb, or 25, 20, 15, 10 and 5 kg. All 450 mm | [Pounds](https://www.roguefitness.com/gb/rogue-lb-echo-bumper-plates-with-white-text), [kilograms](https://www.roguefitness.com/gb/rogue-echo-bumper-plates-with-white-text-eu) |
+| Iron | 45, 35, 25, 10, 5 and 2.5 lb, or 20, 15, 10, 5, 2.5 and 1.25 kg. Gray, without a diameter: a 25 lb plate is 277 mm across in [one line](https://www.roguefitness.com/rogue-olympic-plates) and 300 in [another](https://www.roguefitness.com/rogue-machined-olympic-plates) of the same maker | The same two pages |
+
+The makers' pages and the rules refuse a program that opens them, so this is their text as a search engine gives it. **[Not confirmed]** in a browser.
+
+*For a bar on video,* `Gym.plateOnVideo` says how wide the largest plate at a weight is and its hue. A plate nobody described counts as the usual 450 mm, as before. One that is smaller than full size and was never measured gives no numbers, and neither does an empty bar. Of several full-size plates it takes the color of the outer one, which hides the others. Nothing calls it yet.
 
 **Which workout is next.** The one done longest ago, with ties in list order. A session counts as done when at least half of its planned work sets were done (`workout_done_share`), counted after any trimming. Below that, the same workout stays next. This is worked out from past sessions, so there is no counter to get out of sync, and a workout that was passed over comes up next by itself. `departure_json` records why the engine left the order, because two of its reasons can't pass over the same workout twice in a row.
 

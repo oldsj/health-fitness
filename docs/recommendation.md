@@ -984,6 +984,7 @@ One signed number: added weight is positive, assistance is negative, plain bodyw
 ### Loadable weights and units
 
 - **Barbell:** bar + 2 × a set of plates the user owns. Plates are set per gym. A step up gives the lightest loadable weight at or above weight + step; everything else but a warm-up rounds to nearest, ties down.
+- **Which plates go on:** the fewest that make the weight, heaviest first. For 25 kg a side from one 20, two 12.5 and two 2.5, that is 12.5 + 12.5 and not 20 + 2.5 + 2.5. Of two ways with as many plates, the one with more bumpers, then iron, then small ones; the user can change that order. After that, the one with the heavier plates. Colors never change which weights can be loaded or what comes next.
 - **Dumbbells:** weight per hand, from the user's list. **Machines:** pin steps.
 - **A cut is always lighter.** If 10% less rounds back to the same weight, take the next one down, if there is one. In another gym, a suggestion is never more than 10% above the planned weight when something lighter can be loaded.
 - Weights are stored exactly as entered, with their unit. Changing unit rounds the *next* suggestion and leaves history alone. 1 lb = 0.45359237 kg.
