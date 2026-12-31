@@ -117,6 +117,13 @@ final class ServerModel {
         Task { await send() }
     }
 
+    /// The user said yes to the list with more on it than when they turned it on.
+    func agree() throws {
+        try sync.agree(now: .now)
+        look(isLifting: isLifting)
+        Task { await send() }
+    }
+
     /// What is here stays, and so does what is there.
     func stop() throws {
         defer {

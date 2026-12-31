@@ -872,7 +872,11 @@ final class AppModel {
 
     /// Where Health data is sent, for the texts that name it. Never a promise about where it stays.
     var whereHealthGoes: String {
-        server?.link?.isOn == true ? " Your workouts and nights are sent to your own server." : ""
+        guard let link = server?.link, link.isOn else { return "" }
+        return link.asksForMore
+            ? " Your workouts and nights are sent to your own server."
+            : " Your workouts, your nights and one value a day of your other readings are sent to your own server. "
+                + "Weight, BMI, lean mass and body fat aren't."
     }
 
     func startSending(with key: ServerKey) async {
@@ -887,6 +891,11 @@ final class AppModel {
     /// The user said that what is on the server is their own.
     func bringTogether(with user: RecordID) {
         _ = attempt("That wasn't saved") { try server?.isOwn(user) }
+    }
+
+    /// The user said yes to the list as it is now, with more on it than when they turned it on.
+    func sendMore() {
+        _ = attempt("That wasn't saved") { try server?.agree() }
     }
 
     func stopSending() {

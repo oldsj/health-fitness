@@ -37,6 +37,17 @@ private struct ServerSection: View {
                 Button("It's mine. Bring them together") { model.bringTogether(with: user) }
                 Button("It isn't mine. Stop sending") { model.stopSending() }
             } else if let link {
+                if link.asksForMore {
+                    Text("There is more to send now").font(.headline)
+                    Text(
+                        """
+                        You said yes to a shorter list. What is new on it isn't sent before you tap the button. \
+                        This is all of it:
+
+                        \(Self.list)
+                        """)
+                    Button("Send my other Apple Health readings there too") { model.sendMore() }
+                }
                 LabeledContent("Sent everything", value: server.isSending ? "Sending…" : link.sentAllAt.words)
                 LabeledContent("Still to send", value: link.waiting == 0 ? "Nothing" : "\(link.waiting)")
                 LabeledContent("Last backup there", value: link.backupAt.words)
@@ -44,7 +55,7 @@ private struct ServerSection: View {
                     Label(warning.words, systemImage: "exclamationmark.triangle")
                 }
                 if let problem { Text(problem.words) }
-                if !link.refused.isEmpty { Text(link.refused.words) }
+                if !link.refused.isEmpty || !link.held.isEmpty { Text(link.refusedWords) }
                 if link.hasUnread {
                     Text(
                         "The server has something from a newer version of the app. Update this one to get it."
@@ -63,16 +74,29 @@ private struct ServerSection: View {
         }
     }
 
-    private static let before = """
-        A second copy of your training, on a server of your own at Cloudflare, sent as you go. These go there:
-
+    /// All that goes there, and what doesn't. `Kind.serverList` says which list has a kind first: a change here that
+    /// adds anything needs the next number there, so that everyone is asked again.
+    private static let list = """
         Your workouts, with times, distance, splits, average heart rate and effort. Every set you lift. Your best \
         times over a distance, and the results you add. Your nights, with sleep, heart rate and HRV. How you \
         feel, your sore spots, and what a doctor or physio said about them. Your answers and notes, your week, \
         your goals, and what the app picked for each day.
 
-        Body weight, routes and your other readings from Apple Health aren't included. Nothing is sent before \
-        you tap the button.
+        One value a day for each of your other readings from Apple Health, with the lowest and highest of the day. \
+        They are what "What it reads" names, such as steps and activity, heart, breathing, blood pressure and \
+        blood glucose, height and waist, food and drink, symptoms, sound and daylight. What you delete in Apple \
+        Health is deleted there too, and is gone from the backups there after 30 days.
+
+        Body weight, body mass index, lean mass and body fat aren't included. Neither are routes, and the single \
+        readings that a day's value is made from.
+        """
+    private static let before = """
+        A second copy of your training and of your Apple Health readings, on a server of your own at Cloudflare, \
+        sent as you go. These go there:
+
+        \(list)
+
+        Nothing is sent before you tap the button.
 
         The key is the service token that was made for this iPhone. It is saved on this iPhone and isn't shown again.
         """
@@ -112,7 +136,9 @@ private struct KeyRows: View {
             Text("It needs both, the Client ID and the Client Secret. Paste one after the other.")
                 .foregroundStyle(.quietText)
         }
-        Button("Send my training, nights, sore spots and answers to my own server at Cloudflare") {
+        Button(
+            "Send my training, nights, sore spots, answers and Apple Health readings to my own server at Cloudflare"
+        ) {
             guard let key else { return }
             (text, isStarting) = ("", true)
             Task {
@@ -168,11 +194,14 @@ extension ServerProblem {
     }
 }
 
-extension [RefusedRecord] {
+extension ServerLink {
     /// "The server didn't take 2 lift entries and 1 gym. They are still here. The server has to be updated."
-    fileprivate var words: String {
-        let kinds = Dictionary(grouping: self, by: \.kind.words).map { counted($1.count, $0) }.sorted()
-        let why = Set(map(\.reason)).sorted().compactMap { reason -> String? in
+    fileprivate var refusedWords: String {
+        let named = Dictionary(grouping: refused, by: \.kind).mapValues(\.count)
+        let counts = held.merging(named, uniquingKeysWith: +)
+        let kinds = Dictionary(grouping: counts, by: \.key.words)
+            .map { counted($1.map(\.value).reduce(0, +), $0) }.sorted()
+        let why = Set(refused.map(\.reason)).sorted().compactMap { reason -> String? in
             switch reason {
             case "newer_app": "The server has to be updated first."
             case ServerSync.cannotRead: "This app has to be updated first."
@@ -194,6 +223,7 @@ extension Kind {
         case .planWeek, .plannedSession, .firstPlan, .handMove, .issuedPlan: "part of your plan"
         case .notice, .answer: "answer"
         case .dailyMetric: "night"
+        case .healthDay: "Apple Health reading"
         case .workout: "workout"
         case .runSession, .runEffort: "run"
         case .result: "result"
