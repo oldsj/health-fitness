@@ -53,10 +53,13 @@ public struct PastImport: Sendable {
 
     /// Everything before that, and a value a day of every other kind. It does nothing until `readRecent` has got
     /// through once.
+    ///
+    /// - Parameter isWake: Health woke the app, and nobody is looking. What is only for the screens waits.
     public func readOlder(
-        now: Date, in timeZone: TimeZone, onPart: @Sendable (OlderImport.Part) async -> Void = { _ in }
+        now: Date, in timeZone: TimeZone, isWake: Bool = false,
+        onPart: @Sendable (OlderImport.Part) async -> Void = { _ in }
     ) async throws {
-        try await older.run(now: now, in: timeZone, with: days, onPart: onPart)
+        try await older.run(now: now, in: timeZone, with: days, isWake: isWake, onPart: onPart)
     }
 
     public func found(now: Date, in timeZone: TimeZone) throws -> PastFound {

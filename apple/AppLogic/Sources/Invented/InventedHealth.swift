@@ -96,6 +96,13 @@ public struct InventedHealth: HealthSource {
     public func changes(since bookmark: Data) -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) {
         ([], [], bookmark)
     }
+    public func effortChanges(since bookmark: Data?) -> (hasChanged: Bool, bookmark: Data) {
+        (bookmark == nil, Data())
+    }
+    public func averageHeartRate(from: Date, to: Date) -> Double? {
+        all.first { abs($0.start.timeIntervalSince(from)) < 1 && abs($0.end.timeIntervalSince(to)) < 1 }?
+            .averageHeartRate
+    }
     public func sharedFrom() -> Date? {
         person == .newRunner ? now.addingTimeInterval(-30 * 86_400) : nil
     }

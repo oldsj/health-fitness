@@ -72,6 +72,17 @@ public struct HealthKitNights: NightSource {
         return result
     }
 
+    /// Two kinds in one question, as in `changes`: the user was asked about both at once.
+    public func readings(from: Date, to: Date) async throws -> [NightReading] {
+        let time = Self.during(DateInterval(start: from, end: to))
+        let types: [HKSampleType] = [Self.beats, Self.sdnn]
+        return try await HKSampleQueryDescriptor(
+            predicates: types.map { .sample(type: $0, predicate: time) }, sortDescriptors: []
+        ).result(for: store).map {
+            NightReading(id: $0.uuid.uuidString, start: $0.startDate, end: $0.endDate)
+        }
+    }
+
     private static func during(_ night: DateInterval) -> NSPredicate {
         HKQuery.predicateForSamples(withStart: night.start, end: night.end)
     }
@@ -88,8 +99,7 @@ public struct HealthKitNights: NightSource {
         )
     }
 
-    /// Without heart rate, which comes in all day long. `NightImport` reads the newest nights again
-    /// each time because of that.
+    /// Without heart rate, which comes in all day long. `NightImport` looks for that of last night by itself.
     private func changes(after anchor: HKQueryAnchor?, from: Date) async throws -> NightChanges {
         let time = HKQuery.predicateForSamples(withStart: from, end: nil)
         let types: [HKSampleType] = [Self.sleep, Self.beats, Self.sdnn]

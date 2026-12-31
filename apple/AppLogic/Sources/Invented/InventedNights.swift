@@ -129,9 +129,22 @@ public struct InventedNights: NightSource {
     public func heartRate(during night: DateInterval) -> [Reading] {
         nights(from: night.start, to: night.end).flatMap(\.heartRate)
     }
-    public func bookmark(from: Date) -> Data { Data() }
+    public func readings(from: Date, to: Date) -> [NightReading] { Self.readings(nights(from: from, to: to)) }
+    public static func readings(_ nights: [Night]) -> [NightReading] {
+        nights.flatMap { night in
+            night.beats.map { NightReading(id: "beats \($0.start)", start: $0.start, end: $0.start + 60) }
+                + night.sdnn.map { NightReading(id: "sdnn \($0.time)", start: $0.time, end: $0.time + 60) }
+        }
+    }
+    /// Only last night can become another one.
+    public func bookmark(from: Date) -> Data {
+        let last = night(0)
+        return Data("\(last.sleep.count) \(last.beats.count) \(last.beats.first?.beats.last?.time ?? 0)".utf8)
+    }
     public func changes(since bookmark: Data, from: Date) -> NightChanges {
-        NightChanges(added: nil, hasDeleted: false, bookmark: bookmark)
+        let new = self.bookmark(from: from)
+        return NightChanges(
+            added: new == bookmark ? nil : night(0).sleep.first?.start, hasDeleted: false, bookmark: new)
     }
     public func sharedFrom() -> Date? { nil }
     public func oldest() -> Date? {

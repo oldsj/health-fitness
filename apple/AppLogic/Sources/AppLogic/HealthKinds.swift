@@ -91,6 +91,13 @@ public struct HealthKind: Hashable, Sendable {
         case stand = "StandGoal"
     }
 
+    /// The Body screen shows its values, so they are read whenever the user opens the app. All others are read once
+    /// a day. A kind that gets a screen belongs here.
+    var isShown: Bool { Self.shown.contains(name) }
+    static let shown: Set = [
+        "RespiratoryRate", "VO2Max", "OxygenSaturation", "AppleSleepingWristTemperature",
+    ]
+
     /// `nil` if this version of iOS doesn't have it.
     var type: HKObjectType? {
         switch source {

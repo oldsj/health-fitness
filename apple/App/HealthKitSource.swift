@@ -12,6 +12,7 @@ struct HealthKitSource: HealthSource {
     private static let distance = HKQuantityType(.distanceWalkingRunning)
     private static let effort = HKQuantityType(.workoutEffortScore)
     private static let estimatedEffort = HKQuantityType(.estimatedWorkoutEffortScore)
+    private static let perMinute = HKUnit.count().unitDivided(by: .minute())
 
     #if os(iOS)
         /// What the pick is made from.
@@ -84,6 +85,24 @@ struct HealthKitSource: HealthSource {
         )
     }
 
+    func effortChanges(since bookmark: Data?) async throws -> (hasChanged: Bool, bookmark: Data) {
+        let anchor = bookmark.flatMap {
+            try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: $0)
+        }
+        // Without one only those of the last day, or Health would first bring all there are.
+        let day =
+            anchor == nil
+            ? HKQuery.predicateForSamples(withStart: Date(timeIntervalSinceNow: -86_400), end: nil) : nil
+        let result = try await HKAnchoredObjectQueryDescriptor(
+            predicates: [Self.effort, Self.estimatedEffort].map { .quantitySample(type: $0, predicate: day) },
+            anchor: anchor
+        ).result(for: store)
+        return (
+            anchor == nil || !result.addedSamples.isEmpty || !result.deletedObjects.isEmpty,
+            try NSKeyedArchiver.archivedData(withRootObject: result.newAnchor, requiringSecureCoding: true)
+        )
+    }
+
     func sharedFrom() async throws -> Date? {
         try await store.earliestAuthorizedSampleDate(for: [.workoutType()]).values.max()
     }
@@ -144,16 +163,19 @@ struct HealthKitSource: HealthSource {
     /// From the samples of that time, because other apps don't tie them to the workout. For one that is older than
     /// any day the rules look at, what Health has already worked out is enough: there can be thousands of them.
     private func averageHeartRate(during workout: HKWorkout) async throws -> Double? {
-        let perMinute = HKUnit.count().unitDivided(by: .minute())
         if workout.endDate.timeIntervalSinceNow < -Double(DayLog.daysKept + 10) * 86_400,
             let average = workout.statistics(for: Self.heartRate)?.averageQuantity()
         {
-            return average.doubleValue(for: perMinute)
+            return average.doubleValue(for: Self.perMinute)
         }
-        let time = HKQuery.predicateForSamples(withStart: workout.startDate, end: workout.endDate)
+        return try await averageHeartRate(from: workout.startDate, to: workout.endDate)
+    }
+
+    func averageHeartRate(from: Date, to: Date) async throws -> Double? {
+        let time = HKQuery.predicateForSamples(withStart: from, end: to)
         return try await HKStatisticsQueryDescriptor(
             predicate: .quantitySample(type: Self.heartRate, predicate: time), options: .discreteAverage
-        ).result(for: store)?.averageQuantity()?.doubleValue(for: perMinute)
+        ).result(for: store)?.averageQuantity()?.doubleValue(for: Self.perMinute)
     }
 
     /// The user's own rating, or else Apple's estimate.
