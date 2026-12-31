@@ -142,6 +142,9 @@ final class AppModel {
                             TestData.recordYears, into: store, now: .now, calendar: .current)
                     }
                 }
+                if TestData.hasLifts, try store.read({ try $0.workouts() }).isEmpty {
+                    try store.write(now: .now) { try InventedLifts.save($0) }
+                }
             #endif
             try load(isReading: true)
             phase = .ready

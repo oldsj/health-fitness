@@ -213,7 +213,9 @@ struct TodayPage: View {
                                         .padding(.top, 6)
                                 }
                                 if !wide || shown.sets == nil {
-                                    LiftLink(landing: landing?.week.today?.kind == .lift) { showingLift = true }
+                                    LiftLink(landing: landing?.week.today?.kind == .lift) {
+                                        showingLift = true
+                                    }
                                 }
                                 if !wide, let sets = shown.sets {
                                     LiftLines(next: sets).padding(.bottom, 10)

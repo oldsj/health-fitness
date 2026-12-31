@@ -58,11 +58,12 @@ final class Link: NSObject {
 
         var watch: Watch {
             #if DEBUG && targetEnvironment(simulator)
-                // `-watch none` or `noApp`. The simulator never says it.
+                // `-watch ready`, `noApp` or `none`, because a phone's simulator has no watch.
                 if folder != nil { return .ready }
                 switch UserDefaults.standard.string(forKey: "watch") {
                 case "none": return .none
                 case "noApp": return .noApp
+                case "ready": return .ready
                 default: break
                 }
             #endif
@@ -78,7 +79,8 @@ final class Link: NSObject {
     func sayOnScreen(isBusy: Bool) {
         let data = Data([isBusy ? 1 : 0])
         guard isReady, !isSentToFolder([data], .onScreen), session.isReachable else { return }
-        session.sendMessage([Kind.onScreen.rawValue: data], replyHandler: nil, errorHandler: { @Sendable _ in })
+        session.sendMessage(
+            [Kind.onScreen.rawValue: data], replyHandler: nil, errorHandler: { @Sendable _ in })
     }
 
     /// Records, which the system queues until they are delivered, also when this app is closed. If the other
