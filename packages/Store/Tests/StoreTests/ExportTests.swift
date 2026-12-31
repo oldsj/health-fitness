@@ -12,7 +12,7 @@ import Testing
 
     let second = try folder.store("b")
     let result = try second.importFile(file)
-    #expect(result.added == Samples.all.count + 1)
+    #expect(result.added == Samples.copied)
     #expect(try second.export() == file)
     #expect(second.deviceID != first.deviceID)
 
@@ -48,7 +48,7 @@ private func largeFile(in folder: TestFolder) throws -> (Data, count: Int) {
     }
     try store.insert(picks, editedAt: moment("02T07:00"))
     try Samples.fill(store)
-    return (try store.export(), picks.count + Samples.all.count + 1)
+    return (try store.export(), picks.count + Samples.copied)
 }
 
 @Test func importThatFailsMidwayChangesNothing() throws {

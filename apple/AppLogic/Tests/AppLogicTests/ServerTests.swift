@@ -30,6 +30,24 @@ private struct Client {
     func run(at time: Date = now) async -> Bool {
         await sync.run(now: { time }, in: zone, own: "com.example.app")
     }
+    /// This phone's Health has a value on each of the last `days` days, or whatever `value` says for the days ago.
+    func readHealth(
+        _ kind: String = "StepCount", days: Int, at time: Date = now,
+        _ value: (Int) -> Double? = { Double($0 + 1) }
+    ) throws {
+        let first = today.adding(days: 1 - days)
+        let found = (0..<days).compactMap { ago in
+            value(ago).map {
+                HealthDay(kind: kind, day: Day(today.adding(days: -ago)), value: $0, unit: "count")
+            }
+        }
+        try phone.store.write(now: time) {
+            try $0.replaceHealthDays(of: [kind], from: Day(first), through: Day(today), with: found)
+        }
+    }
+    func readings(_ kind: String = "StepCount") throws -> [HealthDay] {
+        try phone.store.read { try $0.healthDays(kind) }
+    }
     var link: ServerLink { get throws { try #require(try phone.store.read { try $0.server() }) } }
     var records: [String] {
         get throws { try phone.store.read { try $0.records().map(\.json.text) }.sorted() }
@@ -38,7 +56,7 @@ private struct Client {
 }
 
 private func invented() throws -> Data {
-    let file = URL(filePath: #filePath).appending(path: "../../../../../vectors/store/export-8.json")
+    let file = URL(filePath: #filePath).appending(path: "../../../../../vectors/store/export-9.json")
     return try Data(contentsOf: file.standardized)
 }
 
@@ -352,6 +370,146 @@ func anAnswerToAnOlderKeyNeverCountsForTheNextOne(cut: FakeServer.Cut?, after go
     #expect(try client.link.hasReadAll && liftsForTheWatch(after(4)).contains(id))
     try store.endLiftsLeftOpen(now: after(5), in: zone)
     #expect(try live().isEmpty && ends(id) == (isFinished ? 2 : 1))
+}
+
+/// More than one request holds, with a week without a connection, and a connection that ends anywhere.
+@Test(arguments: [FakeServer.Cut.beforeTheServer, .beforeTheAnswer])
+func yearsOfReadingsArriveOnceAndComplete(cut: FakeServer.Cut) async throws {
+    let server = FakeServer()
+    let client = try Client(server)
+    try client.fill()
+    try client.readHealth(days: 1_200)
+    server.set { $0.cuts = [nil, nil, cut] }
+    await client.run()
+    // It stopped halfway. What the user says now goes before the rest of the years.
+    #expect(try client.link.waiting > 200)
+    try client.phone.store.write(now: after(1)) { try $0.saveFeel(.ill, on: Day(today)) }
+    let asked = server.requests.count
+    server.set { $0.cuts = [nil, cut] }
+    await client.run(at: after(2))
+    #expect(server.requests[asked].contains(#""kind":"day_feel""#))
+
+    // Every day another value for today, and nothing reaches the server.
+    for day in 1...7 {
+        let time = after(Double(day) * 1_440)
+        server.set { $0.cuts = [.beforeTheServer] }
+        try client.readHealth(days: 10, at: time) { $0 == 0 ? Double(day * 1_000) : Double($0 + 1) }
+        await client.run(at: time)
+    }
+    server.set { $0.cuts = [] }
+    await client.run(at: after(8 * 1_440))
+    #expect(try client.waiting.isEmpty && client.link.sentAllAt == after(8 * 1_440))
+    #expect(try client.readings().count == 1_200 && client.readings().last?.value == 7_000)
+    #expect(try server.records == client.records)
+
+    // Reading the same again sends nothing, and a day that was deleted is gone there too.
+    let before = server.requests.count
+    let same = { (ago: Int) -> Double? in ago == 0 ? 7_000 : Double(ago + 1) }
+    try client.readHealth(days: 1_200, same)
+    #expect(try client.waiting.isEmpty)
+    let id = HealthDay(kind: "StepCount", day: Day(today.adding(days: -600)), value: 0, unit: "").fixedID
+    let all = try client.phone.store.read { try $0.records() }
+    let old = try #require(all.first { $0.id == id })
+    try client.readHealth(days: 1_200, at: after(9 * 1_440)) { $0 == 600 ? nil : same($0) }
+    #expect(try client.waiting.map(\.body) == [nil])
+    await client.run(at: after(9 * 1_440))
+    #expect(try server.requests.count == before + 1 && server.records == client.records)
+
+    // An empty phone gets the others back. Its own Health has nothing yet, which deletes none of them.
+    let second = try Client(server)
+    await second.run(at: after(10 * 1_440))
+    try second.readHealth(days: 1_200, at: after(10 * 1_440)) { _ in nil }
+    #expect(try second.readings() == client.readings() && second.readings().count == 1_199)
+    #expect(try second.waiting.isEmpty && second.records == server.records)
+    // An old copy of the deleted one changes nothing, there or here.
+    try second.phone.store.merge([old])
+    await second.run(at: after(11 * 1_440))
+    #expect(try second.records == server.records && second.readings().count == 1_199)
+}
+
+/// They turned it on when the page named less. That goes on, and nothing else is sent before they say yes to the new
+/// list, whatever happens at the server.
+@Test func onlyWhatTheySaidYesToIsSent() async throws {
+    let server = FakeServer()
+    let client = try Client(server, sends: Set(Kind.allCases).subtracting([.healthDay]))
+    try await client.phone.store.database.write { try $0.execute(sql: "UPDATE server SET list = 1") }
+    let updated = try Client(server, on: client.phone, build: "2", isOn: false)
+    try updated.vault.keep(FakeServer.invented)
+    func sentReadings() -> Bool { server.requests.contains { $0.contains(#""kind":"health_day""#) } }
+
+    try updated.fill()
+    try updated.readHealth(days: 20)
+    await updated.run()
+    #expect(try updated.link.asksForMore && updated.link.waiting == 0 && !updated.link.hasNew)
+    #expect(server.records.contains { $0.contains(#""kind":"lift_event""#) } && !sentReadings())
+    // After a restore everything goes again, but no more than that.
+    server.set { state in (state.store, state.rows, state.last) = (.new(), [:], 0) }
+    try updated.readHealth(days: 20) { Double($0 + 5) }
+    await updated.run(at: after(1))
+    #expect(try !server.records.isEmpty && updated.link.waiting == 0 && !sentReadings())
+
+    try updated.sync.agree(now: after(2))
+    // Only what is new there waits.
+    #expect(try Set(updated.waiting.map(\.kind)) == [.healthDay] && !updated.link.asksForMore)
+    await updated.run(at: after(2))
+    #expect(try updated.waiting.isEmpty && server.records == updated.records && sentReadings())
+}
+
+/// A server from before the readings. It is sent a few, not all of them, and everything else arrives.
+@Test func anOlderServerLosesNothingAndIsNotFlooded() async throws {
+    let server = FakeServer()
+    server.set { $0.refuses = .healthDay }
+    let client = try Client(server)
+    try client.fill()
+    try client.readHealth(days: 1_600)
+    let all = try client.records
+    await client.run()
+    func isReading(_ record: String) -> Bool { record.contains(#""kind":"health_day""#) }
+    #expect(server.records == all.filter { !isReading($0) })
+    let link = try client.link
+    #expect(link.refused.map(\.kind) == [.healthDay] && link.held[.healthDay] == link.waiting - 1)
+    #expect(try link.waiting == all.count(where: isReading) && !link.hasNew && client.records == all)
+    #expect(try link.liftsSent == client.phone.store.read { try $0.liftCount() })
+
+    // Not again within a day, also not a new one.
+    let asked = server.requests.count
+    try client.readHealth(days: 1) { _ in 9_000 }
+    await client.run(at: after(60))
+    #expect(server.requests.count == asked + 1 && !isReading(server.requests[asked]))
+    server.set { $0.refuses = nil }
+    await client.run(at: after(25 * 60))
+    #expect(try client.waiting.isEmpty && client.link.held.isEmpty && server.records == client.records)
+}
+
+/// The weight and what it can be worked out from are read like the rest, and never leave the phone. A new kind of body
+/// reading has to be put on one side here.
+@Test func bodyWeightIsInNothingThatIsSent() async throws {
+    let names = HealthKind.all.flatMap(\.names)
+    let weight: Set = ["BodyMass", "BodyMassIndex", "LeanBodyMass", "BodyFatPercentage"]
+    #expect(Set(names.filter(HealthDay.isWeight)) == weight)
+    #expect(
+        Set(HealthKind.all.filter { $0.group == .body }.flatMap(\.names)).subtracting(weight) == [
+            "Height", "WaistCircumference", "HipCircumference", "BodyTemperature", "BloodGlucose",
+            "ElectrodermalActivity",
+        ])
+
+    let server = FakeServer()
+    let client = try Client(server)
+    for name in names { try client.readHealth(name, days: 2) { _ in 98_765.25 } }
+    #expect(try names.allSatisfy { try client.readings($0).count == 2 })
+    await client.run()
+    #expect(try client.waiting.isEmpty && server.records.count == (names.count - weight.count) * 2)
+    for name in weight {
+        #expect(!server.requests.contains { $0.lowercased().contains("\"\(name.lowercased())\"") }, "\(name)")
+    }
+    // One that a server had all the same isn't taken in, and isn't sent back.
+    let one = HealthDay(kind: "BodyMass", day: Day(today), value: 70, unit: "kg")
+    let there = Record(
+        kind: .healthDay, id: one.fixedID!, editedAt: Moment(now), deviceID: .new(), body: one.json)
+    server.put(there.json)
+    let before = try client.records
+    await client.run(at: after(1))
+    #expect(try client.records == before && client.link.hasUnread && client.waiting.isEmpty)
 }
 
 /// Weight goals, food answers and the daily log will be such kinds.

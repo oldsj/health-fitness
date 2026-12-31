@@ -16,6 +16,8 @@ public enum Kind: String, CaseIterable, Sendable {
     case dailyMetric = "daily_metric"
     case workout
     case runEffort = "run_effort"
+    // Read from Health
+    case healthDay = "health_day"
     // Recorded by our app
     case runSession = "run_session"
     // Only the user knows
@@ -49,6 +51,7 @@ public enum Kind: String, CaseIterable, Sendable {
         case .dailyMetric: DailyMetric.self
         case .workout: Workout.self
         case .runEffort: SavedRunEffort.self
+        case .healthDay: HealthDay.self
         case .runSession: RunSession.self
         case .dayFeel: DayFeel.self
         case .painIssue: PainIssue.self
@@ -75,17 +78,25 @@ public enum Kind: String, CaseIterable, Sendable {
         }
     }
 
-    /// Whether it goes to the user's own server, and is taken from there. Weight goals, food answers and the daily log
+    /// The page that turns the server on names all that goes there, and the user says yes to that list. This is the
+    /// first list with the kind on it. `nil` for one that never goes: weight goals, food answers and the daily log
     /// won't. There is no `default`, so that every new kind has to say it.
-    public var goesToServer: Bool {
+    public var serverList: Int? {
         switch self {
         case .profile, .config, .availability, .goal, .planWeek, .plannedSession, .firstPlan, .handMove,
             .issuedPlan, .notice, .dailyMetric, .workout, .runEffort, .runSession, .dayFeel, .painIssue,
             .painCheck, .visit, .answer, .userOverride, .result, .gym, .exercise, .routineVersion,
             .trackEvent, .liftEvent, .pick, .pickStart:
-            true
+            1
+        case .healthDay: 2
         }
     }
+    /// The list on the page now. A kind that is new there, or more in a kind that is on it, needs the next number, so
+    /// that everyone is asked again.
+    public static let newestServerList = 2
+
+    /// Whether it goes to the user's own server, and is taken from there.
+    public var goesToServer: Bool { serverList != nil }
 
     /// The version of the body's format that this app writes. Raise it with a new schema file, and
     /// teach `upToDate` about the older one.

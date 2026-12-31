@@ -7,7 +7,8 @@ import Synchronization
 /// the server has confirmed the version that is here now. So a try can be cut off anywhere, also by the end of the app,
 /// and the next one sends the same again, which changes nothing that is there already.
 ///
-/// Nothing is sent before the user pasted the phone's key and turned it on.
+/// Nothing is sent before the user pasted the phone's key and turned it on, and then only what was on the list that they
+/// said yes to. `Store` keeps which one that was. What comes from there isn't sending, so it is taken in either way.
 public final class ServerSync: Sendable {
     let store: Store
     private let address: ServerAddress
@@ -44,6 +45,11 @@ public final class ServerSync: Sendable {
         try store.write(now: now) { try $0.turnOffServer() }
         try vault.keep(key)
         try store.write(now: now) { try $0.turnOnServer(at: address.host, sending: sends, build: build) }
+    }
+
+    /// The user said yes to the list as it is now, while it was on with a shorter one.
+    public func agree(now: Date) throws {
+        try store.write(now: now) { try $0.agreeToServerList(sending: sends) }
     }
 
     /// Forgets the key. What is here stays, and so does what is on the server.

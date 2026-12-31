@@ -59,6 +59,7 @@
             "goal",
             "gym",
             "hand_move",
+            "health_day",
             "issued_plan",
             "plan_week",
             "planned_session",

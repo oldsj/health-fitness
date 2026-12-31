@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/health_day.1.json",
+  "description": "What Apple Health has of one kind on one day. Never a sample, and never body weight or what it can be worked out from. The record's ID is made from the kind and the day.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "day",
+    "value",
+    "unit"
+  ],
+  "properties": {
+    "kind": {
+      "description": "The app's name for it, such as StepCount. New ones need no new schema.",
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9]{0,63}$"
+    },
+    "day": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "value": {
+      "description": "The sum, the average or the last one of the day. A day without a value has no record.",
+      "type": "number",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "min": {
+      "description": "Of the readings that an average or a last value was made from.",
+      "type": "number",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "max": {
+      "type": "number",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "unit": {
+      "$ref": "../common.json#/$defs/text"
+    }
+  }
+}

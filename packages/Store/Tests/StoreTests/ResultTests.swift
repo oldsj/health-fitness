@@ -35,7 +35,8 @@ private func rows(_ url: URL, of tables: [String]? = nil) throws -> [String: [St
     let old = try DatabaseQueue(path: folder.file().path)
     try old.writeWithoutTransaction { try $0.execute(sql: sql) }
     try old.close()
-    let before = try rows(folder.file())
+    // Version 9 makes records of the readings, see `theReadingsOfTheVersionBeforeBecomeRecords`.
+    let before = try rows(folder.file()).filter { $0.key != "health_day" }
     #expect(before["lift_event"]?.isEmpty == false && before["lift_set"]?.isEmpty == false)
 
     _ = try folder.store()

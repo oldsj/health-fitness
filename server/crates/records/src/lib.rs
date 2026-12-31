@@ -10,6 +10,7 @@ mod schema;
 mod undo;
 
 pub use checks::Sha256;
+pub use kinds::keeps_versions;
 pub use merge::{Verdict, merged, verdict};
 pub use record::{Record, Refused, read, read_line};
 pub use schema::{Unknown, is_id};

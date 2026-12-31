@@ -13,7 +13,7 @@ export const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 /** An invented export that the phone app wrote, with every kind of record. */
-export const exportFile = read("../../vectors/store/export-8.json");
+export const exportFile = read("../../vectors/store/export-9.json");
 
 /** Cases that the app's tests read too, see vectors/README.md. */
 export const shared = (name: "refused" | "merged"): Loose[] =>

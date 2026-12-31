@@ -69,6 +69,26 @@ it("keeps what was replaced or deleted for 90 days, and shows it to nobody", asy
   expect(await isEmpty(phone.store_id)).toBe(true);
 });
 
+it("keeps no older version of a reading from Apple Health", async () => {
+  const phone = await Phone.register();
+  const reading = inventedOne("health_day");
+  const since = Date.now() - 1000;
+  const first = await save(phone, reading);
+  const later = (day: number) => `2026-05-0${day}T00:00:00.000Z`;
+  const changedOne = { ...reading, edited_at: later(1), body: { ...reading.body, value: 98.5 } };
+  const second = await save(phone, changedOne, first);
+  const gone = deleted(reading, later(2));
+  const third = await save(phone, gone, second);
+
+  expect(await rows({ store: phone.store_id }, "SELECT version FROM kept")).toEqual([]);
+  expect((await putBack(phone, second, third)).status).toBe(404);
+  expect((await changed(phone, since)).changes).toEqual([]);
+  // What says that it was deleted stays, so an older copy can't bring it back.
+  const { results } = (await phone.sync([change(changedOne)])).body;
+  expect(results).toEqual([{ status: "stale", version: third, record: gone }]);
+  expect(JSON.parse(await phone.export()).records).toEqual([gone]);
+});
+
 it("lists what changed, and puts a version back as an edit that every phone takes", async () => {
   const phone = await Phone.register();
   const other = await Phone.register({ user_id: (await userOf(phone)).user_id });

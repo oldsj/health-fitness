@@ -1,14 +1,15 @@
 //! A store's records as they lie in its database, where nobody can read them without our keys. The
 //! table has only what SQL needs: the version, and a keyed hash that finds a kind and ID again.
 //!
-//! A version that was replaced or deleted moves to a table of its own, and stays for 90 days.
+//! A version that was replaced or deleted moves to a table of its own, and stays for 90 days. One of a
+//! reading from Apple Health is gone at once.
 use crate::{
     directory::now,
     fault::{Fault, Outcome},
     runtime::{self, from_hex, hex},
     seal::Keys,
 };
-use records::{Record, moment::DAY_MS};
+use records::{Record, keeps_versions, moment::DAY_MS};
 use std::{cell::Cell, panic::Location};
 use worker::{Env, SqlStorage, SqlStorageValue, State, Storage};
 
@@ -293,11 +294,13 @@ impl Rows {
         }
     }
 
-    /// Writes a record under the next version, in the place of `old`, which is kept.
+    /// Writes a record under the next version, in the place of `old`, which is kept if its kind says so.
     pub fn put(&self, record: &Record, old: Option<Row>) -> Outcome<i64> {
         let version = self.last_version()? + 1;
-        if let Some(row) = old {
+        if let Some(row) = &old {
             self.delete(row.version)?;
+        }
+        if let Some(row) = old.filter(|row| keeps_versions(&row.kind)) {
             let kept = Kept {
                 row,
                 replaced_at: now(),

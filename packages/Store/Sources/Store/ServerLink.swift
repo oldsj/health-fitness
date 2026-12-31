@@ -11,6 +11,8 @@ public struct ServerLink: Hashable, Sendable {
     public let isOn: Bool
     /// The server that they said yes to. Another one in a later build counts as off.
     public let host: String
+    /// The list of what goes there that they said yes to, see `Kind.serverList`. What only a newer one has isn't sent.
+    public let list: Int
     /// Drawn anew each time they turn it on, so that what an older key was asked for never counts for the next one.
     public let turn: RecordID
     /// Whose data the server has. It stays when sending is stopped, so that a key of someone else can't bring two
@@ -41,9 +43,14 @@ public struct ServerLink: Hashable, Sendable {
     public let waiting: Int
     /// Those that it refused, as they are now. One that was changed since is only waiting.
     public let refused: [RefusedRecord]
+    /// How many more wait of a kind that the server doesn't know yet. It refused one of them, and the others would only
+    /// be refused too.
+    public let held: [Kind: Int]
 
     /// Something waits that it hasn't refused.
-    public var hasNew: Bool { waiting > refused.count }
+    public var hasNew: Bool { waiting > refused.count + held.values.reduce(0, +) }
+    /// More goes there now than they said yes to.
+    public var asksForMore: Bool { isOn && list < Kind.newestServerList }
 }
 
 /// A record that the server didn't take. It stays here as it is, and on the list.
@@ -52,6 +59,9 @@ public struct RefusedRecord: Hashable, Sendable {
     public let id: RecordID
     /// `invalid`, `too_large` or `newer_app` from the server, or a name of the app's own.
     public let reason: String
+
+    /// The server doesn't know the kind yet, or not in this format.
+    static let unknownThere = "newer_app"
 }
 
 /// A record on its way to the server, with the version of it that this phone last saw there.
@@ -82,6 +92,9 @@ extension ServerLink {
             PRIMARY KEY (kind, id)
         ) STRICT, WITHOUT ROWID;
         """
+
+    /// Version 9. Whoever turned it on before that said yes to the first list.
+    static let listColumn = "ALTER TABLE server ADD COLUMN list INTEGER NOT NULL DEFAULT 1"
 }
 
 extension Reader {
@@ -92,22 +105,28 @@ extension Reader {
         guard let beganAt = date("began_at"), let turn = RecordID(row["turn"]) else {
             throw StoreError.damaged("server")
         }
-        let refused = try Row.fetchAll(db, sql: "SELECT * FROM server_refused ORDER BY kind, id")
+        let rows = try Row.fetchAll(db, sql: "SELECT * FROM server_refused ORDER BY kind, id")
+        let refused = try rows.compactMap { row -> RefusedRecord? in
+            guard let kind = Kind(rawValue: row["kind"]), let id = RecordID(row["id"]),
+                try record(kind, id)?.version == row["hash"]
+            else { return nil }
+            return RefusedRecord(kind: kind, id: id, reason: row["reason"])
+        }
+        let unknown = Set(
+            rows.filter { $0["reason"] == RefusedRecord.unknownThere }.map { $0["kind"] as String })
+        let held = try unknown.compactMap(Kind.init).map { kind in
+            (kind, try waiting(kind) - refused.count { $0.kind == kind })
+        }
         return ServerLink(
-            isOn: row["is_on"], host: row["host"], turn: turn,
+            isOn: row["is_on"], host: row["host"], list: row["list"], turn: turn,
             userID: (row["user_id"] as String?).flatMap(RecordID.init),
             asksAbout: (row["asks_about"] as String?).flatMap(RecordID.init),
             storeID: (row["store_id"] as String?).flatMap(RecordID.init), cursor: row["cursor"],
             hasReadAll: row["has_read_all"], beganAt: beganAt, sentAllAt: date("sent_all_at"),
             liftsSent: row["lifts_sent"],
             backupAt: date("backup_at"), problem: row["problem"], hasUnread: row["unread_from"] != nil,
-            waiting: try waiting(),
-            refused: try refused.compactMap { row in
-                guard let kind = Kind(rawValue: row["kind"]), let id = RecordID(row["id"]),
-                    try record(kind, id)?.version == row["hash"]
-                else { return nil }
-                return RefusedRecord(kind: kind, id: id, reason: row["reason"])
-            })
+            waiting: try waiting(), refused: refused,
+            held: Dictionary(uniqueKeysWithValues: held).filter { $0.value > 0 })
     }
 
     /// Whether sending is still on as it was when `link` was read. The user can have stopped it since, and begun again
@@ -162,7 +181,8 @@ extension Writer {
 
     // MARK: On and off
 
-    /// The user turned sending on. Everything of these kinds goes on the list, and nothing is known of a store yet.
+    /// The user turned sending on, on the page with the newest list. Everything of these kinds waits to be sent now, and
+    /// nothing is known of a store yet.
     ///
     /// - Parameters:
     ///   - host: Of the server. Another one has other users, so what was known of the last one's says nothing.
@@ -174,14 +194,38 @@ extension Writer {
         try db.execute(
             sql: """
                 INSERT OR REPLACE INTO server
-                (one, is_on, host, turn, user_id, cursor, has_read_all, began_at, lifts_sent, app_build)
-                VALUES (1, 1, ?, ?, ?, 0, 0, ?, 0, ?)
+                (one, is_on, host, turn, user_id, cursor, has_read_all, began_at, lifts_sent, app_build, list)
+                VALUES (1, 1, ?, ?, ?, 0, 0, ?, 0, ?, ?)
                 """,
             arguments: [
                 host, RecordID.new().text, last?.host == host ? last?.userID?.text : nil, now.text, build,
+                Kind.newestServerList,
             ])
         try forgetServerVersions()
-        try connect(to: ServerLink.peer, sending: kinds)
+        try connect(to: ServerLink.peer, sending: agreed(kinds))
+    }
+
+    /// The user said yes to the newest list, while it was on with a shorter one.
+    public func agreeToServerList(sending kinds: Set<Kind>) throws {
+        try db.execute(sql: "UPDATE server SET list = ? WHERE is_on", arguments: [Kind.newestServerList])
+        try listNewKinds(kinds)
+    }
+
+    /// Of these kinds, those that the user said yes to.
+    private func agreed(_ kinds: Set<Kind>) throws -> Set<Kind> {
+        let list = try Int.fetchOne(db, sql: "SELECT list FROM server WHERE is_on") ?? 0
+        return kinds.filter { $0.serverList.map { $0 <= list } ?? false }
+    }
+
+    /// What goes there for the first time waits to be sent now. The rest is on its way already.
+    private func listNewKinds(_ kinds: Set<Kind>) throws {
+        let takes = try String.fetchOne(
+            db, sql: "SELECT takes FROM peer WHERE id = ?", arguments: [ServerLink.peer.text])
+        let old = Set((takes ?? "").split(separator: " ").compactMap { Kind(rawValue: String($0)) })
+        let kinds = try agreed(kinds)
+        if takes == nil || old != kinds {
+            try connect(to: ServerLink.peer, sending: kinds, listing: kinds.subtracting(old))
+        }
     }
 
     /// The user stopped sending. What is here stays, and so does what is there.
@@ -202,11 +246,7 @@ extension Writer {
     /// Call it before each try. After an update of the app, what it sends for the first time goes on the list, and
     /// what the last version couldn't read or send gets another chance.
     public func prepareServer(sending kinds: Set<Kind>, build: String) throws {
-        let takes = try String.fetchOne(
-            db, sql: "SELECT takes FROM peer WHERE id = ?", arguments: [ServerLink.peer.text])
-        if takes.map({ Set($0.split(separator: " ").map(String.init)) }) != Set(kinds.map(\.rawValue)) {
-            try connect(to: ServerLink.peer, sending: kinds)
-        }
+        try listNewKinds(kinds)
         guard try String.fetchOne(db, sql: "SELECT app_build FROM server") != build else { return }
         try db.execute(sql: "DELETE FROM server_refused")
         try db.execute(
@@ -225,7 +265,7 @@ extension Writer {
                 UPDATE server SET user_id = ?, store_id = ?, cursor = 0, has_read_all = 0, began_at = ?,
                 sent_all_at = NULL, lifts_sent = 0, backup_at = NULL, problem = NULL, unread_from = NULL
                 """, arguments: [user.text, store.text, now.text])
-        try connect(to: ServerLink.peer, sending: kinds)
+        try connect(to: ServerLink.peer, sending: agreed(kinds))
     }
 
     /// The data there can be somebody else's, so the user is asked before anything else happens.
@@ -250,41 +290,56 @@ extension Writer {
     // MARK: Sending
 
     /// The next records for the server, in the order they were saved, so that a stop sign goes before the pick that
-    /// knows it. Those that it refused a short while ago are left out, unless they have changed since.
+    /// knows it. The readings come last: years of them must not hold up what somebody just said or lifted. Those that
+    /// it refused a short while ago are left out, unless they have changed since.
     public func changesForServer(most: Int = 500, mostBytes: Int = 4_000_000) throws -> [ServerChange] {
-        let rows = try Row.fetchCursor(
-            db,
-            sql: """
-                SELECT u.kind, u.id, v.version, r.hash, r.at FROM unsent u
-                LEFT JOIN server_version v ON v.kind = u.kind AND v.id = u.id
-                LEFT JOIN server_refused r ON r.kind = u.kind AND r.id = u.id
-                WHERE u.peer_id = ? ORDER BY u.number
-                """, arguments: [ServerLink.peer.text])
         var (changes, tooLarge): ([ServerChange], [Record]) = ([], [])
         var bytes = 0
-        while changes.count < most, let row = try rows.next() {
-            guard let kind = Kind(rawValue: row["kind"]), let id = RecordID(row["id"]),
-                let record = try reader.record(kind, id)
-            else { continue }
-            if let hash = row["hash"] as String?, hash == record.version,
-                let at = Moment(row["at"] as String)?.date, at <= now.date,
-                now.date.timeIntervalSince(at) < Self.refusedWait
-            {
-                continue
+        let held = try kindsHeld()
+        for isReading in [false, true] {
+            // By number and not by the index, so that only as many rows are read as go out.
+            let rows = try Row.fetchCursor(
+                db,
+                sql: """
+                    SELECT u.kind, u.id, v.version, r.hash, r.at FROM unsent u NOT INDEXED
+                    LEFT JOIN server_version v ON v.kind = u.kind AND v.id = u.id
+                    LEFT JOIN server_refused r ON r.kind = u.kind AND r.id = u.id
+                    WHERE u.peer_id = ? AND (u.kind = ?) = ? ORDER BY u.number
+                    """, arguments: [ServerLink.peer.text, Kind.healthDay.rawValue, isReading])
+            while changes.count < most, let row = try rows.next() {
+                guard let kind = Kind(rawValue: row["kind"]), !held.contains(kind),
+                    let id = RecordID(row["id"]), let record = try reader.record(kind, id)
+                else { continue }
+                if let hash = row["hash"] as String?, hash == record.version, isFresh(row["at"]) { continue }
+                // The server would say the same, but only to a request that it takes at all.
+                if let body = record.body?.text, body.utf8.count > Self.mostBodyBytes {
+                    tooLarge.append(record)
+                    continue
+                }
+                let text = record.json.text
+                // What is around it takes some too.
+                bytes += text.utf8.count + 64
+                guard bytes <= mostBytes || changes.isEmpty else { break }
+                changes.append(ServerChange(record: record, baseVersion: row["version"] ?? 0, text: text))
             }
-            // The server would say the same, but only to a request that it takes at all.
-            if let body = record.body?.text, body.utf8.count > Self.mostBodyBytes {
-                tooLarge.append(record)
-                continue
-            }
-            let text = record.json.text
-            // What is around it takes some too.
-            bytes += text.utf8.count + 64
-            guard bytes <= mostBytes || changes.isEmpty else { break }
-            changes.append(ServerChange(record: record, baseVersion: row["version"] ?? 0, text: text))
+            if bytes > mostBytes { break }
         }
         for record in tooLarge { try serverRefused(record, reason: "too_large") }
         return changes
+    }
+
+    /// Whether the server refused it so short a while ago that it would only do so again.
+    private func isFresh(_ time: String) -> Bool {
+        guard let at = Moment(time)?.date, at <= now.date else { return false }
+        return now.date.timeIntervalSince(at) < Self.refusedWait
+    }
+
+    /// The kinds that the server didn't know a short while ago. Nothing of them is sent meanwhile.
+    private func kindsHeld() throws -> Set<Kind> {
+        let rows = try Row.fetchAll(
+            db, sql: "SELECT kind, at FROM server_refused WHERE reason = ?",
+            arguments: [RefusedRecord.unknownThere])
+        return Set(rows.filter { isFresh($0["at"]) }.compactMap { Kind(rawValue: $0["kind"]) })
     }
 
     /// The server has exactly this version of the record. It is done only if nothing changed here meanwhile.
@@ -307,7 +362,16 @@ extension Writer {
     }
 
     /// The record stays here and on the list.
+    ///
+    /// Of a kind that the server doesn't know, one stands for all. An older server would otherwise be sent years of
+    /// readings, only to refuse each.
     public func serverRefused(_ record: Record, reason: String) throws {
+        if reason == RefusedRecord.unknownThere {
+            if try kindsHeld().contains(record.kind) { return }
+            try db.execute(
+                sql: "DELETE FROM server_refused WHERE kind = ? AND reason = ?",
+                arguments: [record.kind.rawValue, reason])
+        }
         try db.execute(
             sql: "INSERT OR REPLACE INTO server_refused VALUES (?, ?, ?, ?, ?)",
             arguments: [record.kind.rawValue, record.id.text, record.version, reason, now.text])

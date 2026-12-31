@@ -1,5 +1,6 @@
 //! What changed in a store, and how to undo it. Every version that was replaced or deleted is kept for
-//! 90 days, see rows.rs. It is in no sync, export or backup.
+//! 90 days, see rows.rs. It is in no sync, export or backup. A reading from Apple Health has no older
+//! versions, so it can't be undone and isn't named here.
 use crate::{
     directory::now,
     fault::{Answer, Fault, answer, refuse},
@@ -7,7 +8,7 @@ use crate::{
     runtime,
 };
 use records::{
-    NotPutBack, Verdict, json,
+    NotPutBack, Verdict, json, keeps_versions,
     moment::{self, DAY_MS},
     put_back, verdict,
 };
@@ -50,7 +51,7 @@ pub fn changed(rows: &Rows, since: i64, below: Option<i64>) -> Answer {
         if row.came_at < since - DAY_MS {
             break;
         }
-        if row.came_at <= since {
+        if row.came_at <= since || !keeps_versions(&row.kind) {
             continue;
         }
         if changes.len() == PAGE {

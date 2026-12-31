@@ -533,6 +533,11 @@ public final class Writer {
     /// From now on, keeps a list of what `peer` hasn't confirmed, for these kinds. It starts with
     /// everything there is of them. Use the other device's ID, or one for the server.
     public func connect(to peer: RecordID, sending kinds: Set<Kind>) throws {
+        try connect(to: peer, sending: kinds, listing: kinds)
+    }
+
+    /// - Parameter new: Of those, the kinds that everything goes on the list of. The others are on it already.
+    func connect(to peer: RecordID, sending kinds: Set<Kind>, listing new: Set<Kind>) throws {
         try db.execute(
             sql: "INSERT INTO peer VALUES (?, ?) ON CONFLICT DO UPDATE SET takes = excluded.takes",
             arguments: [peer.text, kinds.map(\.rawValue).sorted().joined(separator: " ")])
@@ -543,6 +548,7 @@ public final class Writer {
                 try db.execute(sql: "DELETE FROM unsent WHERE peer_id = ? AND kind = ?", arguments: arguments)
                 continue
             }
+            guard new.contains(kind) else { continue }
             for (table, condition) in [
                 (kind.rawValue, "1"), ("deleted_record", "kind = '\(kind.rawValue)'"),
             ] {
@@ -616,7 +622,7 @@ public final class Writer {
         try put(goal, id: id, laterThan: reader.all(Goal.self).map(\.editedAt))
     }
 
-    private func remove(_ kind: Kind, _ id: RecordID) throws {
+    func remove(_ kind: Kind, _ id: RecordID) throws {
         guard kind.body.rule == .latest else { throw StoreError.refused("\(kind.rawValue) is never deleted") }
         guard let old = try reader.record(kind, id), old.body != nil else { return }
         try save(Record(kind: kind, id: id, editedAt: stamp(after: old), deviceID: deviceID, body: nil))
@@ -630,6 +636,9 @@ public final class Writer {
     }
 
     private func write(_ record: Record) throws {
+        let isReading = record.kind == .healthDay
+        // The watch has no use for them, whoever sends them.
+        guard !isReading || role == .phone else { throw StoreError.refused("health_day") }
         let kind = record.kind.rawValue
         let head: [(any DatabaseValueConvertible)?] = [
             record.id.text, record.editedAt.text, record.deviceID.text,
@@ -639,8 +648,13 @@ public final class Writer {
             let names = (["id", "edited_at", "device_id"] + columns.map(\.name)).map(
                 \.quotedDatabaseIdentifier)
             let marks = names.map { _ in "?" }.joined(separator: ", ")
+            // A reading's row says more than its record, and that stays.
+            let update = names.map { "\($0) = excluded.\($0)" }.joined(separator: ", ")
             try db.cachedStatement(
-                sql: "INSERT OR REPLACE INTO \(kind) (\(names.joined(separator: ", "))) VALUES (\(marks))"
+                sql: """
+                    INSERT \(isReading ? "" : "OR REPLACE") INTO \(kind) (\(names.joined(separator: ", ")))
+                    VALUES (\(marks)) \(isReading ? "ON CONFLICT (id) DO UPDATE SET \(update)" : "")
+                    """
             ).execute(arguments: StatementArguments(head + columns.map { Self.value(of: $0, in: fields) }))
             try db.cachedStatement(sql: "DELETE FROM deleted_record WHERE kind = ? AND id = ?")
                 .execute(arguments: [kind, record.id.text])

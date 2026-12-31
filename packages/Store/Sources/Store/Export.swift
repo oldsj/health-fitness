@@ -43,9 +43,16 @@ enum ExportFile {
 }
 
 extension Store {
-    /// Everything, as one file. It holds health information, so the app says so before sharing it.
-    public func export() throws -> Data {
-        try read { ExportFile.write(try $0.records()) }
+    /// Everything but the readings from Apple Health, as one file. It holds health information, so the app says so
+    /// before sharing it.
+    ///
+    /// The readings are many times more than all the rest, and Health has them. Only the user's own server gets them,
+    /// after a yes of its own.
+    public func export() throws -> Data { try export(withReadings: false) }
+
+    /// With the readings, it is the same file as the server's export.
+    func export(withReadings: Bool) throws -> Data {
+        try read { ExportFile.write(try $0.records().filter { withReadings || $0.kind != .healthDay }) }
     }
 
     /// Throws if the file couldn't be brought in again. It changes nothing.

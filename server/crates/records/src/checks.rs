@@ -82,6 +82,7 @@ fn fixed_id(kind: &str, body: &Value, sha256: Sha256) -> Option<String> {
         "daily_metric" | "day_feel" => &["day"],
         "pick_start" => &["pick_id"],
         "run_effort" => &["workout_uuid"],
+        "health_day" => &["kind", "day"],
         // One that was typed has an ID of its own.
         "result" if body.get("source").is_some() => &["source", "source_key"],
         // After a session it can't be checked: it can be made before the workout is known.
@@ -116,6 +117,7 @@ fn wrong_part(kind: &str, body: &Value) -> Option<String> {
             let sessions = body.get("session_ids")?.items();
             (!is_rising(sessions, as_text)).then(|| "session_ids".into())
         }
+        "health_day" => is_weight(text(body, "kind")).then(|| "kind".into()),
         "run_effort" => {
             let efforts = body.get("efforts")?.items();
             (!is_rising(efforts, |effort| text(effort, "what"))).then(|| "efforts".into())
@@ -129,6 +131,18 @@ fn wrong_part(kind: &str, body: &Value) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// The body weight, and what it can be worked out from together with another reading. It goes to no server:
+/// `HealthDay.isWeight` in packages/Store has the same names.
+fn is_weight(kind: &str) -> bool {
+    let names = [
+        "BodyMass",
+        "BodyMassIndex",
+        "LeanBodyMass",
+        "BodyFatPercentage",
+    ];
+    names.iter().any(|name| kind.eq_ignore_ascii_case(name))
 }
 
 /// The place in the first item of a list that has something wrong in it.

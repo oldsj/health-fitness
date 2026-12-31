@@ -6,6 +6,7 @@
 //
 // --days     also fill in this many days of made-up history (default 60)
 // --kb       how big one record of each day is (default 5)
+// --readings how many readings from Apple Health each day has (default 5)
 //
 // It starts its own Worker, on free ports and in a folder of its own, and removes both at the end.
 // Nothing here can reach Cloudflare.
@@ -23,10 +24,11 @@ const { values: options } = parseArgs({
   options: {
     days: { type: "string", default: "60" },
     kb: { type: "string", default: "5" },
+    readings: { type: "string", default: "5" },
   },
 });
 const server = new URL("..", import.meta.url).pathname;
-const invented = readFileSync(join(server, "../vectors/store/export-8.json"), "utf8");
+const invented = readFileSync(join(server, "../vectors/store/export-9.json"), "utf8");
 const folder = mkdtempSync(join(tmpdir(), "restore-check-"));
 const operatorKey = randomBytes(32).toString("base64url");
 const dataKey = randomBytes(32).toString("hex");
@@ -209,17 +211,35 @@ function history(examples, days) {
   );
   return Array.from({ length: days }, (_, index) => {
     const edited_at = new Date(Date.UTC(2020, 0, 1 + index)).toISOString();
-    return daily.map(({ body, ...record }) => ({
+    const day = edited_at.slice(0, 10);
+    const records = daily.map(({ body, ...record }) => ({
       ...record,
       edited_at,
       id: randomUUID(),
-      body: {
-        ...body,
-        day: edited_at.slice(0, 10),
-        ...(record.kind === "answer" && { value: filler }),
-      },
+      body: { ...body, day, ...(record.kind === "answer" && { value: filler }) },
     }));
+    const { body, ...reading } = examples.find((one) => one.kind === "health_day" && one.body);
+    for (let i = 0; i < Number(options.readings); i++) {
+      const kind = `Invented${i}`;
+      const id = madeID("health_day", kind, day);
+      records.push({
+        ...reading,
+        edited_at,
+        id,
+        body: { ...body, kind, day, value: index + i / 8 },
+      });
+    }
+    return records;
   }).flat();
+}
+
+/** The ID that these parts always give, as `RecordID.made` in packages/Store has it. */
+function madeID(...parts) {
+  const text = parts.map((part) => `${part.length}:${part}`).join("");
+  const bytes = createHash("sha256").update(text).digest().subarray(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x80;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  return bytes.toString("hex").replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
 }
 
 /** Every text in a value that is long enough to be found by accident nowhere else. */
