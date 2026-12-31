@@ -8,7 +8,7 @@
     ///     -demo race|strength|starting|back|two        whose plan
     ///     -nights short                                short nights, so today is easier
     ///     -step open|done|skipped|finished             how far today, or the week, is
-    ///     -screen today|week                           phone only
+    ///     -screen today|week                           first screen
     ///     -open Thu                                    phone only: this day's piece
     ///     -play YES                                    phone only: after two seconds the workout is saved
     enum DemoPlan: String, CaseIterable, Identifiable {

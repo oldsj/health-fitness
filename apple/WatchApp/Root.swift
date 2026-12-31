@@ -13,7 +13,7 @@ struct Root: View {
     @State private var wasAway = true
     @Environment(\.scenePhase) private var phase
 
-    private enum PageName: Hashable { case today, steps, feel, spots, change }
+    private enum PageName: Hashable { case today, steps, feel, spots, change, week }
 
     var body: some View {
         NavigationStack {
@@ -96,6 +96,16 @@ struct Root: View {
                 ChangePage(known: known, pick: pick) { (page, model.startsNow) = (.today, $0) }
                     .tag(PageName.change)
             }
+            if let pick = model.pick, !known.hasPossibleClot {
+                let days = known.cells(pick).map { cell in
+                    var day = DayPiece(cell)
+                    if day.state == .today, day.kind == .lift {
+                        day.sets = model.lifting.next?.lift.plan.workSets
+                    }
+                    return day
+                }
+                WeekPage(week: WeekPiece(days: days)).tag(PageName.week)
+            }
         }
         .tabViewStyle(.verticalPage)
     }
@@ -120,6 +130,18 @@ struct Root: View {
     }
 }
 
+/// Last in the Crown order so that the workout controls stay where they were.
+struct WeekPage: View {
+    let week: WeekPiece
+
+    var body: some View {
+        FlatWeek(week)
+            .padding(.horizontal, 4)
+            .navigationTitle("This week")
+            .toolbarTitleDisplayMode(.inline)
+    }
+}
+
 extension Known {
     /// When the phone was last heard from, if that is long ago.
     var lastUpdate: String? {
@@ -139,6 +161,7 @@ private struct PickPage: View {
     @State private var checking: SpotCheck?
     /// What was on screen before the workout was saved, until its piece is in.
     @State private var landing: DayPiece?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isIn = false
     @Environment(WatchModel.self) private var model
 
@@ -198,7 +221,8 @@ private struct PickPage: View {
             onStart?(false)
         }
         .onChange(of: today) { before, now in
-            guard landing == nil, before.id == now.id, before.state == .today, now.state == .done,
+            guard !reduceMotion, landing == nil, before.id == now.id, before.state == .today,
+                now.state == .done,
                 now.kind != .rest
             else { return }
             landing = before

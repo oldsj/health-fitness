@@ -8,10 +8,13 @@
         @State var demo: Demo
         @State private var isSaved = false
         @State private var isLanding = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
             NavigationStack {
-                if let day = demo.week.days.first(where: { $0.weekday == demo.today }) {
+                if UserDefaults.standard.string(forKey: "screen") == "week" {
+                    WeekPage(week: demo.week)
+                } else if let day = demo.week.days.first(where: { $0.weekday == demo.today }) {
                     TodayScreen(
                         day: day, reason: demo.reason, isSaved: isSaved, isIn: isLanding,
                         next: demo.startsHere ? [] : ["Start it in Workout"],
@@ -23,7 +26,7 @@
         private func workoutSaved() async {
             isSaved = true
             try? await Task.sleep(for: .seconds(0.6))
-            withAnimation(.pieceDrop) {
+            withAnimation(reduceMotion ? nil : .pieceDrop) {
                 isLanding = true
             } completion: {
                 demo.step = .done
