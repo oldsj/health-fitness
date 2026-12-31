@@ -90,11 +90,11 @@ struct LiftMenu: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 5) {
-                if let exercise = lifting.exercise(of: lifting.current) {
+                if let set = lifting.current, let exercise = lifting.exercise(of: set) {
                     let name = exercise.plan.name.lowercased()
                     Button("\(exercise.doneWork > 0 ? "Stop" : "Skip") \(name)") {
                         page = nil
-                        lifting.skipExercise()
+                        lifting.skipExercise(of: set)
                     }
                 }
                 Button("Something feels wrong", action: onWrong)
@@ -106,10 +106,10 @@ struct LiftMenu: View {
                         page = .others
                     }
                 }
-                if lifting.current?.role == .warmup {
+                if let set = lifting.current, set.role == .warmup {
                     Button("Skip the warm-up") {
                         page = nil
-                        lifting.skipWarmUps()
+                        lifting.skipWarmUps(of: set)
                     }
                 }
                 if lifting.current != nil {
@@ -196,7 +196,14 @@ struct HeartPage: View {
 
     var body: some View {
         if case .none(let reason)? = lifting.recorder?.heart {
-            Message(title: "No heart rate", text: reason.words) {
+            Message(title: reason == .notAsked ? "Heart rate" : "No heart rate", text: reason.words) {
+                if reason == .notAsked {
+                    Button("Allow Health") {
+                        page = nil
+                        Task { await lifting.askInLift() }
+                    }
+                    .buttonStyle(.main)
+                }
                 if lifting.recorder?.hasFailed == true, lifting.recorder?.mayStart(.asked) == true {
                     Button("Try again") {
                         page = nil
@@ -221,7 +228,9 @@ struct OtherExercises: View {
     var body: some View {
         List {
             ForEach(lifting.others) { exercise in
-                row(exercise, exercise.openWork.first.map(exercise.load)) { lifting.doFirst(exercise) }
+                row(exercise, exercise.openWork.first.map { exercise.load(of: $0) }) {
+                    lifting.doFirst(exercise)
+                }
             }
             ForEach(lifting.resumable) { exercise in
                 row(exercise, words(exercise)) { lifting.resume(exercise) }
@@ -327,7 +336,7 @@ struct WeightPage: View {
                 }
                 Spacer(minLength: 0)
                 Button("Done") {
-                    if let weight { lifting.setWeight(weight) }
+                    if let weight { lifting.setWeight(weight, of: set) }
                     page = nil
                 }
                 .buttonStyle(MainButton(fill: AnyShapeStyle(PieceKind.lift.color), ink: PieceKind.lift.ink))

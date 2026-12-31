@@ -154,6 +154,8 @@ extension LiftRecorder.Heart.Reason {
     var words: String {
         let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "this app"
         return switch self {
+        case .notAsked:
+            "Allow Health, so the watch can save your heart rate and the workout. Your sets are saved either way."
         case .refused:
             """
             The app isn't allowed to save workouts, and the watch only measures for one. To allow it, open Settings \

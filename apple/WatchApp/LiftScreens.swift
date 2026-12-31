@@ -187,9 +187,11 @@ private struct SetScreen: View {
 
     private func weightButton(_ exercise: LiftSession.Exercise, _ room: Room) -> some View {
         let height: CGFloat = room == .all ? 42 : room == .little ? 30 : 28
-        return WeightButton(exercise: exercise, set: set, isResting: isResting) { page = .weight }
-            // It takes what is left over, up to its full size.
-            .frame(minHeight: 26, idealHeight: height, maxHeight: 42)
+        return WeightButton(exercise: exercise, set: set, reps: lifting.reps(of: set), isResting: isResting) {
+            page = .weight
+        }
+        // It takes what is left over, up to its full size.
+        .frame(minHeight: 26, idealHeight: height, maxHeight: 42)
     }
 
     private func restClock(since start: Date) -> some View {
@@ -264,7 +266,9 @@ private struct SetScreen: View {
             Button {
                 page = .heart
             } label: {
-                small(Text("No heart rate \(Image(systemName: "chevron.right"))"), .mainText)
+                let asks = lifting.recorder?.heart == LiftRecorder.Heart.none(.notAsked)
+                let words = asks ? "Allow heart rate" : "No heart rate"
+                small(Text("\(words) \(Image(systemName: "chevron.right"))"), .mainText)
                     // Easier to hit than it looks.
                     .padding(.vertical, 7).contentShape(.rect).padding(.vertical, -7)
             }
@@ -307,14 +311,14 @@ private struct SetScreen: View {
     /// Without a weight there is nothing to log yet.
     private func logButton(_ exercise: LiftSession.Exercise, height: CGFloat) -> some View {
         Button {
-            if set.weight == nil { page = .weight } else { lifting.log() }
+            if set.weight == nil { page = .weight } else { lifting.log(set) }
         } label: {
             if set.weight == nil {
                 Text("Choose the weight").font(.headline)
             } else if lifting.isNotSaved {
                 Text("Not saved. Tap again").font(.headline)
             } else {
-                Label(exercise.reps(set.goal), systemImage: "checkmark")
+                Label(exercise.reps(lifting.reps(of: set)), systemImage: "checkmark")
                     .font(.system(.title2, weight: .heavy).width(.expanded))
             }
         }
@@ -327,7 +331,7 @@ private struct SetScreen: View {
     private func spoken(_ exercise: LiftSession.Exercise) -> String {
         [
             exercise.plan.name, exercise.name(of: set).lowercased(),
-            set.weight.map(exercise.plan.exercise.words), exercise.reps(set.goal),
+            set.weight.map(exercise.plan.exercise.words), exercise.reps(lifting.reps(of: set)),
             set.weight == nil ? "Choose the weight" : "Log it",
         ].compactMap(\.self).joined(separator: ", ")
     }
@@ -376,6 +380,8 @@ private struct LogButton: ButtonStyle {
 private struct WeightButton: View {
     let exercise: LiftSession.Exercise
     let set: LiftSession.Set
+    /// What the button of the set logs.
+    let reps: Int
     /// With the reps, because no button on the screen has them then, and without the mark for a change.
     let isResting: Bool
     let change: () -> Void
@@ -398,26 +404,26 @@ private struct WeightButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel(
             "Weight, \(set.weight.map(exercise.plan.exercise.words) ?? "none yet")"
-                + (isResting ? ", \(exercise.reps(set.goal))" : "") + ". Change")
+                + (isResting ? ", \(exercise.reps(reps))" : "") + ". Change")
     }
 
     /// "122.5 lb × 8"
     private var words: Text {
-        let reps = Text(isResting ? " × \(set.goal)" + (exercise.isSeconds ? " sec" : "") : "")
+        let end = Text(isResting ? " × \(reps)" + (exercise.isSeconds ? " sec" : "") : "")
             .font(.system(.title2, weight: .heavy).width(.expanded).monospacedDigit())
-        guard let weight = set.weight else { return Text("\(Text("No weight yet").font(.headline))\(reps)") }
+        guard let weight = set.weight else { return Text("\(Text("No weight yet").font(.headline))\(end)") }
         let isAdded = exercise.plan.exercise.equipment == .added
         if isAdded, weight.milli == 0 {
             // Words and reps in one size, or the words get too small beside "× 30 sec".
             return Text(
-                "Body weight\(isResting ? " × \(exercise.isSeconds ? "\(set.goal) sec" : "\(set.goal)")" : "")"
+                "Body weight\(isResting ? " × \(exercise.isSeconds ? "\(reps) sec" : "\(reps)")" : "")"
             )
             .font(.system(.title3, weight: .heavy).width(isResting ? .standard : .expanded).monospacedDigit())
         }
         let number = Text((isAdded && weight.milli > 0 ? "+" : "") + weight.number)
             .font(.system(size: 36, weight: .heavy).width(.expanded).monospacedDigit())
         let unit = Text(" " + weight.unit.rawValue + (weight.milli < 0 ? " help" : "")).font(.footnote.bold())
-        return Text("\(number)\(unit)\(reps)")
+        return Text("\(number)\(unit)\(end)")
     }
 }
 
@@ -503,15 +509,16 @@ private struct LastSetLine: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Last set: \(exercise.reps(reps)) done")
                 Spacer(minLength: 0)
-                change("minus", to: reps - lifting.repStep, "One fewer in the last set").disabled(reps == 0)
-                change("plus", to: reps + lifting.repStep, "One more in the last set")
+                change("minus", set, to: reps - lifting.repStep, "One fewer in the last set").disabled(
+                    reps == 0)
+                change("plus", set, to: reps + lifting.repStep, "One more in the last set")
             }
         }
     }
 
-    private func change(_ sign: String, to reps: Int, _ label: String) -> some View {
+    private func change(_ sign: String, _ set: LiftSession.Set, to reps: Int, _ label: String) -> some View {
         Button {
-            lifting.setReps(reps, haptic: .click)
+            lifting.setReps(reps, of: set)
         } label: {
             Image(systemName: sign).frame(width: 14, height: 14)
         }
@@ -597,7 +604,7 @@ private struct ChangeoverScreen: View {
             if let set = lifting.current, let exercise = lifting.exercise(of: set) {
                 Text(exercise.plan.name).font(.system(.title3, weight: .heavy).width(.expanded))
                     .foregroundStyle(PieceKind.lift.color)
-                Text(exercise.load(of: set)).font(.headline)
+                Text(exercise.load(of: set, reps: lifting.reps(of: set))).font(.headline)
                 if room == .all, let gym = lifting.lift?.start.gym,
                     let loading = exercise.plan.exercise.loading(set.weight, in: gym)
                 {
@@ -698,7 +705,7 @@ private struct DimmedLift: View {
                 if let start = lifting.restStart { RestClock(start: start, seconds: lifting.restSeconds) }
                 Text(weight.map(exercise.plan.exercise.words) ?? "No weight yet")
                     .font(.system(size: 34, weight: .medium).width(.expanded).monospacedDigit())
-                Text(exercise.reps(set.goal)).font(.headline).fontWeight(.medium)
+                Text(exercise.reps(lifting.reps(of: set))).font(.headline).fontWeight(.medium)
                 Text(lifting.picked == nil ? exercise.name(of: set) : "Not set yet").font(.footnote)
                 if let loading = exercise.plan.exercise.loading(weight, in: lift.start.gym) {
                     Text(loading).font(.footnote)
