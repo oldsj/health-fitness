@@ -29,4 +29,12 @@ public struct LiftClips: Sendable {
         try directory.setResourceValues(values)
         return directory.appending(path: UUID().uuidString + ".mov")
     }
+
+    /// Works on a movie and then deletes it, whether that gave a result, an error or was canceled.
+    nonisolated(nonsending) public static func using<Result>(
+        _ movie: URL, _ work: nonisolated(nonsending) () async throws -> Result
+    ) async rethrows -> Result {
+        defer { try? FileManager.default.removeItem(at: movie) }
+        return try await work()
+    }
 }

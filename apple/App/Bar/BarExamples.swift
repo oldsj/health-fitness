@@ -39,7 +39,9 @@
                 let sway = [0, 1.65, -1.55][(index + set) % 3] + [0, -0.45, 0.3][set]
                 return cleanRep(peak, top, drop, sway: sway, interrupted: set == 1 && index == 2)
             }
-            return BarSet(exercise: rawValue, weightKG: kg, date: dates[set], shape: .clean, reps: reps)
+            return BarSet(
+                exercise: rawValue, weight: "\(kg.formatted()) kg", date: dates[set], shape: .clean,
+                reps: reps)
         }
 
         private func lowered(_ set: Int, _ kg: Double, _ readings: [(Double, Double)]) -> BarSet {
@@ -71,7 +73,8 @@
                     top: top / 100, low: low / 100, interrupted: false)
             }
             return BarSet(
-                exercise: rawValue, weightKG: kg, date: dates[set], shape: .loweredFirst, reps: reps)
+                exercise: rawValue, weight: "\(kg.formatted()) kg", date: dates[set], shape: .loweredFirst,
+                reps: reps)
         }
     }
 

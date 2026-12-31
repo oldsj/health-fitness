@@ -66,7 +66,8 @@ targets:
     settings:
       configs:
         Debug:
-          INFOPLIST_KEY_NSCameraUsageDescription: Films your lift from the side to show the bar’s path.
+          INFOPLIST_KEY_NSCameraUsageDescription: Films your lift from the side to work out the bar’s path and speed.
+          INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Reads the original of the lift video you pick, to work out the bar’s path and speed. Without this, slow motion comes at the wrong speed.
           INFOPLIST_KEY_NSMotionUsageDescription: Shows how to turn your phone to keep the camera level.
         Release:
           EXCLUDED_SOURCE_FILE_NAMES: pain.json LiftCamera.swift LiftFilming.swift LiftFinder.swift LiftRecorder.swift

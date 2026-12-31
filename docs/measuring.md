@@ -52,14 +52,14 @@ A video that misses one of these gets its reason and no number, where the progra
 
 `tools/bar` adds what only a Mac needs: reading the file with ffmpeg, the report and the command line.
 
-**On the phone,** the package `apple/BarVideo` reads the video with Apple's AVFoundation and lends each frame to the crate, through [the join to Swift](architecture.md#the-join-to-swift). No screen uses it yet. One call does all of it, here for power cleans:
+**On the phone,** the package `apple/BarVideo` reads the video with Apple's AVFoundation and lends each frame to the crate, through [the join to Swift](architecture.md#the-join-to-swift). The debug app's [bar screens](ui.md#lift) use it, in `apple/App/Bar/BarReading.swift`. One call does all of it, here for power cleans:
 
 ```swift
 let cleans = try await BarVideo.cleans(in: AVURLAsset(url: file)) { progress in }
 ```
 
 - **It gives the reps,** each with its path, or throws a `BarError` whose `reason` can be shown as it is. Canceling the task stops it. Nothing is logged, and no frame is written to disk.
-- **`plate` is the plate's circle in the upright picture,** at the moment the first rep begins, to draw over the video: the middle from the left, the middle from the top and the radius, all as parts of the picture's width. If the circle isn't on the rim, the numbers are wrong too. That rep's path starts in its middle, and the radius is half the plate's size, so the path can be drawn with the same numbers. That is rough, because it leaves out how the camera is tilted.
+- **`plate` is the plate's circle in the upright picture,** at the moment the first rep begins, to draw over the video: the middle from the left, the middle from the top and the radius, all as parts of the picture's width. If the circle isn't on the rim, the numbers are wrong too. That rep's path starts in its middle, and the radius is half the plate's size, so the path can be drawn with the same numbers. That is rough, because it leaves out how the camera is tilted. The debug app draws both over that one frame, under "Check the plate". It holds the frame in memory until the result is closed, and writes it nowhere.
 - **Frames are made smaller while they are decoded,** to at most 960 on the long side. A video that lies on its side isn't turned: the edges are.
 - **A video in HDR** is changed to normal colors first, or a plate would look pale. This hasn't been tried with a real one.
 - **The app has to stay in front.** iOS takes the decoder away from an app in the background, and then the reason says so.
@@ -71,7 +71,7 @@ let cleans = try await BarVideo.cleans(in: AVURLAsset(url: file)) { progress in 
 2. Find it as a `PHAsset`. This needs the user's permission for Photos, and they can give it for single videos.
 3. Ask `PHImageManager` for it with [`version = .original`](https://developer.apple.com/documentation/photos/phvideorequestoptionsversion/original), which leaves out every edit, the slow part too.
 
-Filming in the app needs none of this, and neither does a file from the Files app. Steps 1 to 3 come from Apple's documentation, and nobody has tried them with a real slow-motion video yet. A copy that was slowed evenly and saved again at a high frame rate can't be told from an original.
+Filming in the app needs none of this, and neither does a file from the Files app. The debug app does steps 1 to 3 and reads the file where Photos keeps it, without a copy. If the video is only in iCloud, Photos gets it first. This was tried with a drawn clip in the simulator, and not yet with a real slow-motion video. A copy that was slowed evenly and saved again at a high frame rate can't be told from an original.
 
 ### Running the Mac program
 
@@ -274,7 +274,7 @@ Phone on a tripod, about 3 m to the side, at the height of the middle of the lif
 ## Video and motion data
 
 - **Video is worked on where it was filmed.** It isn't sent to a server or a cloud model.
-- **In the debug phone app,** the recorder requires 240 frames a second. The app deletes the recording before showing the example result, on cancel or on leaving. A picked video stays in Photos. The reader and saving the numbers come later.
+- **In the debug phone app,** the recorder requires 240 frames a second. The lean and tilt at the start go into the math. The app deletes the recording as soon as it is measured, refused or canceled, or when the person leaves. A picked video stays in Photos and isn't copied. Saving the numbers comes later: see [what one saved set holds](#what-one-saved-bar-set-holds).
 - **Deleted when you leave the result** in the test app, or sooner if you tap Delete or Save to Photos. Anything left over from a crash is deleted at the next start.
 - **Keeping it** puts it in the user's own Photos. The app says that Photos may copy it to iCloud. It keeps no copy.
 - **Never in sync, a backup, the export file or a log.** Only numbers are stored.
@@ -388,3 +388,13 @@ Read as full text or abstract. Solid for jump height from hand-picked frames. Fa
 **Patents.** Some ways of measuring are patented. This page uses textbook physics and published studies, and copies no app. If the app is ever sold, someone qualified should check first.
 
 **Not confirmed:** what measuring costs in battery (M7), whether motion keeps coming with the wrist down on watchOS 27 (M3 and M7), how fast Vision works through a clip at 240 frames a second, and whether BioCV or the plate pictures may be used for a model inside an app.
+
+## What one saved bar set holds
+
+Not saved yet. It needs its own migration, and takes the place of `set_speed` [above](#for-builders) for the camera. `LoggedBarSet` and `BarReading` in `apple/App/Bar` have all of it, so saving is one call, where the result appears. It is made again if the person changes which set the video is for.
+
+- **Which set:** the ID of the logged set, which gives the lift, exercise, weight, reps and day. One result for each set, and it goes when the set is deleted.
+- **How it was read:** `clean` or `lowered`, the camera, the version of the method, frames a second, tilt, lean if it is known, and whether the phone may have moved. Always rough for now.
+- **For each rep:** peak and average speed (mm/s), the top and the catch or bottom (mm), the time down and up (ms) if it was lowered first, and whether the plate was hidden for a moment.
+- **A thinned path for each rep:** about 60 points of time (ms), sideways, height (mm) and speed (mm/s). Always keep the first, the last, the fastest, the highest and the lowest point. That is about 1 KB a rep.
+- **Never:** the video, the frame under "Check the plate", its name, its place, or its ID in Photos.

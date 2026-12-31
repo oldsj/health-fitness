@@ -2,9 +2,10 @@
     import Design
     import SwiftUI
 
-    struct BarResult<Footer: View>: View {
+    struct BarResult<Heading: View, Footer: View>: View {
         let set: BarSet
         let earlier: [BarSet]
+        @ViewBuilder let heading: () -> Heading
         @ViewBuilder let footer: () -> Footer
         @Environment(\.horizontalSizeClass) private var width
         @Environment(\.dynamicTypeSize) private var type
@@ -13,11 +14,16 @@
         @State private var playing: Date?
         @State private var enlarged = true
         @State private var details = false
+        @State private var checking = false
         @State private var side: LifterSide?
 
-        init(set: BarSet, earlier: [BarSet], @ViewBuilder footer: @escaping () -> Footer) {
+        init(
+            set: BarSet, earlier: [BarSet], @ViewBuilder heading: @escaping () -> Heading,
+            @ViewBuilder footer: @escaping () -> Footer
+        ) {
             self.set = set
             self.earlier = earlier
+            self.heading = heading
             self.footer = footer
             _selected = State(initialValue: set.shape == .clean ? set.reps.indices.first : nil)
         }
@@ -30,7 +36,8 @@
 
         var body: some View {
             BarPage { size in
-                BarHeading(set: set)
+                heading()
+                if let mismatch = set.mismatch { Text(mismatch).font(.subheadline) }
                 BarColumns {
                     figure(
                         height: min(
@@ -45,6 +52,9 @@
             .navigationTitle("Bar path")
             .rough(set)
             .sheet(isPresented: $details) { BarDetails(set: set, selected: selected) }
+            .sheet(isPresented: $checking) {
+                if let still = set.reading?.still { PlateCheck(set: set, still: still) }
+            }
             .onChange(of: reduce) { playing = nil }
             .onDisappear { playing = nil }
         }
@@ -120,11 +130,22 @@
                     } label: {
                         row(set.details, icon: "arrow.up.and.down")
                     }
-                    Divider()
-                    NavigationLink {
-                        BarHistory(set: set, earlier: earlier)
-                    } label: {
-                        row("Earlier sets", icon: "clock.arrow.circlepath")
+                    if set.reading?.still != nil {
+                        Divider()
+                        Button {
+                            checking = true
+                        } label: {
+                            row("Check the plate", icon: "circle.dashed")
+                        }
+                    }
+                    // No set is saved yet, so only an example has earlier ones.
+                    if !earlier.isEmpty {
+                        Divider()
+                        NavigationLink {
+                            BarHistory(set: set, earlier: earlier)
+                        } label: {
+                            row("Earlier sets", icon: "clock.arrow.circlepath")
+                        }
                     }
                     Divider()
                     sidePicker

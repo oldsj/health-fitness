@@ -23,17 +23,17 @@
         }
     }
 
-    struct BarHeading: View {
-        let set: BarSet
+    struct BarHeading<Line: View>: View {
+        let exercise: String
+        @ViewBuilder let line: () -> Line
         @Environment(\.dynamicTypeSize) private var type
 
         var body: some View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(set.exercise).font(.largeTitle.weight(.heavy)).fontWidth(.expanded)
+                    Text(exercise).font(.largeTitle.weight(.heavy)).fontWidth(.expanded)
                         .accessibilityAddTraits(.isHeader)
-                    Text("\(set.weight) · \(set.reps.count) reps")
-                        .font(.title3.weight(.medium)).foregroundStyle(.quietText)
+                    line().font(.title3.weight(.medium)).foregroundStyle(.quietText)
                 }
                 Spacer(minLength: 0)
                 if !type.isAccessibilitySize {
@@ -41,6 +41,39 @@
                         .frame(width: 68).accessibilityHidden(true)
                 }
             }
+        }
+    }
+
+    /// Which set the video belongs to. One tap changes it.
+    struct SetMenu: View {
+        let sets: [LoggedBarSet]
+        @Binding var chosen: LoggedBarSet?
+
+        private var exercises: [String] {
+            sets.map(\.exercise).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        }
+
+        var body: some View {
+            Menu {
+                ForEach(exercises, id: \.self) { exercise in
+                    Picker(exercise, selection: $chosen) {
+                        ForEach(sets.filter { $0.exercise == exercise }) { Text($0.words).tag(Optional($0)) }
+                    }
+                    .pickerStyle(.inline)
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    if let chosen {
+                        Text("\(chosen.words) · \(chosen.day)").multilineTextAlignment(.leading)
+                    } else {
+                        Text("Choose the set").foregroundStyle(.mainText)
+                    }
+                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                }
+                .frame(minHeight: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Changes which set the video is for.")
         }
     }
 
