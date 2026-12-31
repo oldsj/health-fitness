@@ -306,7 +306,7 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 
 ### One lift on the phone and the watch
 
-A lift can be started and logged on the phone, on the watch, or on both at once. `LiftFlow` in `apple/AppLogic` is what is on the screen and what each tap does, and both apps run that one. `LiftModel` on the watch and `PhoneLift` on the phone only add haptics, a timer and Apple Health. No screen on the phone uses it yet: a debug build turns it on with `-phoneLift YES`.
+A lift can be started and logged on the phone, on the watch, or on both at once. `LiftFlow` in `apple/AppLogic` is what is on the screen and what each tap does, and both apps run that one. `LiftModel` on the watch and `PhoneLift` on the phone only add haptics, a timer and Apple Health. In a debug build, `-phoneLift YES` enables the [phone screens](ui.md#lift) and the bar above the tabs that returns to the current set.
 
 **No set is lost, and none counts twice without a question,** because of five rules:
 
