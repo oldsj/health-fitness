@@ -1,5 +1,4 @@
-use crate::{plate, track::Frame};
-use bar::Reason;
+use bar::{Clip, Layout, Picture, Reason};
 use std::{
     io::{BufRead, BufReader},
     path::Path,
@@ -62,14 +61,8 @@ fn timestamps(path: &Path) -> Result<Vec<f64>, Reason> {
 }
 
 // Streaming PPM gives the actual dimensions after rotation and scaling.
-// Keep only the edges. No frame goes to disk.
-fn read_frames(
-    mut pipe: impl BufRead,
-    times: Vec<f64>,
-    color: Option<f32>,
-) -> Result<(Vec<Frame>, plate::XY), Reason> {
-    let mut frames = Vec::new();
-    let mut size = None;
+// The clip keeps only the edges. No frame goes to disk.
+fn read_frames(mut pipe: impl BufRead, times: Vec<f64>, clip: &mut Clip) -> Result<(), Reason> {
     let mut pixels = Vec::new();
     let mut line = String::new();
     for time in times {
@@ -83,7 +76,7 @@ fn read_frames(
         let (w, h) = line.trim().split_once(' ').ok_or(DECODE)?;
         let w: usize = w.parse().map_err(|_| DECODE)?;
         let h: usize = h.parse().map_err(|_| DECODE)?;
-        if w == 0 || h == 0 || w.max(h) > 960 || size.replace((w, h)).is_some_and(|s| s != (w, h)) {
+        if w.max(h) > 960 {
             return Err(DECODE);
         }
         line.clear();
@@ -93,19 +86,15 @@ fn read_frames(
         }
         pixels.resize(w * h * 3, 0);
         pipe.read_exact(&mut pixels).map_err(|_| TIMING)?;
-        frames.push(Frame {
-            time,
-            plates: plate::find(&pixels, w, h, color),
-        });
+        clip.add(time, &Picture::new(&pixels, w, h, w * 3, Layout::Rgb)?)?;
     }
     if pipe.read(&mut [0]).map_err(|_| DECODE)? != 0 {
         return Err(TIMING);
     }
-    let (w, h) = size.ok_or(DECODE)?;
-    Ok((frames, ((w - 1) as f64 / 2., (h - 1) as f64 / 2.)))
+    Ok(())
 }
 
-pub fn load(path: &Path, color: Option<f32>) -> Result<(Vec<Frame>, plate::XY), Reason> {
+pub fn load(path: &Path, clip: &mut Clip) -> Result<(), Reason> {
     let path = path.canonicalize().map_err(|_| DECODE)?;
     if !path.is_file() {
         return Err(DECODE);
@@ -135,15 +124,15 @@ pub fn load(path: &Path, color: Option<f32>) -> Result<(Vec<Frame>, plate::XY), 
     let frames = read_frames(
         BufReader::new(child.stdout.take().ok_or(DECODE)?),
         times,
-        color,
+        clip,
     );
     if frames.is_err() {
         let _ = child.kill();
     }
     let status = child.wait().map_err(|_| DECODE)?;
-    let result = frames?;
+    frames?;
     if !status.success() {
         return Err(DECODE);
     }
-    Ok(result)
+    Ok(())
 }

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/gate", "crates/rules"]
+members = ["crates/bar", "crates/gate", "crates/rules"]
 
 # A panic would close the app in the middle of a workout.
 [workspace.lints.clippy]

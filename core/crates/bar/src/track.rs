@@ -1,7 +1,9 @@
 //! Associate like-colored circles before selecting the moving one. Undo
 //! camera roll and perspective on the edge, then fit in the plane of the bar.
-use crate::plate::{self, Circle, Plate, XY};
-use bar::{Reason, Sample};
+use crate::{
+    Reason, Sample,
+    plate::{self, Circle, Plate, XY},
+};
 
 pub struct Frame {
     pub time: f64,
@@ -87,7 +89,6 @@ pub struct Camera {
     pub lean: f64,
     pub tilt: Option<f64>,
     pub radius: f64,
-    pub sign: f64,
 }
 
 struct Rim {
@@ -126,7 +127,8 @@ impl Rim {
 fn calibrate(rims: &[Rim], cam: &Camera) -> Result<(f64, f64, f64), Reason> {
     let mut b = 0.;
     let mut tilt = cam.tilt.unwrap_or(0.).to_radians();
-    for pass in 0..5 {
+    // How the radius changes with the height, and the middle radius.
+    let sizes = |b: f64, tilt: f64| {
         let mut radii = Vec::new();
         for r in rims.iter().step_by((rims.len() / 180).max(1)) {
             let (c, _) = r.rectified(b, tilt.cos());
@@ -140,9 +142,10 @@ fn calibrate(rims: &[Rim], cam: &Camera) -> Result<(f64, f64, f64), Reason> {
             return Err("The plate is too small or barely moved.");
         }
         let slope = radii.iter().map(|p| (p.0 - y) * (p.1 - mean)).sum::<f64>() / (n * variance);
-        if pass == 4 {
-            return Ok((b, tilt, mean));
-        }
+        Ok((slope, mean))
+    };
+    for _ in 0..4 {
+        let (slope, mean) = sizes(b, tilt)?;
         // A circle fit averages the horizontal and vertical scales. The
         // latter changes twice as fast with height under perspective.
         b += slope / (1.5 * mean);
@@ -154,7 +157,8 @@ fn calibrate(rims: &[Rim], cam: &Camera) -> Result<(f64, f64, f64), Reason> {
             tilt = sin.asin()
         }
     }
-    unreachable!()
+    let (_, mean) = sizes(b, tilt)?;
+    Ok((b, tilt, mean))
 }
 
 pub fn positions(frames: &[&Frame], cam: &Camera) -> Result<(Vec<Sample>, f64), Reason> {
@@ -199,7 +203,7 @@ pub fn positions(frames: &[&Frame], cam: &Camera) -> Result<(Vec<Sample>, f64), 
         if hits < 55 || (free.2 / radius - 1.).abs() > 0.04 {
             continue;
         }
-        samples[*i].position = Some((cam.sign * c.0 * scale, c.1 * scale));
+        samples[*i].position = Some((c.0 * scale, c.1 * scale));
     }
     if clear >= 4 && narrow * 2 > clear {
         return Err("The plate looks narrow. Film square to its side.");

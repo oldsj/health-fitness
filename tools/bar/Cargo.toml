@@ -1,7 +1,15 @@
 [package]
-name = "bar"
+name = "bar-on-mac"
 version = "0.1.0"
 edition = "2024"
 publish = false
+
+[[bin]]
+name = "bar"
+path = "src/main.rs"
+
+[dependencies]
+# All of the measuring. The phone uses the same.
+bar = { path = "../../core/crates/bar" }
 
 [workspace]

@@ -1,5 +1,7 @@
 //! Connected patches seed the circle. Measure its edge again at subpixel
 //! precision so a change in light doesn't change the apparent plate size.
+use crate::{Layout, Picture};
+
 pub type XY = (f64, f64);
 pub type Circle = (f64, f64, f64);
 pub struct Plate {
@@ -8,8 +10,8 @@ pub struct Plate {
     pub hue: f32,
 }
 
-fn hue(p: &[u8; 3]) -> f32 {
-    let (r, g, b) = (p[0] as f32, p[1] as f32, p[2] as f32);
+fn hue([r, g, b]: [u8; 3]) -> f32 {
+    let (r, g, b) = (r as f32, g as f32, b as f32);
     let high = r.max(g).max(b);
     let d = high - r.min(g).min(b);
     if high < 32. || d < 0.38 * high {
@@ -28,8 +30,28 @@ pub fn similar(a: f32, b: f32) -> bool {
     b >= 0. && ((a - b).abs() < 28. || (a - b).abs() > 332.)
 }
 
-pub fn find(rgb: &[u8], w: usize, h: usize, color: Option<f32>) -> Vec<Plate> {
-    let mut mask: Vec<_> = rgb.as_chunks::<3>().0.iter().map(hue).collect();
+/// The hue of each pixel, without the bytes that fill up a row.
+fn hues(picture: &Picture) -> Vec<f32> {
+    let bytes = picture.layout.bytes();
+    let rows = picture.pixels.chunks_exact(picture.row);
+    let rows = rows
+        .take(picture.height)
+        .map(|r| &r[..picture.width * bytes]);
+    match picture.layout {
+        Layout::Rgb => rows
+            .flat_map(|r| r.as_chunks::<3>().0)
+            .map(|p| hue(*p))
+            .collect(),
+        Layout::Bgra => rows
+            .flat_map(|r| r.as_chunks::<4>().0)
+            .map(|p| hue([p[2], p[1], p[0]]))
+            .collect(),
+    }
+}
+
+pub fn find(picture: &Picture, color: Option<f32>) -> Vec<Plate> {
+    let (w, h) = (picture.width, picture.height);
+    let mut mask = hues(picture);
     let mut out = Vec::new();
     let mut stack = Vec::new();
     let mut pixels = Vec::new();
@@ -74,7 +96,7 @@ pub fn find(rgb: &[u8], w: usize, h: usize, color: Option<f32>) -> Vec<Plate> {
         if !(15.0..=(w.min(h) as f64 / 2.)).contains(&c.2) {
             continue;
         }
-        let edge = edges(rgb, w, h, c);
+        let edge = edges(picture, c);
         if edge.len() < 55 {
             continue;
         }
@@ -106,10 +128,12 @@ pub fn find(rgb: &[u8], w: usize, h: usize, color: Option<f32>) -> Vec<Plate> {
 
 // Follow radial lines from the rough center. Use the midpoint of the local
 // color contrast across the rim, including a dark plate or a blurred edge.
-fn edges(rgb: &[u8], w: usize, h: usize, c: Circle) -> Vec<XY> {
+fn edges(picture: &Picture, c: Circle) -> Vec<XY> {
+    let (w, h) = (picture.width, picture.height);
     let chroma = |x: usize, y: usize| {
-        let i = (y * w + x) * 3;
-        let p = &rgb[i..i + 3];
+        let i = y * picture.row + x * picture.layout.bytes();
+        // The order of the colors doesn't matter here.
+        let p = &picture.pixels[i..i + 3];
         (p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2])) as f64
     };
     let mut edge = Vec::new();
@@ -142,6 +166,7 @@ fn edges(rgb: &[u8], w: usize, h: usize, c: Circle) -> Vec<XY> {
     }
     edge
 }
+
 /// Fits a circle to the outer edge, leaving out what doesn't lie on it.
 fn circle(pixels: &[usize], w: usize) -> Circle {
     let n = pixels.len() as f64;
