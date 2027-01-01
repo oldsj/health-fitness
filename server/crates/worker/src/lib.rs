@@ -143,9 +143,15 @@ async fn for_device(
         Device::DeleteAccount => answer(ask(env, &Call::DeleteAccount { user_id }).await?),
         Device::Claude => answer(ask(env, &Call::Claude { user_id }).await?),
         Device::ShareWithClaude => {
-            let body = read_object(request, &["list", "share"]).await?;
+            let body = read_object(request, &["list", "share", "since"]).await?;
             let share = claude::shared(&body)?;
-            answer(ask(env, &Call::ShareWithClaude { user_id, share }).await?)
+            let call = Call::ShareWithClaude {
+                user_id,
+                device_id: caller.device_id,
+                share,
+                saw_since: claude::saw_since(&body)?,
+            };
+            answer(ask(env, &call).await?)
         }
         Device::StopClaude => answer(ask(env, &Call::StopClaude { user_id }).await?),
     }

@@ -946,9 +946,9 @@ One generic table is enough, because sync and backups never look for records by 
 | `GET /v1/devices` | Device | List the user's devices |
 | `DELETE /v1/devices/{id}` | Device | Revoke one |
 | `DELETE /v1/account` | Device | Delete the user's data |
-| `GET /v1/claude` | Device | Whether [Claude](#claude) may ask, since when, which groups it gets, and when it last asked |
-| `PUT /v1/claude` | Device | The person's yes: the number of the `list` they saw, and the groups they `share` |
-| `DELETE /v1/claude` | Device | Switch it off, from the next message on |
+| `GET /v1/claude` | Device | Whether [Claude](#claude) may ask (`on`), which groups it gets, and when it last asked. `since` is when that last changed, also to off, or `null` if it never did |
+| `PUT /v1/claude` | Device | The person's yes: the number of the `list` they saw, the groups they `share`, and the `since` that the phone saw, or `null`. Another list is 409 `other_list`. If `since` is another one by now, it is 409 `changed`, and the phone asks again. If the phone was removed or the account deleted meanwhile, nothing is saved and it is 401 |
+| `DELETE /v1/claude` | Device | Switch it off, from the next message on. It needs no `since` and always counts |
 | `POST /v1/mcp` | A person, signed in with Cloudflare Access for Claude | One message of [Claude's](#claude), and its answer |
 | `GET /v1/health` | Anyone, without a sign-in | Up, and when all stores were last backed up. Nothing about users |
 | `GET /.well-known/oauth-protected-resource` | Anyone, without a sign-in | Where Claude signs in: the address of our team at Cloudflare. Nothing about users |
@@ -1010,7 +1010,7 @@ Claude's own apps can use the tools for [questions](questions.md) and [proposals
 
 **The operator links whoever signed in for that request,** so today only the owner can be linked, to one user. A second person needs another way, which isn't decided. If somebody is removed from the team at Cloudflare and added again, they get a new ID and have to be linked again.
 
-**Limits:** 300 messages and 30 proposals an hour for each user, 64 KB for a message, and about 6 KB for an answer. A request from a web page is refused. The log has the route, the store, the tool's name, sizes and times, and nothing of what was asked or answered.
+**Limits:** 300 messages an hour for each user, and 30 of them proposals. After those 30 Claude can still look things up. 64 KB for a message, and about 6 KB for an answer. A request from a web page is refused. The log has the route, the store, the tool's name, sizes and times, and nothing of what was asked or answered.
 
 **"Today"** is the date in the time zone of the newest record that has one, because Claude doesn't say where the person is.
 
@@ -1032,8 +1032,8 @@ Registering a phone, backing up now and restoring are done by scripts that the o
 | `PUT /v1/ops/users/{id}/store` | Makes a checked store (`store_id`) the current one. The caller also names the store it expects to replace (`replaces`), and a mismatch is refused |
 | `DELETE /v1/ops/stores/{id}` | Deletes a store, or a copy with its user and devices. Refuses the store that a real user has in use |
 | `DELETE /v1/ops/devices/{id}` | Revokes a device, for when the only phone is lost. Then also delete its service token at Cloudflare |
-| `PUT /v1/ops/users/{id}/person` | Links the person who signed in for this request to a user, for [Claude](#claude). A person has one user, and a copy can't be linked |
-| `DELETE /v1/ops/users/{id}/person` | Takes the link away. Claude gets nothing from the next message on |
+| `PUT /v1/ops/users/{id}/person` | Links the person who signed in for this request to a user, for [Claude](#claude). A person has one user, and a copy can't be linked. Unless it was the same person already, Claude is off until a new yes |
+| `DELETE /v1/ops/users/{id}/person` | Takes the link away, and the yes with it. Claude gets nothing from the next message on |
 
 A misspelled or unknown field is refused. A failed restore leaves nothing behind. `bad_backup` means that the file is damaged, so take another. `unknown_key` means that it needs a [data key](#encryption-with-our-own-key) that the Worker doesn't have, so add that one again. `restore_failed` means that something went wrong on the way, so try again.
 

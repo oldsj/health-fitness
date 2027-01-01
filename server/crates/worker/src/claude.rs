@@ -70,7 +70,11 @@ pub fn shared(body: &Value) -> Outcome<Vec<String>> {
     };
     let mut share: Vec<String> = Vec::new();
     for group in groups {
-        let known = Group::ALL.iter().map(|group| group.name());
+        // Nothing has its data yet, and the page doesn't offer it. It opens with a new list.
+        let known = Group::ALL
+            .iter()
+            .filter(|group| **group != Group::WeightAndFood);
+        let known = known.map(|group| group.name());
         let mut known = known.filter(|name| group.as_text() == Some(name));
         match known.next() {
             Some(name) if !share.iter().any(|one| one == name) => share.push(name.into()),
@@ -78,6 +82,15 @@ pub fn shared(body: &Value) -> Outcome<Vec<String>> {
         }
     }
     Ok(share)
+}
+
+/// The `since` that the phone saw before the person said yes, or `null`. It has to say which.
+pub fn saw_since(body: &Value) -> Outcome<Option<String>> {
+    match body.get("since") {
+        Some(Value::Null) => Ok(None),
+        Some(Value::Text(Some(since))) => Ok(Some(since.clone())),
+        _ => bad_request("#/since"),
+    }
 }
 
 /// Access also takes a cookie, so a page somewhere could make a browser send something here. Claude's apps

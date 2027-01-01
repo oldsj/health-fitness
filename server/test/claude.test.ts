@@ -9,6 +9,7 @@ import {
   errorsThatLeft,
   fail,
   guarded,
+  hold,
   type Item,
   invented,
   type Loose,
@@ -75,7 +76,8 @@ async function newPerson(records = invented()) {
   return {
     ...{ phone, user_id, sub, list, store_id: phone.store_id, token: signedIn(sub) },
     sayYes: async (...share: string[]) => {
-      const { status, body } = await phone.call("PUT /v1/claude", { list, share });
+      const { since } = (await phone.call("GET /v1/claude")).body;
+      const { status, body } = await phone.call("PUT /v1/claude", { list, share, since });
       expect([status, body.on, body.share]).toEqual([200, true, share]);
     },
     records: async (): Promise<Item[]> => JSON.parse(await phone.export()).records,
@@ -142,7 +144,9 @@ it("lets only the person's own phone see or change the yes", async () => {
     "the operator": access.token({ sub: ann.sub }),
   };
   for (const route of ["GET /v1/claude", "PUT /v1/claude", "DELETE /v1/claude"]) {
-    const body = route.startsWith("PUT") ? { list: ann.list, share: [SLEEP] } : undefined;
+    const body = route.startsWith("PUT")
+      ? { list: ann.list, share: [SLEEP], since: null }
+      : undefined;
     for (const [why, token] of Object.entries(refused)) {
       const sent = { key: OPERATOR_KEY, body, ...(token !== undefined && { token }) };
       const answer = await call(route, sent);
@@ -246,8 +250,15 @@ it("gives nothing without a yes, then only what is switched on, and nothing once
     expect(await change({ list: list + 1, share: [PAIN] })).toEqual([409, "other_list"]);
     expect(await change({ list: list - 1, share: [PAIN] })).toEqual([409, "other_list"]);
     expect(await change({ share: [PAIN] })).toEqual([409, "other_list"]);
-    for (const share of [undefined, "all", ["everything"], [PAIN, PAIN], [PAIN, 1]]) {
-      expect(await change({ list, share }), String(share)).toEqual([400, "bad_request"]);
+    // The page doesn't offer weight and food yet.
+    const groups = ["all", ["everything"], [PAIN, PAIN], [PAIN, 1], ["weight_and_food"]];
+    const { since } = (await phone.call("GET /v1/claude")).body;
+    for (const share of [undefined, ...groups]) {
+      expect(await change({ list, share, since }), String(share)).toEqual([400, "bad_request"]);
+    }
+    for (const since of [undefined, 1, ""]) {
+      const refused = since === "" ? [409, "changed"] : [400, "bad_request"];
+      expect(await change({ list, share: [PAIN], since }), String(since)).toEqual(refused);
     }
   };
   await setClock(NOON);
@@ -278,7 +289,7 @@ it("gives nothing without a yes, then only what is switched on, and nothing once
   expect(await looked()).toEqual(closed);
   for (const name of names) {
     // There is an exercise called "Hanging knee raise".
-    const closed = /heart_rate|hours_asleep|(?<!Hanging )knee|shin/;
+    const closed = /heart_rate|hours_asleep|(?<!Hanging )knee|shin|tired|feels|felt/;
     expect((await use(token, name, needs(name))).text, name).not.toMatch(closed);
   }
 
@@ -301,6 +312,70 @@ it("gives nothing without a yes, then only what is switched on, and nothing once
   const to = { store_id: restored, replaces: store_id };
   await operate(`PUT /v1/ops/users/${user_id}/store`, to);
   expect((await use(token, "nights")).text).toContain("switched off");
+});
+
+it("takes a yes only if nothing changed since the phone looked, and a no always", async () => {
+  const { phone, token, list } = await newPerson();
+  const look = async () => (await phone.call("GET /v1/claude")).body;
+  const yes = async (since: string | null) => {
+    const { status, body } = await phone.call("PUT /v1/claude", { list, share: [PAIN], since });
+    return [status, status === 200 ? body.on : body.error];
+  };
+  const changed = [409, "changed"];
+  const first = (await look()).since;
+  expect(await yes(first)).toEqual([200, true]);
+  const second = (await look()).since;
+  // The same request once more, as after a lost answer, and a page that never saw a yes.
+  for (const since of [first, null]) expect(await yes(since)).toEqual(changed);
+  expect((await look()).on).toBe(true);
+
+  expect((await phone.call("DELETE /v1/claude")).body.on).toBe(false);
+  for (const since of [first, second, null]) expect(await yes(since)).toEqual(changed);
+  expect(await look()).toEqual({ on: false, list, linked: true, since: expect.any(String) });
+  expect((await use(token, "nights")).text).toContain("switched off");
+  expect((await phone.call("DELETE /v1/claude")).status).toBe(200);
+  expect(await yes((await look()).since)).toEqual([200, true]);
+});
+
+it("ends the yes when another person is linked, or nobody", async () => {
+  const { phone, user_id, sub, token, sayYes } = await newPerson();
+  const isOn = async () => (await phone.call("GET /v1/claude")).body.on;
+  await sayYes(PAIN);
+  await link(user_id, sub);
+  expect(await isOn()).toBe(true);
+
+  const other = crypto.randomUUID();
+  expect((await link(user_id, other)).status).toBe(200);
+  expect(await isOn()).toBe(false);
+  expect(await ask(token)).toEqual(NOBODY);
+  expect((await use(signedIn(other), "sore_spots")).text).toContain("switched off");
+
+  await sayYes(PAIN);
+  await operate(`DELETE /v1/ops/users/${user_id}/person`);
+  expect(await isOn()).toBe(false);
+  await link(user_id, other);
+  expect(await isOn()).toBe(false);
+});
+
+it("saves no yes from a phone that was removed, or for a deleted account, while it was under way", async () => {
+  const ways = {
+    "the phone": ({ device_id }: Phone) => operate(`DELETE /v1/ops/devices/${device_id}`),
+    "the account": (phone: Phone) => phone.call("DELETE /v1/account"),
+  };
+  for (const [what, remove] of Object.entries(ways)) {
+    const { phone, user_id, list } = await newPerson();
+    const { since } = (await phone.call("GET /v1/claude")).body;
+    // After the directory said whose phone it is.
+    const slow = await hold("directory", { skip: 1 });
+    const late = phone.call("PUT /v1/claude", { list, share: [PAIN], since });
+    await slow.reached();
+    await remove(phone);
+    await slow.release();
+    const { status, body } = await late;
+    expect([status, body], what).toEqual(REFUSED);
+    const saved = "SELECT list FROM claude WHERE user_id = ? AND list != 0";
+    expect(await rows("directory", saved, user_id), what).toEqual([]);
+  }
 });
 
 it("lets Claude only read and propose, and only for that person", async () => {
@@ -355,7 +430,7 @@ it("lets Claude only read and propose, and only for that person", async () => {
 it("never opens a reading from Apple Health, whatever is switched on", async () => {
   const { phone, store_id, token, sayYes } = await newPerson();
   expect(await phone.export()).toContain("OxygenSaturation");
-  await sayYes(SLEEP, PAIN, "weight_and_food");
+  await sayYes(SLEEP, PAIN);
   await setClock(NOON);
   // Whoever opens one of these now fails.
   const spoil = "UPDATE record SET sealed = x'00' WHERE is_reading = 1 RETURNING version";
@@ -394,6 +469,7 @@ it("takes nothing from a web page, and only so much in an hour", async () => {
   expect(await ask(token, message("tools/list"))).toEqual([429, { error: "slow_down" }]);
   await count("0", "30");
   expect(await use(token, "propose_week")).toEqual(tooMuch);
+  expect((await use(token, "week")).told).toBe(true);
 });
 
 it("logs nothing that Claude sent or was told, and not who it was", async () => {

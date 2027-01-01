@@ -42,12 +42,12 @@ Each group has a switch, and all are off unless the caller turns them on:
 | Group | What is in it |
 | --- | --- |
 | `sleep_and_heart` | Nights, heart rates, the recovery score, and reasons that come from them |
-| `pain_and_illness` | Sore spots, check-ins, visits, being ill, warning signs, and reasons that come from them |
-| `weight_and_food` | Weight, food and the daily log. No such record exists yet, so today it opens nothing. The switch is ready for them |
+| `pain_and_illness` | Sore spots, check-ins, visits, warning signs, and how the person feels: fine, tired or ill. And reasons that come from them |
+| `weight_and_food` | Weight, food and the daily log. No such record exists yet, so it opens nothing, and the server takes no yes to it. It comes with the data and a new list |
 
 For Claude's own apps, the switches are on the server beside the yes, and each question is answered by what they say at that moment.
 
-An answer names the closed groups it would have used in `not_shared`. If a closed group had a part in a pick, `today` and `goal` say only: "A limit that isn't shared here is on, or may be. The app has the reason." A new reason sounds the same until it is listed.
+An answer names the closed groups it would have used in `not_shared`. If a closed group had a part in a pick, `today` and `goal` say only: "A limit that isn't shared here is on, or may be. The app has the reason." A new reason sounds the same until it is listed, and so does a day with little time, because the page doesn't name when somebody is free. What became of a proposal says it for each day that the app changed, unless the reason is from a group that is open.
 
 ## The page that asks
 
@@ -82,7 +82,9 @@ With the text above, the person sees all of it and shares it themselves. With [t
 
 How the yes works:
 
-- **The phone tells the server** (`PUT /v1/claude`), with the number of the list that the page showed and the groups that are on. Only a registered phone can. The operator can't, and neither can Claude.
+- **The phone tells the server** (`PUT /v1/claude`), with the number of the list that the page showed, the groups that are on, and the `since` that the server gave it last. Only a registered phone can. The operator can't, and neither can Claude.
+- **A yes counts only for what the person saw.** If it was changed or switched off in the meantime, by another phone or an earlier try, the server refuses it, and the page looks again. Switching it off always counts.
+- **It belongs to the person who is linked.** If the operator links somebody else, or nobody, it is off until a new yes.
 - **The server looks at it with every message.** Without a yes no record is opened, and Claude hears only that it is switched off, and where to switch it on. Turning it off counts from the next message.
 - **It counts for one list.** `LIST` in `server/crates/tools` is its number. Whoever lets more out than the page said has to raise it, and then all are off until a new yes. No test checks that yet. A phone that shows an older page is refused.
 - **It isn't a record.** It is in no sync, export or backup, so restoring a backup never switches it on again. Deleting the account deletes it.
