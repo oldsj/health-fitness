@@ -37,6 +37,11 @@ const FOR_PHONES = [
   "GET /v1/export",
   "GET /v1/devices",
   "DELETE /v1/devices/none",
+  "GET /v1/claude",
+  "PUT /v1/claude",
+  "DELETE /v1/claude",
+  // Claude's own address. It has no application yet, so it is shut like the phones' part, which it lies in.
+  "POST /v1/mcp",
 ];
 const FOR_THE_OPERATOR = ["GET /v1/ops/status", "POST /v1/ops/devices", "POST /v1/ops/backups"];
 

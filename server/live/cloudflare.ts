@@ -158,7 +158,7 @@ export async function look(cloud: Cloudflare, settings: Settings): Promise<Seen>
   for (const { name, text } of bindings)
     if (name.startsWith("ACCESS_") && text) seen.vars[name] = text;
   seen.different = [
-    ...differences(expected, readable(bindings), "binding"),
+    ...differences(expected, { ...leftOut(settings), ...readable(bindings) }, "binding"),
     ...differences(
       {
         date: settings.compatibility_date,
@@ -199,6 +199,14 @@ function expectedBindings({ durable_objects, r2_buckets, secrets, vars }: Settin
     ]),
   ]);
 }
+
+/** Cloudflare may not list a setting of Access that is empty. Empty or missing, the Worker lets nobody in. */
+const leftOut = ({ vars }: Settings): Loose =>
+  Object.fromEntries(
+    Object.keys(vars)
+      .filter((name) => name.startsWith("ACCESS_"))
+      .map((name) => [name, "of Access"]),
+  );
 
 const readable = (bindings: Loose[]): Loose =>
   Object.fromEntries(

@@ -400,7 +400,8 @@ async function check({ world, cloud, email }: Session, head: string, place: Plac
     ...access.applications.flatMap((one) =>
       isOpen && !one.id ? [`"${one.want.name}" isn't in Access`] : one.different,
     ),
-    ...Object.keys(wanted).filter((name) => wanted[name] !== vars[name]),
+    // Also one that has to be empty, such as Claude's.
+    ...Object.keys({ ...wanted, ...vars }).filter((name) => wanted[name] !== vars[name]),
     ...(await eventually(world, () => signedOut(world, host, isOpen ? access.team : undefined))),
   ];
   if (wrong.length)
@@ -442,7 +443,7 @@ async function letIn(session: Session, head: string, place: Place): Promise<void
         ? "Lets this phone in for the person who is there already, with all of their data"
         : "Lets this phone in as somebody new, with no data yet",
       isLive
-        ? "FROM THEN ON THIS PHONE SENDS REAL TRAINING DATA, and Cloudflare holds a copy, encrypted"
+        ? "FROM THEN ON THIS PHONE SENDS REAL TRAINING DATA, with what you said yes to from Apple Health, and Cloudflare holds a copy, encrypted"
         : "This is lab: only for the test copy of the app, with invented data",
       `Backups stay ${settings.vars.BACKUP_DAYS_AFTER_DELETE} days after somebody deletes everything`,
     ],
