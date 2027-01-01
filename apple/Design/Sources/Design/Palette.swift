@@ -97,6 +97,9 @@ enum Palette {
                 look.isDark
                 ? Tone(face: RGB(0x394550), ink: RGB(0xD5DFE7))
                 : Tone(face: RGB(0xE0E6EB), ink: RGB(0x526271))
+            #if DEBUG
+                if day.preview?.isColored == true { tone = self.tone(day.kind) }
+            #endif
         case .skipped:
             tone =
                 look.isDark
