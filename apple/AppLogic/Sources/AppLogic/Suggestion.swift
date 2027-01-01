@@ -8,7 +8,7 @@ import Store
 public struct AskedDay: Hashable, Sendable {
     public let day: LocalDate
     /// Without what is done already. Empty is a day off, and `nil` is a day that nobody knows yet: never the same.
-    /// The day of a race has the race, as the plan does.
+    /// The day of a race has the race, as the plan does. Only a lift can be without a length, and a hard run has steps.
     public let workouts: [Proposal.Workout]?
 }
 
@@ -63,7 +63,7 @@ public protocol SuggestionCheck: Sendable {
     func words(for days: [AskedDay], _ known: Known) throws -> [LocalDate: DayWord]
 }
 
-/// Until the real one is there. It has no word for any day, so nothing can be used.
+/// Until the Rust core's is joined to the app. It has no word for any day, so nothing can be used.
 public struct NoCheckYet: SuggestionCheck {
     public init() {}
     public func words(for days: [AskedDay], _ known: Known) -> [LocalDate: DayWord] { [:] }
@@ -232,7 +232,8 @@ extension Suggestion {
             }
             let days = range.map { day in
                 if taken.contains(day) {
-                    return AskedDay(day: day, workouts: smaller[day]?.to ?? changed[day])
+                    return AskedDay(
+                        day: day, workouts: (smaller[day]?.to ?? changed[day]!).map(maker.spelledOut))
                 }
                 let planned = planned(day)
                 let workouts = planned?.compactMap { Proposal.Workout($0) }

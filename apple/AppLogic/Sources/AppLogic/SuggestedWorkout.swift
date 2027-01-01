@@ -129,6 +129,16 @@ struct WorkoutMaker {
     /// The workout in full, whatever the day has room for. To show what was suggested.
     func whole(_ item: Proposal.Workout) -> Core::Workout? { make(item, like: nil, in: WorkoutRoom()) }
 
+    /// The same with what the app would make of it where Claude said nothing: a length, and the steps of a hard run.
+    /// So a check looks at the workout that the day would really have.
+    func spelledOut(_ item: Proposal.Workout) -> Proposal.Workout {
+        guard item.core != .lift, item.steps == nil, item.core == .quality || item.length == .init(),
+            let made = whole(item).flatMap(Proposal.Workout.init)
+        else { return item }
+        return Proposal.Workout(
+            item.kind, session: made.session, length: made.length, steps: made.steps, isLight: item.isLight)
+    }
+
     /// No more than the day has room for.
     ///
     /// - Parameter base: What the rules have for the day, of the same kind. It says what to hold on to, and what a

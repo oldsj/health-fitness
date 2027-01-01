@@ -59,7 +59,7 @@ The rules that pick a workout check each day of the proposal in order, as if the
 
 ### What is used
 
-**Built on the phone, without screens, and only in debug builds.** Until [the check](#how-far-the-check-is) is there, no day has a word, and a day without a word can't be used. `SuggestionFlow` in `apple/AppLogic` is all that the page reads and calls. `SuggestionCheck` is what the check has to fill: every day from today to the Sunday of the last week that would change goes in, and a word with its reasons comes out for each.
+**Built on the phone, without screens, and only in debug builds.** [The check](#how-far-the-check-is) isn't joined to it yet, so no day has a word, and a day without a word can't be used. `SuggestionFlow` in `apple/AppLogic` is all that the page reads and calls. `SuggestionCheck` is what the check has to fill: every day from today to the Sunday of the last week that would change goes in, and a word with its reasons comes out for each. Where Claude gave no length, or no steps for a hard run, the check gets the ones that the app would use.
 
 - **Each day is on its own.** A tap leaves one out, and it keeps what the app has. The two days of a move go together. Each time the words are asked for again, because they hold only for exactly these days.
 - **"Use it" asks once more.** If a word, a day or the plan is different from what was on the screen, nothing is used and the page shows what is there now. Otherwise all of it is saved in one step, or nothing.
@@ -224,7 +224,7 @@ Up to 16 weeks can be pasted at once. They are accepted together and checked tog
 
 - **Signing in:** Cloudflare Access can [do the whole sign-in](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/) between Claude and the server, so there is none of our own. The server checks the token of Access, and its own code only decides whose records it opens. To be tried with invented data first.
 - **The connector is added once on claude.ai,** and [works on the phone and the computer from then on](https://claude.com/docs/connectors/getting-started). Claude Code has it too, if it is signed in to the same account.
-- **Built, with invented data only:** [the route](architecture.md#claude), the tools, the proposal with its place on the phone, [what using it does](#what-is-used), and the phone's side of the yes. All of it is off in release builds, and no server is live. What is missing is the check and the screens.
+- **Built, with invented data only:** [the route](architecture.md#claude), the tools, the proposal with its place on the phone, [what using it does](#what-is-used), and the phone's side of the yes. All of it is off in release builds, and no server is live. What is missing is the way from the app to the check, and the screens.
 - **Off until the person says yes on their phone.** That is [a yes of its own](questions.md#a-new-yes-for-the-connector), because then the server answers whenever Claude asks.
 - **The check runs on the phone,** so Claude can't say at once whether a week fits. `week` tells it later what was used and what the app changed.
 - **Cutting it off** is one switch in our app, and one in Claude's settings.
