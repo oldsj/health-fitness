@@ -5,7 +5,11 @@
 //! Worker. It speaks two generations, because Claude's own apps do:
 //!
 //! - [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28), in which every message says everything.
-//! - The three before it, which begin with `initialize`. That leaves nothing behind here, so it is only an answer.
+//! - The two before it, which begin with `initialize`. That leaves nothing behind here, so it is only an answer. Not
+//!   2025-03-26: a server that names it has to take several messages at once.
+//!
+//! Other apps of the same owner have the same crate. `src/tests.rs` is the same in all of them, and what only this one
+//! tests is in `tests/`.
 #[cfg(test)]
 mod tests;
 
@@ -14,7 +18,9 @@ use serde_json::{Map, Value, json};
 
 const NEWEST: &str = "2026-07-28";
 /// The latest one first.
-const OLDER: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
+const OLDER: [&str; 2] = ["2025-11-25", "2025-06-18"];
+/// An unknown version goes back to who sent it, up to here.
+const MOST_OF_A_VERSION: usize = 40;
 
 const NOT_JSON: i64 = -32700;
 const NOT_A_REQUEST: i64 = -32600;
@@ -105,15 +111,21 @@ impl Asked {
     }
 }
 
-fn refuse(status: u16, id: Value, code: i64, message: &str, data: Option<Value>) -> Message {
+/// `id` is nothing when it couldn't be read. MCP leaves it out then, unlike plain JSON-RPC, which says null.
+fn refuse(
+    status: u16,
+    id: impl Into<Option<Value>>,
+    code: i64,
+    message: &str,
+    data: Option<Value>,
+) -> Message {
     let mut error = json!({ "code": code, "message": message });
     if let (Some(data), Some(error)) = (data, error.as_object_mut()) {
         error.insert("data".into(), data);
     }
-    let mut body = json!({ "jsonrpc": "2.0", "id": id, "error": error });
-    // One that couldn't be read is left out. Only plain JSON-RPC says null for that, and MCP has no such ID.
-    if let (true, Some(body)) = (id.is_null(), body.as_object_mut()) {
-        body.remove("id");
+    let mut body = json!({ "jsonrpc": "2.0", "error": error });
+    if let (Some(id), Some(body)) = (id.into(), body.as_object_mut()) {
+        body.insert("id".into(), id);
     }
     Message::Done(Reply {
         status,
@@ -121,25 +133,26 @@ fn refuse(status: u16, id: Value, code: i64, message: &str, data: Option<Value>)
     })
 }
 
-/// Whether the `Mcp-Name` header has this name, which a client can also send as `=?base64?...?=`.
-fn is_named(header: Option<&str>, name: &str) -> bool {
-    let coded = header
-        .and_then(|header| header.strip_prefix("=?base64?"))
-        .and_then(|rest| rest.strip_suffix("?="));
-    match coded {
-        Some(coded) => Base64::decode_vec(coded).is_ok_and(|said| said == name.as_bytes()),
-        None => header == Some(name),
+/// Whether the header says this name: as it is, or in the Base64 form for names that don't fit in a header.
+fn says(header: Option<&str>, name: &str) -> bool {
+    let Some(header) = header else {
+        return false;
+    };
+    let coded = header.strip_prefix("=?base64?");
+    match coded.and_then(|header| header.strip_suffix("?=")) {
+        Some(coded) => Base64::decode_vec(coded).is_ok_and(|plain| plain == name.as_bytes()),
+        None => header == name,
     }
 }
 
 /// Reads one message.
 pub fn read(headers: Headers<'_>, body: &[u8], about: &About) -> Message {
     let Ok(message) = serde_json::from_slice::<Value>(body) else {
-        return refuse(400, Value::Null, NOT_JSON, "This isn't JSON.", None);
+        return refuse(400, None, NOT_JSON, "This isn't JSON.", None);
     };
     let not_a_request = || {
         let why = "This isn't a single JSON-RPC 2.0 message.";
-        refuse(400, Value::Null, NOT_A_REQUEST, why, None)
+        refuse(400, None, NOT_A_REQUEST, why, None)
     };
     let is_ours = message.get("jsonrpc").is_some_and(|it| it == "2.0");
     let Some(method) = message.get("method").and_then(Value::as_str) else {
@@ -169,14 +182,15 @@ pub fn read(headers: Headers<'_>, body: &[u8], about: &About) -> Message {
     if headers.version.is_some() && said.is_some() && headers.version != said {
         return mismatch(id);
     }
-    // An older client that says no version means the first one that came over HTTP.
+    // A message that says no version is served as one of the older ones. The specification of 2026-07-28 wants it refused by
+    // a server that doesn't speak 2025-03-26. That waits until Claude on the web and on the phone has connected once.
     let version = headers.version.or(said);
     let is_newest = version == Some(NEWEST);
     if let Some(asked_for) = version.filter(|version| !is_newest && !OLDER.contains(version)) {
         let supported: Vec<_> = [NEWEST].into_iter().chain(OLDER).collect();
-        // Only what looks like a version goes back.
-        let is_version = asked_for.len() == 10 && asked_for.is_ascii();
-        let data = json!({ "supported": supported, "requested": is_version.then_some(asked_for) });
+        let plain = asked_for.chars().filter(|letter| !letter.is_control());
+        let requested: String = plain.take(MOST_OF_A_VERSION).collect();
+        let data = json!({ "supported": supported, "requested": requested });
         let why = "This server doesn't speak that version.";
         return refuse(400, id, UNSUPPORTED_VERSION, why, Some(data));
     }
@@ -189,7 +203,7 @@ pub fn read(headers: Headers<'_>, body: &[u8], about: &About) -> Message {
             let why = "`_meta` has to have the protocol version and the client's capabilities.";
             return refuse(400, id, BAD_PARAMS, why, None);
         }
-        let is_name_said = method != "tools/call" || is_named(headers.name, name);
+        let is_name_said = method != "tools/call" || says(headers.name, name);
         if headers.version != said || headers.method != Some(method) || !is_name_said {
             return mismatch(id);
         }
@@ -206,23 +220,13 @@ pub fn read(headers: Headers<'_>, body: &[u8], about: &About) -> Message {
         if !tools.any(|tool| tool.get("name") == params.get("name")) {
             return refuse(200, id, BAD_PARAMS, "There is no such tool.", None);
         }
-        // They can be left out, but null is no object either.
-        let sent = params.get("arguments").cloned();
-        let sent = sent.unwrap_or_else(|| json!({}));
-        if !sent.is_object() {
-            return refuse(
-                400,
-                id,
-                BAD_PARAMS,
-                "`arguments` has to be an object.",
-                None,
-            );
-        }
-        return Message::Use {
-            tool: name.into(),
-            sent,
-            asked,
+        let sent = match params.get("arguments") {
+            None | Some(Value::Null) => json!({}),
+            Some(sent) if sent.is_object() => sent.clone(),
+            Some(_) => return refuse(400, id, BAD_PARAMS, "`arguments` is an object.", None),
         };
+        let tool = name.into();
+        return Message::Use { tool, sent, asked };
     }
     let done = |result: Value| {
         let mut result = result.as_object().cloned().unwrap_or_default();

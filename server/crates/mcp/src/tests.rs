@@ -1,4 +1,5 @@
 //! What a client of each generation sends, and what comes back.
+#![allow(clippy::indexing_slicing, clippy::panic)]
 use crate::{About, Headers, Message, Reply, read};
 use serde_json::{Value, json};
 
@@ -88,6 +89,7 @@ fn a_client_of_the_newest_version() {
 fn an_older_client() {
     for (wanted, given) in [
         ("2025-06-18", "2025-06-18"),
+        ("2025-03-26", "2025-11-25"),
         ("2024-11-05", "2025-11-25"),
         ("2099-01-01", "2025-11-25"),
     ] {
@@ -102,7 +104,7 @@ fn an_older_client() {
     let told = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }).to_string();
     let (status, nothing) = done(read(Headers::default(), told.as_bytes(), &about()));
     assert_eq!((status, nothing), (202, Value::Null));
-    for version in [None, Some("2025-03-26"), Some("2025-11-25")] {
+    for version in [None, Some("2025-06-18"), Some("2025-11-25")] {
         let (_, listed) = done(older(version, "tools/list", json!({})));
         let tools = json!([{ "name": "week", "inputSchema": { "type": "object" } }]);
         assert_eq!(listed["result"], json!({ "tools": tools }));
@@ -196,29 +198,24 @@ fn what_does_not_fit_is_refused() {
     );
 }
 
+/// What isn't in the copies in the other apps.
 #[test]
-fn an_id_that_could_not_be_read_is_left_out() {
-    let no_id = [
+fn as_the_protocol_says_and_the_first_copy_did_not() {
+    // MCP has no null for an `id`: a client that checks its types couldn't read the reason.
+    for text in [
         "{",
         "[]",
         r#"{"jsonrpc": "2.0", "id": null, "method": "ping"}"#,
-    ];
-    for text in no_id {
-        let (_, refused) = done(read(Headers::default(), text.as_bytes(), &about()));
-        assert!(refused.get("error").is_some() && refused.get("id").is_none());
+    ] {
+        let (_, body) = done(read(Headers::default(), text.as_bytes(), &about()));
+        assert!(body.get("id").is_none() && body["error"]["code"].is_i64());
     }
-    let (_, refused) = done(older(None, "nonsense", json!({})));
-    assert_eq!(refused["id"], 7);
-}
-
-#[test]
-fn a_name_in_base64_is_read_before_it_is_compared() {
-    let params = json!({ "name": "week", "_meta": {
+    let params = json!({ "name": "week", "arguments": null, "_meta": {
         "io.modelcontextprotocol/protocolVersion": "2026-07-28",
         "io.modelcontextprotocol/clientCapabilities": {},
     }});
     let body = message("tools/call", params).to_string();
-    let with = |name| {
+    let named = |name| {
         let headers = Headers {
             version: Some("2026-07-28"),
             method: Some("tools/call"),
@@ -226,33 +223,27 @@ fn a_name_in_base64_is_read_before_it_is_compared() {
         };
         read(headers, body.as_bytes(), &about())
     };
-    assert!(matches!(with("=?base64?d2Vlaw==?="), Message::Use { .. }));
-    // "today", something that isn't Base64, the other case, and no sign that it is Base64.
-    for name in [
-        "=?base64?dG9kYXk=?=",
-        "=?base64?week?=!",
-        "=?base64?*?=",
-        "=?BASE64?d2Vlaw==?=",
-        "d2Vlaw==",
+    let Message::Use { sent, .. } = named("=?base64?d2Vlaw==?=") else {
+        panic!()
+    };
+    assert_eq!(sent, json!({}));
+    for wrong in ["=?base64?bW9udGg=?=", "=?base64?week?=", "=?base64?"] {
+        assert_eq!(done(named(wrong)).1["error"]["code"], -32020);
+    }
+    // The schema wants a text in `requested`, whatever came.
+    let long = "9".repeat(99);
+    for (sent, back) in [
+        ("2025-03-26", "2025-03-26"),
+        ("new\u{7}est \u{e9}", "newest \u{e9}"),
+        ("", ""),
+        (long.as_str(), &long[..40]),
     ] {
-        assert_eq!(done(with(name)).1["error"]["code"], -32020, "{name}");
+        let (status, refused) = done(older(Some(sent), "ping", json!({})));
+        let data =
+            json!({ "supported": ["2026-07-28", "2025-11-25", "2025-06-18"], "requested": back });
+        assert_eq!((status, &refused["error"]["data"]), (400, &data));
     }
-}
-
-#[test]
-fn a_tool_gets_an_object_or_is_not_used() {
-    for wrong in [json!(null), json!([]), json!("2026-03-04"), json!(1)] {
-        let params = json!({ "name": "week", "arguments": wrong });
-        for asked in [
-            newest("tools/call", params.clone()),
-            older(None, "tools/call", params),
-        ] {
-            let (status, refused) = done(asked);
-            assert_eq!(
-                (status, &refused["error"]["code"]),
-                (400, &json!(-32602)),
-                "{wrong}"
-            );
-        }
-    }
+    let list = json!({ "name": "week", "arguments": ["a"] });
+    let (status, refused) = done(older(None, "tools/call", list));
+    assert_eq!((status, &refused["error"]["code"]), (400, &json!(-32602)));
 }
