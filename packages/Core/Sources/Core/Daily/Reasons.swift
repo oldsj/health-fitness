@@ -401,8 +401,16 @@ extension Decision {
         case .watch: return enoughRuns(spot.limits, spot) ?? "\(yours) is still settling"
         case .managed, .resolved:
             if let enough = enoughRuns(spot.limits, spot) { return enough }
-            return spot.limits.allowsNoRun
-                ? "\(yours) needs a day between runs" : "\(yours) isn't ready for hard running yet"
+            guard spot.limits.allowsNoRun else {
+                return enoughKm(spot) ?? "\(yours) isn't ready for hard running yet"
+            }
+            let yesterday = day.adding(days: -1)
+            if spot.limits.restDayBetweenRuns,
+                log.hasRun(from: yesterday, through: day) || log.isOpen(yesterday)
+            {
+                return "\(yours) needs a day between runs"
+            }
+            return enoughKm(spot) ?? "\(yours) isn't ready for running yet"
         }
     }
 
@@ -420,12 +428,29 @@ extension Decision {
         guard log.runsInWeek(on: day) - open.count < times else {
             return "\(most), and you\(isTold ? " have" : "'ve had them")"
         }
-        let missing =
-            open.count > 1
-            ? "some days haven't"
-            : open.first == day.adding(days: -1)
-                ? "yesterday hasn't" : "\(open.first?.weekdayName ?? "a day") hasn't"
-        return "\(most), and \(missing) synced yet"
+        return "\(most), and \(notSynced(open))"
+    }
+
+    /// The same for how far: what is left of 7 days is no run.
+    private func enoughKm(_ spot: PainStatus) -> String? {
+        guard let most = spot.limits.maxWeekKm,
+            log.kmLeft(on: day, of: most, since: spot.weekCapFrom) < RunLengths.shortestKm
+        else { return nil }
+        let first = max(spot.weekCapFrom, day.adding(days: -6))
+        let left = most - log.km(from: first, through: day, races: true)
+        let open = log.openDays(before: day).filter { first <= $0 }
+        // A day that hasn't synced is why, or the days from before anything is known.
+        guard left < RunLengths.shortestKm else {
+            return "\(spot.area.yours.sentence) is ready for only so much running in 7 days, and "
+                + (open.isEmpty ? "not all of them are known" : notSynced(open))
+        }
+        return "You've run about as far in the last 7 days as \(spot.area.yours) is ready for"
+    }
+
+    private func notSynced(_ open: [LocalDate]) -> String {
+        guard open.count == 1 else { return "some days haven't synced yet" }
+        let missing = open[0] == day.adding(days: -1) ? "yesterday" : open[0].weekdayName
+        return "\(missing) hasn't synced yet"
     }
 
     /// The two that say the most.
