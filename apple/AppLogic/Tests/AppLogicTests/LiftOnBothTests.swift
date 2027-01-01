@@ -346,6 +346,47 @@ func undoOfASetThatBothLoggedTakesBackOneTap(isOnPhone: Bool) async throws {
     try two.expectTheSame("one set")
 }
 
+/// Two can complete the exercise, and one can open it again. Then the device that it was answered on also goes on to the
+/// next exercise, or back to the rest.
+@Test(arguments: [true, false])
+func theAnswerCanChangeWhatIsNext(areOne: Bool) async throws {
+    let two = try await bothLifting()
+    try two.skipWarmUps()
+    let exercise = try #require(two.phone.flow.exercise(of: two.phone.flow.current))
+    for _ in 0..<(exercise.sets.count { $0.state == .open } - 2) {
+        try two.log(on: two.phone)
+        try two.meet()
+        try two.wait(600)
+        // The next set has just come up by itself.
+        two.clock += 2
+    }
+    let set = try two.log(on: two.phone)
+    if areOne {
+        try two.meet()
+        two.clock += 5
+        #expect(try two.watch.tap(at: two.clock) { try $0.goNow($1) })
+        two.clock += 1
+        try two.log(on: two.watch)
+    } else {
+        try two.wait(40)
+        #expect(try two.watch.tap(at: two.clock) { try $0.log(set, now: $1) })
+    }
+    try two.meet()
+    let twice = try #require(two.phone.flow.loggedTwice)
+    two.clock += LoggedTwice.wait
+    #expect(try two.phone.tap(at: two.clock) { try $0.settle(twice, areOne: areOne, now: $1) })
+    try two.meet()
+    for device in two.both {
+        let isSame = device.flow.exercise(of: device.flow.current)?.id == exercise.id
+        switch device.flow.screen {
+        case .rest: #expect(areOne && isSame)
+        // The one that hears of it may still have the page where the last reps can be corrected.
+        case .set, .changeover: #expect(!areOne && !isSame)
+        default: Issue.record("Not \(device.flow.screen)")
+        }
+    }
+}
+
 /// The phone finished the lift before the watch's sets came in. Nothing counts as one without a word then either, also once
 /// the summary is gone.
 @Test(arguments: [true, false])

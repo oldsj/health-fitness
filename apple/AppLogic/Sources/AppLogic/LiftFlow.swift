@@ -330,16 +330,10 @@ public struct LiftFlow: Sendable {
             || last?.loggedAt != before?.lastLogged?.loggedAt
         let isSame = before.map { lift.isStarted(as: $0.id.text) } == true
         if isOther || !isSame { (changeover, skip) = (nil, nil) }
-        // Taken up again there.
-        if let done = changeover?.done, lift.exercises.contains(where: { $0.id == done.id && $0.isOpen }) {
-            changeover = nil
-        }
         if let old = skip?.exercise, lift.exercises.contains(where: { $0.id == old.id && $0.isOpen }) {
             skip = nil
         }
-        // Its length can have changed, such as after a miss that was corrected there.
-        rest = changeover == nil && skip == nil ? newRest(at: now).flatMap { $0.end > now ? $0 : nil } : nil
-        if chosen?.isRestOver == true { (rest, changeover) = (nil, nil) }
+        restAgain(now)
         guard let before else { return }
 
         func done(_ lift: LiftSession) -> [LiftSession.Set] {
@@ -361,6 +355,18 @@ public struct LiftFlow: Sendable {
         } else if !isSamePlace(as: place) {
             say(.changed, now)
         }
+    }
+
+    /// The rest and the changeover, after something other than a log here. An exercise can have been taken up again, or be
+    /// complete, and the rest is longer after a miss that was corrected on the other device.
+    private mutating func restAgain(_ now: Date) {
+        if let done = changeover?.done,
+            lift?.exercises.contains(where: { $0.id == done.id && $0.isOpen }) == true
+        {
+            changeover = nil
+        }
+        rest = changeover == nil && skip == nil ? newRest(at: now).flatMap { $0.end > now ? $0 : nil } : nil
+        if chosen?.isRestOver == true { (rest, changeover) = (nil, nil) }
     }
 
     /// Where the screen is. With another weight or other reps it is still the same place.
@@ -679,6 +685,11 @@ public struct LiftFlow: Sendable {
         lastTap = now
         if let lift, lift.state == .finished {
             results = (try? store.read { try $0.results(of: lift.id) }) ?? results
+        } else {
+            // Two can complete the exercise, and one can open it again. Then the user has only just done that set, also if
+            // they ended its rest here to log it a second time.
+            if areOne { choose(now) { $0.isRestOver = nil } }
+            restAgain(now)
         }
         return outcome
     }

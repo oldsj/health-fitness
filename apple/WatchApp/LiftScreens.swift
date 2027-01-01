@@ -134,17 +134,20 @@ private struct OneOrTwoScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 6) {
+            VStack(spacing: isSmallWatch ? 3 : 6) {
                 if lifting.lift?.state == .live, let start = lifting.restStart {
                     RestClock(start: start, seconds: lifting.restSeconds)
                 }
                 Text("One set or two?")
                     .font(.system(.headline, weight: .heavy).width(.expanded))
+                    .lineLimit(1).minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
                 if let words = lifting.words(for: twice) {
                     VStack(spacing: 1) {
                         Text(words.exercises).fontWeight(.semibold).foregroundStyle(PieceKind.lift.color)
-                        Text(words.what)
+                        // Both buttons have to be on the smallest watch, without turning the Crown.
+                        Text(isSmallWatch ? words.what.replacing(" seconds", with: " s") : words.what)
+                            .accessibilityLabel(words.what)
                     }
                     .font(.footnote)
                 }
@@ -153,7 +156,7 @@ private struct OneOrTwoScreen: View {
                     Button("One") { lifting.settle(twice, areOne: true) }.accessibilityLabel("One set")
                     Button("Two") { lifting.settle(twice, areOne: false) }.accessibilityLabel("Two sets")
                 }
-                .buttonStyle(QuietButton(minHeight: 50))
+                .buttonStyle(QuietButton(minHeight: isSmallWatch ? 44 : 50))
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
