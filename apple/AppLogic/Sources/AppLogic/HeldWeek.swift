@@ -35,14 +35,21 @@ struct HeldWeek {
     /// What was done on each day of the week.
     private let done: [(day: LocalDate, kind: WorkoutKind)]
 
-    /// `nil` if nothing in this week was taken. Only then the pick without it is needed.
-    init?(_ known: Known, _ plain: () -> Recommendation) {
+    /// Today has what the user took for it, and they chose nothing else since. They may have been told of a rule against
+    /// it, which doesn't change it then.
+    private let isTodayStillTaken: Bool
+
+    /// `nil` if nothing in this week was taken. Only if something was, the pick without it is needed.
+    ///
+    /// - Parameter asItStands: `false` for what today would have after one more choice.
+    init?(_ known: Known, asItStands: Bool = true, _ plain: () -> Recommendation) {
         let today = known.today
         let week = (0..<7).map { today.weekStart.adding(days: $0) }
         let taken = week.reduce(into: [LocalDate: PlanUse.Taken]()) { $0[$1] = known.uses.taken(on: $1) }
         guard !taken.isEmpty else { return nil }
         let plain = plain()
         (self.known, self.plain, self.today, self.taken) = (known, plain, today, taken)
+        isTodayStillTaken = asItStands && known.uses.isStillChosen(on: today)
         let done = plain.week.days.flatMap { day in day.done.map { (day: day.day, kind: $0) } }
         self.done = done
 
@@ -202,19 +209,27 @@ struct HeldWeek {
     private func chosen(
         _ item: Item, over pick: Recommendation, _ inputs: PickInputs
     ) -> Recommendation? {
-        guard let day = taken[today], item.taken != nil, known.uses.isStillChosen(on: today) else {
+        guard let day = taken[today], item.taken != nil, isTodayStillTaken else {
             return nil
         }
         func mayBe(_ reason: ReasonRule) -> Bool {
             guard case .daily(let rule) = reason else { return reason == .plan }
             return day.told.contains(rule.rawValue)
-                && (Self.canBeToldEarly.contains(rule) || known.isTakenToday)
+                && (Self.canBeToldEarly.contains(rule) || isTakenToday)
         }
         guard mayBe(pick.reason.rule) else { return nil }
         var inputs = self.inputs(inputs)
         inputs.today.choice = Core::Choice(item.kind, isLight: item.taken?.isLight == true)
         let chosen = inputs.decide()
         return chosen.isByHand && chosen.pick.kind == item.kind && mayBe(chosen.reason.rule) ? chosen : nil
+    }
+
+    /// They took it today, so they knew how today is.
+    private var isTakenToday: Bool {
+        guard isTodayStillTaken, let last = known.uses.last(on: today),
+            let zone = TimeZone(identifier: known.history.timeZone)
+        else { return false }
+        return LocalMoment(last.editedAt.date, in: zone)?.day == today
     }
 
     private func wasTold(_ rule: RuleID, on day: LocalDate) -> Bool {
@@ -266,7 +281,7 @@ struct HeldWeek {
             return Set(rules.fired.map(\.rule)).intersection([.runDown, .takeItEasy])
         }
         let new = caution(with: whole).subtracting(caution(with: base))
-        return !new.allSatisfy { known.isTakenToday && wasTold($0, on: today) }
+        return !new.allSatisfy { isTakenToday && wasTold($0, on: today) }
     }
 
     /// For a day that is still to come: nobody knows its limits yet, so it is what would hold today.
@@ -289,14 +304,6 @@ extension WorkoutRoom {
 }
 
 extension Known {
-    /// The user took today's workout today, so they knew how today is.
-    fileprivate var isTakenToday: Bool {
-        guard let last = uses.last(on: today), uses.isStillChosen(on: today),
-            let zone = TimeZone(identifier: history.timeZone)
-        else { return false }
-        return LocalMoment(last.editedAt.date, in: zone)?.day == today
-    }
-
     /// With what was taken for the first day of next week, which is in no week yet.
     func withTomorrowTaken(_ pick: Recommendation) -> Recommendation {
         let day = today.adding(days: 1)

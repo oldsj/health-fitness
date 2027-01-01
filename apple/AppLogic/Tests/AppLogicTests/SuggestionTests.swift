@@ -269,14 +269,17 @@ private func kinds(_ pick: Recommendation) -> [LocalDate: [WorkoutKind]] {
     let phone = try await Phone.runner()
     let before = try phone.open(at: later(1))
     let cap = try #require(before.facts.running?.capKm)
-    try phone.suggest([1: [#"{"kind":"run_long","meters":42000}"#]], at: later(2))
+    // Saturday, which has more time than such a run may take.
+    try phone.suggest([3: [#"{"kind":"run_easy","meters":42000}"#]], at: later(2))
     let flow = phone.flow()
     _ = try flow.use(#require(try flow.look(phone.known(at: later(3)))), now: later(4))
     let after = try phone.open(at: later(5))
-    #expect(after.week[day(1)]?.main.run?.km ?? 0 <= cap)
-    let next = try phone.known(at: later(20 * 3_600)).decide()
-    #expect(next.pick.run?.km ?? 0 <= next.limits.maxRunKm ?? .infinity)
-    #expect(next.pick.run?.km ?? 0 <= cap + 0.05)
+    let planned = try #require(after.week[day(3)]?.main.run?.km)
+    #expect(planned <= cap && planned > cap - 0.1)
+    let saturday = later(68 * 3_600)
+    let there = try phone.known(at: saturday).decide()
+    let km = try #require(there.pick.run?.km)
+    #expect(there.pick.kind == .easy && km > 0 && km <= there.limits.maxRunKm ?? 0)
 
     // A stop sign after that.
     var draft = SpotDraft(area: .knee)
@@ -288,7 +291,7 @@ private func kinds(_ pick: Recommendation) -> [LocalDate: [WorkoutKind]] {
         stopped.week.days.filter { $0.day >= today }.allSatisfy { day in
             day.workouts.allSatisfy { !$0.kind.isRun }
         })
-    let morning = try phone.known(at: later(20 * 3_600)).decide()
+    let morning = try phone.known(at: saturday).decide()
     #expect(!morning.pick.kind.isRun && morning.second?.workout.kind.isRun != true)
 }
 

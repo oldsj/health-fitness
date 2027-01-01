@@ -71,7 +71,8 @@ The rules that pick a workout check each day of the proposal in order, as if the
 - **The week is held to it** as with ["Keep my days"](recommendation.md#a-missed-day): the days that were taken, and the others as they stood at the tap. **So something missed in such a week doesn't move to another day.** The next week is the app's own again.
 - **Each pick asks every rule first,** and then puts in the lengths and steps that were taken, as far as the limits of the day go: those with the taken week, and those of the app's own week. A stop, being ill and the other rules about the body leave only their own version. It is never longer if that alone would make today a day to take it easy.
 - **What a word warned of doesn't change the day again,** if it was a rest day, hours between workouts or little time. What is about how somebody is that day, such as being tired, counts anew each morning, unless they used the suggestion on that day.
-- **A later choice by hand comes on top,** and so does a move.
+- **A later choice by hand comes on top,** and so does a move. "Back to the app's pick" is offered on a day that was taken against a rule, and then gives what the rules would rather have.
+- **Not good yet:** if a rule that the word didn't name takes a hard run away on its morning, the app may plan a rest day and give only the reason for that, not that the run was taken away.
 - **Undo** puts back exactly what stood before. It is there until one of the days is over, or something was done or changed since. The suggestion doesn't come back.
 - **Two phones that use the same one** before they hear of each other never get a mix of both: the first one counts.
 

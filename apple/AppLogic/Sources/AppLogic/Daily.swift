@@ -297,13 +297,19 @@ extension Known {
     }
 
     /// Today's pick, with what the user has chosen.
-    public func decide() -> Recommendation { decide(choosing: choice) }
+    public func decide() -> Recommendation { decide(choosing: choice, asItStands: true) }
 
-    /// What a choice would do to today and the week. `nil` goes back to the app's own pick.
+    /// What a choice would do to today and the week. `nil` goes back to the app's own pick, also if what today has now
+    /// was taken from a suggestion against a rule.
     public func decide(choosing choice: Core::Choice?) -> Recommendation {
+        decide(choosing: choice, asItStands: false)
+    }
+
+    private func decide(choosing choice: Core::Choice?, asItStands: Bool) -> Recommendation {
         let inputs = plainInputs(choosing: choice)
         let plain = inputs.decide()
-        return HeldWeek(self, { plain })?.pick(inputs, choosing: choice) ?? withTomorrowTaken(plain)
+        return HeldWeek(self, asItStands: asItStands, { plain })?.pick(inputs, choosing: choice)
+            ?? withTomorrowTaken(plain)
     }
 }
 
