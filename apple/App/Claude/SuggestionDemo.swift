@@ -8,7 +8,7 @@
 
     /// Run with -demo strength -suggestion week (or change, older, today, off, on,
     /// notKnown, noServer, notLinked, olderList, needsUpdate, offline, stillOn,
-    /// needsKey, or server).
+    /// needsKey, elsewhere, alsoOn, both, server, or needsNewList).
     /// No opening, Health, server, or database of the app in this mode.
     struct SuggestionDemo: View {
         let example: String
@@ -50,65 +50,88 @@
 
         private var display: ClaudeDisplay? {
             switch example {
-            case "off": .off(olderList: false)
-            case "olderList": .off(olderList: true)
-            case "notLinked": .notLinked
-            case "notKnown": .notKnown
-            case "noServer": .noServer
-            case "stillOn", "server": .stillOn(.canTryAgain)
-            case "needsKey": .stillOn(.needsKey)
-            case "needsUpdate": .needsUpdate
-            case "on", "offline":
-                .on(
-                    since: LocalDate("2026-03-02")!.date, groups: [.sleepAndHeart],
-                    lastAsked: LocalDate("2026-03-04")!.date, fresh: example == "on", needsUpdate: false)
+            case "off", "olderList", "needsNewList":
+                .init(
+                    status: .off(olderList: example == "olderList"), needsNewList: example == "needsNewList")
+            case "notLinked": .init(status: .notLinked)
+            case "notKnown": .init(status: .notKnown)
+            case "noServer": .init(status: .noServer)
+            case "stillOn", "both", "server":
+                .init(
+                    status: .noServer, alsoOn: example == "stillOn" ? nil : .elsewhere,
+                    stillOn: .canTryAgain, problem: "There was no connection to the server.")
+            case "needsKey": .init(status: .noServer, stillOn: .needsKey)
+            case "elsewhere": .init(status: .noServer, stillOn: .elsewhere)
+            case "needsUpdate": .init(status: .needsUpdate)
+            case "on", "offline", "alsoOn":
+                .init(
+                    status: .on(
+                        since: LocalDate("2026-03-02")!.date, groups: [.sleepAndHeart],
+                        lastAsked: LocalDate("2026-03-04")!.date, fresh: example != "offline",
+                        needsUpdate: false),
+                    alsoOn: example == "alsoOn" ? .elsewhere : nil)
             default: nil
             }
         }
     }
 
     private struct InventedAccess: View {
-        let initial: ClaudeDisplay
-        @State private var display: ClaudeDisplay?
+        @State private var display: ClaudeDisplay
         @State private var path: [String]
         @State private var turnedOff = false
 
         init(initial: ClaudeDisplay, showServer: Bool) {
-            self.initial = initial
+            _display = State(initialValue: initial)
             _path = State(initialValue: showServer ? [] : ["Claude"])
         }
 
         private func turnOff() {
-            if case .stillOn = display ?? initial {
-                display = .noServer
+            if display.stillOn != nil {
+                display.stillOn = nil
+                display.problem = nil
             } else {
                 turnedOff = true
-                display = .off(olderList: false)
+                display.status = .off(olderList: false)
             }
+        }
+
+        private func removed(_ warning: ClaudeAccessState.StillOn) {
+            if display.alsoOn == warning { display.alsoOn = nil }
+            if display.stillOn == warning { display.stillOn = nil }
+        }
+
+        private var server: some View {
+            ServerRows.example(display, turnOff: turnOff, removed: removed) {
+                display.needsNewList = false
+            }
+        }
+
+        private var answer: ((Set<ClaudeGroup>) -> Void)? {
+            guard !display.needsNewList else { return nil }
+            return { groups in
+                display.status = .on(
+                    since: LocalDate("2026-03-02")!.date, groups: groups, lastAsked: nil,
+                    fresh: true, needsUpdate: false)
+            }
+        }
+
+        private var page: some View {
+            ClaudeAccessContent(
+                display: display, turnedOff: turnedOff, turnOn: answer, turnOff: turnOff,
+                removed: removed, retry: { display.status = .off(olderList: false) }, server: { server })
         }
 
         var body: some View {
             NavigationStack(path: $path) {
                 List {
-                    if case .stillOn(let warning) = display ?? initial {
-                        ServerRows.stoppedExample(warning, turnOff: turnOff)
-                        NavigationLink(warning.title, value: "Claude")
-                    } else {
-                        NavigationLink("Claude", value: "Claude")
+                    if display.stillOn != nil || display.alsoOn != nil || display.needsNewList {
+                        server
                     }
+                    let warning = display.alsoOn ?? display.stillOn
+                    NavigationLink(value: "Claude") { Text(warning?.title ?? "Claude") }
                 }
                 .navigationTitle("Settings")
-                .navigationDestination(for: String.self) { _ in
-                    ClaudeAccessContent(
-                        display: display ?? initial, turnedOff: turnedOff,
-                        turnOn: { groups in
-                            display = .on(
-                                since: LocalDate("2026-03-02")!.date, groups: groups, lastAsked: nil,
-                                fresh: true, needsUpdate: false)
-                        },
-                        turnOff: turnOff,
-                        retry: { display = .off(olderList: false) })
-                }
+                .navigationDestination(for: String.self) { _ in page }
             }
         }
     }

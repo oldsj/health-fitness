@@ -122,7 +122,9 @@ struct SettingsScreen: View {
         .navigationTitle("Settings")
         #if DEBUG
             .task(id: ClaudeLookup(phase, model.server?.link)) {
-                if phase == .active, TestData.isInvented { await model.suggestions.lookAtClaude() }
+                if phase == .active, TestData.isInvented {
+                    await ClaudeLookup(phase, model.server?.link).refresh(model.suggestions)
+                }
             }
         #endif
         .navigationBarTitleDisplayMode(.inline)

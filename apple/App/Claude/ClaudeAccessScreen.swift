@@ -12,6 +12,7 @@
         let store: RecordID?
         let asksAbout: RecordID?
         let sending: Bool
+        let asksForMore: Bool
 
         init(_ phase: ScenePhase, _ link: ServerLink?) {
             self.phase = phase
@@ -19,19 +20,39 @@
             store = link?.storeID
             asksAbout = link?.asksAbout
             sending = link?.isOn == true
+            asksForMore = link?.asksForMore == true
+        }
+
+        @MainActor func refresh(_ model: SuggestionModel) async {
+            // After Stop sending there is no status to fetch. Keep the reason
+            // for the last failure until a retry, acknowledgment or new key.
+            if !sending, model.claude?.stillOn != nil { return }
+            await model.lookAtClaude()
         }
     }
 
-    /// Used in both Settings sections. Retry always means turn it off.
-    struct ClaudeWarning: View {
-        let warning: ClaudeAccessState.StillOn
+    /// The earlier server comes first. Each action belongs to just its own warning.
+    struct ClaudeWarnings: View {
+        let display: ClaudeDisplay
         let turnOff: () -> Void
+        let removed: (ClaudeAccessState.StillOn) -> Void
 
         var body: some View {
-            Text(warning.title).font(.headline).accessibilityAddTraits(.isHeader)
-            Text(warning.words)
-            if warning == .canTryAgain {
-                Button("Try again", action: turnOff).frame(minHeight: 44)
+            ForEach([display.alsoOn, display.stillOn].compactMap(\.self), id: \.self) { warning in
+                Text(warning.title).font(.headline).accessibilityAddTraits(.isHeader)
+                Text(warning.words)
+                if warning == display.stillOn, let problem = display.problem { Text(problem) }
+                if warning == .canTryAgain {
+                    Button("Try again", action: turnOff).frame(minHeight: 44)
+                }
+                if warning.canBeRemoved {
+                    Button("I removed it") { removed(warning) }
+                        .frame(minHeight: 44)
+                        .accessibilityHint(
+                            warning == .elsewhere
+                                ? "Confirms you removed the earlier connector in the Claude app."
+                                : "Confirms you removed this server’s connector in the Claude app.")
+                }
             }
         }
     }
@@ -46,7 +67,7 @@
                     NavigationLink {
                         ClaudeAccessScreen(model: model)
                     } label: {
-                        if let warning = access.stillOn {
+                        if let warning = access.alsoOn ?? access.stillOn {
                             Text(warning.title).frame(minHeight: 44)
                         } else {
                             LabeledContent("Claude", value: ClaudeDisplay(access).label)
@@ -58,40 +79,48 @@
         }
     }
 
-    enum ClaudeDisplay {
-        case stillOn(ClaudeAccessState.StillOn)
-        case noServer, notLinked, needsUpdate, notKnown
-        case off(olderList: Bool)
-        case on(since: Date?, groups: Set<ClaudeGroup>, lastAsked: Date?, fresh: Bool, needsUpdate: Bool)
-
-        init(_ access: ClaudeAccessState) {
-            if let warning = access.stillOn {
-                self = .stillOn(warning)
-                return
-            }
-            switch access.status {
-            case .on(let yes):
-                self = .on(
-                    since: yes.since, groups: yes.groups, lastAsked: yes.lastAsked, fresh: access.isFresh,
-                    needsUpdate: access.needsUpdate)
-            case .notKnown: self = .notKnown
-            case .noServer: self = .noServer
-            case .off where access.needsUpdate: self = .needsUpdate
-            case .off(.notLinked): self = .notLinked
-            case .off(.olderList): self = .off(olderList: true)
-            case .off(.noYes): self = .off(olderList: false)
-            }
+    struct ClaudeDisplay {
+        enum Status {
+            case noServer, notLinked, needsUpdate, notKnown
+            case off(olderList: Bool)
+            case on(since: Date?, groups: Set<ClaudeGroup>, lastAsked: Date?, fresh: Bool, needsUpdate: Bool)
         }
 
+        var status: Status
+        var alsoOn: ClaudeAccessState.StillOn?
+        var stillOn: ClaudeAccessState.StillOn?
+        var problem: String?
+        var needsNewList = false
+
         var label: String {
-            switch self {
-            case .stillOn(let warning): warning.title
+            switch status {
             case .on: "On"
             case .off: "Off"
             case .notKnown: "Not known"
             case .noServer: "No server"
             case .notLinked: "Not linked"
             case .needsUpdate: "Update needed"
+            }
+        }
+    }
+
+    extension ClaudeDisplay {
+        init(_ access: ClaudeAccessState) {
+            alsoOn = access.alsoOn
+            stillOn = access.stillOn
+            problem = access.problemWords
+            needsNewList = access.needsNewList
+            switch access.status {
+            case .on(let yes):
+                status = .on(
+                    since: yes.since, groups: yes.groups, lastAsked: yes.lastAsked, fresh: access.isFresh,
+                    needsUpdate: access.needsUpdate)
+            case .notKnown: status = .notKnown
+            case .noServer: status = .noServer
+            case .off where access.needsUpdate: status = .needsUpdate
+            case .off(.notLinked): status = .notLinked
+            case .off(.olderList): status = .off(olderList: true)
+            case .off(.noYes): status = .off(olderList: false)
             }
         }
     }
@@ -109,8 +138,9 @@
                 if let access = model.claude {
                     ClaudeAccessContent(
                         display: ClaudeDisplay(access), turnedOff: turnedOff,
-                        turnOn: answer(access.question), turnOff: turnOff, retry: { Task { await refresh() } }
-                    )
+                        turnOn: answer(access.question), turnOff: turnOff, removed: removed,
+                        retry: { Task { await refresh() } }
+                    ) { ServerRows() }
                     .disabled(checking || saving)
                     .overlay(alignment: .top) {
                         if checking || saving { ProgressView() }
@@ -123,8 +153,19 @@
         private func refresh() async {
             guard !saving else { return }
             checking = true
-            await model.lookAtClaude()
+            await ClaudeLookup(phase, app.server?.link).refresh(model)
             checking = false
+        }
+
+        private func removed(_ warning: ClaudeAccessState.StillOn) {
+            guard !saving, !checking else { return }
+            saving = true
+            Task {
+                await model.connectorIsRemoved(warning)
+                saving = false
+                // Acknowledging an earlier connector returns the cached state.
+                if app.server?.link?.isOn == true { await refresh() }
+            }
         }
 
         /// Capture exactly the question that was on screen when the user agreed.
@@ -152,67 +193,35 @@
         }
     }
 
-    struct ClaudeAccessContent: View {
+    struct ClaudeAccessContent<Server: View>: View {
         let display: ClaudeDisplay
         let turnedOff: Bool
         let turnOn: ((Set<ClaudeGroup>) -> Void)?
         let turnOff: () -> Void
+        let removed: (ClaudeAccessState.StillOn) -> Void
         let retry: () -> Void
+        @ViewBuilder let server: () -> Server
 
         var body: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    switch display {
-                    case .stillOn(let warning):
-                        ClaudeWarning(warning: warning, turnOff: turnOff)
-                            .buttonStyle(.quiet)
-                    case .noServer:
-                        Text("Set up your server in Settings to use Claude.")
-                    case .notLinked:
-                        Text("Ask the person who runs your server to link your sign-in to your training.")
-                    case .notKnown:
-                        noAnswer
-                    case .needsUpdate:
-                        update
-                    case .off(let olderList):
-                        if turnedOff { Text(ClaudeAccessPage.afterOff) }
-                        if olderList {
-                            Text("What Claude can read has changed. Turn it on again if you agree.")
+                    ClaudeWarnings(display: display, turnOff: turnOff, removed: removed)
+                        .buttonStyle(.quiet)
+                    if display.stillOn == nil {
+                        if display.alsoOn != nil {
+                            Divider()
+                            Text("Current server").font(.headline).accessibilityAddTraits(.isHeader)
                         }
-                        if let turnOn {
-                            ClaudeAccessQuestion(turnOn: turnOn)
-                        } else {
-                            noAnswer
-                        }
-                    case .on(let since, let groups, let lastAsked, let fresh, let needsUpdate):
-                        TrainingColumns {
-                            VStack(alignment: .leading, spacing: 14) {
-                                Toggle(
-                                    "Allow Claude",
-                                    isOn: Binding(
-                                        get: { true }, set: { if !$0 { turnOff() } }
-                                    )
-                                )
-                                .font(.headline)
-                                .frame(minHeight: 52)
-                                if !fresh { noAnswer }
-                                if needsUpdate { update }
-                                if let since {
-                                    Text("On since \(stamp(since))")
-                                } else {
-                                    Text("Start date unknown")
-                                }
-                                Text("Claude last asked · \(lastAsked.map(stamp) ?? "Never")")
-                                Text("Also shared").font(.headline).accessibilityAddTraits(.isHeader)
-                                Text(
-                                    groups.isEmpty
-                                        ? "Nothing else"
-                                        : ClaudeGroup.allCases.filter(groups.contains).map(\.accessName)
-                                            .formatted(.list(type: .and)))
+                        if display.needsNewList {
+                            Text("To use suggestions, first agree to the new list under Your server.")
+                            NavigationLink("Your server") {
+                                List { server() }
+                                    .navigationTitle("Settings")
+                                    .navigationBarTitleDisplayMode(.inline)
                             }
-                        } second: {
-                            if !needsUpdate { ClaudeTerms() }
+                            .buttonStyle(.quiet)
                         }
+                        current
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -223,6 +232,60 @@
             .navigationTitle("Claude")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
+        }
+
+        @ViewBuilder private var current: some View {
+            switch display.status {
+            case .noServer:
+                Text("Set up your server in Settings to use Claude.")
+            case .notLinked:
+                Text("Ask the person who runs your server to link your sign-in to your training.")
+            case .notKnown:
+                if !display.needsNewList { noAnswer }
+            case .needsUpdate:
+                update
+            case .off(let olderList):
+                if turnedOff { Text(ClaudeAccessPage.afterOff) }
+                if !display.needsNewList {
+                    if olderList {
+                        Text("What Claude can read has changed. Turn it on again if you agree.")
+                    }
+                    if let turnOn {
+                        ClaudeAccessQuestion(turnOn: turnOn)
+                    } else {
+                        noAnswer
+                    }
+                }
+            case .on(let since, let groups, let lastAsked, let fresh, let needsUpdate):
+                TrainingColumns {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Toggle(
+                            "Allow Claude",
+                            isOn: Binding(
+                                get: { true }, set: { if !$0 { turnOff() } }
+                            )
+                        )
+                        .font(.headline)
+                        .frame(minHeight: 52)
+                        if !fresh { noAnswer }
+                        if needsUpdate { update }
+                        if let since {
+                            Text("On since \(stamp(since))")
+                        } else {
+                            Text("Start date unknown")
+                        }
+                        Text("Claude last asked · \(lastAsked.map(stamp) ?? "Never")")
+                        Text("Also shared").font(.headline).accessibilityAddTraits(.isHeader)
+                        Text(
+                            groups.isEmpty
+                                ? "Nothing else"
+                                : ClaudeGroup.allCases.filter(groups.contains).map(\.accessName)
+                                    .formatted(.list(type: .and)))
+                    }
+                } second: {
+                    if !needsUpdate { ClaudeTerms() }
+                }
+            }
         }
 
         private var noAnswer: some View {

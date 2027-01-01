@@ -71,7 +71,9 @@ This page is where the yes to real data is given. Until it is shown, Claude gets
 
 ### A new yes for the connector
 
-With the text above, the person sees all of it and shares it themselves. With [the connector](planning.md#from-the-claude-app), the server answers by itself whenever Claude asks. The connector has its own page under Settings, Claude, and needs a separate yes. It starts off for everyone. **The page uses `ClaudeAccess` in `apple/AppLogic` and is only in debug builds with invented data.** Try `-demo strength -suggestion off` in the simulator, or replace `off` with `on`, `offline`, `notKnown`, `noServer`, `notLinked`, `olderList`, `needsUpdate`, `stillOn`, `needsKey` or `server`.
+With the text above, the person sees all of it and shares it themselves. With [the connector](planning.md#from-the-claude-app), the server answers by itself whenever Claude asks. The connector has its own page under Settings, Claude, and needs a separate yes. It starts off for everyone. **The page uses `ClaudeAccess` in `apple/AppLogic` and is only in debug builds with invented data.**
+
+In the simulator, try `-demo strength -suggestion off`. Replace `off` with `needsNewList` to open the new list under "Your server", or with `both` to see the warnings for two connections. The other examples are `on`, `offline`, `notKnown`, `noServer`, `notLinked`, `olderList`, `needsUpdate`, `stillOn`, `needsKey`, `elsewhere`, `alsoOn` and `server`.
 
 - **What it does:** "In the Claude app you can ask about your training and have it suggest changes. A suggestion waits here until you use it."
 - **What it reads:** "When you ask Claude something, it can look up your workouts and how hard they were, your lifts and lift workouts, your plan and your race, also older ones. Never your name, your routes or anything you typed as text."
