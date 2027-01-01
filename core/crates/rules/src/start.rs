@@ -1,4 +1,5 @@
-//! Someone who is new to running: which week of the run-walk start they are in.
+//! Someone who is new to running or lifting: which week of the run-walk start they are in, and what comes
+//! later.
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 
@@ -45,6 +46,22 @@ impl DayLog {
             )
         });
         (weeks < config.plan.run_walk_weeks).then_some(weeks + 1)
+    }
+
+    /// Hard runs are due when enough of the last 6 weeks had 2 or more runs.
+    pub(crate) fn is_quality_due(&self, day: Day, config: &Config) -> bool {
+        let weeks = (1..=6).filter(|back| {
+            let monday = day.week_start().plus(-7 * back);
+            let runs = self.between(monday, monday.plus(6)).map(|it| it.runs);
+            runs.sum::<i64>() >= 2
+        });
+        weeks.count() as i64 >= config.plan.quality_due_weeks
+    }
+
+    /// Lifts are light until there were 2 in the last 28 days.
+    pub(crate) fn is_lift_new(&self, day: Day, config: &Config) -> bool {
+        let lifts = self.window(day, 1..=28).map(|it| it.lifts);
+        lifts.sum::<i64>() < config.plan.lifts_before_normal
     }
 
     /// Someone whose running started in the time that is known, with the first run if there was one.

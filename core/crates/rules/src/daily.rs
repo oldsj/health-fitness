@@ -219,12 +219,12 @@ pub struct DailyRules {
     pub missing: Vec<MissingInput>,
 }
 
-/// Running and walking in turns, in minutes a kilometer.
-const WALK_PACE: f64 = 12.0;
+/// Walking, and running and walking in turns, in minutes a kilometer.
+pub(crate) const WALK_PACE: f64 = 12.0;
 
 /// The first day after being ill or after an emergency sign, and every day while a doctor allows
 /// nothing more. For someone who is or was ill a race is still their choice.
-pub(crate) fn easy_day() -> Limits {
+fn easy_day() -> Limits {
     let mut limits = Limits::easy();
     limits.blocked_runs.add(RunKinds::RACE);
     limits

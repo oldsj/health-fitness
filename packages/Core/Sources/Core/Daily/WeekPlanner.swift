@@ -439,7 +439,7 @@ final class WeekPlanner: Sendable {
 
     /// Yesterday. A day that hasn't synced may have been a hard one, whatever was seen of it. Once something
     /// was seen, a lift that may be missing doesn't count: that would only put a run in place of today's lift.
-    var before: WeekLayout.Before {
+    private var before: WeekLayout.Before {
         let yesterday = day.adding(days: -1)
         let row = log.daysInRow(before: day, config: config.training)
         let seen = log[yesterday].map { before($0, row: row) }
@@ -450,7 +450,7 @@ final class WeekPlanner: Sendable {
             hasLift: seen?.hasLift ?? planned ?? true, kinds: seen?.kinds ?? [], row: row, trained: true)
     }
 
-    func before(_ entry: TrainingDay, row: Int) -> WeekLayout.Before {
+    private func before(_ entry: TrainingDay, row: Int) -> WeekLayout.Before {
         WeekLayout.Before(
             hasHardRun: log.hasHardRun(on: entry.day), hasRun: entry.runs > 0,
             hasHeavyLegs: entry.hasHeavyLegs,

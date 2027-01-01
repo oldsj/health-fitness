@@ -1,12 +1,12 @@
-//! A week that is given, against weeks worked out by hand from docs/recommendation.md. That the rules agree
-//! with Swift, and that nothing that fits is over a limit, is in `same_as_swift.rs`.
+//! A week that is given, against weeks worked out by hand from docs/recommendation.md. That nothing fits which
+//! its own morning forbids is in `mornings.rs`.
 use std::collections::BTreeSet;
 
-use rules::pain::{BodyArea, PainIssue, PainRecord, PainSign, TissueAnswer};
+use rules::pain::{AlreadyHad, BodyArea, PainIssue, PainRecord, PainSign, TissueAnswer, Trend};
 use rules::{
-    AskedDay, AskedKind, AskedWorkout, BestResult, Block, Config, DailyInput, DailyRules, Day,
-    DayLog, FreeDay, Length, Moment, Outside, Paces, Report, RuleId, Run, RunKind, Sessions, Step,
-    StepEffort, Week, WeekCheck, WeekRule, Why, Word,
+    AskedDay, AskedKind, AskedWorkout, BestResult, Block, Config, DailyInput, Day, DayLog, Feel,
+    FreeDay, LegWork, Length, Lift, Moment, Outside, Paces, Report, RuleId, Run, RunKind, Sessions,
+    Step, StepEffort, Week, WeekCheck, WeekRule, WellbeingDay, Why, Word,
 };
 
 fn minutes(minutes: f64) -> Length {
@@ -33,7 +33,8 @@ fn lift() -> AskedWorkout {
     one(AskedKind::Lift, None)
 }
 
-/// 10 easy minutes, 3 × 8 at threshold with 2 easy ones after each, and 10 easy minutes.
+/// 10 easy minutes, 3 × 4 at threshold with 2 easy ones after each, and 10 easy minutes: 26 easy minutes are
+/// 4.3 km, and 12 at threshold as far as 15 easy ones, 2.5 km.
 fn threshold() -> AskedWorkout {
     let step = |effort, long| Step {
         effort,
@@ -46,7 +47,7 @@ fn threshold() -> AskedWorkout {
             block(
                 3,
                 vec![
-                    step(StepEffort::Threshold, 8.0),
+                    step(StepEffort::Threshold, 4.0),
                     step(StepEffort::Easy, 2.0),
                 ],
             ),
@@ -66,8 +67,8 @@ fn monday() -> Day {
 }
 
 /// Somebody who ran 6 km at 6 minutes a km on Tuesdays and Thursdays and 10 km on Saturdays, for 8 weeks up
-/// to Sunday. The usual week is 22 km, and the longest run 10 km. So a run may go 11 km, and all
-/// days are free.
+/// to Sunday. Tuesday's was a hard one, and on Wednesdays there was a lift. The usual week is 22 km, and the
+/// longest run 10 km. So a run may go 11 km, and a week 24.2. All days are free.
 struct Person {
     input: DailyInput,
     config: Config,
@@ -81,7 +82,7 @@ impl Person {
         let mut sessions = Sessions::default();
         for week in 1..=8 {
             for (day, km, kind) in [
-                (1, 6.0, RunKind::Easy),
+                (1, 6.0, RunKind::Quality),
                 (3, 6.0, RunKind::Easy),
                 (5, 10.0, RunKind::Long),
             ] {
@@ -97,6 +98,16 @@ impl Person {
                     may_be_race: None,
                 });
             }
+            let day = today.plus(2 - 7 * week);
+            sessions.lifts.push(Lift {
+                id: format!("lift {day}"),
+                day,
+                minutes: Some(30.0),
+                sets: Some(5),
+                effort: None,
+                legs: LegWork::Unknown,
+                is_from_other_app: false,
+            });
         }
         let from = Some(today.plus(-60));
         Person {
@@ -130,7 +141,6 @@ impl Person {
 
     /// The words from Monday on. `None` in the plan is a day that nobody can read.
     fn words(&self, plan: Vec<Option<Vec<AskedWorkout>>>) -> Vec<Option<Word>> {
-        let rules = DailyRules::new(&self.input, &self.config);
         let days: Vec<AskedDay> = (0..)
             .zip(plan)
             .map(|(day, workouts)| AskedDay {
@@ -138,7 +148,11 @@ impl Person {
                 workouts,
             })
             .collect();
-        let check = WeekCheck::new(&rules, &self.input, &self.config, &self.week);
+        let check = WeekCheck {
+            input: &self.input,
+            config: &self.config,
+            week: &self.week,
+        };
         let words = check.words(&days);
         assert!(words.iter().map(|it| it.0).eq(days.iter().map(|it| it.day)));
         words.into_iter().map(|it| it.1).collect()
@@ -151,25 +165,39 @@ fn week_rules(rules: &[WeekRule]) -> Option<Word> {
     ))
 }
 
-fn too_far(rule: RuleId, most_km: f64) -> Option<Word> {
-    let outside = Outside::TooFar { most_km };
+fn not_possible(rule: RuleId, outside: Outside) -> Option<Word> {
     Some(Word::NotPossible(vec![Why::Day(rule, outside)]))
 }
 
+fn too_far(most_km: f64) -> Option<Word> {
+    not_possible(RuleId::DistanceCap, Outside::TooFar { most_km })
+}
+
+fn but(why: &[Why]) -> Option<Word> {
+    Some(Word::FitsBut(why.to_vec()))
+}
+
 #[test]
-fn a_good_week_fits() {
-    let long = run(RunKind::Long, Length::Km(10.0));
-    let words = Person::new().words(vec![
-        Some(vec![]),
-        // 26 easy minutes are 4.3 km, and 24 at threshold as far as 30 easy ones: 5 km.
+fn a_usual_week_fits() {
+    let walk = one(AskedKind::Walk, minutes(30.0));
+    let week = [
+        Some(vec![walk.clone()]),
         Some(vec![threshold()]),
-        Some(vec![lift()]),
+        Some(vec![lift(), walk]),
         Some(vec![run(RunKind::Easy, minutes(36.0))]),
         Some(vec![]),
-        Some(vec![long]),
-        Some(vec![one(AskedKind::Walk, minutes(30.0))]),
-    ]);
-    assert_eq!(words, vec![Some(Word::Fits); 7]);
+        Some(vec![run(RunKind::Long, Length::Km(10.0))]),
+        Some(vec![]),
+    ];
+    let mut person = Person::new();
+    // The app makes the lift as short as the day.
+    let short = FreeDay {
+        minutes: Some(40),
+        allows_two: false,
+    };
+    person.week.free_days.insert(3, short);
+    let words = person.words([week.clone(), week.clone(), week].concat());
+    assert_eq!(words, vec![Some(Word::Fits); 21]);
 }
 
 #[test]
@@ -187,11 +215,11 @@ fn each_day_counts_the_ones_before_it() {
     ]);
     assert_eq!(words[0], Some(Word::Fits));
     assert_eq!(words[1], week_rules(&[WeekRule::FreshLegs]));
-    assert_eq!(words[2], week_rules(&[WeekRule::HardRunsApart]));
+    assert_eq!(words[2], week_rules(&[WeekRule::HardDaysApart]));
     assert_eq!(words[3], Some(Word::Fits));
     assert_eq!(words[4], week_rules(&[WeekRule::LiftsApart]));
     // It isn't possible, so it isn't one of the week's training days.
-    assert_eq!(words[5], too_far(RuleId::DistanceCap, 10.0 * 1.1));
+    assert_eq!(words[5], too_far(10.0 * 1.1));
     assert_eq!(words[6], week_rules(&[WeekRule::RestDays]));
     assert_eq!(words[7], Some(Word::Fits));
 }
@@ -213,8 +241,8 @@ fn a_run_whose_distance_nobody_knows_never_fits() {
 
 #[test]
 fn a_fast_result_makes_hard_parts_go_further() {
-    // 5 km in 20 minutes is 3600 / (5 × 3^(1 / 1.06)) = 255.4 seconds a km for an hour. 24 minutes of it
-    // are 5.64 km, which is more than the 5 km from the usual pace.
+    // 5 km in 20 minutes is 3600 / (5 × 3^(1 / 1.06)) = 255.4 seconds a km for an hour. 12 minutes of it
+    // are 2.82 km, which is more than the 2.5 km from the usual pace.
     let best = BestResult {
         day: monday().plus(-10),
         km: 5.0,
@@ -226,26 +254,29 @@ fn a_fast_result_makes_hard_parts_go_further() {
     };
     let length = paces.run_length(&threshold().steps, Some(6.0), monday());
     assert!(
-        (length.km.unwrap() - (26.0 / 6.0 + 5.638)).abs() < 0.001,
+        (length.km.unwrap() - (26.0 / 6.0 + 2.819)).abs() < 0.001,
         "{length:?}"
     );
-    assert_eq!(length.minutes, Some(50.0));
+    assert_eq!(length.minutes, Some(38.0));
     // It is too old then.
     let length = paces.run_length(&threshold().steps, Some(6.0), monday().plus(74));
-    assert!((length.km.unwrap() - 28.0 / 3.0).abs() < 1e-9, "{length:?}");
+    assert!((length.km.unwrap() - 41.0 / 6.0).abs() < 1e-9, "{length:?}");
 }
 
 #[test]
 fn a_day_that_is_not_clear_gets_no_word_and_makes_the_next_ones_careful() {
-    let race = run(RunKind::Race, Length::Km(5.0));
     let hard_minutes = run(RunKind::Quality, minutes(40.0));
+    let mut endless = threshold();
+    endless.steps[1].repeats = i64::MAX;
     for unclear in [
         None,
-        Some(vec![race]),
         Some(vec![hard_minutes]),
         Some(vec![one(AskedKind::Ride, None)]),
         Some(vec![easy(f64::NAN)]),
         Some(vec![lift(), easy(0.0)]),
+        Some(vec![one(AskedKind::Ride, Length::Seconds(1e300))]),
+        Some(vec![easy(1e300)]),
+        Some(vec![endless]),
     ] {
         let words = Person::new().words(vec![
             Some(vec![]),
@@ -259,14 +290,9 @@ fn a_day_that_is_not_clear_gets_no_word_and_makes_the_next_ones_careful() {
 }
 
 /// A sore spot that was logged this morning.
-fn sore(person: &mut Person, area: BodyArea, sign: Option<PainSign>) {
+fn sore(person: &mut Person, area: BodyArea, sign: Option<PainSign>, had: Option<AlreadyHad>) {
     let today = monday();
-    let report = Report {
-        at: at(today),
-        device_id: "phone".into(),
-        cleared: None,
-        easy_only_since: None,
-    };
+    let report = report(today);
     let training = &person.config.training;
     person.input.pain = vec![PainRecord::new(PainIssue {
         id: "sore".into(),
@@ -279,73 +305,149 @@ fn sore(person: &mut Person, area: BodyArea, sign: Option<PainSign>) {
             .collect(),
         tissue_answer: TissueAnswer::NotSure,
         strained_on: None,
-        already_had: None,
+        already_had: had,
         before: person.input.log.running_before(today, training),
         is_short_strip: false,
         waits_until_pain_free: false,
     })];
 }
 
+fn report(day: Day) -> Report {
+    Report {
+        at: at(day),
+        device_id: "phone".into(),
+        cleared: None,
+        easy_only_since: None,
+    }
+}
+
 #[test]
 fn a_sore_spot_in_stop_wins_over_the_plan() {
     let mut person = Person::new();
-    sore(&mut person, BodyArea::Shin, Some(PainSign::PainAtRest));
+    sore(
+        &mut person,
+        BodyArea::Shin,
+        Some(PainSign::PainAtRest),
+        None,
+    );
     let words = person.words(vec![
         Some(vec![easy(1.0)]),
         Some(vec![easy(1.0)]),
         Some(vec![lift()]),
     ]);
-    let no_run = Why::Day(RuleId::Stop, Outside::AnyRun);
-    let no_run = Some(Word::NotPossible(vec![no_run]));
-    assert_eq!(words, [no_run.clone(), no_run, Some(Word::Fits)]);
+    let no_run = not_possible(RuleId::Stop, Outside::AnyRun);
+    let spares = but(&[Why::Day(RuleId::Stop, Outside::LiftSparesArea)]);
+    assert_eq!(words, [no_run.clone(), no_run, spares]);
 }
 
 #[test]
-fn a_run_that_is_not_possible_makes_no_room_for_others() {
+fn a_sore_joint_makes_only_the_longest_run_too_long() {
     let mut person = Person::new();
-    sore(&mut person, BodyArea::Knee, None);
-    let words = |last: AskedWorkout| {
-        person.words(vec![
-            Some(vec![]),
-            Some(vec![easy(4.5)]),
-            Some(vec![]),
-            Some(vec![easy(4.5)]),
-            Some(vec![]),
-            Some(vec![last]),
-        ])
+    let had = AlreadyHad {
+        since: monday().plus(-60),
+        trend: Trend::Steady,
+        usual_during: 1,
+        usual_morning: 0,
     };
-    // Two runs a week: 40% of the usual 22 km is 8.8. A shorter run than usual, but than which one?
-    let share = Outside::IsShareKept { share: 0.8 };
-    let careful = Some(Word::FitsBut(vec![Why::Day(RuleId::PainLimits, share)]));
-    assert_eq!(words(lift())[1], careful);
-    // 12 km aren't possible. Of the 9 km without them 40% is 3.6.
-    let words = words(easy(12.0));
-    for word in [&words[1], &words[3]] {
-        let Some(Word::NotPossible(why)) = word else {
-            panic!("{word:?}");
-        };
-        let is_share = |it: &Why| {
-            let Why::Day(RuleId::PainLimits, Outside::ShareOfWeek { most_km }) = it else {
-                return false;
-            };
-            *most_km <= 3.6 + 1e-9
-        };
-        assert!(why.iter().any(is_share), "{word:?}");
-    }
+    sore(&mut person, BodyArea::Knee, None, Some(had));
+    let words = |runs: [f64; 4]| {
+        let run = |km: f64| if km > 0.0 { vec![easy(km)] } else { vec![] };
+        let days = runs.iter().flat_map(|km| [Some(run(*km)), Some(vec![])]);
+        person.words(days.take(7).collect())
+    };
+    let too_long = |most_km| not_possible(RuleId::PainLimits, Outside::ShareOfWeek { most_km });
+    let fits = Some(Word::Fits);
+    // 40% of 22 km. Without the 10 there are two runs, so it is still 40% of the usual week.
+    let words_of_22 = words([0.0, 6.0, 6.0, 10.0]);
+    assert_eq!(words_of_22[2], fits);
+    assert_eq!(words_of_22[4], fits);
+    let Some(Word::NotPossible(why)) = &words_of_22[6] else {
+        panic!("{words_of_22:?}");
+    };
+    let share = Outside::ShareOfWeek {
+        most_km: 0.4 * 22.0,
+    };
+    assert!(
+        why.contains(&Why::Day(RuleId::PainLimits, share)),
+        "{why:?}"
+    );
+    // The words hold only for the whole plan: without a short run one of the others is too long.
+    assert_eq!(words([7.0, 2.0, 7.0, 2.0]), vec![fits.clone(); 7]);
+    let without = words([7.0, 0.0, 7.0, 2.0]);
+    assert_eq!(without[4], too_long(0.4 * 16.0));
+    assert_eq!([&without[0], &without[6]], [&fits, &fits]);
+}
+
+#[test]
+fn what_nobody_knows_yet_never_just_fits() {
+    let mut person = Person::new();
+    let first = monday().plus(-5);
+    person.input.wellbeing = vec![WellbeingDay {
+        day: first,
+        feel: Some((at(first), Feel::Ill)),
+        ill: vec![report(first)],
+        emergencies: Default::default(),
+    }];
+    let words = person.words(vec![
+        Some(vec![]),
+        Some(vec![easy(3.0)]),
+        Some(vec![easy(5.0)]),
+    ]);
+    assert_eq!(words[1], but(&[Why::NotKnown]));
+    // After 6 days the first run is 20 minutes at most. On Wednesday there was one.
+    assert_eq!(words[2], but(&[Why::NotKnown]));
+    let words = person.words(vec![Some(vec![]), Some(vec![easy(5.0)])]);
+    let most_km = 20.0 / 6.0;
+    assert_eq!(
+        words[1],
+        not_possible(RuleId::Ill, Outside::TooFar { most_km })
+    );
+}
+
+#[test]
+fn a_break_in_the_plan_is_a_break() {
+    let mut plan = vec![Some(vec![]); 9];
+    plan[7] = Some(vec![threshold()]);
+    plan[8] = Some(vec![easy(3.0)]);
+    let words = Person::new().words(plan);
+    // The last run was on Saturday, so there were 8 days without one.
+    let no_speed = Outside::Kind(RunKind::Quality);
+    assert_eq!(words[7], not_possible(RuleId::BackFromBreak, no_speed));
+    assert_eq!(words[8], Some(Word::Fits));
+}
+
+#[test]
+fn a_long_run_is_long_whatever_it_is_called() {
+    let words = Person::new().words(vec![Some(vec![easy(11.0)]); 3]);
+    let apart = Why::Week(WeekRule::HardDaysApart);
+    let more = |most_km| Why::MoreThanUsual { most_km };
+    assert_eq!(words[0], Some(Word::Fits));
+    // Twice the usual 22 km in 7 days.
+    assert_eq!(words[1], but(&[apart.clone(), more(None)]));
+    let all = [apart, more(Some(22.0 + 22.0 * 0.1)), more(None)];
+    assert_eq!(words[2], but(&all));
+}
+
+#[test]
+fn no_choice_goes_past_the_time_of_today() {
+    let mut person = Person::new();
+    person.input.minutes_available = Some(30);
+    let words = person.words(vec![Some(vec![easy(6.0)]), Some(vec![easy(6.0)])]);
+    let too_long = Word::NotPossible(vec![Why::TooLong { minutes: 30 }]);
+    assert_eq!(words, [Some(too_long), Some(Word::Fits)]);
 }
 
 #[test]
 fn the_week_does_not_grow_with_a_sore_spot() {
     let mut person = Person::new();
-    sore(&mut person, BodyArea::Calf, None);
+    sore(&mut person, BodyArea::Calf, None, None);
     let mut plan = vec![Some(vec![]); 6];
     for day in [1, 3, 5] {
-        plan[day] = Some(vec![easy(8.0)]);
+        plan[day] = Some(vec![easy(7.9)]);
     }
-    // The third one makes it 24 km, and the usual week is 22.
-    let grows = Outside::WeekGrows { most_km: 22.0 };
-    let grows = Why::Day(RuleId::PainLimits, grows);
-    assert_eq!(person.words(plan)[5], Some(Word::NotPossible(vec![grows])));
+    // The third one makes it 23.7 km, and the usual week is 22.
+    let grows = not_possible(RuleId::PainLimits, Outside::WeekGrows { most_km: 22.0 });
+    assert_eq!(person.words(plan)[5], grows);
 }
 
 #[test]
@@ -363,15 +465,14 @@ fn the_race_counts_though_no_plan_has_it() {
         Some(vec![easy(3.0)]),
         Some(vec![run(RunKind::Long, Length::Km(8.0))]),
     ]);
-    let day = |rule, outside| Why::Day(rule, outside);
-    let no_lift = day(RuleId::RaceWeek, Outside::Lift);
-    assert_eq!(words[2], Some(Word::NotPossible(vec![no_lift])));
-    assert_eq!(words[3], week_rules(&[WeekRule::HardRunsApart]));
+    assert_eq!(words[2], not_possible(RuleId::RaceWeek, Outside::Lift));
+    // How far runs go in the last week, only Swift knows.
+    let apart = Why::Week(WeekRule::HardDaysApart);
+    assert_eq!(words[3], but(&[apart, Why::NotKnown]));
     // A day of rest after 10 km, and easy ones until the 5th day.
-    let rest = day(RuleId::AfterRace, Outside::AnyRun);
-    assert_eq!(words[5], Some(Word::FitsBut(vec![rest])));
-    let easy = day(RuleId::AfterRace, Outside::Kind(RunKind::Long));
-    assert_eq!(words[6], Some(Word::FitsBut(vec![easy])));
+    let after = |outside| but(&[Why::Day(RuleId::AfterRace, outside)]);
+    assert_eq!(words[5], after(Outside::AnyRun));
+    assert_eq!(words[6], after(Outside::Kind(RunKind::Long)));
 }
 
 #[test]
@@ -379,8 +480,9 @@ fn a_race_today_takes_no_limit_off_the_rest() {
     let mut person = Person::new();
     person.input.is_race_day = true;
     let words = person.words(vec![Some(vec![easy(11.5)]), Some(vec![easy(3.0)])]);
-    assert_eq!(words[0], too_far(RuleId::DistanceCap, 10.0 * 1.1));
+    assert_eq!(words[0], too_far(10.0 * 1.1));
     // Nobody said how far it goes, so it counts as a marathon.
     let rest = Why::Day(RuleId::AfterRace, Outside::AnyRun);
-    assert_eq!(words[1], Some(Word::FitsBut(vec![rest])));
+    let more = Why::MoreThanUsual { most_km: None };
+    assert_eq!(words[1], but(&[rest, more]));
 }

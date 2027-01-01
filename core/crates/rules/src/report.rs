@@ -14,6 +14,9 @@ impl Moment {
     /// Before anything that anyone typed.
     pub(crate) const DISTANT_PAST: Moment = Moment(f64::MIN);
 
+    /// After all of it.
+    pub(crate) const DISTANT_FUTURE: Moment = Moment(f64::MAX);
+
     /// `None` if it isn't a number that can be put in order.
     pub fn new(seconds: f64) -> Option<Moment> {
         // -0 and 0 are the same moment.

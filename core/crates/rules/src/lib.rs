@@ -3,8 +3,8 @@
 //!
 //! So far this is the training log, made out of single workouts, what a sore spot allows today, and
 //! with every other rule what the day may hold at most, and each day after it. And `WeekCheck` says for
-//! each day of a week that is given whether it fits. The app doesn't use it yet: it still asks the Swift package `packages/Core`, and `make core-rust` checks that both answer
-//! alike.
+//! each day of a week that is given whether it fits. The app doesn't use it yet: it still asks the
+//! Swift package `packages/Core`, and `make core-rust` checks that both answer alike.
 //! docs/architecture.md says what is still missing here.
 //!
 //! Numbers must be finite. IDs are plain ASCII, as the app makes them.

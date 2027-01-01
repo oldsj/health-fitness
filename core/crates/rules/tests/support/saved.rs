@@ -1,5 +1,5 @@
 //! Reads what the app saves, in the words that Swift writes it.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use rules::pain::{
     AlreadyHad, BodySide, CheckInMoment, PainCause, PainCheckIn, PainIssue, PainLevel, PainRecord,
@@ -9,12 +9,11 @@ use rules::pain::{
 use rules::{
     AfterRace, AreaLimit, BestResult, Block, Break, Caution, CautionConfig, CautionSign, Cleared,
     Clearing, DailyRules, DayLog, DistanceUnit, EarlierPlan, Effort, EmergencySign, Feel,
-    FiredRule, FreeDay, HardResult, HardRun, LegWork, Length, Lift, LiftLimit, Limits,
-    MissingInput, Moment, OtherWorkout, Paces, PainConfig, PlanConfig, PlannedLift, PlannedRun,
-    RaceRecovery, Recovery, RecoveryBand, RecoveryCaution, RecoveryScore, RecoveryStatus, Report,
-    Ride, RuleId, RuleReason, Run, RunBreak, RunKind, RunKinds, Sessions, Step, StepEffort,
-    TrainingConfig, TrainingDay, TrainingLevel, UnnamedRun, Walk, Week, WeekRule, Wellbeing,
-    WellbeingDay, Workout, WorkoutKind,
+    FiredRule, HardResult, HardRun, LegWork, Length, Lift, LiftLimit, Limits, MissingInput, Moment,
+    OtherWorkout, Paces, PainConfig, PlanConfig, PlannedLift, PlannedRun, RaceRecovery, Recovery,
+    RecoveryBand, RecoveryCaution, RecoveryScore, RecoveryStatus, Report, Ride, RuleId, RuleReason,
+    Run, RunBreak, RunKind, RunKinds, Sessions, Step, StepEffort, TrainingConfig, TrainingDay,
+    TrainingLevel, UnnamedRun, Walk, Wellbeing, WellbeingDay, Workout, WorkoutKind,
 };
 use serde_json::Value;
 
@@ -496,41 +495,11 @@ pub fn plan(value: &Value) -> PlanConfig {
         run_walk_weeks: value["runWalkWeeks"].as_array().unwrap().len() as i64,
         pace_minutes: number(&value["paceMinutes"]),
         derived_max_days: int(&value["derivedMaxDays"]),
+        week_step: number(&value["weekStep"]),
+        week_step_km: number(&value["weekStepKm"]),
+        quality_due_weeks: int(&value["qualityDueWeeks"]),
+        lifts_before_normal: int(&value["liftsBeforeNormal"]),
     }
-}
-
-/// What the check of a week needs of it.
-pub fn week(value: &Value) -> Week {
-    let free = |value: &Value| {
-        let it = Object::new(value);
-        let free = FreeDay {
-            minutes: it.maybe("minutes", int),
-            allows_two: it.get("allowsTwo", yes),
-        };
-        (it.get("weekday", int), free)
-    };
-    Week {
-        free_days: list(free)(&value["freeDays"]).into_iter().collect(),
-        days_off: BTreeSet::new(),
-        max_train_days: int(&value["maxTrainDays"]),
-        race_km: None,
-        paces: Paces::default(),
-    }
-}
-
-pub fn week_rule(value: &Value) -> Option<WeekRule> {
-    let words = [
-        ("W1", Some(WeekRule::HardRunsApart)),
-        ("W2", Some(WeekRule::FreshLegs)),
-        ("W3", Some(WeekRule::LiftsApart)),
-        ("W4", Some(WeekRule::NoLiftOnLongRun)),
-        ("W5", Some(WeekRule::RestDays)),
-        ("W6", Some(WeekRule::BeforeRace)),
-        ("W7", Some(WeekRule::FreeDays)),
-        // Too many runs, or too close together.
-        ("daily", None),
-    ];
-    word(value, &words)
 }
 
 /// A hard session as a run with steps, the person's paces, and how far Swift says it goes.

@@ -10,15 +10,14 @@ use std::fs;
 use rules::pain::{Change, PainCause};
 use rules::{
     Config, DailyInput, DailyRules, DayLog, DaysAhead, FiredRule, Limits, RuleId, RuleReason,
-    RunKind, WeekCheck, Workout, WorkoutKind,
+    RunKind, WorkoutKind,
 };
 use serde_json::Value;
 use support::gate;
 use support::saved::{
     before, cause, caution, distance, earlier_plan, limits, log, pain, plan, record, recovery,
-    rules, run_break, session, sessions, status, training, week, week_rule, wellbeing, workout,
+    rules, run_break, session, sessions, status, training, wellbeing, workout,
 };
-use support::week::Fits;
 use support::{Object, day, int, list, number, state, text, yes};
 
 /// Every line of a file that `make core-rust` makes.
@@ -184,13 +183,6 @@ struct GateAnswers {
     wrong: Vec<String>,
 }
 
-fn with_heavy_legs(mut workout: Workout) -> Workout {
-    if let WorkoutKind::Lift(Some(lift)) = &mut workout.kind {
-        (lift.has_light_legs, lift.most_sets) = (false, None);
-    }
-    workout
-}
-
 #[test]
 #[ignore = "needs the file that `make core-rust` makes"]
 fn days() {
@@ -198,9 +190,6 @@ fn days() {
     let mut gate_answers = GateAnswers::default();
     // How often each rule had its turn.
     let mut fired = BTreeMap::new();
-    let mut broken_rules = BTreeMap::new();
-    let mut fits = Fits::default();
-    let mut questions = 0;
     for line in lines("limits") {
         let case = Object::new(&line);
         let place = case.get("place", text);
@@ -266,54 +255,14 @@ fn days() {
             let ahead = it.get("ahead", Value::clone);
             let ahead = Object::new(&ahead);
             let mut mine = DaysAhead::new(&swift, &input, &config);
-            let week = it.get("plan", week);
-            let mut check = WeekCheck::new(&swift, &input, &config, &week);
-            // Some cases ask about a day before the last one that has something. Then Swift passes over what
-            // is after it, and no app ever asks that.
-            let is_now = log.days.last().is_none_or(|it| it.day <= input.day);
             for day_ahead in ahead.get("days", list(Value::clone)) {
                 let it = Object::new(&day_ahead);
                 let day = it.get("day", day);
                 let (rust, swift) = (mine.limits(day), it.get("limits", limits));
                 answers.compare(format!("{place}, planning {day}"), &rust, &swift);
-                let workouts = it.get("workouts", list(workout));
-                for workout in &workouts {
-                    mine.add(workout, day);
+                for workout in it.get("workouts", list(workout)) {
+                    mine.add(&workout, day);
                 }
-
-                // The rules of the week. There Swift takes every lift as heavy on the legs.
-                let workouts: Vec<Workout> = workouts.into_iter().map(with_heavy_legs).collect();
-                let is_too_soon = |it: &Workout| match it.kind {
-                    WorkoutKind::Run(kind, _) => !check.too_soon(&swift, kind, day).is_empty(),
-                    _ => false,
-                };
-                let is_too_soon = workouts.iter().any(is_too_soon);
-                let (mut broken, mut is_daily) = (vec![], false);
-                for rule in it.get("broken", list(week_rule)) {
-                    is_daily |= rule.is_none();
-                    broken.extend(rule);
-                }
-                for rule in &broken {
-                    *broken_rules.entry(Some(*rule)).or_insert(0) += 1;
-                }
-                if is_daily {
-                    *broken_rules.entry(None).or_insert(0) += 1;
-                }
-                // Today has limits of its own.
-                let is_daily = if day == input.day {
-                    is_too_soon
-                } else {
-                    is_daily
-                };
-                let mine = (check.broken_rules(day, &workouts), is_too_soon);
-                if is_now {
-                    answers.compare(
-                        format!("{place}, the week on {day}"),
-                        &mine,
-                        &(broken, is_daily),
-                    );
-                }
-                check.add(day, &workouts);
             }
             if let Some(swift) = it.maybe("session", session) {
                 let usual_pace = input.log.usual_pace(input.day);
@@ -332,11 +281,6 @@ fn days() {
                 let shown = if is_same { wanted } else { mine.km };
                 answers.compare(format!("{place}, a session"), &shown, &wanted);
             }
-            // A third of them, or it takes as long as all the rest.
-            if questions % 3 == 0 {
-                fits.check(&place, &swift, &input, &config, &week);
-            }
-            questions += 1;
             let mut with_plan = mine.log().clone();
             // Swift writes down only what the plan changed.
             with_plan.forget_before(input.day);
@@ -415,10 +359,6 @@ fn days() {
         wrong[..wrong.len().min(9)].join("\n")
     );
     println!("the proved gate: {gate_answers:?}");
-    // The seven, and too many runs or too close together.
-    assert_eq!(broken_rules.len(), 7 + 1, "{broken_rules:?}");
-    println!("the rules of the week {broken_rules:?}");
-    fits.is_right();
     // It isn't safe just because it lets nothing through.
     assert!(gate_answers.asked > 300);
     assert_eq!(gate_answers.passed, gate_answers.asked);
