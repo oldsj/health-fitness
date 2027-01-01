@@ -676,11 +676,21 @@ private func twoStarts(_ home: Home) throws -> (first: LiftSession, second: Lift
         _ = try store.make("02T07:20") { try $0.settle(pair.first, pair.second, areOne: false, in: lift) }
     }
     try home.sync()
-    let after = try home.watch.make("02T07:21") { try $0.finishLift(lift.id) }
-    #expect(after.done.map(\.result?.reps) == [5, 5, 5, 4] && after.done[3].isAdded)
+    let more = try #require(try home.phone.read { try $0.lift(lift.id) }?.done.last)
+    #expect(more.isAdded && more.result?.reps == 4)
+    _ = try home.phone.make("02T07:21") { try $0.logSet(more.id, in: lift.id, reps: 6) }
+    try home.sync()
+    let after = try home.watch.make("02T07:22") { try $0.finishLift(lift.id) }
+    #expect(after.done.map(\.result?.reps) == [5, 5, 5, 6])
     #expect(after.plannedSets == 3 && after.doneSets == 3)
     try home.sync()
     #expect(try home.weight(53, on: home.phone) == .lb(100))
+    // It was the first set after all, and then the correction is of that one.
+    _ = try home.phone.make("02T07:23") { try $0.settle(pair.first, pair.second, areOne: true, in: lift) }
+    try home.sync()
+    for store in [home.phone, home.watch] {
+        #expect(try store.read { try $0.lift(lift.id) }?.done.map(\.result?.reps) == [6, 5, 5])
+    }
 }
 
 /// Out of reach, the phone shows the second set and the watch still the first. The user does one set and taps on both.
