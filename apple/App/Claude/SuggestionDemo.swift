@@ -162,7 +162,8 @@
             let date = today.date
             store = try Store(url: url, as: .phone, now: date)
             file = LocalStateFile(beside: url, of: store, now: date)
-            flow = SuggestionFlow(store, file, in: .current, check: example == "real" ? RustWeekCheck() : ExampleWords())
+            let check: any SuggestionCheck = example == "real" ? RustWeekCheck() : ExampleWords()
+            flow = SuggestionFlow(store, file, in: .current, check: check)
             let health = InventedHealth(.runner, now: date, calendar: .current)
             try await HealthImport(into: store, from: health, file: file).run(now: date, in: .current)
             var week = WeekSettings(locale: .current)
