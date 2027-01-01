@@ -217,7 +217,7 @@
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 22)
-                .padding(.vertical, 16)
+                .padding(.vertical, 10)
             }
             .background(.paper)
             .navigationTitle("Claude")
@@ -249,7 +249,7 @@
             TrainingColumns {
                 ClaudeTerms()
             } second: {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Share this too").font(.headline).accessibilityAddTraits(.isHeader)
                     ForEach(ClaudeGroup.withSwitch, id: \.self) { group in
                         Toggle(
@@ -269,7 +269,7 @@
                         Button("Turn on") { turnOn(groups) }
                     }
                     .buttonStyle(.quiet)
-                    .padding(.top, 14)
+                    .padding(.top, 8)
                 }
             }
         }
@@ -277,7 +277,7 @@
 
     private struct ClaudeTerms: View {
         var body: some View {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 14) {
                 Text(ClaudeAccessPage.does)
                 paragraph("What it reads", ClaudeAccessPage.reads)
                 paragraph("Who gets it", ClaudeAccessPage.whoGetsIt)

@@ -61,7 +61,7 @@
                     }
                 }
             }
-            .padding(.vertical, width == .regular ? 10 : 18)
+            .padding(.vertical, width == .regular ? 0 : 18)
             .contentShape(.rect)
         }
 
@@ -79,7 +79,7 @@
                     let workouts = before ? day.before : day.state == .taken ? day.after : day.asked
                     if !hasMove || workouts?.isEmpty != true {
                         PieceView(day.piece(workouts, unit, color: !omitted))
-                            .frame(maxWidth: 172)
+                            .frame(maxWidth: width == .regular ? 148 : 172)
                             .accessibilityHidden(true)
                         Text(day.day.text()).font(.subheadline).foregroundStyle(.quietText)
                         Text(workouts == nil && !before ? "Unknown workout" : day.summary(workouts, unit))

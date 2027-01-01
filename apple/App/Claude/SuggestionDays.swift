@@ -87,7 +87,7 @@
                     .accessibilityHidden(true)  // The list has the same days and actions, in order.
                 }
             }
-            .frame(maxWidth: width == .regular ? 340 : 240)
+            .frame(maxWidth: width == .regular ? 280 : 216)
             .frame(maxWidth: .infinity)
         }
     }
@@ -235,7 +235,7 @@
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button(role: .close) { dismiss() } }
             }
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.large])
         }
     }
 #endif

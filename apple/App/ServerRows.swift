@@ -17,7 +17,8 @@ struct ServerRows: View {
         {
             Section {
                 ClaudeWarning(warning: warning, turnOff: turnOff)
-                KeyRows().disabled(true)
+                // KeyRows reads its environment even when disabled. Leave the model unopened.
+                KeyRows().environment(AppModel()).disabled(true)
             } header: {
                 Text("Your server")
             } footer: {
