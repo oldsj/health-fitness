@@ -41,7 +41,9 @@ struct CurrentLiftSet: View {
                 HStack(alignment: .firstTextBaseline) {
                     // Reserved for “Film this set” when the camera can attach a clip to a live set.
                     Spacer(minLength: 0)
-                    if let after = next.exercise.openSets.first(where: { $0.id != next.set.id }) {
+                    // Warm-ups that were left out before don't come back after the sets.
+                    let after = next.exercise.openSets.drop { $0.id != next.set.id }.dropFirst().first
+                    if let after = after ?? next.exercise.openWork.first(where: { $0.id != next.set.id }) {
                         Text("Next · \(next.exercise.position(after, short: true))")
                     } else if let other = phone.flow.others.first {
                         Text("Next · \(other.plan.name)")
