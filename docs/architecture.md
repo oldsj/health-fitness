@@ -946,7 +946,7 @@ One generic table is enough, because sync and backups never look for records by 
 | `GET /v1/devices` | Device | List the user's devices |
 | `DELETE /v1/devices/{id}` | Device | Revoke one |
 | `DELETE /v1/account` | Device | Delete the user's data |
-| `GET /v1/claude` | Device | Whether [Claude](#claude) may ask (`on`), which groups it gets, and when it last asked. `since` is when that last changed, also to off, or `null` if it never did |
+| `GET /v1/claude` | Device | Whether [Claude](#claude) may ask (`on`), which groups it gets, and when it last asked. `since` is when that last changed, also to off, or `null` if it never did. It is always later than the one before |
 | `PUT /v1/claude` | Device | The person's yes: the number of the `list` they saw, the groups they `share`, and the `since` that the phone saw, or `null`. Another list is 409 `other_list`. If `since` is another one by now, it is 409 `changed`, and the phone asks again. If the phone was removed or the account deleted meanwhile, nothing is saved and it is 401 |
 | `DELETE /v1/claude` | Device | Switch it off, from the next message on. It needs no `since` and always counts |
 | `POST /v1/mcp` | A person, signed in with Cloudflare Access for Claude | One message of [Claude's](#claude), and its answer |

@@ -34,11 +34,11 @@ Two, because a small model fills in a flat list of one sort of thing reliably, a
 - **There is one proposal at a time.** Changes are added to the one that waits, if it was made from the same week, so "and Friday easier too" keeps the rest. A new `propose_week` takes its place. After 7 days without an answer it is deleted.
 - **Both save days, not orders.** Whatever Claude asked for, what is saved is how each changed day would look, in the shape that "Paste a plan" reads too. So there is one check and one page for both.
 - **It names what it was made from:** the days as Claude saw them, and a short `version` of them. If the week is another one by then, the tool refuses it and Claude has to look again. If it changes later, while the proposal waits, the app can see that and says so. It never puts it on another week without a word.
-- **A lighter workout stays lighter.** If the app has a lift lighter than usual, the tools say so, and a proposal that moves it, changes it or plans that day anew keeps the mark (`is_light`). Claude can't set it or take it off.
+- **A lighter workout stays lighter.** If the app has a lift lighter than usual, the tools say so, and a proposal that moves it, changes it or plans that day anew keeps the mark (`is_light`), also in several steps. Claude can't set it or take it off. A lift that Claude puts on another day is a new one, without the mark. The app's check decides whether it may be a full one.
 - **"Easier"** makes an easy run of a quality run, with the same length, and a short lift of a lift. **"Shorter"** needs a length that is smaller. A race can't be changed, and nothing can be added to a day on which something was done.
 - **Exercises** are only ones that the app knows, or the person's own by [the neutral names](questions.md#what-never-goes-out) that the tools give them.
 - **Neither can accept a proposal.** Their answer to Claude says that nothing has changed, and that the person has to confirm it in the app. What is asked for beyond the fields, such as a weight, a limit or "done", is refused as a whole, with the reason.
-- **What became of it** is in the answer of `week` later: that it waits, "not now", or for each day whether it was used, changed or refused by the rules. The reason is only there if its group is shared. Otherwise every day that the app changed has the same sentence about a limit.
+- **What became of it** is in the answer of `week` later: that it waits, "not now", or for each day whether it was used, changed or refused by the rules. The reason is only there if its group is shared. Otherwise every day that the app changed has the same sentence about a limit that isn't shared. If sleep and pain are both shared, there is no such sentence.
 
 ## What the check says
 

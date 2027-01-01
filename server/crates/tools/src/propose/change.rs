@@ -139,7 +139,8 @@ impl World {
                 let Some(word) = input.word("new_workout") else {
                     return no("`add` needs `new_workout`.");
                 };
-                let new = self.workout(kind(word), &input, steps, None)?;
+                let mut new = self.workout(kind(word), &input, steps, None)?;
+                new.is_light = self.is_light(day, new.kind);
                 self.has_no_race(days, day)?;
                 put(self.on(days, day)?, new)
             }
@@ -167,10 +168,13 @@ impl World {
                 let kind = new.unwrap_or(old.kind);
                 let mut new = self.workout(kind, &input, steps, Some(&old))?;
                 new.from = old.from;
+                // Also after it was something else for a while, or moved here.
+                new.is_light = self.is_light(at.0, kind)
+                    || old.from.is_some_and(|from| self.is_light(from, kind));
                 if kind == old.kind {
                     new.session = new.session.or(old.session);
                     new.exercises = old.exercises;
-                    new.is_light = old.is_light;
+                    new.is_light |= old.is_light;
                 }
                 self.take_off(days, at)?;
                 let planning = self.on(days, at.0)?;

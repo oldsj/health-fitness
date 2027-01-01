@@ -688,6 +688,13 @@ impl World {
         Ok(())
     }
 
+    /// Whether the app has one of this kind on that day that is lighter than usual. A new one in its place
+    /// stays light, however it got there.
+    fn is_light(&self, day: Day, kind: &str) -> bool {
+        let standing = self.standing.0.get(&day);
+        standing.is_some_and(|it| it.workouts.iter().any(|it| it.kind == kind && it.is_light))
+    }
+
     /// One entry of `propose_week`.
     fn plan(&self, days: &mut Days, item: &Value) -> Result<(), Refusal> {
         let (input, steps) = read(WORKOUT, item)?;
@@ -716,9 +723,7 @@ impl World {
             return no(REST_AND_MORE);
         }
         let mut workout = self.workout(kind, &input, steps, None)?;
-        // A new plan for the day doesn't make a light one of the same kind heavier.
-        workout.is_light =
-            standing.is_some_and(|it| it.workouts.iter().any(|it| it.kind == kind && it.is_light));
+        workout.is_light = self.is_light(day, kind);
         put(planning, workout)
     }
 }
@@ -836,6 +841,8 @@ impl Last {
             "status",
             "The person confirmed it. `planned` has the week as it is now.",
         );
+        // Then a reason has nothing to do with what isn't shared.
+        let is_all_open = Group::ON_THE_PAGE.iter().all(|group| shared.has(*group));
         let days = answer.days.iter().map(|(day, result, group)| {
             let mut part = Part::new();
             part.set("day", *day);
@@ -852,7 +859,7 @@ impl Last {
                 Some(Group::PainAndIllness) => Some("a sore spot or illness"),
                 Some(Group::WeightAndFood) => Some("weight or food"),
                 // The same whether it was a closed group or none, or it would say that there is something.
-                None => BY_THE_APP.contains(result).then_some(LIMIT),
+                None => (!is_all_open && BY_THE_APP.contains(result)).then_some(LIMIT),
             };
             part.maybe("because_of", because);
             part

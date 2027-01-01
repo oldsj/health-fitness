@@ -70,11 +70,7 @@ pub fn shared(body: &Value) -> Outcome<Vec<String>> {
     };
     let mut share: Vec<String> = Vec::new();
     for group in groups {
-        // Nothing has its data yet, and the page doesn't offer it. It opens with a new list.
-        let known = Group::ALL
-            .iter()
-            .filter(|group| **group != Group::WeightAndFood);
-        let known = known.map(|group| group.name());
+        let known = Group::ON_THE_PAGE.iter().map(|group| group.name());
         let mut known = known.filter(|name| group.as_text() == Some(name));
         match known.next() {
             Some(name) if !share.iter().any(|one| one == name) => share.push(name.into()),

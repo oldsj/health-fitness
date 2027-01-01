@@ -335,6 +335,18 @@ it("takes a yes only if nothing changed since the phone looked, and a no always"
   expect((await use(token, "nights")).text).toContain("switched off");
   expect((await phone.call("DELETE /v1/claude")).status).toBe(200);
   expect(await yes((await look()).since)).toEqual([200, true]);
+
+  // Each time is later than the one before, also when the clock was set back and stands still.
+  await setClock(NOON);
+  const seen = [(await look()).since];
+  for (let turn = 0; turn < 3; turn += 1) {
+    await phone.call("DELETE /v1/claude");
+    seen.push((await look()).since);
+    expect(await yes(seen.at(-1))).toEqual([200, true]);
+    seen.push((await look()).since);
+  }
+  expect([...new Set(seen)].sort()).toEqual(seen);
+  expect(await yes(seen.at(-3))).toEqual(changed);
 });
 
 it("ends the yes when another person is linked, or nobody", async () => {

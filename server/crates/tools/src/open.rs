@@ -24,6 +24,9 @@ impl Group {
         Group::WeightAndFood,
     ];
 
+    /// The ones that the page has a switch for. Weight and food comes with its data and a new list.
+    pub const ON_THE_PAGE: [Group; 2] = [Group::SleepAndHeart, Group::PainAndIllness];
+
     pub fn name(self) -> &'static str {
         match self {
             Group::SleepAndHeart => "sleep_and_heart",
