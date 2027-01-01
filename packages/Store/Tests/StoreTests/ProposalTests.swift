@@ -38,7 +38,7 @@ private func proposal(_ changes: [String: JSON]) throws -> Proposal {
     #expect(try store.read { try $0.proposal(on: day("2026-03-10")) }?.body == next)
 }
 
-@Test func aProposalIsAnsweredOnceAndTheFirstAnswerStays() throws {
+@Test func aProposalIsAnsweredOnceAndAUseWins() throws {
     let (phone, other) = (try store(), try store())
     try phone.write(now: at("02T08:00")) {
         try $0.answer(proposalID, ProposalAnswer(answeredOn: today, answer: .notNow))
@@ -58,12 +58,12 @@ private func proposal(_ changes: [String: JSON]) throws -> Proposal {
     try other.write(now: at("02T09:00")) {
         try $0.answer(proposalID, ProposalAnswer(answeredOn: today, answer: .used))
     }
-    // Both hear of the other's, in any order.
+    // Both hear of the other's, in any order. The days are in the plan by then.
     let (first, second) = (try phone.read { try $0.records() }, try other.read { try $0.records() })
     try phone.merge(second)
     try other.merge(first)
     for store in [phone, other] {
-        #expect(try store.read { try $0.answer(to: proposalID) }?.answer == .notNow)
+        #expect(try store.read { try $0.answer(to: proposalID) }?.answer == .used)
     }
 }
 

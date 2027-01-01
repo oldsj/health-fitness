@@ -127,8 +127,8 @@ public enum Kind: String, CaseIterable, Sendable {
 public enum MergeRule: Sendable {
     /// The later edit replaces the earlier. The only rule that allows deleting.
     case latest
-    /// Never changed. If two devices made it, the first one stays. If only one can have, the one that is
-    /// saved stays, see `Record.isFixed`.
+    /// Never changed. If two devices made it, the first one stays, or for a `ProposalAnswer` the one that used it. If
+    /// only one can have, the one that is saved stays, see `Record.isFixed`.
     case addOnly
     /// The body has its own rule, in `merged`.
     case byField
@@ -290,13 +290,22 @@ public struct Record: Hashable, Sendable {
         let (earlier, later) = isEarlier(than: other) ? (self, other) : (other, self)
         switch kind.body.rule {
         case .latest: return later
-        case .addOnly: return isFixed ? self : earlier
+        case .addOnly:
+            if isFixed { return self }
+            // Put away on one phone and used on another: the days are in the plan, and the answer says so.
+            return later.isUse && !earlier.isUse ? later : earlier
         case .byField:
             guard let new = later.body, let old = earlier.body else { return later }
             return Record(
                 kind: kind, id: id, editedAt: later.editedAt, deviceID: later.deviceID,
                 body: try kind.body.merge(new, old))
         }
+    }
+
+    /// The user used a proposal.
+    private var isUse: Bool {
+        guard kind == .proposalAnswer, case .object(let fields)? = body else { return false }
+        return fields["answer"] == ProposalAnswer.Answer.used.json
     }
 
     /// By time, then device, then content, so that two devices never disagree on the order.

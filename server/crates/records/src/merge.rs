@@ -43,6 +43,15 @@ fn can_be_made_twice(record: &Record) -> bool {
     }
 }
 
+/// The person used a proposal.
+fn is_use(record: &Record) -> bool {
+    let body = record
+        .body
+        .as_deref()
+        .and_then(|body| json::parse(body).ok());
+    record.kind == "proposal_answer" && body.is_some_and(|body| text(&body, "answer") == "used")
+}
+
 /// The same edit, perhaps in an older format.
 fn is_same_edit(a: &Record, b: &Record) -> bool {
     order(a, b) == Ordering::Equal
@@ -69,6 +78,8 @@ pub fn merged(a: &Record, b: &Record) -> Option<Record> {
         }
     };
     match (kinds::merge_rule(&a.kind)?, &later.body, &earlier.body) {
+        // Put away on one phone and used on another: the days are in the plan, and the answer says so.
+        (Merge::AddOnly, ..) if is_use(later) && !is_use(earlier) => Some(later.clone()),
         (Merge::AddOnly, ..) => Some(earlier.clone()),
         (Merge::ByField, Some(new), Some(old)) => {
             let (new, old) = (json::parse(new).ok()?, json::parse(old).ok()?);

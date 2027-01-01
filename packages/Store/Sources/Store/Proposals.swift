@@ -12,6 +12,8 @@ public struct Proposal: RecordBody {
     public static let id = RecordID("c1a0de00-0000-4000-8000-000000000001")!
     /// After so many days without an answer it is gone.
     public static let waitsDays = 7
+    /// How far ahead it can go, with the week that it was made in.
+    static let mostWeeks = 16
 
     /// New for each proposal. The answer to it has this ID.
     public let proposalID: RecordID
@@ -165,6 +167,9 @@ extension Proposal {
         madeFrom = try fields.need("made_from")
         weeks = try fields.need("weeks")
         try require(!weeks.isEmpty, "weeks")
+        // The server allows no more either, and the app looks at every day up to the last one.
+        let last = weeks.flatMap { [$0.start] + $0.days.map(\.day) }.max() ?? madeOn
+        try require(last.date.days(since: madeOn.date) < Self.mostWeeks * 7, "weeks")
     }
     public var json: JSON {
         .fields([
@@ -368,7 +373,8 @@ extension Proposal.ExerciseChange {
     }
 }
 
-/// What the user decided about a proposal. Its ID is the proposal's, and the first answer stays.
+/// What the user decided about a proposal. Its ID is the proposal's. If two phones answered it, the one that used it
+/// counts, because its days are in the plan, and otherwise the first answer.
 public struct ProposalAnswer: RecordBody {
     public enum Answer: String, FieldValue, CaseIterable {
         case used

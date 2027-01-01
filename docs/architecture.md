@@ -927,7 +927,7 @@ A log that is another set than the one it was tapped for goes to the next open s
 | Goals, accepted risk, plan, moves by hand, settings, routines, exercises, gyms | Phone | One writer. The watch asks for changes, such as "move to tomorrow" |
 | Verdicts | Phone | Only added |
 | Proposal from Claude | Server, for [Claude](#claude) | One at a time, under one fixed ID. The latest replaces. Deleted after 7 days, by the server and by the phone, and no older version is kept. The watch's database refuses it, and a saved copy leaves it out |
-| Answer to a proposal | Phone | Only added. Has the proposal's own ID, so a proposal is answered once. If two phones answer, the first answer stays. What was used is in [overrides](planning.md#what-is-used), not here. The watch doesn't get it |
+| Answer to a proposal | Phone | Only added. Has the proposal's own ID, so a proposal is answered once. If two phones answer, the first answer stays, but "used" always wins over "not now": its days are in the plan then, on both. What was used is in [overrides](planning.md#what-is-used), not here. The watch doesn't get it |
 | Phone-only records: weight goals, food answers, the daily log | Phone | Never synced, and refused if they arrive. From a saved copy they only fill gaps |
 
 Each rule gives the same result in any order and any number of times. One exception: if there is a second version of something that only one device can have made, such as a visit, a set or an answer, each device keeps the one it has, whatever the time on the other. After a merge that brings something the user said, the app works out the pain states that are due and makes a new pick.

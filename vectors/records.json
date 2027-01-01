@@ -140,10 +140,18 @@
   "a":{"body":{"day":"2026-03-02","pick_id":"0c0c0c0c-0000-4000-8000-000000000002"},"device_id":"0c0c0c0c-0000-4000-8000-000000000002","edited_at":"2026-03-02T09:00:00.000Z","id":"fbe46dd4-8d38-8430-9158-aa64511af6c5","kind":"pick_start","schema":1},
   "b":{"body":{"day":"2026-03-02","pick_id":"0c0c0c0c-0000-4000-8000-000000000002"},"device_id":"0c0c0c0c-0000-4000-8000-000000000001","edited_at":"2026-03-02T08:00:00.000Z","id":"fbe46dd4-8d38-8430-9158-aa64511af6c5","kind":"pick_start","schema":1},
   "merged":{"body":{"day":"2026-03-02","pick_id":"0c0c0c0c-0000-4000-8000-000000000002"},"device_id":"0c0c0c0c-0000-4000-8000-000000000001","edited_at":"2026-03-02T08:00:00.000Z","id":"fbe46dd4-8d38-8430-9158-aa64511af6c5","kind":"pick_start","schema":1}},
-{"title":"two phones answered the same proposal, so the first answer stays",
+{"title":"a proposal that was put away on one phone and used on another later",
   "a":{"body":{"answer":"used","answered_on":"2026-03-02"},"device_id":"0c0c0c0c-0000-4000-8000-000000000002","edited_at":"2026-03-02T09:00:00.000Z","id":"0c0c0c0c-0000-4000-8000-00000000000a","kind":"proposal_answer","schema":1},
   "b":{"body":{"answer":"not_now","answered_on":"2026-03-02"},"device_id":"0c0c0c0c-0000-4000-8000-000000000001","edited_at":"2026-03-02T08:00:00.000Z","id":"0c0c0c0c-0000-4000-8000-00000000000a","kind":"proposal_answer","schema":1},
-  "merged":{"body":{"answer":"not_now","answered_on":"2026-03-02"},"device_id":"0c0c0c0c-0000-4000-8000-000000000001","edited_at":"2026-03-02T08:00:00.000Z","id":"0c0c0c0c-0000-4000-8000-00000000000a","kind":"proposal_answer","schema":1}}
+  "merged":{"body":{"answer":"used","answered_on":"2026-03-02"},"device_id":"0c0c0c0c-0000-4000-8000-000000000002","edited_at":"2026-03-02T09:00:00.000Z","id":"0c0c0c0c-0000-4000-8000-00000000000a","kind":"proposal_answer","schema":1}},
+{"title":"a proposal that was used on one phone and put away on another later",
+  "a":{"body":{"answer":"used","answered_on":"2026-03-02"},"device_id":"0c0c0c0c-0000-4000-8000-000000000001","edited_at":"2026-03-02T08:00:00.000Z","id":"0c0c0c0c-0000-4000-8000-00000000000a","kind":"proposal_answer","schema":1},
+  "b":{"body":{"answer":"not_now","answered_on":"2026-03-02"},"device_id":"0c0c0c0c-0000-4000-8000-000000000002","edited_at":"2026-03-02T09:00:00.000Z","id":"0c0c0c0c-0000-4000-8000-00000000000a","kind":"proposal_answer","schema":1},
+  "merged":{"body":{"answer":"used","answered_on":"2026-03-02"},"device_id":"0c0c0c0c-0000-4000-8000-000000000001","edited_at":"2026-03-02T08:00:00.000Z","id":"0c0c0c0c-0000-4000-8000-00000000000a","kind":"proposal_answer","schema":1}},
+{"title":"a proposal that two phones used, so the first answer stays",
+  "a":{"body":{"answer":"used","answered_on":"2026-03-02"},"device_id":"0c0c0c0c-0000-4000-8000-000000000002","edited_at":"2026-03-02T09:00:00.000Z","id":"0c0c0c0c-0000-4000-8000-00000000000a","kind":"proposal_answer","schema":1},
+  "b":{"body":{"answer":"used","answered_on":"2026-03-02"},"device_id":"0c0c0c0c-0000-4000-8000-000000000001","edited_at":"2026-03-02T08:00:00.000Z","id":"0c0c0c0c-0000-4000-8000-00000000000a","kind":"proposal_answer","schema":1},
+  "merged":{"body":{"answer":"used","answered_on":"2026-03-02"},"device_id":"0c0c0c0c-0000-4000-8000-000000000001","edited_at":"2026-03-02T08:00:00.000Z","id":"0c0c0c0c-0000-4000-8000-00000000000a","kind":"proposal_answer","schema":1}}
 ],"added":[
 {"title":"a visit, with an earlier time on the other version","stays":"saved",
   "saved":{"body":{"date":"2026-03-04","issue_id":"0c0c0c0c-0000-4000-8000-000000000003","limits":{"avoid":["Jumps"],"longest_km":5.5,"no_hills":false,"no_speed":true,"pain_max":2,"runs_per_week":3},"limits_until":"2026-04-01","no_run_until":"2026-03-06","pain_at_visit":2,"replaces_id":"0c0c0c0c-0000-4000-8000-000000000002","result":"ok_with_limits","riding_ok":true,"seen_by":"physio","signs":["swelling_little"],"tissue":"joint"},"device_id":"0c0c0c0c-0000-4000-8000-000000000001","edited_at":"2026-03-31T12:00:00.000Z","id":"a215f34a-01bb-481c-8267-cf100e00d2fe","kind":"visit","schema":1},
