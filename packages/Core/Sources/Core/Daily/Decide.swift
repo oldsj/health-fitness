@@ -45,6 +45,8 @@ final class Decision {
     let isDone: Bool
     /// What is left of a day with two, once one is done.
     let left: [WorkoutKind]?
+    /// What the rules are asked with. On the day of a race, for the race.
+    let input: DailyInput
     /// For everything but a race.
     let normalRules: DailyRules
     /// The race is what today is about: it is on, or the user chose it all the same.
@@ -227,9 +229,10 @@ final class Decision {
             km: planner.lengths.shareOfKm, least: planner.mix.runs > 0 ? 0 : config.training.runCapFloorKm)
         self.normalRules = normalRules
         self.rules = normalRules
+        input.isRaceDay = isRaceDay
+        self.input = input
 
         guard isRaceDay else { return }
-        input.isRaceDay = true
         let raceRules = DailyRules(input, config: config)
         self.raceRules = raceRules
         guard !isDone else { return }

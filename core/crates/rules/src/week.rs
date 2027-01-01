@@ -11,6 +11,7 @@ use crate::caution::{Recovery, RecoveryStatus};
 use crate::daily::{DailyInput, DailyRules, FiredRule, RuleId, RuleReason, WALK_PACE};
 use crate::log::UnnamedRun;
 use crate::paces::{Block, Length, Paces, RunLength, StepEffort};
+use crate::pain::PainRecord;
 use crate::wellbeing::passed_after;
 use crate::workout::NO_KM;
 use crate::{
@@ -107,6 +108,8 @@ pub enum Why {
     RaceDay,
     /// Runs are shorter in the 7 days before a race, and nobody checks yet by how much.
     RaceWeek,
+    /// Somebody qualified said how many runs 7 days may have, and with this one the race is one too many.
+    CostsRace,
     /// Something was done on that day already.
     AlreadyTrained,
     /// It fits if the check-ins until that morning say that nothing hurts. Without them it is more than the
@@ -174,9 +177,12 @@ impl Outside {
 }
 
 /// The rules between the days of a week. W6, no leg lifting before a race, is a rule of the day too.
+///
+/// What a daily rule says of its morning is a `Why::Day` with that rule, also if it is about the same: whoever was told
+/// of one of these may still not know of that.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum WeekRule {
-    /// W1. No two hard runs on two days in a row. On Relaxed no lift after one either.
+    /// W1. No hard run on the day before a race. On Relaxed no lift after a hard run either.
     HardDaysApart,
     /// W2. No leg lifting the day before a hard run.
     FreshLegs,
@@ -760,6 +766,24 @@ impl WeekCheck<'_> {
         found.advise(count > 0 && is_unknown, Why::NotKnown);
     }
 
+    /// Whether a race in the next 6 days still had its place among the runs that somebody qualified allowed, and has
+    /// none with the ones of `day`. Like `runsWithRace` in Swift.
+    fn costs_race(&self, day: Day, planned: &[Planned], plan: &Plan, log: &DayLog) -> bool {
+        let runs = planned.iter().filter(|it| it.is_run()).count() as i64;
+        let mut races = plan.to_race(day).take_while(|(days, _)| *days <= 6);
+        races.any(|(days, _)| {
+            let race = day.plus(days);
+            let mut log = log.clone();
+            log.plan(self.input.day, race);
+            let of_spot = |it: &PainRecord| it.status(race, &log, self.config).race_limits;
+            let limits: Vec<_> = self.input.pain.iter().map(of_spot).collect();
+            let limits = Limits::strictest(&limits);
+            let most = limits.runs_per_week;
+            !limits.blocked_runs.has(RunKinds::RACE)
+                && most.is_some_and(|most| log.runs_in_week(race) + runs >= most)
+        })
+    }
+
     /// Whether the week stays near the usual one.
     fn size_of_week(
         &self,
@@ -791,6 +815,7 @@ impl WeekCheck<'_> {
             found.advise(is_race_week, Why::RaceWeek);
             found.advise(is_taper && !is_race_week, Why::NotKnown);
         }
+        found.advise(self.costs_race(day, planned, plan, log), Why::CostsRace);
 
         // All that they train.
         let is_ratio = |it: &CautionSign| matches!(it, CautionSign::HighRatio(_));
@@ -1010,16 +1035,15 @@ fn race(km: f64) -> Workout {
     }
 }
 
-/// What a daily rule says, in the words of the week where it has one.
+/// What a daily rule says.
 fn reasons(fired: &FiredRule, outside: Outside) -> Vec<Why> {
     let word = |it: &RuleReason| match it {
-        RuleReason::HardRunYesterday => Why::Week(WeekRule::HardDaysApart),
+        RuleReason::HardRunYesterday => Why::Day(RuleId::Spacing, outside),
         RuleReason::HeavyLegsYesterday => Why::Week(WeekRule::FreshLegs),
         _ => Why::NotKnown,
     };
     match fired.rule {
         RuleId::Spacing => fired.reasons.iter().map(word).collect(),
-        RuleId::RestDue => Vec::from([Why::Week(WeekRule::RestDays)]),
         RuleId::AlreadyTrained => Vec::from([Why::AlreadyTrained]),
         rule => Vec::from([Why::Day(rule, outside)]),
     }

@@ -7,7 +7,7 @@ It is at an early stage, and there is nothing to install yet. Every example here
 | Folder | What it holds |
 |---|---|
 | `packages/Core` | The rules, in pure Swift |
-| `core/` | The same rules in Rust, [moved one by one](docs/architecture.md#the-rust-core). The apps don't use them yet. It also measures a bar on video, for the phone and a Mac |
+| `core/` | The same rules in Rust, [moved one by one](docs/architecture.md#the-rust-core). The phone asks them about a week that somebody else made, and both apps still pick the day with `packages/Core`. It also measures a bar on video, for the phone and a Mac |
 | `packages/Store` | The database, with GRDB |
 | `apple/` | The phone and watch apps |
 | `server/` | The Worker, in Rust. Its tests are in TypeScript |

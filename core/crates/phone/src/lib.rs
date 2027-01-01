@@ -2,5 +2,7 @@
 //! one too, so it never closes the app.
 
 mod bar;
+mod listed;
+mod week;
 
 uniffi::setup_scaffolding!();

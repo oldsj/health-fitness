@@ -214,7 +214,7 @@ struct HeldWeek {
             pick.reason.rule != .start
                 && pick.rulesFired.filter { !$0.limits.allows(item.kind) }.allSatisfy { fired in
                     day.told.contains(fired.rule.rawValue)
-                        && (Self.canBeToldEarly.contains(fired.rule) || isTakenToday)
+                        && (Self.canBeToldEarly.contains(fired.rule) && !isNews(fired) || isTakenToday)
                 }
         }
         guard mayBe(pick) else { return nil }
@@ -222,6 +222,14 @@ struct HeldWeek {
         inputs.today.choice = Core::Choice(item.kind, isLight: item.taken?.isLight == true)
         let chosen = inputs.decide()
         return chosen.isByHand && chosen.pick.kind == item.kind && mayBe(chosen) ? chosen : nil
+    }
+
+    /// A hard day yesterday that wasn't in the week when they took it. They were told of something else by the same rule,
+    /// such as legs that are tired from a lift.
+    private func isNews(_ fired: FiredRule) -> Bool {
+        let yesterday = today.adding(days: -1)
+        return fired.reasons.contains(.hardRunYesterday)
+            && !items.contains { $0.day == yesterday && $0.kind.isHardRun }
     }
 
     /// They took it today, so they knew how today is.

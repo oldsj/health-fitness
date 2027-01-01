@@ -364,6 +364,7 @@ name = "phone"
 version = "0.0.0"
 dependencies = [
  "bar",
+ "rules",
  "uniffi",
 ]
 

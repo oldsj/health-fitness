@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use rules::pain::{
     AlreadyHad, BodyArea, CheckInMoment, PainCheckIn, PainIssue, PainLevel, PainRecord, PainSign,
-    TissueAnswer, Trend,
+    SeenBy, TissueAnswer, Trend, Visit, VisitLimits, VisitResult,
 };
 use rules::{
     AskedDay, AskedKind, AskedWorkout, BestResult, Block, Config, DailyInput, Day, DayLog, Feel,
@@ -218,7 +218,8 @@ fn each_day_counts_the_ones_before_it() {
     ]);
     assert_eq!(words[0], Some(Word::Fits));
     assert_eq!(words[1], week_rules(&[WeekRule::FreshLegs]));
-    assert_eq!(words[2], week_rules(&[WeekRule::HardDaysApart]));
+    let after_hard = Why::Day(RuleId::Spacing, Outside::Kind(RunKind::Long));
+    assert_eq!(words[2], but(&[after_hard]));
     assert_eq!(words[3], Some(Word::Fits));
     assert_eq!(words[4], week_rules(&[WeekRule::LiftsApart]));
     // It isn't possible, so it isn't one of the week's training days.
@@ -459,7 +460,7 @@ fn a_break_in_the_plan_is_a_break() {
 #[test]
 fn a_long_run_is_long_whatever_it_is_called() {
     let words = Person::new().words(vec![Some(vec![easy(11.0)]); 3]);
-    let apart = Why::Week(WeekRule::HardDaysApart);
+    let apart = Why::Day(RuleId::Spacing, Outside::Kind(RunKind::Long));
     let more = |most_km| Why::MoreThanUsual { most_km };
     assert_eq!(words[0], Some(Word::Fits));
     // Twice the usual 22 km in 7 days.
@@ -528,6 +529,62 @@ fn a_race_counts_for_the_days_around_it() {
         assert_eq!(words[5], after(Outside::AnyRun));
         assert_eq!(words[6], after(no_long));
     }
+}
+
+/// Three runs in 7 days at most, and a race on Sunday. It needs one of them, so of Tuesday's, Thursday's and Saturday's
+/// run the last one costs the race. In 7 days up to each of their own mornings there is room for all three.
+#[test]
+fn a_race_is_one_of_the_runs_that_a_physio_allowed() {
+    // The weekdays of the runs that cost it.
+    let costly = |most, race: i64, runs: &[i64]| {
+        let mut person = Person::new();
+        sore(&mut person, monday().plus(-3), BodyArea::Calf, None, None);
+        person.input.pain[0].add_visit(Visit {
+            id: "visit".into(),
+            issue_id: "sore".into(),
+            date: monday().plus(-2),
+            at: at(monday().plus(-2)),
+            seen_by: SeenBy::Physio,
+            pain_that_day: 1,
+            result: VisitResult::Ok,
+            riding_ok: None,
+            tissue: None,
+            limits: Some(VisitLimits {
+                runs_per_week: most,
+                ..VisitLimits::default()
+            }),
+            signs: BTreeSet::new(),
+            replaces: None,
+        });
+        person.input.days_to_race = Some(race);
+        person.week.race_km = Some(10.0);
+        let run = |day: i64| {
+            if runs.contains(&day) {
+                vec![easy(3.0)]
+            } else {
+                vec![]
+            }
+        };
+        let words = person.words((0..7).map(|day| Some(run(day))).collect());
+        let costs = |word: &Option<Word>| match word {
+            Some(Word::FitsBut(why)) => why.contains(&Why::CostsRace),
+            Some(Word::NotPossible(why)) => panic!("{why:?}"),
+            _ => false,
+        };
+        (0..7)
+            .zip(&words)
+            .filter(|it| costs(it.1))
+            .map(|it| it.0)
+            .collect::<Vec<_>>()
+    };
+    let none: [i64; 0] = [];
+    assert_eq!(costly(Some(3), 6, &[1, 3, 5]), [5]);
+    assert_eq!(costly(Some(4), 6, &[1, 3, 5]), none);
+    assert_eq!(costly(None, 6, &[1, 3, 5]), none);
+    // One run in 7 days, and it is on Sunday: a race on Saturday has to do without, and one on the Sunday after
+    // has 7 days of its own.
+    assert_eq!(costly(Some(1), 12, &[6]), [6]);
+    assert_eq!(costly(Some(1), 13, &[6]), none);
 }
 
 #[test]

@@ -3,7 +3,7 @@ name = "phone"
 version = "0.0.0"
 edition = "2024"
 publish = false
-description = "The Rust core as Swift sees it, joined with UniFFI. So far only the bar"
+description = "The Rust core as Swift sees it, joined with UniFFI. So far the bar and the check of a week"
 
 [lib]
 crate-type = ["staticlib"]
@@ -11,6 +11,7 @@ crate-type = ["staticlib"]
 # The only crate of the core that needs any, so that the others stay without.
 [dependencies]
 bar = { path = "../bar" }
+rules = { path = "../rules" }
 uniffi = "=0.33.0"
 
 [lints]
