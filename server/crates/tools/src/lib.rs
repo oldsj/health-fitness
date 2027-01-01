@@ -138,10 +138,15 @@ impl Asked<'_> {
         self.reader.shared.has(SleepAndHeart)
     }
 
+    /// Sore spots and illness, and how the person feels.
+    fn shares_feelings(&self) -> bool {
+        self.reader.shared.has(PainAndIllness)
+    }
+
     /// Says that what the app picked may not stand. Without the group that a stop belongs to it says no more than that
     /// there may be a limit, whatever was reported.
     fn may_not_stand(&self, head: &mut Part) {
-        if self.reader.shared.has(PainAndIllness) {
+        if self.shares_feelings() {
             head.set("reported_since", SINCE);
         } else {
             head.set("limit", LIMIT);

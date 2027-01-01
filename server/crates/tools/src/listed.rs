@@ -146,12 +146,10 @@ const FEEL: Open = Fields(&[
     (
         "feel",
         Fields(&[
+            // All of it under one switch: a day that says "fine" or "tired" here would also say who isn't ill.
             (
                 "value",
-                Either(&[
-                    Word(&["fine", "tired"]),
-                    With(PainAndIllness, &Word(&["ill"])),
-                ]),
+                With(PainAndIllness, &Word(&["fine", "tired", "ill"])),
             ),
             ("at", Never),
             ("device_id", Never),
@@ -741,11 +739,16 @@ const RULE_REASON: Open = Cases(&[
             SleepAndHeart,
             &Fields(&[
                 ("_0", Word(&["recoveryLow", "recoveryVeryLow"])),
-                ("_1", Word(&["relaxed", "normal", "aggressive"])),
+                // A setting, which the page doesn't name.
+                ("_1", Never),
             ]),
         ),
     ),
-    ("nothingSaysFine", With(SleepAndHeart, &EMPTY)),
+    // No full score, and nobody said that they feel fine. So it needs both.
+    (
+        "nothingSaysFine",
+        With(SleepAndHeart, &With(PainAndIllness, &EMPTY)),
+    ),
     ("hardRunYesterday", EMPTY),
     ("heavyLegsYesterday", EMPTY),
     ("yesterdayUnknown", EMPTY),
@@ -764,10 +767,8 @@ const RULE_REASON: Open = Cases(&[
     ("runWalkStart", Fields(&[("week", Number)])),
     ("longestRunNotSaid", EMPTY),
     ("raceSoon", Fields(&[("days", Number)])),
-    (
-        "shortOfTime",
-        Fields(&[("minutes", Number), ("needed", Never)]),
-    ),
+    // When somebody is free isn't on the page.
+    ("shortOfTime", Never),
     ("oldData", Fields(&[("days", Number)])),
 ]);
 
@@ -788,7 +789,7 @@ const CAUTION_SIGN: Open = Cases(&[
             )]),
         ),
     ),
-    ("tired", EMPTY),
+    ("tired", With(PainAndIllness, &EMPTY)),
     ("highRatio", Fields(&[("_0", Never)])),
     ("soreSpot", With(PainAndIllness, &EMPTY)),
 ]);

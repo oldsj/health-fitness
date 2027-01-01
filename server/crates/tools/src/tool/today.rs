@@ -287,7 +287,6 @@ fn reason(name: &'static str, inside: &Seen, units: Units) -> Option<Part> {
             "signs to take it easy"
         }
         "recoveryForLevel" => {
-            part.maybe("chosen_level", inside.word("_1"));
             let is_low = inside.word("_0") == Some("recoveryLow");
             if is_low {
                 "recovery is low, which counts for more on the level that they chose"
@@ -321,10 +320,6 @@ fn reason(name: &'static str, inside: &Seen, units: Units) -> Option<Part> {
         "raceSoon" => {
             part.maybe("days", inside.number("days"));
             "a race soon"
-        }
-        "shortOfTime" => {
-            part.maybe("minutes", inside.number("minutes"));
-            "little time today"
         }
         "oldData" => {
             part.maybe("days", inside.number("days"));

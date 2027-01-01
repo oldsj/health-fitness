@@ -215,20 +215,23 @@ fn tell(asked: &Asked<'_>) -> Result<Answer, Wrong> {
             .filter(|case| feels.get(&case.day) == Some(&word))
             .count()
     };
-    let mut said = Part::new();
-    let known = [
-        ("fine", felt("fine")),
-        ("tired", felt("tired")),
-        ("ill", felt("ill")),
-    ];
-    for (word, times) in known {
-        said.count(word, times);
+    // Without the group there is nothing to count, also not how often nobody said anything.
+    if asked.shares_feelings() {
+        let mut said = Part::new();
+        let known = [
+            ("fine", felt("fine")),
+            ("tired", felt("tired")),
+            ("ill", felt("ill")),
+        ];
+        for (word, times) in known {
+            said.count(word, times);
+        }
+        said.count(
+            "not_known",
+            cases.len() - known.iter().map(|(_, times)| times).sum::<usize>(),
+        );
+        head.set("felt_that_day", said);
     }
-    said.count(
-        "not_known",
-        cases.len() - known.iter().map(|(_, times)| times).sum::<usize>(),
-    );
-    head.set("felt_that_day", said);
 
     let rows = cases.into_iter().map(|case| {
         let Case { day, said: mut row } = case;
