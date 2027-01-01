@@ -72,6 +72,7 @@ extension Samples {
             setID: id(71), reps: 5, otherSideReps: 6, weight: .kg(82.5), effort: 8.5, restSeconds: 90,
             backoffWeight: .kg(72.5), doneAt: moment("02T06:10"))
         let added = SetPlan(id: id(74), role: .backoff, weight: .kg(70), reps: 8, aim: 8, restSeconds: 90)
+        let another = SetPlan(id: id(75), role: .backoff, weight: .kg(70), reps: 8, aim: 8, restSeconds: 90)
         let events: [LiftEvent.What] = [
             .started(start), .weightChanged([id(71)], to: .kg(82.5), backoffs: .kg(72.5)), .setLogged(top),
             .setLogged(LoggedSet(setID: id(72), reps: 0)), .setEdited(LoggedSet(setID: id(72), reps: 7)),
@@ -85,8 +86,8 @@ extension Samples {
                 startedAt: moment("02T06:01"), endedAt: moment("02T06:41"), day: day("2026-03-02"),
                 effort: 7.5, healthID: device),
             .detailsChanged(startedAt: nil, endedAt: nil, day: nil, effort: nil, healthID: nil),
-            // From a merged lift, in the place of a set that is still open.
-            .setAdded(added.with(id: id(75)), exercise: id(61), insteadOf: id(74)),
+            // With a field that no app has written. It is kept, and read as one set more.
+            .setAdded(another, exercise: id(61), insteadOf: id(74)),
             .setLogged(LoggedSet(setID: id(75), reps: 8, doneAt: moment("02T06:20"))),
             .finished(at: moment("02T06:42")),
         ]

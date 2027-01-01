@@ -276,10 +276,12 @@ final class WatchModel {
 
     func finishReceiving() async { await link.finishReceiving() }
 
-    /// The system may do this in the background. It starts and saves nothing.
+    /// The system may do this in the background. It starts nothing, but a lift that was started on the phone is recorded
+    /// from here on.
     func wasOpenedByPhone() {
         phoneTaps += 1
         tellPhone()
+        lifting.wasOpenedByPhone()
     }
 
     /// The phone says that the app was opened only once it hears it from here.

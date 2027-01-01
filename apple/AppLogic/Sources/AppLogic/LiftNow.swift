@@ -2,7 +2,7 @@ import Core
 import Foundation
 import Store
 
-// What the watch asks a lift under way. The screens only draw the answers.
+// What the watch and the phone ask a lift under way. The screens only draw the answers.
 
 extension LiftSession.Exercise {
     /// Work sets that are done.
@@ -191,12 +191,18 @@ extension ExercisePlan {
 
 extension Writer {
     /// Logs a set as the user did it. Both sides of a one-sided exercise get the same reps.
+    ///
+    /// - Parameters:
+    ///   - weight: The one that was on the screen, if the other device can have changed it since.
+    ///   - isTap: It was just done, and the screen showed it as the next one. See `logSet`.
     public func log(
-        _ set: LiftSession.Set, reps: Int, in lift: LiftSession, effort: Double? = nil
+        _ set: LiftSession.Set, reps: Int, in lift: LiftSession, weight: Weight? = nil, effort: Double? = nil,
+        isTap: Bool = false
     ) throws -> LiftSession {
         let isOneSided = lift.exercise(of: set.id)?.plan.exercise.oneSided == true
         return try logSet(
-            set.id, in: lift.id, reps: reps, otherSideReps: isOneSided ? reps : nil, effort: effort)
+            set.id, in: lift.id, reps: reps, otherSideReps: isOneSided ? reps : nil, weight: weight,
+            effort: effort, isTap: isTap)
     }
 
     /// Ends a lift now, or as of its last set if that was long ago. Warm-ups alone are no lift: they would count as a
@@ -206,12 +212,12 @@ extension Writer {
         return try finishLift(lift.id, at: lift.end(finishedAt: now))
     }
 
-    /// The reason for a skip that was already saved without one.
+    /// The reason for a skip that was already saved without one. `shown` is the exercise as it was skipped.
     public func explainSkip(
-        of exercise: RecordID, in lift: RecordID, because reason: LiftEvent.Reason
+        of shown: LiftSession.Exercise, in lift: RecordID, because reason: LiftEvent.Reason
     ) throws -> LiftSession {
-        try resumeExercise(exercise, in: lift)
-        return try skipExercise(exercise, in: lift, because: reason)
+        try resumeExercise(shown, in: lift)
+        return try skipExercise(shown.id, in: lift, because: reason)
     }
 }
 

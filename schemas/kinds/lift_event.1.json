@@ -91,7 +91,7 @@
               "$ref": "../common.json#/$defs/id"
             },
             "undoes": {
-              "description": "The logs and edits that it takes back.",
+              "description": "The events that it takes back: logs and edits of the set, what left it out, and what skipped its exercise. Empty from an older version: then it puts back a set that was left out.",
               "type": "array",
               "items": {
                 "$ref": "../common.json#/$defs/id"
@@ -121,7 +121,7 @@
               "$ref": "#/$defs/set_plan"
             },
             "instead_of": {
-              "description": "For a set from a merged lift: the open set whose place it takes, until that one is logged too.",
+              "description": "No app has written this. It is kept as it came, and nothing reads it.",
               "$ref": "../common.json#/$defs/id"
             }
           }

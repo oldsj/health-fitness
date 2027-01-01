@@ -2,7 +2,7 @@ import Core
 import Foundation
 import Store
 
-// What the watch does with a tap during a lift, apart from the screens so that it can be tested.
+// What the watch and the phone do with a tap during a lift, apart from the screens so that it can be tested.
 
 /// Tells a tap that was meant from a finger that bounces, or from one that was meant for the screen before.
 /// The buttons of the rest are where the big log button comes.
@@ -10,13 +10,20 @@ public struct TapGuard: Sendable {
     /// So long after a tap or a new screen, nothing is logged or undone.
     public static let pause = 0.6
     private var last = Date.distantPast
+    private var end = Date.distantPast
 
     public init() {}
 
     /// A tap, or a change of the screen, also when that came by itself.
-    public mutating func note(_ now: Date) { last = now }
+    ///
+    /// - Parameter pause: Longer after a change that the user didn't make here. A shorter one after it doesn't end it.
+    public mutating func note(_ now: Date, for pause: Double = Self.pause) {
+        end = max(now + pause, allows(now) ? .distantPast : end)
+        last = now
+    }
 
-    public func allows(_ now: Date) -> Bool { !(0..<Self.pause).contains(now.timeIntervalSince(last)) }
+    /// Always if the clock was set back since.
+    public func allows(_ now: Date) -> Bool { now < last || now >= end }
 }
 
 extension LiftSession {
@@ -35,9 +42,11 @@ extension LiftSession {
 
 extension LiftSession.Exercise {
     /// "165 lb × 8", "20 lb help × 5" or "40 lb × 8 each side". Without a weight "5 reps".
-    public func load(of set: LiftSession.Set) -> String {
+    ///
+    /// - Parameter reps: If the user set another number than the plan's.
+    public func load(of set: LiftSession.Set, reps: Int? = nil) -> String {
         let isSeconds = plan.planned?.isSeconds == true
-        let reps = "\(set.goal)" + (isSeconds ? " sec" : set.weight == nil ? " reps" : "")
+        let reps = "\(reps ?? set.goal)" + (isSeconds ? " sec" : set.weight == nil ? " reps" : "")
         return [set.weight.map(plan.exercise.words), reps + (plan.exercise.oneSided ? " each side" : "")]
             .compactMap(\.self).joined(separator: " × ")
     }

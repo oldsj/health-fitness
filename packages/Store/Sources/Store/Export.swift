@@ -83,10 +83,11 @@ extension Store {
 
     /// How many lifts with a set are in an export, as `Reader.liftCount` counts them.
     public static func liftCount(inExport data: Data) throws -> Int {
-        let events = try ExportFile.read(data).filter { $0.kind == .liftEvent }
-            .compactMap(Saved<LiftEvent>.init)
-        return Dictionary(grouping: events, by: \.body.sessionID).count { id, log in
-            guard let lift = LiftSession(id, log), lift.state != .discarded else { return false }
+        let records = try ExportFile.read(data)
+        let events = try records.filter { $0.kind == .liftEvent }.compactMap(Saved<LiftEvent>.init)
+        let facts = LiftFacts(try records.filter { $0.kind == .answer }.compactMap(Saved<Answer>.init))
+        return Dictionary(grouping: events, by: { facts.starts(of: $0.body.sessionID) }).values.count { log in
+            guard let lift = LiftSession(log), lift.state != .discarded else { return false }
             return lift.exercises.flatMap(\.sets).contains { $0.state == .done }
         }
     }

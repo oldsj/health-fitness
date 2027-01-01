@@ -75,14 +75,15 @@ impl Check {
         };
         match open {
             Open::Never => return,
+            // The value of an answer can be anything, and only what is listed gets through.
+            Open::Flag | Open::List(_) | Open::Fields(_) if is_ref("/any") => {}
             Open::With(group, open) => return self.walk(open, at, path, Some(*group)),
             Open::Day => expect(is_ref("/day")),
             Open::Moment => expect(is_ref("/moment")),
             Open::Typed => expect(is_ref("/text")),
             Open::Key => expect(is_ref("/id") || matches!(kind, Some("integer" | "boolean"))),
             Open::Number => expect(matches!(kind, Some("number" | "integer"))),
-            // The value of an answer can be anything, and only `true` and `false` get through.
-            Open::Flag => expect(kind == Some("boolean") || is_ref("/any")),
+            Open::Flag => expect(kind == Some("boolean")),
             Open::Word(_) | Open::Either(_) => match schema.get("enum").and_then(Value::as_array) {
                 Some(there) => {
                     let there = there.iter().filter_map(Value::as_str).collect();

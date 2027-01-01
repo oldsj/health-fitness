@@ -10,7 +10,7 @@ import WatchConnectivity
 @MainActor
 final class Link: NSObject {
     /// The names in the dictionaries that WatchConnectivity takes.
-    private enum Kind: String { case day, records, receipts, hello, onScreen }
+    private enum Kind: String { case day, records, receipts, hello, onScreen, heart }
 
     /// Called for everything that comes in.
     var onDay: (Data) -> Void = { _ in }
@@ -21,6 +21,8 @@ final class Link: NSObject {
     var onScreen: (_ isBusy: Bool) -> Void = { _ in }
     /// The last day couldn't be delivered.
     var onDayLost: () -> Void = {}
+    /// On the watch: what it measures right now. Only the phone asks, and the answer is kept nowhere.
+    static var heart: () -> Data? = { nil }
 
     private var session: WCSession { .default }
     #if DEBUG && targetEnvironment(simulator)
@@ -121,6 +123,18 @@ final class Link: NSObject {
         }
     }
 
+    /// On the phone: what the watch measures right now. `nil` when it can't be reached. Nothing of it waits in a queue.
+    func askForHeart() async -> Data? {
+        guard isReady, session.activationState == .activated, session.isReachable else { return nil }
+        return await withCheckedContinuation { answer in
+            // WatchConnectivity calls one of the two, once.
+            session.sendMessage(
+                [Kind.heart.rawValue: Data()],
+                replyHandler: { @Sendable in answer.resume(returning: $0[Kind.heart.rawValue] as? Data) },
+                errorHandler: { @Sendable _ in answer.resume(returning: nil) })
+        }
+    }
+
     /// The day. Only the last one matters, so it takes the place of one that hasn't gone yet. Returns
     /// whether it is on its way.
     func send(day data: Data) -> Bool {
@@ -180,6 +194,7 @@ final class Link: NSObject {
             case .day: onDay(data)
             case .records, .receipts, .hello: onMessage(data)
             case .onScreen: onScreen(data.first == 1)
+            case .heart: break
             }
         }
     }
@@ -217,6 +232,14 @@ extension Link: WCSessionDelegate {
     }
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         receive(message)
+    }
+    /// Only `askForHeart` wants an answer.
+    nonisolated func session(
+        _ session: WCSession, didReceiveMessage message: [String: Any],
+        replyHandler: @escaping ([String: Any]) -> Void
+    ) {
+        nonisolated(unsafe) let reply = replyHandler
+        Task { @MainActor in reply(Self.heart().map { [Kind.heart.rawValue: $0] } ?? [:]) }
     }
     /// The system deletes the file when this returns.
     nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {

@@ -54,13 +54,16 @@ struct Message {
     var receipts: [Receipt] = []
     /// The watch has no day, or an old one.
     var asksForDay = false
+    /// About the lift that the records or receipts are from. A version that doesn't know it leaves it out.
+    var lift: LiftNote?
 
     func data() throws -> Data {
-        let json = JSON.object([
+        var fields = [
             "from": from.json, "records": .array(records.map(\.json)),
             "receipts": .array(receipts.map(\.json)), "asks_for_day": .bool(asksForDay),
-        ])
-        return try Data(json.text.utf8).packed()
+        ]
+        if let lift { fields["lift"] = try JSON(parsing: JSONEncoder().encode(lift)) }
+        return try Data(JSON.object(fields).text.utf8).packed()
     }
 }
 
@@ -78,6 +81,8 @@ extension Message {
         records = list("records").compactMap { try? Record(json: $0) }
         receipts = list("receipts").compactMap(Receipt.init(json:))
         asksForDay = fields["asks_for_day"] == .bool(true)
+        // One that can't be read, from a newer version, is no reason to lose the records.
+        lift = fields["lift"].flatMap { try? JSONDecoder().decode(LiftNote.self, from: Data($0.text.utf8)) }
     }
 }
 
@@ -119,36 +124,55 @@ public struct Exchange: Sendable {
     /// Empty before the two have heard of each other.
     public func unsent(now: Date = .now) throws -> [Data] {
         guard let peer else { return [] }
-        try connect(to: peer, now: .now)
-        try store.write(now: .now) { try $0.holdBackImports(from: peer) }
-        return try parts(
+        try connect(to: peer, now: now)
+        // A version from before `LiftFacts` may have left something to do.
+        _ = try store.sortOut(file, now: now)
+        try store.write(now: now) { try $0.holdBackImports(from: peer) }
+        let records = try parts(
             store.read { reader in
                 let all = try reader.unsent(to: peer, limit: .max)
                 // The watch would end a lift that is only half here. It goes once the server was read.
                 let coming = try reader.liftsStillComing(now: now)
                 guard !coming.isEmpty else { return all }
                 return all.filter { record in Self.lift(of: record).map { !coming.contains($0) } ?? true }
-            })
+            }, now: now)
+        return try records.isEmpty ? unsaid(now) : records
     }
 
-    static func lift(of record: Record) -> RecordID? {
-        guard record.kind == .liftEvent, case .object(let fields) = record.body else { return nil }
-        return fields["session_id"].flatMap(RecordID.init(json:))
+    /// What the other device hasn't repeated of `LiftSync`, by itself.
+    private func unsaid(_ now: Date) throws -> [Data] {
+        guard let sync = file.state.lifting, let lift = try store.read({ try $0.liveLift() }),
+            sync.hasUnsaid(on: lift)
+        else { return [] }
+        return [try Message(from: store.deviceID, lift: note(on: lift.id, now)).data()]
     }
+
+    private func note(on lift: RecordID?, _ now: Date) throws -> LiftNote? {
+        guard let lift = try lift.flatMap({ id in try store.read { try $0.lift(id) } }) else { return nil }
+        return try (file.state.lifting ?? LiftSync()).note(on: lift, events: events(of: lift.id), now: now)
+    }
+
+    private func events(of lift: RecordID) throws -> Int {
+        try store.read { try $0.liftRecords(of: lift, unsentTo: store.deviceID).all }
+    }
+
+    static func lift(of record: Record) -> RecordID? { record.lift }
 
     /// Only what was just saved, so that a set is on its way at once and a long lift isn't sent again with
-    /// each of its sets. Until it is confirmed, `unsent` has it too.
-    public func messages(with records: [Record]) throws -> [Data] {
+    /// each of its sets. Until it is confirmed, `unsent` has it too. Without records it is what the user chose during the
+    /// lift, if there is something new.
+    public func messages(with records: [Record], now: Date = .now) throws -> [Data] {
         guard peer != nil else { return [] }
-        return try parts(records.filter { sends.contains($0.kind) })
+        return try records.isEmpty ? unsaid(now) : parts(records.filter { sends.contains($0.kind) }, now: now)
     }
 
-    private func parts(_ records: [Record]) throws -> [Data] {
+    private func parts(_ records: [Record], now: Date) throws -> [Data] {
         guard !records.isEmpty else { return [] }
-        let data = try Message(from: store.deviceID, records: records).data()
+        let lift = records.lazy.reversed().compactMap(Self.lift).first
+        let data = try Message(from: store.deviceID, records: records, lift: note(on: lift, now)).data()
         guard data.count > Self.mostBytes, records.count > 1 else { return [data] }
         let half = middle(of: records)
-        return try parts(Array(records[..<half])) + parts(Array(records[half...]))
+        return try parts(Array(records[..<half]), now: now) + parts(Array(records[half...]), now: now)
     }
 
     /// Where to cut: as near to the middle as it can be without cutting a lift in two. The other device would show
@@ -240,13 +264,39 @@ public struct Exchange: Sendable {
                 merged = merged.filter { (try? merge([$0])) != nil }
             }
         }
-        if !merged.isEmpty {
-            received.reply = try Message(from: store.deviceID, receipts: merged.map(Receipt.init)).data()
-        }
         if !message.receipts.isEmpty {
             try store.write(now: now) { try $0.confirm(message.receipts, from: message.from) }
         }
+        let isNews = try message.lift.map { try hear($0, now: now) } ?? false
+        let lift =
+            merged.lazy.reversed().compactMap(Self.lift).first ?? message.lift.flatMap { RecordID($0.lift) }
+        // If this fails, nothing is confirmed, so all of it comes again.
+        let own = lift == nil ? [] : try store.sortOut(file, now: now)
+        received.hasChanges = received.hasChanges || isNews || !own.isEmpty
+        // A choice without records has no receipt, so the answer says that it came in, each time.
+        let isQuestion =
+            message.lift.map { $0.isAnswer != true } == true && message.records.isEmpty
+            && message.receipts.isEmpty
+        if !merged.isEmpty || isNews || isQuestion {
+            var note = try note(on: lift, now)
+            note?.isAnswer = true
+            received.reply = try Message(
+                from: store.deviceID, records: own, receipts: merged.map(Receipt.init), lift: note
+            ).data()
+        }
         return received
+    }
+
+    /// Returns whether it changes what is on the screen.
+    private func hear(_ note: LiftNote, now: Date) throws -> Bool {
+        guard let lift = RecordID(note.lift) else { return false }
+        let events = try events(of: lift)
+        var isNews = false
+        var sync = file.state.lifting ?? LiftSync()
+        isNews = sync.hear(note, events: events, now: now)
+        guard sync != file.state.lifting else { return false }
+        try file.update { _ = $0.lifting[orNew: LiftSync()].hear(note, events: events, now: now) }
+        return isNews
     }
 
     /// On the watch. Returns whether this day takes the place of the one that was here.
@@ -271,7 +321,14 @@ public struct Exchange: Sendable {
             if let peer, peer != other { try writer.disconnect(from: peer) }
             try writer.connect(to: other, sending: sends)
         }
-        try file.update { ($0.peer, $0.peerKinds) = (other.text, kinds) }
+        try file.update {
+            // What the one before had said is no answer about this one.
+            if $0.peer != other.text {
+                $0.lifting?.said = nil
+                $0.lifting?.isMissingSince = nil
+            }
+            ($0.peer, $0.peerKinds) = (other.text, kinds)
+        }
     }
 }
 

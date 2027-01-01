@@ -33,7 +33,8 @@ private final class AppDelegate: NSObject, WKApplicationDelegate {
     static var recover: () async -> Void = {}
     static var openedByPhone: () -> Void = {}
 
-    /// The phone asks for the app, and never for a workout: the user reads the page here and taps Start.
+    /// The phone asks for the app, and never for a workout: the user reads the page here and taps Start. Only a lift that
+    /// they have started on the phone is recorded without a tap here.
     func handle(_ workoutConfiguration: HKWorkoutConfiguration) { Self.openedByPhone() }
 
     func handleActiveWorkoutRecovery() { Task { await Self.recover() } }

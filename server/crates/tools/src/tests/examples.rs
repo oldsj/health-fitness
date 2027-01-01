@@ -1,5 +1,6 @@
 //! Small worked examples, done by hand.
-use super::world::{ALL, DEVICE, World, exported, id, output, questions};
+use super::world::{ALL, Asked, DEVICE, Record, World, exported, file, id, output, questions};
+use crate::{Day, Shared, day::Moment, lifting::lifts, read::Reader, tool::lifts::TOOL as LIFTS};
 use crate::{MAX_BYTES, TOOLS, Tool};
 use serde_json::{Value, json};
 
@@ -145,6 +146,53 @@ fn a_logged_lift_says_nothing_about_the_other_days() {
     let answer = before(&world);
     assert_eq!(answer["list"][1]["trained_the_day_before"], true);
     assert_eq!(answer["list"][0]["km_in_7_days_before"], 4);
+}
+
+/// Both devices started these lifts, and some sets were logged on both. The app reads the same file.
+#[test]
+fn a_lift_with_two_starts_is_what_the_app_reads() {
+    let all = file("vectors/two-starts.json");
+    let all = all["lifts"].as_array().unwrap();
+    assert!(all.len() >= 3);
+    for saved in all {
+        let records = saved["records"].as_array().unwrap().iter().map(|record| {
+            let text = |name: &str| record[name].as_str().unwrap().to_string();
+            Record {
+                kind: text("kind"),
+                id: text("id"),
+                edited_at: text("edited_at"),
+                device: text("device_id"),
+                body: record["body"].clone(),
+            }
+        });
+        let world = World(records.collect());
+        let shared = Shared::default();
+        let records = Asked {
+            world: &world,
+            tool: &LIFTS,
+            shared,
+        };
+        let lifts = lifts(&Reader::new(&records, shared, LIFTS.kinds));
+        let [lift] = lifts.as_slice() else {
+            panic!("{} lifts", lifts.len());
+        };
+        let said = &saved["lift"];
+        let text = |name: &str| said[name].as_str().unwrap();
+        assert!(lift.id.is(text("id")));
+        assert_eq!(Some(lift.day), Day::parse(text("day")));
+        assert_eq!(Some(lift.start), Moment::parse(text("start")));
+        assert_eq!(Some(lift.end), Moment::parse(text("end")), "{}", text("id"));
+        let exercises = said["exercises"].as_array().unwrap();
+        assert_eq!(lift.exercises.len(), exercises.len(), "{}", text("id"));
+        for (read, said) in lift.exercises.iter().zip(exercises) {
+            assert!(read.exercise.is(said["exercise"].as_str().unwrap()));
+            let sets = read.sets.iter().map(|set| {
+                json!({"reps": set.reps.unwrap() as i64, "milli": set.weight.map(|weight| weight.milli as i64)})
+            });
+            let sets: Vec<_> = sets.collect();
+            assert_eq!(said["sets"], json!(sets), "{}", text("id"));
+        }
+    }
 }
 
 /// The lift in the phone's test: 82.5 kg for 5, then 7 without a weight, and a set of 70 kg for 8 that took the place
