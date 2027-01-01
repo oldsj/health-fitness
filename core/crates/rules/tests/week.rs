@@ -9,7 +9,7 @@ use rules::pain::{
 use rules::{
     AskedDay, AskedKind, AskedWorkout, BestResult, Block, Config, DailyInput, Day, DayLog, Feel,
     FreeDay, LegWork, Length, Lift, Moment, Outside, Paces, Report, RuleId, Run, RunKind, Sessions,
-    Step, StepEffort, Week, WeekCheck, WeekRule, WellbeingDay, Why, Word,
+    Step, StepEffort, Unknown, Week, WeekCheck, WeekRule, WellbeingDay, Why, Word,
 };
 
 fn minutes(minutes: f64) -> Length {
@@ -288,7 +288,8 @@ fn a_day_that_is_not_clear_gets_no_word_and_makes_the_next_ones_careful() {
             Some(vec![easy(5.0)]),
             Some(vec![]),
         ]);
-        let careful = Some(Word::FitsBut(vec![Why::NotKnown]));
+        let tuesday = Unknown::Plan(monday().plus(1));
+        let careful = but(&[Why::NotKnown(tuesday)]);
         assert_eq!(words, [Some(Word::Fits), None, careful, Some(Word::Fits)]);
     }
 }
@@ -434,9 +435,9 @@ fn what_nobody_knows_yet_never_just_fits() {
         Some(vec![easy(3.0)]),
         Some(vec![easy(5.0)]),
     ]);
-    assert_eq!(words[1], but(&[Why::NotKnown]));
+    assert_eq!(words[1], but(&[Why::NotKnown(Unknown::Illness)]));
     // After 6 days the first run is 20 minutes at most. On Wednesday there was one.
-    assert_eq!(words[2], but(&[Why::NotKnown]));
+    assert_eq!(words[2], but(&[Why::NotKnown(Unknown::Illness)]));
     let words = person.words(vec![Some(vec![]), Some(vec![easy(5.0)])]);
     let most_km = 20.0 / 6.0;
     assert_eq!(
@@ -481,7 +482,8 @@ fn no_choice_goes_past_the_time_of_today() {
         day.steady_minutes = 0.0;
     }
     let words = person.words(vec![Some(vec![easy(6.0)])]);
-    assert_eq!(words, [but(&[Why::NotKnown])]);
+    let time = Unknown::Time { minutes: 30 };
+    assert_eq!(words, [but(&[Why::NotKnown(time)])]);
 }
 
 #[test]
@@ -593,7 +595,8 @@ fn distances_go_down_in_two_weeks_before_a_half() {
     person.input.days_to_race = Some(15);
     person.week.race_km = Some(21.1);
     let words = person.words(vec![Some(vec![easy(5.0)]); 2]);
-    assert_eq!(words, [Some(Word::Fits), but(&[Why::NotKnown])]);
+    let near = but(&[Why::NotKnown(Unknown::NearRace)]);
+    assert_eq!(words, [Some(Word::Fits), near]);
 }
 
 #[test]

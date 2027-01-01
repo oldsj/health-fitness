@@ -16,6 +16,8 @@ struct Reasons {
     private let hasPainStep: Bool
     /// They are sick, or reported a warning sign, and it isn't over.
     private let isIll: Bool
+    /// After a break or as a beginner, limits rest on the last four weeks.
+    private let isBuildingUp: Bool
 
     init(_ rules: RulesToday) {
         let daily = DailyRules(rules.input, config: rules.config)
@@ -29,17 +31,35 @@ struct Reasons {
         hasSoreSpot = rules.input.hasNewSoreSpot || daily.pain.contains { $0.state != .resolved }
         hasPainStep = daily.pain.contains { $0.limits.runStep != nil }
         isIll = daily.fired.contains { [.emergency, .ill].contains($0.rule) }
+        isBuildingUp = daily.fired.contains { $0.rule == .backFromBreak }
     }
 
-    /// Each line once.
+    /// Each line once. What isn't known is left out where it says nothing new beside another reason. So a day that has a
+    /// reason always keeps one.
     func all(_ why: [RulesWhy], on day: LocalDate) -> [DayReason] {
-        why.reduce(into: []) { all, why in
-            let reason = reason(why, on: day)
+        let unknown = why.compactMap { if case .notKnown(let it) = $0 { it } else { nil } }
+        // "It fits if nothing hurts" alone would promise too much.
+        let isClear = why.contains { if case .notKnown = $0 { false } else { $0 != .checkIn } }
+        return why.reduce(into: []) { all, why in
+            if case .notKnown(let it) = why, !saysMore(it, than: unknown, isClear: isClear) { return }
+            let reason = reason(why, on: day, unknown)
             if !all.contains(reason) { all.append(reason) }
         }
     }
 
-    private func reason(_ why: RulesWhy, on day: LocalDate) -> DayReason {
+    /// Whether the user needs to hear it too, beside the other reasons of that day. Always if it may be about a sore spot,
+    /// being sick or a limit, or if they can do something about it.
+    private func saysMore(_ it: RulesUnknown, than others: [RulesUnknown], isClear: Bool) -> Bool {
+        switch it {
+        case .plan, .distance: !isClear || group(it) != nil || isBuildingUp
+        case .usualWeek: !isClear
+        case .rideTime:
+            !isClear && !others.contains { if case .time = $0 { true } else { false } }
+        case .sync, .nearRace, .time, .illness: true
+        }
+    }
+
+    private func reason(_ why: RulesWhy, on day: LocalDate, _ unknown: [RulesUnknown]) -> DayReason {
         switch why {
         case .day(let rule, let outside):
             let rule = RuleID(rule)
@@ -76,15 +96,42 @@ struct Reasons {
                 day == today
                     ? "It fits if nothing hurts this morning."
                     : "It fits if nothing hurts on all the mornings until then.", group: .painAndIllness)
-        case .notKnown:
-            // On a later day also because nobody knows how long they will be sick, or how a sore spot will be.
-            return DayReason(
-                "It depends on something that the app doesn't know yet.",
-                group: isIll || hasSoreSpot ? .painAndIllness : nil)
+        case .notKnown(let it): return DayReason(text(it, of: unknown, on: day), group: group(it))
         }
     }
 
     // MARK: The line
+
+    /// What isn't known, and what the user can do about it. One line for all the days of a kind.
+    private func text(_ it: RulesUnknown, of all: [RulesUnknown], on day: LocalDate) -> String {
+        switch it {
+        case .plan:
+            let days = all.compactMap { if case .plan(let day) = $0 { LocalDate(day) } else { nil } }
+            return only(days, near: day).map { "\($0) has no clear plan yet, and this depends on it." }
+                ?? "Some other days have no clear plan yet, and this depends on them."
+        case .sync:
+            let days = all.compactMap { if case .sync(let day) = $0 { LocalDate(day) } else { nil } }
+            return only(days, near: day).map { "\($0) hasn't synced yet, and this depends on it." }
+                ?? "Some days haven't synced yet, and this depends on them."
+        case .distance:
+            let days = all.compactMap { if case .distance(let day) = $0 { LocalDate(day) } else { nil } }
+            return only(days, near: day).map { "\($0)'s run has no distance, and this depends on it." }
+                ?? "Some of your runs have no distance, and this depends on them."
+        case .usualWeek: return "The app doesn't know enough of your training yet to compare this with."
+        case .nearRace: return "Runs get shorter near a race, and the app can't check yet by how much."
+        case .time(let minutes):
+            return "You have \(minutes) minutes that day, and the app can't tell how long this takes."
+        case .rideTime: return "This ride has a distance and no time. Ask Claude for one in minutes."
+        case .illness: return "It depends on when you feel well again. Say so on Today then."
+        }
+    }
+
+    /// The name of the day if there is one, and if its name can't be taken for another one's.
+    private func only(_ days: [LocalDate], near day: LocalDate) -> String? {
+        guard days.count == 1, let one = days.first, abs(one.days(since: day)) <= 6 else { return nil }
+        if one == today { return "Today" }
+        return one == today.adding(days: -1) ? "Yesterday" : one.weekdayName
+    }
 
     /// What of the workout is over a limit.
     private func text(_ outside: RulesOutside) -> String {
@@ -165,6 +212,15 @@ struct Reasons {
         case .runDown, .takeItEasy: day == today ? cautionToday : hasSoreSpot ? .painAndIllness : nil
         case .distanceCap: hasSoreSpot || hasPainStep ? .painAndIllness : nil
         case .alreadyTrained, .afterRace, .restDue, .spacing, .backFromBreak, .raceWeek, .time, .oldData: nil
+        }
+    }
+
+    private func group(_ unknown: RulesUnknown) -> ClaudeGroup? {
+        switch unknown {
+        case .illness: .painAndIllness
+        // These also count for the limits of a sore spot. So with one it isn't clear that they are only about the training.
+        case .plan, .sync, .distance, .nearRace: isIll || hasSoreSpot || hasPainStep ? .painAndIllness : nil
+        case .usualWeek, .time, .rideTime: nil
         }
     }
 

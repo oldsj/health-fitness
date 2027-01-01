@@ -53,7 +53,8 @@ pub use report::{Cleared, Clearing, Moment, Report};
 pub use running::{AfterRace, DistanceUnit, RunBreak};
 pub use sessions::{Effort, LegWork, Lift, OtherWorkout, Ride, Run, RunKind, Sessions, Walk};
 pub use week::{
-    AskedDay, AskedKind, AskedWorkout, FreeDay, Outside, Week, WeekCheck, WeekRule, Why, Word,
+    AskedDay, AskedKind, AskedWorkout, FreeDay, Outside, Unknown, Week, WeekCheck, WeekRule, Why,
+    Word,
 };
 pub use wellbeing::{EmergencySign, Feel, Wellbeing, WellbeingDay};
 pub use workout::{EarlierPlan, PlannedLift, PlannedRun, Workout, WorkoutKind};
