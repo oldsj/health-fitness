@@ -59,33 +59,37 @@ The rules that pick a workout check each day of the proposal in order, as if the
 
 ### How far the check is
 
-Not built. This is what it can start from in the [Rust core](architecture.md#the-rust-core), and what is only in Swift today.
+**The check of a day is built in the [Rust core](architecture.md#the-rust-core)** (`WeekCheck`), all but the smaller version. No app uses it yet. It takes days as data, wherever they come from, and gives each day from today on its word, with the reasons as values.
 
-**How the four words could follow from the rules:**
-
-| Word | From |
+| Word | When |
 | --- | --- |
-| **Fits** | The workout is inside `DailyRules.limits` for that day and breaks no rule of the week |
-| **Fits, but** | It is outside `limits` and inside `by_hand`, which is what a person can't go past by choosing something else. The reason is in `fired` |
-| **Made smaller** | It is outside `by_hand`, by its kind, its distance or its walking breaks, and `by_hand` still leaves some run |
-| **Not possible** | `by_hand` leaves no run at all, or the reader left the day open. For a ride, a walk or a lift: `by_hand` rules it out |
+| **Fits** | It is inside every limit of that day, breaks no rule between days, and nothing that the answer depends on is unknown |
+| **Fits, but** | Only advice is against it: a rule of the week (W1 to W7), easy days after being ill or a race, longer than they have time for on that weekday, training on a day that has some already, or this morning's caution. Or something isn't known |
+| **Not possible** | It is outside `by_hand`, which is what a person can't go past by choosing something else: sore spots, the distance cap, a break, an emergency sign and race week. Or nobody knows how far the run goes |
+| No word | The day isn't clear: its workout or its length is missing, it has a race, or nobody can read it |
 
-| Part | In `rules` or `gate` | Only in Swift |
+- **"Made smaller" comes later.** Until then such a day is not possible, with what it is over.
+- **A day that isn't possible stays open.** For the days after it nothing is done on it, so a run that is too long makes no room for a longer one.
+- **After a day without a word** the next day counts it as a hard one with a lift, and no run in the 6 days after it just "fits". So the check needs every day from today to the last one, also those of the plan that stands. One that is missing in between counts as unknown.
+- **How far a run goes** follows from the person's own usual pace. **Without one, a run in minutes has no distance and is not possible.** Hard parts count as further than easy ones, and further still if a recent result says so. A hard run in minutes needs its steps.
+- **The race isn't part of a plan,** but the check puts it on its day, so the days after it are easy. Without its distance it counts as a marathon.
+- **A lift** says nothing about how heavy it is. On a day that allows only a light one, the app makes it light and says so: "fits, but". It counts as leg lifting, also a short one.
+- **A share of the week** is taken of the week that is asked about, from Monday to Sunday, with what was done and without what isn't possible. With one or two runs asked for in it, it is taken of the usual week before the joint was sore, if that is more, [as in the app's own weeks](recommendation.md#pain-and-injuries).
+- **While a sore spot makes runs shorter than planned,** nobody knows what they would have been. So a run over 80% of the longest one of the month is not possible, and any other "fits, but". The same goes for walking breaks: without any it is not possible, with some it "fits, but", because nobody checks yet whether they come often enough.
+
+**What is still missing:**
+
+| Part | There is | Only in Swift |
 | --- | --- | --- |
-| **Today** | `DailyRules::new`, with all of R0 to R14 and what is missing. `Limits::allows` for one workout | What a person's choice changes for one kind, such as a light lift on a day without one (`Decision.byHand`). The recovery score, which Rust gets ready-made |
-| **A later day** | `DaysAhead::limits`: the distance cap, what is left of a week, the easy days and the first run after being ill, the days after a race, and race week. **It gives the number of runs in 7 days, a day between runs and shares of the week, but doesn't count them** | Counting those: they are rules between days, below |
-| **"As if the days before had been done"** | `DaysAhead::add`, with the load of the workout and whether it is hard on the legs | |
-| **How far a run with steps goes** | The person's usual pace, private to the crate | The sum over the steps with a hard pace (`QualitySession.runKm`), and the paces (`RunPaces`). Until a run in minutes has a distance, no cap can hold it |
-| **Rules between days** (W1 to W7: hard runs and lifts apart, rest days, free days) | Only the ones a sore spot sets | `WeekLayout.brokenRules`, which already checks a week that is given |
-| **A week far over the usual load** | The ratio for today, from `planned_km` and `planned_load` | The same for a later day, now that a planned workout has a load |
 | **The smaller version** | `gate::today::pass` makes one run shorter or refuses it, and `gate::week::pass` does it for the rest of the week. Both are proved. Rounding down is there | Which shorter session to take, with its steps (`RunLengths`, `QualitySession.sizes`), and walking breaks |
+| **A week far over the usual load** | The ratio for today, from `planned_km` and `planned_load` | The same for a later day |
 | **Which hard session is due** | | `HardSession.fewestRuns` |
-| **A lift** | Whether it may be, light or not, and what to spare | What is in a workout, and a short one |
+| **What a person's choice changes for one kind,** such as a light lift on a day without one | | `Decision.byHand` |
+| **What is in a lift** | Whether it may be, light or not, and what to spare | Its exercises, and a short one |
 | **The line that says why** | The reasons, as values | The words (`Reasons.swift`, `Words.swift`) |
 
+- **What a level makes of the week comes from outside:** how many days of training a week has at most, and whether a day may have two workouts.
 - **The gate has no way in yet.** What turns the log into its input is only in a test (`rules/tests/support/gate.rs`).
-- **An order that works:** the limits of a later day and a planned workout in the log, which are done. Then how far steps go, then the rules between days, then the four words. No later day may say "Fits" before the rules between days are there. The smaller version comes last. Until then such a day can say "Not possible" and stay open, which is the careful answer.
-- **To settle before that:** what a day gets when the plan gives no length, and what a race in a plan means when it isn't the one in the app.
 
 ## Three ways to it
 
@@ -97,7 +101,9 @@ Not built. This is what it can start from in the [Rust core](architecture.md#the
 
 ### Copy and paste
 
-**The first half is built, but not shown yet:** the page that asks and the text, only in debug builds with invented data. Of "Paste a plan" [the reader](#what-the-reader-reads) is built, in the Rust core. No app uses it yet. [The check](#how-far-the-check-is) comes next.
+**Pasting has no screen: the owner chose the [connector](#from-the-claude-app) (2026-12-31).**
+
+**The first half is built, but not shown yet:** the page that asks and the text, only in debug builds with invented data. Of "Paste a plan" [the reader](#what-the-reader-reads) is built, in the Rust core. No app uses it yet.
 
 - **"Plan with Claude"** is on the Plan tab once the person turned Claude on, on [the page that asks](questions.md#the-page-that-asks). It shows the whole text before anything is shared. It holds the last 28 days, what is planned for the rest of this week, the race, days that aren't free, the groups that are switched on, and how to answer. The same rules decide [what never goes out](questions.md#what-never-goes-out).
 - **What isn't known is said,** and so is which groups aren't shared. If one of them had a part in today's pick, the text says only that a limit may be on.

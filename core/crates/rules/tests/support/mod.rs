@@ -3,6 +3,7 @@
 #![allow(dead_code, reason = "each test uses its own part")]
 pub mod gate;
 pub mod saved;
+pub mod week;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};

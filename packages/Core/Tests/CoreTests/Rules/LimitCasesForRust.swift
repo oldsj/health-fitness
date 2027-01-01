@@ -61,11 +61,12 @@ private struct LimitCase: Encodable {
         let workouts: [Asked]
         let distances: [Rounded]
         let ahead: DaysAhead
+        let session: SessionForRust?
 
         /// - Parameter planned: What the days from this one on hold, each asked with its limits.
         init(
             _ input: DailyInput, _ config: Config, weekKm: Double, leastKm: Double, _ workouts: [Workout],
-            planned: (LocalDate, Limits) -> [Workout]
+            session: SessionForRust? = nil, planned: (LocalDate, Limits) -> [Workout]
         ) {
             (training, pain, caution, plan) = (config.training, config.pain, config.caution, config.plan)
             day = input.day
@@ -86,6 +87,7 @@ private struct LimitCase: Encodable {
                 [DistanceUnit.km, .miles].flatMap { [Rounded(km, $0, false), Rounded(km, $0, true)] }
             }
             ahead = DaysAhead(input, inWeek, config, planned)
+            self.session = session
         }
     }
 
@@ -218,6 +220,7 @@ private struct LimitCase: Encodable {
 
         // Of its own, so that the days ahead don't change the day itself.
         var later = SeededRandom(seed &+ 9_000_000)
+        var week = SeededRandom(seed &+ 12_000_000)
         place = "seed \(seed)"
         self.log = log
         pain = spots.map(\.record)
@@ -225,6 +228,10 @@ private struct LimitCase: Encodable {
         for _ in 0..<2 {
             var config = config
             if random.chance(0.3) { config.plan.level = random.pick(TrainingLevel.allCases) }
+            config.plan.maxTrainDays = week.int(3...6)
+            config.plan.freeDays = (1...7).filter { _ in week.chance(0.9) }.map {
+                PlanConfig.FreeDay(weekday: $0, minutes: nil, allowsTwo: week.chance(0.5))
+            }
             let day = random.pick([today, today, today, today.adding(days: random.int(-3...4))])
             var input = DailyInput(
                 day: day, log: log, wellbeing: WellbeingLog(days: wellbeing), pain: pain,
@@ -244,6 +251,7 @@ private struct LimitCase: Encodable {
                     input, config, weekKm: Double(random.int(0...600)) / 10,
                     leastKm: random.pick([0, config.training.runCapFloorKm]),
                     Self.workouts(&random, limits),
+                    session: SessionForRust(&week, log, on: day, config.plan),
                     planned: { Self.planned(&later, $1, config.training) }))
         }
     }

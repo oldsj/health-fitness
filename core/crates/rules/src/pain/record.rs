@@ -17,7 +17,7 @@ use crate::{Config, Day, DayLog, Moment};
 /// question.
 #[derive(Clone, PartialEq, Debug)]
 pub struct PainRecord {
-    issue: PainIssue,
+    pub(crate) issue: PainIssue,
     /// In any order, with every edit there is.
     check_ins: Vec<PainCheckIn>,
     visits: Vec<Visit>,

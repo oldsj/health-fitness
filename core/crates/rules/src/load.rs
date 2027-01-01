@@ -81,19 +81,19 @@ impl DayLog {
         days.count() as i64
     }
 
-    /// Minutes a km, from the easy and long runs of the last 6 weeks.
+    /// Minutes a km, or what the plan starts with until there is a pace of their own.
     pub(crate) fn pace_minutes(&self, day: Day, config: &PlanConfig) -> f64 {
-        let km = self
-            .window(day, 0..=42)
-            .fold(0.0, |km, it| km + it.steady_km);
-        let minutes = self
-            .window(day, 0..=42)
-            .fold(0.0, |minutes, it| minutes + it.steady_minutes);
-        // Too little to go by, or a typing mistake.
-        if km >= 3.0 && (3.0..=20.0).contains(&(minutes / km)) {
-            minutes / km
-        } else {
-            config.pace_minutes
-        }
+        self.usual_pace(day).unwrap_or(config.pace_minutes)
+    }
+
+    /// Minutes a km, from the easy and long runs of the last 6 weeks. `None` with too little to go by, or
+    /// a typing mistake.
+    pub fn usual_pace(&self, day: Day) -> Option<f64> {
+        let runs = self.window(day, 0..=42);
+        let (km, minutes) = runs.fold((0.0, 0.0), |(km, minutes), it| {
+            (km + it.steady_km, minutes + it.steady_minutes)
+        });
+        let pace = minutes / km;
+        (km >= 3.0 && (3.0..=20.0).contains(&pace)).then_some(pace)
     }
 }
