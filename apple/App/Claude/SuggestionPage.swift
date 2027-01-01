@@ -60,6 +60,7 @@
         @Environment(\.verticalSizeClass) private var height
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var changed = false
+        @State private var seen: [LocalDate: [DayReason]] = [:]
         @State private var problem: String?
         @State private var receipt: Receipt?
         @State private var opened: Suggestion.Day?
@@ -88,23 +89,28 @@
             .navigationTitle(receipt != nil ? "Plan" : source.suggestion?.title ?? "Suggestion")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
-            .onChange(of: source.suggestion?.id) { old, new in
-                if old != nil, new != nil, receipt == nil { needsReview() }
+            .onChange(of: source.suggestion?.id, initial: true) { old, new in
+                seen = [:]
+                seeReasons()
+                if old != nil, new != nil, old != new, receipt == nil { needsReview() }
             }
-            .onChange(of: source.suggestion?.days) { old, new in
-                guard receipt == nil, let old, let new else { return }
-                // A new check can give the same proposal a new warning. Only
-                // reasons already shown for that included day count as seen.
-                for day in new where day.state == .taken {
-                    guard let reasons = day.word?.reasons, !reasons.isEmpty else { continue }
-                    let before = old.first { $0.day == day.day && $0.state == .taken }
-                    let seen = before?.word?.reasons ?? []
-                    if reasons.contains(where: { !seen.contains($0) }) {
-                        needsReview()
-                        return
-                    }
+            .onChange(of: source.suggestion?.days) { old, _ in
+                if seeReasons(), old != nil, receipt == nil { needsReview() }
+            }
+        }
+
+        /// A new check can give the same suggestion a new warning. One that was on the screen before, such as of a day
+        /// that the user left out and takes back, isn't new.
+        /// - Returns: Whether there was a new one.
+        @discardableResult private func seeReasons() -> Bool {
+            var isNew = false
+            for day in source.suggestion?.days ?? [] where day.state == .taken {
+                for reason in day.word?.reasons ?? [] where seen[day.day]?.contains(reason) != true {
+                    seen[day.day, default: []].append(reason)
+                    isNew = true
                 }
             }
+            return isNew
         }
 
         private func review(_ shown: Suggestion, scroll: ScrollViewProxy) -> some View {
