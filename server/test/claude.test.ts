@@ -56,6 +56,8 @@ async function use(token: string, name: string, args: object = {}) {
   expect(status, name).toBe(200);
   return { told: body.result?.isError === false, text: String(body.result?.content[0].text) };
 }
+/** What a tool needs to look anything up. The others need nothing. */
+const needs = (name: string) => (name === "before" ? { of: "runs" } : {});
 const tools = async (token: string): Promise<Loose[]> =>
   (await ask(token, message("tools/list")))[1].result.tools;
 
@@ -277,7 +279,7 @@ it("gives nothing without a yes, then only what is switched on, and nothing once
   for (const name of names) {
     // There is an exercise called "Hanging knee raise".
     const closed = /heart_rate|hours_asleep|(?<!Hanging )knee|shin/;
-    expect((await use(token, name)).text, name).not.toMatch(closed);
+    expect((await use(token, name, needs(name))).text, name).not.toMatch(closed);
   }
 
   // A yes to an older list is none.
@@ -311,7 +313,7 @@ it("lets Claude only read and propose, and only for that person", async () => {
   const all = await tools(ann.token);
   const writes = all.filter(({ annotations }) => !annotations.readOnlyHint);
   expect(writes.map(({ name }) => name)).toEqual(["propose_changes", "propose_week"]);
-  for (const { name } of all) await use(ann.token, name);
+  for (const { name } of all) await use(ann.token, name, needs(name));
   expect(await ann.records()).toEqual(before);
 
   const { version } = JSON.parse((await use(ann.token, "week")).text);
@@ -348,6 +350,23 @@ it("lets Claude only read and propose, and only for that person", async () => {
   expect(second.told, second.text).toBe(true);
   expect(await proposed()).toHaveLength(1);
   expect(await ben.records()).toEqual(bens);
+});
+
+it("never opens a reading from Apple Health, whatever is switched on", async () => {
+  const { phone, store_id, token, sayYes } = await newPerson();
+  expect(await phone.export()).toContain("OxygenSaturation");
+  await sayYes(SLEEP, PAIN, "weight_and_food");
+  await setClock(NOON);
+  // Whoever opens one of these now fails.
+  const spoil = "UPDATE record SET sealed = x'00' WHERE is_reading = 1 RETURNING version";
+  expect((await rows({ store: store_id }, spoil)).length).toBeGreaterThan(2);
+  expect((await phone.call("GET /v1/export")).text).not.toContain("OxygenSaturation");
+
+  for (const { name, annotations } of await tools(token)) {
+    const { told, text } = await use(token, name, needs(name));
+    if (annotations.readOnlyHint) expect(told, text).toBe(true);
+    expect(text, name).not.toMatch(/StepCount|Oxygen|6200|97\.5|71\.25/);
+  }
 });
 
 it("takes nothing from a web page, and only so much in an hour", async () => {
