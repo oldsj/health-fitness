@@ -58,6 +58,7 @@
         @Environment(\.dismiss) private var dismiss
         @Environment(\.dynamicTypeSize) private var size
         @Environment(\.verticalSizeClass) private var height
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var changed = false
         @State private var problem: String?
         @State private var receipt: Receipt?
@@ -76,7 +77,7 @@
                 if let receipt {
                     updated(receipt)
                 } else if let shown = source.suggestion {
-                    review(shown)
+                    ScrollViewReader { scroll in review(shown, scroll: scroll) }
                 } else {
                     Text("Your week changed. There’s no suggestion waiting.")
                         .padding(22)
@@ -87,16 +88,35 @@
             .navigationTitle(receipt != nil ? "Plan" : source.suggestion?.title ?? "Suggestion")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
+            .onChange(of: source.suggestion?.id) { old, new in
+                if old != nil, new != nil, receipt == nil { needsReview() }
+            }
+            .onChange(of: source.suggestion?.days) { old, new in
+                guard receipt == nil, let old, let new else { return }
+                // A new check can give the same proposal a new warning. Only
+                // reasons already shown for that included day count as seen.
+                for day in new where day.state == .taken {
+                    guard let reasons = day.word?.reasons, !reasons.isEmpty else { continue }
+                    let before = old.first { $0.day == day.day && $0.state == .taken }
+                    let seen = before?.word?.reasons ?? []
+                    if reasons.contains(where: { !seen.contains($0) }) {
+                        needsReview()
+                        return
+                    }
+                }
+            }
         }
 
-        private func review(_ shown: Suggestion) -> some View {
-            ScrollView {
+        private func review(_ shown: Suggestion, scroll: ScrollViewProxy) -> some View {
+            let hasDays = !shown.days.isEmpty && !shown.isFromOlderPlan
+            return ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if shown.isFromOlderPlan {
+                    if shown.days.isEmpty {
+                        Text("These days are over.")
+                    } else if shown.isFromOlderPlan {
                         Text("Your week changed since Claude looked. Ask Claude again.")
                             .fontWeight(.medium)
                     } else {
-                        if changed { Text("Your week changed. Here’s the new suggestion.") }
                         if shown.hasUnseenDays {
                             Text(
                                 "Claude didn’t see every day of your plan. You can still use this suggestion."
@@ -108,15 +128,15 @@
                             comparisons(shown)
                         }
                     }
-                    if !pinned || shown.isFromOlderPlan { decision(shown) }
+                    if !pinned || !hasDays { decision(shown, scroll: scroll) }
                 }
                 .padding(.horizontal, 22)
                 .padding(.vertical, 12)
             }
             .scrollPosition(id: $position, anchor: .top)
             .safeAreaInset(edge: .bottom) {
-                if pinned && !shown.isFromOlderPlan {
-                    decision(shown)
+                if pinned && hasDays {
+                    decision(shown, scroll: scroll)
                         .padding(.horizontal, 22)
                         .padding(.vertical, 10)
                         .background(.paper)
@@ -128,11 +148,15 @@
             }
         }
 
-        private func decision(_ shown: Suggestion) -> some View {
-            VStack(spacing: 8) {
+        private func decision(_ shown: Suggestion, scroll: ScrollViewProxy) -> some View {
+            let hasDays = !shown.days.isEmpty && !shown.isFromOlderPlan
+            return VStack(spacing: 8) {
                 if let problem { Text(problem) }
-                if !shown.isFromOlderPlan {
-                    if !shown.canUse {
+                if hasDays {
+                    if changed {
+                        Text("Your week changed. Look at the new suggestion before using it.")
+                            .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                    } else if !shown.canUse {
                         Text("Your plan stays the same.").font(.subheadline).foregroundStyle(.quietText)
                     } else if shown.isWholeWeek {
                         Text("Tap a checkmark to leave a day out.")
@@ -150,8 +174,13 @@
                         }
                     }
                     .buttonStyle(.quiet)
-                    if !shown.isFromOlderPlan {
-                        Button("Use it") { use(shown) }.buttonStyle(.main).disabled(!shown.canUse)
+                    if hasDays {
+                        if changed {
+                            Button("Show the new one") { showNew(shown, scroll: scroll) }
+                                .buttonStyle(.main)
+                        } else {
+                            Button("Use it") { use(shown) }.buttonStyle(.main).disabled(!shown.canUse)
+                        }
                     }
                 }
             }
@@ -159,18 +188,34 @@
             .frame(maxWidth: .infinity)
         }
 
+        private func needsReview() {
+            opened = nil
+            problem = nil
+            guard !changed else { return }
+            changed = true
+            AccessibilityNotification.Announcement("Your week changed.").post()
+        }
+
+        private func showNew(_ shown: Suggestion, scroll: ScrollViewProxy) {
+            let first = shown.days.first { shown.isWholeWeek || $0.state != .same }?.day
+            guard let first, source.suggestion == shown else { return }
+            withAnimation(reduceMotion ? nil : .default, completionCriteria: .removed) {
+                scroll.scrollTo(first, anchor: .top)
+            } completion: {
+                if source.suggestion == shown { changed = false }
+            }
+        }
+
         private func use(_ shown: Suggestion) {
-            guard shown.canUse else { return }
+            guard !changed, shown.canUse else { return }
+            guard source.suggestion == shown else { return needsReview() }
             problem = nil
             do {
                 switch try source.use(shown) {
                 case .used:
                     receipt = Receipt(days: shown.days, useID: source.used?.id)
                 case .changed:
-                    // The model has already reread the suggestion and all of its words.
-                    changed = true
-                    position = nil
-                    AccessibilityNotification.Announcement("Your week changed.").post()
+                    needsReview()
                 }
             } catch {
                 problem = "Couldn’t update the week. Try again."
@@ -229,6 +274,7 @@
                         ChangeComparison(text: change.text, days: days, unit: unit) {
                             toggle(first)
                         }
+                        .id(first.day)
                     }
                 }
             }
@@ -268,12 +314,14 @@
     struct WeekUpdated: View {
         let source: any SuggestionSource
         let id: String?
-        var onUndo: () -> Void = {}
+        var onUndo: (() -> Void)?
         @State private var problem: String?
         @Environment(\.dynamicTypeSize) private var size
 
         var body: some View {
-            VStack(alignment: .leading) {
+            // Plan keeps this view even if the reread after a failed Undo
+            // removes the button. Only the receipt always needs a heading.
+            if onUndo != nil || source.used?.canUndo == true {
                 let layout =
                     size.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
@@ -283,8 +331,9 @@
                         Button {
                             do {
                                 if try source.undo(used) {
+                                    problem = nil
                                     AccessibilityNotification.Announcement("Previous week restored.").post()
-                                    onUndo()
+                                    onUndo?()
                                 } else {
                                     problem = "Your week changed. It can’t be put back now."
                                 }
@@ -297,8 +346,8 @@
                         .buttonStyle(TextButton())
                     }
                 }
-                if let problem { Text(problem).foregroundStyle(.quietText) }
             }
+            if let problem { Text(problem).foregroundStyle(.quietText) }
         }
     }
 #endif

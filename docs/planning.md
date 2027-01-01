@@ -64,10 +64,10 @@ The rules that pick a workout check each day of the proposal in order, as if the
 
 [The check](#how-far-the-check-is) isn't joined to the app yet. A day without a word can't be used. `SuggestionFlow` in `apple/AppLogic` asks `SuggestionCheck` for a word and its reasons for every day from today to the Sunday of the last week that would change. Where Claude gave no length, or no steps for a hard run, the check gets the ones that the app would use.
 
-To try it in the simulator, use `-demo strength -suggestion week`, or replace `week` with `today`, `change` or `older`. Only this demo supplies invented words, in a separate temporary plan. Tap "Not possible" on Wednesday to see why the app ruled out an easy run with hard parts.
+To try it in the simulator, use `-demo strength -suggestion week`, or replace `week` with `today`, `change`, `changed` or `older`. Only this demo supplies invented words, in a separate temporary plan. Wednesday shows why the app ruled out an easy run with hard parts. In `changed`, tap "Use it" to see what happens when a second proposal arrives.
 
 - **Each day is on its own.** A tap leaves one out, and it keeps what the app has. The two days of a move go together. Each time the words are asked for again, because they hold only for exactly these days.
-- **"Use it" asks once more.** If a word, a day or the plan is different from what was on the screen, nothing is used and the page shows what is there now. Otherwise all of it is saved in one step, or nothing.
+- **"Use it" asks once more.** If a word, a day or the plan has changed, nothing is used. "Show the new one" takes the person back to the first day before "Use it" comes back. The same happens if a new suggestion arrives or a day they chose gets a new reason while they are looking. A week that passes the check is saved in one step, or nothing is saved.
 - **The week is the one that Claude saw, or nothing can be used.** The page says "Your week changed since Claude looked." Only days still to come are compared. If the app had planned nothing yet for one of them when Claude looked, there is nothing to compare it with, and the page is told so (`hasUnseenDays`). A length may be off by a tenth, because the app works it out anew each morning.
 - **A day that can't be used, whatever its word:** one that is over, today after a workout, the day of a race, a lift workout that the app doesn't have, a run at race pace, and an easy or long run with hard steps. Changes to single exercises can't be used yet either.
 

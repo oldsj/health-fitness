@@ -22,9 +22,7 @@ struct PlanScreen: View {
                         #if DEBUG
                             if TestData.isInvented, known.hasPlan, known.wellbeing.emergencies.isEmpty {
                                 SuggestionRow(suggestion: model.suggestions.suggestion)
-                                if let used = model.suggestions.used, used.canUndo {
-                                    WeekUpdated(source: model.suggestions, id: used.id)
-                                }
+                                WeekUpdated(source: model.suggestions, id: model.suggestions.used?.id)
                             }
                         #endif
                         if known.hasPlan { goal }

@@ -6,7 +6,7 @@
     import Store
     import SwiftUI
 
-    /// Run with -demo strength -suggestion week (or change, older, today, off, on,
+    /// Run with -demo strength -suggestion week (or change, changed, older, today, off, on,
     /// notKnown, noServer, notLinked, olderList, needsUpdate, offline, stillOn,
     /// needsKey, elsewhere, alsoOn, both, server, or needsNewList).
     /// No opening, Health, server, or database of the app in this mode.
@@ -186,9 +186,17 @@
                 next[6] = .init(.runLong, length: .init(meters: 8000))
             }
             try propose(next, at: date.addingTimeInterval(-10), example: example)
+            if example == "changed" {
+                // A second proposal reached the store after the page was read.
+                // The real check at "Use it" will find it before saving anything.
+                next[0] = .init(.walk, length: .init(seconds: 1800))
+                try propose(next, at: date.addingTimeInterval(-5), example: example, refresh: false)
+            }
         }
 
-        private func propose(_ workouts: [Int: Proposal.Workout], at date: Date, example: String? = nil)
+        private func propose(
+            _ workouts: [Int: Proposal.Workout], at date: Date, example: String? = nil, refresh: Bool = true
+        )
             throws
         {
             let monday = today.adding(days: 7)
@@ -220,7 +228,7 @@
                     "edited_at": Moment(date).json, "device_id": RecordID.new().json, "body": body,
                 ]))
             try store.write(now: date) { _ = try $0.merge([record]) }
-            try look()
+            if refresh { try look() }
         }
 
         private func look() throws {
@@ -263,7 +271,10 @@
                 let workout = day.workouts?.first
                 switch day.day.weekday {
                 case 2 where workout?.length.seconds == 2700:
-                    words[day.day] = .fitsBut([DayReason("15 minutes longer than your usual ride.")])
+                    words[day.day] = .fitsBut([
+                        DayReason("15 minutes longer than your usual ride."),
+                        DayReason("You set aside 30 minutes for Tuesday."),
+                    ])
                 case 7 where workout?.length.meters == 8000:
                     words[day.day] = .madeSmaller(
                         to: [.init(.runLong, length: .init(meters: 6000))], [DayReason("Your limit is 6 km.")]
