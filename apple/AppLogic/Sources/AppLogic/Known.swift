@@ -247,7 +247,8 @@ public struct Known: Sendable {
         var logs: [RecordID: LiftSession] = [:]
         for lift in lifts {
             logs[lift.id] = lift.body.liftSessionID.flatMap { id in
-                logged.first { $0.isStarted(as: id) } ?? twins[id].flatMap { $0.isSame(as: lift.body) ? $0 : nil }
+                logged.first { $0.isStarted(as: id) }
+                    ?? twins[id].flatMap { $0.isSame(as: lift.body) ? $0 : nil }
             }
         }
         let linked = Set(all.compactMap(\.body.liftSessionID) + logs.values.map(\.id))

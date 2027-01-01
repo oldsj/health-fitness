@@ -231,7 +231,9 @@ extension Reader {
     /// was said about a lift, and leaves its rows as they were.
     public func isUpToDate(_ lift: LiftSession) throws -> Bool {
         let rows = try Row.fetchAll(
-            db, sql: "SELECT id, state, logged_sets FROM lift_session WHERE id IN (SELECT value FROM json_each(?))",
+            db,
+            sql:
+                "SELECT id, state, logged_sets FROM lift_session WHERE id IN (SELECT value FROM json_each(?))",
             arguments: [lift.starts.map(\.id.text).json.text])
         let done = lift.exercises.flatMap(\.sets).count { $0.state == .done }
         return rows.count == 1

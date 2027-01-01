@@ -268,7 +268,8 @@ public struct Exchange: Sendable {
             try store.write(now: now) { try $0.confirm(message.receipts, from: message.from) }
         }
         let isNews = try message.lift.map { try hear($0, now: now) } ?? false
-        let lift = merged.lazy.reversed().compactMap(Self.lift).first ?? message.lift.flatMap { RecordID($0.lift) }
+        let lift =
+            merged.lazy.reversed().compactMap(Self.lift).first ?? message.lift.flatMap { RecordID($0.lift) }
         // If this fails, nothing is confirmed, so all of it comes again.
         let own = lift == nil ? [] : try store.sortOut(file, now: now)
         received.hasChanges = received.hasChanges || isNews || !own.isEmpty

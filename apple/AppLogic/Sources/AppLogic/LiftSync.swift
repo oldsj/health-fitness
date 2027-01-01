@@ -57,8 +57,9 @@ struct Clocks: Codable, Equatable, Sendable {
     init?(_ note: LiftNote, after old: Clocks?, now: Date) {
         guard let sentAt = note.sentAt else { return nil }
         let new = sentAt.timeIntervalSince(now)
-        (atLeast, atMost, since) = (new, note.ahead.map { -$0 }, now)
-        // They run at the same speed, but the user or the system can set one.
+        // They run at the same speed, but the user or the system can set one. Then what the other device found before that
+        // says nothing anymore.
+        (atLeast, atMost, since) = (new, note.ahead.map { -$0 }.flatMap { $0 >= new - 0.01 ? $0 : nil }, now)
         guard let old, (0..<86_400).contains(now.timeIntervalSince(old.since)) else { return }
         let (least, most) = (max(new, old.atLeast), [atMost, old.atMost].compactMap(\.self).min())
         if least <= (most ?? least) + 0.01 { (atLeast, atMost, since) = (least, most, old.since) }
@@ -106,7 +107,8 @@ struct LiftSync: Codable, Equatable, Sendable {
     /// What this device has to say about a lift.
     func note(on lift: LiftSession, events: Int, now: Date) -> LiftNote {
         LiftNote(
-            lift: lift.id.text, events: events, nextUp: nextUp.flatMap { lift.isStarted(as: $0.lift) ? $0 : nil },
+            lift: lift.id.text, events: events,
+            nextUp: nextUp.flatMap { lift.isStarted(as: $0.lift) ? $0 : nil },
             isRecorded: isRecorded(lift) ? true : nil, sentAt: now, ahead: clocks?.atLeast)
     }
 

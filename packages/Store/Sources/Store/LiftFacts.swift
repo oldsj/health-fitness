@@ -79,55 +79,71 @@ struct LiftFacts {
 /// Which logs of a lift are one set, by the set that each was logged for and by what was said of them.
 ///
 /// A device that knows of a set never logs it again. So two logs of one set are from two devices that hadn't heard of each
-/// other yet. They count as one, and unless somebody said so, that is asked about.
+/// other yet. They count as one, and unless somebody said so, that is asked about. And two sets that one device logged are
+/// always two.
 struct CountedLogs {
     typealias Log = LiftSession.Log
 
     /// The logs of each set.
     private(set) var logs: [RecordID: [Log]] = [:]
-    /// Those that are another set than the one they were logged for, by time. They still need a place.
+    /// Those that are no set that is there, by time. They still need a place.
     private(set) var others: [[Log]] = []
     private(set) var unsure: [LiftSession.Unsure] = []
 
-    /// - Parameter place: Where a set is in the lift.
-    init(_ all: [Log], _ answers: [LiftFacts.SetAnswer], place: (RecordID) -> Int) {
+    /// - Parameter rows: The sets in their order, each time those that come after each other in one exercise.
+    init(_ all: [Log], _ answers: [LiftFacts.SetAnswer], rows: [[RecordID]]) {
         var isOne: [Set<RecordID>: Bool] = [:]
         for answer in answers { isOne[answer.logs] = answer.isOne }
-        // Nobody logs one set twice on one device.
+        func share(_ a: [Log], _ b: [Log], _ isSame: (Log, Log) -> Bool) -> Bool {
+            a.contains { a in b.contains { isSame(a, $0) } }
+        }
+
         var groups = all.map { [$0] }
         for answer in answers.reversed() where isOne[answer.logs] == true {
             let found = groups.indices.filter { groups[$0].contains { answer.logs.contains($0.id) } }
-            guard found.count == 2,
-                Set(groups[found[0]].map(\.device)).isDisjoint(with: groups[found[1]].map(\.device))
+            guard found.count == 2, !share(groups[found[0]], groups[found[1]], { $0.device == $1.device })
             else { continue }
             groups[found[0]] += groups.remove(at: found[1])
         }
 
-        // Logged for two sets, it is the one that no other log is for.
-        var taken: [RecordID: [[Log]]] = [:]
-        func sets(_ group: [Log]) -> [RecordID] { Set(group.map(\.set)).sorted { place($0) < place($1) } }
-        for group in groups.filter({ sets($0).count == 1 }) + groups.filter({ sets($0).count > 1 }) {
-            let sets = sets(group)
-            taken[sets.first { taken[$0] == nil } ?? sets[0], default: []].append(
-                group.sorted(by: Log.isEarlier))
-        }
-
-        for (set, groups) in taken.sorted(by: { place($0.key) < place($1.key) }) {
-            let groups = groups.sorted { Log.isEarlier($0[0], $1[0]) }
-            var one = groups[0]
-            for group in groups.dropFirst() {
-                let known = one.flatMap { log in group.compactMap { isOne[[log.id, $0.id]] } }
-                if known.contains(false) {
-                    others.append(group)
-                    continue
-                }
-                if known.isEmpty {
-                    let first = one.first { $0.device != group[0].device } ?? one[0]
-                    unsure.append(LiftSession.Unsure(first: first, second: group[0]))
-                }
-                one += group
+        // Logged for two sets, it is the later one: the other device still showed the one before. What that device logged
+        // for the later one afterwards is then the next.
+        var (place, next): ([RecordID: Int], [RecordID: RecordID]) = ([:], [:])
+        for (index, set) in rows.joined().enumerated() { place[set] = index }
+        for row in rows { for (set, following) in zip(row, row.dropFirst()) { next[set] = following } }
+        let inOrder = groups.map { group in
+            (
+                place: group.map { place[$0.set] ?? 0 }.max() ?? 0, count: Set(group.map(\.set)).count,
+                logs: group.sorted(by: Log.isEarlier)
+            )
+        }.sorted {
+            guard ($0.place, -$0.count) == ($1.place, -$1.count) else {
+                return ($0.place, -$0.count) < ($1.place, -$1.count)
             }
-            logs[set] = one
+            return Log.isEarlier($0.logs[0], $1.logs[0])
+        }
+        for (_, _, group) in inOrder {
+            var set = group.map(\.set).max { place[$0] ?? 0 < place[$1] ?? 0 }
+            while let here = set, let one = logs[here],
+                share(one, group, { $0.device == $1.device && $0.set != $1.set })
+            {
+                set = next[here]
+            }
+            guard let set else {
+                others.append(group)
+                continue
+            }
+            let one = logs[set] ?? []
+            let pairs = one.flatMap { log in group.map { (log, $0) } }
+            let known = pairs.compactMap { isOne[[$0.id, $1.id]] }
+            if known.contains(false) {
+                others.append(group)
+                continue
+            }
+            if known.isEmpty, let (first, second) = pairs.first(where: { $0.device != $1.device }) {
+                unsure.append(LiftSession.Unsure(first: first, second: second))
+            }
+            logs[set] = one + group
         }
         others.sort { Log.isEarlier($0[0], $1[0]) }
     }

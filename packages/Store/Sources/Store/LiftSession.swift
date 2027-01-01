@@ -225,10 +225,10 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
                 id: event.id, device: event.deviceID, at: set.doneAt ?? event.editedAt, result: set,
                 set: known(set.setID))
         }
-        let sets = exercises.flatMap(\.sets).map(\.id)
-        let counted = CountedLogs(taps.filter { !undone.contains($0.id) }, answers) { set in
-            sets.firstIndex(of: set) ?? sets.count
+        let rows = exercises.flatMap { exercise in
+            [false, true].map { isWork in exercise.sets.filter { $0.isWork == isWork }.map(\.id) }
         }
+        let counted = CountedLogs(taps.filter { !undone.contains($0.id) }, answers, rows: rows)
         var homes: [RecordID: RecordID] = [:]
         for (set, logs) in counted.logs { for log in logs { homes[log.id] = set } }
 
@@ -269,18 +269,19 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
             case .setEdited(let set):
                 guard !undone.contains(event.id) else { continue }
                 logs.insert(event.id)
-                guard let (exercise, index) = place(of: set.setID) else { continue }
-                skips[exercises[exercise].id] = nil
-                let log = set.doneAt.flatMap { at in
-                    taps.last { log in
-                        log.at == at && exercises[exercise].sets.contains { $0.id == log.set }
-                    }
+                let shown = exercise(of: set.setID)
+                let then = taps.filter { log in
+                    log.at == set.doneAt && shown?.sets.contains { $0.id == log.set } != false
                 }
+                let log = then.last { $0.set == known(set.setID) } ?? then.last
+                // One more than planned is only there as long as its log is another set.
+                guard let id = shown == nil ? log?.set : known(set.setID) else { continue }
+                if let exercise = exercise(with: id) { skips[exercise] = nil }
                 if let log, !undone.contains(log.id), homes[log.id] == nil {
                     corrections[log.id, default: []].append((event.id, set))
                     continue
                 }
-                let home = log.flatMap { homes[$0.id] } ?? exercises[exercise].sets[index].id
+                let home = log.flatMap { homes[$0.id] } ?? id
                 // What it corrected was taken back, and the set was done again.
                 let isOver = log.map { undone.contains($0.id) } == true && homes.values.contains(home)
                 edit(home) {

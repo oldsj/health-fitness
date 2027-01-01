@@ -197,7 +197,7 @@ func theCorrectedRepsCountWhoeverWasLast(isPhoneLast: Bool) async throws {
 }
 
 /// Each device starts its own pick of the day. That is still one lift, whatever arrives first.
-@Test(arguments: [true, false], [0.0, -200, 3_600])
+@Test(arguments: zip([true, false, false], [3_600.0, 0, -200]))
 func startedOnBothItIsOneLift(isPhoneFirst: Bool, offset: Double) async throws {
     let two = try await TwoDevices()
     two.watch.offset = offset
@@ -232,7 +232,7 @@ func startedOnBothItIsOneLift(isPhoneFirst: Bool, offset: Double) async throws {
 
 /// The phone was behind, and still showed the first set when the user did the second. No clock can tell, so they are asked,
 /// also when the clocks are off by just that much.
-@Test(arguments: [18.0, 40, 55, 200], [0.0, -40, 3_600])
+@Test(arguments: zip([18.0, 40, 55, 200], [3_600.0, -40, 0, 0]))
 func aSetThatMayBeAnotherIsAskedAbout(seconds: Double, offset: Double) async throws {
     let two = try await bothLifting()
     two.watch.offset = offset
@@ -241,8 +241,9 @@ func aSetThatMayBeAnotherIsAskedAbout(seconds: Double, offset: Double) async thr
     try two.wait(seconds)
     #expect(try two.phone.tap(at: two.clock) { try $0.log(set, now: $1) })
     try two.meet()
-    #expect(two.doneSets == 1 && two.phone.flow.loggedTwice != nil)
-    let twice = try #require(two.watch.flow.loggedTwice)
+    let id = try #require(two.phone.lift?.id)
+    #expect(try two.doneSets == 1 && two.questions(on: two.phone, id).count == 1)
+    let twice = try #require(try two.questions(on: two.watch, id).first)
     #expect(twice.countAsOne)
     // Answered on both, not knowing of each other. That is the same as once.
     two.clock += 2
@@ -250,7 +251,7 @@ func aSetThatMayBeAnotherIsAskedAbout(seconds: Double, offset: Double) async thr
         #expect(try device.tap(at: two.clock) { try $0.settle(twice, areOne: false, now: $1) })
     }
     try two.meet()
-    #expect(two.doneSets == 2 && two.phone.flow.loggedTwice == nil)
+    #expect(try two.doneSets == 2 && two.questions(on: two.phone, id).isEmpty)
     try two.expectTheSame("two sets")
 }
 

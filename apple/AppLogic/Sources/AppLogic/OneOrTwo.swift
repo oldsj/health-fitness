@@ -29,7 +29,9 @@ extension LiftSession {
             return clocks.areOneSet(here: here.at.date, there: there.at.date)
         }
         /// Each is of another set, and nobody has said anything about them.
-        func areOpen(_ a: Log, _ b: Log) -> Bool { a.device != b.device && a.set != b.set && !isSettled(a, b) }
+        func areOpen(_ a: Log, _ b: Log) -> Bool {
+            a.device != b.device && a.set != b.set && !isSettled(a, b)
+        }
         func has(_ set: RecordID, by log: Log) -> Bool {
             logged.contains { $0.set == set && $0.device == log.device }
         }
@@ -37,7 +39,7 @@ extension LiftSession {
         for pair in unsure {
             // One device was behind and still showed a set that was done. The other one logged this set as the next.
             let next = [pair.second, pair.first].lazy.flatMap { log in logged.map { (log, $0) } }.first {
-                areOpen($0, $1) && !has($1.set, by: $0) && areOne($0, $1) == true
+                areOpen($0, $1) && areOne($0, $1) == true
             }
             if areOne(pair.first, pair.second) == true {
                 one.append((pair.first, pair.second))

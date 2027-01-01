@@ -323,7 +323,8 @@ public struct LiftFlow: Sendable {
             {
                 showChangeover(done, now)
             }
-        } else if isSame, let set = old.first(where: { set in !new.contains { $0.id == lift.known(set.id) } }) {
+        } else if isSame, let set = old.first(where: { set in !new.contains { $0.id == lift.known(set.id) } })
+        {
             say(.takenBack(set), now)
         } else if !isSamePlace(as: place) {
             say(.changed, now)

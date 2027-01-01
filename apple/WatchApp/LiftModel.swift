@@ -161,7 +161,10 @@ final class LiftModel {
             Date.now.timeIntervalSince(lift.lastActivity.date) < LiftSession.longBreak
         else { return }
         // If this can't be saved, there is no telling later that it was tried.
-        guard (try? file.noteTry(of: lift)) != nil else { return recordsFromNextSet = true }
+        guard (try? file.noteTry(of: lift)) != nil else {
+            recordsFromNextSet = true
+            return
+        }
         Task { await recover(mayStart: true) }
     }
 

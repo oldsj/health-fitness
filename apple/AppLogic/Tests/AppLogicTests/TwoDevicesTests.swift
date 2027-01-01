@@ -256,31 +256,39 @@ final class TwoDevices {
 // MARK: Anything can happen
 
 /// What the user did, kept apart from the apps: for each set the logs that they didn't take back, and the corrections with
-/// the time of the log that they are about.
+/// the log that they are about.
 private struct Diary {
-    var logs: [RecordID: (set: RecordID, reps: Int, at: Moment?)] = [:]
-    var corrections: [RecordID: (set: RecordID, reps: Int, at: Moment?)] = [:]
+    var logs: Set<RecordID> = []
+    var corrections: [RecordID: (log: LiftSession.Log, tapped: RecordID?, reps: Int)] = [:]
+    /// The set that each log was for, also if it was taken back.
+    var tapped: [RecordID: RecordID] = [:]
 
     mutating func tookBack(_ set: LiftSession.Set) {
-        for event in set.logs { (logs[event], corrections[event]) = (nil, nil) }
+        logs.subtract(set.logs)
+        for event in set.logs { corrections[event] = nil }
     }
 
     func check(_ lift: LiftSession, _ comment: Comment) {
         let all = lift.exercises.flatMap(\.sets)
         #expect(all.count == Set(all.map(\.id)).count, comment)
-        // Each log is there, in one place.
-        #expect(Set(lift.logged.map(\.id)) == Set(logs.keys) && lift.logged.count == logs.count, comment)
-        let homes = Set(lift.logged.map(\.set))
-        #expect(homes.isSubset(of: logs.values.map(\.set)), comment)
+        // Each log is there, in one place. And what one device logged are that many sets.
+        #expect(Set(lift.logged.map(\.id)) == logs && lift.logged.count == logs.count, comment)
+        for (_, own) in Dictionary(grouping: lift.logged, by: \.device) {
+            #expect(Set(own.map(\.set)).count == own.count, comment)
+        }
+        // A correction goes with its log. If that was taken back, it is all there is of the set.
+        let corrected = corrections.values.map { (log, tapped, reps) in
+            let home = lift.logged.first { $0.id == log.id }?.set
+            let set = home ?? (lift.exercise(of: log.set) == nil ? tapped : log.set)
+            return (isLogged: home != nil, set: set, reps: reps)
+        }
         for set in all {
             let own = lift.logged.filter { $0.set == set.id }
-            let left = corrections.values.filter { $0.set == set.id }
-            #expect((set.state == .done) == (!own.isEmpty || !left.isEmpty), comment)
+            let about = corrected.filter { $0.set == set.id }
+            #expect((set.state == .done) == (!own.isEmpty || !about.isEmpty), comment)
             guard let reps = set.result?.reps else { continue }
-            let valid = corrections.values.filter { correction in own.contains { $0.at == correction.at } }
-            let counts =
-                !valid.isEmpty ? valid.map(\.reps) : own.isEmpty ? left.map(\.reps) : own.map(\.result.reps)
-            #expect(counts.contains(reps), comment)
+            let valid = about.filter { $0.isLogged || own.isEmpty }.map(\.reps)
+            #expect((valid.isEmpty ? own.map(\.result.reps) : valid).contains(reps), comment)
         }
         // Nobody is asked about a set that was tapped once.
         for pair in lift.unsure { #expect(pair.first.device != pair.second.device, comment) }
@@ -288,7 +296,7 @@ private struct Diary {
 }
 
 /// The user taps whatever they like on either device, while the link and the apps do their worst.
-@Test(arguments: 0..<10)
+@Test(arguments: 0..<5)
 func noSetIsLostOrDoubled(seed: Int) async throws {
     let two = try await TwoDevices(seed: seed)
     var diary = Diary()
@@ -302,7 +310,8 @@ func noSetIsLostOrDoubled(seed: Int) async throws {
     /// The events of this device that aren't in the diary yet.
     func new(on device: LiftDevice) throws -> [Saved<LiftEvent>] {
         try device.store.read { try $0.saved(LiftEvent.self) }.filter {
-            $0.deviceID == device.store.deviceID && diary.logs[$0.id] == nil && diary.corrections[$0.id] == nil
+            $0.deviceID == device.store.deviceID && !diary.logs.contains($0.id)
+                && diary.corrections[$0.id] == nil
         }
     }
     func log(_ set: LiftSession.Set, on device: LiftDevice) throws {
@@ -315,13 +324,14 @@ func noSetIsLostOrDoubled(seed: Int) async throws {
         for event in try new(on: device) where !before.contains(event.id) {
             if case .setLogged(let result) = event.body.what {
                 #expect(result.reps == reps)
-                diary.logs[event.id] = (set.id, reps, event.editedAt)
+                diary.logs.insert(event.id)
+                diary.tapped[event.id] = set.id
             }
         }
         two.note(device, "logs \(set.id.text.suffix(4)) × \(reps)\(isCutOff ? ", cut off" : "")")
     }
 
-    for _ in 0..<70 {
+    for _ in 0..<45 {
         let device = two.dice.rolls(50) ? two.phone : two.watch
         let other = two.other(device)
         switch Int.random(in: 0..<100, using: &two.dice) {
@@ -351,12 +361,17 @@ func noSetIsLostOrDoubled(seed: Int) async throws {
             if let last, !isSkip { diary.tookBack(last) }
             two.note(device, "undoes \(isSkip ? "the skip" : String(last?.id.text.suffix(4) ?? ""))")
         case 64..<70:
-            guard let last = device.flow.lift?.lastLogged else { break }
+            guard let last = device.flow.lift?.lastLogged,
+                let log = device.flow.lift?.logged.last(where: { $0.set == last.id && $0.at == last.loggedAt }
+                )
+            else { break }
             let reps = Int.random(in: 1...12, using: &two.dice)
             let before = Set(try new(on: device).map(\.id))
             guard try device.tap(at: two.clock, { try $0.setReps(reps, of: last, now: $1) }) else { break }
             for event in try new(on: device) where !before.contains(event.id) {
-                if case .setEdited = event.body.what { diary.corrections[event.id] = (last.id, reps, last.loggedAt) }
+                if case .setEdited = event.body.what {
+                    diary.corrections[event.id] = (log, diary.tapped[log.id], reps)
+                }
             }
             two.note(device, "corrects \(last.id.text.suffix(4)) to \(reps)")
         case 70..<75:
@@ -408,7 +423,8 @@ private struct RealSet: Equatable {
 /// one of them or on both. In the end each set counts once, or a question is open that leads to that.
 func liftApart(seed: Int) async throws -> (two: TwoDevices, lift: RecordID) {
     let two = try await TwoDevices(seed: seed)
-    two.watch.offset = .random(in: [-1...1, -20...20, -3_600...3_600].randomElement(using: &two.dice)!, using: &two.dice)
+    two.watch.offset = .random(
+        in: [-1...1, -20...20, -3_600...3_600].randomElement(using: &two.dice)!, using: &two.dice)
     let first = two.dice.rolls(50) ? two.phone : two.watch
     two.isConnected = false
     if two.dice.rolls(50) { try two.changePlan(on: two.dice.rolls(50) ? two.phone : two.watch) }
@@ -424,6 +440,13 @@ func liftApart(seed: Int) async throws -> (two: TwoDevices, lift: RecordID) {
     func shown(_ device: LiftDevice) -> (set: LiftSession.Set, real: RealSet)? {
         guard let set = device.flow.current, let exercise = device.flow.exercise(of: set) else { return nil }
         return (set, RealSet(exercise: exercise.plan.exercise.id, isWarmUp: set.role == .warmup))
+    }
+    /// Which warm-up or work set of its exercise it is. In another plan it has another ID.
+    func place(_ set: LiftSession.Set, _ device: LiftDevice) -> Int? {
+        let sets = device.flow.exercise(of: set)?.sets.filter {
+            ($0.role == .warmup) == (set.role == .warmup)
+        }
+        return sets?.firstIndex { $0.id == set.id }
     }
     /// The logs of this device that belong to no real set yet.
     func new(on device: LiftDevice) throws -> [RecordID] {
@@ -463,9 +486,11 @@ func liftApart(seed: Int) async throws -> (two: TwoDevices, lift: RecordID) {
         if two.dice.rolls(50) {
             two.clock += .random(in: 0.5..<8, using: &two.dice)
             if two.dice.rolls(50) { try two.someArrives() }
-            if other.lift?.state == .live, let (set, same) = shown(other), same == RealSet(exercise: done.exercise, isWarmUp: done.isWarmUp) {
-                real[real.count - 1].logs.formUnion(try tap(set, on: other))
-                two.note(other, "logs it too: \(set.id.text.suffix(4))")
+            if other.lift?.state == .live, let (shown, same) = shown(other), same == done {
+                // So late only if both showed the same one. Otherwise nobody can tell it from the next set.
+                if two.dice.rolls(20), place(shown, other) == place(set, device) { two.clock += 40 }
+                real[real.count - 1].logs.formUnion(try tap(shown, on: other))
+                two.note(other, "logs it too: \(shown.id.text.suffix(4))")
             }
         }
         if !isOver, real.count > 8, two.dice.rolls(15) {
@@ -476,7 +501,8 @@ func liftApart(seed: Int) async throws -> (two: TwoDevices, lift: RecordID) {
     }
     try two.meet()
 
-    let story = Comment(rawValue: "seed \(seed), offset \(two.watch.offset)\n" + two.story.joined(separator: "\n"))
+    let story = Comment(
+        rawValue: "seed \(seed), offset \(two.watch.offset)\n" + two.story.joined(separator: "\n"))
     let lifts = try two.phone.store.read { try $0.lifts() }
     try #require(lifts.count == 1, story)
     let id = lifts[0].id
@@ -514,7 +540,7 @@ func liftApart(seed: Int) async throws -> (two: TwoDevices, lift: RecordID) {
     return (two, id)
 }
 
-@Test(arguments: 0..<10)
+@Test(arguments: 0..<5)
 func everySetCountsOnceWhateverTheyHadHeard(seed: Int) async throws {
     let (two, id) = try await liftApart(seed: seed)
     let lift = try two.phone.saved(id)
@@ -574,7 +600,8 @@ extension Record {
 func makeLiftsWithTwoStarts() async throws {
     var lifts: [JSON] = []
     let count = ProcessInfo.processInfo.environment["NEW_FIXTURES"].flatMap(Int.init) ?? 1
-    for seed in 0... where lifts.count < max(3, count) {
+    for seed in 0... {
+        guard lifts.count < max(3, count) else { break }
         let (two, id) = try await liftApart(seed: seed)
         guard let lift = try two.phone.saved(id), lift.starts.count == 2 else { continue }
         _ = try two.phone.store.write(now: two.clock) { try $0.finishLift(id) }

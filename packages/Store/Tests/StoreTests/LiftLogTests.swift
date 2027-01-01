@@ -692,6 +692,7 @@ private func twoStarts(_ home: Home) throws -> (first: LiftSession, second: Lift
     _ = try home.phone.make("02T07:10") { try $0.logSet(sets[0].id, in: lift.id, reps: 4) }
     _ = try home.phone.make("02T07:14") { try $0.logSet(sets[1].id, in: lift.id, reps: 5) }
     _ = try home.watch.make("02T07:14") { try $0.logSet(sets[0].id, in: lift.id, reps: 5) }
+    _ = try home.watch.make("02T07:18") { try $0.logSet(sets[1].id, in: lift.id, reps: 3) }
     try home.sync()
     let before = try #require(try home.phone.read { try $0.lift(lift.id) })
     let same = before.logged.filter { $0.at == moment("02T07:14") }
@@ -700,8 +701,9 @@ private func twoStarts(_ home: Home) throws -> (first: LiftSession, second: Lift
     }
     try home.sync()
     let after = try #require(try home.phone.read { try $0.lift(lift.id) })
-    #expect(after.done.map(\.result?.reps) == [4, 5] && after.unsure.isEmpty)
-    #expect(after.lastLogged?.id == sets[1].id)
+    // The watch was one behind, so its second set is the third.
+    #expect(after.done.map(\.id) == sets.map(\.id) && after.done.map(\.result?.reps) == [4, 5, 3])
+    #expect(after.unsure.isEmpty)
 }
 
 // MARK: Logging
