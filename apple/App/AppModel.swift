@@ -140,7 +140,7 @@ final class AppModel {
             store = try Store(url: url, as: .phone)
             file = LocalStateFile(beside: url, of: store, now: .now)
             exchange = Exchange(store, file: file)
-            server = ServerModel(store) { [weak self] in self?.serverHadNews() }
+            server = ServerModel(store, file) { [weak self] in self?.serverHadNews() }
             openPhoneLift()
             #if DEBUG
                 suggestions.open(store, file) { [weak self] in try self?.loadChange() }
@@ -944,6 +944,9 @@ final class AppModel {
             if known.waitsForServer { try loadChange() }
         }
         cancelNight()
+        #if DEBUG
+            if server?.link?.isOn != true { Task { await suggestions.sendingHasStopped() } }
+        #endif
     }
 
     // MARK: Copies

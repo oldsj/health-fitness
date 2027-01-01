@@ -52,9 +52,25 @@ public final class ServerSync: Sendable {
         try store.write(now: now) { try $0.agreeToServerList(sending: sends) }
     }
 
-    /// Forgets the key. What is here stays, and so does what is on the server.
-    public func stop(now: Date) throws {
+    /// Nothing is sent from here on, and the key is forgotten. What is here stays, and so does what is on the server.
+    ///
+    /// Only if Claude may still be on at the server the key stays a little longer, for nothing but turning that off. So
+    /// call `ClaudeAccess.turnOff` right after this. It comes second, because nobody should have to wait for an answer
+    /// before sending stops, and the app can end before there is one.
+    ///
+    /// - Parameter file: Says whether Claude may be on.
+    public func stop(_ file: LocalStateFile? = nil, now: Date) throws {
         try store.write(now: now) { try $0.turnOffServer() }
+        try forgetKey(file)
+    }
+
+    private func forgetKey(_ file: LocalStateFile?) throws {
+        if let claude = file?.state.claudeAtServer, claude.mayBeOn,
+            try store.read({ try $0.server() })?.host == address.host,
+            let key = try vault.read(), key.mark == claude.key
+        {
+            return
+        }
         try vault.remove()
     }
 
@@ -65,9 +81,10 @@ public final class ServerSync: Sendable {
 
     /// Call it when the app starts. The Keychain outlives a deleted app, and the app can end between the parts of
     /// `turnOn` or `stop`. A key that nobody turned on here goes, so that nothing is ever sent with it. So does one for
-    /// another address than this build has: the user hasn't said yes to this one.
-    public func forgetLeftoverKey(now: Date) throws {
-        guard let link = try store.read({ try $0.server() }), link.isOn else { return try vault.remove() }
+    /// another address than this build has: the user hasn't said yes to this one. The one that still has to turn Claude
+    /// off stays, see `stop`.
+    public func forgetLeftoverKey(_ file: LocalStateFile? = nil, now: Date) throws {
+        guard let link = try store.read({ try $0.server() }), link.isOn else { return try forgetKey(file) }
         if link.host != address.host { try stop(now: now) }
     }
 

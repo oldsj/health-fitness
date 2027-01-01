@@ -89,7 +89,8 @@ How the yes works:
 - **It counts for one list.** `LIST` in `server/crates/tools` is its number. Whoever lets more out than the page said has to raise it, and then all are off until a new yes. No test checks that yet. A phone that shows an older page is refused.
 - **It isn't a record.** It is in no sync, export or backup, so restoring a backup never switches it on again. Deleting the account deletes it.
 - **If the server can't be reached,** the page has to say that it is still on, and never show it as off before the server has answered. If it was off, or a yes was sent and its answer got lost, the page says that it doesn't know. It shows as on only after the server said so.
-- **There is no yes to a page that nobody saw.** "Turn on" needs a `QuestionAboutClaude`, which only a fresh answer of the server gives, and only once the person is linked.
+- **"Stop sending" turns it off too.** Sending stops at the tap, whatever the server does, and right after that the phone tells the server that Claude is off. Only then is the key forgotten. Without an answer the page and "Your server" say "Claude may still be on", with "Try again", also after the app was closed. Until then the key stays, for nothing else. If it is gone or another one, they say what helps: removing the connector in the Claude app, or pasting the key again.
+- **There is no yes to a page that nobody saw.** "Turn on" needs a `QuestionAboutClaude`, which only a fresh answer of the server gives, and only once the person is linked. Before the server has said whose data it has, the phone doesn't ask about Claude: a new key can be somebody else's.
 - **The words and the number of the list stand together** in `ClaudeAccessPage`. An app with another list than the server can't ask for a yes, and can still switch it off.
 
 ## Whether a pick still stands

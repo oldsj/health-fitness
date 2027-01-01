@@ -13,6 +13,7 @@ final class ServerModel {
     private(set) var isSending = false
 
     @ObservationIgnored private let store: Store
+    @ObservationIgnored private let file: LocalStateFile
     @ObservationIgnored private let sync: ServerSync
     @ObservationIgnored private let onNews: @MainActor () -> Void
     @ObservationIgnored private var lastTry: Date?
@@ -25,14 +26,14 @@ final class ServerModel {
     /// `nil` in a build without an address.
     ///
     /// - Parameter onNews: Something here changed by what came from the server.
-    init?(_ store: Store, onNews: @escaping @MainActor () -> Void) {
+    init?(_ store: Store, _ file: LocalStateFile, onNews: @escaping @MainActor () -> Void) {
         let host = Bundle.main.object(forInfoDictionaryKey: "ServerHost") as? String
         guard let address = ServerAddress(host: host) else { return nil }
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-        self.store = store
+        (self.store, self.file) = (store, file)
         self.onNews = onNews
         sync = ServerSync(store, address: address, vault: KeychainVault(), build: build ?? "")
-        try? sync.forgetLeftoverKey(now: .now)
+        try? sync.forgetLeftoverKey(file, now: .now)
         look(isLifting: false)
     }
 
@@ -132,7 +133,7 @@ final class ServerModel {
             (next, startsAgain) = (nil, false)
             look(isLifting: isLifting)
         }
-        try sync.stop(now: .now)
+        try sync.stop(file, now: .now)
     }
 }
 

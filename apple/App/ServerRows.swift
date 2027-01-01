@@ -72,12 +72,21 @@ private struct ServerSection: View {
                     Button("Try again") { Task { await server.send() } }.disabled(server.isSending)
                 }
             }
+            #if DEBUG
+                if let stillOn = model.suggestions.claude?.stillOn {
+                    Text(stillOn.title).font(.headline)
+                    Text(stillOn.words)
+                    if stillOn == .canTryAgain {
+                        Button("Try again") { Task { await model.suggestions.turnOffClaude() } }
+                    }
+                }
+            #endif
             if needsKey { KeyRows() }
             if let link, link.asksAbout == nil { Button("Stop sending") { model.stopSending() } }
         } header: {
             Text("Your server")
         } footer: {
-            Text(link.map { $0.asksAbout == nil ? Self.after : Self.asking } ?? Self.before)
+            Text(link.map { $0.asksAbout == nil ? after : Self.asking } ?? Self.before)
         }
     }
 
@@ -121,6 +130,14 @@ private struct ServerSection: View {
     private static let after = """
         "Stop sending" forgets the key. What is on this iPhone stays, and so does what is on the server.
         """
+    private var after: String {
+        #if DEBUG
+            if case .on? = model.suggestions.claude?.status {
+                return Self.after + " It turns Claude off too."
+            }
+        #endif
+        return Self.after
+    }
 }
 
 /// One field for both parts of the key, as they are copied from Cloudflare's page.

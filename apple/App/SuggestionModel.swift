@@ -80,6 +80,13 @@
         func turnOnClaude(_ groups: Set<ClaudeGroup>, _ question: QuestionAboutClaude) async {
             claude = await access?.turnOn(groups, question)
         }
+        /// Also for "Try again" beside `ClaudeAccessState.stillOn`.
         func turnOffClaude() async { claude = await access?.turnOff() }
+        /// Nobody would think of it after "Stop sending", and then Claude could go on reading what is there.
+        func sendingHasStopped() async {
+            let time = BackgroundTime()
+            await turnOffClaude()
+            time.end()
+        }
     }
 #endif
