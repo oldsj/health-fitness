@@ -125,29 +125,33 @@
         }
     }
 
+    enum ClaudeSwitchOff {
+        case idle, failed, succeeded
+    }
+
     private struct ClaudeAccessScreen: View {
         let model: SuggestionModel
         @Environment(AppModel.self) private var app
         @Environment(\.scenePhase) private var phase
         @State private var checking = true
         @State private var saving = false
-        @State private var turnedOff = false
+        @State private var switchOff = ClaudeSwitchOff.idle
 
         var body: some View {
             Group {
                 if let access = model.claude {
                     ClaudeAccessContent(
-                        display: ClaudeDisplay(access), turnedOff: turnedOff,
+                        display: ClaudeDisplay(access), switchOff: switchOff, canTurnOn: !checking && !saving,
                         turnOn: answer(access.question), turnOff: turnOff, removed: removed,
                         retry: { Task { await refresh() } }
                     ) { ServerRows() }
-                    .disabled(checking || saving)
                     .overlay(alignment: .top) {
-                        if checking || saving { ProgressView() }
+                        if checking || saving { ProgressView().allowsHitTesting(false) }
                     }
                 }
             }
             .task(id: ClaudeLookup(phase, app.server?.link)) { if phase == .active { await refresh() } }
+            .onChange(of: app.server?.link?.turn) { switchOff = .idle }
         }
 
         private func refresh() async {
@@ -158,7 +162,7 @@
         }
 
         private func removed(_ warning: ClaudeAccessState.StillOn) {
-            guard !saving, !checking else { return }
+            guard !saving else { return }
             saving = true
             Task {
                 await model.connectorIsRemoved(warning)
@@ -174,7 +178,7 @@
             return { groups in
                 guard !saving, !checking, model.claude?.question == question else { return }
                 saving = true
-                turnedOff = false
+                switchOff = .idle
                 Task {
                     await model.turnOnClaude(groups, question)
                     saving = false
@@ -183,11 +187,15 @@
         }
 
         private func turnOff() {
-            guard !saving, !checking else { return }
+            guard !saving else { return }
             saving = true
             Task {
                 await model.turnOffClaude()
-                if case .off = model.claude?.status { turnedOff = true }
+                switch model.claude?.status {
+                case .off: switchOff = .succeeded
+                case .on: switchOff = .failed
+                default: switchOff = .idle
+                }
                 saving = false
             }
         }
@@ -195,7 +203,8 @@
 
     struct ClaudeAccessContent<Server: View>: View {
         let display: ClaudeDisplay
-        let turnedOff: Bool
+        let switchOff: ClaudeSwitchOff
+        let canTurnOn: Bool
         let turnOn: ((Set<ClaudeGroup>) -> Void)?
         let turnOff: () -> Void
         let removed: (ClaudeAccessState.StillOn) -> Void
@@ -245,13 +254,21 @@
             case .needsUpdate:
                 update
             case .off(let olderList):
-                if turnedOff { Text(ClaudeAccessPage.afterOff) }
+                if switchOff == .succeeded {
+                    if display.alsoOn != nil {
+                        Text(
+                            "Claude is off on this server. What it read before is still in your chats. You can delete those in the Claude app."
+                        )
+                    } else {
+                        Text(ClaudeAccessPage.afterOff)
+                    }
+                }
                 if !display.needsNewList {
                     if olderList {
                         Text("What Claude can read has changed. Turn it on again if you agree.")
                     }
                     if let turnOn {
-                        ClaudeAccessQuestion(turnOn: turnOn)
+                        ClaudeAccessQuestion(canTurnOn: canTurnOn, turnOn: turnOn)
                     } else {
                         noAnswer
                     }
@@ -267,7 +284,15 @@
                         )
                         .font(.headline)
                         .frame(minHeight: 52)
-                        if !fresh { noAnswer }
+                        if switchOff == .failed {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Claude is still on").font(.headline)
+                                Text(display.problem ?? "The server didn’t answer.")
+                                Button("Try again", action: turnOff).buttonStyle(.quiet)
+                            }
+                        } else if !fresh {
+                            noAnswer
+                        }
                         if needsUpdate { update }
                         if let since {
                             Text("On since \(stamp(since))")
@@ -303,6 +328,7 @@
     }
 
     private struct ClaudeAccessQuestion: View {
+        let canTurnOn: Bool
         let turnOn: (Set<ClaudeGroup>) -> Void
         @Environment(\.dismiss) private var dismiss
         @Environment(\.dynamicTypeSize) private var size
@@ -330,6 +356,8 @@
                     layout {
                         Button("Not now") { dismiss() }
                         Button("Turn on") { turnOn(groups) }
+                            .disabled(!canTurnOn)
+                            .opacity(canTurnOn ? 1 : 0.5)
                     }
                     .buttonStyle(.quiet)
                     .padding(.top, 8)

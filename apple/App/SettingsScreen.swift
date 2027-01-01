@@ -104,7 +104,9 @@ struct SettingsScreen: View {
             ServerRows()
             #if DEBUG
                 ClaudeAccessRow(model: model.suggestions)
-                if model.suggestions.claude?.stillOn == nil { ClaudeRow() }
+                if model.suggestions.claude?.stillOn == nil, model.suggestions.claude?.alsoOn == nil {
+                    ClaudeRow()
+                }
                 TestRows()
             #endif
             Section {

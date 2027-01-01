@@ -7,7 +7,7 @@
     import SwiftUI
 
     /// Run with -demo strength -suggestion week (or change, changed, older, today, off, on,
-    /// notKnown, noServer, notLinked, olderList, needsUpdate, offline, stillOn,
+    /// notKnown, noServer, notLinked, olderList, needsUpdate, offline, failedOff, stillOn,
     /// needsKey, elsewhere, alsoOn, both, server, or needsNewList).
     /// No opening, Health, server, or database of the app in this mode.
     struct SuggestionDemo: View {
@@ -19,7 +19,7 @@
         var body: some View {
             Group {
                 if let display {
-                    InventedAccess(initial: display, showServer: example == "server")
+                    InventedAccess(initial: display, example: example)
                 } else if let source {
                     @Bindable var source = source
                     NavigationStack(path: $source.path) {
@@ -63,13 +63,15 @@
             case "needsKey": .init(status: .noServer, stillOn: .needsKey)
             case "elsewhere": .init(status: .noServer, stillOn: .elsewhere)
             case "needsUpdate": .init(status: .needsUpdate)
-            case "on", "offline", "alsoOn":
+            case "on", "offline", "alsoOn", "failedOff":
                 .init(
                     status: .on(
                         since: LocalDate("2026-03-02")!.date, groups: [.sleepAndHeart],
-                        lastAsked: LocalDate("2026-03-04")!.date, fresh: example != "offline",
+                        lastAsked: LocalDate("2026-03-04")!.date,
+                        fresh: example == "on" || example == "alsoOn",
                         needsUpdate: false),
-                    alsoOn: example == "alsoOn" ? .elsewhere : nil)
+                    alsoOn: example == "alsoOn" ? .elsewhere : nil,
+                    problem: example == "failedOff" ? "There was no connection to the server." : nil)
             default: nil
             }
         }
@@ -78,11 +80,12 @@
     private struct InventedAccess: View {
         @State private var display: ClaudeDisplay
         @State private var path: [String]
-        @State private var turnedOff = false
+        @State private var switchOff: ClaudeSwitchOff
 
-        init(initial: ClaudeDisplay, showServer: Bool) {
+        init(initial: ClaudeDisplay, example: String) {
             _display = State(initialValue: initial)
-            _path = State(initialValue: showServer ? [] : ["Claude"])
+            _path = State(initialValue: example == "server" ? [] : ["Claude"])
+            _switchOff = State(initialValue: example == "failedOff" ? .failed : .idle)
         }
 
         private func turnOff() {
@@ -90,7 +93,8 @@
                 display.stillOn = nil
                 display.problem = nil
             } else {
-                turnedOff = true
+                switchOff = .succeeded
+                display.problem = nil
                 display.status = .off(olderList: false)
             }
         }
@@ -109,6 +113,7 @@
         private var answer: ((Set<ClaudeGroup>) -> Void)? {
             guard !display.needsNewList else { return nil }
             return { groups in
+                switchOff = .idle
                 display.status = .on(
                     since: LocalDate("2026-03-02")!.date, groups: groups, lastAsked: nil,
                     fresh: true, needsUpdate: false)
@@ -117,7 +122,7 @@
 
         private var page: some View {
             ClaudeAccessContent(
-                display: display, turnedOff: turnedOff, turnOn: answer, turnOff: turnOff,
+                display: display, switchOff: switchOff, canTurnOn: true, turnOn: answer, turnOff: turnOff,
                 removed: removed, retry: { display.status = .off(olderList: false) }, server: { server })
         }
 

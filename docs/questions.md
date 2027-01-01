@@ -73,14 +73,15 @@ This page is where the yes to real data is given. Until it is shown, Claude gets
 
 With the text above, the person sees all of it and shares it themselves. With [the connector](planning.md#from-the-claude-app), the server answers by itself whenever Claude asks. The connector has its own page under Settings, Claude, and needs a separate yes. It starts off for everyone. **The page uses `ClaudeAccess` in `apple/AppLogic` and is only in debug builds with invented data.**
 
-In the simulator, try `-demo strength -suggestion off`. Replace `off` with `needsNewList` to open the new list under "Your server", or with `both` to see the warnings for two connections. The other examples are `on`, `offline`, `notKnown`, `noServer`, `notLinked`, `olderList`, `needsUpdate`, `stillOn`, `needsKey`, `elsewhere`, `alsoOn` and `server`.
+In the simulator, try `-demo strength -suggestion off`. Replace `off` with `needsNewList` to open the new list under "Your server", `failedOff` to try turning Claude off again, or `both` to see the warnings for two connections. The other examples are `on`, `offline`, `notKnown`, `noServer`, `notLinked`, `olderList`, `needsUpdate`, `stillOn`, `needsKey`, `elsewhere`, `alsoOn` and `server`.
 
 - **What it does:** "In the Claude app you can ask about your training and have it suggest changes. A suggestion waits here until you use it."
 - **What it reads:** "When you ask Claude something, it can look up your workouts and how hard they were, your lifts and lift workouts, your plan and your race, also older ones. Never your name, your routes or anything you typed as text."
 - **Who gets it:** "Anthropic, the company that makes Claude. Your server answers whenever Claude asks, also while this app is closed."
 - **The same switches** for sleep and heart, and for pain and illness, off at first.
 - **After "Turn on":** since when it is on, when Claude last asked, and one switch that turns it off.
-- **What turning it off doesn't do:** "From now on Claude gets nothing. What it read before is still in your chats there. You can delete those in the Claude app."
+- **Turning it off stops access on this server.** If an earlier connection may still be on, its warning stays. What Claude read before stays in the chats until the person deletes them in the Claude app.
+- **If turning it off fails,** the page says "Claude is still on" and gives the reason. "Try again" asks the server to turn Claude off again.
 
 How the yes works:
 
