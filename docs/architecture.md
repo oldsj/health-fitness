@@ -348,6 +348,8 @@ Two lifts of *different* workouts, started out of reach, both stay.
 | Of the same planned set, and one of them is that close to the log of another set on the other device | One with that other log | |
 | Of different sets, each the only log of its set | Count as two, and the user is asked. Somebody may be catching up | Two |
 
+So one case isn't asked about: out of reach, one device is a set behind, and the user taps the same set on both 15 seconds or more apart. To the app that looks just like two sets.
+
 The clocks of a phone and its watch are nearly the same, but nobody promises that. Each message has the time that it was sent, by its sender's clock, and it can't arrive before that. So each one says how far the other clock is ahead at least, and what the other device found says how much it is at most (`Clocks`). A message each way that didn't have to wait gives that to a second. Until then no two logs are taken as one by their times, and the user is asked instead. Only the device that knows says so, in [a fact](#one-lift-with-two-starts), and reading a lift never looks at a clock again.
 
 **In step** is `Store.inStep`. It asks what the other device has confirmed, not whether it can be reached. Out of reach with nothing new, both still show the same, and there is nothing to say. Something on its way for more than 8 seconds is worth a line on the screen: "apart", since when, and which of the two is behind.
