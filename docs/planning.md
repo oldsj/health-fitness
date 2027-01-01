@@ -47,10 +47,11 @@ The rules that pick a workout check each day of the proposal in order, as if the
 | Beside the day | When |
 | --- | --- |
 | **Fits** | Every rule holds |
-| **Fits, but** | It is more than the app would advise, such as a hard run on tired legs or a week far over the usual load. One line says why. It can be used as it is, as with [any other choice](recommendation.md#override) |
+| **Fits, but** | It is more than the app would advise, such as a hard run on tired legs or a week far over the usual load. It can be used as it is, as with [any other choice](recommendation.md#override) |
 | **Made smaller** | It is over a limit that protects a sore spot or limits distance. The app shows its own version for that day, and only that one can be used |
 | **Not possible** | No run of any kind is allowed, or the app doesn't know what the line means. The day stays open, and the app says what is missing |
 
+- **One line beside the day says why.** If several rules apply, each gets its own line before "Use it". If one day of a move is impossible, the other day names it.
 - **It is checked again each morning.** The words of a plan never take the place of that. A plan is made for days that nobody knows yet. If recovery is low or something hurts, today gets easier or free as always, with the reason. The rest of the week keeps its shape as far as the rules allow.
 - **Accepting never makes a limit wider,** also not later that week.
 - **What isn't known counts as the careful answer,** as everywhere.
@@ -59,7 +60,7 @@ The rules that pick a workout check each day of the proposal in order, as if the
 
 ### What is used
 
-**Only in debug builds with invented data.** "Look" on Today and Plan opens a suggestion. One or two changes show before and after. For more, tap a piece or its word to see why. After "Use it", Undo is on the updated week and on Plan. The app waits for you to agree to [the newest list of what is sent](architecture.md#between-phone-and-server) before showing suggestions. Otherwise your answer would never reach the server.
+**Only in debug builds with invented data.** "Look" on Today and Plan opens a suggestion. One or two changes show before and after. For more, the week shows the reasons under each workout. Tap a piece or its word for the details. After "Use it", Undo is on the updated week and on Plan. The app waits for you to agree to [the newest list of what is sent](architecture.md#between-phone-and-server) before showing suggestions. Otherwise your answer would never reach the server.
 
 [The check](#how-far-the-check-is) isn't joined to the app yet. A day without a word can't be used. `SuggestionFlow` in `apple/AppLogic` asks `SuggestionCheck` for a word and its reasons for every day from today to the Sunday of the last week that would change. Where Claude gave no length, or no steps for a hard run, the check gets the ones that the app would use.
 

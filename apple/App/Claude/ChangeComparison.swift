@@ -29,8 +29,11 @@
                 }
                 ForEach(days) { day in
                     if !day.canBeLeftOut || day.word?.reasons.isEmpty == false {
-                        Text("\(day.day.text()) · \(day.verdict)").font(.headline)
-                        Text(day.notes(unit).joined(separator: " ")).foregroundStyle(.quietText)
+                        Text("\(day.day.text()) · \(day.verdict(in: days))").font(.headline)
+                        Text(day.notes(unit, in: days).joined(separator: "\n"))
+                            .foregroundStyle(.quietText)
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Divider()
@@ -78,7 +81,7 @@
                 ForEach(days) { day in
                     let workouts = before ? day.before : day.state == .taken ? day.after : day.asked
                     if !hasMove || workouts?.isEmpty != true {
-                        PieceView(day.piece(workouts, unit, color: !omitted))
+                        PieceView(day.piece(workouts, unit, in: days, color: !omitted))
                             .frame(maxWidth: width == .regular ? 148 : 172)
                             .accessibilityHidden(true)
                         Text(day.day.text()).font(.subheadline).foregroundStyle(.quietText)

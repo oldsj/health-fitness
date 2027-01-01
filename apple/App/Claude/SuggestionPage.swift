@@ -124,7 +124,7 @@
                 }
             }
             .sheet(item: $opened) { day in
-                DayExplanation(day: day, unit: unit, refusedChange: day.refusedChange(in: shown))
+                DayExplanation(day: day, unit: unit, suggestion: shown)
             }
         }
 
@@ -203,10 +203,7 @@
                 } second: {
                     VStack(spacing: 0) {
                         ForEach(week) { day in
-                            SuggestionDayRow(
-                                day: day, unit: unit, updated: updated,
-                                refusedChange: day.refusedChange(in: suggestion)
-                            ) {
+                            SuggestionDayRow(day: day, unit: unit, suggestion: suggestion) {
                                 toggle(day)
                             } explain: {
                                 opened = day
