@@ -106,6 +106,8 @@ struct WeekLayout {
     /// How many runs the 6 days before the race still have room for, so that it is no run too many itself. `nil`
     /// without such a limit.
     var runsToRace: Int?
+    /// The hard run that `protect` moved or left out for a lift.
+    private(set) var madeRoom: WorkoutChange?
 
     /// What a level asks for on top of the rules. It comes before runs and rides, and after lifts.
     struct Wants {
@@ -190,6 +192,7 @@ struct WeekLayout {
         other.protect(early.solve().cells, planned)
         if other.liftsLeftOut < left {
             self = other
+            madeRoom = movedRun(planned)
             return
         }
         guard isLiftOverdue, done.lift == 0, left == owed.lift else { return }
@@ -202,10 +205,25 @@ struct WeekLayout {
                 other.protect(fewer, planned, gaveWay: index)
                 if other.liftsLeftOut < left {
                     self = other
+                    madeRoom = WorkoutChange(kind: kind, from: days[index].date)
                     return
                 }
             }
         }
+    }
+
+    /// A hard run that isn't on the day it was planned for.
+    private func movedRun(_ planned: [LocalDate: [WorkoutKind]]) -> WorkoutChange? {
+        let week = zip(days.map(\.date), solve().cells)
+        func has(_ kind: WorkoutKind, _ date: LocalDate) -> Bool { planned[date]?.contains(kind) == true }
+        for (date, cell) in week {
+            for kind in planned[date] ?? [] where kind.isHardRun && !cell.has(kind) {
+                if let to = week.first(where: { $0.1.has(kind) && !has(kind, $0.0) })?.0 {
+                    return WorkoutChange(kind: kind, from: date, to: to)
+                }
+            }
+        }
+        return nil
     }
 
     /// - Parameter gaveWay: The day whose hard run is left out for a lift.

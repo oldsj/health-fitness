@@ -114,7 +114,8 @@ private struct Diary {
         // With Keep my days it is what the app itself had on the first day.
         if config.plan.daysCanMove {
             // "Not today" is held to what the app showed before the tap, like a day that was simply missed.
-            past.week = PastPlan.ahead((choice == .notToday ? own : last).week, from: day)
+            let kept = choice == .notToday ? own : last
+            (past.week, past.madeRoom) = (PastPlan.ahead(kept.week, from: day), kept.madeRoom)
         } else if past.madeOn == day {
             past.week = PastPlan.ahead(own.week, from: day)
         }
@@ -502,6 +503,13 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
         #expect(ahead(diary) == [.lift, .rest, .quality, .rest, .long, .rest, .rest])
         diary.go(to: on(2), missing: [monday])
         #expect(ahead(diary) == [.rest, isOverdue ? .lift : .quality, .rest, .long, .rest, .rest])
+        // The app names the run that gave way, until the user moves something by hand.
+        let run = WorkoutChange(kind: .quality, from: on(3))
+        #expect(diary.pick().madeRoom == (isOverdue ? run : nil))
+        diary.go(to: on(3))
+        #expect(diary.pick().madeRoom == (isOverdue ? run : nil))
+        diary.week?.moves = [WeekMove(.long, from: on(5), to: on(6))]
+        #expect(diary.pick().madeRoom == nil)
     }
 
     /// A day that nobody has read may have had one.

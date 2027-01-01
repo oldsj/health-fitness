@@ -426,7 +426,8 @@ public struct Known: Sendable {
                 let isNewer =
                     config.plan.daysCanMove && past.lastDay(before: today).map { $0 >= made } == true
                 if phone.madeOn != nil {
-                    (plan.week, plan.madeOn) = (isNewer ? plan.week : phone.week, phone.madeOn)
+                    plan.madeOn = phone.madeOn
+                    if !isNewer { (plan.week, plan.madeRoom) = (phone.week, phone.madeRoom) }
                 }
             }
         }

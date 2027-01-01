@@ -484,6 +484,19 @@ extension Recommendation {
         goal?.daysLeft ?? 0 > 0 ? leftOut?.first { $0.kinds == [.race] }?.reason.text : nil
     }
 
+    /// What became of workouts of this week, a line for each.
+    var weekLines: [String] {
+        let room = madeRoom.map { run in
+            let words = WeekShift(run).words(on: day)
+            return run.to == nil
+                ? "No lift for two weeks, so the next one comes first. \(words)"
+                : "\(words) That leaves a day for your lift."
+        }
+        // One that was for today is in both.
+        return changes.filter { $0 != madeRoom }.map { WeekShift($0).words(on: day) }
+            + [room].compactMap(\.self)
+    }
+
     /// Why a run isn't in the list. A `stop` says so at its top.
     var whyMissing: [String] {
         (leftOut ?? []).filter { $0.reason.rule != .daily(.stop) }.map(\.reason.text)

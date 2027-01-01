@@ -14,16 +14,19 @@ public struct PastPlan: Hashable, Codable, Sendable {
     public var lastWeek: [PlannedWorkout]
     /// Usual rest days that the user keeps, although a missed day opened them.
     public var keptRest: [LocalDate]
+    /// The hard run that made room for a lift in `week`, which has only what came of it.
+    public var madeRoom: WorkoutChange?
 
     public init(
         workouts: [Workout] = [], week: [Workout] = [], madeOn: LocalDate? = nil,
-        lastWeek: [PlannedWorkout] = [], keptRest: [LocalDate] = []
+        lastWeek: [PlannedWorkout] = [], keptRest: [LocalDate] = [], madeRoom: WorkoutChange? = nil
     ) {
         self.workouts = workouts
         self.week = week
         self.madeOn = madeOn
         self.lastWeek = lastWeek
         self.keptRest = keptRest
+        self.madeRoom = madeRoom
     }
 
     /// One workout of the plan. Nothing that takes its place is longer or harder.
@@ -56,7 +59,7 @@ public struct PastPlan: Hashable, Codable, Sendable {
         workouts += ahead.filter { $0.day == pick.day }
         let isNew = madeOn?.weekStart != pick.day.weekStart
         if isNew { madeOn = pick.day }
-        if isNew || config.daysCanMove { week = ahead }
+        if isNew || config.daysCanMove { (week, madeRoom) = (ahead, pick.madeRoom) }
     }
 
     /// How many days it goes back.

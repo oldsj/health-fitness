@@ -566,7 +566,7 @@ What a missed day does to the week is the user's choice (`days_can_move`):
 
 - A day keeps what it was for. It can have an easy run in place of a hard one, never the other way round. Only when Days can move and today's limits rule out all that today was for, it can have something else that is still to come.
 - What moves goes to a day that the week had left free, or to a rest day that is open, one workout on each. If there is none, it's dropped.
-- A quality or long run that is still to come stays on its own day. A rest day that opens is no reason to move it. It moves only if a missed lift has no day otherwise and gets one that way, and not in the last 7 days before a race.
+- A quality or long run that is still to come stays on its own day. A rest day that opens is no reason to move it. It moves only if a missed lift has no day otherwise and gets one that way, and not in the last 7 days before a race. The week then says: "Sunday's long run moves to Saturday. That leaves a day for your lift."
 - Nothing is longer or harder than the planned workout that it takes the place of. That is the one of its own day, or else the first one of its kind that wasn't done.
 - W1 to W7 and every limit hold as always.
 
@@ -590,6 +590,7 @@ After two whole weeks without a lift, this week's first one is the last thing to
 - It is only for the first lift of the week, and only until one is done.
 - It doesn't count in the last 7 days before a race, and not once the user has moved something by hand this week. With "Keep my days" nothing moves, so it does nothing there.
 - A lift that the limits rule out, for a sore spot or for being ill, stays out.
+- **The app names the run that gave way.** On the lift's day, unless a rule of that day changed the workout: "No lift for two weeks, so today's comes first. Your long run is left out this week." With the week, on every day: "No lift for two weeks, so the next one comes first. Friday's long run is left out this week." Both go once the lift is done or has no day any more, the run is back, or the user moves something by hand. The plan keeps which run it was (`made_room`), because the next morning only sees a week without it.
 
 ### Starting something new
 
@@ -1223,6 +1224,7 @@ What needs the past opens in steps, and only once all 90 days that the rules loo
 | `alternatives` | Up to 2, inside the same limits |
 | `something_else`, `your_own`, `left_out` | The rest of [Change today](#override): what the app writes, what is the user's own, and the kinds that are missing, each with its line |
 | `confidence`, `missing` | High, medium or low, and why |
+| `made_room` | The hard run that [moved for a missed lift](#a-missed-day) or was left out for [the first one in two weeks](#two-weeks-without-a-lift), with its day and where it went |
 | `missed_day` | After [a missed day](#a-missed-day): which one, the usual rest day after it, whether that is open, and with "Keep my days" the extra |
 | `week` | Monday to Sunday: what was done, and the rest as laid out. A day without a workout is a day of rest, and nothing is missing then |
 | `goal` | Verdict and weeks to go |

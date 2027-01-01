@@ -13,6 +13,8 @@ struct LaidWeek {
     var log: DayLog
     /// Where the second hard run gave way, so that the week doesn't grow too much.
     var gaveWayOn: LocalDate?
+    /// A hard run that made room for a lift, if this is what moved it or left it out.
+    var madeRoom: WorkoutChange?
 
     /// What can hold the week in place.
     var plan: [PastPlan.Workout] { days.flatMap { day in day.workouts.map { .init(day.date, $0) } } }
@@ -360,8 +362,11 @@ final class WeekPlanner: Sendable {
     var weekDays: [LocalDate] { (0..<7).map { day.weekStart.adding(days: $0) } }
 
     func lay(_ ask: Ask = Ask()) -> LaidWeek {
-        let best = layout(ask).solve()
-        return fill(best.cells, lightLegsOn: best.lightLegsOn, ask)
+        let layout = layout(ask)
+        let best = layout.solve()
+        var laid = fill(best.cells, lightLegsOn: best.lightLegsOn, ask)
+        laid.madeRoom = layout.madeRoom
+        return laid
     }
 
     /// - Parameter protectsHardRuns: Something that was missed never costs a hard run.

@@ -96,9 +96,7 @@ struct PlanScreen: View {
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 Text("This week").sectionHeading()
-                ForEach(model.pick.changes.map { WeekShift($0) }, id: \.self) {
-                    Text($0.words(on: known.today))
-                }
+                ForEach(model.pick.weekLines, id: \.self) { Text($0) }
                 if let noRace = model.pick.noRaceAhead { Text(noRace) }
                 ForEach(known.cells(model.pick), id: \.day) { cell in
                     row(cell)

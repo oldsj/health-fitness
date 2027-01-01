@@ -130,6 +130,14 @@ extension Decision {
     // MARK: The plan's own reason
 
     private func planReason(_ pick: Workout, _ laid: LaidWeek, _ tomorrow: WeekDay) -> Reason {
+        if let run = madeRoom(laid), run.to == nil,
+            let lift = laid.days.first?.workouts.first(where: { $0.kind == .lift })
+        {
+            let first = lift.isLight ? "a light one comes first today" : "today's comes first"
+            return Reason(
+                text: "No lift for two weeks, so \(first). Your \(run.kind.name) is left out this week.",
+                rule: .plan, uses: [.week, .training])
+        }
         if laid.gaveWayOn == day || isSecondShorter(pick, laid) {
             let text =
                 switch pick.kind {
