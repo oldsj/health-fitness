@@ -104,7 +104,7 @@ struct SettingsScreen: View {
             ServerRows()
             #if DEBUG
                 ClaudeAccessRow(model: model.suggestions)
-                ClaudeRow()
+                if model.suggestions.claude?.stillOn == nil { ClaudeRow() }
                 TestRows()
             #endif
             Section {
@@ -121,7 +121,7 @@ struct SettingsScreen: View {
         }
         .navigationTitle("Settings")
         #if DEBUG
-            .task(id: phase) {
+            .task(id: ClaudeLookup(phase, model.server?.link)) {
                 if phase == .active, TestData.isInvented { await model.suggestions.lookAtClaude() }
             }
         #endif

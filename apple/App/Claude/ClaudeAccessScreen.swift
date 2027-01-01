@@ -1,7 +1,40 @@
 #if DEBUG
     import AppLogic
     import Design
+    import Store
     import SwiftUI
+
+    /// Refresh on a new key and after the first sync identifies the store, even
+    /// if Settings or Claude is still open. Routine sync progress can wait.
+    struct ClaudeLookup: Equatable {
+        let phase: ScenePhase
+        let turn: RecordID?
+        let store: RecordID?
+        let asksAbout: RecordID?
+        let sending: Bool
+
+        init(_ phase: ScenePhase, _ link: ServerLink?) {
+            self.phase = phase
+            turn = link?.turn
+            store = link?.storeID
+            asksAbout = link?.asksAbout
+            sending = link?.isOn == true
+        }
+    }
+
+    /// Used in both Settings sections. Retry always means turn it off.
+    struct ClaudeWarning: View {
+        let warning: ClaudeAccessState.StillOn
+        let turnOff: () -> Void
+
+        var body: some View {
+            Text(warning.title).font(.headline).accessibilityAddTraits(.isHeader)
+            Text(warning.words)
+            if warning == .canTryAgain {
+                Button("Try again", action: turnOff).frame(minHeight: 44)
+            }
+        }
+    }
 
     /// The server's permission is separate from "Plan with Claude", which shares text by hand.
     struct ClaudeAccessRow: View {
@@ -13,8 +46,12 @@
                     NavigationLink {
                         ClaudeAccessScreen(model: model)
                     } label: {
-                        LabeledContent("Claude", value: ClaudeDisplay(access).label)
-                            .frame(minHeight: 44)
+                        if let warning = access.stillOn {
+                            Text(warning.title).frame(minHeight: 44)
+                        } else {
+                            LabeledContent("Claude", value: ClaudeDisplay(access).label)
+                                .frame(minHeight: 44)
+                        }
                     }
                 }
             }
@@ -22,11 +59,16 @@
     }
 
     enum ClaudeDisplay {
+        case stillOn(ClaudeAccessState.StillOn)
         case noServer, notLinked, needsUpdate, notKnown
         case off(olderList: Bool)
         case on(since: Date?, groups: Set<ClaudeGroup>, lastAsked: Date?, fresh: Bool, needsUpdate: Bool)
 
         init(_ access: ClaudeAccessState) {
+            if let warning = access.stillOn {
+                self = .stillOn(warning)
+                return
+            }
             switch access.status {
             case .on(let yes):
                 self = .on(
@@ -43,6 +85,7 @@
 
         var label: String {
             switch self {
+            case .stillOn(let warning): warning.title
             case .on: "On"
             case .off: "Off"
             case .notKnown: "Not known"
@@ -55,6 +98,7 @@
 
     private struct ClaudeAccessScreen: View {
         let model: SuggestionModel
+        @Environment(AppModel.self) private var app
         @Environment(\.scenePhase) private var phase
         @State private var checking = true
         @State private var saving = false
@@ -73,7 +117,7 @@
                     }
                 }
             }
-            .task(id: phase) { if phase == .active { await refresh() } }
+            .task(id: ClaudeLookup(phase, app.server?.link)) { if phase == .active { await refresh() } }
         }
 
         private func refresh() async {
@@ -119,6 +163,9 @@
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     switch display {
+                    case .stillOn(let warning):
+                        ClaudeWarning(warning: warning, turnOff: turnOff)
+                            .buttonStyle(.quiet)
                     case .noServer:
                         Text("Set up your server in Settings to use Claude.")
                     case .notLinked:

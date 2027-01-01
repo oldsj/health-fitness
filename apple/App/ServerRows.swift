@@ -9,6 +9,22 @@ struct ServerRows: View {
     var body: some View {
         if let server = model.server { ServerSection(server: server) }
     }
+
+    #if DEBUG
+        /// The same rows in the simulator pictures, with no way to enter or send a key.
+        static func stoppedExample(_ warning: ClaudeAccessState.StillOn, turnOff: @escaping () -> Void)
+            -> some View
+        {
+            Section {
+                ClaudeWarning(warning: warning, turnOff: turnOff)
+                KeyRows().disabled(true)
+            } header: {
+                Text("Your server")
+            } footer: {
+                Text(ServerSection.before)
+            }
+        }
+    #endif
 }
 
 private struct ServerSection: View {
@@ -121,7 +137,7 @@ private struct ServerSection: View {
         hips, resting and active energy, physical effort and running power. Routes aren't either, or the single \
         readings that a day's value is made from.
         """
-    private static let before = """
+    fileprivate static let before = """
         A second copy of your training and of your Apple Health readings, on a server of your own at Cloudflare, \
         sent as you go. These go there:
 

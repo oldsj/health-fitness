@@ -7,7 +7,8 @@
     import SwiftUI
 
     /// Run with -demo strength -suggestion week (or change, older, today, off, on,
-    /// notKnown, noServer, notLinked, olderList, needsUpdate, or offline).
+    /// notKnown, noServer, notLinked, olderList, needsUpdate, offline, stillOn,
+    /// needsKey, or server).
     /// No opening, Health, server, or database of the app in this mode.
     struct SuggestionDemo: View {
         let example: String
@@ -18,7 +19,7 @@
         var body: some View {
             Group {
                 if let display {
-                    InventedAccess(initial: display)
+                    InventedAccess(initial: display, showServer: example == "server")
                 } else if let source {
                     @Bindable var source = source
                     NavigationStack(path: $source.path) {
@@ -54,6 +55,8 @@
             case "notLinked": .notLinked
             case "notKnown": .notKnown
             case "noServer": .noServer
+            case "stillOn", "server": .stillOn(.canTryAgain)
+            case "needsKey": .stillOn(.needsKey)
             case "needsUpdate": .needsUpdate
             case "on", "offline":
                 .on(
@@ -67,13 +70,32 @@
     private struct InventedAccess: View {
         let initial: ClaudeDisplay
         @State private var display: ClaudeDisplay?
-        @State private var path = ["Claude"]
+        @State private var path: [String]
         @State private var turnedOff = false
+
+        init(initial: ClaudeDisplay, showServer: Bool) {
+            self.initial = initial
+            _path = State(initialValue: showServer ? [] : ["Claude"])
+        }
+
+        private func turnOff() {
+            if case .stillOn = display ?? initial {
+                display = .noServer
+            } else {
+                turnedOff = true
+                display = .off(olderList: false)
+            }
+        }
 
         var body: some View {
             NavigationStack(path: $path) {
                 List {
-                    NavigationLink("Claude", value: "Claude")
+                    if case .stillOn(let warning) = display ?? initial {
+                        ServerRows.stoppedExample(warning, turnOff: turnOff)
+                        NavigationLink(warning.title, value: "Claude")
+                    } else {
+                        NavigationLink("Claude", value: "Claude")
+                    }
                 }
                 .navigationTitle("Settings")
                 .navigationDestination(for: String.self) { _ in
@@ -84,10 +106,7 @@
                                 since: LocalDate("2026-03-02")!.date, groups: groups, lastAsked: nil,
                                 fresh: true, needsUpdate: false)
                         },
-                        turnOff: {
-                            turnedOff = true
-                            display = .off(olderList: false)
-                        },
+                        turnOff: turnOff,
                         retry: { display = .off(olderList: false) })
                 }
             }
