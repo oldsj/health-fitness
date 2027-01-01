@@ -192,7 +192,9 @@
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
             return HStack(spacing: 7) {
-                InclusionMark(day: day)
+                if day.canBeLeftOut || !size.isAccessibilitySize {
+                    InclusionMark(day: day)
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     layout {
                         if let refusedChange = day.refusedChange(in: suggestion) {
