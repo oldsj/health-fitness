@@ -422,7 +422,7 @@ extension Decision {
         let isTold = spot.raceLimits.runsPerWeek == times
         let most =
             isTold
-            ? "You were told to run at most \(times == 1 ? "once" : "\(times) times") a week"
+            ? toldRuns(times)
             : "For now \(spot.area.yours) is ready for at most \(times) runs a week"
         let open = log.openDays(before: day).filter { log[$0]?.runs ?? 0 == 0 }
         guard log.runsInWeek(on: day) - open.count < times else {
@@ -531,7 +531,41 @@ extension Decision {
         let rules = kind == .race ? rules : normalRules
         // Whoever wants one more knows that they trained today.
         let against = rules.fired.first { $0.rule != .alreadyTrained && $0.limits.rulesOut(workout) }
-        return secondHardRun(kind, against) ?? against.map { note(kind, $0) }
+        return withRace(secondHardRun(kind, against) ?? against.map { note(kind, $0) }, kind)
+    }
+
+    /// Adds what a run today costs: a race of the next 6 days that would be over what someone qualified said.
+    private func withRace(_ note: Reason?, _ kind: WorkoutKind) -> Reason? {
+        guard kind.isRun, kind != .race, let room = planner.raceRoom,
+            (1...6).contains(room.raceDay.days(since: day)), !room.isOut(),
+            room.isOut(after: room.unknown + 1)
+        else { return note }
+        let would = room.isOut(after: 1) ? "would" : "could"
+        let cost = "Your race \(on(room.raceDay)) \(would) be one run too many then."
+        let uses = note?.uses ?? []
+        return Reason(
+            text: [note?.text, cost].compactMap(\.self).joined(separator: " "),
+            rule: note?.rule ?? .daily(.painLimits),
+            uses: uses + [.pain, .race].filter { !uses.contains($0) })
+    }
+
+    /// Why a race that is still to come is out: the runs before it.
+    func noRaceAhead(after chosen: Workout?) -> Reason? {
+        guard let room = planner.raceRoom, (1...6).contains(room.raceDay.days(since: day)) else { return nil }
+        let isChosen = !room.isOut()
+        guard !isChosen || chosen?.kind.isRun == true && room.isOut(after: 1) else { return nil }
+        return Reason(
+            text:
+                "No race \(on(room.raceDay)). \(toldRuns(room.most)), and \(isChosen ? "with today's run " : "")you have.",
+            rule: .daily(.painLimits), uses: [.pain, .race])
+    }
+
+    private func on(_ date: LocalDate) -> String {
+        date.days(since: day) == 1 ? "tomorrow" : "on \(date.weekdayName)"
+    }
+
+    private func toldRuns(_ times: Int) -> String {
+        "You were told to run at most \(times == 1 ? "once" : "\(times) times") a week"
     }
 
     /// Two hard runs on one day are too much, whatever yesterday was. Only what the body says comes before it.
@@ -548,8 +582,10 @@ extension Decision {
         normalRules.fired.filter { ![.alreadyTrained, .time].contains($0.rule) }
     }
 
-    /// The one thing that today's rules have against a workout of the user's own, and how they would have a run.
-    func note(own workout: Workout) -> Reason? {
+    /// What today's rules have against a workout of the user's own, how they would have a run, and what it costs.
+    func note(own workout: Workout) -> Reason? { withRace(advice(own: workout), workout.kind) }
+
+    private func advice(own workout: Workout) -> Reason? {
         let against = rulesForOwn.first { $0.limits.rulesOut(workout) }
         let note = secondHardRun(workout.kind, against) ?? noteAgainst(own: workout)
         // The app writes a quality run, so that one has all of it.

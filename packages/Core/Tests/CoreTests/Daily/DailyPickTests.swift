@@ -476,12 +476,15 @@ private func fine(_ day: LocalDate = today) -> Today {
     }
 
     /// A real goal of 5 km today or later this week, with Tuesday's run done.
-    private func raceWeek(_ runsPerWeek: Int, _ kind: WorkoutKind? = nil, raceIn days: Int) -> Recommendation
-    {
+    private func raceWeek(
+        _ runsPerWeek: Int, _ kind: WorkoutKind? = nil, raceIn days: Int,
+        _ change: (inout History) -> Void = { _ in }
+    ) -> Recommendation {
         told(runsPerWeek, kind) {
             $0.race = RaceGoal(km: 5, day: today.adding(days: days), setOn: today.adding(days: -40))
             $0.race?.mix = Mix(easy: 4)
             $0.runs.removeAll { [1, 5].contains(today.days(since: $0.day)) }
+            change(&$0)
         }
     }
 
@@ -500,6 +503,22 @@ private func fine(_ day: LocalDate = today) -> Today {
         // Another run before Sunday would rule it out. That stays the user's choice.
         #expect(runsAhead(raceWeek(2, raceIn: 2)) == [2] && raceWeek(2, .easy, raceIn: 2).isByHand)
         #expect(runsAhead(raceWeek(3, raceIn: 2)).count == 2)
+    }
+
+    @Test func aRunThatCostsTheRaceSaysSoAndThenTheRaceIsOut() {
+        let cost = "Your race on Sunday would be one run too many then."
+        func hasCost(_ pick: Recommendation) -> Bool {
+            (pick.alternatives + pick.somethingElse + (pick.yourOwn ?? [])).contains {
+                $0.choice.kind.isRun && $0.note?.text.contains(cost) == true
+            }
+        }
+        #expect(hasCost(raceWeek(2, raceIn: 2)) && !hasCost(raceWeek(3, raceIn: 2)))
+        // Chosen, and then done. The choice can be taken back, and so can what it costs.
+        let chosen = raceWeek(2, .easy, raceIn: 2)
+        #expect(chosen.isByHand && chosen.reason.text.contains(cost) && runsAhead(chosen) == [0])
+        let done = raceWeek(2, raceIn: 2) { $0.runs.append(run(0, 5)) }
+        let why = "No race on Sunday. You were told to run at most 2 times a week, and you have."
+        #expect(done.leftOut?.first?.reason.text == why && !runsAhead(done).contains(2))
     }
 
     @Test func afterARaceTheWeekHasRestAndThenOnlyEasyRuns() {
