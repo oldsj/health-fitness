@@ -35,7 +35,7 @@ struct GymEditor: View {
                         "The usual ones are filled in. Check them against your gym. Lifts you've done keep their unit."
                     )
                 }
-                PlateRows(plates: $gym.plates, unit: gym.unit)
+                PlateInventory(gym: $gym)
                 Section("Dumbbells") {
                     NavigationLink {
                         WeightList(title: "Dumbbells", unit: gym.unit, weights: $gym.dumbbells)
@@ -76,52 +76,6 @@ extension WeekSettings.WeightUnit {
 
 extension WeightUnit {
     init(_ unit: WeekSettings.WeightUnit) { self = unit == .kg ? .kg : .lb }
-}
-
-/// How many pairs there are of each plate.
-private struct PlateRows: View {
-    @Binding var plates: [Gym.Plate]
-    let unit: WeightUnit
-    @State private var other: Int?
-
-    private var sizes: [Int] {
-        Set(Gym.plateSizes(unit) + plates.map(\.weight)).sorted(by: >)
-    }
-
-    var body: some View {
-        Section {
-            ForEach(sizes, id: \.self) { size in
-                Stepper(value: pairs(size), in: 0...20) {
-                    LabeledContent("\(number(size)) \(unit.rawValue)", value: "\(pairs(size).wrappedValue)")
-                        .monospacedDigit()
-                }
-            }
-            LabeledContent("Another size") {
-                HStack(spacing: 12) {
-                    NumberField(label: "Another size", milli: $other)
-                    Button("Add") {
-                        if let other, other > 0 { pairs(other).wrappedValue = 1 }
-                        other = nil
-                    }
-                    .disabled(other ?? 0 == 0)
-                }
-            }
-        } header: {
-            Text("Pairs of plates")
-        }
-    }
-
-    private func pairs(_ size: Int) -> Binding<Int> {
-        Binding {
-            plates.first { $0.weight == size }?.pairs ?? 0
-        } set: { count in
-            if let index = plates.firstIndex(where: { $0.weight == size }) {
-                plates[index].pairs = count
-            } else {
-                plates.append(.init(size, pairs: count))
-            }
-        }
-    }
 }
 
 extension [Int] {

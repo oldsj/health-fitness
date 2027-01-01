@@ -135,7 +135,7 @@ From top to bottom:
 | First runs | "Run 1 minute, walk 2, seven times." The reason says which week of the start it is |
 | Ride or walk | The minutes, and for a ride the heart rate limit |
 | Rest | "Nothing to do. A walk is fine.", tomorrow, then the week. Today is already in place. "A walk is fine" is left out when the rules don't allow one |
-| Lift | “Lift”, its sets and any changes to the usual workout. Instructions for `avoid` or `go_easy` appear with the reason. If there are no workouts in this app, the full notice reads “Add your workouts under Lift to log it on your watch. From another app it shows up here by itself.” A lift logged elsewhere can prompt “Did you train legs?” |
+| Lift | “Lift”, its sets and any changes to the usual workout. Instructions for `avoid` or `go_easy` appear with the reason. If there are no workouts in this app, the full notice reads “Add your workouts under Lift to log it here or on your watch. From another app it shows up by itself.” A lift logged elsewhere can prompt “Did you train legs?” |
 | Today’s lift | The weight of every set, with the warm-ups on a line of their own: “135 lb × 3, then 3 × 3 at 120 lb”. Below each exercise, “Sets” switches between all the same and a [top set, then lighter sets](recommendation.md#top-set-and-back-off-sets), with today’s weights for both. It is saved in the workout, so it also holds next time. Once the lift has begun, “Sets from next time” has the same choice and says that this lift stays as it is. “Weights and workout options” shows why, what fits in the time available and what was cut |
 | Getting worse | No run. The reason says which spot, with the user's own numbers. See [below](#a-day-thats-getting-worse) |
 | Stop | No run anywhere, and no ride unless a visit allows it. A red sign, the reason and "I saw someone" |
@@ -154,7 +154,7 @@ From top to bottom:
 
 #### Start on the phone
 
-A run or a lift starts on the watch, so the button says “Start on your watch”. It asks the system to open the app there. It never starts, records or saves a workout: the user reads the watch’s page and taps Start on it.
+A lift [starts on the phone](#lift) or on the watch, and a run only on the watch. So for a run the button says “Start on your watch”, and below “Start lift” there is “Start on your watch only”. Either asks the system to open the app there. It never starts, records or saves a workout: the user reads the watch’s page and taps Start on it.
 
 | What happened | The line below the button |
 | --- | --- |
@@ -167,7 +167,7 @@ Apple doesn’t promise that the app comes to the front, so the phone says “Op
 
 - **Without the app on the watch** there is no button: “Training isn't on your watch yet. Install Training from the Watch app on this iPhone.” Without a watch it says to pair one first. For a run both add that the Workout app works too.
 - **Where the watch has no Start, the phone has none either:** an emergency, a possible blood clot, Sick, a sore spot that rules out runs, or a lift with nothing in it that is fine to do. `Known.start` in `AppLogic` decides it.
-- What the button does is only in `apple/App/StartToday.swift`.
+- What the watch buttons do is only in `apple/App/StartToday.swift`. “Start lift” is in `apple/App/Lift/LiftEntry.swift`.
 
 #### Waiting for the past
 
@@ -331,11 +331,11 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 
 **Workouts.** The workouts in the user's order, their gym, and past lifts until History has them. Drag the exercises into order on the workout page. Each has its sets and next weight. "Start with a simple A and B" makes two to begin from. The shape of the whole workout and hard sets for each muscle group come later. Today links to the workout, its sets and why it’s next.
 
-**Your gym.** Pounds or kilograms, the bar, pairs of each plate, and dumbbells. The usual ones are filled in. A machine's weights and how much an assisted exercise can help belong to the exercise. A weight that can't be loaded says so while it's typed, with the nearest one that can. Colors, kinds and [ready-made sets](architecture.md#lifting) of plates are in the rules and the storage already. Their screens wait for a demo.
+**Your gym.** Pounds or kilograms, the bar, pairs of each plate, and dumbbells. The usual ones are filled in. A machine's weights and how much an assisted exercise can help belong to the exercise. A weight that can't be loaded says so while it's typed, with the nearest one that can. Add [ready-made sets](architecture.md#lifting) to the plates already there, or give a plate its weight, pairs, color and kind. Choose which kind to prefer when two loads use the same number of plates. The bar still takes the heaviest plates first.
 
 **Exercise settings.** "All the same", "Top set, then lighter sets" or "Each heavier", later drawn as blocks at their real proportions. Then sets, reps, how much lighter the later sets are, step, what happens after three misses, rests, and swaps for a sore spot. The swap list leaves out exercises that load all the same areas, and says what each one spares.
 
-**A lift in progress.** The phone shows the current exercise, reps, weight, last set and rest clock. Each work set has a block. Yellow means done, and an outline marks the next one. For now sets are logged on the watch. What a tap on the phone does [is built](architecture.md#one-lift-on-the-phone-and-the-watch), and its screens come next.
+**A lift in progress.** The phone shows the current exercise, reps, weight, last set and rest clock. Each work set has a block. Yellow means done, and an outline marks the next one. Sets are logged [on either device](architecture.md#one-lift-on-the-phone-and-the-watch), with or without a watch. Nobody has tried this on a real phone and watch yet: [S7](architecture.md#real-device-tests) is open, and so is what it [doesn't do yet](architecture.md#what-one-lift-on-both-doesnt-do-yet).
 
 **Bar path and speed.** An optional extra: nothing in the plan, the load or a weight uses it. It is on a past lift with a barbell squat, bench press or clean. Overhead presses and hang cleans aren't offered, because the reader needs the bar to go down first or to start on the floor.
 
@@ -348,14 +348,21 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 
 Tap “Sideways ×4” for true proportions. The optional question about the lifter’s side comes after the result and only changes “toward” and “away”. “Rough” explains what can throw the measurement off, and what was missing for this video, such as the lean of the phone. Earlier sets of the same exercise share one scale. Until sets are saved, only the examples have them.
 
-**Planned: a lift on the phone, with or without a watch.** Either device starts it and logs the next set, and both show the same. The blocks become buttons.
+**A lift on the phone.** Today, Plan and Lift offer “Start lift”. “Start on your watch only” opens the app there. The first start asks once about a rest reminder.
 
-- Tap a block to log it. Tap again to take off a rep. Hold for weight, notes and delete.
-- Logged blocks are yellow, the next one has a dark outline, warm-ups are narrower.
-- The rest bar at the bottom counts up, [quietly](#a-lift-with-long-breaks), names the next set with its reps and weight, and has "Start set 1".
-- Reps always say whose they are: planned for the next set, or done in the last one. After a warm-up there are none of the last one.
-- A line about the other device only when it is really out of step for more than a few seconds: "Your watch is one set behind". Not when it is only out of reach.
-- One question at the end, or in a rest, if the two hadn't heard of each other and the app can't tell: "Set 3 was logged on both, 40 seconds apart. Was that one set or two?" Or, if they showed different sets: "Sets 2 and 3 were logged 5 seconds apart. Was that one set or two?"
+- The next set has the largest numbers and a picture of the plates for one side. Tap the weight to choose one you can load or tap the reps for one fewer. The big button and the outlined block both log it. Warm-ups are narrower.
+- Rest counts up beside the target. Tap that line to change the rest and reminder. “Next: Set 2 of 3” and “Start set 2” refer to the set ahead. “Last set: 5 done” opens a correction. After a warm-up only Undo is there.
+- Tap the next open block of another exercise to do it first. A skipped exercise can be taken up again unless a sore spot rules it out. The other finished sets can be edited in Past lifts.
+- “Out of step with your watch” appears when the two disagree for more than a few seconds. Being out of reach alone says nothing.
+- **One set or two?** If the two hadn't heard of each other and the app can't tell, it asks in a rest, between exercises or at the end: “Set 3 was logged on both, 40 seconds apart.” Or, if they showed different sets: “Set 2 and set 3 were logged 5 seconds apart.”
+  - It is below the button on the phone. On the watch it has a page of its own, with the rest on it, which goes away when the next set comes up. So it never covers the button that logs. Both answers are on a 40 mm watch without turning the Crown, which has “24 s” there.
+  - It comes up after 2 seconds, so a tap that was on its way can't answer it.
+  - Answered on one, it is gone on both. Until then two logs of the same set count as one, and logs of different sets as two. “One” keeps the first of two different sets, with its own weight and reps, and the other is next again after the rest.
+  - Undo takes back one of the two taps. The set is still done by the other one, so the rest goes on, and the question is gone.
+  - Taps within 15 seconds count as one set without a question. The summary says so: “Front squat: set 2 was tapped on both and counts once.” If it was two, Past lifts can change it.
+  - The summary stays open until it is answered. If sets come in from the watch later that day, “Lift done” is above the tabs again, with the question in it.
+- Finishing on the watch closes the lift on the phone too. “Something feels wrong” stays open until the user is done with it.
+- Leave by the down arrow. A bar above the tabs returns to the current set, also after a restart. Finish shows the week and sets, with four choices for how hard it was. Done goes back to Today.
 
 **One exercise over time.** A sentence first ("Your top set went from 155 to 180 lb since mid-December"), then Top weight, Est. max or Volume, then [bests](records.md#lifts) and sessions. An estimated max says which set it came from, and stands apart from what was lifted.
 
@@ -714,7 +721,7 @@ There is one reminder for each rest, and nothing after it. It doesn't come when 
 
 With the wrist down the app can only play it while the watch records the lift. Without that, one notification, "Rest is over", takes its place, on the watch only. So the watch asks for notifications when somebody chooses a reminder, and never otherwise.
 
-**A lift on the phone** has the same choice and the same rest, and a change on one device holds on both. Only one of them reminds: the one that the last set was logged on. The [phone's model](architecture.md#one-lift-on-the-phone-and-the-watch) does this already, with one notification for the locked phone. Its lift screen still has to show the choice, and ask for notifications when somebody makes it, not before. Without "sound" that notification is silent, so on a phone without a watch "Tap" may go unnoticed.
+**A lift on the phone** has the same choice and the same rest, and a change on one device holds on both. Only one of them reminds: the one that the last set was logged on. The [phone](architecture.md#one-lift-on-the-phone-and-the-watch) asks for notifications only after a reminder is chosen and sends one notification for a locked phone. Without "sound" that notification is silent, so on a phone without a watch "Tap" may go unnoticed.
 
 ### A lift with long breaks
 

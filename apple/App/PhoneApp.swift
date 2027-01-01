@@ -79,17 +79,34 @@ private struct Root: View {
 
 /// Lift is only there for someone who lifts. History is there from the start, because a result can be added.
 private struct Tabs: View {
+    private enum Page { case today, plan, body, lift, history }
+    @State private var selection = Page.today
+    @State private var showingLift = false
+    @State private var today = UUID()
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        TabView {
-            Tab("Today", systemImage: "puzzlepiece") { TodayPage() }
-            Tab("Plan", systemImage: "calendar") { PlanScreen() }
-            Tab("Body", systemImage: "figure.arms.open") { BodyScreen() }
+        TabView(selection: $selection) {
+            Tab("Today", systemImage: "puzzlepiece", value: Page.today) { TodayPage().id(today) }
+            Tab("Plan", systemImage: "calendar", value: Page.plan) { PlanScreen() }
+            Tab("Body", systemImage: "figure.arms.open", value: Page.body) { BodyScreen() }
             if model.lifts || !model.lifting.workouts.isEmpty {
-                Tab("Lift", systemImage: "dumbbell") { LiftScreen() }
+                Tab("Lift", systemImage: "dumbbell", value: Page.lift) { LiftScreen() }
             }
-            Tab("History", systemImage: "clock.arrow.circlepath") { HistoryPage() }
+            Tab("History", systemImage: "clock.arrow.circlepath", value: Page.history) { HistoryPage() }
+        }
+        .tabViewBottomAccessory(isEnabled: model.canOpenLift) {
+            if let phone = model.phoneLift { LiftBar(phone: phone) }
+        }
+        .environment(\.liftPresented, $showingLift)
+        .fullScreenCover(isPresented: $showingLift) {
+            if let phone = model.phoneLift {
+                PhoneLiftScreen(phone: phone) {
+                    today = UUID()
+                    selection = .today
+                    showingLift = false
+                }
+            }
         }
     }
 }

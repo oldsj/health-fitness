@@ -34,7 +34,7 @@ struct LiftScreen: View {
                         VStack(alignment: .leading, spacing: 12) {
                             ScreenTitle("Lift")
                             LiftLink { showingLift = true }
-                            if let lift = model.liftGoingOn {
+                            if let lift = model.phoneLift?.flow.lift {
                                 Text(lift.start.workoutName + " · " + lift.setsDone).font(.headline)
                             } else if let next = model.todaysLift {
                                 let plan = next.plan
@@ -44,6 +44,7 @@ struct LiftScreen: View {
                                 )
                                 .font(.headline)
                                 Text(next.why(lifting, on: model.known.today)).foregroundStyle(.quietText)
+                                if let phone = model.phoneLift { StartLift(phone: phone) }
                             }
                         }
                     } second: {
@@ -184,23 +185,6 @@ struct LiftScreen: View {
             }
         } footer: {
             Text("The one you did longest ago comes next.")
-        }
-    }
-}
-
-/// Counts up from the last set, and stops at a long break.
-struct RestClock: View {
-    let start: Date
-
-    var body: some View {
-        let end = start + LiftSession.longRest
-        TimelineView(.explicit([start, end])) { _ in
-            if .now < end {
-                Text(timerInterval: start...end, countsDown: false).monospacedDigit()
-                    .multilineTextAlignment(.trailing)
-            } else {
-                Text("A long break")
-            }
         }
     }
 }

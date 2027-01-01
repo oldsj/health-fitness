@@ -13,6 +13,8 @@ enum LiftPage { case menu, others, weight, finish, heart, rest }
 struct LiftScreens: View {
     let lifting: LiftModel
     @State private var page: LiftPage?
+    /// The question, once it has waited for the tap that was on its way.
+    @State private var asking: LoggedTwice?
     /// Opens "Something feels wrong". It is on `Root`, so that "Stop now" stays when an emergency closes this.
     @Binding var isWrong: Bool
     /// Something was said to be sore there since it was opened.
@@ -40,10 +42,20 @@ struct LiftScreens: View {
                         RestPage(lifting: lifting, exercise: exercise, page: $page)
                     }
                 }
+            } else if let asking, asking == question {
+                OneOrTwoScreen(lifting: lifting, twice: asking)
             } else {
                 screen
             }
         }
+        .task(id: question) {
+            asking = nil
+            guard let question, (try? await Task.sleep(for: .seconds(LoggedTwice.wait))) != nil else {
+                return
+            }
+            asking = question
+        }
+        .onChange(of: asking) { lifting.notePage() }
         .onChange(of: isWrong) {
             lifting.notePage()
             guard !isWrong else { return }
@@ -56,6 +68,15 @@ struct LiftScreens: View {
         .onChange(of: lifting.mayGoOn) { if !lifting.mayGoOn { page = nil } }
         // The set of a menu may be gone, for example after a message from the phone.
         .onChange(of: lifting.lift?.state) { page = nil }
+    }
+
+    /// A set may come up while the question is waiting. The log button always gets that page.
+    private var question: LoggedTwice? {
+        guard !isDimmed, !isWrong, page == nil else { return nil }
+        switch lifting.screen {
+        case .rest, .changeover, .nothingLeft, .summary: return lifting.loggedTwice
+        default: return nil
+        }
     }
 
     @ViewBuilder private var screen: some View {
@@ -100,6 +121,49 @@ struct LiftScreens: View {
     private func sore() {
         lifting.explainSkip(.pain)
         (isSore, isAsked, isWrong) = (false, true, true)
+    }
+}
+
+// MARK: One set or two
+
+/// Both devices logged, not having heard of each other. It is there in a rest or at the end, and goes away when the next set
+/// comes up.
+private struct OneOrTwoScreen: View {
+    let lifting: LiftModel
+    let twice: LoggedTwice
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: isSmallWatch ? 3 : 6) {
+                if lifting.lift?.state == .live, let start = lifting.restStart {
+                    RestClock(start: start, seconds: lifting.restSeconds)
+                }
+                Text("One set or two?")
+                    .font(.system(.headline, weight: .heavy).width(.expanded))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                if let words = lifting.words(for: twice) {
+                    VStack(spacing: 1) {
+                        Text(words.exercises).fontWeight(.semibold).foregroundStyle(PieceKind.lift.color)
+                        // Both buttons have to be on the smallest watch, without turning the Crown.
+                        Text(isSmallWatch ? words.what.replacing(" seconds", with: " s") : words.what)
+                            .accessibilityLabel(words.what)
+                    }
+                    .font(.footnote)
+                }
+                if lifting.isNotSaved { Text("That wasn't saved").font(.footnote).foregroundStyle(.stop) }
+                HStack(spacing: 6) {
+                    Button("One") { lifting.settle(twice, areOne: true) }.accessibilityLabel("One set")
+                    Button("Two") { lifting.settle(twice, areOne: false) }.accessibilityLabel("Two sets")
+                }
+                .buttonStyle(QuietButton(minHeight: isSmallWatch ? 44 : 50))
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .scenePadding(.horizontal)
+            .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.center, for: .alignment)
     }
 }
 
@@ -213,6 +277,25 @@ private struct SetScreen: View {
             lifting.lift.flatMap { exercise.plan.exercise.loading(set.weight, in: $0.start.gym) } ?? " "
         let short = loading.replacing(" a side", with: "")
         return ViewThatFits(in: .horizontal) {
+            if let weight = set.weight, exercise.plan.exercise.equipment == .barbell,
+                let side = lifting.lift?.start.gym.platesOnSide(
+                    for: weight, exerciseID: exercise.plan.exercise.id),
+                side.contains(where: { $0.color != nil })
+            {
+                HStack(spacing: 4) {
+                    PlateRack(
+                        side.map {
+                            let value = Weight(milli: $0.weight, unit: weight.unit)
+                            return PlateStamp(
+                                value.value.formatted(.number.precision(.fractionLength(0...3))),
+                                size: value.value(in: .kg) / 25,
+                                paint: $0.color.flatMap { .init(rawValue: $0.rawValue) })
+                        }, style: .line)
+                    Text("a side")
+                    Spacer(minLength: 0)
+                    heartRate
+                }
+            }
             HStack(spacing: 6) {
                 Text(loading)
                 Spacer(minLength: 0)

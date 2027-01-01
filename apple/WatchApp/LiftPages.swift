@@ -455,6 +455,10 @@ struct LiftSummaryScreen: View {
                             MainButton(fill: AnyShapeStyle(PieceKind.lift.color), ink: PieceKind.lift.ink)
                         )
                         .handGestureShortcut(.primaryAction)
+                    // Below the button, which has to be there without a scroll.
+                    if let once = lift.countedOnce {
+                        Text(once).font(.footnote).foregroundStyle(.secondary)
+                    }
                     effort(lift)
                     if !lifting.results.isEmpty { nextTime(lift) }
                 }

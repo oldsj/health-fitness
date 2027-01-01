@@ -125,7 +125,7 @@ final class AppModel {
     let watchOpener = WatchOpener()
     /// Many readings that are here and not in Apple Health any more. The user says what becomes of them.
     private(set) var missingDays: MissingHealthDays?
-    /// The lift on this phone. `nil` while no screen uses it: only in a debug build with `-phoneLift YES`.
+    /// The lift on this phone, with or without a watch. `nil` until the data is open.
     private(set) var phoneLift: PhoneLift?
 
     // MARK: Opening
@@ -138,8 +138,8 @@ final class AppModel {
             file = LocalStateFile(beside: url, of: store, now: .now)
             exchange = Exchange(store, file: file)
             server = ServerModel(store) { [weak self] in self?.serverHadNews() }
+            openPhoneLift()
             #if DEBUG
-                if UserDefaults.standard.bool(forKey: "phoneLift") { openPhoneLift() }
                 if TestData.hasRecords, try store.read({ try $0.all(SavedResult.self) }).isEmpty {
                     try InventedRecords.save(into: store, now: .now, calendar: .current)
                     if TestData.recordYears > 0 {

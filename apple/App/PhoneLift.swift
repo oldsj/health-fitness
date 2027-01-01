@@ -9,8 +9,6 @@ import UserNotifications
 /// A lift on the phone, with or without a watch. What is on the screen and what a tap does is in `LiftFlow`, the same as
 /// on the watch. This adds what only a phone has: its haptics, its timer, its place in Health, and the watch beside it.
 ///
-/// No screen uses it yet. In a debug build `-phoneLift YES` turns it on.
-///
 /// A screen draws `flow` and calls `tap` with one of its functions, for the set that it drew:
 ///
 ///     lift.tap { try $0.log(set, now: .now) }
@@ -37,6 +35,8 @@ final class PhoneLift {
     @ObservationIgnored private var alarm = RestAlarm()
     /// The rest that the user is to be reminded of.
     @ObservationIgnored private var waiting: LiftSession.Break?
+    /// An emergency or a possible blood clot. Nothing calls the user back to the lift.
+    @ObservationIgnored private var isPaused = false
 
     private static let reminder = "rest"
 
@@ -61,6 +61,7 @@ final class PhoneLift {
 
     /// With every look at today.
     func look(_ known: Known, _ pick: Recommendation, _ own: OwnWorkouts) throws {
+        isPaused = !known.wellbeing.emergencies.isEmpty || known.hasPossibleClot
         try flow.look(
             known, known.hasPlan ? pick : nil, own, isIll: known.wellbeing.isIll, now: .now)
         if !tap({ try $0.endIfLeftOpen(now: .now) }) { schedule() }
@@ -106,6 +107,23 @@ final class PhoneLift {
     @discardableResult
     func start(_ today: LiftToday, _ pick: Recommendation?, _ known: Known) -> Bool {
         tap { try $0.start(today, pick, known, now: .now) }
+    }
+
+    /// Another page or question has come up, so a tap may have been meant for the one before.
+    func notePage() { flow.notePage(.now) }
+
+    /// Something was said to be sore during the lift. If the rules can't tell which exercise loads it, the user is asked.
+    func askToStop() {
+        flow.askToStop(because: true)
+        schedule()
+    }
+
+    /// Closes the summary. Not before the question is answered.
+    func close() {
+        guard flow.loggedTwice == nil else { return }
+        flow.close(now: .now)
+        schedule()
+        hasChanged()
     }
 
     /// Before Start, whether Health still has to be asked. Without a watch the phone saves the workout. It is the phone's
@@ -160,7 +178,7 @@ final class PhoneLift {
         lookAtStep()
         remind()
         timer?.cancel()
-        guard let next = flow.nextChange, !next.isLongBreak else { return }
+        guard !isPaused, let next = flow.nextChange, !next.isLongBreak else { return }
         timer = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, next.at.timeIntervalSinceNow)), tolerance: .zero)
             guard !Task.isCancelled else { return }
@@ -184,7 +202,7 @@ final class PhoneLift {
     /// watch says that nobody waits for it. Only if the user wants to be reminded, and has let the app do it.
     private func remind() {
         let center = UNUserNotificationCenter.current()
-        guard let rest = flow.restToRemind, let next = flow.planned,
+        guard !isPaused, let rest = flow.restToRemind, let next = flow.planned,
             alarm.needsNotification(rest, isMeasuring: false, now: .now)
         else {
             // The rest has just ended, and the notification is what says so.

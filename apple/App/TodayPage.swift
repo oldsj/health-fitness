@@ -176,11 +176,12 @@ struct TodayPage: View {
                     }
                     if let nextLift = model.nextLift {
                         LiftCard(next: nextLift, advice: model.own.liftAdvice?.text)
+                        if let phone = model.phoneLift { StartLift(phone: phone) }
                     } else if model.lifts, !known.hasPossibleClot {
                         fact(
                             "Record a lift",
                             model.own.liftNote?.text
-                                ?? "Add your workouts under Lift, to log them on your watch.")
+                                ?? "Add your workouts under Lift, to log them here or on your watch.")
                     }
                     questions
                     // What it says about starting a race isn't a plan.
@@ -247,7 +248,7 @@ struct TodayPage: View {
                                 stillGetting
                                 if let start = shown.start {
                                     // Until the piece is in, nothing moves, but nothing starts either.
-                                    StartButton(workout: start).allowsHitTesting(landing == nil)
+                                    StartWorkout(workout: start).allowsHitTesting(landing == nil)
                                         .padding(.top, 6)
                                 }
                                 if !wide || shown.sets == nil {
@@ -427,12 +428,11 @@ struct TodayPage: View {
 
     /// What to do where `StartButton` has nothing to start.
     private var next: String? {
-        if model.liftGoingOn != nil { return "Lift in progress on your watch." }
-        guard model.startsToday == nil else { return nil }
+        guard model.liftGoingOn == nil, model.startsToday == nil else { return nil }
         return switch pick.pick.kind {
         case .rest: nil
         case .lift where model.nextLift == nil:
-            "Add your workouts under Lift to log it on your watch. From another app it shows up here by itself."
+            "Add your workouts under Lift to log it here or on your watch. From another app it shows up by itself."
         case .lift where lift?.plan.exercises.isEmpty == true: "Nothing in it is fine to do today."
         // The reason says what is against it.
         case .lift: nil

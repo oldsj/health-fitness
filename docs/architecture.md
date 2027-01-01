@@ -306,7 +306,7 @@ Sources are its [help pages](https://support.stronglifts.com/). Version 5.0 came
 
 ### One lift on the phone and the watch
 
-A lift can be started and logged on the phone, on the watch, or on both at once. `LiftFlow` in `apple/AppLogic` is what is on the screen and what each tap does, and both apps run that one. `LiftModel` on the watch and `PhoneLift` on the phone only add haptics, a timer and Apple Health. No screen on the phone uses it yet: a debug build turns it on with `-phoneLift YES`.
+A lift can be started and logged on the phone, on the watch, or on both at once. `LiftFlow` in `apple/AppLogic` is what is on the screen and what each tap does, and both apps run that one. `LiftModel` on the watch and `PhoneLift` on the phone only add haptics, a timer and Apple Health. The [phone's screens](ui.md#lift) are in `apple/App/Lift`, with a bar above the tabs that returns to the current set.
 
 **No set is lost, and none counts twice without a question,** because of five rules:
 
@@ -319,7 +319,10 @@ A lift can be started and logged on the phone, on the watch, or on both at once.
 | What happens | Result |
 |---|---|
 | The same set is tapped on both, at once or out of reach | One set |
-| The same set is logged on both, 15 seconds or more apart | One set, and `LiftFlow.loggedTwice` has the question whether it was two. Only the user knows. It is there in a rest or at the end, never before a set |
+| The same set is logged on both, 15 seconds or more apart | One set, and [the user is asked](ui.md#lift) whether it was two (`LiftFlow.loggedTwice`). Only they know. That is in a rest or at the end, never before a set |
+| The sets of one come in after the other has finished | They count, and the phone asks that day, also once the summary was closed (`LiftFlow.openForQuestion`) |
+| The button is tapped twice after the last set | The lift stays open. Where the log button was, Finish does nothing for 1.5 seconds |
+| An emergency or a possible blood clot during a lift | Neither device reminds or goes on. The sets stay |
 | Out of reach, one shows set 2 and the other still set 1. The user does one set and taps on both | One set, set 2, and no question if set 1 was logged on the first one before. Otherwise two sets and the question |
 | A tap comes while the screen changes to the next set | Nothing. The next set is never logged unseen |
 | One corrects the reps, the other logs the set as planned, in any order | The correction |
@@ -386,6 +389,17 @@ A watch app that isn't in front and records no workout can't be reached, so a se
 **The rest** has the same start and the same end on both. The start is the last logged set, and the end comes from the [rest that the user chose](#how-it-works-on-the-watch), on either device.
 
 **One device reminds** when a rest is over: the one that the last set was logged on, because the user is there. Both work that out from the same events (`LiftFlow.remindsHere`). While they are apart, each knows only its own sets, so both can remind only if the user logged on both. The phone's is a local notification, which goes away when the next set starts on the watch.
+
+#### What one lift on both doesn't do yet
+
+Tried in simulators and in tests with random taps, clocks and messages. **Nobody has tried it on a real phone and watch yet [S7].** Known to be missing:
+
+- **Two taps that the app can't tell from two sets, or from one:** the [known limits](#one-lift-on-the-phone-and-the-watch) of counting.
+- **A question from yesterday is gone.** If the watch's sets come in 12 hours or more after the end, two logs of the same set count as one, and nobody asks. Past lifts can be edited.
+- **A finish with warm-ups only, after two starts out of reach.** The device that finishes says that nothing is kept, and means it: its warm-ups are gone. The lift goes on with the sets of the other device, and is finished there. If both had the same start, nothing is lost. The question that the [table](#lift-log) has for a discard isn't on any screen yet.
+- **Nothing on the locked phone** but the notification at the end of a rest: no [Live Activity](#a-live-activity-for-a-lift).
+- **An older version of the app on the other device** shows its own start of a lift that was started on both, and has no question. It catches up with the update.
+- **How long a set takes to the other device** isn't known, nor how fast the watch reads a long lift.
 
 ### What goes to Apple Health
 

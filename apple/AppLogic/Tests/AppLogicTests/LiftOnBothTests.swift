@@ -299,6 +299,7 @@ func aLateTapOnTheOneBehindIsAboutTheNextSet(areOne: Bool) async throws {
     try two.meet()
     // If it wasn't the second, it may still be the first.
     #expect(two.doneSets == 2 && (two.watch.flow.loggedTwice == nil) == areOne)
+    #expect((two.watch.lift?.countedOnce != nil) == areOne)
     try two.expectTheSame("the second set")
 }
 
@@ -319,6 +320,11 @@ func undoOfASetThatBothLoggedTakesBackOneTap(isOnPhone: Bool) async throws {
         #expect(try device.tap(at: two.clock) { try $0.undo(shown, now: $1) })
         try two.meet()
         #expect(two.doneSets == left && two.phone.flow.loggedTwice == nil)
+        // As long as it is done, nothing may be logged without "Start".
+        for device in two.both {
+            let isResting = if case .rest = device.flow.screen { true } else { false }
+            #expect(isResting == (left == 1))
+        }
     }
     #expect(two.watch.flow.current?.id == set.id)
     try two.expectTheSame("undo")
@@ -335,10 +341,90 @@ func undoOfASetThatBothLoggedTakesBackOneTap(isOnPhone: Bool) async throws {
     try two.meet()
     let twice = try #require(two.phone.flow.loggedTwice)
     #expect(two.doneSets == 2 && !twice.countAsOne)
+    // The question has just come up, so this was a tap for the screen before.
+    #expect(try !two.phone.tap(at: two.clock) { try $0.settle(twice, areOne: true, now: $1) })
+    two.clock += LoggedTwice.wait
     #expect(try two.phone.tap(at: two.clock) { try $0.settle(twice, areOne: true, now: $1) })
+    // And this one for the answer.
+    #expect(try !two.phone.tap(at: two.clock + 1) { try $0.goNow($1) })
     try two.meet()
     #expect(two.doneSets == 1 && two.watch.flow.loggedTwice == nil)
     try two.expectTheSame("one set")
+}
+
+/// Two can complete the exercise, and one can open it again. Then the device that it was answered on also goes on to the
+/// next exercise, or back to the rest.
+@Test(arguments: [true, false])
+func theAnswerCanChangeWhatIsNext(areOne: Bool) async throws {
+    let two = try await bothLifting()
+    try two.skipWarmUps()
+    let exercise = try #require(two.phone.flow.exercise(of: two.phone.flow.current))
+    for _ in 0..<(exercise.sets.count { $0.state == .open } - 2) {
+        try two.log(on: two.phone)
+        try two.meet()
+        try two.wait(600)
+        // The next set has just come up by itself.
+        two.clock += 2
+    }
+    let set = try two.log(on: two.phone)
+    if areOne {
+        try two.meet()
+        two.clock += 5
+        #expect(try two.watch.tap(at: two.clock) { try $0.goNow($1) })
+        two.clock += 1
+        try two.log(on: two.watch)
+    } else {
+        try two.wait(40)
+        #expect(try two.watch.tap(at: two.clock) { try $0.log(set, now: $1) })
+    }
+    try two.meet()
+    let twice = try #require(two.phone.flow.loggedTwice)
+    two.clock += LoggedTwice.wait
+    #expect(try two.phone.tap(at: two.clock) { try $0.settle(twice, areOne: areOne, now: $1) })
+    try two.meet()
+    for device in two.both {
+        let isSame = device.flow.exercise(of: device.flow.current)?.id == exercise.id
+        switch device.flow.screen {
+        case .rest: #expect(areOne && isSame)
+        // The one that hears of it may still have the page where the last reps can be corrected.
+        case .set, .changeover: #expect(!areOne && !isSame)
+        default: Issue.record("Not \(device.flow.screen)")
+        }
+    }
+}
+
+/// The phone finished the lift before the watch's sets came in. Nothing counts as one without a word then either, also once
+/// the summary is gone.
+@Test(arguments: [true, false])
+func aSetThatComesInAfterTheEndIsAskedAboutToo(isClosed: Bool) async throws {
+    let two = try await bothLifting()
+    try two.skipWarmUps()
+    let set = try two.log(on: two.watch)
+    try two.wait(40)
+    #expect(try two.phone.tap(at: two.clock) { try $0.log(set, now: $1) })
+    // A second tap where the button was doesn't finish.
+    #expect(try !two.phone.tap(at: two.clock + 1) { try $0.finish(now: $1) })
+    two.clock += 5
+    #expect(try two.phone.tap(at: two.clock) { try $0.finish(now: $1) })
+    if isClosed {
+        try two.phone.restart(at: two.clock)
+        #expect(two.phone.lift == nil)
+    }
+    two.clock += 60
+    try two.meet()
+    #expect(two.watch.lift == nil && two.phone.flow.screen == .summary && two.doneSets == 1)
+    let twice = try #require(two.phone.flow.loggedTwice)
+    #expect(two.phone.flow.words(for: twice).what.hasSuffix("was logged on both, 40 seconds apart."))
+    // Tomorrow it isn't in the way of the next lift.
+    try two.phone.load(at: two.clock + 13 * 3_600)
+    #expect(two.phone.lift == nil)
+    try two.phone.load(at: two.clock)
+    two.clock += 2
+    #expect(try two.phone.tap(at: two.clock) { try $0.settle(twice, areOne: false, now: $1) })
+    #expect(two.doneSets == 2 && two.phone.flow.loggedTwice == nil)
+    // Once it is answered it doesn't come back.
+    try two.phone.restart(at: two.clock)
+    #expect(two.phone.lift == nil)
 }
 
 @Test func aSecondStartJoinsTheFirst() async throws {

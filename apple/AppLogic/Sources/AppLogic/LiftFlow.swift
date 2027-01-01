@@ -100,7 +100,7 @@ public struct LiftFlow: Sendable {
     private var isIll = false
     /// As it was last read or said here. `chosen` has what still holds of it.
     private var nextUp: NextUp?
-    /// When a tap last logged a set.
+    /// When a tap last logged a set, or answered a question that took the place of another screen.
     private var lastTap = Date.distantPast
     private var taps = TapGuard()
 
@@ -113,6 +113,8 @@ public struct LiftFlow: Sendable {
     /// So long after a tap that logged a set, a quick extra tap can't start the next one. And so long after the other
     /// device changed the screen, a tap was meant for the one before.
     static let extraTapSeconds = 1.5
+    /// The day after, nobody looks at the summary anymore.
+    static let summarySeconds = 12 * 3_600.0
 
     public init(_ store: Store, _ file: LocalStateFile, in zone: TimeZone = .current) {
         (self.store, self.file, self.zone) = (store, file, zone)
@@ -252,6 +254,7 @@ public struct LiftFlow: Sendable {
         _ known: Known?, _ pick: Recommendation?, _ own: OwnWorkouts?, isIll: Bool, now: Date
     ) throws -> LiftSession? {
         var gone: LiftSession?
+        if let done = lift, done.state == .finished { try lookAgain(at: done, now) }
         if lift?.state != .finished {
             let (before, place, choice, oldRests) = (lift, place, nextUp, rests)
             let live = try store.read {
@@ -263,6 +266,7 @@ public struct LiftFlow: Sendable {
             if let before, live?.isStarted(as: before.id.text) != true { gone = before }
             (lift, nextUp) = (live, file.state.lifting?.nextUp ?? nextUp)
             if live != before || nextUp != choice || rests != oldRests { follow(from: before, place, now) }
+            if live == nil, store.role == .phone { try openForQuestion(now) }
         }
         // A day that can't be read says nothing new, so a lift that is going on keeps what was known.
         if known != nil || lift?.state != .live { self.known = known }
@@ -283,6 +287,33 @@ public struct LiftFlow: Sendable {
         return gone
     }
 
+    /// Sets of the other device can still come in under the summary, also with a question.
+    private mutating func lookAgain(at done: LiftSession, _ now: Date) throws {
+        guard let new = try store.read({ try $0.lift(done.id) }), new.state == .finished, !isOld(new, now)
+        else {
+            return close(now: now)
+        }
+        guard new != done else { return }
+        lift = new
+        results = (try? store.read { try $0.results(of: new.id) }) ?? results
+    }
+
+    /// Or they come in once the lift is over and its summary is gone. Nothing may count as one without a word, so the phone
+    /// has the summary again, with the question.
+    private mutating func openForQuestion(_ now: Date) throws {
+        let clocks = file.state.lifting?.clocks
+        let lifts = try store.read { try $0.recentLifts(since: now - 2 * Self.summarySeconds) }
+        lift = lifts.last {
+            $0.state == .finished && !isOld($0, now)
+                && !$0.loggedTwice(clocks, on: store.deviceID).toAsk.isEmpty
+        }
+        if let lift { results = (try? store.read { try $0.results(of: lift.id) }) ?? [] }
+    }
+
+    private func isOld(_ lift: LiftSession, _ now: Date) -> Bool {
+        now.timeIntervalSince((lift.endedAt ?? lift.lastActivity).date) >= Self.summarySeconds
+    }
+
     /// The rest and the news after a change that wasn't made with a tap here.
     ///
     /// - Parameters:
@@ -299,16 +330,10 @@ public struct LiftFlow: Sendable {
             || last?.loggedAt != before?.lastLogged?.loggedAt
         let isSame = before.map { lift.isStarted(as: $0.id.text) } == true
         if isOther || !isSame { (changeover, skip) = (nil, nil) }
-        // Taken up again there.
-        if let done = changeover?.done, lift.exercises.contains(where: { $0.id == done.id && $0.isOpen }) {
-            changeover = nil
-        }
         if let old = skip?.exercise, lift.exercises.contains(where: { $0.id == old.id && $0.isOpen }) {
             skip = nil
         }
-        // Its length can have changed, such as after a miss that was corrected there.
-        rest = changeover == nil && skip == nil ? newRest(at: now).flatMap { $0.end > now ? $0 : nil } : nil
-        if chosen?.isRestOver == true { (rest, changeover) = (nil, nil) }
+        restAgain(now)
         guard let before else { return }
 
         func done(_ lift: LiftSession) -> [LiftSession.Set] {
@@ -330,6 +355,18 @@ public struct LiftFlow: Sendable {
         } else if !isSamePlace(as: place) {
             say(.changed, now)
         }
+    }
+
+    /// The rest and the changeover, after something other than a log here. An exercise can have been taken up again, or be
+    /// complete, and the rest is longer after a miss that was corrected on the other device.
+    private mutating func restAgain(_ now: Date) {
+        if let done = changeover?.done,
+            lift?.exercises.contains(where: { $0.id == done.id && $0.isOpen }) == true
+        {
+            changeover = nil
+        }
+        rest = changeover == nil && skip == nil ? newRest(at: now).flatMap { $0.end > now ? $0 : nil } : nil
+        if chosen?.isRestOver == true { (rest, changeover) = (nil, nil) }
     }
 
     /// Where the screen is. With another weight or other reps it is still the same place.
@@ -494,9 +531,14 @@ public struct LiftFlow: Sendable {
 
     /// "Start set 1" or Next. Right after a logged set it may be a second tap or Double Tap, which does nothing.
     public mutating func goNow(_ now: Date) throws -> Outcome? {
-        let isNews = news.map { (0..<Self.extraTapSeconds).contains(now.timeIntervalSince($0.at)) } == true
-        guard now.timeIntervalSince(lastTap) >= Self.extraTapSeconds, !isNews else { return nil }
-        return try moveOn(now)
+        isExtraTap(now) ? nil : try moveOn(now)
+    }
+
+    /// The button for the next step has changed a moment ago, by a tap or by the other device.
+    private func isExtraTap(_ now: Date) -> Bool {
+        [lastTap, news?.at].contains { at in
+            at.map { (0..<Self.extraTapSeconds).contains(now.timeIntervalSince($0)) } == true
+        }
     }
 
     /// Takes back the last tap, or right after a skip the skip. Only of the set that was shown: if another one came in since,
@@ -508,7 +550,13 @@ public struct LiftFlow: Sendable {
         guard let shown, lift?.lastLogged?.id == shown.id, let exercise = exercise(of: shown),
             let outcome = try save(now, { try $0.reopenSet(shown, in: $1.id, isLastTap: true) })
         else { return nil }
-        first(exercise, now)
+        if lift?.lastLogged?.id == shown.id {
+            // Still done, so its rest goes on.
+            choose(now) { $0.isRestOver = nil }
+            restAgain(now)
+        } else {
+            first(exercise, now)
+        }
         return outcome
     }
 
@@ -623,13 +671,31 @@ public struct LiftFlow: Sendable {
         return lift.loggedTwice(file.state.lifting?.clocks, on: store.deviceID).toAsk.first
     }
 
+    /// By the right time of both clocks. `nil` as long as nobody knows it.
+    func secondsApart(_ twice: LoggedTwice) -> Int? {
+        file.state.lifting?.clocks?.ahead.map { ahead in
+            let (a, b) = (twice.first, twice.second)
+            let (here, there) = a.device == store.deviceID ? (a, b) : (b, a)
+            let seconds = here.at.date.timeIntervalSince(there.at.date)
+            return Int(abs(seconds + (ahead.lowerBound + ahead.upperBound) / 2).rounded())
+        }
+    }
+
     /// Answered on both devices, it is the same as once.
     public mutating func settle(_ twice: LoggedTwice, areOne: Bool, now: Date) throws -> Outcome? {
-        guard
+        guard taps.allows(now),
             let outcome = try save(now, { try $0.settle(twice.first, twice.second, areOne: areOne, in: $1) })
         else { return nil }
+        // Where the answer was, there is another button now.
+        taps.note(now)
+        lastTap = now
         if let lift, lift.state == .finished {
             results = (try? store.read { try $0.results(of: lift.id) }) ?? results
+        } else {
+            // Two can complete the exercise, and one can open it again. Then the user has only just done that set, also if
+            // they ended its rest here to log it a second time.
+            if areOne { choose(now) { $0.isRestOver = nil } }
+            restAgain(now)
         }
         return outcome
     }
@@ -670,8 +736,10 @@ public struct LiftFlow: Sendable {
 
     // MARK: The end
 
-    /// The button. If the last set was long ago, the lift was over then.
-    public mutating func finish(now: Date) throws -> Outcome? { taps.allows(now) ? try end(now) : nil }
+    /// The button. If the last set was long ago, the lift was over then. After the last set it is where the log button was.
+    public mutating func finish(now: Date) throws -> Outcome? {
+        taps.allows(now) && !isExtraTap(now) ? try end(now) : nil
+    }
 
     /// A lift that stayed open until its day was over is saved as of its last set, whatever is on the screen. Nobody is
     /// asked, and the new day opens without its summary. A set can still be corrected on the phone.

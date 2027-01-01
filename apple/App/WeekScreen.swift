@@ -38,7 +38,7 @@ struct DayOptions: View {
             VStack(alignment: .leading, spacing: 12) {
                 RunLinks(runs: model.known.weekRuns.filter { $0.run.day == cell.day })
                 if cell.day == model.known.today, showsStart, let workout = model.startsToday {
-                    StartButton(workout: workout).frame(maxWidth: .infinity)
+                    StartWorkout(workout: workout).frame(maxWidth: .infinity)
                 }
                 if cell.day == model.known.today, cell.kind == .lift, !model.pick.isDone {
                     LiftLink()
