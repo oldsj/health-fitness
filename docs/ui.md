@@ -358,6 +358,7 @@ Tap “Sideways ×4” for true proportions. The optional question about the lif
   - It is below the button on the phone. On the watch it has a page of its own, with the rest on it, which goes away when the next set comes up. So it never covers the button that logs. Both answers are on a 40 mm watch without turning the Crown, which has “24 s” there.
   - It comes up after 2 seconds, so a tap that was on its way can't answer it.
   - Answered on one, it is gone on both. Until then two logs of the same set count as one, and logs of different sets as two. “One” keeps the first of two different sets, with its own weight and reps, and the other is next again after the rest.
+  - Undo takes back one of the two taps. The set is still done by the other one, so the rest goes on, and the question is gone.
   - Taps within 15 seconds count as one set without a question. The summary says so: “Front squat: set 2 was tapped on both and counts once.” If it was two, Past lifts can change it.
   - The summary stays open until it is answered. If sets come in from the watch later that day, “Lift done” is above the tabs again, with the question in it.
 - Finishing on the watch closes the lift on the phone too. “Something feels wrong” stays open until the user is done with it.

@@ -320,6 +320,11 @@ func undoOfASetThatBothLoggedTakesBackOneTap(isOnPhone: Bool) async throws {
         #expect(try device.tap(at: two.clock) { try $0.undo(shown, now: $1) })
         try two.meet()
         #expect(two.doneSets == left && two.phone.flow.loggedTwice == nil)
+        // As long as it is done, nothing may be logged without "Start".
+        for device in two.both {
+            let isResting = if case .rest = device.flow.screen { true } else { false }
+            #expect(isResting == (left == 1))
+        }
     }
     #expect(two.watch.flow.current?.id == set.id)
     try two.expectTheSame("undo")

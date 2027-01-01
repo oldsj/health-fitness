@@ -550,7 +550,13 @@ public struct LiftFlow: Sendable {
         guard let shown, lift?.lastLogged?.id == shown.id, let exercise = exercise(of: shown),
             let outcome = try save(now, { try $0.reopenSet(shown, in: $1.id, isLastTap: true) })
         else { return nil }
-        first(exercise, now)
+        if lift?.lastLogged?.id == shown.id {
+            // Still done, so its rest goes on.
+            choose(now) { $0.isRestOver = nil }
+            restAgain(now)
+        } else {
+            first(exercise, now)
+        }
         return outcome
     }
 
