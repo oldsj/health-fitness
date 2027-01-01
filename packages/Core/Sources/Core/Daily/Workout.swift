@@ -58,13 +58,13 @@ public struct Workout: Hashable, Codable, Sendable {
     /// A run as far and as hard as the user likes. Nothing says how it should go.
     public var isFree: Bool { own != nil && run?.blocks.isEmpty == true }
 
-    init(_ kind: WorkoutKind, title: String, minutes: Int? = nil) {
+    public init(_ kind: WorkoutKind, title: String, minutes: Int? = nil) {
         self.kind = kind
         self.title = title
         self.minutes = minutes
     }
 
-    static let rest = Workout(.rest, title: "Rest")
+    public static let rest = Workout(.rest, title: "Rest")
 
     /// Whether the day has training if it is done as planned. A long walk is that too, but uses up no training day.
     func isTraining(_ config: TrainingConfig) -> Bool {
@@ -118,9 +118,19 @@ public struct RunDetails: Hashable, Codable, Sendable {
     /// Walking breaks from the first minutes on.
     public var isRunWalk: Bool { blocks.contains { $0.steps.contains { $0.kind == .walk } } }
 
+    public init(
+        km: Double, blocks: [Block], effort: Int, noHills: Bool = false, mostKm: Double? = nil,
+        session: HardSession? = nil
+    ) {
+        (self.km, self.blocks, self.effort) = (km, blocks, effort)
+        (self.noHills, self.mostKm, self.session) = (noHills, mostKm, session)
+    }
+
     public struct Block: Hashable, Codable, Sendable {
         public var repeats: Int
         public var steps: [Step]
+
+        public init(repeats: Int, steps: [Step]) { (self.repeats, self.steps) = (repeats, steps) }
     }
 
     public struct Step: Hashable, Codable, Sendable {
@@ -150,6 +160,10 @@ public struct RunDetails: Hashable, Codable, Sendable {
         public var role: Role?
         /// `nil` for walking breaks and a race, and in a pick from before there were targets.
         public var target: Target?
+
+        public init(kind: Kind, length: Length, role: Role? = nil, target: Target? = nil) {
+            (self.kind, self.length, self.role, self.target) = (kind, length, role, target)
+        }
     }
 
     public enum Length: Hashable, Codable, Sendable {
@@ -175,7 +189,7 @@ public struct LiftDay: Hashable, Codable, Sendable {
     /// heavy on the legs. `nil` is the whole workout.
     public var mostSets: Int?
 
-    init(_ limits: Limits, isLight: Bool) {
+    public init(_ limits: Limits, isLight: Bool) {
         mode = isLight || limits.lift != .normal ? .light : .normal
         avoid = limits.areas.filter { $0.value >= .avoid }.keys.sorted()
         goEasy = limits.areas.filter { $0.value == .goEasy }.keys.sorted()

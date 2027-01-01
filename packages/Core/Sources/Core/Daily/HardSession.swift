@@ -110,7 +110,7 @@ public struct QualitySession: Hashable, Codable, Sendable {
 
     /// This one, and then what is left of it on a day with less room. With less than the last one it
     /// isn't a quality run anymore.
-    var sizes: [QualitySession] {
+    public var sizes: [QualitySession] {
         var all = [self]
         // These two get shorter parts, not fewer. So do two of 20 minutes.
         let least: Int? =
@@ -146,7 +146,7 @@ public struct QualitySession: Hashable, Codable, Sendable {
     /// The whole run, with the easy minutes before and after.
     ///
     /// - Parameter pace: Easy minutes a km.
-    func runMinutes(pace: Double) -> Int {
+    public func runMinutes(pace: Double) -> Int {
         2 * RunLengths.easyBeforeQuality + Int((minutes(pace: pace) - 1e-9).rounded(.up))
     }
 
@@ -173,12 +173,12 @@ public struct QualitySession: Hashable, Codable, Sendable {
     }
 
     /// How far the whole run goes, with the easy minutes before and after.
-    func runKm(pace: Double, hardPace: Double? = nil) -> Double {
+    public func runKm(pace: Double, hardPace: Double? = nil) -> Double {
         (Double(2 * RunLengths.easyBeforeQuality) + easyMinutes(pace: pace, hardPace: hardPace)) / pace
     }
 
     /// A hard km takes about this share of an easy one.
-    static let hardPaceShare = 0.8
+    public static let hardPaceShare = 0.8
 }
 
 extension QualitySession.Repeats {

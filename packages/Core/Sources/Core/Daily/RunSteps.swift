@@ -1,29 +1,64 @@
 // The steps of the runs that have some: quality runs, and the fast finish of a long run.
 
-extension WeekPlanner {
+extension PlanConfig {
     /// What easy running holds on to, whatever run it is in.
-    var calmTarget: RunDetails.Step.Target {
-        config.plan.easyMaxHeartRate.map { .heartRate(atMost: $0) } ?? .feel
+    public var calmTarget: RunDetails.Step.Target {
+        easyMaxHeartRate.map { .heartRate(atMost: $0) } ?? .feel
     }
+}
 
-    private func calm(_ role: RunDetails.Step.Role, minutes: Int) -> RunDetails.Block {
+extension RunDetails.Block {
+    fileprivate static func calm(
+        _ role: RunDetails.Step.Role, minutes: Int, _ target: RunDetails.Step.Target
+    ) -> Self {
         .init(
             repeats: 1,
-            steps: [.init(kind: .easy, length: .seconds(minutes * 60), role: role, target: calmTarget)])
+            steps: [.init(kind: .easy, length: .seconds(minutes * 60), role: role, target: target)])
+    }
+}
+
+extension QualitySession {
+    /// The hard part as steps.
+    fileprivate func blocks(
+        _ target: RunDetails.Step.Target, calm: RunDetails.Step.Target
+    ) -> [RunDetails.Block] {
+        sets.map { set in
+            var steps = [
+                RunDetails.Step(
+                    kind: .hard, length: set.hard, role: kind == .quick ? .quick : nil, target: target)
+            ]
+            if set.easySeconds > 0 {
+                steps.append(
+                    .init(kind: .easy, length: .seconds(set.easySeconds), role: .recovery, target: calm))
+            }
+            return .init(repeats: set.count, steps: steps)
+        }
     }
 
-    private func block(
-        _ set: QualitySession.Repeats, isQuick: Bool, _ target: RunDetails.Step.Target
-    ) -> RunDetails.Block {
-        var steps = [
-            RunDetails.Step(kind: .hard, length: set.hard, role: isQuick ? .quick : nil, target: target)
-        ]
-        if set.easySeconds > 0 {
-            steps.append(
-                .init(kind: .easy, length: .seconds(set.easySeconds), role: .recovery, target: calmTarget))
-        }
-        return .init(repeats: set.count, steps: steps)
+    /// The whole quality run, with the easy minutes before and after. Whether a day has room for it is up to whoever
+    /// asks, with `runKm` and `runMinutes`.
+    ///
+    /// - Parameters:
+    ///   - pace: Easy minutes a km.
+    ///   - hardPace: The fastest that the hard parts are likely to be, in seconds a km, see `DayLog.hardPace`.
+    ///   - target: What the hard parts show.
+    ///   - calm: What the easy ones show, see `PlanConfig.calmTarget`.
+    public func workout(
+        pace: Double, hardPace: Double?, target: RunDetails.Step.Target, calm: RunDetails.Step.Target
+    ) -> Workout {
+        let easy = RunLengths.easyBeforeQuality
+        var workout = Workout(.quality, title: "Quality run", minutes: runMinutes(pace: pace))
+        workout.run = RunDetails(
+            km: (runKm(pace: pace, hardPace: hardPace) * 10).rounded(.down) / 10,
+            blocks: [.calm(.warmUp, minutes: easy, calm)] + blocks(target, calm: calm)
+                + [.calm(.coolDown, minutes: easy, calm)],
+            effort: effort, session: kind)
+        return workout
     }
+}
+
+extension WeekPlanner {
+    var calmTarget: RunDetails.Step.Target { config.plan.calmTarget }
 
     /// The first with room: of what a race or a sore spot sets, or else the kind done longest ago.
     ///
@@ -77,7 +112,6 @@ extension WeekPlanner {
         _ session: QualitySession, _ target: RunDetails.Step.Target, hardPace: Double?, _ limits: Limits,
         most: Double, minutes: Int?, isLast: Bool
     ) -> Workout? {
-        let easy = RunLengths.easyBeforeQuality
         func km(_ size: QualitySession) -> Double { size.runKm(pace: lengths.pace, hardPace: hardPace) }
         func length(_ size: QualitySession) -> Int { size.runMinutes(pace: lengths.pace) }
         let sizes = session.sizes
@@ -87,13 +121,9 @@ extension WeekPlanner {
                     && (km($0) <= lengths.qualityKm || (isLast && $0 == sizes.last))
             })
         else { return nil }
-        let blocks = size.sets.map { block($0, isQuick: size.kind == .quick, target) }
-        var workout = Workout(.quality, title: "Quality run", minutes: length(size))
-        workout.run = RunDetails(
-            km: (km(size) * 10).rounded(.down) / 10,
-            blocks: [calm(.warmUp, minutes: easy)] + blocks + [calm(.coolDown, minutes: easy)],
-            effort: size.effort, noHills: limits.noHills, mostKm: most.isFinite ? most : nil,
-            session: size.kind)
+        var workout = size.workout(pace: lengths.pace, hardPace: hardPace, target: target, calm: calmTarget)
+        workout.run?.noHills = limits.noHills
+        workout.run?.mostKm = most.isFinite ? most : nil
         return workout
     }
 
@@ -136,7 +166,7 @@ extension WeekPlanner {
         run.effort += 1
         run.blocks = [
             main, .init(repeats: 1, steps: [.init(kind: .hard, length: .km(quarter), target: pace)]),
-            calm(.coolDown, minutes: coolDown),
+            .calm(.coolDown, minutes: coolDown, calmTarget),
         ]
         return run
     }
@@ -144,7 +174,8 @@ extension WeekPlanner {
     /// The same distance, with a few quick parts and a cool-down in place of its last part. A run that
     /// would be mostly finish stays as it is, and so does one with walking breaks.
     func withFastFinish(_ run: RunDetails, on date: LocalDate, _ log: DayLog) -> RunDetails {
-        let finish = QualitySession([.init(6, .seconds(20), easySeconds: 60)], effort: run.effort)
+        let finish = QualitySession(
+            [.init(6, .seconds(20), easySeconds: 60)], effort: run.effort, kind: .quick)
         let coolDown = 5
         let finishMinutes = finish.easyMinutes(
             pace: lengths.pace, hardPace: log.hardPace(for: .quick, on: date))
@@ -155,8 +186,8 @@ extension WeekPlanner {
         main.steps[0].length = .km(((km - finishKm) * 10).rounded(.down) / 10)
         var run = run
         run.blocks =
-            [main] + finish.sets.map { block($0, isQuick: true, .feel) }
-            + [calm(.coolDown, minutes: coolDown)]
+            [main] + finish.blocks(.feel, calm: calmTarget)
+            + [.calm(.coolDown, minutes: coolDown, calmTarget)]
         return run
     }
 }

@@ -18,7 +18,7 @@ Some people like to talk their week through: what they want, what is in the way,
 | It can | It can't |
 | --- | --- |
 | What each day holds: a kind from the [mix](recommendation.md#the-mix), with minutes or distance, or rest | Change a setting, a limit, the goal or the [level](recommendation.md#how-much-to-train) |
-| The steps of a run, from the [kinds that the app knows](running.md#kinds-of-runs), such as 3 × 8 min threshold with 2 min easy | End or loosen anything about a sore spot or being ill |
+| The steps of a run, from the [kinds that the app knows](running.md#kinds-of-runs), such as 3 × 8 min threshold with 2 min easy. Only a quality run has hard ones, or the days around it would be judged as if it were easy | End or loosen anything about a sore spot or being ill |
 | Which of the person's own lift workouts, and whether it is a short one. In it: another exercise for one, one left out, or fewer or more sets | Set a weight for a lift. The [lifting rules](recommendation.md#lifting) do that, also for a swapped exercise |
 | One sentence for each day, and one for the week, shown as "Claude says" | Mark something as done, or change the past |
 
@@ -27,7 +27,7 @@ Some people like to talk their week through: what they want, what is in the way,
 | Tool | For | Example |
 | --- | --- | --- |
 | `propose_changes` | A list of single changes to the week that stands, up to 20 | "Move the lift to Saturday, and swap squats for front squats" |
-| `propose_week` | Whole days, for up to 16 weeks | "Plan next week, I'm away on Thursday" |
+| `propose_week` | Whole days, for up to 16 weeks. The app takes none that is further ahead | "Plan next week, I'm away on Thursday" |
 
 Two, because a small model fills in a flat list of one sort of thing reliably, and one tool for both would need a choice first. The changes are `move`, `swap_days`, `replace`, `add`, `easier`, `shorter`, `take_off`, `other_lift_workout`, `swap_exercise`, `leave_out_exercise` and `set_count`.
 
@@ -38,7 +38,7 @@ Two, because a small model fills in a flat list of one sort of thing reliably, a
 - **"Easier"** makes an easy run of a quality run, with the same length, and a short lift of a lift. **"Shorter"** needs a length that is smaller. A race can't be changed, and nothing can be added to a day on which something was done.
 - **Exercises** are only ones that the app knows, or the person's own by [the neutral names](questions.md#what-never-goes-out) that the tools give them.
 - **Neither can accept a proposal.** Their answer to Claude says that nothing has changed, and that the person has to confirm it in the app. What is asked for beyond the fields, such as a weight, a limit or "done", is refused as a whole, with the reason.
-- **What became of it** is in the answer of `week` later: that it waits, "not now", or for each day whether it was used, changed or refused by the rules. The reason is only there if its group is shared. Otherwise every day that the app changed has the same sentence about a limit that isn't shared. If sleep and pain are both shared, there is no such sentence.
+- **What became of it** is in the answer of `week` later: that it waits, "not now", or for each day whether it was used, changed or refused by the rules. The reason is only there if its group is shared. Otherwise every day that the app changed has the same sentence about a limit that isn't shared. If sleep and pain are both shared, there is no such sentence. Undo isn't an answer, so a used one may have been undone since: `week` says so to Claude, and that the plan in it is what counts.
 
 ## What the check says
 
@@ -59,22 +59,23 @@ The rules that pick a workout check each day of the proposal in order, as if the
 
 ### What is used
 
-**Built on the phone, without screens, and only in debug builds.** [The check](#how-far-the-check-is) isn't joined to it yet, so no day has a word, and a day without a word can't be used. `SuggestionFlow` in `apple/AppLogic` is all that the page reads and calls. `SuggestionCheck` is what the check has to fill: every day from today to the Sunday of the last week that would change goes in, and a word with its reasons comes out for each. Where Claude gave no length, or no steps for a hard run, the check gets the ones that the app would use.
+**Built on the phone, without screens, and only in debug builds.** [The check](#how-far-the-check-is) isn't joined to it yet, so no day has a word, and a day without a word can't be used. Nothing is shown as long as the person hasn't said yes to [the newest list of what is sent](architecture.md#between-phone-and-server), because their answer would never reach the server. `SuggestionFlow` in `apple/AppLogic` is all that the page reads and calls. `SuggestionCheck` is what the check has to fill: every day from today to the Sunday of the last week that would change goes in, and a word with its reasons comes out for each. Where Claude gave no length, or no steps for a hard run, the check gets the ones that the app would use.
 
 - **Each day is on its own.** A tap leaves one out, and it keeps what the app has. The two days of a move go together. Each time the words are asked for again, because they hold only for exactly these days.
 - **"Use it" asks once more.** If a word, a day or the plan is different from what was on the screen, nothing is used and the page shows what is there now. Otherwise all of it is saved in one step, or nothing.
 - **The week is the one that Claude saw, or nothing can be used.** The page says "Your week changed since Claude looked." Only days still to come are compared. If the app had planned nothing yet for one of them when Claude looked, there is nothing to compare it with, and the page is told so (`hasUnseenDays`). A length may be off by a tenth, because the app works it out anew each morning.
-- **A day that can't be used, whatever its word:** one that is over, today after a workout, the day of a race, a lift workout that the app doesn't have, and a run at race pace. Changes to single exercises can't be used yet either.
+- **A day that can't be used, whatever its word:** one that is over, today after a workout, the day of a race, a lift workout that the app doesn't have, a run at race pace, and an easy or long run with hard steps. Changes to single exercises can't be used yet either.
 
 **It is then the person's own choice.** Each day is saved as an [override](recommendation.md#override) of that day, with the workouts beside it and the rules that its word named. So it is in the sync, in a copy and on the watch like any choice, and none of Claude's words are.
 
 - **The week is held to it** as with ["Keep my days"](recommendation.md#a-missed-day): the days that were taken, and the others as they stood at the tap. **So something missed in such a week doesn't move to another day.** The next week is the app's own again.
 - **Each pick asks every rule first,** and then puts in the lengths and steps that were taken, as far as the limits of the day go: those with the taken week, and those of the app's own week. A stop, being ill and the other rules about the body leave only their own version. It is never longer if that alone would make today a day to take it easy.
-- **What a word warned of doesn't change the day again,** if it was a rest day, hours between workouts or little time. What is about how somebody is that day, such as being tired, counts anew each morning, unless they used the suggestion on that day.
+- **What a word warned of doesn't change the day again,** if it was a rest day, hours between workouts or little time. What is about how somebody is that day, such as being tired, counts anew each morning, unless they used the suggestion on that day. Every rule that is against the day is asked, not only the one that the app names: seven days in a row, accepted on Wednesday, don't hide a bad night on Friday.
+- **Next Monday, on a Sunday,** is in no week yet, and is shown as taken only if no rule about the body is on and no sore spot rules that kind out.
 - **A later choice by hand comes on top,** and so does a move. "Back to the app's pick" is offered on a day that was taken against a rule, and then gives what the rules would rather have.
 - **Not good yet:** if a rule that the word didn't name takes a hard run away on its morning, the app may plan a rest day and give only the reason for that, not that the run was taken away.
 - **Undo** puts back exactly what stood before. It is there until one of the days is over, or something was done or changed since. The suggestion doesn't come back.
-- **Two phones that use the same one** before they hear of each other never get a mix of both: the first one counts.
+- **Two phones that use the same one** before they hear of each other never get a mix of both: the first one counts. If one used it and the other said "Not now", it was used.
 
 ### How far the check is
 

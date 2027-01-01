@@ -71,7 +71,7 @@ extension PlanConfig {
     /// The least that should hold strength: 2 lifts a week, and one in a full week.
     var hasNeededLifts: Bool { onlyNeeded.contains(.lifts) }
     /// About how long one takes at a normal pace.
-    static let neededLiftMinutes = 35
+    public static let neededLiftMinutes = 35
 }
 
 /// What the level does today. The default is Normal.

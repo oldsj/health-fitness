@@ -1,5 +1,5 @@
 /// How far the runs of a week go, before any limit of a single day.
-struct RunLengths {
+public struct RunLengths: Sendable {
     /// What the week comes to.
     var weekKm = 0.0
     /// What it may come to at most: one step more than the usual week. Races don't count.
@@ -16,13 +16,13 @@ struct RunLengths {
     var shareOfKm = 0.0
 
     /// A brisk walk, for the distance of a run with walking breaks.
-    static let walkPace = 12.0
+    public static let walkPace = 12.0
     /// Easy minutes before and after the hard part.
     static let easyBeforeQuality = 10
     static let fewestRepeats = 3
     static let qualityShare = 0.4
     /// A shorter run isn't worth going out for.
-    static let shortestKm = 1.0
+    public static let shortestKm = 1.0
 
     /// - Parameter mix: Gets fewer runs if the week is too short for that many.
     init(

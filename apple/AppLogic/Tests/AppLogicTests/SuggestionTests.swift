@@ -295,6 +295,76 @@ private func kinds(_ pick: Recommendation) -> [LocalDate: [WorkoutKind]] {
     #expect(!morning.pick.kind.isRun && morning.second?.workout.kind.isRun != true)
 }
 
+/// On Wednesday they take Friday's hard run and hear only that it's the seventh day in a row.
+@Test func whatWasAcceptedEarlyHidesNoBadMorning() async throws {
+    func friday(isBad: Bool) async throws -> (pick: Recommendation, plain: Recommendation) {
+        let phone = try await Phone.runner()
+        try phone.suggest([2: [#"{"kind":"run_quality","session":"threshold"}"#]], at: later(2))
+        let told = Says { one, _ in
+            one.day == day(2) ? .fitsBut([DayReason("The seventh day in a row.", rule: .restDue)]) : .fits
+        }
+        let flow = phone.flow(told)
+        #expect(try flow.use(#require(try flow.look(phone.known(at: later(3)))), now: later(4)) == .used)
+        let rides = (-4...1).map { ahead in
+            let start = later(Double(ahead) * 86_400 + 600)
+            return HealthWorkout(
+                id: UUID(), kind: .ride, start: start, end: start.addingTimeInterval(1_800), timeZone: zone,
+                source: "com.example.rides", activeMinutes: 30, effort: 4)
+        }
+        let friday = later(2 * 86_400)
+        try await phone.read(FakeHealth(rides), at: friday)
+        if isBad {
+            try await phone.read(
+                InventedNights(.runner, lastNight: .poor, now: friday, calendar: calendar), at: friday)
+        }
+        try phone.store.write(now: friday) { try $0.saveFeel(isBad ? .tired : .fine, on: Day(day(2))) }
+        let known = try phone.known(at: friday.addingTimeInterval(1))
+        return (known.decide(), known.plainInputs(choosing: nil).decide())
+    }
+    let fine = try await friday(isBad: false)
+    #expect(fine.plain.rulesFired.first?.rule == .restDue && fine.pick.pick.kind == .quality)
+    let bad = try await friday(isBad: true)
+    #expect(bad.plain.rulesFired.map(\.rule).starts(with: [.restDue, .runDown]))
+    #expect(bad.pick.pick.kind == bad.plain.pick.kind && !bad.pick.pick.kind.isRun)
+}
+
+/// The days around it would be judged as if it were an easy one.
+@Test(arguments: [SessionKind.runEasy, .runLong]) func aHardRunUnderAnotherNameCannotBeUsed(
+    _ kind: SessionKind
+) async throws {
+    let phone = try await Phone.runner()
+    let steps = #"[{"repeats":6,"steps":[{"effort":"hard","seconds":180},{"effort":"easy","seconds":120}]}]"#
+    try phone.suggest([1: [#"{"kind":"\#(kind.rawValue)","steps":\#(steps)}"#]], at: later(2))
+    let page = try #require(try phone.flow().look(phone.known(at: later(3))))
+    #expect(!page.canUse && page.days.first { $0.day == day(1) }?.state == .cannot)
+}
+
+/// The app shows Monday on Sunday, when it is in no week yet.
+@Test func aStopOrAnIllnessOnSundayHidesTheMondayThatWasTaken() async throws {
+    let sunday = later(4 * 86_400)
+    func monday(_ trouble: (Phone) throws -> Void) async throws -> (shown: WeekDay, plain: WeekDay) {
+        let phone = try await Phone.runner()
+        try phone.suggest([5: [#"{"kind":"run_easy","meters":4300}"#]], at: later(2))
+        let flow = phone.flow()
+        _ = try flow.use(#require(try flow.look(phone.known(at: later(3)))), now: later(4))
+        try trouble(phone)
+        let known = try phone.known(at: sunday.addingTimeInterval(1))
+        return (known.decide().tomorrow, known.plainInputs(choosing: nil).decide().tomorrow)
+    }
+    #expect(try await monday { _ in }.shown.main.run?.km == 4.3)
+    let ill = try await monday { phone in
+        try phone.store.write(now: sunday) { try $0.saveFeel(.ill, on: Day(day(4))) }
+    }
+    #expect(ill.shown == ill.plain)
+    let hurt = try await monday { phone in
+        var draft = SpotDraft(area: .knee)
+        (draft.side, draft.isNew, draft.signs) = (.left, true, [.cantBearWeight])
+        let known = try phone.known(at: sunday)
+        try phone.store.write(now: sunday) { [draft] in _ = try $0.openSpot(draft, known) }
+    }
+    #expect(hurt.shown == hurt.plain && !hurt.shown.main.kind.isRun)
+}
+
 @Test func theWatchGetsThePlanAndNothingOfClaude() async throws {
     let pair = try await Pair()
     try pair.sendDay()

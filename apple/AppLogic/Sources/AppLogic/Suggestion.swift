@@ -206,6 +206,8 @@ extension Suggestion {
                 } else if workouts.contains(where: { $0.workoutID.map { !lifts.contains($0.text) } ?? false })
                 {
                     "This lift workout isn't in the app any more."
+                } else if workouts.contains(where: \.isHardInSecret) {
+                    "Only a quality run can have hard parts."
                 } else if workouts.contains(where: { maker.whole($0) == nil }) {
                     "The app doesn't have this workout."
                 } else if !Self.canShareDay(workouts.map(\.core)) {

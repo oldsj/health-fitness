@@ -151,7 +151,7 @@ struct HeldWeek {
     // MARK: What comes out
 
     /// These say something about the body. What they leave of a day is never filled up again.
-    private static let firm: Set<RuleID> = [
+    fileprivate static let firm: Set<RuleID> = [
         .emergency, .ill, .stop, .gettingWorse, .afterRace, .painLimits, .backFromBreak, .raceWeek,
     ]
     /// These can be accepted days before. The others are about how somebody is on the day itself.
@@ -171,10 +171,8 @@ struct HeldWeek {
                 } ?? workout
             }
         }
-        // These count runs and the days between them, which only the planner does.
-        let limitsLater = pick.pain.map(\.laterLimits).contains { limits in
-            limits.runsPerWeek != nil || limits.qualityPerWeek != nil || limits.restDayBetweenRuns
-                || !limits.blockedRuns.isEmpty
+        let limitsLater = pick.pain.map(\.laterLimits).contains {
+            $0.isForThePlanner || !$0.blockedRuns.isEmpty
         }
         let maker = WorkoutMaker(known, pick)
         for index in pick.week.days.indices {
@@ -182,8 +180,7 @@ struct HeldWeek {
             guard day.day > today, day.main.kind != .race, let items = ahead[day.day] else { continue }
             let isSame = Self.isSame(day.workouts, items)
             // With a rule about the body on, and around a race, what the app has for the day stands.
-            let isFirm =
-                isFirm || limitsLater || pick.goal.map { abs(day.day.days(since: $0.day)) <= 7 } == true
+            let isFirm = isFirm || limitsLater || pick.hasRace(near: day.day)
             guard isSame ? items.contains(where: { $0.taken != nil }) : !isFirm else { continue }
             let workouts = items.compactMap { item in
                 let base = day.workouts.first { $0.kind == item.kind }
@@ -204,24 +201,27 @@ struct HeldWeek {
         workouts.map(\.kind.order).sorted() == items.map(\.kind.order)
     }
 
-    /// The workout that was taken for today, although the rules would rather have something else. Only if they have
-    /// nothing against it, or the user was told what they have and it isn't about how they are today.
+    /// The workout that was taken for today, although the rules would rather have something else. Only if none of them
+    /// rules it out, or the user was told of each one that does and it isn't about how they are today.
     private func chosen(
         _ item: Item, over pick: Recommendation, _ inputs: PickInputs
     ) -> Recommendation? {
         guard let day = taken[today], item.taken != nil, isTodayStillTaken else {
             return nil
         }
-        func mayBe(_ reason: ReasonRule) -> Bool {
-            guard case .daily(let rule) = reason else { return reason == .plan }
-            return day.told.contains(rule.rawValue)
-                && (Self.canBeToldEarly.contains(rule) || isTakenToday)
+        // The reason names only the first rule. Behind one that was accepted days ago there can be a bad night.
+        func mayBe(_ pick: Recommendation) -> Bool {
+            pick.reason.rule != .start
+                && pick.rulesFired.filter { !$0.limits.allows(item.kind) }.allSatisfy { fired in
+                    day.told.contains(fired.rule.rawValue)
+                        && (Self.canBeToldEarly.contains(fired.rule) || isTakenToday)
+                }
         }
-        guard mayBe(pick.reason.rule) else { return nil }
+        guard mayBe(pick) else { return nil }
         var inputs = self.inputs(inputs)
         inputs.today.choice = Core::Choice(item.kind, isLight: item.taken?.isLight == true)
         let chosen = inputs.decide()
-        return chosen.isByHand && chosen.pick.kind == item.kind && mayBe(chosen.reason.rule) ? chosen : nil
+        return chosen.isByHand && chosen.pick.kind == item.kind && mayBe(chosen) ? chosen : nil
     }
 
     /// They took it today, so they knew how today is.
@@ -304,11 +304,12 @@ extension WorkoutRoom {
 }
 
 extension Known {
-    /// With what was taken for the first day of next week, which is in no week yet.
+    /// With what was taken for the first day of next week, which is in no week yet. With a rule about the body on, what
+    /// the app has for that day stands.
     func withTomorrowTaken(_ pick: Recommendation) -> Recommendation {
         let day = today.adding(days: 1)
         guard day.weekStart != today.weekStart, pick.tomorrow.main.kind != .race,
-            let taken = uses.taken(on: day)
+            let taken = uses.taken(on: day), pick.hasNothing(against: taken.workouts.map(\.core), on: day)
         else { return pick }
         var pick = pick
         let maker = WorkoutMaker(self, pick)
@@ -332,13 +333,38 @@ extension Known {
     }
 }
 
+extension Core::Limits {
+    /// It counts runs and the days between them, or changes what a run is. Only the planner does that.
+    fileprivate var isForThePlanner: Bool {
+        runsPerWeek != nil || qualityPerWeek != nil || restDayBetweenRuns || isRunWalk || plannedShare < 1
+    }
+}
+
 extension Recommendation {
+    fileprivate func hasRace(near day: LocalDate) -> Bool {
+        goal.map { abs(day.days(since: $0.day)) <= 7 } == true
+    }
+
+    /// Whether what the rules say today leaves room for these on a day that they weren't asked about yet.
+    fileprivate func hasNothing(against kinds: [WorkoutKind], on day: LocalDate) -> Bool {
+        // A mild sore spot says itself what it leaves of the days to come.
+        let firm = HeldWeek.firm.subtracting([.painLimits])
+        guard !rulesFired.contains(where: { firm.contains($0.rule) }), !hasRace(near: day) else {
+            return false
+        }
+        // Nobody knows yet how far somebody may go who hasn't run for weeks.
+        if kinds.contains(where: \.isRun), facts.running == nil || limits.isForThePlanner { return false }
+        return pain.map(\.laterLimits).allSatisfy { later in
+            !later.isForThePlanner && kinds.allSatisfy(later.allows)
+        }
+    }
+
     /// Today's workouts, here and in the week. Never none.
     fileprivate var todays: [Core::Workout] {
         get { [pick, second?.workout].compactMap(\.self).filter { $0.kind != .rest } }
         set {
             guard let first = newValue.first else { return }
-            (pick, second) = (first, newValue.dropFirst().first.flatMap { .after(first, $0) })
+            (pick, second) = (first, newValue.dropFirst().first.map { SecondWorkout($0, after: first) })
             guard let index = week.days.firstIndex(where: { $0.day == day }) else { return }
             (week.days[index].main, week.days[index].second) = (first, second)
         }
@@ -348,8 +374,8 @@ extension Recommendation {
 extension WeekDay {
     /// The harder one first. None makes it a day off.
     fileprivate mutating func set(_ workouts: [Core::Workout]) {
-        let first = workouts.first ?? .dayOff
-        (main, second) = (first, workouts.dropFirst().first.flatMap { .after(first, $0) })
+        let first = workouts.first ?? .rest
+        (main, second) = (first, workouts.dropFirst().first.map { SecondWorkout($0, after: first) })
         optional = nil
     }
 }
