@@ -109,10 +109,11 @@ struct StartLift: View {
                 await phone.askForNotifications()
             }
             #if DEBUG
-                if !TestData.isInvented, await phone.hasToAsk() { await phone.ask() }
+                let mayAsk = !TestData.isInvented || UserDefaults.standard.bool(forKey: "askHealth")
             #else
-                if await phone.hasToAsk() { await phone.ask() }
+                let mayAsk = true
             #endif
+            if mayAsk, await phone.hasToAsk() { await phone.ask() }
             if model.canOpenLift {
                 presented.wrappedValue = true
                 return

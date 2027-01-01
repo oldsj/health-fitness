@@ -108,7 +108,6 @@ private struct Tabs: View {
                 }
             }
         }
-        .onChange(of: model.phoneLift?.flow.lift == nil) { if $1 { showingLift = false } }
     }
 }
 

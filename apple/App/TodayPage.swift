@@ -248,13 +248,8 @@ struct TodayPage: View {
                                 stillGetting
                                 if let start = shown.start {
                                     // Until the piece is in, nothing moves, but nothing starts either.
-                                    Group {
-                                        if start == .lift, let phone = model.phoneLift {
-                                            StartLift(phone: phone)
-                                        } else {
-                                            StartButton(workout: start)
-                                        }
-                                    }.disabled(landing != nil).padding(.top, 6)
+                                    StartWorkout(workout: start).allowsHitTesting(landing == nil)
+                                        .padding(.top, 6)
                                 }
                                 if !wide || shown.sets == nil {
                                     LiftLink(landing: landing?.week.today?.kind == .lift) {

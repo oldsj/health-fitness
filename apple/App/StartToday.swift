@@ -67,7 +67,21 @@ final class WatchOpener {
     private static let log = Logger(subsystem: "start", category: "watch")
 }
 
-/// The main button of the day, or why there is none and what to do.
+/// A lift starts here or on the watch. A run only on the watch.
+struct StartWorkout: View {
+    let workout: StartToday
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if workout == .lift, let phone = model.phoneLift {
+            StartLift(phone: phone)
+        } else {
+            StartButton(workout: workout)
+        }
+    }
+}
+
+/// The button for a workout that starts on the watch, or why there is none and what to do.
 struct StartButton: View {
     let workout: StartToday
     @Environment(AppModel.self) private var model

@@ -86,6 +86,10 @@ struct PhoneLiftScreen: View {
                 if panel != .wrong { panel = nil }
             }
         }
+        // Finished on the watch. What somebody is saying about a pain stays until they are done.
+        .onChange(of: flow.lift == nil) { if flow.lift == nil, panel != .wrong { dismiss() } }
+        // A second tap on a button of a sheet isn't for the one below it.
+        .onChange(of: panel) { phone.notePage() }
         .onChange(of: flow.current) {
             if panel == .weight || panel == .rest { panel = nil }
         }
@@ -260,12 +264,9 @@ struct PhoneLiftScreen: View {
     }
 
     private func afterPanel() {
-        if let checksBefore, checksBefore != checks, flow.lift?.state == .live {
-            phone.tap {
-                $0.askToStop(because: true)
-                return nil
-            }
-        }
+        phone.notePage()
+        if let checksBefore, checksBefore != checks { phone.askToStop() }
         checksBefore = nil
+        if flow.lift == nil { dismiss() }
     }
 }
