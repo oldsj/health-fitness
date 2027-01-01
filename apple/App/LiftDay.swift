@@ -26,9 +26,7 @@ struct LiftLink: View {
             } label: {
                 label
             }.buttonStyle(.plain)
-        } else if (model.phoneLift == nil || !model.liftPaused)
-            && (landing || model.liftGoingOn != nil || model.todaysLift != nil)
-        {
+        } else if !model.liftPaused, landing || model.todaysLift != nil {
             Group {
                 if let open {
                     Button(action: open) { label }
@@ -67,23 +65,13 @@ struct LiftDay: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                if model.phoneLift != nil, model.liftPaused {
+                if model.liftPaused {
                     Text("No training today").sectionHeading()
                 } else if model.canOpenLift {
                     LiftLink()
                     if let lift = model.phoneLift?.flow.lift, lift.state == .live {
                         SetsFromNextTime(lift: lift)
                     }
-                } else if let lift = model.liftGoingOn {
-                    TrainingColumns {
-                        VStack(alignment: .leading, spacing: 10) {
-                            heading(lift.start.workoutName, lift.setsDone, "On your watch")
-                            current(lift)
-                        }
-                    } second: {
-                        liveSets(lift)
-                    }
-                    SetsFromNextTime(lift: lift)
                 } else if let next = model.todaysLift {
                     TrainingColumns {
                         VStack(alignment: .leading, spacing: 16) {
@@ -91,11 +79,7 @@ struct LiftDay: View {
                                 model.lifting.workoutName(next.plan.workoutID),
                                 counted(next.plan.workSets, "set"), "Today’s lift")
                             Text(next.why(model.lifting, on: model.known.today)).font(.headline)
-                            if let phone = model.phoneLift {
-                                StartLift(phone: phone)
-                            } else if !next.plan.exercises.isEmpty {
-                                Text("Open the app on your watch to start.").foregroundStyle(.quietText)
-                            }
+                            if let phone = model.phoneLift { StartLift(phone: phone) }
                             if !next.needSafetyBars(model.lifting.name).isEmpty {
                                 Text(NextLift.safetyBars).font(.headline)
                             }
@@ -133,47 +117,6 @@ struct LiftDay: View {
                 .frame(maxWidth: 80).accessibilityHidden(true)
         }
     }
-
-    @ViewBuilder private func current(_ lift: LiftSession) -> some View {
-        if let set = lift.current, let exercise = lift.exercise(of: set.id) {
-            Divider()
-            VStack(alignment: .leading, spacing: 6) {
-                Text(set.role == .warmup ? "Warm-up" : "Up next").font(.headline).foregroundStyle(.quietText)
-                Text(exercise.plan.name).sectionHeading()
-                let amount = exercise.plan.slot.target.isSeconds ? "\(set.goal) s" : counted(set.goal, "rep")
-                let weight = set.weight.map { $0.text(exercise.plan.exercise.equipment) }
-                Text([amount, weight].compactMap(\.self).joined(separator: " at ")).font(.title3.bold())
-                if lift.needsSafetyBars(at: set) { Text(NextLift.safetyBars) }
-            }
-        }
-        if let set = lift.lastLogged, let exercise = lift.exercise(of: set.id) {
-            Text("Last set · \(exercise.plan.name), \(set.words(exercise.plan))").foregroundStyle(.quietText)
-        }
-        if let start = lift.restStart(at: .now) {
-            LabeledContent("Rest") { RestClock(start: start) }.font(.headline)
-        }
-        Text("Log sets on your watch.").font(.subheadline).foregroundStyle(.quietText)
-    }
-
-    private func liveSets(_ lift: LiftSession) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Your sets").sectionHeading().padding(.bottom, 8)
-            ForEach(lift.exercises) { exercise in
-                let sets = exercise.sets.filter { $0.role != .warmup }
-                let skipped = exercise.isSkipped || exercise.reason != nil
-                SetRow(
-                    name: exercise.plan.name,
-                    lines: [skipped ? "Stopped" : "\(exercise.doneWork) of \(sets.count) done"],
-                    blocks: sets.map { set in
-                        let omitted = set.state == .dropped || (skipped && set.state == .open)
-                        let reps = set.result.map { String($0.reps) } ?? String(set.goal)
-                        return SetBlock(
-                            label: omitted ? "–" : reps, done: set.state == .done,
-                            current: set.id == lift.current?.id)
-                    })
-            }
-        }
-    }
 }
 
 struct PlannedSets: View {
@@ -194,7 +137,7 @@ struct PlannedSets: View {
                 SetRow(
                     name: model.lifting.name(exercise.exerciseID),
                     lines: lines(exercise, rules, slot),
-                    blocks: exercise.sets.map { SetBlock(label: String(max($0.reps, $0.aim))) },
+                    blocks: exercise.sets.map { String(max($0.reps, $0.aim)) },
                     showsDivider: !canChange)
                 if canChange {
                     SetsChoice(workoutID: next.plan.workoutID, slotID: exercise.slotID, next: next)
@@ -217,16 +160,11 @@ struct PlannedSets: View {
     }
 }
 
-struct SetBlock {
-    let label: String
-    var done = false
-    var current = false
-}
-
 struct SetRow: View {
     let name: String
     let lines: [String]
-    let blocks: [SetBlock]
+    /// The reps of each set.
+    let blocks: [String]
     var showsDivider = true
     @Environment(\.dynamicTypeSize) private var size
 
@@ -262,17 +200,9 @@ struct SetRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func block(_ block: SetBlock) -> some View {
-        Text(block.label).font(.subheadline.bold()).monospacedDigit()
-            .foregroundStyle(block.done ? PieceKind.lift.ink : Color.primary)
+    private func block(_ reps: String) -> some View {
+        Text(reps).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Color.primary)
             .frame(minWidth: 30, minHeight: 38)
-            .background(
-                block.done ? PieceKind.lift.color : PieceKind.lift.color.opacity(0.25),
-                in: .rect(cornerRadius: 9)
-            )
-            .overlay {
-                if block.current { RoundedRectangle(cornerRadius: 9).strokeBorder(.mainText, lineWidth: 2) }
-            }
-            .accessibilityLabel(block.current ? "Next, \(block.label)" : block.label)
+            .background(PieceKind.lift.color.opacity(0.25), in: .rect(cornerRadius: 9))
     }
 }

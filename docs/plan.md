@@ -612,7 +612,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 
 ### 23. History, charts, phone view of a lift
 
-- **Added by the owner:** a lift starts and is logged on the phone too, with or without a watch, and both show the same during it. The rules, saving and sync [are built](architecture.md#one-lift-on-the-phone-and-the-watch). Its [screens](ui.md#lift) are in the debug build with `-phoneLift YES`. Still to come is one try on a real phone and watch **[S7]**. Until then it isn't finished.
+- **Added by the owner:** a lift starts and is logged on the phone too, with or without a watch, and both show the same during it. The rules, saving and sync [are built](architecture.md#one-lift-on-the-phone-and-the-watch). So are its [screens](ui.md#lift), in every build. Nobody has tried it on a real phone and watch yet **[S7]**, and until then it isn't finished. What is known to be missing is [named](architecture.md#what-one-lift-on-both-doesnt-do-yet).
 - **Builds:** history list, calendar, workout detail and editing, charts per exercise, [lift bests](records.md#lifts) from logged and imported sets, notes, CSV export, the live view on the phone, and logging on the phone when there is no watch.
 - **Done when:** every row marked Keep in the StrongLifts table can be shown, and [gate 3](#gate-3-can-stronglifts-go) passes.
 

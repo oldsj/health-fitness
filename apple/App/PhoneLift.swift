@@ -9,8 +9,6 @@ import UserNotifications
 /// A lift on the phone, with or without a watch. What is on the screen and what a tap does is in `LiftFlow`, the same as
 /// on the watch. This adds what only a phone has: its haptics, its timer, its place in Health, and the watch beside it.
 ///
-/// In a debug build `-phoneLift YES` turns it on.
-///
 /// A screen draws `flow` and calls `tap` with one of its functions, for the set that it drew:
 ///
 ///     lift.tap { try $0.log(set, now: .now) }

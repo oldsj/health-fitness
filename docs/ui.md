@@ -135,7 +135,7 @@ From top to bottom:
 | First runs | "Run 1 minute, walk 2, seven times." The reason says which week of the start it is |
 | Ride or walk | The minutes, and for a ride the heart rate limit |
 | Rest | "Nothing to do. A walk is fine.", tomorrow, then the week. Today is already in place. "A walk is fine" is left out when the rules don't allow one |
-| Lift | “Lift”, its sets and any changes to the usual workout. Instructions for `avoid` or `go_easy` appear with the reason. If there are no workouts in this app, the full notice reads “Add your workouts under Lift to log it on your watch. From another app it shows up here by itself.” A lift logged elsewhere can prompt “Did you train legs?” |
+| Lift | “Lift”, its sets and any changes to the usual workout. Instructions for `avoid` or `go_easy` appear with the reason. If there are no workouts in this app, the full notice reads “Add your workouts under Lift to log it here or on your watch. From another app it shows up by itself.” A lift logged elsewhere can prompt “Did you train legs?” |
 | Today’s lift | The weight of every set, with the warm-ups on a line of their own: “135 lb × 3, then 3 × 3 at 120 lb”. Below each exercise, “Sets” switches between all the same and a [top set, then lighter sets](recommendation.md#top-set-and-back-off-sets), with today’s weights for both. It is saved in the workout, so it also holds next time. Once the lift has begun, “Sets from next time” has the same choice and says that this lift stays as it is. “Weights and workout options” shows why, what fits in the time available and what was cut |
 | Getting worse | No run. The reason says which spot, with the user's own numbers. See [below](#a-day-thats-getting-worse) |
 | Stop | No run anywhere, and no ride unless a visit allows it. A red sign, the reason and "I saw someone" |
@@ -154,7 +154,7 @@ From top to bottom:
 
 #### Start on the phone
 
-In the released app, a run or a lift starts on the watch, so the button says “Start on your watch”. It asks the system to open the app there. It never starts, records or saves a workout: the user reads the watch’s page and taps Start on it.
+A lift [starts on the phone](#lift) or on the watch, and a run only on the watch. So for a run the button says “Start on your watch”, and below “Start lift” there is “Start on your watch only”. Either asks the system to open the app there. It never starts, records or saves a workout: the user reads the watch’s page and taps Start on it.
 
 | What happened | The line below the button |
 | --- | --- |
@@ -167,7 +167,7 @@ Apple doesn’t promise that the app comes to the front, so the phone says “Op
 
 - **Without the app on the watch** there is no button: “Training isn't on your watch yet. Install Training from the Watch app on this iPhone.” Without a watch it says to pair one first. For a run both add that the Workout app works too.
 - **Where the watch has no Start, the phone has none either:** an emergency, a possible blood clot, Sick, a sore spot that rules out runs, or a lift with nothing in it that is fine to do. `Known.start` in `AppLogic` decides it.
-- The watch button is in `apple/App/StartToday.swift`. The [phone lift](#lift) has its own Start in the test copy.
+- What the watch buttons do is only in `apple/App/StartToday.swift`. “Start lift” is in `apple/App/Lift/LiftEntry.swift`.
 
 #### Waiting for the past
 
@@ -331,11 +331,11 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 
 **Workouts.** The workouts in the user's order, their gym, and past lifts until History has them. Drag the exercises into order on the workout page. Each has its sets and next weight. "Start with a simple A and B" makes two to begin from. The shape of the whole workout and hard sets for each muscle group come later. Today links to the workout, its sets and why it’s next.
 
-**Your gym.** Pounds or kilograms, the bar, pairs of each plate, and dumbbells. The usual ones are filled in. A machine's weights and how much an assisted exercise can help belong to the exercise. A weight that can't be loaded says so while it's typed, with the nearest one that can. With phone logging on, add [ready-made sets](architecture.md#lifting) to the plates already there, or give a plate its weight, pairs, color and kind. Choose which kind to prefer when two loads use the same number of plates. The bar still takes the heaviest plates first.
+**Your gym.** Pounds or kilograms, the bar, pairs of each plate, and dumbbells. The usual ones are filled in. A machine's weights and how much an assisted exercise can help belong to the exercise. A weight that can't be loaded says so while it's typed, with the nearest one that can. Add [ready-made sets](architecture.md#lifting) to the plates already there, or give a plate its weight, pairs, color and kind. Choose which kind to prefer when two loads use the same number of plates. The bar still takes the heaviest plates first.
 
 **Exercise settings.** "All the same", "Top set, then lighter sets" or "Each heavier", later drawn as blocks at their real proportions. Then sets, reps, how much lighter the later sets are, step, what happens after three misses, rests, and swaps for a sore spot. The swap list leaves out exercises that load all the same areas, and says what each one spares.
 
-**A lift in progress.** The phone shows the current exercise, reps, weight, last set and rest clock. Each work set has a block. Yellow means done, and an outline marks the next one. In release builds, log sets on the watch. In a debug build, `-phoneLift YES` turns on [logging from either device](architecture.md#one-lift-on-the-phone-and-the-watch).
+**A lift in progress.** The phone shows the current exercise, reps, weight, last set and rest clock. Each work set has a block. Yellow means done, and an outline marks the next one. Sets are logged [on either device](architecture.md#one-lift-on-the-phone-and-the-watch), with or without a watch. Nobody has tried this on a real phone and watch yet: [S7](architecture.md#real-device-tests) is open, and so is what it [doesn't do yet](architecture.md#what-one-lift-on-both-doesnt-do-yet).
 
 **Bar path and speed.** An optional extra: nothing in the plan, the load or a weight uses it. It is on a past lift with a barbell squat, bench press or clean. Overhead presses and hang cleans aren't offered, because the reader needs the bar to go down first or to start on the floor.
 
@@ -348,7 +348,7 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 
 Tap “Sideways ×4” for true proportions. The optional question about the lifter’s side comes after the result and only changes “toward” and “away”. “Rough” explains what can throw the measurement off, and what was missing for this video, such as the lean of the phone. Earlier sets of the same exercise share one scale. Until sets are saved, only the examples have them.
 
-**With logging on the phone.** Today and Lift offer “Start lift”. “Start on your watch only” opens the app there. The first start asks once about a rest reminder.
+**A lift on the phone.** Today, Plan and Lift offer “Start lift”. “Start on your watch only” opens the app there. The first start asks once about a rest reminder.
 
 - The next set has the largest numbers and a picture of the plates for one side. Tap the weight to choose one you can load or tap the reps for one fewer. The big button and the outlined block both log it. Warm-ups are narrower.
 - Rest counts up beside the target. Tap that line to change the rest and reminder. “Next: Set 2 of 3” and “Start set 2” refer to the set ahead. “Last set: 5 done” opens a correction. After a warm-up only Undo is there.
