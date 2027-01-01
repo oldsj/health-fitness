@@ -229,6 +229,18 @@ impl<'a> Plan<'a> {
         self.exercises.iter().flat_map(|(_, _, places)| places)
     }
 
+    /// The sets that come after each other in one exercise: the warm-ups, and then the work.
+    fn rows(&self) -> Vec<Vec<Key>> {
+        let exercises = self.exercises.iter();
+        let rows = exercises.flat_map(|(_, _, places)| {
+            [true, false].map(|is_warmup| {
+                let of_kind = places.iter().filter(|place| place.is_warmup == is_warmup);
+                of_kind.map(|place| place.id.clone()).collect()
+            })
+        });
+        rows.collect()
+    }
+
     fn place(&mut self, id: &Key) -> Option<&mut Place> {
         let mut places = self.exercises.iter_mut().flat_map(|(_, _, places)| places);
         places.find(|place| place.id == *id)
@@ -374,7 +386,7 @@ fn lift(
     let taps: Vec<_> = taps.filter(|tap| plan.has(&tap.set)).collect();
     let counts = taps.iter().filter(|tap| !undone.contains(tap.id));
     let sets: Vec<_> = plan.places().map(|place| place.id.clone()).collect();
-    let counted = CountedLogs::new(counts, answers, |set| sets.iter().position(|id| id == set));
+    let counted = CountedLogs::new(counts.cloned(), answers, &plan.rows());
     let homes = &counted.homes;
 
     let mut results: BTreeMap<&Key, Logged> = BTreeMap::new();
@@ -392,14 +404,19 @@ fn lift(
             }
             continue;
         }
-        let Some(set) = sets.iter().find(|id| *id == plan.known(set)) else {
+        let shown = sets.iter().find(|id| *id == plan.known(set));
+        let exercise = shown.and_then(|set| plan.exercise(set));
+        let then = taps.iter().rev().filter(|tap| {
+            let is_there = exercise.is_none() || plan.exercise(&tap.set) == exercise;
+            Some(tap.at) == event.done_at() && is_there
+        });
+        let then: Vec<_> = then.collect();
+        let same = then.iter().find(|tap| Some(&tap.set) == shown);
+        let tap = same.or(then.first());
+        // One more than planned is only there as long as its log is another set.
+        let Some(set) = shown.or(tap.map(|tap| &tap.set)) else {
             continue;
         };
-        let exercise = plan.exercise(set);
-        let tap = event.done_at().and_then(|at| {
-            let mut taps = taps.iter().rev();
-            taps.find(|tap| tap.at == at && plan.exercise(&tap.set) == exercise)
-        });
         let Some(tap) = tap else {
             results.insert(set, done);
             continue;

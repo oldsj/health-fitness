@@ -5,7 +5,10 @@ use crate::{
     open::{Key, Seen},
     read::Reader,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, BTreeSet},
+};
 
 /// What the devices said about lifts that is no event of them.
 pub(crate) struct Facts {
@@ -73,99 +76,106 @@ pub(crate) struct Log<'a> {
 }
 
 /// The logs of a lift that nobody took back.
+#[derive(Default)]
 pub(crate) struct CountedLogs<'a> {
     /// By log, the set that it counts as.
     pub homes: BTreeMap<Key, Key>,
-    /// Those that are another set than the one they were logged for, by time. They still need a place.
+    /// Those that are no set that is there, by time. They still need a place.
     pub others: Vec<Vec<Log<'a>>>,
 }
 
 impl<'a> CountedLogs<'a> {
-    pub fn new<'b>(
-        all: impl Iterator<Item = &'b Log<'a>>,
+    /// `rows` has the sets in their order, each time those that come after each other in one exercise.
+    pub fn new(
+        all: impl Iterator<Item = Log<'a>>,
         answers: &[(BTreeSet<Key>, bool)],
-        place: impl Fn(&Key) -> Option<usize>,
-    ) -> CountedLogs<'a>
-    where
-        'a: 'b,
-    {
+        rows: &[Vec<Key>],
+    ) -> CountedLogs<'a> {
         let is_one: BTreeMap<_, _> = answers
             .iter()
             .map(|(logs, is_one)| (logs, *is_one))
             .collect();
-        // Nobody logs one set twice on one device.
-        let mut groups: Vec<Vec<Log<'a>>> = all.map(|log| vec![log.clone()]).collect();
+        let mut groups: Vec<Vec<Log<'a>>> = all.map(|log| vec![log]).collect();
         for (logs, _) in answers.iter().rev() {
             if is_one.get(logs) == Some(&true) {
                 put_together(&mut groups, logs);
             }
         }
 
-        // Logged for two sets, it is the one that no other log is for.
-        let sets = |group: &[Log<'a>]| {
-            let sets: BTreeSet<_> = group.iter().map(|log| log.set.clone()).collect();
-            let mut sets: Vec<_> = sets.into_iter().collect();
-            sets.sort_by_key(|set| place(set).unwrap_or(usize::MAX));
-            sets
-        };
-        let mut taken: BTreeMap<Key, Vec<Vec<Log<'a>>>> = BTreeMap::new();
-        let (sure, open): (Vec<_>, Vec<_>) =
-            groups.into_iter().partition(|group| sets(group).len() == 1);
-        for mut group in sure.into_iter().chain(open) {
-            group.sort_by(|a, b| (a.at, a.id).cmp(&(b.at, b.id)));
-            let sets = sets(&group);
-            let free = sets.iter().find(|set| !taken.contains_key(set));
-            if let Some(set) = free.or(sets.first()) {
-                taken.entry(set.clone()).or_default().push(group);
-            }
+        // Logged for two sets, it is the later one: the other device still showed the one before. What that device logged
+        // for the later one afterwards is then the next.
+        let sets = rows.iter().flatten().enumerate();
+        let place: BTreeMap<_, _> = sets.map(|(index, set)| (set, index)).collect();
+        let place = |set: &Key| place.get(set).copied().unwrap_or_default();
+        let next: BTreeMap<_, _> = rows
+            .iter()
+            .flat_map(|row| row.iter().zip(row.iter().skip(1)))
+            .collect();
+        for group in &mut groups {
+            group.sort_by_key(|log| (log.at, log.id));
         }
+        groups.sort_by_cached_key(|group| {
+            let sets: BTreeSet<_> = group.iter().map(|log| &log.set).collect();
+            let last = sets.iter().map(|set| place(set)).max();
+            (last, Reverse(sets.len()), first(group))
+        });
 
-        let first = |group: &Vec<Log<'a>>| group.first().map(|log| (log.at, log.id));
-        let mut counted = CountedLogs {
-            homes: BTreeMap::new(),
-            others: Vec::new(),
-        };
-        for (set, mut groups) in taken {
-            groups.sort_by(|a, b| first(a).cmp(&first(b)));
-            let mut one: Vec<Log<'a>> = Vec::new();
-            for group in groups {
-                let are_two = one.iter().any(|a| {
-                    let mut group = group.iter();
-                    group.any(|b| {
-                        let logs = BTreeSet::from([a.id.clone(), b.id.clone()]);
-                        is_one.get(&logs) == Some(&false)
-                    })
-                });
-                if are_two {
-                    counted.others.push(group);
-                } else {
-                    one.extend(group);
-                }
+        let mut counted = CountedLogs::default();
+        let mut taken: BTreeMap<Key, Vec<Log<'a>>> = BTreeMap::new();
+        for group in groups {
+            let mut set = group
+                .iter()
+                .map(|log| &log.set)
+                .max_by_key(|set| place(set));
+            // Two sets that one device logged are always two.
+            while let Some(one) = set.and_then(|set| taken.get(set))
+                && share(one, &group, |a, b| a.device == b.device && a.set != b.set)
+            {
+                set = set.and_then(|set| next.get(set).copied());
             }
-            let homes = one.iter().map(|log| (log.id.clone(), set.clone()));
-            counted.homes.extend(homes);
+            let one = set.and_then(|set| taken.get(set));
+            let are_two = one.is_some_and(|one| {
+                share(one, &group, |a, b| {
+                    let logs = BTreeSet::from([a.id.clone(), b.id.clone()]);
+                    is_one.get(&logs) == Some(&false)
+                })
+            });
+            match set.filter(|_| !are_two).cloned() {
+                Some(set) => {
+                    let homes = group.iter().map(|log| (log.id.clone(), set.clone()));
+                    counted.homes.extend(homes);
+                    taken.entry(set).or_default().extend(group);
+                }
+                None => counted.others.push(group),
+            }
         }
         counted.others.sort_by(|a, b| first(a).cmp(&first(b)));
         counted
     }
 }
 
+fn first<'a>(group: &[Log<'a>]) -> Option<(Moment, &'a Key)> {
+    group.first().map(|log| (log.at, log.id))
+}
+
+fn share(a: &[Log<'_>], b: &[Log<'_>], is_same: impl Fn(&Log<'_>, &Log<'_>) -> bool) -> bool {
+    a.iter().any(|a| b.iter().any(|b| is_same(a, b)))
+}
+
 /// The two logs are one set, so all that are one with either of them are.
 fn put_together(groups: &mut Vec<Vec<Log<'_>>>, logs: &BTreeSet<Key>) {
     let has = |group: &Vec<Log<'_>>| group.iter().any(|log| logs.contains(log.id));
-    let (Some(first), Some(last)) = (groups.iter().position(has), groups.iter().rposition(has))
-    else {
+    let (Some(a), Some(b)) = (groups.iter().position(has), groups.iter().rposition(has)) else {
         return;
     };
-    let devices = |index: usize| -> BTreeSet<Key> {
-        let logs = groups.get(index).into_iter().flatten();
-        logs.map(|log| log.device.clone()).collect()
+    let are_apart = match (groups.get(a), groups.get(b)) {
+        (Some(one), Some(other)) => !share(one, other, |a, b| a.device == b.device),
+        _ => false,
     };
-    if first == last || !devices(first).is_disjoint(&devices(last)) {
-        return;
-    }
-    let more = groups.remove(last);
-    if let Some(group) = groups.get_mut(first) {
-        group.extend(more);
+    if a != b && are_apart {
+        let more = groups.remove(b);
+        if let Some(group) = groups.get_mut(a) {
+            group.extend(more);
+        }
     }
 }

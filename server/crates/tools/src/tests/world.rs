@@ -146,10 +146,10 @@ impl World {
 }
 
 /// Fails if a tool opens a kind that it doesn't name.
-struct Asked<'a> {
-    world: &'a World,
-    tool: &'a Tool,
-    shared: Shared,
+pub struct Asked<'a> {
+    pub world: &'a World,
+    pub tool: &'a Tool,
+    pub shared: Shared,
 }
 
 impl Asked<'_> {

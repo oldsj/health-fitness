@@ -80,6 +80,10 @@ Records that fit their schema, for the tests of `packages/Store` and of the serv
 | `merged` | Two versions of one record, `a` and `b`, and what they become in either order: `merged` |
 | `added` | A `saved` record of a kind that is only added, the `other` version that comes in, and which one `stays` |
 
+## two-starts.json
+
+Lifts that were started on the phone and the watch, which hadn't heard of each other: their records, and the day, the times and the work sets of each. The app and the server's tools both read them, and come to [the same lift](../docs/architecture.md#one-lift-with-two-starts). They are made by chance. `NEW_FIXTURES=1 swift test --package-path apple/AppLogic --filter makeLiftsWithTwoStarts` writes them again, for a change that is meant to read a lift in another way.
+
 ## stronglifts.csv
 
 A file as StrongLifts might export it, with everything that can go wrong in one: six sets, an exercise that is there twice, a time that is only a word, a row with a comma too many, a date that doesn't exist and one to come, reps as a word, a bench press without a weight, a set of 0 reps, a row without sets, and a column that nobody knows. [learnings.md](../docs/learnings.md#stronglifts-history) says what must come of each.
