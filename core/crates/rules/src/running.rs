@@ -62,18 +62,22 @@ impl DayLog {
 
     /// The kind that an unnamed run looks like. A long one is clearly longer than the user's usual
     /// run, and not far from the longest, in the 30 days before that week.
-    fn looks_like(&self, run: &UnnamedRun, day: Day) -> RunKind {
+    pub(crate) fn looks_like(&self, run: &UnnamedRun, day: Day) -> RunKind {
         let before = day.week_start().plus(-1);
         let runs = self.window(before, 0..=29).map(|it| it.longest_run_km);
         let usual = lower_middle(runs.filter(|km| *km > 0.0).collect()).unwrap_or(0.0);
-        let is_long = |longest| run.km >= 0.8 * longest && run.km >= 1.2 * usual;
-        if self.longest_km(before).is_some_and(is_long) {
+        if self.is_near_longest(run.km, day) && run.km >= 1.2 * usual {
             RunKind::Long
         } else if run.is_hard == Some(true) {
             RunKind::Quality
         } else {
             RunKind::Easy
         }
+    }
+
+    pub(crate) fn is_near_longest(&self, km: f64, day: Day) -> bool {
+        let longest = self.longest_km(day.week_start().plus(-1));
+        longest.is_some_and(|it| km >= 0.8 * it)
     }
 
     /// Whether an unnamed run was a long one, only the runs before it show.

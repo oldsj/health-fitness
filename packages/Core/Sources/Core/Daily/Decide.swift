@@ -303,7 +303,7 @@ final class Decision {
         return plain.lay().kinds(on: plain.day)
     }
 
-    static func bounds(
+    private static func bounds(
         _ rules: DailyRules, _ pain: [PainRecord], _ log: DayLog, _ config: Config,
         raceDay: LocalDate? = nil
     ) -> WeekPlanner.Bounds {

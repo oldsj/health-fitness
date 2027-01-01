@@ -55,7 +55,7 @@ pub struct EarlierPlan {
 }
 
 /// Two ways to work out the same distance can differ by less than this.
-const NO_KM: f64 = 1e-6;
+pub(crate) const NO_KM: f64 = 1e-6;
 
 impl Workout {
     /// Longer or harder than the one it takes the place of. After a missed day nothing may be.

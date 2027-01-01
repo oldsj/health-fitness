@@ -4,8 +4,8 @@ use alloc::vec::Vec;
 use super::fold::{Context, PainFold, SeenCheckIn};
 use super::visits;
 use super::{
-    CheckInMoment, PainCause, PainCheckIn, PainIssue, PainLevel, PainSign, PainState, PainStatus,
-    Visit, VisitResult,
+    CheckInMoment, PainCause, PainCheckIn, PainIssue, PainLevel, PainSession, PainSign, PainState,
+    PainStatus, SessionKind, Visit, VisitResult,
 };
 use crate::{Config, Day, DayLog, Moment};
 
@@ -17,7 +17,7 @@ use crate::{Config, Day, DayLog, Moment};
 /// question.
 #[derive(Clone, PartialEq, Debug)]
 pub struct PainRecord {
-    issue: PainIssue,
+    pub(crate) issue: PainIssue,
     /// In any order, with every edit there is.
     check_ins: Vec<PainCheckIn>,
     visits: Vec<Visit>,
@@ -55,6 +55,41 @@ impl PainRecord {
         if is_about_this && !self.visits.contains(&visit) {
             self.visits.push(visit);
         }
+    }
+
+    /// The same, as if every morning from `today` to `day` that has no answer yet got the best one:
+    /// nothing hurts, and the run of the day before was fine.
+    pub(crate) fn if_all_goes_well(&self, today: Day, day: Day, log: &DayLog) -> PainRecord {
+        let none = PainLevel {
+            at: Moment::DISTANT_FUTURE,
+            value: 0,
+        };
+        let mut record = self.clone();
+        for ago in (0..=day.since(today)).rev() {
+            let morning = day.plus(-ago);
+            let is_it = |it: &PainCheckIn| it.day == morning && it.moment == CheckInMoment::Morning;
+            // The day it was opened has its answers.
+            if morning <= self.issue.opened_on || self.check_ins.iter().any(is_it) {
+                continue;
+            }
+            let yesterday = morning.plus(-1);
+            let run = log.has_run(yesterday, yesterday).then_some(PainSession {
+                id: None,
+                day: yesterday,
+                kind: SessionKind::Run,
+            });
+            record.check_ins.push(PainCheckIn {
+                issue_id: self.issue.id.clone(),
+                day: morning,
+                moment: CheckInMoment::Morning,
+                during: run.is_some().then_some(none),
+                session: run,
+                this_morning: Some(none),
+                signs_answered: true,
+                signs: BTreeMap::new(),
+            });
+        }
+        record
     }
 
     pub(crate) fn opened_on(&self) -> Day {

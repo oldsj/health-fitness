@@ -7,13 +7,13 @@ use rules::pain::{
     TissueAnswer, Trend, Visit, VisitLimits, VisitResult,
 };
 use rules::{
-    AfterRace, AreaLimit, Break, Caution, CautionConfig, CautionSign, Cleared, Clearing,
-    DailyRules, DayLog, DistanceUnit, EarlierPlan, Effort, EmergencySign, Feel, FiredRule, LegWork,
-    Lift, LiftLimit, Limits, MissingInput, Moment, OtherWorkout, PainConfig, PlanConfig,
-    PlannedLift, PlannedRun, RaceRecovery, Recovery, RecoveryBand, RecoveryCaution, RecoveryScore,
-    RecoveryStatus, Report, Ride, RuleId, RuleReason, Run, RunBreak, RunKind, RunKinds, Sessions,
-    TrainingConfig, TrainingDay, TrainingLevel, UnnamedRun, Walk, Wellbeing, WellbeingDay, Workout,
-    WorkoutKind,
+    AfterRace, AreaLimit, BestResult, Block, Break, Caution, CautionConfig, CautionSign, Cleared,
+    Clearing, DailyRules, DayLog, DistanceUnit, EarlierPlan, Effort, EmergencySign, Feel,
+    FiredRule, HardResult, HardRun, LegWork, Length, Lift, LiftLimit, Limits, MissingInput, Moment,
+    OtherWorkout, Paces, PainConfig, PlanConfig, PlannedLift, PlannedRun, RaceRecovery, Recovery,
+    RecoveryBand, RecoveryCaution, RecoveryScore, RecoveryStatus, Report, Ride, RuleId, RuleReason,
+    Run, RunBreak, RunKind, RunKinds, Sessions, Step, StepEffort, TrainingConfig, TrainingDay,
+    TrainingLevel, UnnamedRun, Walk, Wellbeing, WellbeingDay, Workout, WorkoutKind,
 };
 use serde_json::Value;
 
@@ -495,6 +495,81 @@ pub fn plan(value: &Value) -> PlanConfig {
         run_walk_weeks: value["runWalkWeeks"].as_array().unwrap().len() as i64,
         pace_minutes: number(&value["paceMinutes"]),
         derived_max_days: int(&value["derivedMaxDays"]),
+        week_step: number(&value["weekStep"]),
+        week_step_km: number(&value["weekStepKm"]),
+        quality_due_weeks: int(&value["qualityDueWeeks"]),
+        lifts_before_normal: int(&value["liftsBeforeNormal"]),
+    }
+}
+
+/// A hard session as a run with steps, the person's paces, and how far Swift says it goes.
+pub struct SavedSession {
+    pub paces: Paces,
+    pub usual_pace: Option<f64>,
+    pub blocks: Vec<Block>,
+    pub km: f64,
+}
+
+pub fn session(value: &Value) -> SavedSession {
+    let it = Object::new(value);
+    let best = |value: &Value| {
+        let it = Object::new(value);
+        BestResult {
+            day: it.get("day", day),
+            km: it.get("km", number),
+            seconds: it.get("seconds", number),
+        }
+    };
+    let hard_run = |value: &Value| {
+        let results = [
+            ("on_target", HardResult::OnTarget),
+            ("too_hard", HardResult::TooHard),
+            ("between", HardResult::Between),
+        ];
+        HardRun {
+            day: day(&value["day"]),
+            result: value.get("result").map(|it| word(it, &results)),
+        }
+    };
+    let effort = if it.get("isThreshold", yes) {
+        StepEffort::Threshold
+    } else {
+        StepEffort::Hard
+    };
+    let easy = |seconds| Step {
+        effort: StepEffort::Easy,
+        length: Length::Seconds(seconds),
+    };
+    let set = |value: &Value| {
+        let it = Object::new(value);
+        let length = it.get("hard", |value| match case(value) {
+            ("seconds", it) => Length::Seconds(number(&it["_0"])),
+            ("km", it) => Length::Km(number(&it["_0"])),
+            _ => panic!("unknown length: {value}"),
+        });
+        let mut steps = vec![Step { effort, length }];
+        let between = it.get("easySeconds", number);
+        steps.extend((between > 0.0).then(|| easy(between)));
+        Block {
+            repeats: it.get("count", int),
+            steps,
+        }
+    };
+    let around = Block {
+        repeats: 1,
+        steps: vec![easy(600.0)],
+    };
+    let mut blocks = vec![around.clone()];
+    blocks.extend(it.get("sets", list(set)));
+    blocks.push(around);
+    SavedSession {
+        paces: Paces {
+            best: it.maybe("best", best),
+            hard_runs: it.get("hardRuns", list(hard_run)),
+        },
+        usual_pace: it.maybe("usualPace", number),
+        blocks,
+        km: it.get("km", number),
     }
 }
 

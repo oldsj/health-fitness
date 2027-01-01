@@ -54,6 +54,13 @@ pub struct PlanConfig {
     pub pace_minutes: f64,
     /// What the phone last sent is too old after this many days.
     pub derived_max_days: i64,
+    /// A week may be this much longer than the usual one, or this many km if that is more.
+    pub week_step: f64,
+    pub week_step_km: f64,
+    /// Hard runs come once this many of the last 6 weeks had 2 runs.
+    pub quality_due_weeks: i64,
+    /// Lifts are light until there were this many in 28 days.
+    pub lifts_before_normal: i64,
 }
 
 impl Default for PlanConfig {
@@ -66,6 +73,10 @@ impl Default for PlanConfig {
             run_walk_weeks: 4,
             pace_minutes: 8.0,
             derived_max_days: 7,
+            week_step: 0.10,
+            week_step_km: 1.5,
+            quality_due_weeks: 4,
+            lifts_before_normal: 2,
         }
     }
 }

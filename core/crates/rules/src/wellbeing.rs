@@ -1,5 +1,6 @@
 //! How the user feels, being ill, and emergency signs.
 use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::report::merged;
@@ -199,13 +200,30 @@ impl Wellbeing {
     }
 }
 
-/// How many easy days come after that many days of being sick.
-pub(crate) fn easy_days_after(days_ill: i64) -> i64 {
-    if days_ill >= LONG_ILL_DAYS {
-        EASY_DAYS_AFTER_LONG
-    } else {
-        1
+/// The same answers, as if being ill had passed the day after `today`. Only for someone who is ill.
+pub(crate) fn passed_after(days: &[WellbeingDay], today: Day) -> Vec<WellbeingDay> {
+    let passed = Some(Clearing {
+        reason: Cleared::Passed,
+        day: today.plus(1),
+        at: Moment::DISTANT_FUTURE,
+    });
+    let mut days = days.to_vec();
+    for report in days.iter_mut().flat_map(|it| &mut it.ill) {
+        report.cleared = report.cleared.or(passed);
     }
+    // An answer counts by itself too, and only a report can say that it has passed.
+    days.push(WellbeingDay {
+        day: today,
+        feel: None,
+        ill: Vec::from([Report {
+            at: Moment::DISTANT_FUTURE,
+            device_id: String::new(),
+            cleared: passed,
+            easy_only_since: None,
+        }]),
+        emergencies: BTreeMap::new(),
+    });
+    days
 }
 
 /// The latest answer, and at the same moment the more careful one.

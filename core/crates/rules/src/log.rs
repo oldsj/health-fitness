@@ -306,12 +306,6 @@ impl DayLog {
         log.days.retain(|it| it.day != day);
         log
     }
-
-    /// Leaves out what is older, so that it makes no difference how old the log is.
-    pub fn forget_before(&mut self, day: Day) {
-        self.from = self.from.map(|from| from.max(day));
-        self.days.retain(|it| it.day >= day);
-    }
 }
 
 /// What a whole run adds to its day, but for whether that makes it a training day. Until the user says

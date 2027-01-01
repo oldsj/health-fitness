@@ -219,8 +219,8 @@ pub struct DailyRules {
     pub missing: Vec<MissingInput>,
 }
 
-/// Running and walking in turns, in minutes a kilometer.
-const WALK_PACE: f64 = 12.0;
+/// Walking, and running and walking in turns, in minutes a kilometer.
+pub(crate) const WALK_PACE: f64 = 12.0;
 
 /// The first day after being ill or after an emergency sign, and every day while a doctor allows
 /// nothing more. For someone who is or was ill a race is still their choice.
@@ -293,44 +293,51 @@ impl DailyRules {
 
     fn settle(&mut self) {
         self.limits = Limits::strictest(self.fired.iter().map(|it| &it.limits));
-        self.by_hand = Limits::default();
-        for it in &self.fired {
-            match it.rule {
-                RuleId::Emergency
-                | RuleId::Stop
-                | RuleId::PainLimits
-                | RuleId::DistanceCap
-                | RuleId::BackFromBreak
-                | RuleId::Time
-                | RuleId::RaceWeek => self.by_hand.tighten(&it.limits),
-                RuleId::GettingWorse => {
-                    let mut limits = it.limits.clone();
-                    if self.is_short_run_left {
-                        limits.blocked_runs = RunKinds::HARD;
-                        limits.blocked_runs.add(RunKinds::RACE);
-                    }
-                    self.by_hand.tighten(&limits);
+        let by_hand: Vec<Limits> = self
+            .fired
+            .iter()
+            .filter_map(|it| self.by_hand_of(it))
+            .collect();
+        self.by_hand = Limits::strictest(&by_hand);
+    }
+
+    /// The part of a rule that no choice of the user's goes past. `None` if all of it is advice.
+    pub(crate) fn by_hand_of(&self, fired: &FiredRule) -> Option<Limits> {
+        match fired.rule {
+            RuleId::Emergency
+            | RuleId::Stop
+            | RuleId::PainLimits
+            | RuleId::DistanceCap
+            | RuleId::BackFromBreak
+            | RuleId::Time
+            | RuleId::RaceWeek => Some(fired.limits.clone()),
+            RuleId::GettingWorse => {
+                let mut limits = fired.limits.clone();
+                if self.is_short_run_left {
+                    limits.blocked_runs = RunKinds::HARD;
+                    limits.blocked_runs.add(RunKinds::RACE);
                 }
-                // The easy day after an emergency sign is the end of that, also for someone who is
-                // ill by now, and so is what a doctor said. Being ill is advice, but for how far the
-                // first run after it goes.
-                RuleId::Ill => {
-                    let mut limits = if self.is_back_from_emergency || self.is_easy_only {
-                        easy_day()
-                    } else {
-                        Limits::default()
-                    };
-                    limits.max_run_km = it.limits.max_run_km;
-                    self.by_hand.tighten(&limits);
-                }
-                RuleId::AlreadyTrained
-                | RuleId::AfterRace
-                | RuleId::RestDue
-                | RuleId::RunDown
-                | RuleId::TakeItEasy
-                | RuleId::Spacing
-                | RuleId::OldData => {}
+                Some(limits)
             }
+            // The easy day after an emergency sign is the end of that, also for someone who is ill by
+            // now, and so is what a doctor said. Being ill is advice, but for how far the first run
+            // after it goes.
+            RuleId::Ill => {
+                let mut limits = if self.is_back_from_emergency || self.is_easy_only {
+                    easy_day()
+                } else {
+                    Limits::default()
+                };
+                limits.max_run_km = fired.limits.max_run_km;
+                Some(limits)
+            }
+            RuleId::AlreadyTrained
+            | RuleId::AfterRace
+            | RuleId::RestDue
+            | RuleId::RunDown
+            | RuleId::TakeItEasy
+            | RuleId::Spacing
+            | RuleId::OldData => None,
         }
     }
 

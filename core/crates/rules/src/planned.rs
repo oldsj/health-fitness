@@ -6,7 +6,7 @@ use crate::{Day, DayLog, PlannedLift, TrainingConfig, Workout, WorkoutKind};
 
 impl Workout {
     /// Uses up a training day. Of the walks only a long one does.
-    fn is_training(&self, config: &TrainingConfig) -> bool {
+    pub(crate) fn is_training(&self, config: &TrainingConfig) -> bool {
         match self.kind {
             WorkoutKind::Run(..) | WorkoutKind::Lift(_) | WorkoutKind::Ride => true,
             WorkoutKind::Walk => self.planned_minutes() > config.long_walk_minutes,
@@ -20,7 +20,7 @@ impl Workout {
 
     /// What it adds to the load of the week. A lift that the plan has no sets for counts like a done one
     /// without them, or for the time that the day has if that is less.
-    fn load(&self, usual_lift_sets: Option<i64>, config: &TrainingConfig) -> f64 {
+    pub(crate) fn load(&self, usual_lift_sets: Option<i64>, config: &TrainingConfig) -> f64 {
         let effort = match &self.kind {
             WorkoutKind::Lift(lift) => {
                 let most_sets = lift.as_ref().and_then(|it| it.most_sets);

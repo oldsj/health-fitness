@@ -60,12 +60,11 @@ private struct LimitCase: Encodable {
         let rulesInWeek: DailyRules
         let workouts: [Asked]
         let distances: [Rounded]
-        let ahead: DaysAhead
+        let session: SessionForRust?
 
-        /// - Parameter planned: What the days from this one on hold, each asked with its limits.
         init(
             _ input: DailyInput, _ config: Config, weekKm: Double, leastKm: Double, _ workouts: [Workout],
-            planned: (LocalDate, Limits) -> [Workout]
+            session: SessionForRust? = nil
         ) {
             (training, pain, caution, plan) = (config.training, config.pain, config.caution, config.plan)
             day = input.day
@@ -85,7 +84,7 @@ private struct LimitCase: Encodable {
             distances = [rules.runCapKm, weekKm].flatMap { km in
                 [DistanceUnit.km, .miles].flatMap { [Rounded(km, $0, false), Rounded(km, $0, true)] }
             }
-            ahead = DaysAhead(input, inWeek, config, planned)
+            self.session = session
         }
     }
 
@@ -147,28 +146,13 @@ private struct LimitCase: Encodable {
         let workouts =
             [pick.pick] + (pick.optional.map { [$0] } ?? [])
             + (pick.alternatives + pick.somethingElse).map(\.workout)
-        let laid = decision.planner.lay(decision.ask)
         func ask(_ input: DailyInput) -> Question {
             Question(
                 input, decision.config, weekKm: decision.planner.lengths.shareOfKm,
-                leastKm: decision.planner.mix.runs > 0 ? 0 : decision.config.training.runCapFloorKm, workouts,
-                planned: { date, _ in laid.days.first { $0.date == date }?.workouts ?? [] })
+                leastKm: decision.planner.mix.runs > 0 ? 0 : decision.config.training.runCapFloorKm, workouts)
         }
         let question = ask(input)
         #expect(question.rulesInWeek == decision.normalRules, "\(place)")
-        // The days after it are asked the way that the planner does.
-        var log = log
-        for day in question.ahead.days {
-            log.plan(from: input.day, through: day.day)
-            if day.day > input.day {
-                let limits = decision.planner.limits(on: day.day, log, isLaid: true)
-                #expect(day.limits == limits, "\(place) on \(day.day)")
-            }
-            for workout in laid.days.first(where: { $0.date == day.day })?.workouts ?? [] {
-                log.add(planned: workout, on: day.day, config: decision.config.training)
-            }
-            if day.day == laid.days.last?.date { #expect(log == laid.log, "\(place)") }
-        }
         questions.append(question)
         if decision.isRaceDay {
             input.isRaceDay = true
@@ -216,8 +200,8 @@ private struct LimitCase: Encodable {
         }
         if random.chance(0.5) { spots.reverse() }
 
-        // Of its own, so that the days ahead don't change the day itself.
-        var later = SeededRandom(seed &+ 9_000_000)
+        // Of its own, so that it doesn't change the day itself.
+        var hard = SeededRandom(seed &+ 12_000_000)
         place = "seed \(seed)"
         self.log = log
         pain = spots.map(\.record)
@@ -244,7 +228,7 @@ private struct LimitCase: Encodable {
                     input, config, weekKm: Double(random.int(0...600)) / 10,
                     leastKm: random.pick([0, config.training.runCapFloorKm]),
                     Self.workouts(&random, limits),
-                    planned: { Self.planned(&later, $1, config.training) }))
+                    session: SessionForRust(&hard, log, on: day, config.plan)))
         }
     }
 
@@ -355,27 +339,6 @@ private struct LimitCase: Encodable {
                 if random.chance(0.2) { day.goEasy = [] }
                 if random.chance(0.1) { day.mode = .normal }
                 workout.lift = day
-            }
-            return workout
-        }
-    }
-
-    /// Nothing, one or two of them for a day ahead, with what only counts for the days after it.
-    private static func planned(
-        _ random: inout SeededRandom, _ limits: Limits, _ config: TrainingConfig
-    ) -> [Workout] {
-        let all = workouts(&random, limits)
-        return (0..<random.pick([0, 1, 1, 1, 2])).map { _ in
-            // A race takes the days after it, so not too many.
-            var workout = random.pick(all.filter { $0.kind != .race || random.chance(0.2) })
-            workout.lift?.hasLightLegs = random.chance(0.2)
-            workout.lift?.mostSets = random.pick([nil, nil, 6])
-            if workout.kind == .race {
-                workout.run?.km = random.pick([3, 5, 5.25, 5.3, 10, 21.1, 42.2, 50])
-            }
-            if workout.kind == .walk {
-                let long = Int(config.longWalkMinutes)
-                workout.minutes = random.pick([nil, 30, long, long + 1])
             }
             return workout
         }
