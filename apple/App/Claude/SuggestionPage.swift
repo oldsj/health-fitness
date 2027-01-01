@@ -103,7 +103,7 @@
                             )
                         }
                         if shown.isWholeWeek {
-                            weeks(shown.days, quote: shown.claudeSays, updated: false)
+                            weeks(shown.days, suggestion: shown)
                         } else {
                             comparisons(shown)
                         }
@@ -124,7 +124,7 @@
                 }
             }
             .sheet(item: $opened) { day in
-                DayExplanation(day: day, unit: unit)
+                DayExplanation(day: day, unit: unit, refusedChange: day.refusedChange(in: shown))
             }
         }
 
@@ -181,7 +181,7 @@
             ScrollView {
                 VStack(spacing: 14) {
                     WeekUpdated(source: source, id: receipt.useID) { dismiss() }
-                    weeks(receipt.days, quote: nil, updated: true)
+                    weeks(receipt.days, suggestion: nil)
                 }
                 .padding(.horizontal, 22)
                 .padding(.vertical, 12)
@@ -189,7 +189,8 @@
             .onAppear { AccessibilityNotification.Announcement("Week updated.").post() }
         }
 
-        private func weeks(_ days: [Suggestion.Day], quote: String?, updated: Bool) -> some View {
+        private func weeks(_ days: [Suggestion.Day], suggestion: Suggestion?) -> some View {
+            let updated = suggestion == nil
             let weeks = Dictionary(grouping: days, by: { $0.day.weekStart })
             return ForEach(weeks.keys.sorted(), id: \.self) { start in
                 let week = weeks[start] ?? []
@@ -197,12 +198,15 @@
                     VStack(alignment: .leading, spacing: 10) {
                         dateLine(start, updated: updated)
                         SuggestionPuzzle(days: week, unit: unit, updated: updated) { opened = $0 }
-                        if start == days.first?.day { claudeSays(quote) }
+                        if start == days.first?.day { claudeSays(suggestion?.claudeSays) }
                     }
                 } second: {
                     VStack(spacing: 0) {
                         ForEach(week) { day in
-                            SuggestionDayRow(day: day, unit: unit, updated: updated) {
+                            SuggestionDayRow(
+                                day: day, unit: unit, updated: updated,
+                                refusedChange: day.refusedChange(in: suggestion)
+                            ) {
                                 toggle(day)
                             } explain: {
                                 opened = day

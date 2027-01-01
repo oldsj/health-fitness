@@ -7,6 +7,13 @@
     extension Suggestion.Day {
         var weekday: Weekday { Weekday(rawValue: day.weekday)! }
 
+        /// Some refusals, such as an easy run with hard steps, have no workout
+        /// the app can make. It can still name the change to this day alone.
+        func refusedChange(in suggestion: Suggestion?) -> String? {
+            guard state == .cannot, asked == nil else { return nil }
+            return suggestion?.changes.first { $0.days == [day] }?.text
+        }
+
         var verdict: String {
             switch state {
             case .same: "Unchanged"
@@ -96,6 +103,7 @@
         let day: Suggestion.Day
         let unit: WeekSettings.DistanceUnit
         let updated: Bool
+        let refusedChange: String?
         let toggle: () -> Void
         let explain: () -> Void
         @Environment(\.dynamicTypeSize) private var size
@@ -163,14 +171,18 @@
                 InclusionMark(day: day)
                 VStack(alignment: .leading, spacing: 3) {
                     layout {
-                        Text(size.isAccessibilitySize ? day.weekday.name : day.weekday.short)
-                            .fontWeight(.semibold)
-                            .accessibilityLabel(day.weekday.name)
-                        Text(
-                            workouts == nil && day.state == .cannot
-                                ? "Unknown workout" : day.summary(workouts, unit)
-                        )
-                        .strikethrough(day.state == .leftOut)
+                        if let refusedChange {
+                            Text(refusedChange)
+                        } else {
+                            Text(size.isAccessibilitySize ? day.weekday.name : day.weekday.short)
+                                .fontWeight(.semibold)
+                                .accessibilityLabel(day.weekday.name)
+                            Text(
+                                workouts == nil && day.state == .cannot
+                                    ? "Unknown workout" : day.summary(workouts, unit)
+                            )
+                            .strikethrough(day.state == .leftOut)
+                        }
                     }
                     .font(.callout.weight(.medium))
                     if day.state == .leftOut {
@@ -203,6 +215,7 @@
     struct DayExplanation: View {
         let day: Suggestion.Day
         let unit: WeekSettings.DistanceUnit
+        let refusedChange: String?
         @Environment(\.dismiss) private var dismiss
 
         var body: some View {
@@ -218,7 +231,9 @@
                         .frame(maxWidth: .infinity)
                     } second: {
                         VStack(alignment: .leading, spacing: 10) {
-                            if day.state == .cannot || day.state == .leftOut, let asked = day.asked {
+                            if let refusedChange {
+                                Text(refusedChange).font(.headline)
+                            } else if day.state == .cannot || day.state == .leftOut, let asked = day.asked {
                                 Text("Claude suggested \(day.summary(asked, unit).lowercased()).")
                             }
                             Text(day.notes(unit).joined(separator: " "))
