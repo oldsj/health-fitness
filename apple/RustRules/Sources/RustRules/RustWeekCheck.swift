@@ -42,12 +42,15 @@ public struct RustWeekCheck: SuggestionCheck {
 
 extension RulesToday {
     /// Someone who wants one run a week starts running with one a week. A week with more isn't what they wanted, and on its
-    /// morning the app goes by that week (`HeldWeek`), so nobody has asked for only one.
+    /// morning the app goes by that week (`HeldWeek`), with the runs that are done. So nobody has asked for only one.
     fileprivate func isMixGuessed(for days: [AskedDay]) -> Bool {
-        let runs = Dictionary(grouping: days, by: \.day.weekStart).values.map { week in
-            week.reduce(0) { $0 + ($1.workouts?.count { $0.kind.isOwnRun } ?? 0) }
+        var runs = [input.day.weekStart: runsThisWeek]
+        for day in days {
+            // A day that nobody knows may have one.
+            runs[day.day.weekStart, default: 0] +=
+                day.workouts?.count { $0.kind == .race || $0.kind.isOwnRun } ?? 1
         }
-        return config.plan.isMixGuessed || runs.contains { $0 > 1 }
+        return config.plan.isMixGuessed || runs.values.contains { $0 > 1 }
     }
 }
 

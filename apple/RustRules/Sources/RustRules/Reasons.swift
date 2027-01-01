@@ -6,6 +6,7 @@ import Core
 ///
 /// **No `default` anywhere:** a new reason doesn't compile until somebody has said what it means and whether it is private.
 struct Reasons {
+    private let rules: RulesToday
     private let today: LocalDate
     private let unit: DistanceUnit
     /// What makes today an easy day or a day of rest, as the daily rules see it.
@@ -15,11 +16,10 @@ struct Reasons {
     private let hasPainStep: Bool
     /// They are sick, or reported a warning sign, and it isn't over.
     private let isIll: Bool
-    private let isEasyOnly: Bool
 
     init(_ rules: RulesToday) {
         let daily = DailyRules(rules.input, config: rules.config)
-        (today, unit) = (rules.input.day, rules.config.plan.unit)
+        (self.rules, today, unit) = (rules, rules.input.day, rules.config.plan.unit)
         // Every sign, also one that is too little by itself: the suggested day can add another to it.
         let easy = daily.fired.filter { [.takeItEasy, .runDown].contains($0.rule) }.flatMap(\.reasons)
         let groups = Set((easy + [.caution(points: 0, daily.caution.signs)]).flatMap(Self.groups))
@@ -29,7 +29,6 @@ struct Reasons {
         hasSoreSpot = rules.input.hasNewSoreSpot || daily.pain.contains { $0.state != .resolved }
         hasPainStep = daily.pain.contains { $0.limits.runStep != nil }
         isIll = daily.fired.contains { [.emergency, .ill].contains($0.rule) }
-        isEasyOnly = daily.fired.contains { $0.reasons.contains(.easyOnly) }
     }
 
     /// Each line once.
@@ -45,16 +44,17 @@ struct Reasons {
         case .day(let rule, let outside):
             let rule = RuleID(rule)
             return DayReason(
-                "\(text(outside)), because \(text(rule)).", rule: rule, group: group(rule, on: day))
+                "\(text(outside)), because \(text(rule, on: day)).", rule: rule, group: group(rule, on: day))
         case .week(let rule):
+            // No rule for what only the week says. The user was told of that, and not of what the daily rule about the
+            // same may find on the day, such as a hard run the day before.
             return switch rule {
-            case .hardDaysApart:
-                DayReason("It comes right after a hard day, or right before one.", rule: .spacing)
+            case .hardDaysApart: DayReason("It comes right after a hard day, or right before one.")
             case .freshLegs:
                 DayReason("It's a hard run on legs that are tired from the day before.", rule: .spacing)
             case .liftsApart: DayReason("It makes two days of lifting in a row.")
             case .noLiftOnLongRun: DayReason("It puts a lift on the day of a long run.")
-            case .restDays: DayReason("It leaves too few rest days in that week.", rule: .restDue)
+            case .restDays: DayReason("It leaves too few rest days in that week.")
             case .freeDays: DayReason("It's more than you have free that day.")
             }
         case .noDistance: return DayReason("The app can't tell how far this run goes.")
@@ -67,6 +67,9 @@ struct Reasons {
         case .tooEarly: return DayReason("It's early for this. A few regular weeks come first.")
         case .raceDay: return DayReason("It's the day of your race.")
         case .raceWeek: return DayReason("Runs should be short in the last week before your race.")
+        case .costsRace:
+            return DayReason(
+                "Your race would be one run more than you were told to do.", group: .painAndIllness)
         case .alreadyTrained: return DayReason("You already trained that day.", rule: .alreadyTrained)
         case .checkIn:
             return DayReason(
@@ -74,10 +77,10 @@ struct Reasons {
                     ? "It fits if nothing hurts this morning."
                     : "It fits if nothing hurts on all the mornings until then.", group: .painAndIllness)
         case .notKnown:
-            // On a later day also because nobody knows how long they will be sick.
+            // On a later day also because nobody knows how long they will be sick, or how a sore spot will be.
             return DayReason(
-                "It depends on something that the app doesn't know yet.", group: isIll ? .painAndIllness : nil
-            )
+                "It depends on something that the app doesn't know yet.",
+                group: isIll || hasSoreSpot ? .painAndIllness : nil)
         }
     }
 
@@ -111,18 +114,20 @@ struct Reasons {
         }
     }
 
-    private func text(_ rule: RuleID) -> String {
+    private func text(_ rule: RuleID, on day: LocalDate) -> String {
         switch rule {
         case .emergency: "you reported a warning sign"
-        case .ill: isEasyOnly ? "your doctor said only easy for now" : "you're sick, or just were"
+        case .ill: illness(on: day)
         case .stop: "a sore spot has to rest"
         case .alreadyTrained: "you already trained"
-        case .gettingWorse: "a sore spot got worse"
+        case .gettingWorse:
+            rules.input.hasNewSoreSpot
+                ? "you have a new sore spot that isn't described on your phone yet" : "a sore spot got worse"
         case .afterRace: "your race was only just before"
         case .restDue: "it's time for a rest day"
         case .runDown: "your body needs rest"
         case .takeItEasy: "it should be an easy day"
-        case .spacing: "the day before may have been hard"
+        case .spacing: "it comes right after a hard day"
         case .painLimits: "of a sore spot"
         case .distanceCap: "your longest run grows in small steps"
         case .backFromBreak: "you're still building up"
@@ -130,6 +135,16 @@ struct Reasons {
         case .time: "there isn't more time"
         case .oldData: "the app hasn't seen your latest workouts"
         }
+    }
+
+    /// The rule about being sick is also the one for the days after a warning sign.
+    private func illness(on day: LocalDate) -> String {
+        let it = rules.input.wellbeing.status(
+            on: day, training: rules.input.log, config: rules.config.pain)
+        if it.isIll { return "you're sick, or just were" }
+        if it.isEasyOnly { return "your doctor said only easy for now" }
+        return it.wasEmergency
+            ? "it's your first day back after a warning sign" : "you're sick, or just were"
     }
 
     /// Down, so that rounding never breaks a limit.
@@ -148,7 +163,7 @@ struct Reasons {
         case .emergency, .ill, .stop, .gettingWorse, .painLimits: .painAndIllness
         // Nobody knows the nights and the mornings until a later day, so there it is from a sore spot or from the training.
         case .runDown, .takeItEasy: day == today ? cautionToday : hasSoreSpot ? .painAndIllness : nil
-        case .distanceCap: hasPainStep ? .painAndIllness : nil
+        case .distanceCap: hasSoreSpot || hasPainStep ? .painAndIllness : nil
         case .alreadyTrained, .afterRace, .restDue, .spacing, .backFromBreak, .raceWeek, .time, .oldData: nil
         }
     }

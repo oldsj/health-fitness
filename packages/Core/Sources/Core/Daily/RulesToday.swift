@@ -9,6 +9,16 @@ public struct RulesToday: Hashable, Sendable {
     /// The days that the user has off, and the rest days that they kept.
     public let daysOff: Set<LocalDate>
     public let maxTrainDays: Int
+
+    /// From Monday until now. A day before today that nobody knows counts as at least one: unknown is not zero.
+    public var runsThisWeek: Int {
+        let (today, log) = (input.day, input.log)
+        return (0...6).map { today.adding(days: -$0) }.filter { $0 >= today.weekStart }.reduce(0) {
+            all, day in
+            let isUnknown = day < today && (log[day] == nil || log.isOpen(day))
+            return all + max(log[day]?.runs ?? 0, isUnknown ? 1 : 0)
+        }
+    }
 }
 
 extension PickInputs {

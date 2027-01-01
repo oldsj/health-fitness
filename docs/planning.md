@@ -70,7 +70,7 @@ The rules that pick a workout check each day of the proposal in order, as if the
 
 - **The week is held to it** as with ["Keep my days"](recommendation.md#a-missed-day): the days that were taken, and the others as they stood at the tap. **So something missed in such a week doesn't move to another day.** The next week is the app's own again.
 - **Each pick asks every rule first,** and then puts in the lengths and steps that were taken, as far as the limits of the day go: those with the taken week, and those of the app's own week. A stop, being ill and the other rules about the body leave only their own version. It is never longer if that alone would make today a day to take it easy.
-- **What a word warned of doesn't change the day again,** if it was a rest day, hours between workouts or little time. What is about how somebody is that day, such as being tired, counts anew each morning, unless they used the suggestion on that day. Every rule that is against the day is asked, not only the one that the app names: seven days in a row, accepted on Wednesday, don't hide a bad night on Friday.
+- **What a word warned of doesn't change the day again,** if it was a rest day, hours between workouts or little time. What is about how somebody is that day, such as being tired, counts anew each morning, unless they used the suggestion on that day. Every rule that is against the day is asked, not only the one that the app names: seven days in a row, accepted on Wednesday, don't hide a bad night on Friday. And the rule has to have the same reason: whoever accepted a hard run on legs that are tired from Thursday's lift hasn't accepted one after a hard ride on Thursday.
 - **Next Monday, on a Sunday,** is in no week yet, and is shown as taken only if no rule about the body is on and no sore spot rules that kind out.
 - **A later choice by hand comes on top,** and so does a move. "Back to the app's pick" is offered on a day that was taken against a rule, and then gives what the rules would rather have.
 - **Not good yet:** if a rule that the word didn't name takes a hard run away on its morning, the app may plan a rest day and give only the reason for that, not that the run was taken away.
@@ -88,7 +88,7 @@ The rules that pick a workout check each day of the proposal in order, as if the
 | Word | When |
 | --- | --- |
 | **Fits** | It is inside every limit of that morning with both, and breaks no rule between days |
-| **Fits, but** | Only advice is against it: a rule of the week, easy days after being ill or a race, a run in the week before one, a week well over the usual one, longer than they have time for on that weekday, or this morning's caution. **Or only silence is against it, and that is never fine.** If all it needs is that the check-ins of a sore spot say that nothing hurts, that is the reason. Everything else is "not known" |
+| **Fits, but** | Only advice is against it: a rule of the week, easy days after being ill or a race, a run in the week before one or in its place, a week well over the usual one, longer than they have time for on that weekday, or this morning's caution. **Or only silence is against it, and that is never fine.** If all it needs is that the check-ins of a sore spot say that nothing hurts, that is the reason. Everything else is "not known" |
 | **Not possible** | Even with the best answers it is outside what a person can't go past by choosing something else: sore spots, the distance cap, a break, an emergency sign, race week and the time they have today. Or nobody knows how far the run goes, or there is a race on that day |
 | No word | It is a race, or the day isn't clear: its workout or its length is missing, it is longer than a day or 1,000 km, or nobody can read it |
 
@@ -113,7 +113,7 @@ What it does with a plan:
 - **How long it takes** follows from the same pace. Without one, a run on a day with a limit on time is "not known".
 - **A run is long by how far it goes,** whatever the plan calls it: at least 80% of the longest and 1.2 times the usual one.
 - **A week more than `week_step` over the usual one** never just "fits". That is the 10%, or 1.5 km if that is more, that the app's own weeks may grow by. Nor does a day on which this week's running or load is so far over the usual that it is [a caution point](recommendation.md#caution-points), and on Relaxed a week over the usual load. Without a usual week it is "not known".
-- **A race counts for the days around it,** the one they train for and one that is only in the plan: light lifts and then none before it, and easy days after it. Without its distance it counts as a marathon. **Another run on its day isn't possible,** nor is a long run in the 7 days before it.
+- **A race counts for the days around it,** the one they train for and one that is only in the plan: light lifts and then none before it, and easy days after it. Without its distance it counts as a marathon. **Another run on its day isn't possible,** nor is a long run in the 7 days before it. Where someone qualified set how many runs 7 days may have, the race is one of them. A run that leaves none for it "fits, but", because [a person can choose it all the same](recommendation.md#after-seeing-someone).
 - **A lift** says nothing about how heavy it is. On a day that allows only a light one, or spares a sore spot, the app sees to it and says so: "fits, but". It counts as leg lifting, also a short one. Without minutes it takes what time is left.
 - **A walk is rest,** unless it is longer than 90 minutes. It may stand beside anything.
 - **A share of the week** is taken of the week that is asked about, from Monday to Sunday, with what was done and without what isn't possible. With one or two runs in it, it is taken of the usual week before the joint was sore, if that is more, [as in the app's own weeks](recommendation.md#pain-and-injuries).
@@ -145,7 +145,8 @@ What it does with a plan:
 | --- | --- |
 | **A lift is a light or a short one** | It counts as a full one |
 | **The user wants rides instead of runs for now** | Each run "fits, but", and the line says so |
-| **Somebody wants only one run a week,** and the suggestion has more | The careful start asks for two a week, as for everybody else |
+| **Somebody wants only one run a week,** and a week has more. What is done counts, and a day that nobody knows counts as a run | The careful start asks for two a week, as for everybody else |
+| **A run is dated tomorrow,** because the person flew west after it | It counts from tomorrow on. The app's own pick doesn't know of it before that either |
 | **A rest day is open,** because another day was missed or recovery is very good | It isn't one of their days: "fits, but" |
 | **The plan to a race is on hold** for a sore spot | The race still counts for the days around it |
 | **A run has a time and a distance** | The distance counts, as in the run that the app would make. For a ride, a walk or a lift the time does |
@@ -153,9 +154,10 @@ What it does with a plan:
 | **A short run that nobody planned** | It counts as one of the week's runs |
 
 - **The time of a weekday is advice.** Nobody can tell the app yet that today has less.
-- **Each reason has a line, the daily rule behind it, and the group that it is [shared](questions.md) with** (`Reasons.swift` in `apple/RustRules`). One from pain, being ill, sleep or the heart names its group, also if it is only part of why. If it is from two groups, the more private one is named.
+- **Each reason has a line, the daily rule behind it, and the group that it is [shared](questions.md) with** (`Reasons.swift` in `apple/RustRules`). One from pain, being ill, sleep or the heart names its group, also if it is only part of why. If it is from two groups, the more private one is named. With a sore spot, so do "not known" and the distance cap.
+- **Only a reason that is a daily rule has the rule.** It is kept with the day, so [that rule doesn't change the day again](#what-is-used). "Right before a race" and "too few rest days in that week" have none: whoever was told of the race knew nothing of a hard ride on the day before.
 - **"It fits if nothing hurts on all the mornings until then"** is the line when only check-ins are missing.
-- **The test that matters** (`MorningTests`): invented people of 12 kinds on a real database get random plans. Each day that fits is then put to Swift's own daily rules on its morning, with the days before it done, and none may be forbidden there. So it also finds a value that got lost on the way.
+- **The test that matters** (`MorningTests`): invented people of 13 kinds on a real database get random plans. Each day that fits is then put to Swift's own daily rules on its morning, with the days before it done, and none may be forbidden there. So it also finds a value that got lost on the way.
 
 ## Three ways to it
 

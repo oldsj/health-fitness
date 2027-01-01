@@ -11,7 +11,7 @@ import Testing
 
 private enum Who: CaseIterable {
     case healthy, relaxed, aggressive, knee, kneeForWeeks, shin, seenByPhysio, ill, justWell, afterBreak,
-        raceSoon, littleTime
+        raceSoon, littleTime, oneRunAWeek
 }
 
 @Test func whatFitsIsNeverForbiddenOnItsOwnMorning() async throws {
@@ -31,7 +31,7 @@ private enum Who: CaseIterable {
 /// Random plans for one person, each with its words and then its mornings.
 private func wordsHold(for who: Who, _ seed: UInt64) async throws -> [String: Int] {
     var random = Random(state: seed)
-    let km = Double(random.int(4...9))
+    let km = who == .oneRunAWeek ? 4 : Double(random.int(4...9))
     let phone = try await invented(who, &random, km: km)
     let known = try phone.known()
     let rules = try #require(known.rulesToday, "\(who)")
@@ -74,6 +74,7 @@ private func wordsHold(for who: Who, _ seed: UInt64) async throws -> [String: In
 }
 
 private func invented(_ who: Who, _ random: inout Random, km: Double) async throws -> Phone {
+    if who == .oneRunAWeek { return try await .oneRunAWeek(withThisMonday: random.chance(70)) }
     let isLate = who == .afterBreak
     let source = SomeHealth(
         &random, days: random.int(40...85), daysOff: isLate ? random.int(9...35) : 0, km: km)
@@ -98,7 +99,7 @@ private func invented(_ who: Who, _ random: inout Random, km: Double) async thro
         return spot
     }
     switch who {
-    case .healthy, .relaxed, .aggressive, .afterBreak, .littleTime: break
+    case .healthy, .relaxed, .aggressive, .afterBreak, .littleTime, .oneRunAWeek: break
     case .knee: try phone.openSpot(random.pick([.knee, .calf, .hip, .lowerBack, .shoulder]))
     case .kneeForWeeks:
         _ = try sore(random.pick([.knee, .calf, .backOfHeel, .shoulder]), for: random.int(8...25))
@@ -144,6 +145,50 @@ private func somePlan(_ random: inout Random, km: Double) -> [Proposal.Workout] 
     }
 }
 
+// MARK: One run a week
+
+/// They wanted one run a week, so the start with walking breaks counted weeks with one. In a week with two it asks for two,
+/// and no week had that yet. What was done this week is one of the two.
+@Test func aSecondRunInTheWeekOfSomebodyWhoWantsOneNeedsWalkingBreaks() async throws {
+    func friday(_ phone: Phone, thursday: [Proposal.Workout]? = []) throws -> DayWord? {
+        let run = Proposal.Workout(.runEasy, length: .init(meters: 3_000))
+        let days = (0..<5).map { ahead in
+            AskedDay(
+                day: today.adding(days: ahead), workouts: ahead == 2 ? [run] : ahead == 1 ? thursday : [])
+        }
+        return try RustWeekCheck().words(for: days, phone.known())[today.adding(days: 2)]
+    }
+    func needsBreaks(_ word: DayWord?) -> Bool {
+        if case .notPossible(let why) = word { why.contains { $0.rule == .backFromBreak } } else { false }
+    }
+    let (second, first) = (try await Phone.oneRunAWeek(), try await Phone.oneRunAWeek(withThisMonday: false))
+    #expect(try needsBreaks(friday(second)) && !needsBreaks(friday(first)))
+    // Nobody knows what Thursday has, or what Monday and Tuesday had.
+    #expect(try needsBreaks(friday(first, thursday: nil)))
+    let rules = try #require(try first.known().rulesToday)
+    var input = rules.input
+    input.log.through = today.adding(days: -3)
+    let late = RulesToday(
+        input: input, config: rules.config, freeDays: rules.freeDays, daysOff: rules.daysOff,
+        maxTrainDays: rules.maxTrainDays)
+    #expect(rules.runsThisWeek == 0 && late.runsThisWeek == 2)
+
+    // What the app itself has on that morning, if Friday's run was taken all the same.
+    try second.suggest([2: #"{"kind": "run_easy", "meters": 3000}"#])
+    let flow = SuggestionFlow(second.store, second.file, in: zone, check: AllFits())
+    let shown = try #require(try flow.look(second.known(at: later(2))))
+    #expect(try flow.use(shown, now: later(3)) == .used)
+    try await second.read(SomeHealth(mondaysWithThisOne: true), at: later(2 * 86_400))
+    #expect(try second.known(at: later(2 * 86_400 + 1)).decide().pick.run?.isRunWalk == true)
+}
+
+/// As if nothing were ever against it, to see what the app does by itself.
+private struct AllFits: SuggestionCheck {
+    func words(for days: [AskedDay], _ known: Known) -> [LocalDate: DayWord] {
+        .init(uniqueKeysWithValues: days.map { ($0.day, .fits) })
+    }
+}
+
 // MARK: The morning
 
 /// What the app's own rules have against it on that morning, with the days before done as planned.
@@ -154,8 +199,7 @@ private func forbidden(
     after done: [(day: LocalDate, workouts: [Core::Workout])], _ asked: [AskedDay], _ maker: WorkoutMaker,
     hurts: Bool?
 ) -> String? {
-    var input = rules.input
-    let config = rules.config
+    var (input, config) = (rules.input, rules.config)
     for (day, workouts) in done { input.log.add(workouts, on: day, config.training) }
     // Health was read that morning.
     input.log.through = max(input.log.through, day)
@@ -198,12 +242,14 @@ private func forbidden(
             return record
         }
     }
-    var daily = DailyRules(input, config: config)
-    // A joint's share is of the whole week, and of the usual one before it was sore if that has two runs at most.
     let week = (0..<7).map { day.weekStart.adding(days: $0) }
     let runs = asked.filter { week.contains($0.day) && $0.day >= day }.flatMap { $0.workouts ?? [] }
         .compactMap(maker.whole).compactMap(\.run?.km)
     let before = input.log.days.filter { week.contains($0.day) && $0.day < day }
+    // Only a week with one run is the week of somebody who wants one (`HeldWeek`).
+    if runs.count + before.reduce(0, { $0 + $1.runs }) != 1 { config.plan.isMixGuessed = true }
+    var daily = DailyRules(input, config: config)
+    // A joint's share is of the whole week, and of the usual one before it was sore if that has two runs at most.
     let usual = input.pain.compactMap(\.issue.before.usualWeekKm).min()
     daily.setWeek(
         km: runs.reduce(0, +) + before.reduce(0) { $0 + $1.runKm },

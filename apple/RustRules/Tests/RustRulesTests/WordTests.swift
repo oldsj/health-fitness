@@ -100,6 +100,21 @@ private func isPossible(_ word: DayWord?) -> Bool {
     }
     #expect(has(afterLift, .spacing, nil))
 
+    // A new sore spot from the watch, and the first day after a warning sign that a doctor cleared.
+    let new = try word(today: run) { $0.hasNewSoreSpot = true }
+    #expect(
+        has(new, .gettingWorse, .painAndIllness)
+            && new!.reasons.contains { $0.line.contains("new sore spot") })
+    let cleared = Report(
+        at: now.addingTimeInterval(-86_400), deviceID: "phone",
+        cleared: .init(.doctor, day: rules.input.day, at: now.addingTimeInterval(-3_600)))
+    let back = try word(today: quick) {
+        $0.wellbeing.days.append(WellbeingDay(day: yesterday, emergencies: [.chestPain: [cleared]]))
+    }
+    #expect(
+        has(back, .ill, .painAndIllness)
+            && back!.reasons.contains { $0.line.contains("after a warning sign") })
+
     // Sick, now or until just now.
     let ill = try await Phone.runner()
     try ill.say(.ill)
@@ -114,6 +129,11 @@ private func isPossible(_ word: DayWord?) -> Bool {
     try sore.openSpot(.knee)
     #expect(try has(sore.word(.init(.runQuality, session: .threshold)), .painLimits, .painAndIllness))
     #expect(try has(sore.word(), .painLimits, .painAndIllness))
+    // One that no run touches, which Claude may know nothing of all the same.
+    let shoulder = try await Phone.runner()
+    try shoulder.openSpot(.shoulder)
+    let farWithIt = try shoulder.word(.init(.runEasy, length: .init(meters: 42_000)))
+    #expect(has(farWithIt, .distanceCap, .painAndIllness) && !has(farWithIt, .distanceCap, nil))
     // One that still hurts a little: all that a later day needs is that it goes on like that.
     let better = try await Phone.runner()
     let knee = try better.openSpot(.knee, daysAgo: 14)
@@ -147,6 +167,68 @@ private func isPossible(_ word: DayWord?) -> Bool {
     // The user asked for rides.
     let rides = try await Phone.runner { $0.ridesForRuns = true }
     #expect(try rides.word()!.reasons.contains { $0.line.contains("rides instead") })
+}
+
+/// On the day itself a rule only leaves alone what the user was told of it days before. So a reason has the rule only if it
+/// was that rule, and not if it was the race of the next day or the number of days in that week.
+@Test func whoeverWasToldOfSomethingElseHearsOfAHardDayBefore() async throws {
+    let easy = #"{"effort": "easy", "seconds": 600}"#
+    let steps = #"[{"repeats": 1, "steps": [\#(easy), {"effort": "threshold", "seconds": 720}, \#(easy)]}]"#
+    /// They take a hard run on Friday, and hear only of the race on Saturday or of Thursday's lift.
+    func friday(hasRace: Bool, thursday: HealthWorkout) async throws -> (
+        told: [DayReason], pick: Recommendation
+    ) {
+        let phone = try await Phone.runner()
+        if hasRace {
+            let race = RaceGoal(km: 10, day: today.adding(days: 3), setOn: today)
+            try phone.store.write(now: now) { try $0.setRace(race) }
+        }
+        try phone.suggest([
+            1: #"{"kind": "\#(hasRace ? "rest" : "lift")"}"#,
+            2: #"{"kind": "run_quality", "steps": \#(steps)}"#,
+        ])
+        let flow = SuggestionFlow(phone.store, phone.file, in: zone, check: RustWeekCheck())
+        let shown = try #require(try flow.look(phone.known(at: later(2))))
+        let word = try #require(
+            shown.days.first { $0.day == today.adding(days: 2) && $0.state == .taken }?.word)
+        #expect(try flow.use(shown, now: later(3)) == .used)
+        let morning = later(2 * 86_400 - 3_600)
+        try await phone.read(SomeHealth(new: [thursday]), at: morning)
+        try phone.store.write(now: morning) { try $0.saveFeel(.fine, on: Day(today.adding(days: 2))) }
+        return (word.reasons, try phone.known(at: morning.addingTimeInterval(1)).decide())
+    }
+    let ride = HealthWorkout(.ride, daysAgo: -1, minutes: 60, effort: 9)
+    let race = try await friday(hasRace: true, thursday: ride)
+    #expect(race.told.contains { $0.line.contains("right before one") && $0.rule == nil })
+    #expect(race.pick.rulesFired.contains { $0.rule == .spacing } && race.pick.pick.kind != .quality)
+    let other = try await friday(hasRace: false, thursday: ride)
+    #expect(other.told.contains { $0.rule == .spacing } && other.pick.pick.kind != .quality)
+    // The lift is what they were told of.
+    let lift = HealthWorkout(.lift, daysAgo: -1, minutes: 45, effort: 5)
+    let same = try await friday(hasRace: false, thursday: lift)
+    #expect(same.pick.rulesFired.contains { $0.rule == .spacing } && same.pick.pick.kind == .quality)
+
+    // Six days in a row are the daily rule. Two are only too many for somebody who wants two.
+    let rules = try #require(try await Phone.runner().known().rulesToday)
+    func word(after days: Int, of most: Int) throws -> DayWord? {
+        var input = rules.input
+        for ago in 1...6 {
+            let day = today.adding(days: -ago)
+            input.log.forget(day)
+            guard ago <= days else { continue }
+            input.log.add(
+                rides: [Ride(id: "\(ago)", day: day, minutes: 40, isPlanned: true)],
+                config: rules.config.training)
+        }
+        let changed = RulesToday(
+            input: input, config: rules.config, freeDays: rules.freeDays, daysOff: rules.daysOff,
+            maxTrainDays: most)
+        return try RustWeekCheck().words(for: [AskedDay(day: today, workouts: [run])], changed, race: nil)[
+            today]
+    }
+    #expect(try has(word(after: 6, of: 7), .restDue, nil))
+    let only = try word(after: 2, of: 2)
+    #expect(!has(only, .restDue, nil) && only!.reasons.contains { $0.line.contains("too few rest days") })
 }
 
 @Test func aRaceCountsWithTheDaysAroundItAndHasNoWord() async throws {
@@ -189,23 +271,10 @@ private func isPossible(_ word: DayWord?) -> Bool {
 
 @Test func aSuggestionIsCheckedUsedAndThereTheNextMorning() async throws {
     let phone = try await Phone.runner()
-    func later(_ seconds: Double) -> Date { now.addingTimeInterval(seconds) }
-    func day(_ ahead: Int, _ workout: String) -> String {
-        #"{"day": "\#(today.adding(days: ahead).text)", "workouts": [\#(workout)]}"#
-    }
-    let days = [
-        day(1, #"{"kind": "run_easy", "meters": 4000}"#), day(2, #"{"kind": "rest"}"#),
-        day(4, #"{"kind": "run_easy", "meters": 42000}"#),
-    ]
-    let proposal = try Proposal.read(
-        JSON(
-            parsing: Data(
-                """
-                {"proposal_id": "\(RecordID.new().text)", "made_at": "\(Moment(now).text)", "made_on": "\(today.text)",
-                "from": "claude", "made_from": {"week_start": "\(today.weekStart.text)", "version": "invented", "days": []},
-                "weeks": [{"start": "\(today.weekStart.text)", "days": [\(days.joined(separator: ","))]}]}
-                """.utf8)))
-    try phone.store.write(now: later(1)) { _ = try $0.put(proposal, id: Proposal.id) }
+    try phone.suggest([
+        1: #"{"kind": "run_easy", "meters": 4000}"#, 2: #"{"kind": "rest"}"#,
+        4: #"{"kind": "run_easy", "meters": 42000}"#,
+    ])
 
     let flow = SuggestionFlow(phone.store, phone.file, in: zone, check: RustWeekCheck())
     let shown = try #require(try flow.look(phone.known(at: later(2))))

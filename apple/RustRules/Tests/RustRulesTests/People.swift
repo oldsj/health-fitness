@@ -39,6 +39,8 @@ struct Random {
 /// Runs, lifts, rides and walks on usual weekdays, now and then not, with a length of the day.
 struct SomeHealth: HealthSource {
     var all: [HealthWorkout] = []
+    /// What came in after the first time that Health was read.
+    var new: [HealthWorkout] = []
 
     init(_ random: inout Random, days: Int, daysOff: Int, km: Double) {
         let usual = (0..<7).map { _ in
@@ -57,12 +59,21 @@ struct SomeHealth: HealthSource {
         }
     }
 
+    init(new: [HealthWorkout]) { self.new = new }
+
+    /// 3 easy km every Monday for six weeks, and maybe this Monday too.
+    init(mondaysWithThisOne isThisOne: Bool) {
+        all = stride(from: 37, through: isThisOne ? 2 : 9, by: -7).map { ago in
+            HealthWorkout(.run, daysAgo: ago, minutes: 20, km: 3, effort: 3)
+        }
+    }
+
     func workouts(from: Date, to: Date) -> [HealthWorkout] {
         all.filter { from <= $0.start && $0.start < to }
     }
     func bookmark() -> Data { Data() }
     func changes(since bookmark: Data) -> (added: [HealthWorkout], deleted: [UUID], bookmark: Data) {
-        ([], [], bookmark)
+        (new, [], bookmark)
     }
     func effortChanges(since bookmark: Data?) -> (hasChanged: Bool, bookmark: Data) {
         (bookmark == nil, Data())
@@ -72,6 +83,17 @@ struct SomeHealth: HealthSource {
     func oldest() -> Date? { all.map(\.start).min() }
     func stillThere(of ids: Set<UUID>) -> Set<UUID> { ids.intersection(all.map(\.id)) }
 }
+
+extension HealthWorkout {
+    init(_ kind: Kind, daysAgo: Int, minutes: Double, km: Double? = nil, effort: Double) {
+        let start = now.addingTimeInterval(-Double(daysAgo) * 86_400 - 4 * 3_600)
+        self.init(
+            id: UUID(), kind: kind, start: start, end: start.addingTimeInterval(minutes * 60), timeZone: zone,
+            source: "com.example.app.watchkitapp", km: km, activeMinutes: minutes, effort: effort)
+    }
+}
+
+func later(_ seconds: Double) -> Date { now.addingTimeInterval(seconds) }
 
 struct Phone {
     let store: Store
@@ -87,8 +109,25 @@ struct Phone {
         week.mix = StartingMix.running.mix()
         change(&week)
         try store.write(now: now.addingTimeInterval(-60 * 86_400)) { [week] in try week.save($0) }
+        try await read(source)
+    }
+
+    func read(_ source: any HealthSource, at time: Date = now) async throws {
         try await HealthImport(into: store, from: source, file: file, own: "com.example.app").run(
-            now: now, in: zone)
+            now: time, in: zone)
+    }
+
+    /// Somebody who said "I haven't run" when they began, and wants one run a week.
+    static func oneRunAWeek(withThisMonday isThisOne: Bool = true) async throws -> Phone {
+        let phone = try await Phone(SomeHealth(mondaysWithThisOne: isThisOne)) { week in
+            (week.mix.long, week.mix.quality, week.mix.easy) = (0, 0, 1)
+            week.minutes = .init(repeating: 120, count: 7)
+        }
+        try phone.store.write(now: phone.before(38)) {
+            try $0.answer(Question.longestRunKm, .number(0), on: today.adding(days: -38))
+        }
+        try phone.say(.fine)
+        return phone
     }
 
     static func runner(_ change: (inout WeekSettings) -> Void = { _ in }) async throws -> Phone {
@@ -103,6 +142,23 @@ struct Phone {
 
     func say(_ feel: DayFeel.Feel, daysAgo: Int = 0) throws {
         try store.write(now: before(daysAgo)) { try $0.saveFeel(feel, on: Day(today.adding(days: -daysAgo))) }
+    }
+
+    /// A suggestion for this week, with one workout for each of these days ahead.
+    func suggest(_ workouts: [Int: String]) throws {
+        let days = workouts.sorted { $0.key < $1.key }.map { ahead, workout in
+            #"{"day": "\#(Day(today.adding(days: ahead)).text)", "workouts": [\#(workout)]}"#
+        }
+        let monday = Day(today.weekStart).text
+        let proposal = try Proposal.read(
+            JSON(
+                parsing: Data(
+                    """
+                    {"proposal_id": "\(RecordID.new().text)", "made_at": "\(Moment(now).text)", "made_on": "\(Day(today).text)",
+                    "from": "claude", "made_from": {"week_start": "\(monday)", "version": "invented", "days": []},
+                    "weeks": [{"start": "\(monday)", "days": [\(days.joined(separator: ","))]}]}
+                    """.utf8)))
+        try store.write(now: later(1)) { _ = try $0.put(proposal, id: Proposal.id) }
     }
 
     @discardableResult
@@ -123,5 +179,5 @@ struct Phone {
         }
     }
 
-    private func before(_ daysAgo: Int) -> Date { now.addingTimeInterval(Double(daysAgo) * -86_400) }
+    func before(_ daysAgo: Int) -> Date { now.addingTimeInterval(Double(daysAgo) * -86_400) }
 }

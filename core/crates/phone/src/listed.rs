@@ -188,6 +188,7 @@ pub enum RulesWhy {
     TooEarly,
     RaceDay,
     RaceWeek,
+    CostsRace,
     AlreadyTrained,
     CheckIn,
     NotKnown,
