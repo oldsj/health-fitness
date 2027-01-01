@@ -31,8 +31,24 @@ final class FakeServer: Sendable {
         var meanwhile: (@Sendable () -> Void)?
         /// What the keys of other users reach, by their Client IDs.
         var others: [String: FakeServer] = [:]
+        /// What `/v1/claude` goes by.
+        var claude = Claude()
         /// What came in, whole.
         var requests: [(URLRequest, body: String)] = []
+    }
+    /// The yes for Claude, as the real one keeps it.
+    struct Claude {
+        var list = 1
+        var isLinked = true
+        /// Of the last change, also to off.
+        var since: String?
+        var yes: (list: Int, share: JSON)?
+        private var changes = 0
+
+        mutating func change(_ yes: (list: Int, share: JSON)?) {
+            changes += 1
+            (self.yes, since) = (yes, "2026-03-18T17:00:00.\(100 + changes)Z")
+        }
     }
     let state = Mutex(State())
     let host = "\(UUID().uuidString.lowercased()).example.com"
@@ -86,7 +102,9 @@ final class FakeServer: Sendable {
             if let says = state.says {
                 said = says()
             } else {
-                let (status, answer) = Self.sync(request, body, &state)
+                let isClaude = request.url?.path() == "/v1/claude"
+                let (status, answer) =
+                    isClaude ? Self.claude(request, body, &state) : Self.sync(request, body, &state)
                 said = (status, ["Content-Type": "application/json"], answer.text)
                 said.headers["Date"] = state.date
             }
@@ -97,6 +115,35 @@ final class FakeServer: Sendable {
                 Data(said.body.utf8)
             )
         }
+    }
+
+    private static func claude(
+        _ request: URLRequest, _ body: Data, _ state: inout State
+    ) -> (Int, JSON) {
+        func error(_ name: String) -> JSON { .object(["error": .string(name)]) }
+        guard state.phones.contains(request.value(forHTTPHeaderField: "CF-Access-Client-Id") ?? "") else {
+            return (401, error("unauthorized"))
+        }
+        switch request.httpMethod {
+        case "DELETE": state.claude.change(nil)
+        case "PUT":
+            guard case .object(let fields)? = try? JSON(parsing: body), let share = fields["share"],
+                let since = fields["since"]
+            else { return (400, error("bad_request")) }
+            guard fields["list"] == state.claude.list.json else { return (409, error("other_list")) }
+            guard since == state.claude.since.map(JSON.string) ?? .null else {
+                return (409, error("changed"))
+            }
+            state.claude.change((state.claude.list, share))
+        default: break
+        }
+        let claude = state.claude
+        var said: [String: JSON] = [
+            "on": .bool(claude.yes?.list == claude.list), "list": claude.list.json,
+            "linked": .bool(claude.isLinked), "since": claude.since.map(JSON.string) ?? .null,
+        ]
+        if let yes = claude.yes { (said["share"], said["last_asked_at"]) = (yes.share, .null) }
+        return (200, .object(said))
     }
 
     private static func sync(_ request: URLRequest, _ body: Data, _ state: inout State) -> (Int, JSON) {

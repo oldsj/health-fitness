@@ -5,14 +5,17 @@ import Store
 public struct ServerAddress: Hashable, Sendable {
     let host: String
     let sync: URL
+    /// Whether Claude may ask, see `ClaudeAccess`.
+    let claude: URL
 
     /// - Parameter host: From the build settings, such as `training.example.com`, without `https://`: there is no other
     ///   way to it. Empty means that this build has no server.
     public init?(host: String?) {
         guard let host, host.wholeMatch(of: /[0-9A-Za-z]([0-9A-Za-z.\-]*[0-9A-Za-z])?(:[0-9]{1,5})?/) != nil,
-            let sync = URL(string: "https://\(host)/v1/sync")
+            let sync = URL(string: "https://\(host)/v1/sync"),
+            let claude = URL(string: "https://\(host)/v1/claude")
         else { return nil }
-        (self.host, self.sync) = (host.lowercased(), sync)
+        (self.host, self.sync, self.claude) = (host.lowercased(), sync, claude)
     }
 }
 
@@ -99,18 +102,27 @@ struct ServerCall: Sendable {
     func sync(
         _ changes: [ServerChange], store: RecordID?, cursor: Int, isWithoutReadings: Bool, key: ServerKey
     ) async throws -> Reply {
-        var request = URLRequest(url: address.sync)
-        request.httpMethod = "POST"
-        // Only here: `/v1/health` needs no sign-in, so nothing that asks for it may send these.
-        request.setValue(key.clientID, forHTTPHeaderField: "CF-Access-Client-Id")
-        request.setValue(key.clientSecret, forHTTPHeaderField: "CF-Access-Client-Secret")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
         let list = changes.map { #"{"base_version":\#($0.baseVersion),"record":\#($0.text)}"# }
         let skips = isWithoutReadings ? #""skips":["\#(Kind.healthDay.rawValue)"],"# : ""
         let body =
             #"{"store_id":"\#(store?.text ?? "")","cursor":\#(cursor),\#(skips)"changes":[\#(list.joined(separator: ","))]}"#
-        request.httpBody = Data(body.utf8)
+        let (data, response) = try await send("POST", body, to: address.sync, key: key)
+        return try Self.read(data, response, sent: changes.count, store: store, cursor: cursor)
+    }
+
+    func send(
+        _ method: String, _ body: String?, to url: URL, key: ServerKey
+    ) async throws -> (Data, HTTPURLResponse) {
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        // Only here: `/v1/health` needs no sign-in, so nothing that asks for it may send these.
+        request.setValue(key.clientID, forHTTPHeaderField: "CF-Access-Client-Id")
+        request.setValue(key.clientSecret, forHTTPHeaderField: "CF-Access-Client-Secret")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Data(body.utf8)
+        }
         let (data, response): (Data, URLResponse)
         do {
             (data, response) = try await session.data(for: request)
@@ -119,13 +131,11 @@ struct ServerCall: Sendable {
             throw ServerProblem.noConnection
         }
         guard let response = response as? HTTPURLResponse else { throw ServerProblem.oddAnswer }
-        return try Self.read(data, response, sent: changes.count, store: store, cursor: cursor)
+        return (data, response)
     }
 
-    /// Takes only what our server would say, whole. Anything else is no answer.
-    static func read(
-        _ data: Data, _ response: HTTPURLResponse, sent: Int, store: RecordID?, cursor: Int
-    ) throws -> Reply {
+    /// The fields of a 200 or a 409 from our server. Anything else is no answer.
+    static func fields(_ data: Data, _ response: HTTPURLResponse) throws -> [String: JSON] {
         switch response.statusCode {
         case 401: throw ServerProblem.unknownPhone
         case 429, 500...: throw ServerProblem.notNow
@@ -139,6 +149,14 @@ struct ServerCall: Sendable {
             throw ServerProblem.notUnderstood
         default: throw ServerProblem.oddAnswer
         }
+        return fields
+    }
+
+    /// Takes only what our server would say, whole.
+    static func read(
+        _ data: Data, _ response: HTTPURLResponse, sent: Int, store: RecordID?, cursor: Int
+    ) throws -> Reply {
+        let fields = try fields(data, response)
         let said = fields["store_id"].flatMap(RecordID.init(json:))
         if response.statusCode == 409 {
             guard fields["error"] == .string("store_changed"), let said else {
