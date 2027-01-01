@@ -77,6 +77,8 @@ Then it says three times what will happen, and waits for `yes`:
 2. **The restore test.** Your browser opens once for the sign-in. An invented phone syncs invented records, they are backed up, one is deleted, and the backup brings it back. It also opens the backup on your Mac with the key from 1Password. Then it cleans up.
 3. **Live.** The same files that lab just proved, with keys of its own. If an empty app holds the name already, the list says that it is replaced. Live stays empty, and no phone gets in.
 
+Claude stays shut out of both servers, and the script makes no application for it. Its address is tried signed out too, and `verify` says so if somebody switched it on.
+
 It ends with `All done`, or with `Stopped:` and what to do.
 
 ### 6. Afterwards (2 minutes)
@@ -86,7 +88,7 @@ It ends with `All done`, or with `Stopped:` and what to do.
 
 ## Before real data
 
-From then on Cloudflare holds a copy of your training data. So first, in about 10 minutes:
+From then on Cloudflare holds a copy of your training data, encrypted, and of a value a day for the readings from Apple Health that you say yes to in the app. So first, in about 10 minutes:
 
 - **Your login** gets a passkey (Touch ID), and the backup codes go in 1Password: [Dashboard](https://dash.cloudflare.com/), your profile icon > **My Profile > Authentication > Security Key Authentication > Add** ([Cloudflare](https://developers.cloudflare.com/fundamentals/user-profiles/2fa/)).
 - **Nobody else is in the account:** **Manage account > Members** shows only you ([Cloudflare](https://developers.cloudflare.com/fundamentals/manage-members/manage/)). A member could read what the server can.
@@ -121,7 +123,7 @@ A phone that is still let in then sends again what it has. So this brings back w
 
 ## At any time
 
-`./server/live/cloud.ts` alone lists what it can do. `verify live` tries every address signed out, and compares what is live with this repo. It changes nothing at Cloudflare. It needs a token that hasn't ended.
+`./server/live/cloud.ts` alone lists what it can do. `verify live` tries the server signed out, and compares what is live with this repo. It changes nothing at Cloudflare. It needs a token that hasn't ended.
 
 ## When something is different
 
