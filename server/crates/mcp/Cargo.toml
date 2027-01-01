@@ -6,6 +6,8 @@ publish = false
 description = "The protocol that Claude speaks with a server of tools: one message in, one answer out"
 
 [dependencies]
+# Already here, for the keys that `worker` checks tokens with.
+base64ct = { version = "=1.8.3", features = ["alloc"] }
 # The same one as in the `worker` crate.
 serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 

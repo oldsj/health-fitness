@@ -195,3 +195,64 @@ fn what_does_not_fit_is_refused() {
         (400, -32602)
     );
 }
+
+#[test]
+fn an_id_that_could_not_be_read_is_left_out() {
+    let no_id = [
+        "{",
+        "[]",
+        r#"{"jsonrpc": "2.0", "id": null, "method": "ping"}"#,
+    ];
+    for text in no_id {
+        let (_, refused) = done(read(Headers::default(), text.as_bytes(), &about()));
+        assert!(refused.get("error").is_some() && refused.get("id").is_none());
+    }
+    let (_, refused) = done(older(None, "nonsense", json!({})));
+    assert_eq!(refused["id"], 7);
+}
+
+#[test]
+fn a_name_in_base64_is_read_before_it_is_compared() {
+    let params = json!({ "name": "week", "_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+    }});
+    let body = message("tools/call", params).to_string();
+    let with = |name| {
+        let headers = Headers {
+            version: Some("2026-07-28"),
+            method: Some("tools/call"),
+            name: Some(name),
+        };
+        read(headers, body.as_bytes(), &about())
+    };
+    assert!(matches!(with("=?base64?d2Vlaw==?="), Message::Use { .. }));
+    // "today", something that isn't Base64, the other case, and no sign that it is Base64.
+    for name in [
+        "=?base64?dG9kYXk=?=",
+        "=?base64?week?=!",
+        "=?base64?*?=",
+        "=?BASE64?d2Vlaw==?=",
+        "d2Vlaw==",
+    ] {
+        assert_eq!(done(with(name)).1["error"]["code"], -32020, "{name}");
+    }
+}
+
+#[test]
+fn a_tool_gets_an_object_or_is_not_used() {
+    for wrong in [json!(null), json!([]), json!("2026-03-04"), json!(1)] {
+        let params = json!({ "name": "week", "arguments": wrong });
+        for asked in [
+            newest("tools/call", params.clone()),
+            older(None, "tools/call", params),
+        ] {
+            let (status, refused) = done(asked);
+            assert_eq!(
+                (status, &refused["error"]["code"]),
+                (400, &json!(-32602)),
+                "{wrong}"
+            );
+        }
+    }
+}

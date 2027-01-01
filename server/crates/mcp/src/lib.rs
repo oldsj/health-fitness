@@ -9,6 +9,7 @@
 #[cfg(test)]
 mod tests;
 
+use base64ct::{Base64, Encoding};
 use serde_json::{Map, Value, json};
 
 const NEWEST: &str = "2026-07-28";
@@ -109,10 +110,26 @@ fn refuse(status: u16, id: Value, code: i64, message: &str, data: Option<Value>)
     if let (Some(data), Some(error)) = (data, error.as_object_mut()) {
         error.insert("data".into(), data);
     }
+    let mut body = json!({ "jsonrpc": "2.0", "id": id, "error": error });
+    // One that couldn't be read is left out. Only plain JSON-RPC says null for that, and MCP has no such ID.
+    if let (true, Some(body)) = (id.is_null(), body.as_object_mut()) {
+        body.remove("id");
+    }
     Message::Done(Reply {
         status,
-        body: Some(json!({ "jsonrpc": "2.0", "id": id, "error": error })),
+        body: Some(body),
     })
+}
+
+/// Whether the `Mcp-Name` header has this name, which a client can also send as `=?base64?...?=`.
+fn is_named(header: Option<&str>, name: &str) -> bool {
+    let coded = header
+        .and_then(|header| header.strip_prefix("=?base64?"))
+        .and_then(|rest| rest.strip_suffix("?="));
+    match coded {
+        Some(coded) => Base64::decode_vec(coded).is_ok_and(|said| said == name.as_bytes()),
+        None => header == Some(name),
+    }
 }
 
 /// Reads one message.
@@ -172,7 +189,7 @@ pub fn read(headers: Headers<'_>, body: &[u8], about: &About) -> Message {
             let why = "`_meta` has to have the protocol version and the client's capabilities.";
             return refuse(400, id, BAD_PARAMS, why, None);
         }
-        let is_name_said = method != "tools/call" || headers.name == Some(name);
+        let is_name_said = method != "tools/call" || is_named(headers.name, name);
         if headers.version != said || headers.method != Some(method) || !is_name_said {
             return mismatch(id);
         }
@@ -189,10 +206,21 @@ pub fn read(headers: Headers<'_>, body: &[u8], about: &About) -> Message {
         if !tools.any(|tool| tool.get("name") == params.get("name")) {
             return refuse(200, id, BAD_PARAMS, "There is no such tool.", None);
         }
+        // They can be left out, but null is no object either.
         let sent = params.get("arguments").cloned();
+        let sent = sent.unwrap_or_else(|| json!({}));
+        if !sent.is_object() {
+            return refuse(
+                400,
+                id,
+                BAD_PARAMS,
+                "`arguments` has to be an object.",
+                None,
+            );
+        }
         return Message::Use {
             tool: name.into(),
-            sent: sent.unwrap_or_else(|| json!({})),
+            sent,
             asked,
         };
     }
