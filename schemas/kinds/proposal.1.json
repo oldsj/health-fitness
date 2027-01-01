@@ -1,0 +1,317 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/proposal.1.json",
+  "description": "A plan that waits for the user's yes. Only the server writes it, for Claude. It is data: the app's own rules check it, and nothing in it accepts it, marks something as done, or changes a limit or a stop. There is one at a time, because it always has the same ID.",
+  "$defs": {
+    "workout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "run_easy",
+            "run_quality",
+            "run_long",
+            "race",
+            "ride",
+            "lift",
+            "walk",
+            "rest"
+          ]
+        },
+        "session": {
+          "enum": [
+            "quick",
+            "steady",
+            "short_repeats",
+            "pyramid",
+            "threshold",
+            "long_repeats",
+            "race_pace"
+          ]
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "meters": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300000
+        },
+        "thousandths_of_a_mile": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 186000
+        },
+        "steps": {
+          "description": "What repeats, in order. Two steps take turns.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "repeats",
+              "steps"
+            ],
+            "properties": {
+              "repeats": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 99
+              },
+              "steps": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "effort"
+                  ],
+                  "properties": {
+                    "effort": {
+                      "enum": [
+                        "warm_up",
+                        "easy",
+                        "walk",
+                        "run",
+                        "quick",
+                        "steady",
+                        "threshold",
+                        "race_pace",
+                        "hard",
+                        "cool_down"
+                      ]
+                    },
+                    "seconds": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 86400
+                    },
+                    "meters": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 300000
+                    },
+                    "thousandths_of_a_mile": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 186000
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "workout_id": {
+          "description": "Which of the user's lift workouts. Without it the app takes the one that is due.",
+          "$ref": "../common.json#/$defs/id"
+        },
+        "is_light": {
+          "description": "The app has this workout lighter than usual, and it stays so. The server copies it from the plan: Claude can't set it or take it off.",
+          "const": true
+        },
+        "is_short": {
+          "const": true
+        },
+        "exercises": {
+          "description": "What is different in the lift from the user's own workout. There is no weight here: the lifting rules set it.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "exercise_id"
+            ],
+            "properties": {
+              "exercise_id": {
+                "$ref": "../common.json#/$defs/id"
+              },
+              "new_exercise_id": {
+                "$ref": "../common.json#/$defs/id"
+              },
+              "sets": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10
+              },
+              "is_left_out": {
+                "const": true
+              }
+            }
+          }
+        },
+        "from_day": {
+          "description": "The day that the app has it on, if the proposal moves it.",
+          "$ref": "../common.json#/$defs/day"
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "proposal_id",
+    "made_at",
+    "made_on",
+    "from",
+    "made_from",
+    "weeks"
+  ],
+  "properties": {
+    "proposal_id": {
+      "description": "New for each proposal. The answer to it has this ID.",
+      "$ref": "../common.json#/$defs/id"
+    },
+    "made_at": {
+      "$ref": "../common.json#/$defs/moment"
+    },
+    "made_on": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "from": {
+      "enum": [
+        "claude"
+      ]
+    },
+    "says": {
+      "description": "One sentence from Claude, at most 200 characters. Shown as text, and it changes nothing.",
+      "$ref": "../common.json#/$defs/text"
+    },
+    "made_from": {
+      "description": "The plan as Claude saw it, from that day to Sunday. If the app has something else for one of these days by now, the proposal is from an old week, and the app says so. A day that isn't here wasn't known.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "week_start",
+        "version",
+        "days"
+      ],
+      "properties": {
+        "week_start": {
+          "$ref": "../common.json#/$defs/day"
+        },
+        "version": {
+          "$ref": "../common.json#/$defs/text"
+        },
+        "days": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "day",
+              "workouts"
+            ],
+            "properties": {
+              "day": {
+                "$ref": "../common.json#/$defs/day"
+              },
+              "workouts": {
+                "description": "None on a day off.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "run_easy",
+                        "run_quality",
+                        "run_long",
+                        "race",
+                        "ride",
+                        "lift",
+                        "walk",
+                        "rest"
+                      ]
+                    },
+                    "session": {
+                      "enum": [
+                        "quick",
+                        "steady",
+                        "short_repeats",
+                        "pyramid",
+                        "threshold",
+                        "long_repeats",
+                        "race_pace"
+                      ]
+                    },
+                    "seconds": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "meters": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "is_light": {
+                      "const": true
+                    },
+                    "is_done": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "weeks": {
+      "description": "Only the days that it is about. Every other day stays as the app has it.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "start",
+          "days"
+        ],
+        "properties": {
+          "start": {
+            "$ref": "../common.json#/$defs/day"
+          },
+          "days": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "day",
+                "workouts"
+              ],
+              "properties": {
+                "day": {
+                  "$ref": "../common.json#/$defs/day"
+                },
+                "workouts": {
+                  "description": "What is still to be done on that day. What was done already isn't in it, and stays.",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/workout"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

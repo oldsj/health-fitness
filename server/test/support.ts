@@ -55,6 +55,7 @@ const config = {
   vars: {
     ...settings.vars,
     ...{ ACCESS_TEAM: access.team, ACCESS_AUD: access.aud, ACCESS_PHONE_AUD: access.phoneAud },
+    ACCESS_CLAUDE_AUD: access.claudeAud,
   },
   main: "test/world.js",
   alias: { "built-worker": `./${main}` },
@@ -228,6 +229,27 @@ export async function call(...request: Parameters<typeof send>): Promise<Answer>
     body: isJson ? JSON.parse(text) : null,
   };
 }
+
+/** Every route that needs a phone or the operator. Claude's own needs somebody else. */
+export const guarded = (id: string = crypto.randomUUID()): string[] => [
+  "POST /v1/sync",
+  "GET /v1/export",
+  "GET /v1/devices",
+  `DELETE /v1/devices/${id}`,
+  "DELETE /v1/account",
+  "GET /v1/claude",
+  "PUT /v1/claude",
+  "DELETE /v1/claude",
+  "GET /v1/ops/status",
+  "POST /v1/ops/devices",
+  "POST /v1/ops/backups",
+  "POST /v1/ops/restores",
+  `PUT /v1/ops/users/${id}/store`,
+  `PUT /v1/ops/users/${id}/person`,
+  `DELETE /v1/ops/users/${id}/person`,
+  `DELETE /v1/ops/stores/${id}`,
+  `DELETE /v1/ops/devices/${id}`,
+];
 
 /** An operator's request: signed in with Access, and with the key. */
 export const asOperator = (route: string, body?: unknown): Promise<Answer> =>

@@ -4,6 +4,7 @@ use crate::{
     input::Period,
     listed::LISTED,
     open::{Key, Open, Seen, Shared},
+    propose::Last,
     standing::{Held, SAID, Said},
 };
 use records::json;
@@ -136,6 +137,11 @@ impl<'a> Reader<'a> {
             held: Held::read(&body),
             body: open.see(&body, self.shared)?,
         })
+    }
+
+    /// The last proposal. What Claude said in it stays in there.
+    pub fn proposal(&self, today: Day) -> Option<Last> {
+        Last::read(self.records, today)
     }
 
     pub fn unreadable(&self) -> usize {

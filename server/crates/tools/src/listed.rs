@@ -83,8 +83,11 @@ pub(crate) const LISTED: Named = &[
     ("pick", PICK),
     ("pick_start", PICK_START),
     ("profile", PROFILE),
+    // Claude's own. `propose.rs` reads them by itself, and says only what our own code has words for.
+    ("proposal", Never),
+    ("proposal_answer", Never),
     ("result", Never),
-    ("routine_version", Never),
+    ("routine_version", ROUTINE),
     ("run_effort", Never),
     ("run_session", RUN_SESSION),
     ("track_event", Never),
@@ -143,12 +146,10 @@ const FEEL: Open = Fields(&[
     (
         "feel",
         Fields(&[
+            // All of it under one switch: a day that says "fine" or "tired" here would also say who isn't ill.
             (
                 "value",
-                Either(&[
-                    Word(&["fine", "tired"]),
-                    With(PainAndIllness, &Word(&["ill"])),
-                ]),
+                With(PainAndIllness, &Word(&["fine", "tired", "ill"])),
             ),
             ("at", Never),
             ("device_id", Never),
@@ -161,7 +162,7 @@ const EXERCISE: Open = Fields(&[
     ("name", Typed),
     ("rules", EXERCISE_RULES),
     ("track_scope", Never),
-    ("archived", Never),
+    ("archived", Flag),
     ("note", Never),
 ]);
 const EXERCISE_RULES: Open = Fields(&[
@@ -179,6 +180,49 @@ const EXERCISE_RULES: Open = Fields(&[
     ("successes_per_step", Never),
     ("rest_s", Never),
     ("rest_miss_s", Never),
+]);
+
+/// What is in each of the person's lift workouts. They typed its name, so an answer counts them instead.
+const ROUTINE: Open = Fields(&[
+    ("number", Key),
+    (
+        "workouts",
+        List(&Fields(&[
+            ("id", Key),
+            ("name", Typed),
+            ("slots", List(&SLOT)),
+            ("minutes", Never),
+        ])),
+    ),
+]);
+const SLOT: Open = Fields(&[
+    ("id", Never),
+    ("exercise_id", Key),
+    ("track_id", Never),
+    (
+        "target",
+        Fields(&[("low", Number), ("seconds", Flag), ("high", Number)]),
+    ),
+    (
+        "scheme",
+        Tagged(
+            "style",
+            &[
+                ("straight", Fields(&[("style", Never), ("sets", Number)])),
+                (
+                    "top_backoff",
+                    Fields(&[("style", Never), ("sets", Number), ("target", Never)]),
+                ),
+                (
+                    "ramp",
+                    Fields(&[("style", Never), ("percents", List(&Number))]),
+                ),
+            ],
+        ),
+    ),
+    ("optional", Never),
+    ("size", Never),
+    ("backoff_drop", Never),
 ]);
 
 const GOAL: Open = Fields(&[
@@ -255,7 +299,7 @@ const LIFT_EVENT: Open = Tagged(
 const LIFT_START: Open = Fields(&[
     ("day", Day),
     ("tz", Never),
-    ("workout_id", Never),
+    ("workout_id", Key),
     ("workout_name", Never),
     ("gym", Never),
     ("mode", Never),
@@ -695,11 +739,16 @@ const RULE_REASON: Open = Cases(&[
             SleepAndHeart,
             &Fields(&[
                 ("_0", Word(&["recoveryLow", "recoveryVeryLow"])),
-                ("_1", Word(&["relaxed", "normal", "aggressive"])),
+                // A setting, which the page doesn't name.
+                ("_1", Never),
             ]),
         ),
     ),
-    ("nothingSaysFine", With(SleepAndHeart, &EMPTY)),
+    // No full score, and nobody said that they feel fine. So it needs both.
+    (
+        "nothingSaysFine",
+        With(SleepAndHeart, &With(PainAndIllness, &EMPTY)),
+    ),
     ("hardRunYesterday", EMPTY),
     ("heavyLegsYesterday", EMPTY),
     ("yesterdayUnknown", EMPTY),
@@ -718,10 +767,8 @@ const RULE_REASON: Open = Cases(&[
     ("runWalkStart", Fields(&[("week", Number)])),
     ("longestRunNotSaid", EMPTY),
     ("raceSoon", Fields(&[("days", Number)])),
-    (
-        "shortOfTime",
-        Fields(&[("minutes", Number), ("needed", Never)]),
-    ),
+    // When somebody is free isn't on the page.
+    ("shortOfTime", Never),
     ("oldData", Fields(&[("days", Number)])),
 ]);
 
@@ -742,7 +789,7 @@ const CAUTION_SIGN: Open = Cases(&[
             )]),
         ),
     ),
-    ("tired", EMPTY),
+    ("tired", With(PainAndIllness, &EMPTY)),
     ("highRatio", Fields(&[("_0", Never)])),
     ("soreSpot", With(PainAndIllness, &EMPTY)),
 ]);

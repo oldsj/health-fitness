@@ -6,7 +6,7 @@ use crate::{
     file::{self, File},
     history, http,
     log::{self, Facts},
-    object,
+    look, object,
     rows::{Rows, create_tables, remove_expired},
     runtime,
     seal::Unopened,
@@ -53,6 +53,13 @@ pub enum Call {
     Changed { since: i64, below: Option<i64> },
     /// Makes a new edit from a version that was replaced or deleted.
     PutBack { version: i64, instead_of: i64 },
+    /// Uses one of Claude's tools on these records, see look.rs. The only thing that it can write is a
+    /// proposal.
+    Claude {
+        tool: String,
+        sent: serde_json::Value,
+        share: Vec<String>,
+    },
     /// Removes everything. A backup under way finishes first, so that it can be deleted after this.
     Wipe,
 }
@@ -200,6 +207,12 @@ impl DurableObject for UserStore {
                     let rows = self.rows()?;
                     let undo = || history::undo(&rows, version, instead_of);
                     runtime::transaction(&self.state.storage(), undo)
+                }
+                Call::Claude { tool, sent, share } => {
+                    self.need_ready()?;
+                    let rows = self.rows()?;
+                    let told = look::told(&rows, &self.state.storage(), &tool, &sent, &share)?;
+                    answer(json!(told))
                 }
                 Call::Wipe => {
                     let _backup = self.backup.lock().await;
@@ -398,7 +411,9 @@ impl UserStore {
             return Ok(true);
         }
         remove_expired(&self.state.storage().sql())?;
-        self.rows()?.use_newest_key()
+        let rows = self.rows()?;
+        runtime::transaction(&self.state.storage(), || look::forget_old_proposal(&rows))?;
+        rows.use_newest_key()
     }
 }
 

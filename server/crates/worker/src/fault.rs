@@ -12,7 +12,7 @@ pub enum Fault {
 }
 
 pub type Outcome<T = ()> = Result<T, Fault>;
-/// What a request gets if all went well: JSON.
+/// What a request gets if all went well: JSON, or nothing if there is nothing to say.
 pub type Answer = Outcome<ResponseBody>;
 
 pub fn refuse<T>(status: u16, code: &str) -> Outcome<T> {
@@ -35,6 +35,7 @@ pub fn answer(json: Value) -> Answer {
 /// failed, `event` is the name of that in the log.
 pub fn respond(answer: Answer, event: &str) -> worker::Result<Response> {
     let (status, body) = match answer {
+        Ok(ResponseBody::Empty) => (202, ResponseBody::Empty),
         Ok(body) => (200, body),
         Err(Fault::Refused(status, why)) => (status, text(&why)),
         Err(Fault::Broken(at)) => {
@@ -48,6 +49,9 @@ pub fn respond(answer: Answer, event: &str) -> worker::Result<Response> {
         .with_header("cache-control", "no-store")?;
     if status == 429 {
         response = response.with_header("retry-after", "600")?;
+    }
+    if status == 405 {
+        response = response.with_header("allow", "POST")?;
     }
     Ok(response.body(body))
 }

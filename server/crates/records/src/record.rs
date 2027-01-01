@@ -102,6 +102,31 @@ pub fn read_line(line: &str) -> Option<Record> {
     })
 }
 
+/// What `Record::text` wrote, without reading its body, which takes long.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Parts<'a> {
+    /// `None` if it was deleted.
+    pub body: Option<&'a str>,
+    pub device_id: &'a str,
+    pub edited_at: &'a str,
+}
+
+pub fn parts(text: &str) -> Option<Parts<'_>> {
+    // What comes after the body has no text of a person in it, so the last one is the real one.
+    let (first, rest) = text.rsplit_once(r#","device_id":""#)?;
+    let (device_id, rest) = rest.split_once(r#"","edited_at":""#)?;
+    let (edited_at, _) = rest.split_once('"')?;
+    let body = match first.strip_prefix(r#"{"body":"#) {
+        None if first == r#"{"deleted":true"# => None,
+        body => Some(body?),
+    };
+    Some(Parts {
+        body,
+        device_id,
+        edited_at,
+    })
+}
+
 impl Record {
     /// Its line in the export file, and its text in a sync. See schemas/README.md.
     pub fn text(&self) -> String {

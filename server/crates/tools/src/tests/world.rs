@@ -1,5 +1,8 @@
 //! Invented records, and a way to ask about them.
-use crate::{Day, Edit, Group, Records, Row, Shared, TOOLS, Tool, Wrong};
+use crate::{
+    Day, Edit, Group, Records, Row, Shared, TOOLS, Tool, Wrong,
+    propose::{self, Made, PROPOSERS, Refusal, Stamp},
+};
 use serde_json::{Value, json};
 
 pub const DEVICE: &str = "0c0c0c0c-0000-4000-8000-00000000d0d0";
@@ -112,6 +115,31 @@ impl World {
         )
     }
 
+    /// Proposes something, and saves it as the server does.
+    pub fn propose(&mut self, tool: &str, today: &str, sent: &Value) -> Result<Made, Refusal> {
+        let proposer = PROPOSERS.iter().find(|one| one.name == tool).unwrap();
+        let first = TOOLS
+            .iter()
+            .find(|one| one.name == "lift_workouts")
+            .unwrap();
+        let new = id(9000 + self.0.len());
+        let stamp = Stamp {
+            id: &new,
+            now: &clock(today, 600),
+        };
+        let records = Asked {
+            world: self,
+            tool: first,
+            shared: Shared::default(),
+        };
+        let records = Proposing(records, proposer.kinds());
+        let day = Day::parse(today).unwrap();
+        let made = proposer.make(&records, day, Shared::default(), &stamp, sent)?;
+        self.0.retain(|record| record.kind != propose::KIND);
+        self.add(propose::KIND, propose::ID.into(), made.body.clone());
+        Ok(made)
+    }
+
     pub fn ask(&self, tool: &str, today: &str, input: Value) -> Value {
         self.ask_as(ALL, tool, today, input).unwrap()
     }
@@ -126,8 +154,10 @@ struct Asked<'a> {
 
 impl Asked<'_> {
     fn of(&self, kind: &str) -> impl Iterator<Item = (&Record, String)> {
+        // The caller always has the last proposal at hand.
+        let is_proposal = [propose::KIND, propose::ANSWER_KIND].contains(&kind);
         assert!(
-            self.tool.kinds(self.shared).contains(&kind),
+            is_proposal || self.tool.kinds(self.shared).contains(&kind),
             "{} opens {kind}",
             self.tool.name
         );
@@ -172,6 +202,39 @@ impl Records for Asked<'_> {
     fn one(&self, kind: &str, id: &str, take: &mut dyn FnMut(Row<'_>)) {
         for (record, body) in self.of(kind).filter(|(record, _)| record.id == id) {
             take(row(record, &body));
+        }
+    }
+}
+
+/// The same for a tool that proposes.
+struct Proposing<'a>(Asked<'a>, &'static [&'static str]);
+
+impl Proposing<'_> {
+    fn is_named(&self, kind: &str) {
+        let is_proposal = [propose::KIND, propose::ANSWER_KIND].contains(&kind);
+        assert!(is_proposal || self.1.contains(&kind), "it opens {kind}");
+    }
+}
+
+impl Records for Proposing<'_> {
+    fn edits(&self, kind: &str, since: &str, take: &mut dyn FnMut(Edit<'_>)) {
+        self.0.edits(kind, since, take);
+    }
+
+    fn each(&self, kind: &str, since: Option<&str>, take: &mut dyn FnMut(Row<'_>)) {
+        self.is_named(kind);
+        let records = self.0.world.0.iter().filter(|record| record.kind == kind);
+        for record in records.filter(|it| since.is_none_or(|since| it.edited_at.as_str() >= since))
+        {
+            take(row(record, &record.body.to_string()));
+        }
+    }
+
+    fn one(&self, kind: &str, id: &str, take: &mut dyn FnMut(Row<'_>)) {
+        self.is_named(kind);
+        let mut records = self.0.world.0.iter();
+        if let Some(record) = records.find(|it| it.kind == kind && it.id == id) {
+            take(row(record, &record.body.to_string()));
         }
     }
 }

@@ -196,13 +196,17 @@ pub(crate) fn activity(kind: &'static str) -> &'static str {
     }
 }
 
+/// A run of their own without a distance. The kind and the `km` in it only help to lay out the week.
+pub(crate) fn is_open_ended(seen: &Seen) -> bool {
+    seen.at("own").is_some_and(|own| own.number("km").is_none())
+}
+
 /// A workout of the plan.
 pub(crate) fn workout(seen: &Seen, units: Units) -> Part {
     let mut part = Part::new();
     part.maybe("kind", seen.word("kind").map(name));
     if let Some(run) = seen.at("run") {
-        // A run of their own without a distance. The kind and the `km` in it only help to lay out the week.
-        if seen.at("own").is_some_and(|own| own.number("km").is_none()) {
+        if is_open_ended(seen) {
             part.set("kind", "run");
             part.set("as_far_as_they_like", true);
             return part;
@@ -219,7 +223,7 @@ pub(crate) fn workout(seen: &Seen, units: Units) -> Part {
     part
 }
 
-fn session(name: &'static str) -> &'static str {
+pub(crate) fn session(name: &'static str) -> &'static str {
     match name {
         "short_repeats" => "short repeats",
         "long_repeats" => "long repeats",

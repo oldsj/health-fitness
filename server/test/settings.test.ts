@@ -43,7 +43,7 @@ it.each([
       secrets: { required: ["OPERATOR_KEY_HASH", "DATA_KEYS"] },
       vars: {
         BACKUP_DAYS_AFTER_DELETE: expect.any(Number),
-        ...{ ACCESS_TEAM: "", ACCESS_AUD: "", ACCESS_PHONE_AUD: "" },
+        ...{ ACCESS_TEAM: "", ACCESS_AUD: "", ACCESS_PHONE_AUD: "", ACCESS_CLAUDE_AUD: "" },
       },
     });
   },

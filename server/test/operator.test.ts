@@ -1,4 +1,3 @@
-import { createHmac, generateKeyPairSync } from "node:crypto";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createTestHarness } from "wrangler";
 import { type Access, newClientId } from "./access";
@@ -33,40 +32,13 @@ afterEach(async () => {
 });
 
 it("lets in only a person who signed in with Access for this app, whatever the key", async () => {
-  const other = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const [head = "", , signature = ""] = access.token().split(".");
-  const [, elsewhere = ""] = access.token({ email: "ben@example.com" }).split(".");
-  const [unsafe] = access.token({}, { alg: "HS256" }).split(".");
-  const text = `${unsafe}.${elsewhere}`;
-  const pem = access.publicKey.export({ type: "spki", format: "pem" });
   const refused = {
-    "no token": undefined,
-    empty: "",
-    "not a token": "x.y.z",
-    "another key": access.token({}, {}, other.privateKey),
-    "an unknown key": access.token({}, { kid: "unknown" }, other.privateKey),
-    "no key's ID": access.token({}, { kid: undefined }),
-    "a key of its own": access.token(
-      {},
-      { jwk: { ...other.publicKey.export({ format: "jwk" }), kid: "own" }, kid: "own" },
-      other.privateKey,
-    ),
-    "no signature": `${head}.${elsewhere}.`,
-    "no algorithm": access.token({}, { alg: "none" }),
-    "the public key as a secret": `${text}.${createHmac("sha256", pem).update(text).digest("base64url")}`,
-    "the right key with another algorithm": access.token({}, { alg: "RS512" }, undefined, "sha512"),
-    "changed after signing": `${head}.${elsewhere}.${signature}`,
-    "another app": access.token({ aud: ["another-application"] }),
-    "no app": access.token({ aud: undefined }),
-    "another team": access.token({ iss: "https://another.example.com" }),
-    "no team": access.token({ iss: undefined }),
-    expired: access.token({ exp: seconds() - 30 }),
-    "no end": access.token({ exp: undefined }),
-    "not valid yet": access.token({ nbf: seconds() + 60 }),
+    ...access.refused((...parts) => access.token(...parts)),
     // As Access makes them for a service token.
     "a phone": access.phoneToken(newClientId()),
     "a program, for this app": access.phoneToken(newClientId(), { aud: [access.aud] }),
     "nobody's address": access.token({ email: "" }),
+    "nobody's ID": access.token({ sub: "" }),
   };
   for (const [why, token] of Object.entries(refused)) {
     expect(await ask(token), why).toEqual(REFUSED);

@@ -8,7 +8,7 @@ Some people like to talk their week through: what they want, what is in the way,
 
 1. **Ask.** "I'm away Thursday, and I'd like a hard run early in the week."
 2. **Claude looks things up** with the [read-only tools](questions.md#the-tools): the week, the last runs and lifts, the goal, and what the person [shares](questions.md#what-the-person-shares).
-3. **It writes one proposal** for this week or the next, or for several weeks up to a race.
+3. **It writes one proposal:** a single change to the week that stands, this week or the next as a whole, or several weeks up to a race.
 4. **The app checks every day** and shows the week with a word beside each day.
 5. **One tap: "Use this week".** Or "Not now", or change a day first.
 6. **It lands on the watch** like any other plan, with the steps of each run.
@@ -19,10 +19,26 @@ Some people like to talk their week through: what they want, what is in the way,
 | --- | --- |
 | What each day holds: a kind from the [mix](recommendation.md#the-mix), with minutes or distance, or rest | Change a setting, a limit, the goal or the [level](recommendation.md#how-much-to-train) |
 | The steps of a run, from the [kinds that the app knows](running.md#kinds-of-runs), such as 3 × 8 min threshold with 2 min easy | End or loosen anything about a sore spot or being ill |
-| Which of the person's own lift workouts, and whether it is a short one | Set a weight for a lift. The [lifting rules](recommendation.md#lifting) do that |
+| Which of the person's own lift workouts, and whether it is a short one. In it: another exercise for one, one left out, or fewer or more sets | Set a weight for a lift. The [lifting rules](recommendation.md#lifting) do that, also for a swapped exercise |
 | One sentence for each day, and one for the week, shown as "Claude says" | Mark something as done, or change the past |
 
-**`propose_week` is the only tool that writes,** and a proposal is all it can write. There is one at a time: a new one takes the place of the one that waits. After 7 days without an answer it is gone. It has no way to accept its own proposal, and its answer to Claude says only that the person has to look at it.
+**Two tools write, and a proposal is all they can write:**
+
+| Tool | For | Example |
+| --- | --- | --- |
+| `propose_changes` | A list of single changes to the week that stands, up to 20 | "Move the lift to Saturday, and swap squats for front squats" |
+| `propose_week` | Whole days, for up to 16 weeks | "Plan next week, I'm away on Thursday" |
+
+Two, because a small model fills in a flat list of one sort of thing reliably, and one tool for both would need a choice first. The changes are `move`, `swap_days`, `replace`, `add`, `easier`, `shorter`, `take_off`, `other_lift_workout`, `swap_exercise`, `leave_out_exercise` and `set_count`.
+
+- **There is one proposal at a time.** Changes are added to the one that waits, if it was made from the same week, so "and Friday easier too" keeps the rest. A new `propose_week` takes its place. After 7 days without an answer it is deleted.
+- **Both save days, not orders.** Whatever Claude asked for, what is saved is how each changed day would look, in the shape that "Paste a plan" reads too. So there is one check and one page for both.
+- **It names what it was made from:** the days as Claude saw them, and a short `version` of them. If the week is another one by then, the tool refuses it and Claude has to look again. If it changes later, while the proposal waits, the app can see that and says so. It never puts it on another week without a word.
+- **A lighter workout stays lighter.** If the app has a lift lighter than usual, the tools say so, and a proposal that moves it, changes it or plans that day anew keeps the mark (`is_light`). Claude can't set it or take it off.
+- **"Easier"** makes an easy run of a quality run, with the same length, and a short lift of a lift. **"Shorter"** needs a length that is smaller. A race can't be changed, and nothing can be added to a day on which something was done.
+- **Exercises** are only ones that the app knows, or the person's own by [the neutral names](questions.md#what-never-goes-out) that the tools give them.
+- **Neither can accept a proposal.** Their answer to Claude says that nothing has changed, and that the person has to confirm it in the app. What is asked for beyond the fields, such as a weight, a limit or "done", is refused as a whole, with the reason.
+- **What became of it** is in the answer of `week` later: that it waits, "not now", or for each day whether it was used, changed or refused by the rules. The reason is only there if its group is shared. Otherwise every day that the app changed has the same sentence about a limit.
 
 ## What the check says
 
@@ -157,10 +173,12 @@ Up to 16 weeks can be pasted at once. They are accepted together and checked tog
 ### From the Claude app
 
 - **Signing in:** Cloudflare Access can [do the whole sign-in](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/) between Claude and the server, so there is none of our own. The server checks the token of Access, and its own code only decides whose records it opens. To be tried with invented data first.
-- **The connector is added once on claude.ai.** It should then work on the phone too. That is a test, because the pages we found don't agree on it.
+- **The connector is added once on claude.ai,** and [works on the phone and the computer from then on](https://claude.com/docs/connectors/getting-started). Claude Code has it too, if it is signed in to the same account.
+- **Built, with invented data only:** [the route](architecture.md#claude), the tools and the proposal. Nothing of it is in an app yet, and no server is live. What is missing is the page with the check, the proposal's place on the phone, and the page that asks.
+- **Off until the person says yes on their phone.** That is [a yes of its own](questions.md#a-new-yes-for-the-connector), because then the server answers whenever Claude asks.
 - **The check runs on the phone,** so Claude can't say at once whether a week fits. `week` tells it later what was used and what the app changed.
 - **Cutting it off** is one switch in our app, and one in Claude's settings.
 
 ## Text from outside
 
-A pasted text and a proposal are data. They can only become the fields above. A sentence in them is shown as text, never as a link and never as the app's own words: all of it beside a draft, and at most 200 characters on a day. If it speaks of pain or illness, the app's own state still counts, and its line stands above it.
+A pasted text and a proposal are data. They can only become the fields above. What Claude writes about its reason in a proposal is cut at 200 characters before it is saved, and never said back to it. A sentence in them is shown as text, never as a link and never as the app's own words: all of it beside a draft, and at most 200 characters on a day. If it speaks of pain or illness, the app's own state still counts, and its line stands above it.

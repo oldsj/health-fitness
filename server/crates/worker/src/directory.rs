@@ -32,6 +32,10 @@ const SPARE_DAYS: i64 = 30;
 const RESTORE_LIMIT: i64 = HOUR;
 const NOTICE_DAYS: i64 = 30;
 
+/// What one person's Claude can send in an hour, and how many of these can be proposals.
+const MAX_MESSAGES: i64 = 300;
+const MAX_PROPOSALS: i64 = 30;
+
 const TABLES: &str = "
   -- store_id: the store in use. copy_of: whose data this is a copy of, made to look at a backup.
   CREATE TABLE IF NOT EXISTS user (
@@ -56,7 +60,22 @@ const TABLES: &str = "
   -- whole copy.
   CREATE TABLE IF NOT EXISTS user_deletion (user_id TEXT PRIMARY KEY, delete_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS operator_action (
-    at TEXT NOT NULL, action TEXT NOT NULL, ids_json TEXT NOT NULL);";
+    at TEXT NOT NULL, action TEXT NOT NULL, ids_json TEXT NOT NULL);
+  -- Who comes with Claude. id: the one that Cloudflare Access has for them. It isn't their address.
+  CREATE TABLE IF NOT EXISTS person (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE, added_at TEXT NOT NULL);
+  -- The user's yes to Claude. Without a row it is off. It is only here, and in no store, export or
+  -- backup, so that nothing that is put back can switch it on again.
+  -- list: which list of what can go out they saw, or 0 once it was switched off. share_json: the
+  -- groups they share. since: when it was last switched on, changed or switched off. A phone has to
+  -- name it to change anything, so what was sent before then comes too late.
+  CREATE TABLE IF NOT EXISTS claude (
+    user_id TEXT PRIMARY KEY, list INTEGER NOT NULL, share_json TEXT NOT NULL, since TEXT NOT NULL,
+    asked_at TEXT);
+  -- Apart from the yes, so that switching it off and on doesn't start the count again.
+  CREATE TABLE IF NOT EXISTS claude_count (
+    user_id TEXT PRIMARY KEY, since TEXT NOT NULL, messages INTEGER NOT NULL,
+    proposals INTEGER NOT NULL);";
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,6 +102,28 @@ pub enum Call {
     /// is tried again every hour.
     DeleteAccount {
         user_id: String,
+    },
+    /// Whether Claude may look at this user's records.
+    Claude {
+        user_id: String,
+    },
+    /// The user's yes to Claude, with the groups they share. It takes the place of the one that the
+    /// phone saw. Nothing is saved if there is another one by now, or if the phone is gone.
+    ShareWithClaude {
+        user_id: String,
+        device_id: String,
+        share: Vec<String>,
+        saw_since: Option<String>,
+    },
+    /// Takes it back. The next message of Claude is refused already.
+    StopClaude {
+        user_id: String,
+    },
+    /// Counts a message that came with a person who signed in for Claude. `None` if nobody knows them.
+    Message {
+        person: String,
+        /// What it is about.
+        wants: Wants,
     },
 
     // From here on for the operator. None of these return a record. Each is written down before it
@@ -120,6 +161,32 @@ pub enum Call {
     RevokeAny {
         device_id: String,
     },
+    /// Whoever has this ID at Cloudflare Access is this user.
+    LinkPerson {
+        user_id: String,
+        person: String,
+    },
+    UnlinkPerson {
+        user_id: String,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Wants {
+    /// Only what is the same for everybody.
+    Nothing,
+    ToLook,
+    ToPropose,
+}
+
+/// Whose records a message is about.
+#[derive(Serialize, Deserialize)]
+pub struct Connection {
+    pub store_id: String,
+    /// The groups they share. `None` without a yes to the list that counts today.
+    pub share: Option<Vec<String>>,
+    pub is_too_much: bool,
 }
 
 /// Asks the directory.
@@ -218,6 +285,18 @@ impl Directory {
                 json!({ "id": device_id, "user": user_id }),
             )?),
             Call::DeleteAccount { user_id } => self.delete_account(&user_id).await?,
+            Call::Claude { user_id } => self.claude(&user_id)?,
+            Call::ShareWithClaude {
+                user_id,
+                device_id,
+                share,
+                saw_since,
+            } => self.share(&user_id, &device_id, &share, saw_since)?,
+            Call::StopClaude { user_id } => {
+                self.stop_claude(&user_id)?;
+                self.claude(&user_id)?
+            }
+            Call::Message { person, wants } => json!(self.message(&person, wants)?),
             Call::Status => self.status().await?,
             Call::Register {
                 client_id,
@@ -247,7 +326,169 @@ impl Directory {
                 }
                 json!({ "revoked": true })
             }
+            Call::LinkPerson { user_id, person } => self.link(&user_id, &person)?,
+            Call::UnlinkPerson { user_id } => {
+                self.trace("unlink_person", json!({ "user_id": user_id }))?;
+                let delete = "DELETE FROM person WHERE user_id = ?1->>'user' RETURNING id";
+                if !self.db.some(delete, json!({ "user": user_id }))? {
+                    return refuse(404, "not_linked");
+                }
+                self.stop_claude(&user_id)?;
+                json!({ "linked": false })
+            }
         })
+    }
+
+    // MARK: Claude
+
+    fn claude(&self, user_id: &str) -> Outcome<Value> {
+        let ids = json!({ "user": user_id, "list": tools::LIST });
+        let yes: Option<Value> = self.db.row(
+            "SELECT iif(list = 0, json_object('since', since),
+               json_object('share', json(share_json), 'since', since, 'last_asked_at', asked_at,
+                 'on', json(iif(list = ?1->>'list', 'true', 'false'))))
+             FROM claude WHERE user_id = ?1->>'user'",
+            ids.clone(),
+        )?;
+        let linked = "SELECT id FROM person WHERE user_id = ?1->>'user'";
+        let mut claude = json!({
+            "on": false, "list": tools::LIST, "linked": self.db.some(linked, ids)?, "since": null,
+        });
+        // One for an older list is off, and stays here so that the app can say why.
+        if let (Some(claude), Some(Value::Object(yes))) = (claude.as_object_mut(), yes) {
+            claude.extend(yes);
+        }
+        Ok(claude)
+    }
+
+    /// Nothing else runs between these steps, because none of them waits.
+    fn share(
+        &self,
+        user_id: &str,
+        device_id: &str,
+        share: &[String],
+        saw_since: Option<String>,
+    ) -> Outcome<Value> {
+        let ids = json!({
+            "user": user_id, "device": device_id, "list": tools::LIST,
+            "share": json!(share).to_string(), "now": time(now()),
+        });
+        // The phone was known when its request came in. By now it may be revoked, or the account deleted.
+        let device = "SELECT id FROM device WHERE id = ?1->>'device' AND user_id = ?1->>'user'";
+        if !self.db.some(device, ids.clone())? {
+            return refuse(401, "unauthorized");
+        }
+        let since = "SELECT json_quote(since) FROM claude WHERE user_id = ?1->>'user'";
+        if self.db.row::<String>(since, ids.clone())? != saw_since {
+            return refuse(409, "changed");
+        }
+        self.db.run(
+            "INSERT INTO claude (user_id, list, share_json, since)
+             VALUES (?1->>'user', ?1->>'list', ?1->>'share', ?1->>'now')
+             ON CONFLICT (user_id) DO UPDATE SET
+               list = excluded.list, share_json = excluded.share_json, since = excluded.since",
+            ids,
+        )?;
+        self.claude(user_id)
+    }
+
+    /// Switches it off for as long as nobody says yes again. It leaves the time, so that a yes from before then
+    /// is noticed. Nothing is left of a user who is gone.
+    fn stop_claude(&self, user_id: &str) -> Outcome {
+        self.db.run(
+            "INSERT INTO claude (user_id, list, share_json, since)
+             SELECT id, 0, '[]', ?1->>'now' FROM user WHERE id = ?1->>'user'
+             ON CONFLICT (user_id) DO UPDATE SET
+               list = 0, share_json = '[]', since = excluded.since, asked_at = NULL",
+            json!({ "user": user_id, "now": time(now()) }),
+        )
+    }
+
+    fn message(&self, person: &str, wants: Wants) -> Outcome<Option<Connection>> {
+        #[derive(Deserialize)]
+        struct Known {
+            user_id: String,
+            store_id: String,
+            share: Option<Vec<String>>,
+        }
+        let known: Option<Known> = self.db.row(
+            "SELECT json_object('user_id', user.id, 'store_id', store_id, 'share', json(share_json))
+             FROM person JOIN user ON user.id = person.user_id
+             LEFT JOIN claude ON claude.user_id = user.id AND list = ?1->>'list'
+             WHERE person.id = ?1->>'person'",
+            json!({ "person": person, "list": tools::LIST }),
+        )?;
+        let Some(Known {
+            user_id,
+            store_id,
+            share,
+        }) = known
+        else {
+            return Ok(None);
+        };
+        let now = now();
+        let is_proposal = i32::from(wants == Wants::ToPropose);
+        // Too many proposals are no reason not to look.
+        let within = "messages <= ?1->>'most'
+                      AND (?1->>'proposal' = 0 OR proposals <= ?1->>'most_proposals')";
+        let counted: Option<bool> = self.db.row(
+            &format!(
+                "INSERT INTO claude_count (user_id, since, messages, proposals)
+                 VALUES (?1->>'user', ?1->>'now', 1, ?1->>'proposal')
+                 ON CONFLICT (user_id) DO UPDATE SET
+                   messages = iif(since <= ?1->>'old', 1, messages + 1),
+                   proposals = iif(since <= ?1->>'old', 0, proposals) + ?1->>'proposal',
+                   since = iif(since <= ?1->>'old', ?1->>'now', since)
+                 RETURNING iif({within}, 'true', 'false')"
+            ),
+            json!({
+                "user": user_id, "now": time(now), "old": time(now - HOUR), "proposal": is_proposal,
+                "most": MAX_MESSAGES, "most_proposals": MAX_PROPOSALS,
+            }),
+        )?;
+        let is_too_much = counted != Some(true);
+        if wants != Wants::Nothing && !is_too_much && share.is_some() {
+            self.db.run(
+                "UPDATE claude SET asked_at = ?1->>'now' WHERE user_id = ?1->>'user'",
+                json!({ "now": time(now), "user": user_id }),
+            )?;
+        }
+        Ok(Some(Connection {
+            store_id,
+            share,
+            is_too_much,
+        }))
+    }
+
+    /// The sign-in of whoever holds the operator's key says who it is, so nobody can link somebody else.
+    fn link(&self, user_id: &str, person: &str) -> Outcome<Value> {
+        self.trace("link_person", json!({ "user_id": user_id }))?;
+        // A copy is only there to look at a backup.
+        if !self
+            .user(user_id)?
+            .is_some_and(|user| user.copy_of.is_none())
+        {
+            return refuse(404, "no_such_user");
+        }
+        let ids = json!({ "user": user_id, "person": person, "now": time(now()) });
+        let other = "SELECT id FROM person
+                     WHERE id = ?1->>'person' AND user_id != ?1->>'user'";
+        if self.db.some(other, ids.clone())? {
+            return refuse(409, "linked_to_another_user");
+        }
+        // The yes was for whoever was linked when it was given.
+        let same = "SELECT id FROM person WHERE id = ?1->>'person' AND user_id = ?1->>'user'";
+        if self.db.some(same, ids.clone())? {
+            return Ok(json!({ "linked": true }));
+        }
+        self.stop_claude(user_id)?;
+        self.db.run(
+            "INSERT INTO person (id, user_id, added_at)
+             VALUES (?1->>'person', ?1->>'user', ?1->>'now')
+             ON CONFLICT (user_id) DO UPDATE SET id = excluded.id, added_at = excluded.added_at",
+            ids,
+        )?;
+        Ok(json!({ "linked": true }))
     }
 
     // MARK: Devices
@@ -538,6 +779,8 @@ impl Directory {
                    'added_at', added_at, 'used_at', used_at) FROM device WHERE user_id = ?1->>'user'",
                 ids,
             )?;
+            let linked = "SELECT id FROM person WHERE user_id = ?1->>'user'";
+            let is_linked = self.db.some(linked, json!({ "user": id }))?;
             let mut backups = Vec::new();
             for backup in self.backups_of(&id).await? {
                 let noted = backup.custom_metadata()?;
@@ -553,6 +796,7 @@ impl Directory {
                 user.insert("stores".into(), stores.into());
                 user.insert("devices".into(), devices.into());
                 user.insert("backups".into(), backups.into());
+                user.insert("person_linked".into(), is_linked.into());
             }
         }
         let actions: Vec<Value> = self.db.rows(
@@ -570,6 +814,8 @@ impl Directory {
         let old = |ms: i64| json!({ "old": time(now() - ms) });
         let guesses = "DELETE FROM wrong_guess WHERE since <= ?1->>'old'";
         self.db.run(guesses, old(WRONG_GUESS_WINDOW))?;
+        let counts = "DELETE FROM claude_count WHERE since <= ?1->>'old'";
+        self.db.run(counts, old(HOUR))?;
         self.db.run(
             "DELETE FROM notice WHERE at <= ?1->>'old'",
             old(NOTICE_DAYS * DAY),
@@ -821,6 +1067,9 @@ impl Directory {
             for sql in [
                 format!("DELETE FROM device WHERE {all}"),
                 format!("DELETE FROM notice WHERE {all}"),
+                format!("DELETE FROM person WHERE {all}"),
+                format!("DELETE FROM claude WHERE {all}"),
+                format!("DELETE FROM claude_count WHERE {all}"),
                 format!("DELETE FROM user_deletion WHERE user_id IN ({copies})"),
                 // Under the user's own ID, so the delete isn't done before the copies are gone too.
                 format!(

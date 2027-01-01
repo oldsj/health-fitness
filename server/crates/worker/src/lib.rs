@@ -1,6 +1,8 @@
 //! The sync server. Every request comes in here, and gets past `route` only with what its route needs:
-//! nothing, a registered phone's sign-in with Cloudflare Access, or both a person's and the operator's key.
+//! nothing, a registered phone's sign-in with Cloudflare Access, a person's sign-in for Claude and their yes, or
+//! both a person's sign-in and the operator's key.
 mod backup;
+mod claude;
 mod crash;
 mod database;
 mod directory;
@@ -9,6 +11,7 @@ mod file;
 mod history;
 mod http;
 mod log;
+mod look;
 mod object;
 mod outgoing;
 mod routes;
@@ -79,10 +82,13 @@ async fn route(request: &Request, env: &Env, facts: &mut Facts) -> Answer {
             for_device(route, caller, request, env, facts).await
         }
         Route::Operator(route) => {
-            sign_in::need_person(request, env).await?;
+            let person = sign_in::need_person(request, env).await?;
             need_operator(request, env).await?;
-            for_operator(route, request, env).await
+            for_operator(route, person, request, env).await
         }
+        Route::Claude => claude::message(request, env, facts).await,
+        Route::ClaudeSignsIn => claude::signs_in(request, env),
+        Route::NoStream => refuse(405, "method_not_allowed"),
     }
 }
 
@@ -135,10 +141,23 @@ async fn for_device(
             answer(json!({ "revoked": true }))
         }
         Device::DeleteAccount => answer(ask(env, &Call::DeleteAccount { user_id }).await?),
+        Device::Claude => answer(ask(env, &Call::Claude { user_id }).await?),
+        Device::ShareWithClaude => {
+            let body = read_object(request, &["list", "share", "since"]).await?;
+            let share = claude::shared(&body)?;
+            let call = Call::ShareWithClaude {
+                user_id,
+                device_id: caller.device_id,
+                share,
+                saw_since: claude::saw_since(&body)?,
+            };
+            answer(ask(env, &call).await?)
+        }
+        Device::StopClaude => answer(ask(env, &Call::StopClaude { user_id }).await?),
     }
 }
 
-async fn for_operator(route: Operator<'_>, request: &Request, env: &Env) -> Answer {
+async fn for_operator(route: Operator<'_>, person: String, request: &Request, env: &Env) -> Answer {
     let call = match route {
         Operator::Status => Call::Status,
         Operator::RegisterDevice => {
@@ -202,6 +221,13 @@ async fn for_operator(route: Operator<'_>, request: &Request, env: &Env) -> Answ
         },
         Operator::RevokeDevice(id) => Call::RevokeAny {
             device_id: need_id(Some(id), "device_id")?.into(),
+        },
+        Operator::LinkPerson(id) => Call::LinkPerson {
+            user_id: need_id(Some(id), "user_id")?.into(),
+            person,
+        },
+        Operator::UnlinkPerson(id) => Call::UnlinkPerson {
+            user_id: need_id(Some(id), "user_id")?.into(),
         },
     };
     answer(ask(env, &call).await?)

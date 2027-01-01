@@ -3,7 +3,8 @@
 //! out, is in docs/questions.md.
 //!
 //! **Rules decide, tools report.** The picks are made on the phone and the watch. A tool says what was picked and
-//! why, from what was saved. It never works out a pick, a limit or the state of a sore spot, and it can't write.
+//! why, from what was saved. It never works out a pick, a limit or the state of a sore spot, and it can't write. What
+//! Claude would like to change is a proposal, in `propose`.
 mod answer;
 mod day;
 mod exercises;
@@ -12,7 +13,10 @@ mod lifting;
 mod listed;
 mod open;
 mod picks;
+pub mod propose;
 mod read;
+mod rest;
+mod routine;
 mod standing;
 #[cfg(test)]
 mod tests;
@@ -52,11 +56,16 @@ pub const TOOLS: &[Tool] = &[
     tool::week::TOOL,
     tool::runs::TOOL,
     tool::lifts::TOOL,
+    tool::lift_workouts::TOOL,
     tool::nights::TOOL,
     tool::before::TOOL,
     tool::sore_spots::TOOL,
     tool::goal::TOOL,
 ];
+
+/// Which list of what can go out this is. **Raise it whenever something more can,** and change the page that asks in
+/// the app with it: a yes counts only for the list that the person saw. Nothing notices yet if you forget.
+pub const LIST: u32 = 1;
 
 /// One question.
 pub(crate) struct Asked<'a> {
@@ -129,10 +138,15 @@ impl Asked<'_> {
         self.reader.shared.has(SleepAndHeart)
     }
 
+    /// Sore spots and illness, and how the person feels.
+    fn shares_feelings(&self) -> bool {
+        self.reader.shared.has(PainAndIllness)
+    }
+
     /// Says that what the app picked may not stand. Without the group that a stop belongs to it says no more than that
     /// there may be a limit, whatever was reported.
     fn may_not_stand(&self, head: &mut Part) {
-        if self.reader.shared.has(PainAndIllness) {
+        if self.shares_feelings() {
             head.set("reported_since", SINCE);
         } else {
             head.set("limit", LIMIT);

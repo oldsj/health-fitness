@@ -42,6 +42,17 @@ pub struct Shared {
 }
 
 impl Shared {
+    /// From the names of the groups. One that nobody knows opens nothing.
+    pub fn of<'a>(names: impl IntoIterator<Item = &'a str>) -> Shared {
+        let mut shared = Shared::default();
+        for name in names {
+            shared.sleep_and_heart |= name == Group::SleepAndHeart.name();
+            shared.pain_and_illness |= name == Group::PainAndIllness.name();
+            shared.weight_and_food |= name == Group::WeightAndFood.name();
+        }
+        shared
+    }
+
     pub fn has(self, group: Group) -> bool {
         match group {
             Group::SleepAndHeart => self.sleep_and_heart,
@@ -327,6 +338,18 @@ impl Key {
             Key::Text(text) => Moment::parse(text),
             _ => None,
         }
+    }
+
+    /// Its text, for a record that stays with the person. It has no way into an answer.
+    pub fn to_save(&self) -> Option<&str> {
+        match self {
+            Key::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    pub fn saved(text: &str) -> Key {
+        Key::Text(text.into())
     }
 
     /// Whether it is this ID, which is one of ours.

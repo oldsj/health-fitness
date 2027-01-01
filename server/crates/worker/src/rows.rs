@@ -2,8 +2,8 @@
 //! table has only what SQL needs: the version, a keyed hash that finds a kind and ID again, and whether it is a
 //! reading from Apple Health.
 //!
-//! A version that was replaced or deleted moves to a table of its own, and stays for 90 days. One of a
-//! reading from Apple Health is gone at once.
+//! A version that was replaced or deleted moves to a table of its own, and stays for 90 days, unless
+//! `keeps_versions` says that its kind has no use for it. One of a reading from Apple Health is gone at once.
 use crate::{
     directory::now,
     fault::{Fault, Outcome},
@@ -274,9 +274,11 @@ impl Rows {
         self.select(rest, vec![version.into()])
     }
 
-    /// Those below a version, or all of them.
+    /// Those below a version, or all of them, without the readings from Apple Health. Nobody who asks has a use
+    /// for these: they have no history, and Claude gets none. So they stay closed.
     pub fn newest_first(&self, below: Option<i64>) -> Outcome<impl Iterator<Item = Outcome<Row>>> {
-        let rest = "record WHERE version < coalesce(?, version + 1) ORDER BY version DESC";
+        let rest = "record WHERE version < coalesce(?, version + 1) AND is_reading = 0
+                    ORDER BY version DESC";
         self.select(rest, vec![below.into()])
     }
 

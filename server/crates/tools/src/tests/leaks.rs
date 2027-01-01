@@ -30,6 +30,13 @@ fn world() -> World {
     world.pick(901, output("5"), 420, DEVICE);
     world.pick(902, race, 420, DEVICE);
     world.add_saved("sore_and_ill");
+    for (number, (day, feel)) in [("2026-03-01", "tired"), ("2026-03-02", "fine")]
+        .into_iter()
+        .enumerate()
+    {
+        let body = json!({"day": day, "emergency": {}, "feel": {"value": feel}});
+        world.add("day_feel", id(920 + number), body);
+    }
     for (number, day) in ["2026-03-01", "2026-03-02", "2026-03-03", TODAY]
         .into_iter()
         .enumerate()
@@ -186,6 +193,14 @@ fn nothing_closed_of(mut whole: World) {
             assert_eq!(answer, without, "{tool} {input} {shared:?}");
             let text = answer.to_string();
             assert!(text.len() <= MAX_BYTES);
+            if !shared.pain_and_illness {
+                for feeling in ["tired", "fine", "being ill", "\"feels\"", "felt"] {
+                    assert!(
+                        !text.contains(feeling),
+                        "{tool} {input} says {feeling}: {text}"
+                    );
+                }
+            }
             // IDs, times and typed names are there both times, so look for them.
             for closed in [
                 MARK,
@@ -226,6 +241,10 @@ fn a_closed_reason_does_not_say_which() {
     );
     assert_eq!(ill, with(json!([{"nothingSaysFine": {}}])));
     assert_eq!(ill, with(json!([{"neverHeardOf": {}}])));
+    let signs = json!([{"caution": {"points": 2, "_1": [{"tired": {}}]}}]);
+    assert_eq!(ill, with(signs));
+    let time = json!([{"shortOfTime": {"minutes": 25, "needed": 40}}]);
+    assert_eq!(ill, with(time));
 }
 
 /// The questions above are only a proof if the answers say something.
@@ -240,6 +259,8 @@ fn what_is_shared_does_reach_an_answer() {
         "being ill",
         "a warning sign",
         "a short night",
+        "feels tired",
+        "nobody said they feel fine",
         "recovery_score_of_100",
         "check-in",
     ] {
@@ -257,9 +278,14 @@ fn what_is_shared_does_reach_an_answer() {
     ] {
         assert!(spots.contains(word), "{word}: {spots}");
     }
+    let before = said("before", json!({"of": "runs"}));
+    assert!(
+        before.contains(r#""tired":1"#) && before.contains(r#""felt":"fine""#),
+        "{before}"
+    );
     assert!(said("goal", json!({})).contains("on hold because of a sore spot"));
     assert!(said("runs", json!({})).contains("average_heart_rate"));
     assert!(said("nights", json!({})).contains("sleeping_heart_rate"));
     assert!(said("lifts", json!({})).contains("Squat"));
-    assert_eq!(TOOLS.len(), 8);
+    assert_eq!(TOOLS.len(), 9);
 }

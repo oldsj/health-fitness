@@ -792,6 +792,8 @@ A lift is an append-only list of events (`lift_event`): started, set logged, set
 | Run session, with its parts and splits | The watch that recorded it | The later edit wins. The phone passes it on to the server |
 | Goals, accepted risk, plan, moves by hand, settings, routines, exercises, gyms | Phone | One writer. The watch asks for changes, such as "move to tomorrow" |
 | Verdicts | Phone | Only added |
+| Proposal from Claude | Server, for [Claude](#claude) | One at a time, under one fixed ID. The latest replaces. Deleted after 7 days, and no older version is kept. The phone can't read it yet |
+| Answer to a proposal | Phone | Only added. Has the proposal's own ID, so a proposal is answered once. Not in the app yet |
 | Phone-only records: weight goals, food answers, the daily log | Phone | Never synced, and refused if they arrive. From a saved copy they only fill gaps |
 
 Each rule gives the same result in any order and any number of times. One exception: if there is a second version of something that only one device can have made, such as a visit, a set or an answer, each device keeps the one it has, whatever the time on the other. After a merge that brings something the user said, the app works out the pain states that are due and makes a new pick.
@@ -944,7 +946,12 @@ One generic table is enough, because sync and backups never look for records by 
 | `GET /v1/devices` | Device | List the user's devices |
 | `DELETE /v1/devices/{id}` | Device | Revoke one |
 | `DELETE /v1/account` | Device | Delete the user's data |
+| `GET /v1/claude` | Device | Whether [Claude](#claude) may ask (`on`), which groups it gets, and when it last asked. `since` is when that last changed, also to off, or `null` if it never did |
+| `PUT /v1/claude` | Device | The person's yes: the number of the `list` they saw, the groups they `share`, and the `since` that the phone saw, or `null`. Another list is 409 `other_list`. If `since` is another one by now, it is 409 `changed`, and the phone asks again. If the phone was removed or the account deleted meanwhile, nothing is saved and it is 401 |
+| `DELETE /v1/claude` | Device | Switch it off, from the next message on. It needs no `since` and always counts |
+| `POST /v1/mcp` | A person, signed in with Cloudflare Access for Claude | One message of [Claude's](#claude), and its answer |
 | `GET /v1/health` | Anyone, without a sign-in | Up, and when all stores were last backed up. Nothing about users |
+| `GET /.well-known/oauth-protected-resource` | Anyone, without a sign-in | Where Claude signs in: the address of our team at Cloudflare. Nothing about users |
 | `/v1/ops/…` | Operator, signed in with Cloudflare Access and with the key | See [Operator access](#operator-access-and-restore) |
 
 **Device** is a phone that [signed in with Cloudflare Access](#sign-in) and that the operator registered. The `/v1` in a path is the API version, not a release.
@@ -985,6 +992,30 @@ Conventions:
 - **503 `try_again`** means that the Worker doesn't know the key that signed the token and couldn't ask Access for it just now: no good answer came, another request is asking, or it asked less than a minute ago. So it doesn't know whether the sign-in is good. The phone tries again later, and doesn't tell the user that it was shut out.
 - **The phone needs its own care:** it doesn't follow redirects, and takes only JSON for an answer, because [Access may answer instead](#releasing-the-server) of the server.
 
+### Claude
+
+Claude's own apps can use the tools for [questions](questions.md) and [proposals](planning.md#what-a-proposal-can-say) at `POST /v1/mcp`, by the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28). One message comes in and one JSON answer goes out. The server keeps nothing between two messages, opens no stream and can't send Claude anything by itself.
+
+| Part | Does |
+|---|---|
+| `server/crates/mcp` | The protocol alone, as plain functions: the version of July 2026 and the ones before it, because Claude's apps don't all speak the same |
+| `server/crates/tools` | What can be looked up and proposed. It opens no address and saves nothing |
+| `claude.rs` and `look.rs` in the Worker | The route, the limits, and one person's records for the tools |
+
+**Three things have to be there before a record is opened:**
+
+1. **A sign-in with Cloudflare Access,** for an application of its own. Access does [the whole of it](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/) with Claude, and adds its signed token to each request. The Worker checks that like [the operator's](#operator-access-and-restore), with the same library, but for `ACCESS_CLAUDE_AUD`. A token for the operator or a phone opens nothing here, and this one opens nothing else. If that setting is empty, the route is shut.
+2. **A user that this person is linked to.** The token has an ID of the person (`sub`), and `Directory` keeps which user it belongs to. No address is stored. Somebody who signed in and isn't linked gets 403 `nobody_here`, not 401, or Claude would ask them to sign in again and again.
+3. **[The person's yes](questions.md#a-new-yes-for-the-connector),** which their phone sent.
+
+**The operator links whoever signed in for that request,** so today only the owner can be linked, to one user. A second person needs another way, which isn't decided. If somebody is removed from the team at Cloudflare and added again, they get a new ID and have to be linked again.
+
+**Limits:** 300 messages an hour for each user, and 30 of them proposals. After those 30 Claude can still look things up. 64 KB for a message, and about 6 KB for an answer. A request from a web page is refused. The log has the route, the store, the tool's name, sizes and times, and nothing of what was asked or answered.
+
+**"Today"** is the date in the time zone of the newest record that has one, because Claude doesn't say where the person is.
+
+**Tested** in `server/test/claude.test.ts`, against a local Worker with invented people and a stand-in for Access: who is turned away, what each switch opens, and that nothing but a proposal is written. **Not proved yet:** Cloudflare's own sign-in with one of Claude's apps, which needs a live server.
+
 ### Operator access and restore
 
 Registering a phone, backing up now and restoring are done by scripts that the owner runs. Every request to these routes needs two things, and neither is enough by itself:
@@ -1001,6 +1032,8 @@ Registering a phone, backing up now and restoring are done by scripts that the o
 | `PUT /v1/ops/users/{id}/store` | Makes a checked store (`store_id`) the current one. The caller also names the store it expects to replace (`replaces`), and a mismatch is refused |
 | `DELETE /v1/ops/stores/{id}` | Deletes a store, or a copy with its user and devices. Refuses the store that a real user has in use |
 | `DELETE /v1/ops/devices/{id}` | Revokes a device, for when the only phone is lost. Then also delete its service token at Cloudflare |
+| `PUT /v1/ops/users/{id}/person` | Links the person who signed in for this request to a user, for [Claude](#claude). A person has one user, and a copy can't be linked. Unless it was the same person already, Claude is off until a new yes |
+| `DELETE /v1/ops/users/{id}/person` | Takes the link away, and the yes with it. Claude gets nothing from the next message on |
 
 A misspelled or unknown field is refused. A failed restore leaves nothing behind. `bad_backup` means that the file is damaged, so take another. `unknown_key` means that it needs a [data key](#encryption-with-our-own-key) that the Worker doesn't have, so add that one again. `restore_failed` means that something went wrong on the way, so try again.
 
@@ -1019,7 +1052,7 @@ A misspelled or unknown field is refused. A failed restore leaves nothing behind
 - **The team's keys** come only from the team's own address, and a redirect isn't followed. The Worker keeps them for an hour at most. It asks again for a key it doesn't know, but once a minute at most, or once a second while no answer came. An answer without a usable key counts as none, and never replaces the keys it has. If it can't get them, nobody new gets in, and the log says `access_keys_failed`.
 - **People only.** A token that names no person, as Access makes them for [phones](#sign-in), is refused, also with the operator key. Who may sign in is set in Access, not here. Who did is in no log, and goes no further than the check.
 - **Access first, then the key.** Without a sign-in nobody learns anything about a key, and no guess is counted. Whatever is missing or wrong, the answer is the same: 401 `unauthorized`. Only someone who did sign in can get another one: 429, after 10 wrong keys.
-- **Settings.** `ACCESS_TEAM` is the team's address, `ACCESS_AUD` the tag of the operator's application, and `ACCESS_PHONE_AUD` the tag of the one for phones. They are empty in `wrangler.jsonc`, in every environment, and then nobody gets in. The release script passes the real ones. Lab and live each have applications of their own, so a sign-in for one doesn't open the other.
+- **Settings.** `ACCESS_TEAM` is the team's address, `ACCESS_AUD` the tag of the operator's application, `ACCESS_PHONE_AUD` the tag of the one for phones, and `ACCESS_CLAUDE_AUD` the tag of the one for [Claude](#claude). They are empty in `wrangler.jsonc`, in every environment, and then nobody gets in. The release script passes the real ones, but not Claude's yet. Lab and live each have applications of their own, so a sign-in for one doesn't open the other.
 - **One request at a time.** While the Worker fetches the team's keys, for the first request and then once an hour, any other operator request gets a 401, and any other phone a [503](#sign-in). So operator scripts never send two at once, and repeat a 401 once, a second later.
 - **No way around it,** also not on this machine. Tests, `npm run restore-check` and the verify skill use a stand-in for Access (`server/test/access.ts`), with a key that is made up at each start.
 
@@ -1044,6 +1077,7 @@ Nothing is deployed yet. The script for it is ready, and [its runbook](../server
 - **Access covers `/v1` of that address,** with two applications in each environment:
   - **For phones, on `/v1`:** one policy with the action [Service Auth](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/#service-auth), which lets in service tokens with this server's tag, so one for lab opens nothing in live. `/v1/health` is a [public path](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/#make-specific-paths-public) in it. "401 Response for Service Auth policies" is on.
   - **For the operator, on `/v1/ops`:** one policy that allows the owner. The [more specific path wins](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/#policy-inheritance) and inherits nothing, so a phone's token doesn't get in there.
+  - **For Claude, on `/v1/mcp`,** there will be a third one, with managed OAuth and one policy that allows the owner. The script doesn't make it yet, and until then nobody gets in there.
   - Cloudflare describes this for [a single path](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-a-specific-hostname-custom-domain-or-path) and for a `workers.dev` name, but not for both together **[Not confirmed]**. So lab tries it first.
 - **Without a sign-in, Access answers and not the Worker.** On `/v1/ops` that is a redirect to its login page. For phones it is a 401 with that setting on, and otherwise also the redirect. For a request with a wrong service token it is 401 or 403, if [strict service token authentication](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/#strict-service-token-authentication) is on, as it is for every new team. This is what Cloudflare's docs say, and lab shows whether it is so **[Not confirmed]**. None of these is our JSON, and an unknown path under `/v1` gets the same instead of our 404. So only an answer with `{"error": "unauthorized"}` shows that the Worker itself refuses. The release script checks that in lab, and then in live, before the applications are there, and doesn't follow redirects.
 - **Its address** is one that only the owner can change, because whoever can move a name can pose as the server. That is `workers.dev`, turned on for lab and live on purpose, or a domain that no automation can edit. It isn't in this repo.

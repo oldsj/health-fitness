@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.com/kinds/proposal_answer.1.json",
+  "description": "What became of a proposal. Its ID is the proposal's. Only the app writes it, after the user decided.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "answered_on",
+    "answer"
+  ],
+  "properties": {
+    "answered_on": {
+      "$ref": "../common.json#/$defs/day"
+    },
+    "answer": {
+      "enum": [
+        "used",
+        "not_now"
+      ]
+    },
+    "days": {
+      "description": "What the app's rules said about each day.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "day",
+          "result"
+        ],
+        "properties": {
+          "day": {
+            "$ref": "../common.json#/$defs/day"
+          },
+          "result": {
+            "enum": [
+              "fits",
+              "fits_but",
+              "made_smaller",
+              "not_possible",
+              "changed_by_hand"
+            ]
+          },
+          "group": {
+            "description": "What the reason has to do with, so that Claude hears it only if the user shares that.",
+            "enum": [
+              "sleep_and_heart",
+              "pain_and_illness",
+              "weight_and_food"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -2,7 +2,9 @@
 //! again here.
 //!
 //! A person signs in for the operator's routes. A phone has a service token of its own, which the owner
-//! makes at Cloudflare. Each has an application there, and a token for one never opens the other.
+//! makes at Cloudflare. For Claude a person signs in too, once: Access gives Claude what it needs to come
+//! back, and nothing of that is here. Each of the three has an application there, and a token for one
+//! never opens another.
 //!
 //! Access itself stops whoever isn't on its list. We check its token too, so that the routes stay shut
 //! if Access is ever missing or set up wrong. The check is the `jsonwebtoken` crate's: write no sign-in
@@ -52,16 +54,40 @@ thread_local! {
 /// write.
 const TOKEN: &str = "Cf-Access-Jwt-Assertion";
 
-/// Refuses a request that Access didn't let in for a person. Who it was goes no further than this, and
-/// the answer doesn't say what was wrong.
-pub async fn need_person(request: &Request, env: &Env) -> Outcome {
+/// The person that Access let in for the operator's routes, by the ID that it has for them. The answer to
+/// anyone else doesn't say what was wrong.
+pub async fn need_person(request: &Request, env: &Env) -> Outcome<String> {
     if let Some(token) = request.headers().get(TOKEN)?
         && let Ok(claims) = check(&token, env, "ACCESS_AUD").await
-        && claims.email.is_some_and(|email| email.contains('@'))
+        && let Some(person) = person(claims)
     {
-        return Ok(());
+        return Ok(person);
     }
     refuse(401, "unauthorized")
+}
+
+/// The person that signed in for Claude, by the same ID. Whose records that opens, if anyone's, is for the
+/// directory to say.
+pub async fn need_claude(request: &Request, env: &Env) -> Outcome<String> {
+    let Some(token) = request.headers().get(TOKEN)? else {
+        return refuse(401, "unauthorized");
+    };
+    let claims = check(&token, env, "ACCESS_CLAUDE_AUD").await?;
+    person(claims).map_or_else(|| refuse(401, "unauthorized"), Ok)
+}
+
+/// Their ID at Access, which stays the same for one address in one account. Not the address: nobody has to
+/// know that here. `None` for a service token.
+fn person(claims: Claims) -> Option<String> {
+    let is_person = claims.common_name.is_none() && claims.email?.contains('@');
+    claims.sub.filter(|sub| is_person && !sub.is_empty())
+}
+
+/// Where Claude can sign in: the address of the team, if there is an application for it.
+pub fn claude_signs_in_at(env: &Env) -> Option<String> {
+    let team = setting(env, "ACCESS_TEAM");
+    let is_set_up = !team.is_empty() && !setting(env, "ACCESS_CLAUDE_AUD").is_empty();
+    is_set_up.then_some(team)
 }
 
 /// The Client ID of the phone that Access let in. Whose phone that is, if anyone's, is for the directory
