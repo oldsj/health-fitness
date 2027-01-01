@@ -275,7 +275,8 @@ public struct LiftFlow: Sendable {
         reminder = try store.read { try $0.restReminder(wasOn: wasOn) }
         next = nil
         if lift == nil, let known {
-            let wishes = store.role == .phone ? file.state.liftWishes : file.state.wishes(known)
+            let wishes =
+                store.role == .phone ? known.liftWishes(file.state.liftWishes) : file.state.wishes(known)
             if let pick {
                 next = try store.liftToday(pick, known, wishes: wishes, now: now)
             } else if let own {

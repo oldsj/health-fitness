@@ -310,3 +310,37 @@ private func kinds(_ pick: Recommendation) -> [LocalDate: [WorkoutKind]] {
     let there = try pair.watch.store.read { try $0.records(of: [.proposal, .proposalAnswer]) }
     #expect(there.isEmpty)
 }
+
+@Test func aLiftStartsWithTheSuggestedWorkoutOnBothDevices() async throws {
+    let pair = try await Pair()
+    try pair.phone.store.write(now: now) { try InventedLifts.save($0) }
+    try pair.sendDay()
+    let suggested = InventedLifts.liftA
+    try pair.phone.suggest([1: [#"{"kind":"lift","workout_id":"\#(suggested.text)"}"#]], at: later(2))
+    let suggestions = pair.phone.flow()
+    _ = try suggestions.use(
+        #require(try suggestions.look(pair.phone.known(at: later(3)))), now: later(4))
+    try pair.sendDay(at: later(5))
+    try pair.send(pair.phoneSide, to: pair.watchSide, at: later(6))
+
+    let morning = later(20 * 3_600)
+    let known = try pair.phone.known(at: morning)
+    let pick = known.decide()
+    // Without the suggestion it would be the other one's turn.
+    let due = try pair.phone.store.liftToday(pick, known, wishes: nil, now: morning)
+    #expect(try #require(due).lift.plan.workoutID != suggested.text)
+    var phone = LiftFlow(pair.phone.store, pair.phone.file, in: zone)
+    try phone.look(known, pick, nil, isIll: false, now: morning)
+    #expect(phone.next?.lift.plan.workoutID == suggested.text)
+    let there = try #require(try pair.today(at: morning))
+    var watch = LiftFlow(pair.watch.store, pair.watch.file, in: zone)
+    try watch.look(there.known, there.pick, nil, isIll: false, now: morning)
+    #expect(watch.next?.lift.plan.workoutID == suggested.text)
+
+    // Another one that the person chose for the day wins.
+    var own = LiftWishes(day: day(1))
+    own.workoutID = due?.lift.plan.workoutID
+    try pair.phone.file.update { $0.liftWishes = own }
+    try phone.look(known, pick, nil, isIll: false, now: morning)
+    #expect(phone.next?.lift.plan.workoutID == own.workoutID)
+}
