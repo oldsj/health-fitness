@@ -715,7 +715,10 @@ impl World {
         if !is_new && planning.workouts.is_empty() {
             return no(REST_AND_MORE);
         }
-        let workout = self.workout(kind, &input, steps, None)?;
+        let mut workout = self.workout(kind, &input, steps, None)?;
+        // A new plan for the day doesn't make a light one of the same kind heavier.
+        workout.is_light =
+            standing.is_some_and(|it| it.workouts.iter().any(|it| it.kind == kind && it.is_light));
         put(planning, workout)
     }
 }
@@ -771,6 +774,9 @@ const RESULTS: &[&str] = &[
     "not_possible",
     "changed_by_hand",
 ];
+
+/// The ones with a reason that the app has.
+const BY_THE_APP: &[&str] = &["fits_but", "made_smaller", "not_possible"];
 
 impl Last {
     /// `None` if there is none, or if it is too old.
@@ -833,23 +839,22 @@ impl Last {
         let days = answer.days.iter().map(|(day, result, group)| {
             let mut part = Part::new();
             part.set("day", *day);
-            let result = match *result {
+            let said = match *result {
                 "fits" => "used as proposed",
                 "fits_but" => "used as proposed, though it is more than the app advises",
                 "made_smaller" => "the app made it smaller",
                 "changed_by_hand" => "the person changed it",
                 _ => "not possible, so it wasn't used",
             };
-            part.set("result", result);
-            part.maybe(
-                "because_of",
-                group.map(|group| match group {
-                    _ if !shared.has(group) => LIMIT,
-                    Group::SleepAndHeart => "sleep or recovery",
-                    Group::PainAndIllness => "a sore spot or illness",
-                    Group::WeightAndFood => "weight or food",
-                }),
-            );
+            part.set("result", said);
+            let because = match group.filter(|group| shared.has(*group)) {
+                Some(Group::SleepAndHeart) => Some("sleep or recovery"),
+                Some(Group::PainAndIllness) => Some("a sore spot or illness"),
+                Some(Group::WeightAndFood) => Some("weight or food"),
+                // The same whether it was a closed group or none, or it would say that there is something.
+                None => BY_THE_APP.contains(result).then_some(LIMIT),
+            };
+            part.maybe("because_of", because);
             part
         });
         part.some_of("days", "days_left_out", days.collect(), IN_A_WEEK);

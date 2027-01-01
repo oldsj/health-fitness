@@ -90,6 +90,8 @@ pub(crate) struct Workout {
     pub steps: Vec<Block>,
     /// Which of the person's lift workouts. The app picks one if nobody says.
     pub lift: Option<Key>,
+    /// The app has it lighter than usual. Only the app says so, and a change keeps it.
+    pub is_light: bool,
     pub is_short: bool,
     pub exercises: Vec<OtherExercise>,
     /// The day that the app has it on, if the proposal moves it.
@@ -105,6 +107,7 @@ impl Workout {
             distance: None,
             steps: Vec::new(),
             lift: None,
+            is_light: false,
             is_short: false,
             exercises: Vec::new(),
             from: None,
@@ -114,8 +117,13 @@ impl Workout {
     fn planned(planned: &Planned) -> Workout {
         Workout {
             session: planned.session,
-            seconds: planned.seconds,
-            distance: planned.meters.map(Distance::Meters),
+            // A length of nothing is none.
+            seconds: planned.seconds.filter(|seconds| *seconds > 0),
+            distance: planned
+                .meters
+                .filter(|meters| *meters > 0)
+                .map(Distance::Meters),
+            is_light: planned.is_light,
             ..Workout::new(planned.kind)
         }
     }
@@ -147,6 +155,7 @@ impl Workout {
         set("steps", (!steps.is_empty()).then(|| steps.into()));
         let lift = self.lift.as_ref().and_then(Key::to_save);
         set("workout_id", lift.map(Value::from));
+        set("is_light", self.is_light.then_some(Value::Bool(true)));
         set("is_short", self.is_short.then_some(Value::Bool(true)));
         let exercises = self.exercises.iter().map(OtherExercise::save);
         let exercises: Vec<_> = exercises.collect();
@@ -191,6 +200,7 @@ impl Workout {
             distance: read_distance(saved),
             steps: steps.collect::<Option<_>>()?,
             lift: text("workout_id").map(Key::saved),
+            is_light: saved.get("is_light").is_some(),
             is_short: saved.get("is_short").is_some(),
             exercises: exercises.collect::<Option<_>>()?,
             from: text("from_day").and_then(Day::parse),
@@ -226,6 +236,7 @@ impl Workout {
         part.some("steps", steps);
         let place = self.lift.as_ref().and_then(|lift| routine.place(lift));
         part.maybe("lift_workout", place.map(routine::label));
+        part.maybe("lighter_than_usual", self.is_light.then_some(true));
         part.maybe("short", self.is_short.then_some(true));
         let exercises = self.exercises.iter().map(|other| {
             let mut part = Part::new();

@@ -114,6 +114,10 @@
           "description": "Which of the user's lift workouts. Without it the app takes the one that is due.",
           "$ref": "../common.json#/$defs/id"
         },
+        "is_light": {
+          "description": "The app has this workout lighter than usual, and it stays so. The server copies it from the plan: Claude can't set it or take it off.",
+          "const": true
+        },
         "is_short": {
           "const": true
         },

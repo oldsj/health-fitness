@@ -150,6 +150,62 @@ fn each_change_does_what_it_says() {
     );
 }
 
+/// Claude is told that it is light, and whatever it does with the lift, the record still says so.
+#[test]
+fn a_light_lift_stays_light() {
+    let light = || {
+        let mut world = world();
+        let days = &mut world.0.last_mut().unwrap().body["output"]["week"]["days"];
+        days[4]["main"]["isLight"] = json!(true);
+        world
+    };
+    let is_light = |body: &Value| {
+        let days = days(body);
+        let mut all = days.iter().flat_map(|(_, all)| all.as_array().unwrap());
+        all.find(|workout| workout["kind"] == "lift").unwrap()["is_light"] == true
+    };
+    let lift = json!({ "day": "2026-03-06", "kind": "lift" });
+    for item in [
+        json!({ "change": "move", "day": "2026-03-06", "to_day": "2026-03-07" }),
+        json!({ "change": "swap_days", "day": "2026-03-06", "to_day": "2026-03-07" }),
+        json!({ "change": "add", "day": "2026-03-06", "new_workout": "walk", "minutes": 20 }),
+        json!({ "change": "replace", "day": "2026-03-06", "lift_workout": "lift workout 1" }),
+        json!({ "change": "other_lift_workout", "day": "2026-03-06", "lift_workout": "lift workout 1" }),
+    ] {
+        let mut world = light();
+        let (body, answer) = change(&mut world, json!([item])).unwrap();
+        assert!(is_light(&body), "{item}: {body}");
+        assert!(
+            answer.to_string().contains("lighter_than_usual"),
+            "{answer}"
+        );
+        // Also after one more change, which starts from the saved proposal.
+        let more = json!([{ "change": "take_off", "day": "2026-03-08" }]);
+        assert!(is_light(&change(&mut world, more).unwrap().0), "{item}");
+    }
+    let mut world = light();
+    let sent = json!({ "week_version": version(&world, TODAY), "workouts": [lift] });
+    let made = world.propose("propose_week", TODAY, &sent).unwrap();
+    assert!(is_light(&made.body), "{}", made.body);
+    // A walk in its place isn't a light lift, and one that isn't light doesn't become it.
+    let walk =
+        json!([{ "change": "replace", "day": "2026-03-06", "new_workout": "walk", "minutes": 20 }]);
+    let (body, _) = change(&mut light(), walk).unwrap();
+    assert!(!body["weeks"].to_string().contains("is_light"), "{body}");
+}
+
+/// The schema has no workout of 0 seconds, so one that the plan has is saved without a length.
+#[test]
+fn a_length_of_nothing_is_none() {
+    let mut world = world();
+    let days = &mut world.0.last_mut().unwrap().body["output"]["week"]["days"];
+    days[4]["main"]["minutes"] = json!(0);
+    let move_it = json!([{ "change": "move", "day": "2026-03-06", "to_day": "2026-03-07" }]);
+    let (body, _) = change(&mut world, move_it).unwrap();
+    let lift = json!([{ "kind": "lift", "from_day": "2026-03-06" }]);
+    assert_eq!(super::proposals::days(&body)[1].1, lift);
+}
+
 #[test]
 fn a_whole_week_and_one_more() {
     let mut world = world();
@@ -167,6 +223,13 @@ fn a_whole_week_and_one_more() {
         days(&made.body)[1].1,
         json!([{ "kind": "run_easy", "meters": 5000 }, lift])
     );
+    let empty = json!({ "week_version": version(&world, TODAY), "workouts": [{ "day": "2026-03-07", "kind": "rest" }],
+        "why": "\u{3164}\u{2800}\u{fe0f}\u{115f}\u{e0041}" });
+    let nothing = world
+        .clone()
+        .propose("propose_week", TODAY, &empty)
+        .unwrap();
+    assert!(nothing.body.get("says").is_none(), "{}", nothing.body);
     let says = made.body["says"].as_str().unwrap();
     assert!(says.starts_with("Room for the race. xxx") && says.chars().count() == 200);
     // What Claude wrote isn't said again, and a name that somebody typed never is.
@@ -239,6 +302,7 @@ fn an_old_week_is_noticed() {
     let answers = json!([
         { "day": "2026-03-06", "result": "made_smaller", "group": "pain_and_illness" },
         { "day": "2026-03-07", "result": "fits" },
+        { "day": "2026-03-08", "result": "made_smaller" },
     ]);
     let used = json!({ "answered_on": TODAY, "answer": "used", "days": answers });
     world.add(propose::ANSWER_KIND, proposal, used);
@@ -255,11 +319,12 @@ fn an_old_week_is_noticed() {
             json!({}),
         )
         .unwrap();
-    let closed = closed["proposal"].to_string();
-    assert!(
-        !closed.contains("sore") && closed.contains("isn't shared here"),
-        "{closed}"
-    );
+    // A day without a group says the same, so nothing tells that Friday was about a sore spot.
+    let closed = &closed["proposal"]["days"];
+    let limit = closed[0]["because_of"].as_str().unwrap();
+    assert!(limit.contains("isn't shared here"), "{closed}");
+    assert_eq!(closed[2]["because_of"], limit);
+    assert!(closed[1].get("because_of").is_none(), "{closed}");
     world.0.last_mut().unwrap().body = json!({ "answered_on": TODAY, "answer": "not_now" });
     assert!(
         status(&world, TODAY)["status"]

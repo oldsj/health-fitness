@@ -170,6 +170,7 @@ impl World {
                 if kind == old.kind {
                     new.session = new.session.or(old.session);
                     new.exercises = old.exercises;
+                    new.is_light = old.is_light;
                 }
                 self.take_off(days, at)?;
                 let planning = self.on(days, at.0)?;
