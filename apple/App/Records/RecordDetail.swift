@@ -118,8 +118,11 @@ struct RecordDetail: View {
                         VStack(alignment: .leading, spacing: 4) {
                             let detail = card.detail(row)
                             Text(card.value(row) + (detail.isEmpty ? "" : " · \(detail)")).font(.headline)
-                            Text("\(row.day.shortText(asOf: card.today)) · \(card.source(row))")
-                                .foregroundStyle(.quietText)
+                            Text(
+                                [row.day.shortText(asOf: card.today), card.source(row)]
+                                    .filter { !$0.isEmpty }.joined(separator: " · ")
+                            )
+                            .foregroundStyle(.quietText)
                             if let estimate = card.estimates[row.id] {
                                 Text("Estimated max \(card.label(estimate.value)) \(card.unit.rawValue)")
                                     .foregroundStyle(.quietText)

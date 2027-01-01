@@ -149,6 +149,7 @@ extension RecordCard {
     func source(_ row: RecordRow) -> String {
         if isLift { return row.origin.label }
         if case .pace(_, let heartRate) = row.value { return "\(Int(heartRate.rounded())) beats a minute" }
+        if case .active = row.value { return "" }
         return row.method.label + (row.isRace && row.method != .race ? " · Race" : "")
     }
 
