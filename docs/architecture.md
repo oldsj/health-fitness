@@ -1014,7 +1014,7 @@ Claude's own apps can use the tools for [questions](questions.md) and [proposals
 
 **"Today"** is the date in the time zone of the newest record that has one, because Claude doesn't say where the person is.
 
-**Not proved yet:** the route has no automatic tests of its own. It was run once through a local Worker with invented data, and never with Claude or with Cloudflare's sign-in.
+**Tested** in `server/test/claude.test.ts`, against a local Worker with invented people and a stand-in for Access: who is turned away, what each switch opens, and that nothing but a proposal is written. **Not proved yet:** Cloudflare's own sign-in with one of Claude's apps, which needs a live server.
 
 ### Operator access and restore
 
