@@ -201,6 +201,10 @@ After a missed day the plan that holds the week comes from the phone, as it was 
 - Two taps within seconds are two sets that were logged afterwards, not a rest of 3 seconds.
 - A lift that nobody finishes must still count the next morning. The watch only runs while it measures or is looked at, so the phone ends such a lift too.
 
+## Choices for `ViewThatFits`
+
+SwiftUI ends the app when two choices of a `ViewThatFits` have the same ID: "child view IDs must be unique". That happened on the watch with `ForEach([loading, short], id: \.self)` as the choices, for an exercise without plates, where both words were the same. So write the choices out. A `ForEach` inside one choice, such as the plates in a row, is fine.
+
 ## Test data
 
 Write new made-up data. **Copy nothing from the old repo.** Include:

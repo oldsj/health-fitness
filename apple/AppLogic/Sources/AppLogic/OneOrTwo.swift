@@ -43,6 +43,21 @@ extension LiftFlow {
 }
 
 extension LiftSession {
+    /// For the summary: sets that both devices logged and that count as one. Close together nobody is asked about that, and
+    /// now and then they were two.
+    public var countedOnce: String? {
+        let sets = exercises.flatMap { exercise in
+            exercise.sets.filter { set in
+                let logs = logged.filter { $0.set == set.id }
+                return set.role != .warmup && Swift.Set(logs.map(\.device)).count > 1
+                    && !unsure.contains { logs.contains($0.first) && logs.contains($0.second) }
+            }.map { (exercise, $0) }
+        }
+        guard let (exercise, set) = sets.first else { return nil }
+        guard sets.count == 1 else { return "\(sets.count) sets were tapped on both and count once each." }
+        return "\(exercise.plan.name): \(exercise.shortName(of: set)) was tapped on both and counts once."
+    }
+
     /// Not even with a rest of 15 seconds between them is a set done this soon after another one.
     static let secondsOfOneSet = 15.0
     /// Somebody who taps one set on both devices has done so within a minute.

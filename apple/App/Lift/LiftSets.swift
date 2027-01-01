@@ -211,6 +211,9 @@ struct LiftEnd: View {
             VStack(spacing: 8) {
                 ScreenTitle("Lift done")
                 Text(lift.setsDone).font(.headline).foregroundStyle(.quietText)
+                if let once = lift.countedOnce {
+                    Text(once).font(.subheadline).foregroundStyle(.quietText).multilineTextAlignment(.center)
+                }
                 WeekView(model.picture()).frame(maxWidth: .widestButton)
             }.frame(maxWidth: .infinity)
         } second: {

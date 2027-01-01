@@ -299,6 +299,7 @@ func aLateTapOnTheOneBehindIsAboutTheNextSet(areOne: Bool) async throws {
     try two.meet()
     // If it wasn't the second, it may still be the first.
     #expect(two.doneSets == 2 && (two.watch.flow.loggedTwice == nil) == areOne)
+    #expect((two.watch.lift?.countedOnce != nil) == areOne)
     try two.expectTheSame("the second set")
 }
 
