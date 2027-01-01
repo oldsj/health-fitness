@@ -62,7 +62,7 @@ fi
 ```sh
 cat >.wrangler/verify/ask.sh <<'EOF'
 run=.wrangler/verify
-records=../vectors/store/export-9.json   # invented, one of every kind
+records=../vectors/store/export-10.json   # invented, one of every kind
 # ask <method> <path> <token from Access> [body] [operator key]
 ask() { curl -sS -w '%{stderr}\n%{http_code}\n' -X "$1" "$(cat $run/url)/v1/$2" -H "cf-access-jwt-assertion: $3" -d "${4-}" -H "authorization: Bearer ${5-}"; }
 ops() { ask "$1" "ops/$2" "$(cat $run/access-token)" "${3-}" "$(cat $run/operator-key)"; }

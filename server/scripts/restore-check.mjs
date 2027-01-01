@@ -28,7 +28,7 @@ const { values: options } = parseArgs({
   },
 });
 const server = new URL("..", import.meta.url).pathname;
-const invented = readFileSync(join(server, "../vectors/store/export-9.json"), "utf8");
+const invented = readFileSync(join(server, "../vectors/store/export-10.json"), "utf8");
 const folder = mkdtempSync(join(tmpdir(), "restore-check-"));
 const operatorKey = randomBytes(32).toString("base64url");
 const dataKey = randomBytes(32).toString("hex");
