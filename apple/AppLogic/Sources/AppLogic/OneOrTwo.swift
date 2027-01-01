@@ -35,6 +35,8 @@ extension LiftSession {
         func has(_ set: RecordID, by log: Log) -> Bool {
             logged.contains { $0.set == set && $0.device == log.device }
         }
+        /// Both tapped it for the same set. One of them counts as the next by now, because of what else its device did.
+        func wereForOne(_ a: Log, _ b: Log) -> Bool { known(a.result.setID) == known(b.result.setID) }
         var (one, ask): ([(Log, Log)], [LoggedTwice]) = ([], [])
         for pair in unsure {
             // One device was behind and still showed a set that was done. The other one logged this set as the next.
@@ -52,7 +54,7 @@ extension LiftSession {
         for (index, first) in logged.enumerated() {
             for second in logged.dropFirst(index + 1)
             where areOpen(first, second) && !has(first.set, by: second) && !has(second.set, by: first)
-                && areOne(first, second) != false
+                && (areOne(first, second) != false || wereForOne(first, second))
             {
                 ask.append(LoggedTwice(first: first, second: second, countAsOne: false))
             }

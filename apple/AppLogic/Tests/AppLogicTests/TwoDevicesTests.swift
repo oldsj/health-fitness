@@ -540,7 +540,8 @@ func liftApart(seed: Int) async throws -> (two: TwoDevices, lift: RecordID) {
     return (two, id)
 }
 
-@Test(arguments: 0..<5)
+/// In the last two, both are tapped for the same set 40 seconds apart, each not knowing of another set of the other one.
+@Test(arguments: Array(0..<5) + [91, 176])
 func everySetCountsOnceWhateverTheyHadHeard(seed: Int) async throws {
     let (two, id) = try await liftApart(seed: seed)
     let lift = try two.phone.saved(id)

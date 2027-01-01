@@ -345,6 +345,7 @@ Two lifts of *different* workouts, started out of reach, both stay.
 | Two logs, one on each device, that hadn't heard of each other | Under 15 seconds apart | More |
 |---|---|---|
 | Of the same planned set | One | Count as one, and the user is asked |
+| The same, but one of them counts as the next set by now, because of what else its device logged | Count as two, and the user is asked | Count as two, and the user is asked |
 | Of the same planned set, and one of them is that close to the log of another set on the other device | One with that other log | |
 | Of different sets, each the only log of its set | Count as two, and the user is asked. Somebody may be catching up | Two |
 
@@ -874,7 +875,7 @@ Each device plans with its own pick, and can have an older copy of the workout. 
 
 **Whether two logs are one set** is the other fact: an `answer` with the question `same_set` and the value `{lift, logs, is_one, by_clock}`. `logs` are the IDs of the two events, so the same answer on both devices is one answer. The latest counts, and what the user says counts more than `by_clock`. Two sets that one device logged are always two, because it never logs a set again that it has. So if a log of set 1 on the watch is the phone's set 2, what the watch logged as set 2 afterwards is set 3.
 
-One set that was logged as two different ones is the first of them, with the weight and the reps of that log: the other device had gone on to the next set, and was tapped as well. Only if the first has another log is it the later one, because then the other device was still one behind.
+One set that was logged as two different ones is the first of them, with the weight and the reps of that log: the other device had gone on to the next set, and was tapped as well. Only if the first has another log is it the later one, because then the other device was still one behind. What was logged before the answer stays where it is. So after a late one, the set in between is open again and comes at the end.
 
 A log that is another set than the one it was tapped for goes to the next open set of the exercise, or becomes one more, with an ID made from that of the event.
 
