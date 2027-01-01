@@ -24,6 +24,7 @@ enum Migrations {
             // A database from before this version has none, and counts as old.
             try db.execute(sql: "ALTER TABLE device ADD COLUMN created_at TEXT")
         }
+        migrator.registerMigration("10") { db in try db.execute(sql: Proposal.tables) }
         return migrator
     }
 

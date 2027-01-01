@@ -36,7 +36,7 @@ pub fn verdict(next: &Record, old: &Record) -> Verdict {
 /// device, so a second version of such a visit, set or answer is nobody's.
 fn can_be_made_twice(record: &Record) -> bool {
     match record.kind.as_str() {
-        "first_plan" | "notice" | "pick_start" => true,
+        "first_plan" | "notice" | "pick_start" | "proposal_answer" => true,
         // Two installs that both import the same lift from a file. UUID version 8.
         "lift_event" => record.id.as_bytes().get(14) == Some(&b'8'),
         _ => false,

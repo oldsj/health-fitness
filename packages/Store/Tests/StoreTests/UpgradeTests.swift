@@ -278,7 +278,8 @@ private func nextVersion(_ change: @escaping @Sendable (Database) throws -> Void
         #expect(try waits(store, one.now, server: one.server) == one.waits, "Case \(number)")
         #expect(try !String(decoding: store.export(), as: UTF8.self).contains(Moment(made).text))
     }
-    for version in versions.dropLast() {
+    // The versions before 9 didn't keep when a database was made, so it isn't new.
+    for version in versions.prefix(while: { $0 != "9" }) {
         let url = folder.file("from-\(version)")
         try makeDatabase(version: version, at: url)
         #expect(try !waits(Store(url: url, as: .phone, now: made), made), "From \(version)")

@@ -640,8 +640,9 @@ public final class Writer {
 
     private func write(_ record: Record) throws {
         let isReading = record.kind == .healthDay
-        // The watch has no use for them, whoever sends them.
-        guard !isReading || role == .phone else { throw StoreError.refused("health_day") }
+        guard !record.kind.isOnlyForPhone || role == .phone else {
+            throw StoreError.refused(record.kind.rawValue)
+        }
         if isReading { try keepSaid(before: record) }
         let kind = record.kind.rawValue
         let head: [(any DatabaseValueConvertible)?] = [
