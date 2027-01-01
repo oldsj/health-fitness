@@ -18,7 +18,6 @@ extension AppModel {
 struct LiftBar: View {
     let phone: PhoneLift
     @Environment(\.liftPresented) private var presented
-    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         Button {
@@ -27,8 +26,11 @@ struct LiftBar: View {
             HStack(spacing: 10) {
                 IconShape(PieceKind.lift).frame(width: 24, height: 24)
                 if phone.flow.mayGoOn, let next = phone.flow.planned {
+                    let number = next.exercise.numberOfSet(next.set)
+                    let total = next.exercise.sets.count { $0.role == next.set.role }
                     ViewThatFits(in: .horizontal) {
                         Text("Lift, \(next.position.lowercasedFirst)").fixedSize()
+                        Text("Lift, set \(number) of \(total)").fixedSize()
                         Text("Lift, \(next.short)").fixedSize()
                         Text("Lift")
                     }
@@ -37,9 +39,6 @@ struct LiftBar: View {
                     Text(phone.flow.screen == .summary ? "Lift done" : "Lift in progress")
                 }
                 Spacer(minLength: 0)
-                if case .rest(let rest) = phone.flow.screen, !size.isAccessibilitySize {
-                    LiftTimer(start: rest.start, seconds: rest.seconds).font(.footnote)
-                }
                 Image(systemName: "chevron.up").imageScale(.small)
             }
             .font(.subheadline.bold())

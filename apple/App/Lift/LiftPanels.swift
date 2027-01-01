@@ -26,7 +26,7 @@ private struct LiftSheet<Content: View>: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } } }
         }
-        .presentationDetents(size.isAccessibilitySize ? [.large] : [.medium, .large])
+        .presentationDetents(size.isAccessibilitySize ? [.large] : [.height(490), .large])
     }
 }
 
@@ -176,7 +176,14 @@ struct LiftRestPage: View {
         let seconds = changed ?? phone.flow.restSeconds(of: exercise)
         let reminder = picked ?? phone.flow.reminder ?? .off
         LiftSheet(title: exercise.plan.name, phone: phone) {
-            Text("Rest between sets").font(.headline)
+            VStack(spacing: 4) {
+                Text("Usual rest between sets").font(.headline)
+                if case .rest(let rest) = phone.flow.screen,
+                    rest.seconds != phone.flow.restSeconds(of: exercise)
+                {
+                    Text("Current target \(clock(rest.seconds))").foregroundStyle(.quietText)
+                }
+            }
             LiftStepper(
                 value: clock(seconds), less: "Rest 15 seconds less", more: "Rest 15 seconds longer",
                 minus: change(seconds - LiftSession.restStep), plus: change(seconds + LiftSession.restStep))
