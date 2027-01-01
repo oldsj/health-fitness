@@ -1193,6 +1193,7 @@ What needs the past opens in steps, and only once all 90 days that the rules loo
 - A race is offered until it is done. One chosen by hand is stopped only by R0 with the easy day after it, R2, a new sore spot that isn't described yet, a healing bone and [limits from a visit](#after-seeing-someone). The rest is advice.
 - **During a run** the most km for today is said once and never stops the recording. One more repeat is offered only if the run still fits under it ([details](running.md#following-the-steps)).
 - What the user did replaces the plan, and the week is laid out again. It counts in full for load, spacing and the distance cap, whoever thought of it. A run without a plan has no kind, so it counts as hard until it is rated. One more after today's workout says nothing about what the day was for.
+- **Days taken from [a suggestion of Claude's](planning.md#what-is-used)** are choices too, made ahead. They hold the week like "Keep my days", and never go past what the app would write itself: every limit here counts, and the strictest wins.
 - Three overrides the same way in 14 days: suggest a setting ("You've made 3 long runs shorter. Move the long run to Sunday?" or "You've swapped 3 runs for rides. Change your week?"). Never change it silently.
 
 ## Output

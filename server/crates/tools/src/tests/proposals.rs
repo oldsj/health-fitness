@@ -430,6 +430,16 @@ fn what_a_proposal_can_never_do() {
             json!({ "change": "add", "day": "2026-03-07", "new_workout": "easy run", "km": 900 }),
             "How far",
         ),
+        (
+            json!({ "change": "replace", "day": "2026-03-05", "new_workout": "easy run", "steps": [
+                { "times": 6, "effort": "hard", "minutes": 3, "then": "easy", "then_minutes": 2 }] }),
+            "Only a quality run",
+        ),
+        (
+            json!({ "change": "replace", "day": "2026-03-08", "new_workout": "long run", "steps": [
+                { "effort": "easy", "minutes": 80 }, { "effort": "steady", "minutes": 10 }] }),
+            "Only a quality run",
+        ),
         (json!("move it"), "is an object"),
     ] {
         let said = refused(item.clone());

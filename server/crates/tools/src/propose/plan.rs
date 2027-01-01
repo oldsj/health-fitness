@@ -71,6 +71,14 @@ pub(crate) struct Block {
     pub steps: Vec<Step>,
 }
 
+impl Block {
+    /// Whether any of it is more than easy running.
+    pub fn is_hard(&self) -> bool {
+        let easy = ["warm_up", "easy", "walk", "run", "cool_down"];
+        self.steps.iter().any(|step| !easy.contains(&step.effort))
+    }
+}
+
 /// What is different in a lift from the person's own workout. A weight has no place here.
 #[derive(Clone, PartialEq)]
 pub(crate) struct OtherExercise {

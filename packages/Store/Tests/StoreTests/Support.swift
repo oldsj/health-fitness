@@ -236,14 +236,26 @@ enum Samples {
                 day: day("2026-02-21"), what: "jump_broad", valueMilli: 71_250, unit: .in, method: "tape",
                 source: "jump_file", sourceKey: "2026-02-21 broad 71.25"),
             PickStart(pickID: other, day: day("2026-03-02")),
+            proposal,
+            ProposalAnswer(
+                answeredOn: day("2026-03-03"), answer: .used,
+                days: [
+                    .init(day: day("2026-03-05"), result: .fitsBut, group: .painAndIllness),
+                    .init(day: day("2026-03-06"), result: .changedByHand),
+                ]),
+            ProposalAnswer(answeredOn: day("2026-03-03"), answer: .notNow),
             HealthDay(
                 kind: "HeartRate", day: day("2026-03-02"), value: 71.25, min: 48, max: 163, unit: "count/min"),
             HealthDay(kind: "StepCount", day: day("2026-03-02"), value: 6_200, unit: "count"),
         ] + picks
     }
 
-    /// How many records a copy has after `fill`: all but the readings.
-    static var copied: Int { all.count { !($0 is HealthDay) } + 1 }
+    /// What Claude suggests: a lift on another day, a hard run with its steps, and a day off.
+    static let proposal = try! Proposal.read(
+        JSON(parsing: Data(contentsOf: repo.appending(path: "vectors/proposal.json"))))
+
+    /// How many records a copy has after `fill`: all but the readings and what Claude suggests.
+    static var copied: Int { all.count { !($0 is HealthDay || $0 is Proposal) } + 1 }
 
     /// Every sample, and a deleted record. On the phone also what its own Health gave: a reading, one that was deleted
     /// there, and a weight, which is no record.

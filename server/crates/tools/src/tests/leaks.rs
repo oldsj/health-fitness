@@ -1,7 +1,7 @@
 //! What is closed has no way into an answer. Every question is asked twice: once with everything there, and once
 //! with only what may be seen. The answers have to be the same.
 use super::world::{DEVICE, World, clock, every_way, exported, id, output, questions};
-use crate::{MAX_BYTES, Shared, TOOLS, listed::LISTED, open::Open};
+use crate::{MAX_BYTES, Shared, TOOLS, listed::LISTED, open::Group, open::Open, propose};
 use serde_json::{Value, json};
 
 const TODAY: &str = "2026-03-04";
@@ -154,10 +154,47 @@ fn nothing_closed_reaches_an_answer() {
     let mut later = world();
     later.say("pain_check", TODAY, 500, DEVICE);
     nothing_closed_of(later);
+    // And when the suggestion was used, and the app says why it changed a day.
+    let mut used = world();
+    let of_kind = |kind: &str| used.0.iter().position(|record| record.kind == kind);
+    let proposal = of_kind(propose::KIND).unwrap();
+    let answer = of_kind(propose::ANSWER_KIND).unwrap();
+    used.0[answer].id = used.0[proposal].body["proposal_id"]
+        .as_str()
+        .unwrap()
+        .into();
+    nothing_closed_of(used);
+}
+
+/// A suggestion is closed as a record, but `week` tells Claude its days again and what became of them. So this is
+/// one of those without all that it must not tell.
+fn told_of_a_suggestion(kind: &str, body: &Value, shared: Shared) -> Option<Value> {
+    let mut told = body.clone();
+    let fields = told.as_object_mut()?;
+    match kind {
+        propose::KIND => {
+            fields.remove("says");
+            fields.get_mut("made_from")?.as_object_mut()?.remove("days");
+        }
+        propose::ANSWER_KIND => {
+            let days = fields.get_mut("days").and_then(Value::as_array_mut);
+            for day in days.into_iter().flatten() {
+                let is_open = |group: &Group| shared.has(*group) && day["group"] == group.name();
+                if !Group::ALL.iter().any(is_open) {
+                    day.as_object_mut()?.remove("group");
+                }
+            }
+        }
+        _ => return None,
+    }
+    Some(told)
 }
 
 fn nothing_closed_of(mut whole: World) {
     for record in &mut whole.0 {
+        if record.kind == propose::KIND {
+            record.body["says"] = MARK.into();
+        }
         let (_, open) = LISTED
             .iter()
             .find(|(kind, _)| *kind == record.kind)
@@ -175,6 +212,10 @@ fn nothing_closed_of(mut whole: World) {
     for shared in every_way() {
         let mut open_only = whole.clone();
         for record in &mut open_only.0 {
+            if let Some(told) = told_of_a_suggestion(&record.kind, &record.body, shared) {
+                record.body = told;
+                continue;
+            }
             let (_, open) = LISTED
                 .iter()
                 .find(|(kind, _)| *kind == record.kind)

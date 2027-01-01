@@ -46,7 +46,7 @@ private struct ServerSection: View {
 
                         \(Self.list)
                         """)
-                    Button("Send my other Apple Health readings there too") { model.sendMore() }
+                    Button("Send all of this there") { model.sendMore() }
                 }
                 LabeledContent("Sent everything", value: server.isSending ? "Sending…" : link.sentAllAt.words)
                 LabeledContent("Still to send", value: link.waiting == 0 ? "Nothing" : "\(link.waiting)")
@@ -72,12 +72,29 @@ private struct ServerSection: View {
                     Button("Try again") { Task { await server.send() } }.disabled(server.isSending)
                 }
             }
+            #if DEBUG
+                if let claude = model.suggestions.claude {
+                    ForEach([claude.alsoOn, claude.stillOn].compactMap(\.self), id: \.self) { warning in
+                        Text(warning.title).font(.headline)
+                        Text(warning.words)
+                        if warning == claude.stillOn, let problem = claude.problemWords { Text(problem) }
+                        if warning == .canTryAgain {
+                            Button("Try again") { Task { await model.suggestions.turnOffClaude() } }
+                        }
+                        if warning.canBeRemoved {
+                            Button("I removed it") {
+                                Task { await model.suggestions.connectorIsRemoved(warning) }
+                            }
+                        }
+                    }
+                }
+            #endif
             if needsKey { KeyRows() }
             if let link, link.asksAbout == nil { Button("Stop sending") { model.stopSending() } }
         } header: {
             Text("Your server")
         } footer: {
-            Text(link.map { $0.asksAbout == nil ? Self.after : Self.asking } ?? Self.before)
+            Text(link.map { $0.asksAbout == nil ? after : Self.asking } ?? Self.before)
         }
     }
 
@@ -87,7 +104,8 @@ private struct ServerSection: View {
         Your workouts, with times, distance, splits, average heart rate and effort. Every set you lift. Your best \
         times over a distance, and the results you add. Your nights, with sleep, heart rate and HRV. How you \
         feel, your sore spots, and what a doctor or physio said about them. Your answers and notes, your week, \
-        your goals, and what the app picked for each day.
+        your goals, and what the app picked for each day. If you use Claude with this app, what it suggested and \
+        what you did with it.
 
         One value a day for each of your other readings from Apple Health, with the lowest and highest of the day. \
         They are what "What it reads" names, such as steps and other activity, heart, sleep, breathing, blood \
@@ -120,6 +138,13 @@ private struct ServerSection: View {
     private static let after = """
         "Stop sending" forgets the key. What is on this iPhone stays, and so does what is on the server.
         """
+    private var after: String {
+        #if DEBUG
+            return Self.after + " It turns Claude off too."
+        #else
+            return Self.after
+        #endif
+    }
 }
 
 /// One field for both parts of the key, as they are copied from Cloudflare's page.
@@ -250,6 +275,8 @@ extension Kind {
         case .routineVersion: "lift workout"
         case .trackEvent: "weight change"
         case .liftEvent: "lift entry"
+        case .proposal: "suggestion"
+        case .proposalAnswer: "answer"
         case .pick, .pickStart: "daily pick"
         }
     }

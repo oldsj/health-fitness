@@ -18,7 +18,7 @@ const LAB = "app-server-lab";
 const LIVE = "app-server-live";
 const text = () => all.said.join("\n");
 const invented = readFileSync(
-  new URL("../../vectors/store/export-9.json", import.meta.url),
+  new URL("../../vectors/store/export-10.json", import.meta.url),
   "utf8",
 );
 

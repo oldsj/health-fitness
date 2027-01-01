@@ -424,10 +424,12 @@ it("lets Claude only read and propose, and only for that person", async () => {
   }
   expect(await ann.records()).toEqual(before);
 
-  // One proposal is all that is new, also after a second one. Nobody has answered it.
+  // One proposal takes the place of the older one, and is all that is new, also after a second one. Nobody has
+  // answered it.
   const proposed = async () => {
     const after = await ann.records();
-    expect(after.filter(({ kind }) => kind !== "proposal")).toEqual(before);
+    const others = (all: Item[]) => all.filter(({ kind }) => kind !== "proposal");
+    expect(others(after)).toEqual(others(before));
     return after.filter(({ kind }) => kind === "proposal");
   };
   expect((await use(ann.token, "propose_week", { ...week, why: "More rest" })).told).toBe(true);

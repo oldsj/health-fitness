@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// The phone's own service token for Cloudflare Access, which lets it through to the user's server.
@@ -25,6 +26,12 @@ public struct ServerKey: Equatable, Sendable, CustomStringConvertible, CustomDeb
             .map { String($0.output) }
         guard let secret = secrets.first, secrets.allSatisfy({ $0 == secret }) else { return nil }
         self.init(clientID: id, clientSecret: secret)
+    }
+
+    /// Tells whether another key is the same one, and nothing else. A Client ID is random, so this doesn't lead back to
+    /// it.
+    var mark: String {
+        SHA256.hash(data: Data(clientID.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
     public var description: String { "ServerKey" }

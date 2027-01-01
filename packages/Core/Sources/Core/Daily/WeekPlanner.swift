@@ -1097,7 +1097,7 @@ extension WorkoutKind {
 
 extension Limits {
     /// Whether the plan may have this kind at all.
-    func allows(_ kind: WorkoutKind) -> Bool {
+    public func allows(_ kind: WorkoutKind) -> Bool {
         if let run = kind.runKind { return !forbidsRuns && !blockedRuns.contains(RunKinds(run)) }
         return switch kind {
         case .lift: lift != .none && !forbidsLifts

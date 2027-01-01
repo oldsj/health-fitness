@@ -56,10 +56,13 @@ extension Store {
     ///
     /// The readings are many times more than all the rest, and Health has them. Only the user's own server gets them,
     /// after a yes of its own. Those that Health doesn't have any more, and that the user chose to keep, are in it.
+    ///
+    /// What Claude suggests isn't either: it is gone after 7 days, and a copy must not bring it back. What the user said
+    /// to it is, and so is the plan that came of it.
     public func export() throws -> Data {
         try read { reader in
             // Left out while reading, because years of them would fill the memory for nothing.
-            let rest = try reader.records(of: Kind.allCases.filter { $0 != .healthDay })
+            let rest = try reader.records(of: Kind.allCases.filter { $0 != .healthDay && $0 != .proposal })
             let kept = try reader.keptHealthDays()
             let place = rest.firstIndex { $0.kind.rawValue > Kind.healthDay.rawValue } ?? rest.endIndex
             return ExportFile.write(Array(rest[..<place]) + kept + rest[place...], kept: kept.map(\.id))

@@ -109,6 +109,8 @@ public struct Known: Sendable {
     /// looked at it.
     public let hasPossibleClot: Bool
     let past: PastPicks
+    /// What the user took from suggestions.
+    let uses: PlanUses
     var inputCounter: Int
     /// What an answer about a run is kept under: its workout in Health, or else our own record of it.
     private let runRecords: [String: RecordID]
@@ -134,8 +136,9 @@ public struct Known: Sendable {
         self.sent = sent
         self.config = config
         inputCounter = try reader.inputCounter()
-        choice = try reader.choice(on: Day(today))
-        let past = try PastPicks(reader, today: today, configVersion: config.version)
+        uses = try PlanUses(reader, today: today)
+        choice = try uses.choice(on: today)
+        let past = try PastPicks(reader, today: today, configVersion: config.version, uses: uses)
         self.past = past
 
         // Everything up to today. Without Health, what was done isn't known. A first import that stopped halfway

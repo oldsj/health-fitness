@@ -1,0 +1,9 @@
+{"proposal_id":"0c0c0c0c-0000-4000-8000-00000000000a","made_at":"2026-03-02T07:00:00.000Z","made_on":"2026-03-02","from":"claude","says":"Saturday has more time for the lift.",
+"made_from":{"week_start":"2026-03-02","version":"1a2b3c4d","days":[
+  {"day":"2026-03-02","workouts":[{"kind":"run_easy","seconds":1800,"meters":4000,"is_done":true}]},
+  {"day":"2026-03-05","workouts":[]},
+  {"day":"2026-03-06","workouts":[{"kind":"lift","seconds":2700,"is_light":true},{"kind":"run_quality","session":"quick"}]}]},
+"weeks":[{"start":"2026-03-02","days":[
+  {"day":"2026-03-05","workouts":[{"kind":"run_quality","session":"threshold","steps":[{"repeats":1,"steps":[{"effort":"warm_up","seconds":600}]},{"repeats":3,"steps":[{"effort":"threshold","meters":1600},{"effort":"easy","thousandths_of_a_mile":250}]}]}]},
+  {"day":"2026-03-06","workouts":[{"kind":"rest"}]},
+  {"day":"2026-03-07","workouts":[{"kind":"lift","workout_id":"0c0c0c0c-0000-4000-8000-00000000000b","is_light":true,"is_short":true,"from_day":"2026-03-06","exercises":[{"exercise_id":"0c0c0c0c-0000-4000-8000-00000000000c","sets":2,"new_exercise_id":"0c0c0c0c-0000-4000-8000-00000000000d"},{"exercise_id":"0c0c0c0c-0000-4000-8000-00000000000e","is_left_out":true}]},{"kind":"run_easy","meters":5000,"thousandths_of_a_mile":3107,"seconds":2400}]}]}]}

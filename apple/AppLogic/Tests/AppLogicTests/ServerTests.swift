@@ -61,7 +61,7 @@ private struct Client {
 }
 
 private func invented() throws -> Data {
-    let file = URL(filePath: #filePath).appending(path: "../../../../../vectors/store/export-9.json")
+    let file = URL(filePath: #filePath).appending(path: "../../../../../vectors/store/export-10.json")
     return try Data(contentsOf: file.standardized)
 }
 
@@ -441,24 +441,29 @@ func yearsOfReadingsArriveOnceAndComplete(cut: FakeServer.Cut) async throws {
     try await client.phone.store.database.write { try $0.execute(sql: "UPDATE server SET list = 1") }
     let updated = try Client(server, on: client.phone, build: "2", isOn: false)
     try updated.vault.keep(FakeServer.invented)
-    func sentReadings() -> Bool { server.requests.contains { $0.contains(#""kind":"health_day""#) } }
+    func sentMore() -> Bool {
+        server.requests.contains {
+            $0.contains(#""kind":"health_day""#) || $0.contains(#""kind":"proposal"#)
+        }
+    }
 
     try updated.fill()
     try updated.readHealth(days: 20)
     await updated.run()
     #expect(try updated.link.asksForMore && updated.link.waiting == 0 && !updated.link.hasNew(at: now))
-    #expect(server.records.contains { $0.contains(#""kind":"lift_event""#) } && !sentReadings())
+    #expect(server.records.contains { $0.contains(#""kind":"lift_event""#) } && !sentMore())
     // After a restore everything goes again, but no more than that.
     server.set { state in (state.store, state.rows, state.last) = (.new(), [:], 0) }
     try updated.readHealth(days: 20) { Double($0 + 5) }
     await updated.run(at: after(1))
-    #expect(try !server.records.isEmpty && updated.link.waiting == 0 && !sentReadings())
+    #expect(try !server.records.isEmpty && updated.link.waiting == 0 && !sentMore())
 
     try updated.sync.agree(now: after(2))
     // Only what is new there waits.
-    #expect(try Set(updated.waiting.map(\.kind)) == [.healthDay] && !updated.link.asksForMore)
+    let new: Set<Kind> = [.healthDay, .proposal, .proposalAnswer]
+    #expect(try Set(updated.waiting.map(\.kind)) == new && !updated.link.asksForMore)
     await updated.run(at: after(2))
-    #expect(try updated.waiting.isEmpty && server.records == updated.records && sentReadings())
+    #expect(try updated.waiting.isEmpty && server.records == updated.records && sentMore())
 }
 
 /// A server from before the readings. It is sent a few, not all of them, and everything else arrives.
@@ -530,7 +535,9 @@ private let weight: Set = [
 
 @Test func nothingIsSentThatThePageDoesNotName() {
     let names = HealthKind.all.flatMap(\.names)
-    let lists = [2: Set(readingsOfList2.split(whereSeparator: \.isWhitespace).map(String.init))]
+    let readings = Set(readingsOfList2.split(whereSeparator: \.isWhitespace).map(String.init))
+    // List 3 has what Claude suggested, and no other reading.
+    let lists = [2: readings, 3: readings]
     #expect(Set(names.filter { !HealthDay.isWeight($0) }) == lists[Kind.newestServerList])
     #expect(Set(names.filter(HealthDay.isWeight)) == weight)
     // One of these would stop every read.

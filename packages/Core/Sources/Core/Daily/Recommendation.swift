@@ -67,6 +67,11 @@ public struct SecondWorkout: Hashable, Codable, Sendable {
     public var workout: Workout
     /// Leave this long after the first one ends. `nil` when right after it is fine.
     public var hoursAfter: Int?
+
+    /// Easy running and rides can follow a lift right away. Lifting after a hard run waits.
+    public init(_ workout: Workout, after first: Workout) {
+        (self.workout, hoursAfter) = (workout, first.kind.isHardRun ? 6 : nil)
+    }
 }
 
 /// Why, in one sentence.

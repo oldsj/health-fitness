@@ -123,7 +123,7 @@ extension Known {
     /// Whether the workout of `move.from` may trade places with what is on `move.to`. Changes nothing.
     public func check(_ move: WeekMove) -> MoveResult {
         let inputs = inputs(choosing: choice)
-        return Core.check(move, inputs.snapshot.derived, inputs.today, config: config)
+        return Core.check(move, inputs.snapshot.derived, inputs.today, config: inputs.snapshot.config)
     }
 
     /// The user moved something this week.

@@ -36,11 +36,20 @@ pub fn verdict(next: &Record, old: &Record) -> Verdict {
 /// device, so a second version of such a visit, set or answer is nobody's.
 fn can_be_made_twice(record: &Record) -> bool {
     match record.kind.as_str() {
-        "first_plan" | "notice" | "pick_start" => true,
+        "first_plan" | "notice" | "pick_start" | "proposal_answer" => true,
         // Two installs that both import the same lift from a file. UUID version 8.
         "lift_event" => record.id.as_bytes().get(14) == Some(&b'8'),
         _ => false,
     }
+}
+
+/// The person used a proposal.
+fn is_use(record: &Record) -> bool {
+    let body = record
+        .body
+        .as_deref()
+        .and_then(|body| json::parse(body).ok());
+    record.kind == "proposal_answer" && body.is_some_and(|body| text(&body, "answer") == "used")
 }
 
 /// The same edit, perhaps in an older format.
@@ -69,6 +78,8 @@ pub fn merged(a: &Record, b: &Record) -> Option<Record> {
         }
     };
     match (kinds::merge_rule(&a.kind)?, &later.body, &earlier.body) {
+        // Put away on one phone and used on another: the days are in the plan, and the answer says so.
+        (Merge::AddOnly, ..) if is_use(later) && !is_use(earlier) => Some(later.clone()),
         (Merge::AddOnly, ..) => Some(earlier.clone()),
         (Merge::ByField, Some(new), Some(old)) => {
             let (new, old) = (json::parse(new).ok()?, json::parse(old).ok()?);

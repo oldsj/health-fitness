@@ -94,13 +94,13 @@ extension DayLog {
     }
 
     /// Lifts are light until there are 2 in the last 28 days.
-    func isLiftNew(on day: LocalDate, config: PlanConfig) -> Bool {
+    public func isLiftNew(on day: LocalDate, config: PlanConfig) -> Bool {
         days.reduce(0) { (1...28).contains(day.days(since: $1.day)) ? $0 + $1.lifts : $0 }
             < config.liftsBeforeNormal
     }
 
     /// Minutes a km, from the easy and long runs of the last 6 weeks.
-    func paceMinutes(on day: LocalDate, config: PlanConfig) -> Double {
+    public func paceMinutes(on day: LocalDate, config: PlanConfig) -> Double {
         let recent = days.filter { (0...42).contains(day.days(since: $0.day)) }
         let km = recent.reduce(0) { $0 + $1.steadyKm }
         let minutes = recent.reduce(0) { $0 + $1.steadyMinutes }

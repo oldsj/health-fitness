@@ -58,13 +58,27 @@ struct PastPicks: Sendable {
     private var waiting: Pick?
     /// The one right after that, once it is kept.
     private var afterWaiting: Pick?
+    /// This week as it stood when the user last took days of it from a suggestion.
+    private(set) var base: Base?
+
+    /// What a pick had for its week: what was done by then, and what was ahead.
+    struct Base: Sendable {
+        let done: [PlannedWorkout]
+        let ahead: [PastPlan.Workout]
+
+        fileprivate init(_ pick: Pick) {
+            done = pick.week.days.flatMap { day in day.done.map { PlannedWorkout(day.day, $0) } }
+            ahead = PastPlan.ahead(pick.week, from: pick.day)
+        }
+    }
     /// The run that each day was for, in `runDays`.
     private var planned: [LocalDate: Core::Workout] = [:]
     /// The kind of run that each was, by its ID. It goes back as far as runs count.
     private let runs: [RecordID: RunKind]
 
-    init(_ reader: Reader, today: LocalDate, configVersion: Int) throws {
+    init(_ reader: Reader, today: LocalDate, configVersion: Int, uses: PlanUses) throws {
         let all = try reader.all(Store::Pick.self, days: Day(today.adding(days: -Self.runDays))...Day(today))
+            .filter { pick in !uses.undone.contains { $0.contains(pick.editedAt) } }
             .sorted { ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID) }
         // One that can't be read was made by another version. Then that day's plan isn't known.
         func read(_ pick: Saved<Store::Pick>) -> Pick? {
@@ -101,9 +115,11 @@ struct PastPicks: Sendable {
         first = firstPick(ofWeek: today.weekStart)
         firstOfLastWeek = firstPick(ofWeek: today.weekStart.adding(days: -7))
         let todays = saved.filter { $0.body.day.date == today }
-        let handMoves = try reader.handMoves(weekStart: Day(today.weekStart)).sorted {
-            ($0.editedAt, $0.id) < ($1.editedAt, $1.id)
-        }
+        let use = uses.newest(about: (0..<7).map { today.weekStart.adding(days: $0) })
+        // What was moved before the user took days from a suggestion is in the week that they took them for.
+        let handMoves = try reader.handMoves(weekStart: Day(today.weekStart)).filter { move in
+            use.map { move.editedAt >= $0.at } ?? true
+        }.sorted { ($0.editedAt, $0.id) < ($1.editedAt, $1.id) }
         moves = handMoves.compactMap { move in
             WorkoutKind(rawValue: move.body.kind.rawValue).map {
                 WeekMove($0, from: move.body.fromDate.date, to: move.body.toDate.date)
@@ -114,6 +130,14 @@ struct PastPicks: Sendable {
         }
         waiting = todays.prefix { !$0.body.hasLastNight }.last.flatMap(read)
         afterWaiting = todays.first(where: \.body.hasLastNight).flatMap(read)
+        if let use {
+            let ofWeek = saved.filter { $0.body.day.date.weekStart == today.weekStart }
+            // Of a week that was still to come, nobody knew the other days. They are as its first day ended with them.
+            let pick =
+                ofWeek.last { $0.editedAt < use.at }.flatMap(read)
+                ?? first.flatMap { $0.day < today ? own[$0.day] ?? last[$0.day] : nil }
+            base = pick.map(Base.init)
+        }
     }
 
     /// What today was for until last night was in, if that changed it.
@@ -239,6 +263,12 @@ extension Known {
     ///
     /// - Parameter choice: What the user chose under Change today.
     public func inputs(choosing choice: Core::Choice?) -> PickInputs {
+        let plain = plainInputs(choosing: choice)
+        return HeldWeek(self, plain.decide)?.inputs(plain) ?? plain
+    }
+
+    /// The same without what the user took from a suggestion. The limits of the day are in it.
+    func plainInputs(choosing choice: Core::Choice?) -> PickInputs {
         var now = Today(at: moment, trainingThrough: history.through)
         now.hasNewSoreSpot = hasNewSoreSpot
         now.choice = choice
@@ -267,11 +297,19 @@ extension Known {
     }
 
     /// Today's pick, with what the user has chosen.
-    public func decide() -> Recommendation { inputs(choosing: choice).decide() }
+    public func decide() -> Recommendation { decide(choosing: choice, asItStands: true) }
 
-    /// What a choice would do to today and the week. `nil` goes back to the app's own pick.
+    /// What a choice would do to today and the week. `nil` goes back to the app's own pick, also if what today has now
+    /// was taken from a suggestion against a rule.
     public func decide(choosing choice: Core::Choice?) -> Recommendation {
-        inputs(choosing: choice).decide()
+        decide(choosing: choice, asItStands: false)
+    }
+
+    private func decide(choosing choice: Core::Choice?, asItStands: Bool) -> Recommendation {
+        let inputs = plainInputs(choosing: choice)
+        let plain = inputs.decide()
+        return HeldWeek(self, asItStands: asItStands, { plain })?.pick(inputs, choosing: choice)
+            ?? withTomorrowTaken(plain)
     }
 }
 
@@ -361,22 +399,10 @@ extension Reader {
             .max { ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID) }
     }
 
-    /// What the user last chose for a day.
-    func choice(on day: Day) throws -> Core::Choice? {
-        try lastChoice(on: day)?.body.to.map {
-            try JSONDecoder().decode(Core::Choice.self, from: Data($0.text.utf8))
-        }
-    }
-
+    /// What the user last chose for a day, or took from a suggestion for it.
     func lastChoice(on day: Day) throws -> Saved<UserOverride>? {
-        try all(UserOverride.self, days: day...day).max {
-            ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID)
-        }
+        try PlanUses(self, today: day.date).last(on: day.date)
     }
-}
-
-extension Core::Choice {
-    fileprivate func json() throws -> JSON { try JSON(parsing: JSONEncoder().encode(self)) }
 }
 
 // MARK: The week

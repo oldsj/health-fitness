@@ -61,6 +61,8 @@ public struct LocalState: Codable, Equatable, Sendable {
     var claudeChoice: ClaudeChoice?
     /// What the phone and the watch told each other about a lift besides its events.
     var lifting: LiftSync?
+    /// On the phone, what each server last said about the yes for Claude's own apps, see `ClaudeAccess`.
+    var claudeAtServers: [ClaudeAtServer]?
 
     /// It holds until the user asks for something else on the phone.
     struct LiftChoice: Codable, Equatable, Sendable {
@@ -164,7 +166,7 @@ public struct LocalState: Codable, Equatable, Sendable {
     public func wishes(_ known: Known) -> LiftWishes? {
         let sent = known.sent?.liftWishes
         guard let liftChoice, liftChoice.insteadOf == sent, liftChoice.wishes.day == known.today else {
-            return sent
+            return known.liftWishes(sent)
         }
         return liftChoice.wishes
     }

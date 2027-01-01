@@ -54,7 +54,7 @@ extension DayLog {
 
     /// How fast the hard parts are likely to be, in seconds a km, whether or not it is shown. `nil`
     /// without a result.
-    func hardPace(for kind: HardSession?, on day: LocalDate) -> Double? {
+    public func hardPace(for kind: HardSession?, on day: LocalDate) -> Double? {
         guard let best, best.counts(on: day) else { return nil }
         return (kind == .threshold || kind == .steady ? best.paceHour : best.pace5K)
             * correction(since: best.day, before: day)

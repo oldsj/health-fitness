@@ -32,6 +32,9 @@ public enum Kind: String, CaseIterable, Sendable {
     case routineVersion = "routine_version"
     case trackEvent = "track_event"
     case liftEvent = "lift_event"
+    // What Claude suggests, and what the user said to it
+    case proposal
+    case proposalAnswer = "proposal_answer"
     // What the app said
     case pick
     case pickStart = "pick_start"
@@ -65,6 +68,8 @@ public enum Kind: String, CaseIterable, Sendable {
         case .routineVersion: RoutineVersion.self
         case .trackEvent: TrackEvent.self
         case .liftEvent: LiftEvent.self
+        case .proposal: Proposal.self
+        case .proposalAnswer: ProposalAnswer.self
         case .pick: Pick.self
         case .pickStart: PickStart.self
         }
@@ -89,11 +94,16 @@ public enum Kind: String, CaseIterable, Sendable {
             .trackEvent, .liftEvent, .pick, .pickStart:
             1
         case .healthDay: 2
+        case .proposal, .proposalAnswer: 3
         }
     }
     /// The list on the page now. A kind that is new there, or more in a kind that is on it, needs the next number, so
     /// that everyone is asked again.
-    public static let newestServerList = 2
+    public static let newestServerList = 3
+
+    /// Whether the watch never gets it, whoever sends it: it has no use for the readings, and nothing that Claude wrote
+    /// goes there. What the user took from a suggestion is there as any plan is.
+    var isOnlyForPhone: Bool { [.healthDay, .proposal, .proposalAnswer].contains(self) }
 
     /// Whether it goes to the user's own server, and is taken from there.
     public var goesToServer: Bool { serverList != nil }
@@ -117,8 +127,8 @@ public enum Kind: String, CaseIterable, Sendable {
 public enum MergeRule: Sendable {
     /// The later edit replaces the earlier. The only rule that allows deleting.
     case latest
-    /// Never changed. If two devices made it, the first one stays. If only one can have, the one that is
-    /// saved stays, see `Record.isFixed`.
+    /// Never changed. If two devices made it, the first one stays, or for a `ProposalAnswer` the one that used it. If
+    /// only one can have, the one that is saved stays, see `Record.isFixed`.
     case addOnly
     /// The body has its own rule, in `merged`.
     case byField
@@ -263,12 +273,13 @@ public struct Record: Hashable, Sendable {
 
     /// Nothing replaces it, whatever the time on the other version: a visit, a set or an answer has an ID
     /// that was drawn at random, once, on one device. Two devices can each make a first plan, a notice, a
-    /// started pick or the events of an imported lift, because those IDs are worked out from the content.
+    /// started pick, the events of an imported lift or an answer to a proposal, because those IDs are worked out from
+    /// what they are about.
     /// The server has the same rule: `can_be_made_twice` in `server/crates/records/src/merge.rs`.
     var isFixed: Bool {
         guard kind.body.rule == .addOnly else { return false }
         switch kind {
-        case .firstPlan, .notice, .pickStart: return false
+        case .firstPlan, .notice, .pickStart, .proposalAnswer: return false
         case .liftEvent: return !id.isMade
         default: return true
         }
@@ -279,13 +290,22 @@ public struct Record: Hashable, Sendable {
         let (earlier, later) = isEarlier(than: other) ? (self, other) : (other, self)
         switch kind.body.rule {
         case .latest: return later
-        case .addOnly: return isFixed ? self : earlier
+        case .addOnly:
+            if isFixed { return self }
+            // Put away on one phone and used on another: the days are in the plan, and the answer says so.
+            return later.isUse && !earlier.isUse ? later : earlier
         case .byField:
             guard let new = later.body, let old = earlier.body else { return later }
             return Record(
                 kind: kind, id: id, editedAt: later.editedAt, deviceID: later.deviceID,
                 body: try kind.body.merge(new, old))
         }
+    }
+
+    /// The user used a proposal.
+    private var isUse: Bool {
+        guard kind == .proposalAnswer, case .object(let fields)? = body else { return false }
+        return fields["answer"] == ProposalAnswer.Answer.used.json
     }
 
     /// By time, then device, then content, so that two devices never disagree on the order.

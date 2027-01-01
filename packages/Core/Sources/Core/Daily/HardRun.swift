@@ -93,7 +93,7 @@ extension DayLog {
 
     /// One of the kinds, as long as it is by now. Steady and threshold grow with each one done that
     /// wasn't too hard.
-    func session(_ kind: HardSession, on day: LocalDate) -> QualitySession {
+    public func session(_ kind: HardSession, on day: LocalDate) -> QualitySession {
         let done = (hardRuns ?? []).count {
             $0.kind == kind && $0.result != .tooHard
                 && (1...BestResult.countsForDays).contains(day.days(since: $0.day))

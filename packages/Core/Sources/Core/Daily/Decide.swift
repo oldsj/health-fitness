@@ -420,7 +420,8 @@ final class Decision {
         let offered = [pick] + (options.near + options.other + (yourOwn ?? [])).map(\.workout)
         var result = Recommendation(
             day: day, engineVersion: engineVersion, configVersion: config.version, pick: pick,
-            second: workouts.dropFirst().first.map(second(after: pick)), isDone: isDone && chosen == nil,
+            second: workouts.dropFirst().first.map { SecondWorkout($0, after: pick) },
+            isDone: isDone && chosen == nil,
             isByHand: chosen != nil, isExtra: isDone && chosen != nil ? true : nil, optional: nil,
             reason: chosen.map { byHandReason($0, changes) }
                 ?? reason(pick, changes, laid, tomorrow),
@@ -438,11 +439,6 @@ final class Decision {
         }
         if chosen == nil { result.optional = optional(laid, pick) }
         return result
-    }
-
-    private func second(after first: Workout) -> (Workout) -> SecondWorkout {
-        // Easy running and rides can follow a lift right away. Lifting after a hard run waits.
-        { SecondWorkout(workout: $0, hoursAfter: first.kind.isHardRun ? 6 : nil) }
     }
 
     /// What the level offers on top, or what the user likes on days off.
@@ -822,7 +818,8 @@ final class Decision {
         let main = workouts.first ?? .rest
         let isOver = date < day || !done.isEmpty
         return WeekDay(
-            day: date, done: done, main: main, second: workouts.dropFirst().first.map(second(after: main)),
+            day: date, done: done, main: main,
+            second: workouts.dropFirst().first.map { SecondWorkout($0, after: main) },
             optional: main.kind == .rest && !isOver ? restActivity(on: date) : nil)
     }
 
