@@ -143,7 +143,7 @@ private func events(seed: Int, in home: Home) throws -> [Record] {
                 case 7:
                     let reason: LiftEvent.Reason = random.chance(0.5) ? .tired : .pain
                     return try writer.skipExercise(exercise.id, in: lift.id, because: reason)
-                case 8: return try writer.resumeExercise(exercise.id, in: lift.id)
+                case 8: return try writer.resumeExercise(exercise, in: lift.id)
                 case 9: return try writer.dropSets([set.id], in: lift.id, because: .time)
                 case 10: return try writer.addSet(to: exercise.id, in: lift.id)
                 case 11: return try writer.finishLift(lift.id)
@@ -212,11 +212,11 @@ private func events(seed: Int, in home: Home) throws -> [Record] {
         { try $0.reopenSet($1.lastLogged!, in: $1.id) },
         { try $0.saveNote("Left shoe was loose", on: squats, in: $1.id) },
         { try $0.skipExercise(squats, in: $1.id, because: .time) },
-        { try $0.resumeExercise(squats, in: $1.id) },
+        { try $0.resumeExercise($1.exercises[0], in: $1.id) },
         { try $0.addSet(to: rows, in: $1.id) },
         { try $0.dropSets([$1.sets(.work, 1)[0].id], in: $1.id) },
         { try $0.skipExercise(rows, in: $1.id) },
-        { try $0.resumeExercise(rows, in: $1.id) },
+        { try $0.resumeExercise($1.exercises[1], in: $1.id) },
         { try $0.finishLift($1.id) },
         { try $0.resumeLift($1.id) },
         { try $0.logSet($1.current!.id, in: $1.id, reps: 5) },
@@ -357,6 +357,89 @@ private func events(seed: Int, in home: Home) throws -> [Record] {
     try home.complete(after, on: home.watch, "02T07:20")
     #expect(try home.watch.read { try $0.results(of: lift.id) }.map(\.outcome) == [.held, .success])
     #expect(try home.weight(51, on: home.watch) == .lb(185))
+}
+
+/// Out of reach, the watch stops an exercise for pain. The phone skips the same one, or stops it, and takes it up again, not
+/// having heard of that. Nobody takes back a stop that they didn't know of.
+@Test(arguments: [true, false], [true, false])
+func aStopForPainOutlivesAResumeThatHadNotHeardOfIt(hasDoneSet: Bool, watchIsFirst: Bool) throws {
+    let home = try Home()
+    let lift = try home.start(on: home.phone)
+    if hasDoneSet {
+        _ = try home.phone.make("02T07:05") { try $0.logSet(lift.sets(.top)[0].id, in: lift.id, reps: 5) }
+    }
+    try home.sync()
+    let squats = lift.exercises[0].id
+    func wait(_ writer: Writer, _ isNeeded: Bool) throws {
+        // More events of its own, so that its counter is higher than the other one's.
+        guard isNeeded else { return }
+        for note in ["Rainy", "Dry", "Rainy again"] { try writer.saveNote(note, in: lift.id) }
+    }
+    _ = try home.watch.make("02T07:10") { writer in
+        try wait(writer, !watchIsFirst)
+        return try writer.skipExercise(squats, in: lift.id, because: .pain)
+    }
+    for (time, reason) in [("02T07:10", nil), ("02T07:11", LiftEvent.Reason.pain)] {
+        let resumed = try home.phone.make(time) { writer in
+            try wait(writer, watchIsFirst)
+            let skipped = try writer.skipExercise(squats, in: lift.id, because: reason)
+            return try writer.resumeExercise(skipped.exercises[0], in: lift.id)
+        }
+        #expect(resumed.exercises[0].reason == nil && resumed.exercise(of: resumed.current!.id)?.id == squats)
+    }
+    // It hears of the stop while it still shows its own skip.
+    let shown = try home.phone.make("02T07:12") { try $0.skipExercise(squats, in: lift.id) }.exercises[0]
+    try home.sync()
+    _ = try home.phone.make("02T07:13") { writer in
+        _ = try writer.resumeExercise(shown, in: lift.id)
+        // A set that it still shows as open.
+        return try writer.reopenSet(lift.sets(.backoff)[0], in: lift.id)
+    }
+    try home.sync()
+    for store in [home.phone, home.watch] {
+        let after = try #require(try store.read { try $0.liveLift() })
+        #expect(after.exercises[0].reason == .pain)
+        #expect(after.exercise(of: after.current!.id)?.id == lift.exercises[1].id)
+    }
+    // And then the sets are done all the same. The weight doesn't go up.
+    _ = try home.phone.make("02T07:20") { writer in
+        for set in lift.exercises[0].sets where !hasDoneSet || set.role != .top {
+            try writer.logSet(set.id, in: lift.id, reps: set.plan.reps)
+        }
+        return try writer.finishLift(lift.id)
+    }
+    try home.sync()
+    for store in [home.phone, home.watch] {
+        #expect(try store.read { try $0.results(of: lift.id) }.first?.outcome == .held)
+        #expect(try home.weight(51, on: store) == .lb(185))
+    }
+    // Whoever knows of it can take it back, on either device.
+    let resumed = try home.phone.make("02T07:30") { writer in
+        try writer.resumeExercise(writer.find(lift.id).exercises[0], in: lift.id)
+    }
+    #expect(resumed.exercises[0].reason == nil)
+    try home.sync()
+    #expect(try home.weight(51, on: home.watch) == .lb(190))
+}
+
+/// From a version that couldn't say which stops it had heard of. It reads as it did then.
+@Test func aResumeWithoutAListEndsEveryStop() throws {
+    let home = try Home()
+    let lift = try home.start(on: home.phone)
+    let old: [LiftEvent.What] = [
+        .exerciseSkipped(lift.exercises[0].id, .pain), .exerciseResumed(lift.exercises[0].id),
+        .setsDropped([lift.exercises[1].sets[0].id], .pain),
+        .setReopened(lift.exercises[1].sets[0].id, undoes: []),
+    ]
+    let after = try home.phone.make("02T07:05") { writer in
+        for (index, event) in old.enumerated() {
+            try writer.put(LiftEvent(sessionID: lift.id, counter: index + 2, event), id: .new())
+        }
+        try writer.settleLifts()
+        return try writer.find(lift.id)
+    }
+    #expect(after.exercises.allSatisfy { $0.reason == nil && !$0.isSkipped })
+    #expect(after.all.allSatisfy { $0.state == .open })
 }
 
 @Test func oneFinishesAndThenALateSetArrives() throws {
@@ -556,8 +639,8 @@ private func twoStarts(_ home: Home) throws -> (first: LiftSession, second: Lift
     }
     // This phone hasn't heard of any of it, and says that the exercise goes on.
     _ = try home.phone.make("02T07:07") { writer in
-        _ = try writer.skipExercise(first.exercises[0].id, in: first.id, because: .pain)
-        return try writer.resumeExercise(first.exercises[0].id, in: first.id)
+        let skipped = try writer.skipExercise(first.exercises[0].id, in: first.id, because: .pain)
+        return try writer.resumeExercise(skipped.exercises[0], in: first.id)
     }
     try home.sync()
     try home.join(on: home.phone)
@@ -568,8 +651,8 @@ private func twoStarts(_ home: Home) throws -> (first: LiftSession, second: Lift
     #expect(try home.phone.read { try $0.liveLift() } == nil)
     // Now it knows, so it can take both back.
     let again = try home.phone.make("02T07:20") { writer in
-        _ = try writer.resumeLift(second.id)
-        return try writer.resumeExercise(second.exercises[0].id, in: second.id)
+        let lift = try writer.resumeLift(second.id)
+        return try writer.resumeExercise(lift.exercises[0], in: second.id)
     }
     #expect(again.state == .live && again.exercises[0].reason == nil)
 }
@@ -805,7 +888,7 @@ private func twoStarts(_ home: Home) throws -> (first: LiftSession, second: Lift
         #expect(try home.weight(51, on: home.watch) == .lb(185), "\(number)")
 
         let resumed = try home.watch.make("02T07:30") {
-            try $0.resumeExercise(lift.exercises[0].id, in: lift.id)
+            try $0.resumeExercise(stopped.exercises[0], in: lift.id)
         }
         #expect(resumed.exercises[0].reason == nil, "\(number)")
         #expect(try home.weight(51, on: home.watch) == .lb(190), "\(number)")

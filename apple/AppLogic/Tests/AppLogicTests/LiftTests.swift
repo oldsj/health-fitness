@@ -206,7 +206,8 @@ extension Pair {
         case 7:
             let exercise = lift.exercise(of: lift.current!.id)!
             try tap { try $0.skipExercise(exercise.id, in: lift.id) }
-            try tap { try $0.explainSkip(of: exercise.id, in: lift.id, because: .time) }
+            let skipped = lift.exercises.first { $0.id == exercise.id }!
+            try tap { try $0.explainSkip(of: skipped, in: lift.id, because: .time) }
             #expect(lift.exercises.first { $0.id == exercise.id }?.reason == .time)
         default: break
         }
@@ -676,7 +677,7 @@ private actor FakeLiftHealth: LiftHealth {
     // Stopped without a sore spot that rules it out, it can be taken up again.
     #expect(known.resumable(in: going).map(\.plan.name) == ["Front squat"])
     try pair.watch.store.write(now: now + 100) {
-        going = try $0.resumeExercise(going.exercises[0].id, in: going.id)
+        going = try $0.resumeExercise(going.exercises[0], in: going.id)
     }
     #expect(going.current?.id == lift.current?.id && known.resumable(in: going).isEmpty)
 }

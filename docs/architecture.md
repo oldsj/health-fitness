@@ -854,6 +854,7 @@ A lift is an append-only list of events (`lift_event`): started, set logged, set
 - Merging means keeping all events from both sides. Applying one twice does nothing. A lift shows up once its `started` event has arrived.
 - Undo and discard name the logs that the user saw. A log they didn't see stays.
 - Pain holds an exercise until the user resumes it, whatever else is logged in it, before or after, on either device. Its outcome is `held`, and the lift goes on with the other exercises.
+- Taking up an exercise again names the skips and stops that were on the user's screen, in the `undoes` of `set_reopened`, and ends only those. Nobody takes back a stop for pain that they never saw. An older version wrote `exercise_resumed` or an empty list, without names. That still ends every stop of its start, so old lifts read as they did. And an older version that gets a list keeps the exercise stopped, which is the safe side.
 - A correction names the log that it is about by its time (`done_at`). It goes with that log if it turns out to be of another set, and it is over if that log is taken back and the set is done again.
 - An event's time is only for the rest timer and the end of the lift.
 
@@ -864,6 +865,7 @@ A lift is an append-only list of events (`lift_event`): started, set logged, set
 | One takes a set back and does it again, the other corrects the first log | The new log |
 | One changes the weight while the other logs | The logged set keeps the weight it was logged with |
 | One skips an exercise, the other logs a set in it | The exercise is not skipped. A logged set is never hidden. If it was skipped for pain, its weight still doesn't change |
+| One stops an exercise for pain, the other skips it and takes it up again, not having heard of that | It stays stopped on both, until somebody who sees the stop takes it up again |
 | One finishes, then a late set arrives | The set is added and the end time moves if needed |
 | One discards, the other has newer sets, or logs one later | Nothing is discarded. Ask the user |
 | Both start the same planned lift while apart | One lift with two starts, as soon as one of the devices knows both |
@@ -876,7 +878,7 @@ Each device plans with its own pick, and can have an older copy of the workout. 
 
 - The start that was first by its time leads, and the lift has its ID. The ID of the other one finds the same lift.
 - The first set of an exercise is the first set of that exercise in the other plan, the second the second, and so for warm-ups. Exercises and sets that only the other plan has come after the rest, as added ones, which can't be missed.
-- An end on either side ends the lift. So does pain for its exercise. Whoever takes that back says so in every start that they know of, so nobody takes back what they hadn't heard.
+- An end on either side ends the lift. So does pain for its exercise. Whoever takes an end back says so in every start that they know of, so nobody takes back what they hadn't heard.
 
 **Whether two logs are one set** is the other fact: an `answer` with the question `same_set` and the value `{lift, logs, is_one, by_clock}`. `logs` are the IDs of the two events, so the same answer on both devices is one answer. The latest counts, and what the user says counts more than `by_clock`. Two sets that one device logged are always two, because it never logs a set again that it has. So if a log of set 1 on the watch is the phone's set 2, what the watch logged as set 2 afterwards is set 3.
 

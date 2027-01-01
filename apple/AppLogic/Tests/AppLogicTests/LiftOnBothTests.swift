@@ -255,6 +255,28 @@ func aSetThatMayBeAnotherIsAskedAbout(seconds: Double, offset: Double) async thr
     try two.expectTheSame("two sets")
 }
 
+/// The phone skipped the same exercise, and its question why is still open when the stop from the watch comes in. Neither
+/// the answer nor Undo takes that stop back.
+@Test(arguments: [true, false])
+func aStopForPainStaysWhileTheSkipIsExplained(isUndone: Bool) async throws {
+    let two = try await bothLifting()
+    let set = try #require(two.phone.flow.current)
+    let exercise = try #require(two.phone.flow.exercise(of: set))
+    #expect(try two.watch.tap(at: two.clock) { try $0.stopExercises([exercise], now: $1) })
+    #expect(try two.phone.tap(at: two.clock) { try $0.skipExercise(of: set, now: $1) })
+    try two.meet()
+    two.clock += 2
+    try two.phone.tap(at: two.clock) {
+        isUndone ? try $0.undo(nil, now: $1) : try $0.explainSkip(.time, now: $1)
+    }
+    try two.meet()
+    for device in two.both {
+        #expect(device.lift?.exercises.first { $0.id == exercise.id }?.reason == .pain)
+        #expect(device.flow.exercise(of: device.flow.current)?.id != exercise.id)
+    }
+    try two.expectTheSame("a stop for pain")
+}
+
 /// The watch still showed the first set when the second was tapped there too, some time after the phone. So the question is
 /// about the second, and "two" never makes a third out of it.
 @Test(arguments: [true, false])

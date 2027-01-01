@@ -642,14 +642,15 @@ public struct LiftEvent: RecordBody {
         case setLogged(LoggedSet)
         /// A correction. It doesn't change when the set was done.
         case setEdited(LoggedSet)
-        /// Takes back exactly these logs and edits of a set, the ones that the user saw. Also puts a
-        /// dropped set back.
+        /// Takes back exactly these events, the ones that the user saw: logs and edits of the set, what had left it out,
+        /// and what had skipped its exercise. Before that could be named, an empty list put a dropped set back.
         case setReopened(RecordID, undoes: [RecordID])
         /// No app has written `insteadOf`. It is only kept as it came.
         case setAdded(SetPlan, exercise: RecordID, insteadOf: RecordID?)
         case setsDropped([RecordID], Reason?)
         case weightChanged([RecordID], to: Weight, backoffs: Weight?)
         case exerciseSkipped(RecordID, Reason?)
+        /// From before `setReopened` could name what it takes back. It ends every stop of its start.
         case exerciseResumed(RecordID)
         case noteChanged(String, exercise: RecordID?)
         case finished(at: Moment)

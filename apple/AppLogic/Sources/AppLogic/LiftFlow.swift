@@ -21,6 +21,7 @@ public struct LiftFlow: Sendable {
 
     /// Right after a skip, to say why. Nobody has to.
     public struct Skip: Equatable, Sendable {
+        /// With the skip, so that only this one is taken back.
         public let exercise: LiftSession.Exercise
         public let end: Date
     }
@@ -556,7 +557,7 @@ public struct LiftFlow: Sendable {
     }
 
     public mutating func resume(_ exercise: LiftSession.Exercise, now: Date) throws -> Outcome? {
-        guard let outcome = try save(now, { try $0.resumeExercise(exercise.id, in: $1.id) }) else {
+        guard let outcome = try save(now, { try $0.resumeExercise(exercise, in: $1.id) }) else {
             return nil
         }
         first(exercise, now)
@@ -596,14 +597,16 @@ public struct LiftFlow: Sendable {
             let outcome = try save(now, { try $0.skipExercise(exercise.id, in: $1.id) })
         else { return nil }
         clear(now)
-        skip = Skip(exercise: exercise, end: now + Self.skipSeconds)
+        skip = lift?.exercises.first { $0.id == exercise.id }.map {
+            Skip(exercise: $0, end: now + Self.skipSeconds)
+        }
         return outcome
     }
 
     public mutating func explainSkip(_ reason: LiftEvent.Reason, now: Date) throws -> Outcome? {
         guard let skip,
             let outcome = try save(
-                now, touch: nil, { try $0.explainSkip(of: skip.exercise.id, in: $1.id, because: reason) })
+                now, touch: nil, { try $0.explainSkip(of: skip.exercise, in: $1.id, because: reason) })
         else { return nil }
         clear(now)
         return outcome

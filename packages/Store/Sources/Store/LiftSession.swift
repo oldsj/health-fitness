@@ -20,6 +20,8 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
         /// keeps the exercise from changing the next weight.
         public internal(set) var reason: LiftEvent.Reason?
         public internal(set) var note: String?
+        /// The events that skipped all of it, for any reason. `resumeExercise` names them.
+        var skips: [RecordID] = []
 
         public var id: RecordID { plan.id }
         public var openSets: [LiftSession.Set] { sets.filter { $0.state == .open } }
@@ -80,6 +82,8 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
         public internal(set) var reason: LiftEvent.Reason?
         /// The logs and edits that nobody took back.
         var logs: [RecordID] = []
+        /// The events that left it out, for any reason. Whoever puts it back names them.
+        var drops: [RecordID] = []
 
         public var id: RecordID { plan.id }
         public var role: SetRole { plan.role }
@@ -185,10 +189,14 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
         exercises = start.exercises.map(Exercise.init)
         for plan in plans.dropFirst() { add(plan.start) }
 
-        // What was taken back, whatever the order.
+        // What was taken back, whatever the order: logs, and for each set or exercise what had left it out. Nothing is taken
+        // back that its device hadn't heard of.
         var undone: Swift.Set<RecordID> = []
+        var back: Swift.Set<[RecordID]> = []
         for event in log {
-            if case .setReopened(_, let undoes) = event.body.what { undone.formUnion(undoes) }
+            guard case .setReopened(let set, let undoes) = event.body.what else { continue }
+            undone.formUnion(undoes)
+            for id in undoes { back.insert([known(set), id]) }
         }
         for event in log {
             guard case .setAdded(let plan, let exercise, _) = event.body.what, place(of: plan.id) == nil,
@@ -282,13 +290,16 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
                 if log != nil, !isOver { corrected.insert(home) }
             case .setReopened(let set, let undoes):
                 edit(set) { if $0.state == .dropped { ($0.state, $0.reason) = (.open, nil) } }
-                // Takes back that it was left out, not a log.
+                // From a version that didn't say what it had heard of.
                 if undoes.isEmpty, let exercise = exercise(with: set) {
                     pain[exercise]?.remove(Stop(start: start, what: known(set)))
                 }
             case .setsDropped(let sets, let reason):
-                for set in sets {
-                    edit(set) { if $0.state != .done { ($0.state, $0.reason) = (.dropped, reason) } }
+                for set in sets where !back.contains([known(set), event.id]) {
+                    edit(set) {
+                        if $0.state != .done { ($0.state, $0.reason) = (.dropped, reason) }
+                        $0.drops.append(event.id)
+                    }
                     if reason == .pain, let exercise = exercise(with: set) {
                         pain[exercise, default: []].insert(Stop(start: start, what: known(set)))
                     }
@@ -300,9 +311,14 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
                 }
             case .exerciseSkipped(let exercise, let reason):
                 let exercise = known(exercise)
+                guard !undone.contains(event.id) else { continue }
+                if let index = exercises.firstIndex(where: { $0.id == exercise }) {
+                    exercises[index].skips.append(event.id)
+                }
                 skips[exercise] = .some(reason)
                 if reason == .pain { pain[exercise, default: []].insert(Stop(start: start, what: exercise)) }
             case .exerciseResumed(let exercise):
+                // From a version that didn't say what it had heard of.
                 let exercise = known(exercise)
                 skips[exercise] = nil
                 pain[exercise] = pain[exercise]?.filter { $0.start != start }
@@ -436,7 +452,7 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
         return nil
     }
 
-    private func exercise(with set: RecordID) -> RecordID? { place(of: set).map { exercises[$0.exercise].id } }
+    private func exercise(with set: RecordID) -> RecordID? { exercise(of: set)?.id }
 
     private mutating func edit(_ set: RecordID, _ change: (inout Set) -> Void) {
         if let (exercise, index) = place(of: set) { change(&exercises[exercise].sets[index]) }

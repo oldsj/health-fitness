@@ -212,12 +212,12 @@ extension Writer {
         return try finishLift(lift.id, at: lift.end(finishedAt: now))
     }
 
-    /// The reason for a skip that was already saved without one.
+    /// The reason for a skip that was already saved without one. `shown` is the exercise as it was skipped.
     public func explainSkip(
-        of exercise: RecordID, in lift: RecordID, because reason: LiftEvent.Reason
+        of shown: LiftSession.Exercise, in lift: RecordID, because reason: LiftEvent.Reason
     ) throws -> LiftSession {
-        try resumeExercise(exercise, in: lift)
-        return try skipExercise(exercise, in: lift, because: reason)
+        try resumeExercise(shown, in: lift)
+        return try skipExercise(shown.id, in: lift, because: reason)
     }
 }
 

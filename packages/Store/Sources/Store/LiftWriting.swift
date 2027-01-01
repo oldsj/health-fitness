@@ -102,15 +102,16 @@ extension Writer {
     ) throws -> LiftSession {
         let (session, exercise, index) = try find(shown.id, in: lift)
         guard exercise.sets[index].state != .open else { return session }
-        var logs = shown.logs
+        var undoes = shown.state == .done ? shown.logs : shown.drops
         let last = session.unsure.compactMap { pair in
-            let taps = [pair.first.id, pair.second.id].compactMap(logs.firstIndex)
+            let taps = [pair.first.id, pair.second.id].compactMap(undoes.firstIndex)
             return taps.count == 2 ? taps.max() : nil
         }.max()
         // With what corrected it.
-        if isLastTap, let last { logs.removeFirst(last) }
-        return try log(
-            session, [.setReopened(session.known(shown.id), undoes: logs)], inEveryStart: logs.isEmpty)
+        if isLastTap, let last { undoes.removeFirst(last) }
+        // An empty list would be from an older version, and end every stop.
+        guard !undoes.isEmpty else { return session }
+        return try log(session, [.setReopened(session.known(shown.id), undoes: undoes)])
     }
 
     /// Changes the weight of an open set and of the ones after it with the same role. Back-off sets
@@ -152,16 +153,19 @@ extension Writer {
         return try log(session, [.setsDropped(open, reason)])
     }
 
-    /// Takes back `skipExercise`. Sets that were dropped are open again.
+    /// Takes back `skipExercise`. Sets that were dropped are open again. Only the skips and stops that `shown` has end: one
+    /// for pain that came in since, or comes later, stays.
     @discardableResult
-    public func resumeExercise(_ exercise: RecordID, in lift: RecordID) throws -> LiftSession {
-        let (session, exercise) = try find(exercise, in: lift)
-        var events: [LiftEvent.What] =
-            exercise.isSkipped || exercise.reason == .pain ? [.exerciseResumed(exercise.id)] : []
-        for set in exercise.sets where set.state == .dropped {
-            events.append(.setReopened(set.id, undoes: []))
+    public func resumeExercise(_ shown: LiftSession.Exercise, in lift: RecordID) throws -> LiftSession {
+        let (session, _) = try find(shown.id, in: lift)
+        guard
+            shown.isSkipped || shown.reason == .pain || shown.sets.contains(where: { $0.state == .dropped })
+        else { return session }
+        let events = shown.sets.enumerated().compactMap { index, set -> LiftEvent.What? in
+            let undoes = (index == 0 ? shown.skips : []) + set.drops
+            return undoes.isEmpty ? nil : .setReopened(session.known(set.id), undoes: undoes)
         }
-        return try log(session, events, inEveryStart: true)
+        return try log(session, events)
     }
 
     /// Leaves out sets that are open. To the rules that is "fewer sets", not a miss.
@@ -284,8 +288,8 @@ extension Writer {
         return (session, session.exercises[exercise], index)
     }
 
-    /// - Parameter inEveryStart: For what takes back an end or a stop. A device that hasn't heard of the other start takes
-    ///   back only its own, so whoever means both says it in both.
+    /// - Parameter inEveryStart: For what takes back an end. A device that hasn't heard of the other start takes back only
+    ///   its own, so whoever means both says it in both.
     @discardableResult
     private func log(_ lift: LiftSession, _ events: [LiftEvent.What], inEveryStart: Bool = false) throws
         -> LiftSession
