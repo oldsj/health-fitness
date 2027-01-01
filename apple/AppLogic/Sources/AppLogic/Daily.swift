@@ -21,6 +21,7 @@ struct PastPicks: Sendable {
         let isByHand: Bool?
         let isExtra: Bool?
         let changes: [WorkoutChange]
+        let madeRoom: WorkoutChange?
         let week: WeekPlan
         let tomorrow: WeekDay?
 
@@ -220,7 +221,7 @@ struct PastPicks: Sendable {
         return PastPlan(
             workouts: days.flatMap { day in meant(on: day).map { .init(day, $0) } },
             week: holds.map { PastPlan.ahead($0.week, from: $0.day) } ?? [], madeOn: first?.day,
-            lastWeek: Self.firstPlan(firstOfLastWeek), keptRest: keptRest)
+            lastWeek: Self.firstPlan(firstOfLastWeek), keptRest: keptRest, madeRoom: holds?.madeRoom)
     }
 
     /// The last day before `today` that this week's plan was looked at.

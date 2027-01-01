@@ -114,7 +114,8 @@ private struct Diary {
         // With Keep my days it is what the app itself had on the first day.
         if config.plan.daysCanMove {
             // "Not today" is held to what the app showed before the tap, like a day that was simply missed.
-            past.week = PastPlan.ahead((choice == .notToday ? own : last).week, from: day)
+            let kept = choice == .notToday ? own : last
+            (past.week, past.madeRoom) = (PastPlan.ahead(kept.week, from: day), kept.madeRoom)
         } else if past.madeOn == day {
             past.week = PastPlan.ahead(own.week, from: day)
         }
@@ -205,7 +206,9 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
                 func stands(_ kind: WorkoutKind) -> Bool {
                     kind == workout.kind || workout.kind == .easy && kind.isHardRun
                 }
-                let givesWay = hasMissedLift && workout.kind == .lift && !was.contains { $0.kind.isHardRun }
+                // Also the day of a hard run, once that is on another one.
+                let givesWay =
+                    hasMissedLift && workout.kind == .lift && !workouts.contains { $0.kind.isHardRun }
                 #expect(
                     was.isEmpty || givesWay || was.contains { stands($0.kind) },
                     "\(day): \(date) \(workout.kind)")
@@ -421,6 +424,101 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
         diary.go(to: on(5))
         #expect(lifts(diary.pick()) == [on(6)])
         #expect(diary.workouts.count == 2, "Monday and Thursday")
+    }
+}
+
+/// A lift that was missed isn't lost while a day that suits it stays empty.
+@Suite struct MissedLifts {
+    /// What today and the days after it are for.
+    private func ahead(_ diary: Diary) -> [WorkoutKind] {
+        let pick = diary.pick()
+        return pick.week.days.filter { $0.day >= pick.day }.map(\.main.kind)
+    }
+
+    /// The long run is on Sunday. Wednesday and Saturday are usual rest days.
+    private func runner(free: [Int], easy: Int) -> Diary {
+        Diary(from: monday) {
+            $0.mix.easy = easy
+            $0.freeDays = free.map { PlanConfig.FreeDay(weekday: $0) }
+            $0.restDays = [3, 6]
+        }
+    }
+
+    /// Thursday's lift was missed, so Saturday opens. That is no reason for the long run to leave Sunday: the lift
+    /// couldn't be on Friday then, and Sunday would stay empty.
+    @Test func theLongRunStaysOnItsDay() {
+        var diary = runner(free: [1, 2, 4, 5, 7], easy: 1)
+        diary.go(to: on(4))
+        #expect(ahead(diary) == [.lift, .easy, .rest, .long])
+        diary.go(to: on(5), missing: [on(4)])
+        #expect(ahead(diary) == [.lift, .easy, .long])
+    }
+
+    /// Nobody can train on Friday, and the day before the long run is no day for a lift. So that run takes Saturday,
+    /// and the lift has its Sunday.
+    @Test func theLongRunMakesRoom() {
+        var diary = runner(free: [1, 2, 4, 7], easy: 0)
+        diary.go(to: on(4))
+        #expect(ahead(diary) == [.lift, .rest, .rest, .long])
+        diary.go(to: on(5), missing: [on(4)])
+        #expect(ahead(diary) == [.rest, .long, .lift])
+    }
+
+    /// Last week's Sunday opens this Wednesday, and the lift goes there. It is still there on Tuesday morning, when the
+    /// day it would have had without that is over.
+    @Test func theLiftOnAnOpenedRestDayStays() {
+        var diary = Diary(from: monday) {
+            $0.mix = Mix(easy: 1, lift: 2)
+            $0.freeDays = [1, 2, 7].map { PlanConfig.FreeDay(weekday: $0) }
+            $0.restDays = [3, 5]
+        }
+        diary.go(to: on(1, week: 1), missing: [on(1), on(7)])
+        #expect(ahead(diary) == [.lift, .rest, .lift, .rest, .rest, .rest, .rest])
+        diary.go(to: on(2, week: 1))
+        #expect(ahead(diary) == [.rest, .lift, .rest, .rest, .rest, .rest])
+    }
+
+    /// Tuesday's run was missed, and there was a ride instead of Friday's lift. That one moves like a missed one, so it
+    /// takes the place of Sunday's easy run.
+    @Test func somethingElseOnItsDayDoesNotCostTheLift() {
+        var diary = Diary(from: monday) {
+            $0.mix = Mix(easy: 2, lift: 1)
+            $0.freeDays = [2, 5, 7].map { PlanConfig.FreeDay(weekday: $0) }
+            $0.usualDays = [.lift: [5]]
+        }
+        diary.go(to: on(5), missing: [on(2)])
+        #expect(ahead(diary) == [.lift, .rest, .easy])
+        diary.add(.ride, on: on(5))
+        #expect(ahead(diary).last == .lift)
+    }
+
+    /// Every day left has a hard run. Only after two whole weeks without a lift does one of them give way.
+    @Test(arguments: [false, true]) func theFirstLiftInTwoWeeksComesFirst(isOverdue: Bool) {
+        var diary = Diary(from: monday) {
+            $0.mix = Mix(long: 1, quality: 1, easy: 0, lift: 1)
+            $0.freeDays = [1, 3, 5].map { PlanConfig.FreeDay(weekday: $0) }
+            $0.usualDays = [.lift: [1]]
+        }
+        if isOverdue { diary.history.lifts.removeAll { $0.day >= monday.adding(days: -14) } }
+        #expect(ahead(diary) == [.lift, .rest, .quality, .rest, .long, .rest, .rest])
+        diary.go(to: on(2), missing: [monday])
+        #expect(ahead(diary) == [.rest, isOverdue ? .lift : .quality, .rest, .long, .rest, .rest])
+        // The app names the run that gave way, until the user moves something by hand.
+        let run = WorkoutChange(kind: .quality, from: on(3))
+        #expect(diary.pick().madeRoom == (isOverdue ? run : nil))
+        diary.go(to: on(3))
+        #expect(diary.pick().madeRoom == (isOverdue ? run : nil))
+        diary.week?.moves = [WeekMove(.long, from: on(5), to: on(6))]
+        #expect(diary.pick().madeRoom == nil)
+    }
+
+    /// A day that nobody has read may have had one.
+    @Test func anUnknownDayIsNoDayWithoutALift() {
+        var diary = Diary(from: monday) { $0.mix = Mix(easy: 3, lift: 2) }
+        diary.history.lifts = []
+        #expect(diary.log.hadNoLift(inTheTwoWeeksBefore: on(3)))
+        diary.history.from = on(1, week: -2).adding(days: 1)
+        #expect(!diary.log.hadNoLift(inTheTwoWeeksBefore: on(3)))
     }
 }
 

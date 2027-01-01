@@ -615,8 +615,7 @@ struct TodayPage: View {
     }
 
     private var changes: String? {
-        let words = pick.changes.map { WeekShift($0).words(on: known.today) }
-        return words.isEmpty ? nil : words.joined(separator: " ")
+        pick.weekLines.isEmpty ? nil : pick.weekLines.joined(separator: " ")
     }
 
     private func group(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {

@@ -45,8 +45,8 @@ struct WeekLayout {
         /// Moved here by hand, and moved away from here.
         var wished: [WorkoutKind] = []
         var unwished: [WorkoutKind] = []
-        /// What this day has so far. Only counted once the user has moved something: then the rest
-        /// stays where it is if it can.
+        /// What this day has so far, and stays here if it can: everything once the user has moved something, and
+        /// the hard runs of a week that a plan holds.
         var kept: [WorkoutKind] = []
         var hasCaution = false
         /// What the user chose, or a race. None of the rules is asked.
@@ -58,6 +58,8 @@ struct WeekLayout {
         var done: Before?
         /// The hard run that a workout made up for may not take away.
         var hardRun: WorkoutKind?
+        /// It is for a hard run, and has room for a lift that was missed once that run is on another day.
+        var canTakeLift = false
     }
 
     /// What the day before means for a day.
@@ -104,6 +106,8 @@ struct WeekLayout {
     /// How many runs the 6 days before the race still have room for, so that it is no run too many itself. `nil`
     /// without such a limit.
     var runsToRace: Int?
+    /// The hard run that `protect` moved or left out for a lift.
+    private(set) var madeRoom: WorkoutChange?
 
     /// What a level asks for on top of the rules. It comes before runs and rides, and after lifts.
     struct Wants {
@@ -164,14 +168,89 @@ struct WeekLayout {
     /// Something that was missed never costs a hard run that the week has without it. A missed lift doesn't go to
     /// the day before one either, not even with light legs.
     ///
+    /// The hard runs stay on their own days. Only if a lift has no day then, they go as early as they can, and that
+    /// only if it makes room for the lift.
+    ///
     /// - Parameters:
-    ///   - cells: The days without what was missed.
+    ///   - without: The days without what was missed.
     ///   - planned: What they were for.
-    mutating func protect(_ cells: [Cell], _ planned: [LocalDate: [WorkoutKind]]) {
+    ///   - canMoveRuns: Not for a lift in race week, or once the user has moved something.
+    ///   - isLiftOverdue: There was no lift for two weeks. Then this week's first one is the last thing to go, as in
+    ///     a week that is too full: one hard run gives way if nothing else makes room, the quality run first.
+    mutating func protect(
+        _ without: WeekLayout, _ planned: [LocalDate: [WorkoutKind]], canMoveRuns: Bool, isLiftOverdue: Bool
+    ) {
+        let open = self
+        let cells = without.solve().cells
+        protect(cells, planned)
+        guard canMoveRuns else { return }
+        let left = liftsLeftOut
+        guard left > 0 else { return }
+        var early = without
+        for index in early.days.indices { early.days[index].kept = [] }
+        var other = open
+        other.protect(early.solve().cells, planned)
+        if other.liftsLeftOut < left {
+            self = other
+            madeRoom = movedRun(planned)
+            return
+        }
+        guard isLiftOverdue, done.lift == 0, left == owed.lift else { return }
+        for kind in [WorkoutKind.quality, .long] {
+            for index in cells.indices where cells[index].has(kind) && days[index].fixed == nil {
+                var fewer = cells
+                fewer[index] = Cell(.rest)
+                other = open
+                for hard in [WorkoutKind.quality, .long] { other.owed[hard] = fewer.count { $0.has(hard) } }
+                other.protect(fewer, planned, gaveWay: index)
+                if other.liftsLeftOut < left {
+                    self = other
+                    madeRoom = WorkoutChange(kind: kind, from: days[index].date)
+                    return
+                }
+            }
+        }
+    }
+
+    /// A hard run that isn't on the day it was planned for.
+    private func movedRun(_ planned: [LocalDate: [WorkoutKind]]) -> WorkoutChange? {
+        let week = zip(days.map(\.date), solve().cells)
+        func has(_ kind: WorkoutKind, _ date: LocalDate) -> Bool { planned[date]?.contains(kind) == true }
+        for (date, cell) in week {
+            for kind in planned[date] ?? [] where kind.isHardRun && !cell.has(kind) {
+                if let to = week.first(where: { $0.1.has(kind) && !has(kind, $0.0) })?.0 {
+                    return WorkoutChange(kind: kind, from: date, to: to)
+                }
+            }
+        }
+        return nil
+    }
+
+    /// - Parameter gaveWay: The day whose hard run is left out for a lift.
+    private mutating func protect(
+        _ cells: [Cell], _ planned: [LocalDate: [WorkoutKind]], gaveWay: Int? = nil
+    ) {
+        var isOpened = false
         for (index, cell) in cells.enumerated() {
             days[index].hardRun = cell.kinds.first(where: \.isHardRun)
-            let isLiftDay = cell.hasLift || planned[days[index].date]?.contains(.lift) == true
+            let plan = planned[days[index].date] ?? []
+            let isLiftDay = cell.hasLift || plan.contains(.lift)
+            if days[index].canTakeLift, !cell.hasHardRun {
+                days[index].allowed.insert(.lift)
+                isOpened = true
+            }
             if index + 1 < cells.count, cells[index + 1].hasHardRun, !isLiftDay {
+                days[index].allowed.remove(.lift)
+            }
+        }
+        guard isOpened else { return }
+        // A day whose run has no other day stays as easy as that makes it, for example after being sick.
+        let week = solve().cells
+        func isLeftOut(_ kind: WorkoutKind) -> Bool {
+            kind.isHardRun && week.count { $0.has(kind) } < planned.values.joined().count { $0 == kind }
+        }
+        for index in days.indices where days[index].canTakeLift && index != gaveWay {
+            if planned[days[index].date]?.contains(where: isLeftOut) == true {
                 days[index].allowed.remove(.lift)
             }
         }

@@ -24,7 +24,7 @@ final class Decision {
     let past: PastPlan?
     /// What today and the days ahead had before today's workout was done, if anything held them, or before "Not
     /// today".
-    let planBefore: [PastPlan.Workout]?
+    let planBefore: PastPlan?
     let goal: GoalFacts?
     let targets: WeekTargets?
     /// What the week of a day asks for. For tomorrow, when that is in the next week.
@@ -68,7 +68,7 @@ final class Decision {
     /// `nil` if there was nothing like that today, or if nothing holds the week.
     private static func planBefore(
         _ derived: Derived, _ today: Today, _ config: Config
-    ) -> [PastPlan.Workout]? {
+    ) -> PastPlan? {
         guard derived.past != nil || today.past != nil else { return nil }
         let day = today.day
         var log = derived.log
@@ -94,11 +94,12 @@ final class Decision {
         if let earlier = today.choice?.after { before.choice = earlier.choice.map { Choice($0) } }
         let decision = Decision(derived, before, config, planBefore: nil)
         guard decision.planner.hold != nil || done == nil else { return nil }
-        return PastPlan.ahead(decision.recommendation().week, from: day)
+        let pick = decision.recommendation()
+        return PastPlan(week: PastPlan.ahead(pick.week, from: day), madeRoom: pick.madeRoom)
     }
 
     private init(
-        _ derived: Derived, _ today: Today, _ config: Config, planBefore: [PastPlan.Workout]?
+        _ derived: Derived, _ today: Today, _ config: Config, planBefore: PastPlan?
     ) {
         self.today = today
         self.planBefore = planBefore
@@ -179,7 +180,8 @@ final class Decision {
             .at(level) {
                 WeekPlanner(
                     day: day, log: log, bounds: .init(), startWeek: first.startWeek, saved: saved, past: past,
-                    targets: targets, daysOff: today.daysOff, choice: today.choice, planBefore: planBefore,
+                    targets: targets, daysOff: today.daysOff, choice: today.choice,
+                    planBefore: planBefore?.week,
                     level: $0, normal: $1, usual: usual, config: config)
             }
         }
@@ -220,7 +222,7 @@ final class Decision {
             WeekPlanner(
                 day: day, log: log, bounds: Self.bounds(rules, pain, log, config, raceDay: targets?.raceDay),
                 startWeek: rules.startWeek, saved: saved, past: past, targets: targets,
-                daysOff: today.daysOff, choice: today.choice, planBefore: planBefore,
+                daysOff: today.daysOff, choice: today.choice, planBefore: planBefore?.week,
                 ask: Self.ask(rules, today.minutes ?? config.plan.freeDay(day)?.minutes, config),
                 level: $0, normal: $1, usual: usual, config: config)
         }
@@ -428,7 +430,7 @@ final class Decision {
             isByHand: chosen != nil, isExtra: isDone && chosen != nil ? true : nil, optional: nil,
             reason: chosen.map { byHandReason($0, changes) }
                 ?? reason(pick, changes, laid, tomorrow),
-            changes: changes, missedDay: missedDay(laid, extra),
+            changes: changes, madeRoom: madeRoom(laid), missedDay: missedDay(laid, extra),
             wouldChange: chosen == nil ? wouldChange(pick, changes) : [],
             alternatives: options.near, somethingElse: options.other, yourOwn: yourOwn,
             leftOut: leftOut(from: offered, chosen),
@@ -796,6 +798,24 @@ final class Decision {
             changes.append(WorkoutChange(kind: kind, from: day, to: to))
         }
         return changes
+    }
+
+    /// The plan says it on the mornings after, because by then the run is simply somewhere else, or nowhere.
+    func madeRoom(_ laid: LaidWeek) -> WorkoutChange? {
+        let isHeld = !planner.isNew && past?.madeOn?.weekStart == day.weekStart
+        guard config.plan.daysCanMove, saved?.moves.isEmpty != false,
+            let change = laid.madeRoom ?? (planBefore ?? (isHeld ? past : nil))?.madeRoom
+        else { return nil }
+        func has(_ kind: WorkoutKind, after date: LocalDate) -> Bool {
+            laid.days.contains { $0.date > date && $0.workouts.contains { $0.kind == kind } }
+        }
+        if let to = change.to {
+            return laid.kinds(on: to).contains(change.kind) && has(.lift, after: to) ? change : nil
+        }
+        let runs = laid.plan.count { $0.kind == change.kind }
+        let isLeftOut = planner.done.mix[change.kind] + runs < planner.mix[change.kind]
+        let yesterday = day.adding(days: -1)
+        return isLeftOut && planner.done.mix.lift == 0 && has(.lift, after: yesterday) ? change : nil
     }
 
     /// The plan with what it had for today, to compare with.

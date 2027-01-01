@@ -21,6 +21,9 @@ public struct Recommendation: Hashable, Codable, Sendable {
     public var reason: Reason
     /// What the plan had for today and what became of it: "Quality moves to tomorrow."
     public var changes: [WorkoutChange]
+    /// A hard run that made room for a lift: moved for one that was missed, or without `to` left out for the first
+    /// one in two weeks. `nil` if there is none, and once it isn't true any more.
+    public var madeRoom: WorkoutChange?
     /// A day that was missed, and the usual rest day after it.
     public var missedDay: MissedDay?
     /// Up to 2 lines on what would change the pick.

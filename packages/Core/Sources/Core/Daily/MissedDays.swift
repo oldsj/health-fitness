@@ -14,16 +14,19 @@ public struct PastPlan: Hashable, Codable, Sendable {
     public var lastWeek: [PlannedWorkout]
     /// Usual rest days that the user keeps, although a missed day opened them.
     public var keptRest: [LocalDate]
+    /// The hard run that made room for a lift in `week`, which has only what came of it.
+    public var madeRoom: WorkoutChange?
 
     public init(
         workouts: [Workout] = [], week: [Workout] = [], madeOn: LocalDate? = nil,
-        lastWeek: [PlannedWorkout] = [], keptRest: [LocalDate] = []
+        lastWeek: [PlannedWorkout] = [], keptRest: [LocalDate] = [], madeRoom: WorkoutChange? = nil
     ) {
         self.workouts = workouts
         self.week = week
         self.madeOn = madeOn
         self.lastWeek = lastWeek
         self.keptRest = keptRest
+        self.madeRoom = madeRoom
     }
 
     /// One workout of the plan. Nothing that takes its place is longer or harder.
@@ -56,7 +59,7 @@ public struct PastPlan: Hashable, Codable, Sendable {
         workouts += ahead.filter { $0.day == pick.day }
         let isNew = madeOn?.weekStart != pick.day.weekStart
         if isNew { madeOn = pick.day }
-        if isNew || config.daysCanMove { week = ahead }
+        if isNew || config.daysCanMove { (week, madeRoom) = (ahead, pick.madeRoom) }
     }
 
     /// How many days it goes back.
@@ -154,6 +157,15 @@ extension PlanConfig {
 }
 
 extension [PastPlan.Workout] {
+    /// Without giving up a hard run for them.
+    func hasMoreLifts(than other: Self, from day: LocalDate) -> Bool {
+        func count(_ plan: Self, _ isIt: (WorkoutKind) -> Bool) -> Int {
+            plan.count { $0.day >= day && isIt($0.kind) }
+        }
+        return count(self) { $0 == .lift } > count(other) { $0 == .lift }
+            && count(self, \.isHardRun) >= count(other, \.isHardRun)
+    }
+
     /// With what the user moved by hand, unless it is there already. The two days of a move trade places.
     func with(_ moves: [WeekMove]) -> Self {
         moves.reduce(self) { plan, move in
@@ -183,8 +195,8 @@ struct WeekHold {
     private(set) var planned: [LocalDate: [WorkoutKind]]
     /// Nothing goes to a day that was left free, and nothing takes another one's place.
     let keepsDays: Bool
-    /// A lift was missed, so one may take the place of an easy run, a ride or a walk.
-    let hasMissedLift: Bool
+    private let hadMissedLift: Bool
+    private var isTodayMissed: Bool
 
     /// - Parameter isTodayMissed: After "Not today", which counts like a missed day from then on.
     init(_ plan: [PastPlan.Workout], from day: LocalDate, keepsDays: Bool, isTodayMissed: Bool = false) {
@@ -192,7 +204,8 @@ struct WeekHold {
         slots = plan.sorted { $0.day < $1.day }
         planned = Dictionary(grouping: plan.filter { $0.day >= day }, by: \.day).mapValues { $0.map(\.kind) }
         self.keepsDays = keepsDays
-        hasMissedLift =
+        self.isTodayMissed = isTodayMissed
+        hadMissedLift =
             !keepsDays
             && plan.contains { $0.kind == .lift && ($0.day < day || isTodayMissed && $0.day == day) }
     }
@@ -223,7 +236,7 @@ struct WeekHold {
     /// too, and each workout of that plan is there once at most: finishing one never adds another.
     ///
     /// - Parameter hasTrained: Also if it was nothing that the week has.
-    mutating func remove(doneToday kinds: [WorkoutKind], hasTrained: Bool) {
+    mutating func remove(doneToday kinds: [WorkoutKind], hasTrained: Bool, isRaceSoon: Bool) {
         guard !kinds.isEmpty || hasTrained else { return }
         var isAsPlanned = false
         for kind in kinds {
@@ -234,9 +247,11 @@ struct WeekHold {
             slots.remove(at: index)
             isAsPlanned = true
         }
-        // Something else was done instead. An easy run, a ride or a walk is gone then, like any missed one.
+        // Something else was done instead. An easy run, a ride or a walk is gone then, and a lift moves, like any
+        // missed one.
         if !isAsPlanned {
             slots.removeAll { $0.day == day && !$0.kind.isHardRun && $0.kind != .lift }
+            isTodayMissed = !isRaceSoon
         }
     }
 
@@ -264,6 +279,15 @@ struct WeekHold {
         cut.easy = min(owed.runs - hard, count(.easy) + count(.long) + count(.quality) - hard)
         return cut
     }
+
+    /// A lift was missed, and nothing has made up for it yet.
+    var owesLift: Bool {
+        !keepsDays
+            && slots.contains { $0.kind == .lift && ($0.day < day || isTodayMissed && $0.day == day) }
+    }
+
+    /// A lift was missed, so one may take the place of an easy run, a ride or a walk.
+    var hasMissedLift: Bool { hadMissedLift || owesLift }
 
     /// What a day may have. `nil` is any one workout.
     func kinds(on day: LocalDate) -> Set<WorkoutKind>? {

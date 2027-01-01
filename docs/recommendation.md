@@ -516,7 +516,7 @@ Until the app logs lifts itself, it can't know what a lift contains, so every pl
 Go through every allowed arrangement of the days left and take the lowest cost, comparing these in turn:
 
 1. Sessions dropped, most protected first (table below).
-2. Only if the user moved something by hand this week: workouts that aren't where the user's week has them.
+2. Only if the user moved something by hand this week: workouts that aren't where the user's week has them. After [a missed day](#a-missed-day) also: quality and long runs that aren't on their own day.
 3. Number of two-session days.
 4. Long runs not on a preferred day. Of those days that are still ahead and free, only the ones with the most time count.
 5. Workouts on another weekday than the user mostly does that kind on, [as the past shows it](#the-usual-week-from-the-past).
@@ -562,22 +562,35 @@ What a missed day does to the week is the user's choice (`days_can_move`):
   - One that was missed before this week's plan was made isn't in this week. So it takes the place of the next one of its kind, and is no more than that either. The text says which one that is. An extra that would cost any other workout isn't offered.
   - Once it is chosen, it is never more than it was offered as, whatever the user says after that. If the rules rule it out, it goes. Chosen and not done, it costs nothing: the later one is there again.
 
-**A missed day never makes another one longer or harder, never costs a planned hard run, and the week never holds more than was planned.** From then on a plan holds the rest of the week in place. With Days can move it's the plan as it last stood before today, with Keep my days the one that the week's first day ended with. On the day that makes the week, it's made anew each time the app opens, until something is done, chosen or moved, so "Fine" brings back what "Tired" took away, and opening the app again changes nothing.
+**A missed day never makes another one longer or harder, never costs a planned hard run ([one exception](#two-weeks-without-a-lift)), and the week never holds more than was planned.** From then on a plan holds the rest of the week in place. With Days can move it's the plan as it last stood before today, with Keep my days the one that the week's first day ended with. On the day that makes the week, it's made anew each time the app opens, until something is done, chosen or moved, so "Fine" brings back what "Tired" took away, and opening the app again changes nothing.
 
 - A day keeps what it was for. It can have an easy run in place of a hard one, never the other way round. Only when Days can move and today's limits rule out all that today was for, it can have something else that is still to come.
 - What moves goes to a day that the week had left free, or to a rest day that is open, one workout on each. If there is none, it's dropped.
+- A quality or long run that is still to come stays on its own day. A rest day that opens is no reason to move it. It moves only if a missed lift has no day otherwise and gets one that way, and not in the last 7 days before a race. The week then says: "Sunday's long run moves to Saturday. That leaves a day for your lift."
 - Nothing is longer or harder than the planned workout that it takes the place of. That is the one of its own day, or else the first one of its kind that wasn't done.
 - W1 to W7 and every limit hold as always.
 
 **Finishing a workout never adds one to the days ahead and never makes one longer.** With today's done, the rest of the week is held to the plan from before it. The workout comes out of that plan. If today was for something else, it comes out of a later day that had one of its kind, and what today was for moves like a missed one. This also holds with Keep my days, where nothing moves.
 
-A missed easy run, ride or walk is gone, unless a rest day that it opens is still to come this week. A missed lift can move until Sunday. If no free day is left for it, it takes the place of a later easy run, ride or walk, so there is never a workout more. It never goes to the day before a planned hard run, not even with light legs. So sometimes there is no room for it, and it's gone. A missed quality or long run can move up to `key_move_days`, or to the rest day that it opens, but never at the cost of another hard run.
+A missed easy run, ride or walk is gone, unless a rest day that it opens is still to come this week. A missed lift can move until Sunday. If no free day is left for it, it takes the place of a later easy run, ride or walk, so there is never a workout more. The day of a quality or long run can have it only once that run is on another day, and not in the last 7 days before a race. If a limit rules the run out, for example after being sick, its day gets no lift for it. It never goes to the day before a planned hard run, not even with light legs. So sometimes there is no room for it, and it's gone. A missed quality or long run can move up to `key_move_days`, or to the rest day that it opens, but never at the cost of another hard run.
 
 "Not today" counts as missed from that moment on, and the days ahead are held to what the app showed before the tap, also on the mornings after it. So the rest of the week is the same as if the workout had simply not been done. Only a usual rest day waits until the day is over before it opens. If the app is first opened in a week after a missed day, the week is laid out without that workout first. It's made up for only if every hard run keeps its day.
 
-When last week's missed day opens a rest day, this week has what it would have had without that. Only the days change.
+When last week's missed day opens a rest day, this week has what it would have had without that. Only the days change. A lift that goes to the rest day is still there on that morning.
 
-An invented week: Priya has the Running mix and time on Monday, Wednesday, Friday, Saturday and Sunday. Tuesday is the usual rest day, and on Thursday Priya can't. On Saturday the easy run doesn't happen. Sunday stays as it was, and in the week after it Tuesday can have one of the five workouts. Thursday stays closed. With "Keep my days" nothing moves. On Tuesday Priya can have an easy run if they like, and the next one of that week is left out.
+An invented week: Mika has the Running mix, two usual rest days, Wednesday and Saturday, and the long run on Sunday. Thursday's lift doesn't happen, so Saturday opens. The lift is on Friday then, the easy run on Saturday, and the long run stays on Sunday. If Mika can't train on Fridays and has no easy run, the long run goes to Saturday and the lift to Sunday, because a lift can't be on the day before the long run.
+
+Another one: Priya has the Running mix and time on Monday, Wednesday, Friday, Saturday and Sunday. Tuesday is the usual rest day, and on Thursday Priya can't. On Saturday the easy run doesn't happen. Sunday stays as it was, and in the week after it Tuesday can have one of the five workouts. Thursday stays closed. With "Keep my days" nothing moves. On Tuesday Priya can have an easy run if they like, and the next one of that week is left out.
+
+#### Two weeks without a lift
+
+After two whole weeks without a lift, this week's first one is the last thing to go, also after a missed day. If nothing else makes room for it, one hard run gives way: a quality run first, then the long run. The lift goes on that day or on another one that this frees. Every limit and W1 to W7 hold as always.
+
+- The two weeks are the ones before this week, Monday to Sunday. The log of what was done says it, so no old plan is needed. Every one of those days has to be read: one that wasn't may have had a lift.
+- It is only for the first lift of the week, and only until one is done.
+- It doesn't count in the last 7 days before a race, and not once the user has moved something by hand this week. With "Keep my days" nothing moves, so it does nothing there.
+- A lift that the limits rule out, for a sore spot or for being ill, stays out.
+- **The app names the run that gave way.** On the lift's day, unless a rule of that day changed the workout: "No lift for two weeks, so today's comes first. Your long run is left out this week." With the week, on every day: "No lift for two weeks, so the next one comes first. Friday's long run is left out this week." Both go once the lift is done or has no day any more, the run is back, or the user moves something by hand. The plan keeps which run it was (`made_room`), because the next morning only sees a week without it.
 
 ### Starting something new
 
@@ -884,7 +897,7 @@ The loads are effort × minutes: quality 7 × 45, long 4 × 90, easy run 3 × 40
 
 Lifts are planned, run and logged in the app. The user builds their own workouts; no program is built in. Where nothing below says otherwise, behavior follows StrongLifts, which is the baseline for features and speed.
 
-Most mixes have **2 lifts a week of about 30–40 minutes**. When the week follows [the past](#the-usual-week-from-the-past), 2 stay in it, also after weeks without a lift (`lift_floor_per_week`). Only the user takes them out. In a crowded week the first lift is the last thing [to go](#laying-out-the-week), and the second one goes late. The app doesn't count how often that happens, so nothing makes up for it. With no lifts in the mix the app plans none. Settings says then that two short ones a week are worth it for anyone. Strength holds for months on one session a week if the weights stay heavy, so the app cuts **sets before weight**. The target is 4 hard sets per muscle group a week. If someone doesn't enjoy lifting, that is the whole ask, and the app never pushes for more.
+Most mixes have **2 lifts a week of about 30–40 minutes**. When the week follows [the past](#the-usual-week-from-the-past), 2 stay in it, also after weeks without a lift (`lift_floor_per_week`). Only the user takes them out. In a crowded week the first lift is the last thing [to go](#laying-out-the-week), and the second one goes late. After [two weeks without a lift](#two-weeks-without-a-lift) the first one also comes before a hard run when a day was missed. With no lifts in the mix the app plans none. Settings says then that two short ones a week are worth it for anyone. Strength holds for months on one session a week if the weights stay heavy, so the app cuts **sets before weight**. The target is 4 hard sets per muscle group a week. If someone doesn't enjoy lifting, that is the whole ask, and the app never pushes for more.
 
 ### Which workout today
 
@@ -1211,6 +1224,7 @@ What needs the past opens in steps, and only once all 90 days that the rules loo
 | `alternatives` | Up to 2, inside the same limits |
 | `something_else`, `your_own`, `left_out` | The rest of [Change today](#override): what the app writes, what is the user's own, and the kinds that are missing, each with its line |
 | `confidence`, `missing` | High, medium or low, and why |
+| `made_room` | The hard run that [moved for a missed lift](#a-missed-day) or was left out for [the first one in two weeks](#two-weeks-without-a-lift), with its day and where it went |
 | `missed_day` | After [a missed day](#a-missed-day): which one, the usual rest day after it, whether that is open, and with "Keep my days" the extra |
 | `week` | Monday to Sunday: what was done, and the rest as laid out. A day without a workout is a day of rest, and nothing is missing then |
 | `goal` | Verdict and weeks to go |

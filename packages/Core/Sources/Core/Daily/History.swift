@@ -161,4 +161,9 @@ public struct WeekTargets: Hashable, Codable, Sendable {
         self.raceDay = raceDay
         self.raceKm = raceKm
     }
+
+    /// The last 7 days before a race. What it asks for comes first then.
+    func isRaceSoon(on day: LocalDate) -> Bool {
+        raceDay.map { (0...7).contains($0.days(since: day)) } ?? false
+    }
 }

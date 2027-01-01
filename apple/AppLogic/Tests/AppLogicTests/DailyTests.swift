@@ -267,6 +267,41 @@ func notTodayOnALiftIsLikeMissingIt(minutes: [Int]) async throws {
     #expect(weeks[0] == weeks[1])
 }
 
+/// No lift for two weeks, and this week's first one is missed. So the long run gives way to it, and the app says so each
+/// morning until the lift is done.
+@Test func aRunThatGivesWayToALiftIsNamedUntilTheLiftIsDone() async throws {
+    let phone = try Phone()
+    try phone.setUp(.running) {
+        $0.mix = WeekMix(long: 1, quality: 1, easy: 0, lift: 1)
+        ($0.minutes, $0.restDays) = ([60, 0, 60, 0, 0, 0, 90], [])
+    }
+    let health = FakeHealth(
+        InventedHealth(.runner, now: morning(-2), calendar: calendar).all.filter { $0.kind != .lift })
+    var (named, isMissed): ([Core::WorkoutKind], Bool) = ([], false)
+    // From Monday on, with everything done but the first lift.
+    for days in -2...4 {
+        try await phone.read(health, at: morning(days))
+        try phone.store.write(now: morning(days)) {
+            try $0.saveFeel(.fine, on: Day(today.adding(days: days)))
+        }
+        let pick = try phone.open(at: morning(days)).pick
+        if let run = pick.madeRoom {
+            #expect(isMissed && run.kind == .long && run.from == today.adding(days: 4) && run.to == nil)
+            named.append(pick.pick.kind)
+            if pick.pick.kind == .lift {
+                #expect(pick.reason.text.hasPrefix("No lift for two weeks"))
+                #expect(pick.reason.text.contains("long run"))
+            }
+        }
+        if !isMissed, pick.pick.kind == .lift {
+            isMissed = true
+        } else {
+            await health.record(pick.pick, at: morning(days).addingTimeInterval(3_600))
+        }
+    }
+    #expect(named == [.rest, .rest, .rest, .lift])
+}
+
 /// The first pick of a week makes its plan, and the ones after it on that day are held to it.
 @Test(arguments: StartingMix.allCases, [true, false])
 func openingAgainOnTheSameDayChangesNothing(_ start: StartingMix, daysCanMove: Bool) async throws {
