@@ -127,6 +127,9 @@ final class AppModel {
     private(set) var missingDays: MissingHealthDays?
     /// The lift on this phone, with or without a watch. `nil` until the data is open.
     private(set) var phoneLift: PhoneLift?
+    #if DEBUG
+        let suggestions = SuggestionModel()
+    #endif
 
     // MARK: Opening
 
@@ -140,6 +143,7 @@ final class AppModel {
             server = ServerModel(store) { [weak self] in self?.serverHadNews() }
             openPhoneLift()
             #if DEBUG
+                suggestions.open(store, file) { [weak self] in try self?.loadChange() }
                 if TestData.hasRecords, try store.read({ try $0.all(SavedResult.self) }).isEmpty {
                     try InventedRecords.save(into: store, now: .now, calendar: .current)
                     if TestData.recordYears > 0 {
@@ -182,7 +186,8 @@ final class AppModel {
             missingDays = try reader.missingHealthDays()
             nextLift =
                 known.hasPlan
-                ? try reader.nextLift(lifting, for: pick, wishes: local.liftWishes, now: .now)
+                ? try reader.nextLift(
+                    lifting, for: pick, wishes: known.liftWishes(local.liftWishes), now: .now)
                 : try reader.nextLift(
                     lifting, own, on: known.today, wishes: local.liftWishes, now: .now)
         }
@@ -191,6 +196,9 @@ final class AppModel {
         if local.isSetUp, !isReading, !isUnseen, known.hasPlan {
             try store.write(now: .now) { try $0.keep(pick, known) }
         }
+        #if DEBUG
+            suggestions.look(known)
+        #endif
         sendToWatch(day: !isReading)
         server?.look(isLifting: liftGoingOn != nil)
         recordsChanged += 1
@@ -863,7 +871,8 @@ final class AppModel {
             if let old = TestData.oldDay(known) { return try exchange.day(old, again: again, now: .now) }
         #endif
         return try exchange.day(
-            known.snapshot, lastNight: known.lastNight, wishes: local.liftWishes, past: known.pastFacts,
+            known.snapshot, lastNight: known.lastNight, wishes: known.liftWishes(local.liftWishes),
+            past: known.pastFacts,
             // For a watch with a version that knows no more than this.
             tapsWhenRestIsOver: restReminder != .off, waitsForServer: known.waitsForServer, again: again,
             now: .now)
