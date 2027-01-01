@@ -95,11 +95,9 @@ final class LiftModel {
     /// The exercise that one more set would be for: the one on the screen, or the one that was just done.
     var exerciseToAddTo: LiftSession.Exercise? { flow?.exerciseToAddTo }
     var canUndo: Bool { flow?.canUndo == true }
-    var loggedTwice: LiftSession.Set? { flow?.loggedTwice }
-
-    func settle(_ set: LiftSession.Set, two: Bool) {
-        tap { try $0.settle(set, wasAnotherSet: two, now: .now) }
-    }
+    /// One set or two? Only the user can tell.
+    var loggedTwice: LoggedTwice? { flow?.loggedTwice }
+    func words(for twice: LoggedTwice) -> (exercises: String, what: String)? { flow?.words(for: twice) }
     /// 5 seconds of a hold count as one rep.
     var repStep: Int { flow?.repStep(of: lift?.lastLogged) ?? 1 }
     /// Nobody is told to go on with something that may be over.
@@ -519,7 +517,12 @@ final class LiftModel {
         Task { await oneAtATime { await save(lift) } }
     }
 
-    /// Closes the summary.
+    /// For the two logs that the question was about.
+    func settle(_ twice: LoggedTwice, areOne: Bool) {
+        tap { try $0.settle(twice, areOne: areOne, now: .now) }
+    }
+
+    /// Closes the summary. Not before the question is answered, which comes up in its place.
     func close() {
         guard loggedTwice == nil else { return }
         flow?.close(now: .now)

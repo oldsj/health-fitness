@@ -319,7 +319,10 @@ A lift can be started and logged on the phone, on the watch, or on both at once.
 | What happens | Result |
 |---|---|
 | The same set is tapped on both, at once or out of reach | One set |
-| The same set is logged on both, 15 seconds or more apart | One set, and `LiftFlow.loggedTwice` has the question whether it was two. Only the user knows. It is there in a rest or at the end, never before a set |
+| The same set is logged on both, 15 seconds or more apart | One set, and [the user is asked](ui.md#lift) whether it was two (`LiftFlow.loggedTwice`). Only they know. That is in a rest or at the end, never before a set |
+| The sets of one come in after the other has finished | They count, and the phone asks that day, also once the summary was closed (`LiftFlow.openForQuestion`) |
+| The button is tapped twice after the last set | The lift stays open. Where the log button was, Finish does nothing for 1.5 seconds |
+| An emergency or a possible blood clot during a lift | Neither device reminds or goes on. The sets stay |
 | Out of reach, one shows set 2 and the other still set 1. The user does one set and taps on both | One set, set 2, and no question if set 1 was logged on the first one before. Otherwise two sets and the question |
 | A tap comes while the screen changes to the next set | Nothing. The next set is never logged unseen |
 | One corrects the reps, the other logs the set as planned, in any order | The correction |

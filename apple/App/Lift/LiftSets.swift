@@ -161,28 +161,39 @@ private struct LiftBlock: View {
 /// Never a sheet. A rest can run out while a finger is on the main button.
 struct LiftQuestion: View {
     let phone: PhoneLift
+    /// The question, once it has waited for the tap that was on its way.
+    @State private var asking: LoggedTwice?
     @Environment(\.dynamicTypeSize) private var size
 
+    private var question: LoggedTwice? { phone.flow.loggedTwice }
+
     var body: some View {
-        if let set = phone.flow.loggedTwice, let exercise = phone.flow.exercise(of: set) {
-            VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
+            if let asking, asking == question {
+                let words = phone.flow.words(for: asking)
                 Text("Was that one set or two?").sectionHeading()
-                Text("\(exercise.plan.name) · \(exercise.position(set)) · \(set.words(exercise.plan))")
-                    .font(.headline)
-                Text("The phone and watch both logged this set.").foregroundStyle(.quietText)
+                Text(words.exercises).font(.headline)
+                Text(words.what).foregroundStyle(.quietText)
                 let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
                 layout {
-                    Button("One set") { answer(set, two: false) }
-                    Button("Two sets") { answer(set, two: true) }
+                    Button("One set") { answer(asking, areOne: true) }
+                    Button("Two sets") { answer(asking, areOne: false) }
                 }.buttonStyle(.quiet)
             }
-            .padding(.vertical, 8)
-            .id(set.id)
         }
+        .padding(.vertical, asking == nil ? 0 : 8)
+        .task(id: question) {
+            asking = nil
+            guard let question, (try? await Task.sleep(for: .seconds(LoggedTwice.wait))) != nil else {
+                return
+            }
+            asking = question
+        }
+        .onChange(of: asking) { phone.notePage() }
     }
 
-    private func answer(_ set: LiftSession.Set, two: Bool) {
-        phone.tap { try $0.settle(set, wasAnotherSet: two, now: .now) }
+    private func answer(_ twice: LoggedTwice, areOne: Bool) {
+        phone.tap { try $0.settle(twice, areOne: areOne, now: .now) }
     }
 }
 
@@ -221,11 +232,7 @@ struct LiftEnd: View {
                 }
                 LiftSets(phone: phone, lift: lift, panel: .constant(nil))
                 Button("Done") {
-                    guard phone.flow.loggedTwice == nil else { return }
-                    phone.tap {
-                        $0.close(now: .now)
-                        return nil
-                    }
+                    phone.close()
                     done()
                 }
                 .buttonStyle(.main)

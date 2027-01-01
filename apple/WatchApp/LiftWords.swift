@@ -55,17 +55,6 @@ extension LiftSession.Exercise {
         }
     }
 
-    /// After "Start": "top set", "warm-up 2", "lighter set 1" or "set 1".
-    func shortName(of set: LiftSession.Set) -> String {
-        let number = (sets.filter { $0.role == set.role }.firstIndex { $0.id == set.id } ?? 0) + 1
-        return switch set.role {
-        case .top: "top set"
-        case .warmup: "warm-up \(number)"
-        case .backoff: "lighter set \(number)"
-        case .work, .ramp: "set \(number)"
-        }
-    }
-
     /// "Last time 160 × 8, 8". `nil` the first time.
     func lastTime(for set: LiftSession.Set) -> String? {
         guard let last = plan.planned?.last else { return nil }

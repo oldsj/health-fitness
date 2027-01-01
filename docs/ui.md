@@ -354,7 +354,12 @@ Tap “Sideways ×4” for true proportions. The optional question about the lif
 - Rest counts up beside the target. Tap that line to change the rest and reminder. “Next: Set 2 of 3” and “Start set 2” refer to the set ahead. “Last set: 5 done” opens a correction. After a warm-up only Undo is there.
 - Tap the next open block of another exercise to do it first. A skipped exercise can be taken up again unless a sore spot rules it out. The other finished sets can be edited in Past lifts.
 - “Out of step with your watch” appears when the two disagree for more than a few seconds. Being out of reach alone says nothing.
-- If the two hadn't heard of each other and the app can't tell, it asks once, in a rest, between exercises or at the end: “Set 3 was logged on both, 40 seconds apart. Was that one set or two?” Or, if they showed different sets: “Sets 2 and 3 were logged 5 seconds apart. Was that one set or two?” It sits below the action on the phone and has a page of its own on the watch. Until then it counts as one.
+- **One set or two?** If the two hadn't heard of each other and the app can't tell, it asks in a rest, between exercises or at the end: “Set 3 was logged on both, 40 seconds apart.” Or, if they showed different sets: “Set 2 and set 3 were logged 5 seconds apart.”
+  - It is below the button on the phone. On the watch it has a page of its own, with the rest on it, which goes away when the next set comes up. So it never covers the button that logs.
+  - It comes up after 2 seconds, so a tap that was on its way can't answer it.
+  - Answered on one, it is gone on both. Until then two logs of the same set count as one, and logs of different sets as two.
+  - The summary stays open until it is answered. If sets come in from the watch later that day, “Lift done” is above the tabs again, with the question in it.
+- Finishing on the watch closes the lift on the phone too. “Something feels wrong” stays open until the user is done with it.
 - Leave by the down arrow. A bar above the tabs returns to the current set, also after a restart. Finish shows the week and sets, with four choices for how hard it was. Done goes back to Today.
 
 **One exercise over time.** A sentence first ("Your top set went from 155 to 180 lb since mid-December"), then Top weight, Est. max or Volume, then [bests](records.md#lifts) and sessions. An estimated max says which set it came from, and stands apart from what was lifted.

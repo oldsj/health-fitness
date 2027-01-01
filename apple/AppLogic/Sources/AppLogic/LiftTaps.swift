@@ -41,6 +41,17 @@ extension LiftSession {
 }
 
 extension LiftSession.Exercise {
+    /// After "Start": "top set", "warm-up 2", "lighter set 1" or "set 1".
+    public func shortName(of set: LiftSession.Set) -> String {
+        let number = (sets.filter { $0.role == set.role }.firstIndex { $0.id == set.id } ?? 0) + 1
+        return switch set.role {
+        case .top: "top set"
+        case .warmup: "warm-up \(number)"
+        case .backoff: "lighter set \(number)"
+        case .work, .ramp: "set \(number)"
+        }
+    }
+
     /// "165 lb × 8", "20 lb help × 5" or "40 lb × 8 each side". Without a weight "5 reps".
     ///
     /// - Parameter reps: If the user set another number than the plan's.

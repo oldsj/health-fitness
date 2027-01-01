@@ -13,7 +13,8 @@ enum LiftPage { case menu, others, weight, finish, heart, rest }
 struct LiftScreens: View {
     let lifting: LiftModel
     @State private var page: LiftPage?
-    @State private var asking: LiftSession.Set?
+    /// The question, once it has waited for the tap that was on its way.
+    @State private var asking: LoggedTwice?
     /// Opens "Something feels wrong". It is on `Root`, so that "Stop now" stays when an emergency closes this.
     @Binding var isWrong: Bool
     /// Something was said to be sore there since it was opened.
@@ -41,25 +42,17 @@ struct LiftScreens: View {
                         RestPage(lifting: lifting, exercise: exercise, page: $page)
                     }
                 }
-            } else if let asking, asking == question, let exercise = lifting.exercise(of: asking) {
-                Message(
-                    title: "Was that one set or two?",
-                    text:
-                        "\(exercise.plan.name), \(exercise.name(of: asking, isLong: true)) · \(exercise.load(of: asking, reps: asking.result?.reps))"
-                ) {
-                    if lifting.isNotSaved { Text("That wasn’t saved. Try again.") }
-                    Button("One set") { lifting.settle(asking, two: false) }
-                        .buttonStyle(QuietButton(minHeight: 44))
-                    Button("Two sets") { lifting.settle(asking, two: true) }
-                        .buttonStyle(QuietButton(minHeight: 44))
-                }
+            } else if let asking, asking == question {
+                OneOrTwoScreen(lifting: lifting, twice: asking)
             } else {
                 screen
             }
         }
         .task(id: question) {
             asking = nil
-            guard let question, (try? await Task.sleep(for: .seconds(TapGuard.pause))) != nil else { return }
+            guard let question, (try? await Task.sleep(for: .seconds(LoggedTwice.wait))) != nil else {
+                return
+            }
             asking = question
         }
         .onChange(of: asking) { lifting.notePage() }
@@ -78,7 +71,7 @@ struct LiftScreens: View {
     }
 
     /// A set may come up while the question is waiting. The log button always gets that page.
-    private var question: LiftSession.Set? {
+    private var question: LoggedTwice? {
         guard !isDimmed, !isWrong, page == nil else { return nil }
         switch lifting.screen {
         case .rest, .changeover, .nothingLeft, .summary: return lifting.loggedTwice
@@ -128,6 +121,46 @@ struct LiftScreens: View {
     private func sore() {
         lifting.explainSkip(.pain)
         (isSore, isAsked, isWrong) = (false, true, true)
+    }
+}
+
+// MARK: One set or two
+
+/// Both devices logged, not having heard of each other. It is there in a rest or at the end, and goes away when the next set
+/// comes up.
+private struct OneOrTwoScreen: View {
+    let lifting: LiftModel
+    let twice: LoggedTwice
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 6) {
+                if lifting.lift?.state == .live, let start = lifting.restStart {
+                    RestClock(start: start, seconds: lifting.restSeconds)
+                }
+                Text("One set or two?")
+                    .font(.system(.headline, weight: .heavy).width(.expanded))
+                    .accessibilityAddTraits(.isHeader)
+                if let words = lifting.words(for: twice) {
+                    VStack(spacing: 1) {
+                        Text(words.exercises).fontWeight(.semibold).foregroundStyle(PieceKind.lift.color)
+                        Text(words.what)
+                    }
+                    .font(.footnote)
+                }
+                if lifting.isNotSaved { Text("That wasn't saved").font(.footnote).foregroundStyle(.stop) }
+                HStack(spacing: 6) {
+                    Button("One") { lifting.settle(twice, areOne: true) }.accessibilityLabel("One set")
+                    Button("Two") { lifting.settle(twice, areOne: false) }.accessibilityLabel("Two sets")
+                }
+                .buttonStyle(QuietButton(minHeight: 50))
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .scenePadding(.horizontal)
+            .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.center, for: .alignment)
     }
 }
 
