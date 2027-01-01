@@ -685,6 +685,11 @@ visit          (issue_id, date, seen_by, result, no_run_until, riding_ok, tissue
 answer         (day, question, workout_uuid, value_json)
 user_override  (day, pick_id, kind, from_json, to_json, reason)
                -- easier | swap | something_else | not_today | harder
+               -- to_json has "planned" for a day taken from a suggestion, and from_json has "use" for its undo
+
+-- what Claude suggested
+proposal        (proposal_id, made_at, made_on, from, says, made_from_json, weeks_json)
+proposal_answer (answered_on, answer, days_json)                  -- used | not_now
 
 -- what the app said
 pick           (day, kind, planned_session_id, output_json, inputs_hash,
@@ -749,7 +754,7 @@ unsent         (peer_id, kind, id, number)                        -- not confirm
 | Why the A/B order changed | `lift_session.departure_json` |
 | Current weight, misses in a row and the other counts | `track_state` |
 | Weights the user set | `track_event`, or `lift_set` during a workout |
-| Overrides | `user_override` |
+| Overrides, and days taken from a suggestion | `user_override` |
 
 ### Lifting
 
@@ -921,8 +926,8 @@ A log that is another set than the one it was tapped for goes to the next open s
 | Run session, with its parts and splits | The watch that recorded it | The later edit wins. The phone passes it on to the server |
 | Goals, accepted risk, plan, moves by hand, settings, routines, exercises, gyms | Phone | One writer. The watch asks for changes, such as "move to tomorrow" |
 | Verdicts | Phone | Only added |
-| Proposal from Claude | Server, for [Claude](#claude) | One at a time, under one fixed ID. The latest replaces. Deleted after 7 days, and no older version is kept. The phone can't read it yet |
-| Answer to a proposal | Phone | Only added. Has the proposal's own ID, so a proposal is answered once. Not in the app yet |
+| Proposal from Claude | Server, for [Claude](#claude) | One at a time, under one fixed ID. The latest replaces. Deleted after 7 days, by the server and by the phone, and no older version is kept. The watch's database refuses it, and a saved copy leaves it out |
+| Answer to a proposal | Phone | Only added. Has the proposal's own ID, so a proposal is answered once. If two phones answer, the first answer stays. What was used is in [overrides](planning.md#what-is-used), not here. The watch doesn't get it |
 | Phone-only records: weight goals, food answers, the daily log | Phone | Never synced, and refused if they arrive. From a saved copy they only fill gaps |
 
 Each rule gives the same result in any order and any number of times. One exception: if there is a second version of something that only one device can have made, such as a visit, a set or an answer, each device keeps the one it has, whatever the time on the other. After a merge that brings something the user said, the app works out the pain states that are due and makes a new pick.
@@ -1016,7 +1021,7 @@ With `"skips": ["health_day"]` the answer leaves the readings out, and its curso
 - **A lift that is still coming isn't ended.** The phone saves a lift that was [left open](ui.md#a-lift-with-long-breaks) as of its last set. While it reads a store for the first time, one that came from there can only look open, so that waits until everything was read, or for a day, and the watch gets it only then. A lift that was here before isn't affected.
 - **What this version can't read is never lost.** A record from a newer version of the app, or one that can't be merged, is left out, and the others come in. The phone remembers from where, and reads from there again after an update of the app. It never sends its own version over one that it couldn't read.
 - **To send another kind,** give it a number in `Kind.serverList`, raise `Kind.newestServerList` to it, and name it on the page in `ServerRows.swift`. A kind without a number is refused here too if it comes.
-- **The user said yes to a list, and nothing beyond it is sent.** The phone keeps the number of that list. After an update with a longer one, what they said yes to goes on as before, and what is new waits until they tap the button under "There is more to send now". Then only the new kinds are added to what still has to be sent. Turning sending on, and pasting a key, is a yes to the list as it is then. List 1 is everything before the readings from Apple Health, and list 2 has those.
+- **The user said yes to a list, and nothing beyond it is sent.** The phone keeps the number of that list. After an update with a longer one, what they said yes to goes on as before, and what is new waits until they tap the button under "There is more to send now". Then only the new kinds are added to what still has to be sent. Turning sending on, and pasting a key, is a yes to the list as it is then. List 1 is everything before the readings from Apple Health, list 2 has those, and list 3 also what Claude suggested and what the user did with it.
 - **The readings go last.** Years of days are more than 200 requests, and a sign or a lift never waits for them. A request holds 500, and each answer is taken in before the next one, so it goes on wherever it stopped.
 - **At most 15,000 readings go up in a day,** counted in UTC as [Cloudflare does](#cost), and only once this phone has everything that the server has. The count is in the database, so a restart, "Stop sending" or a new key doesn't begin it again. The rest goes the next day, and Settings says so without a warning. What was deleted goes first and counts for the same limit, so it waits only if the day's are used up. Everything else goes at once. Each phone counts for itself.
 - **They come down last too.** A new phone asks for everything else first (`skips`), with a cursor of its own. The same goes for any later time when an answer isn't the last one, such as after weeks without a connection. After every answer with something other than readings, the screens load again, and today is made anew.

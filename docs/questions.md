@@ -71,10 +71,10 @@ This page is where the yes to real data is given. Until it is shown, Claude gets
 
 ### A new yes for the connector
 
-With the text above, the person sees all of it and shares it themselves. With [the connector](planning.md#from-the-claude-app), the server answers by itself whenever Claude asks. So the old yes doesn't count for it: the page says something else, has a switch of its own, and that one is off for everybody at first. **The server's half is built. The page isn't.** This is what it has to say:
+With the text above, the person sees all of it and shares it themselves. With [the connector](planning.md#from-the-claude-app), the server answers by itself whenever Claude asks. So the old yes doesn't count for it: the page says something else, has a switch of its own, and that one is off for everybody at first. **The server's half and the phone's are built (`ClaudeAccess` in `apple/AppLogic`). The page isn't.** This is what it has to say:
 
 - **What it does:** "In the Claude app you can ask about your training and have it suggest changes. A suggestion waits here until you use it."
-- **What it reads:** "When you ask Claude something, it can look up your workouts, your lifts and lift workouts, your plan and your race, also older ones. Never your name, your routes or anything you typed as text."
+- **What it reads:** "When you ask Claude something, it can look up your workouts and how hard they were, your lifts and lift workouts, your plan and your race, also older ones. Never your name, your routes or anything you typed as text."
 - **Who gets it:** "Anthropic, the company that makes Claude. Your server answers whenever Claude asks, also while this app is closed."
 - **The same switches** for sleep and heart, and for pain and illness, off at first.
 - **After "Turn on":** since when it is on, when Claude last asked, and one switch that turns it off.
@@ -88,7 +88,9 @@ How the yes works:
 - **The server looks at it with every message.** Without a yes no record is opened, and Claude hears only that it is switched off, and where to switch it on. Turning it off counts from the next message.
 - **It counts for one list.** `LIST` in `server/crates/tools` is its number. Whoever lets more out than the page said has to raise it, and then all are off until a new yes. No test checks that yet. A phone that shows an older page is refused.
 - **It isn't a record.** It is in no sync, export or backup, so restoring a backup never switches it on again. Deleting the account deletes it.
-- **If the server can't be reached,** the page has to say that it is still on, and never show it as off before the server has answered.
+- **If the server can't be reached,** the page has to say that it is still on, and never show it as off before the server has answered. If it was off, or a yes was sent and its answer got lost, the page says that it doesn't know. It shows as on only after the server said so.
+- **There is no yes to a page that nobody saw.** "Turn on" needs a `QuestionAboutClaude`, which only a fresh answer of the server gives, and only once the person is linked.
+- **The words and the number of the list stand together** in `ClaudeAccessPage`. An app with another list than the server can't ask for a yes, and can still switch it off.
 
 ## Whether a pick still stands
 

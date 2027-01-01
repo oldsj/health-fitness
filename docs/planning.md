@@ -57,6 +57,24 @@ The rules that pick a workout check each day of the proposal in order, as if the
 - **The usual week stays what it was.** A week from Claude holds for its own days. The mix in Settings doesn't change.
 - **A day that was missed** is handled by [the same rule](recommendation.md#a-missed-day). The app doesn't ask Claude by itself.
 
+### What is used
+
+**Built on the phone, without screens, and only in debug builds.** Until [the check](#how-far-the-check-is) is there, no day has a word, and a day without a word can't be used. `SuggestionFlow` in `apple/AppLogic` is all that the page reads and calls. `SuggestionCheck` is what the check has to fill: every day from today to the Sunday of the last week that would change goes in, and a word with its reasons comes out for each.
+
+- **Each day is on its own.** A tap leaves one out, and it keeps what the app has. The two days of a move go together. Each time the words are asked for again, because they hold only for exactly these days.
+- **"Use it" asks once more.** If a word, a day or the plan is different from what was on the screen, nothing is used and the page shows what is there now. Otherwise all of it is saved in one step, or nothing.
+- **The week is the one that Claude saw, or nothing can be used.** The page says "Your week changed since Claude looked." Only days still to come are compared. If the app had planned nothing yet for one of them when Claude looked, there is nothing to compare it with, and the page is told so (`hasUnseenDays`). A length may be off by a tenth, because the app works it out anew each morning.
+- **A day that can't be used, whatever its word:** one that is over, today after a workout, the day of a race, a lift workout that the app doesn't have, and a run at race pace. Changes to single exercises can't be used yet either.
+
+**It is then the person's own choice.** Each day is saved as an [override](recommendation.md#override) of that day, with the workouts beside it and the rules that its word named. So it is in the sync, in a copy and on the watch like any choice, and none of Claude's words are.
+
+- **The week is held to it** as with ["Keep my days"](recommendation.md#a-missed-day): the days that were taken, and the others as they stood at the tap. **So something missed in such a week doesn't move to another day.** The next week is the app's own again.
+- **Each pick asks every rule first,** and then puts in the lengths and steps that were taken, as far as the limits of the day go: those with the taken week, and those of the app's own week. A stop, being ill and the other rules about the body leave only their own version. It is never longer if that alone would make today a day to take it easy.
+- **What a word warned of doesn't change the day again,** if it was a rest day, hours between workouts or little time. What is about how somebody is that day, such as being tired, counts anew each morning, unless they used the suggestion on that day.
+- **A later choice by hand comes on top,** and so does a move.
+- **Undo** puts back exactly what stood before. It is there until one of the days is over, or something was done or changed since. The suggestion doesn't come back.
+- **Two phones that use the same one** before they hear of each other never get a mix of both: the first one counts.
+
 ### How far the check is
 
 **The check of a day is built in the [Rust core](architecture.md#the-rust-core)** (`WeekCheck`), all but the smaller version. No app uses it yet. It takes days as data, wherever they come from, and gives each day from today on its word, with the reasons as values.
@@ -205,11 +223,11 @@ Up to 16 weeks can be pasted at once. They are accepted together and checked tog
 
 - **Signing in:** Cloudflare Access can [do the whole sign-in](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/) between Claude and the server, so there is none of our own. The server checks the token of Access, and its own code only decides whose records it opens. To be tried with invented data first.
 - **The connector is added once on claude.ai,** and [works on the phone and the computer from then on](https://claude.com/docs/connectors/getting-started). Claude Code has it too, if it is signed in to the same account.
-- **Built, with invented data only:** [the route](architecture.md#claude), the tools and the proposal. Nothing of it is in an app yet, and no server is live. What is missing is the page with the check, the proposal's place on the phone, and the page that asks.
+- **Built, with invented data only:** [the route](architecture.md#claude), the tools, the proposal with its place on the phone, [what using it does](#what-is-used), and the phone's side of the yes. All of it is off in release builds, and no server is live. What is missing is the check and the screens.
 - **Off until the person says yes on their phone.** That is [a yes of its own](questions.md#a-new-yes-for-the-connector), because then the server answers whenever Claude asks.
 - **The check runs on the phone,** so Claude can't say at once whether a week fits. `week` tells it later what was used and what the app changed.
 - **Cutting it off** is one switch in our app, and one in Claude's settings.
 
 ## Text from outside
 
-A pasted text and a proposal are data. They can only become the fields above. What Claude writes about its reason in a proposal is cut at 200 characters before it is saved, and never said back to it. A sentence in them is shown as text, never as a link and never as the app's own words: all of it beside a draft, and at most 200 characters on a day. If it speaks of pain or illness, the app's own state still counts, and its line stands above it.
+A pasted text and a proposal are data. They can only become the fields above. What Claude writes about its reason in a proposal is cut at 200 characters before it is saved, and never said back to it. A sentence in them is shown as text, never as a link or with its Markdown, and never as the app's own words, because it can be written to sound like them: all of it beside a draft, and at most 200 characters on a day. If it speaks of pain or illness, the app's own state still counts, and its line stands above it.
