@@ -62,7 +62,7 @@ The rules that pick a workout check each day of the proposal in order, as if the
 
 **Only in debug builds with invented data.** "Look" on Today and Plan opens a suggestion. One or two changes show before and after. For more, the week shows the reasons under each workout. Tap a piece or its word for the details. After "Use it", Undo is on the updated week and on Plan. The app waits for you to agree to [the newest list of what is sent](architecture.md#between-phone-and-server) before showing suggestions. Otherwise your answer would never reach the server.
 
-[The check](#how-far-the-check-is) isn't joined to the app yet. A day without a word can't be used. `SuggestionFlow` in `apple/AppLogic` asks `SuggestionCheck` for a word and its reasons for every day from today to the Sunday of the last week that would change. Where Claude gave no length, or no steps for a hard run, the check gets the ones that the app would use.
+A day without a word can't be used. `SuggestionFlow` in `apple/AppLogic` is all that the page reads and calls. It asks [the check](#how-far-the-check-is) through `SuggestionCheck` for a word and its reasons for every day from today to the Sunday of the last week that would change. Where Claude gave no length, or no steps for a hard run, the check gets the ones that the app would use.
 
 To try it in the simulator, use `-demo strength -suggestion week`, or replace `week` with `today`, `change`, `changed` or `older`. Only this demo supplies invented words, in a separate temporary plan. Wednesday shows why the app ruled out an easy run with hard parts. In `changed`, tap "Use it" to see what happens when a second proposal arrives.
 
