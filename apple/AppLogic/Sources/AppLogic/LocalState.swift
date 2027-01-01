@@ -166,7 +166,7 @@ public struct LocalState: Codable, Equatable, Sendable {
     public func wishes(_ known: Known) -> LiftWishes? {
         let sent = known.sent?.liftWishes
         guard let liftChoice, liftChoice.insteadOf == sent, liftChoice.wishes.day == known.today else {
-            return sent
+            return known.liftWishes(sent)
         }
         return liftChoice.wishes
     }

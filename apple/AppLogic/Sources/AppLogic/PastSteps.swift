@@ -56,7 +56,7 @@ extension Known {
     /// Never while the watch `isBehind`: a stop is on its way. A phone that `waitsForServer` doesn't know of any, and
     /// recording always works.
     public func ownWorkouts() -> OwnWorkouts {
-        let inputs = inputs(choosing: nil)
+        let inputs = plainInputs(choosing: nil)
         return inputs.snapshot.ownWorkouts(inputs.today)
     }
 }
