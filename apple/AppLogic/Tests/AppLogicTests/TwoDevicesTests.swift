@@ -601,7 +601,8 @@ extension Record {
 func makeLiftsWithTwoStarts() async throws {
     var lifts: [JSON] = []
     let count = ProcessInfo.processInfo.environment["NEW_FIXTURES"].flatMap(Int.init) ?? 1
-    for seed in 0... {
+    // In the first, one set was logged as two different ones.
+    for seed in [21] + Array(0..<1_000) {
         guard lifts.count < max(3, count) else { break }
         let (two, id) = try await liftApart(seed: seed)
         guard let lift = try two.phone.saved(id), lift.starts.count == 2 else { continue }
