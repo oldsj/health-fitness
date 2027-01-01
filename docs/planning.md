@@ -83,6 +83,7 @@ What it does with a plan:
 - **"Made smaller" comes later.** Until then such a day is not possible, with what it is over.
 - **A day that isn't possible stays open.** For the days after it nothing is done on it, so a run that is too long makes no room for a longer one. If several runs are too long only for their week, the longest one is left out first, and the others are looked at again.
 - **After a day without a word** the next day counts it as a hard one with a lift, and no training in the 6 days after it just "fits". After a break, and for how long a run may be before it is a long one, such a day counts for a month.
+- **A day that hasn't synced** makes the days after it "not known" too. Where someone qualified set how many runs 7 days may have, it counts as one of them, so a run can be not possible until it has synced.
 - **The nights to come** aren't known either, but they make no day "not known": that would be every day. Each later morning is asked as one before the night is in, when [the plan stands](recommendation.md#missing-data-and-the-first-weeks). A bad night makes the day easier when it comes.
 - **How far a run goes** follows from the person's own usual pace. **Without one, a run in minutes has no distance and is not possible.** Hard parts count as further than easy ones, and further still if a recent result says so. A hard run in minutes needs its steps.
 - **A run is long by how far it goes,** whatever the plan calls it: at least 80% of the longest and 1.2 times the usual one.
