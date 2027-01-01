@@ -134,7 +134,7 @@ struct TodayPage: View {
         }
     }
 
-    /// A phone that was used before goes on with what it knows, and today is made again when the rest is here.
+    /// A phone that has had the app for a day goes on with what it knows, and today is made again when the rest is here.
     @ViewBuilder private var stillGetting: some View {
         if model.server?.link?.isGettingRest == true, !known.waitsForServer {
             Text("Still getting sore spots and lifts from your server. Today can still change.")

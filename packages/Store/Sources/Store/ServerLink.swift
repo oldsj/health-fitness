@@ -76,8 +76,8 @@ public struct ServerLink: Hashable, Sendable {
     func readingsLeft(at now: Date) -> Int {
         max(0, Writer.mostReadingsADay - (readingsDay == Day(inUTC: now) ? readingsSent : 0))
     }
-    /// The server has sore spots, stops, lifts or answers that this phone may not know yet. Whoever used it before goes on
-    /// meanwhile, see `Reader.waitsForServer`.
+    /// The server has sore spots, stops, lifts or answers that this phone may not know yet. Not every phone waits for
+    /// them, see `Reader.waitsForServer`.
     public var isGettingRest: Bool { isOn && asksAbout == nil && storeID != nil && !hasReadOthers }
     /// More goes there now than they said yes to.
     public var asksForMore: Bool { isOn && list < Kind.newestServerList }
@@ -189,8 +189,8 @@ extension Reader {
             arguments: [link.turn.text, link.storeID?.text])!
     }
 
-    /// This phone was new or installed again when it met the server, which has data. A sore spot or a stop can be among
-    /// it, so there is no pick before it is here. A phone in use has its own, and never waits, see
+    /// The app was installed less than a day before this phone met the server, which has data. A sore spot or a stop can
+    /// be among it, so there is no pick before it is here. A phone in use has its own, and never waits, see
     /// `Writer.startServerOver`.
     public func waitsForServer() throws -> Bool {
         try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM server WHERE waits)")!
@@ -334,32 +334,35 @@ extension Writer {
     /// The server has this data in a store that the phone doesn't know, such as after a restore. Everything goes on
     /// the list again, because that store may lack any of it, and what it has comes from its start.
     ///
-    /// A new phone waits until it has what isn't a reading. One in use goes on with what it knows, and so does one that
-    /// had everything of this user once. In use is a phone with a lift of its own, or with a sore spot or an answer from
-    /// an earlier day. The rest says nothing: after the app was installed again, Health brings the workouts back, and
-    /// with them a week, a pick and the first questions. So does a file with the lifts of another app.
+    /// A phone whose database is younger than a day waits until it has what isn't a reading, whatever is in it. After the
+    /// app was installed again, Health brings the workouts back, the watch its lifts and a saved copy the rest, and none
+    /// of them has the latest sore spots. An older one goes on with what it knows, and so does one that had everything of
+    /// this user once. One that waits already goes on waiting, however old it is by now.
+    ///
+    /// If the clock was changed, it waits when in doubt: a database from the future is young, and of the phone's time and
+    /// the server's the earlier one counts.
     ///
     /// - Parameters:
     ///   - isEmpty: The store has nothing.
     ///   - today: The user's day.
+    ///   - serverTime: What the server's clock says, if it said it.
     public func startServerOver(
-        store: RecordID, user: RecordID, isEmpty: Bool, today: Day, sending kinds: Set<Kind>
+        store: RecordID, user: RecordID, isEmpty: Bool, today: Day, serverTime: Date? = nil,
+        sending kinds: Set<Kind>
     ) throws {
         try forgetServerVersions()
+        let dayAgo = min(now.date, serverTime ?? now.date).addingTimeInterval(-86_400)
         try db.execute(
             sql: """
-                UPDATE server SET waits = NOT :empty AND NOT has_read_others AND (waits OR NOT (
-                    EXISTS (SELECT 1 FROM lift_session s WHERE NOT EXISTS (
-                        SELECT 1 FROM lift_event e WHERE e.session_id = s.id AND \(ImportMark.isMarked("e"))))
-                    OR EXISTS (SELECT 1 FROM pain_issue WHERE opened_on < :today)
-                    OR EXISTS (SELECT 1 FROM answer WHERE edited_at < :yesterday))),
+                UPDATE server SET waits = NOT :empty AND NOT has_read_others
+                    AND (waits OR EXISTS (SELECT 1 FROM device WHERE created_at > :day_ago)),
                 user_id = :user, store_id = :store, cursor = 0, others_cursor = 0, has_read_all = 0,
                 began_at = :now, began_on = COALESCE(began_on, :today), sent_all_at = NULL, lifts_sent = 0,
                 backup_at = NULL, problem = NULL, unread_from = NULL
                 """,
             arguments: [
                 "empty": isEmpty, "user": user.text, "store": store.text, "now": now.text,
-                "today": today.text, "yesterday": Moment(now.date.addingTimeInterval(-86_400)).text,
+                "today": today.text, "day_ago": Moment(dayAgo).text,
             ])
         try connect(to: ServerLink.peer, sending: agreed(kinds))
     }

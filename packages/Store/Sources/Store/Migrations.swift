@@ -21,6 +21,8 @@ enum Migrations {
         migrator.registerMigration("9") { db in
             try HealthDay.makeRecords(db)
             try db.execute(sql: ServerLink.columnsForReadings)
+            // A database from before this version has none, and counts as old.
+            try db.execute(sql: "ALTER TABLE device ADD COLUMN created_at TEXT")
         }
         return migrator
     }

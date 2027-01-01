@@ -68,6 +68,8 @@ struct ServerCall: Sendable {
         var results: [Result]
         var changes: [(version: Int, record: JSON)]
         var backupAt: Moment?
+        /// What the server's clock said, if it said it. The phone's can be wrong.
+        var saidAt: Date?
 
         static func == (a: Self, b: Self) -> Bool {
             a.cursor == b.cursor && a.hasMore == b.hasMore && a.results == b.results
@@ -144,9 +146,10 @@ struct ServerCall: Sendable {
             }
             return .storeChanged(store: said, user: fields["user_id"].flatMap(RecordID.init(json:)))
         }
-        guard let store, said == store, let synced = Synced(fields), synced.results.count == sent,
+        guard let store, said == store, var synced = Synced(fields), synced.results.count == sent,
             synced.isPossible(after: cursor)
         else { throw ServerProblem.oddAnswer }
+        synced.saidAt = response.value(forHTTPHeaderField: "Date").flatMap { try? Date($0, strategy: .http) }
         return .synced(synced)
     }
 }

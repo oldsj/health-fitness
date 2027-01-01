@@ -133,7 +133,7 @@ public final class ServerSync: Sendable {
                         guard isOwn else { return try writer.askAboutServer(of: user) }
                         try writer.startServerOver(
                             store: id, user: user, isEmpty: start.cursor == 0, today: Day(today),
-                            sending: sends)
+                            serverTime: start.saidAt, sending: sends)
                     }
                     guard isOwn else { return hasChanges }
                     isLong = true

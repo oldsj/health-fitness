@@ -560,16 +560,27 @@ private let weight: Set = [
 }
 
 /// A new phone gets what decides about a run before years of readings, and offers none while it doesn't have it. Also if
-/// the app is closed on the way. The same after the app was installed again: Health is read first, so there is a run
-/// already, and the first question was answered.
-@Test(arguments: [false, true]) func aNewPhoneHearsOfASoreSpotFirst(isInstalledAgain: Bool) async throws {
+/// the app is closed on the way. The same after the app was installed again: Health was read by then and offers a run, and
+/// the watch has sent its lifts, or a saved copy was brought in. It is from before the sore spot.
+@Test(arguments: Before.allCases)
+private func aNewPhoneHearsOfASoreSpotFirst(_ before: Before) async throws {
+    let isInstalledAgain = before != .nothing
     let server = FakeServer()
-    let old = try Client(server)
+    let old = try Client(server, on: Phone(installed: after(-30 * 24 * 60)))
     let phone = try await isInstalledAgain ? Pair().phone : Phone()
     if isInstalledAgain {
-        try phone.store.write(now: now) { try $0.answer("nothing_older_health", .bool(true), on: today) }
+        let lift = try anotherLift()
+        try old.phone.store.merge(lift)
+        try old.phone.store.write(now: after(-9 * 24 * 60)) {
+            try $0.answer("was_race", .bool(false), on: today)
+        }
+        if before == .itsWatch {
+            try phone.store.merge(lift, from: .new())
+        } else {
+            _ = try phone.store.bringIn(old.phone.store.export(), now: now, in: zone, own: "com.example.app")
+        }
+        #expect(try phone.store.read { try $0.liftCount() } == 1)
         #expect(try phone.known().hasPlan && !phone.known().decide().limits.allowsNoRun)
-        try old.phone.store.merge(Array(phone.store.read { try $0.records(of: [.workout]) }.prefix(1)))
     }
     try old.readHealth(days: 2_000)
     await old.run()
@@ -619,6 +630,9 @@ private let weight: Set = [
     #expect(try new.readings() != old.readings())
 }
 
+/// What is on the phone when it meets the server.
+private enum Before: CaseIterable { case nothing, itsWatch, aCopy }
+
 extension Client {
     /// What a server has of whoever uses `phone`: a workout that both know, and a sore spot that only the server does.
     fileprivate static func owner(of phone: Phone, at server: FakeServer) async throws -> Client {
@@ -632,16 +646,11 @@ extension Client {
     }
 }
 
-/// A phone with a lift of its own, or an answer from before, keeps its pick, whatever the server has and however often the
-/// connection ends. Today is made again when the sore spot is here.
-@Test(arguments: [true, false]) func aPhoneInUseNeverWaits(hasLift: Bool) async throws {
+/// A phone that has had the app for a day keeps its pick, whatever the server has and however often the connection ends.
+/// Today is made again when the sore spot is here.
+@Test func aPhoneInUseNeverWaits() async throws {
     let server = FakeServer()
-    let phone = try await Pair().phone
-    if hasLift {
-        try phone.store.merge(anotherLift())
-    } else {
-        try phone.store.write(now: after(-2 * 24 * 60)) { try $0.answer("was_race", .bool(false), on: today) }
-    }
+    let phone = try await Pair(installed: after(-24 * 60)).phone
     _ = try await Client.owner(of: phone, at: server)
     let client = try Client(server, on: phone)
     server.set { $0.cuts = [nil, nil, nil, .beforeTheServer] }
@@ -670,6 +679,17 @@ extension Client {
     let first = try Client(empty, on: new)
     await first.run()
     #expect(try first.link.storeID != nil && !new.known().waitsForServer)
+}
+
+/// The app was installed an hour ago, and the phone's clock says three days. The server's knows better.
+@Test func aClockThatIsAheadMakesNoPhoneOld() async throws {
+    let server = FakeServer()
+    let phone = try await Pair(installed: after(-60)).phone
+    _ = try await Client.owner(of: phone, at: server)
+    let client = try Client(server, on: phone)
+    server.set { ($0.cuts, $0.date) = ([nil, nil, .beforeTheServer], "Wed, 18 Mar 2026 17:00:00 GMT") }
+    await client.run(at: after(3 * 24 * 60))
+    #expect(try client.link.isGettingRest && client.known().waitsForServer)
 }
 
 /// Only the suggestion waits. A run and a lift can be recorded on both, and the watch doesn't pick by itself.

@@ -23,9 +23,12 @@ public struct Store: Sendable {
 
     /// Opens the database at `url`. An app creates it if needed. If it is from an older version, the
     /// app keeps a copy of it first and then upgrades it. Without a good copy it doesn't upgrade.
-    public init(url: URL, as role: Role) throws {
+    ///
+    /// - Parameter now: Noted when the database is created, see `Writer.startServerOver`. It is about this installation,
+    ///   so it is in no export and in no record.
+    public init(url: URL, as role: Role, now: Date = Date()) throws {
         do {
-            try self.init(url: url, as: role, migrator: Migrations.all)
+            try self.init(url: url, as: role, now: now, migrator: Migrations.all)
         } catch let error as DatabaseError where error.resultCode == .SQLITE_FULL {
             throw StoreError.noSpace
         }
@@ -33,7 +36,7 @@ public struct Store: Sendable {
 
     /// - Parameter hasRoom: Whether so many bytes fit in a folder.
     init(
-        url: URL, as role: Role, migrator: DatabaseMigrator,
+        url: URL, as role: Role, now: Date = Date(), migrator: DatabaseMigrator,
         hasRoom: (Int64, URL) -> Bool = { Store.hasRoom(for: $0, in: $1) }
     ) throws {
         self.role = role
@@ -79,7 +82,9 @@ public struct Store: Sendable {
             return try database.write { db in
                 if let id = try Self.deviceID(db) { return id }
                 let id = RecordID.new()
-                try db.execute(sql: "INSERT INTO device VALUES (?, 1)", arguments: [id.text])
+                try db.execute(
+                    sql: "INSERT INTO device (id, input_counter, created_at) VALUES (?, 1, ?)",
+                    arguments: [id.text, Moment(now).text])
                 return id
             }
         }

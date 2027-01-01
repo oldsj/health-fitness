@@ -252,6 +252,39 @@ private func nextVersion(_ change: @escaping @Sendable (Database) throws -> Void
     #expect(throws: StoreError.self) { try Record(json: .object(file)) }
 }
 
+/// What a phone that is a day old or was upgraded suggests doesn't wait for the server's sore spots. If the clock was
+/// changed, a phone waits when in doubt. How old it is goes nowhere else.
+@Test func onlyAPhoneYoungerThanADayWaitsForTheServer() throws {
+    let made = at("10T07:00")
+    func waits(_ store: Store, _ now: Date, server: Date? = nil) throws -> Bool {
+        try store.write(now: now) {
+            try $0.turnOnServer(at: "example.com", sending: [.workout], build: "1")
+            try $0.startServerOver(
+                store: .new(), user: .new(), isEmpty: false, today: day("2026-03-10"), serverTime: server,
+                sending: [.workout])
+        }
+        return try store.read { try $0.waitsForServer() }
+    }
+    let folder = try TestFolder()
+    let cases: [(now: Date, server: Date?, waits: Bool)] = [
+        (at("10T07:01"), nil, true), (at("11T06:59"), nil, true), (at("11T07:00"), nil, false),
+        (at("11T07:00"), at("11T07:00"), false),
+        // The phone's clock set back, set ahead, and a server's that is ahead.
+        (at("02T07:00"), nil, true), (at("20T07:00"), at("10T08:00"), true),
+        (at("10T08:00"), at("20T07:00"), true),
+    ]
+    for (number, one) in cases.enumerated() {
+        let store = try Store(url: folder.file("\(number)"), as: .phone, now: made)
+        #expect(try waits(store, one.now, server: one.server) == one.waits, "Case \(number)")
+        #expect(try !String(decoding: store.export(), as: UTF8.self).contains(Moment(made).text))
+    }
+    for version in versions.dropLast() {
+        let url = folder.file("from-\(version)")
+        try makeDatabase(version: version, at: url)
+        #expect(try !waits(Store(url: url, as: .phone, now: made), made), "From \(version)")
+    }
+}
+
 /// The version before had all of them in one table that was no record. Nothing is lost, nothing is sent by itself, and
 /// the first read after it changes nothing.
 @Test func theReadingsOfTheVersionBeforeBecomeRecords() throws {

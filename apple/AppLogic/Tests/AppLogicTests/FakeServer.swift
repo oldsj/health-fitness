@@ -18,6 +18,8 @@ final class FakeServer: Sendable {
         /// The Client IDs that are registered.
         var phones: Set<String> = []
         var backupAt: String?
+        /// What its clock says, as in `Date` of an answer.
+        var date: String?
         /// A kind that this version of the server doesn't know.
         var refuses: Kind?
         var page = 500
@@ -86,6 +88,7 @@ final class FakeServer: Sendable {
             } else {
                 let (status, answer) = Self.sync(request, body, &state)
                 said = (status, ["Content-Type": "application/json"], answer.text)
+                said.headers["Date"] = state.date
             }
             if cut == .beforeTheAnswer { return nil }
             return (

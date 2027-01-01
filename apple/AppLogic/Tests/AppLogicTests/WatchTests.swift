@@ -10,13 +10,14 @@ import Testing
 
 /// A phone and a watch, and what is on its way between them. Nothing arrives until the test says so.
 struct Pair {
-    let phone = try! Phone()
+    let phone: Phone
     let watch = try! Phone(as: .watch)
     let days: SentDayFile
     let phoneSide: Exchange
     let watchSide: Exchange
 
-    init(_ person: InventedHealth.Person = .runner) async throws {
+    init(_ person: InventedHealth.Person = .runner, installed: Date = now) async throws {
+        phone = try Phone(installed: installed)
         days = SentDayFile(
             beside: FileManager.default.temporaryDirectory.appending(path: "day-\(UUID().uuidString).sqlite"))
         phoneSide = Exchange(phone.store, file: phone.file)
