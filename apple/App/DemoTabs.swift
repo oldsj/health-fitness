@@ -22,6 +22,14 @@
         }
 
         var body: some View {
+            if let example = UserDefaults.standard.string(forKey: "suggestion") {
+                SuggestionDemo(example: example, demo: demo)
+            } else {
+                tabs
+            }
+        }
+
+        private var tabs: some View {
             TabView(selection: $screen) {
                 Tab("Today", systemImage: "puzzlepiece", value: .today) {
                     page {

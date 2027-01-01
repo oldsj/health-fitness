@@ -2,7 +2,7 @@
 
 Some people like to talk their week through: what they want, what is in the way, what went well. For them this is the main way to plan, and the app's own week is what they start from. For everybody else the app plans by itself, as before. Every example here is invented.
 
-**Claude proposes, the app's rules check, the person decides.** Nothing that Claude writes changes a week, a limit or the watch before the person taps "Use this week".
+**Claude proposes, the app's rules check, the person decides.** Nothing that Claude writes changes a week or the watch before the person taps "Use it". A suggestion never changes a limit.
 
 ## From an idea to the wrist
 
@@ -10,7 +10,7 @@ Some people like to talk their week through: what they want, what is in the way,
 2. **Claude looks things up** with the [read-only tools](questions.md#the-tools): the week, the last runs and lifts, the goal, and what the person [shares](questions.md#what-the-person-shares).
 3. **It writes one proposal:** a single change to the week that stands, this week or the next as a whole, or several weeks up to a race.
 4. **The app checks every day** and shows the week with a word beside each day.
-5. **One tap: "Use this week".** Or "Not now", or change a day first.
+5. **Tap "Use it" or "Not now".** A day can be left out first.
 6. **It lands on the watch** like any other plan, with the steps of each run.
 
 ## What a proposal can say
@@ -59,7 +59,11 @@ The rules that pick a workout check each day of the proposal in order, as if the
 
 ### What is used
 
-**Built on the phone, without screens, and only in debug builds.** Nothing is shown as long as the person hasn't said yes to [the newest list of what is sent](architecture.md#between-phone-and-server), because their answer would never reach the server. `SuggestionFlow` in `apple/AppLogic` is all that the page reads and calls. It asks [the check](#how-far-the-check-is) through `SuggestionCheck`: every day from today to the Sunday of the last week that would change goes in, and a word with its reasons comes out for each. A day without a word can't be used. Where Claude gave no length, or no steps for a hard run, the check gets the ones that the app would use.
+**Only in debug builds with invented data.** "Look" on Today and Plan opens a suggestion. One or two changes show before and after. For more, tap a piece or its word to see why. After "Use it", Undo is on the updated week and on Plan. The app waits for you to agree to [the newest list of what is sent](architecture.md#between-phone-and-server) before showing suggestions. Otherwise your answer would never reach the server.
+
+[The check](#how-far-the-check-is) isn't joined to the app yet. A day without a word can't be used. `SuggestionFlow` in `apple/AppLogic` asks `SuggestionCheck` for a word and its reasons for every day from today to the Sunday of the last week that would change. Where Claude gave no length, or no steps for a hard run, the check gets the ones that the app would use.
+
+To try it in the simulator, use `-demo strength -suggestion week`, or replace `week` with `today`, `change` or `older`. Only this demo supplies invented words, in a separate temporary plan.
 
 - **Each day is on its own.** A tap leaves one out, and it keeps what the app has. The two days of a move go together. Each time the words are asked for again, because they hold only for exactly these days.
 - **"Use it" asks once more.** If a word, a day or the plan is different from what was on the screen, nothing is used and the page shows what is there now. Otherwise all of it is saved in one step, or nothing.
@@ -248,7 +252,7 @@ Up to 16 weeks can be pasted at once. They are accepted together and checked tog
 
 - **Signing in:** Cloudflare Access can [do the whole sign-in](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/) between Claude and the server, so there is none of our own. The server checks the token of Access, and its own code only decides whose records it opens. To be tried with invented data first.
 - **The connector is added once on claude.ai,** and [works on the phone and the computer from then on](https://claude.com/docs/connectors/getting-started). Claude Code has it too, if it is signed in to the same account.
-- **Built, with invented data only:** [the route](architecture.md#claude), the tools, the proposal with its place on the phone, [what using it does](#what-is-used), and the phone's side of the yes. All of it is off in release builds, and no server is live. What is missing is the way from the app to the check, and the screens.
+- **Built with invented data only** are [the route](architecture.md#claude), the tools, the proposal and its screens, [what using it does](#what-is-used), and the phone's side of the yes. All of it is off in release builds, and no server is live. The app still needs the check.
 - **Off until the person says yes on their phone.** That is [a yes of its own](questions.md#a-new-yes-for-the-connector), because then the server answers whenever Claude asks.
 - **The check runs on the phone,** so Claude can't say at once whether a week fits. `week` tells it later what was used and what the app changed.
 - **Cutting it off** is one switch in our app, and one in Claude's settings.

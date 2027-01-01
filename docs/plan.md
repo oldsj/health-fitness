@@ -752,9 +752,8 @@ The migration makes records of the rows in `weight_day` that are there, as versi
 - **Builds:** the MCP route with the same tools, behind Cloudflare Access, and proposals in sync.
 - **Started early, with invented data only.** The server's half is there: [the route, the sign-in and the yes](architecture.md#claude), [the two tools that propose](planning.md#what-a-proposal-can-say), and the records `proposal` and `proposal_answer`. **Still to do:**
   - tests of the route through the Worker: who gets in, the yes and its switch, somebody else's records, the limits, and the log;
-  - the check of step 58 behind `SuggestionCheck`, and the row and the page for a suggestion. What they read and call is built, and so are the records on the phone and [what using it does](planning.md#what-is-used);
+  - the check of step 58 behind `SuggestionCheck`. The phone has [the suggestion and what using it does](planning.md#what-is-used), and [the page that asks](questions.md#a-new-yes-for-the-connector) in Settings, all in debug builds with invented data;
   - changes to single exercises in a lift, which can't be used yet;
-  - [the page with the new yes](questions.md#a-new-yes-for-the-connector), on top of `ClaudeAccess`;
   - the third application of Access and the link in the release script.
 - **Done when:** in lab with invented data, a proposal from the Claude app on a phone reaches our app and, after the tap, the watch. Another person's records can't be opened. After the switch is off, the next call is refused.
 - **Reviewed by an agent that wrote none of it.** Real data only after OK 5 and the person's yes on the page.
