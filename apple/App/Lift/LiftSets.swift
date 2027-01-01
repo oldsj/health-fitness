@@ -65,26 +65,24 @@ struct LiftSets: View {
                     done ? set.words(exercise.plan) : exercise.load(of: set, reps: phone.flow.reps(of: set))
                 let position = exercise.position(set)
                 let state = done ? "Done" : omitted ? "Skipped" : current ? "Next" : "Planned"
-                let action = action(set, exercise)
-                Button {
-                    action?()
-                } label: {
-                    LiftBlock(
-                        set: set, current: current, omitted: omitted, share: share,
-                        number: (sets.firstIndex(of: set) ?? 0) + 1)
+                let block = LiftBlock(
+                    set: set, current: current, omitted: omitted, share: share,
+                    number: (sets.firstIndex(of: set) ?? 0) + 1)
+                let words = "\(exercise.plan.name), \(position), \(label). \(state)"
+                if let action = action(set, exercise) {
+                    Button(action: action) { block }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(words)
+                        .accessibilityHint(
+                            current
+                                ? (phone.flow.screen == .set(set) ? "Log this set" : "Start this set")
+                                : done
+                                    ? "Change reps"
+                                    : omitted ? "Resume this exercise" : "Do this exercise first"
+                        )
+                } else {
+                    block.accessibilityElement(children: .ignore).accessibilityLabel(words)
                 }
-                .buttonStyle(.plain)
-                .disabled(action == nil)
-                .accessibilityLabel("\(exercise.plan.name), \(position), \(label). \(state)")
-                .accessibilityHint(
-                    action == nil
-                        ? ""
-                        : current
-                            ? (phone.flow.screen == .set(set) ? "Log this set" : "Start this set")
-                            : done
-                                ? "Change reps" : omitted ? "Resume this exercise" : "Do this exercise first"
-                )
-                .accessibilityRemoveTraits(action == nil ? .isButton : [])
             }
         }
     }
