@@ -7,6 +7,7 @@ import {
   access,
   asOperator,
   call,
+  guarded,
   invented,
   type Loose,
   newChanges,
@@ -61,23 +62,8 @@ it("answers health without a sign-in, and nothing else", async () => {
   expect(health.body).toEqual({ ok: true, last_backup_at: null });
   expect(health.headers.get("cache-control")).toBe("no-store");
 
-  const id = crypto.randomUUID();
-  const guarded = [
-    "POST /v1/sync",
-    "GET /v1/export",
-    "GET /v1/devices",
-    `DELETE /v1/devices/${id}`,
-    "DELETE /v1/account",
-    "GET /v1/ops/status",
-    "POST /v1/ops/devices",
-    "POST /v1/ops/backups",
-    "POST /v1/ops/restores",
-    `PUT /v1/ops/users/${id}/store`,
-    `DELETE /v1/ops/stores/${id}`,
-    `DELETE /v1/ops/devices/${id}`,
-  ];
   const phone = await Phone.register();
-  for (const [index, route] of guarded.entries()) {
+  for (const [index, route] of guarded().entries()) {
     // From another place each time, so that the limit on guesses doesn't answer.
     const from = `198.51.100.${index}`;
     expect((await call(route, { from })).status, route).toBe(401);
