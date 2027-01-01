@@ -160,7 +160,8 @@ impl Proposer {
         let mut items = input::schema(fields);
         let has_steps = items.get_mut("properties").and_then(Value::as_object_mut);
         if let Some(properties) = has_steps {
-            let about = "Only for a run that has parts, instead of a length: the parts in order. \
+            let about = "Only for a run that has parts, instead of a length: the parts in order. Only a quality run \
+                has hard ones. \
                 \"15 min easy, 3 x 8 min threshold with 2 min easy, 10 min easy\" has three.";
             let steps = json!({
                 "type": "array", "minItems": 1, "maxItems": MOST_STEPS, "description": about,
@@ -504,6 +505,8 @@ const EFFORT_WORDS: &[&str] = &[
     "cool-down",
 ];
 
+const HARD_PART: &str = "Only a quality run has parts that are quick, steady, threshold, race pace or hard. Make it a \
+    `quality run`, or give it a length instead of those `steps`.";
 const ONE_LENGTH: &str =
     "Say how long or how far with one of `minutes`, `km` or `miles`, and not with two.";
 
@@ -662,6 +665,10 @@ impl World {
         if let Some(old) = old {
             (workout.seconds, workout.distance) = (old.seconds, old.distance);
             workout.steps.clone_from(&old.steps);
+        }
+        // The rules would take it for easy running, also on the day after.
+        if kind != "run_quality" && workout.steps.iter().any(Block::is_hard) {
+            return no(HARD_PART);
         }
         Ok(workout)
     }
@@ -839,7 +846,7 @@ impl Last {
         }
         part.set(
             "status",
-            "The person confirmed it. `planned` has the week as it is now.",
+            "The person confirmed it, and can have taken it back since. Only `planned` says what the week has now.",
         );
         // Then a reason has nothing to do with what isn't shared.
         let is_all_open = Group::ON_THE_PAGE.iter().all(|group| shared.has(*group));
