@@ -280,6 +280,28 @@ func aLateTapOnTheOneBehindIsAboutTheNextSet(areOne: Bool) async throws {
     try two.expectTheSame("the second set")
 }
 
+/// Both tapped the same set, and it may have been two. Undo takes back one tap at a time.
+@Test(arguments: [true, false])
+func undoOfASetThatBothLoggedTakesBackOneTap(isOnPhone: Bool) async throws {
+    let two = try await bothLifting()
+    try two.skipWarmUps()
+    let set = try two.log(on: two.watch)
+    try two.wait(40)
+    #expect(try two.phone.tap(at: two.clock) { try $0.log(set, now: $1) })
+    try two.meet()
+    #expect(two.phone.flow.loggedTwice != nil)
+    let device = isOnPhone ? two.phone : two.watch
+    for left in [1, 0] {
+        two.clock += 3
+        let shown = device.lift?.lastLogged
+        #expect(try device.tap(at: two.clock) { try $0.undo(shown, now: $1) })
+        try two.meet()
+        #expect(two.doneSets == left && two.phone.flow.loggedTwice == nil)
+    }
+    #expect(two.watch.flow.current?.id == set.id)
+    try two.expectTheSame("undo")
+}
+
 /// The watch showed the set after the one that the user had done, and they tapped there as well.
 @Test func oneSetLoggedAsTwoIsAskedAbout() async throws {
     let two = try await bothLifting()

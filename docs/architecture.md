@@ -324,6 +324,7 @@ A lift can be started and logged on the phone, on the watch, or on both at once.
 | A tap comes while the screen changes to the next set | Nothing. The next set is never logged unseen |
 | One corrects the reps, the other logs the set as planned, in any order | The correction |
 | One takes a set back that the other logged too, and hasn't heard of that | The set stays, because the other log says that it was done |
+| Undo of a set that both logged, while nobody has said whether it was one | The last tap goes, and the set is still done by the other one. Undo again takes that back too |
 | One takes a set back while the other logs the next one | Both happen |
 | One changes the weight or the reps before a set | The other shows it. Nothing is logged by it |
 | Both do that while apart | The later choice, by a number that goes up with each one, never by the clock |

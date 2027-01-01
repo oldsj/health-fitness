@@ -93,13 +93,24 @@ extension Writer {
 
     /// Undo: takes back what `shown` says about a set, done or dropped, and opens it again. If the other
     /// device logged it too and the user hasn't seen that, the set stays done.
+    ///
+    /// - Parameter isLastTap: Only the last tap. If both devices logged the set and nobody has said whether that is one set,
+    ///   it stays done by the other tap.
     @discardableResult
-    public func reopenSet(_ shown: LiftSession.Set, in lift: RecordID) throws -> LiftSession {
+    public func reopenSet(
+        _ shown: LiftSession.Set, in lift: RecordID, isLastTap: Bool = false
+    ) throws -> LiftSession {
         let (session, exercise, index) = try find(shown.id, in: lift)
         guard exercise.sets[index].state != .open else { return session }
+        var logs = shown.logs
+        let last = session.unsure.compactMap { pair in
+            let taps = [pair.first.id, pair.second.id].compactMap(logs.firstIndex)
+            return taps.count == 2 ? taps.max() : nil
+        }.max()
+        // With what corrected it.
+        if isLastTap, let last { logs.removeFirst(last) }
         return try log(
-            session, [.setReopened(session.known(shown.id), undoes: shown.logs)],
-            inEveryStart: shown.logs.isEmpty)
+            session, [.setReopened(session.known(shown.id), undoes: logs)], inEveryStart: logs.isEmpty)
     }
 
     /// Changes the weight of an open set and of the ones after it with the same role. Back-off sets

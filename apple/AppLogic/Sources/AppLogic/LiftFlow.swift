@@ -498,13 +498,14 @@ public struct LiftFlow: Sendable {
         return try moveOn(now)
     }
 
-    /// Takes back the last set, or right after a skip the skip. Only the set that was shown: if another one came in since,
-    /// or a correction of this one, that stays.
+    /// Takes back the last tap, or right after a skip the skip. Only of the set that was shown: if another one came in since,
+    /// or a correction of this one, that stays. If both devices logged it and nobody knows whether that was one set, it is
+    /// still done by the other tap, and Undo takes that back next.
     public mutating func undo(_ shown: LiftSession.Set?, now: Date) throws -> Outcome? {
         guard taps.allows(now) else { return nil }
         if let skip { return try resume(skip.exercise, now: now) }
         guard let shown, lift?.lastLogged?.id == shown.id, let exercise = exercise(of: shown),
-            let outcome = try save(now, { try $0.reopenSet(shown, in: $1.id) })
+            let outcome = try save(now, { try $0.reopenSet(shown, in: $1.id, isLastTap: true) })
         else { return nil }
         first(exercise, now)
         return outcome

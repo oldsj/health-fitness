@@ -263,7 +263,14 @@ private struct Diary {
     /// The set that each log was for, also if it was taken back.
     var tapped: [RecordID: RecordID] = [:]
 
-    mutating func tookBack(_ set: LiftSession.Set) {
+    /// While nobody knows whether two taps are one set, only the later one goes, with what corrected that.
+    mutating func tookBack(_ set: LiftSession.Set, _ unsure: [LiftSession.Unsure]) {
+        let pairs = unsure.map { [$0.first.id, $0.second.id] }.filter(Set(set.logs).isSuperset)
+        if let last = set.logs.last(where: pairs.joined().contains) {
+            logs.remove(last)
+            for event in set.logs where corrections[event]?.log.id == last { corrections[event] = nil }
+            return
+        }
         logs.subtract(set.logs)
         for event in set.logs { corrections[event] = nil }
     }
@@ -357,8 +364,9 @@ func noSetIsLostOrDoubled(seed: Int) async throws {
         case 58..<64:
             guard case let last = device.flow.lift?.lastLogged, device.flow.canUndo else { break }
             let isSkip = if case .skipped = device.flow.screen { true } else { false }
+            let unsure = device.flow.lift?.unsure ?? []
             guard try device.tap(at: two.clock, { try $0.undo(last, now: $1) }) else { break }
-            if let last, !isSkip { diary.tookBack(last) }
+            if let last, !isSkip { diary.tookBack(last, unsure) }
             two.note(device, "undoes \(isSkip ? "the skip" : String(last?.id.text.suffix(4) ?? ""))")
         case 64..<70:
             guard let last = device.flow.lift?.lastLogged,
