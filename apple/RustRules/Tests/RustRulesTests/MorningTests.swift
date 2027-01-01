@@ -61,7 +61,9 @@ private func wordsHold(for who: Who, _ seed: UInt64) async throws -> [String: In
                         workouts, on: one.day, rules, known, after: done, asked, maker, hurts: hurts)
                     #expect(forbidden == nil, "\(who) \(seed): \(one.day) \(forbidden ?? "")")
                 }
-            case .fitsBut: found["fits but", default: 0] += 1
+            case .fitsBut(let why):
+                found["fits but", default: 0] += 1
+                #expect(!why.isEmpty, "\(who) \(seed): \(one.day)")
             case .notPossible: found["not possible", default: 0] += 1
             case nil where isRace(one.day): continue
             case .madeSmaller, nil: Issue.record("no such word yet")

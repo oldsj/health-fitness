@@ -243,6 +243,52 @@ private func isPossible(_ word: DayWord?) -> Bool {
     #expect(words[today.adding(days: 8)]?.reasons.isEmpty == false)
 }
 
+/// What isn't known has a line that says what. It goes away only beside a clear reason, and never where it may be about a
+/// sore spot. Then it names the group, so that Claude isn't told.
+@Test func whatIsNotKnownIsSaidAndNeverHidesASoreSpot() async throws {
+    let lift = Proposal.Workout(.lift)
+    func reasons(
+        _ phone: Phone, _ plan: [[Proposal.Workout]?], _ change: (inout DailyInput) -> Void = { _ in }
+    ) throws -> [[DayReason]] {
+        let rules = try #require(try phone.known().rulesToday)
+        var input = rules.input
+        change(&input)
+        let changed = RulesToday(
+            input: input, config: rules.config, freeDays: rules.freeDays, daysOff: rules.daysOff,
+            maxTrainDays: rules.maxTrainDays)
+        let days = (0..<5).map { ahead in
+            AskedDay(day: today.adding(days: ahead), workouts: ahead < plan.count ? plan[ahead] : [])
+        }
+        let words = try RustWeekCheck().words(for: days, changed, race: nil)
+        return days.map { words[$0.day]?.reasons ?? [] }
+    }
+    let plan: [[Proposal.Workout]?] = [[], nil, [lift], [lift]]
+    let twoLifts = DayReason("It makes two days of lifting in a row.")
+    let thursday = "Thursday has no clear plan yet, and this depends on it."
+
+    let well = try await Phone.runner()
+    let words = try reasons(well, plan)
+    #expect(words[2] == [DayReason(thursday)] && words[3] == [twoLifts])
+    #expect(
+        try reasons(well, [[], nil, nil, [lift]])[3].map(\.line)
+            == ["Some other days have no clear plan yet, and this depends on them."])
+    // Here they can do something, so it stays.
+    let late = try reasons(well, [[run], []]) { $0.log.through = today.adding(days: -2) }
+    #expect(late[0].contains(DayReason("Yesterday hasn't synced yet, and this depends on it.")))
+
+    let sore = try await Phone.runner()
+    try sore.openSpot(.shoulder)
+    let withIt = try reasons(sore, plan)
+    #expect(withIt[2].contains(DayReason(thursday, group: .painAndIllness)))
+    #expect(withIt[3].contains(twoLifts) && withIt[3].contains(DayReason(thursday, group: .painAndIllness)))
+
+    let ill = try await Phone.runner()
+    try ill.say(.ill)
+    let whenWell = DayReason(
+        "It depends on when you feel well again. Say so on Today then.", group: .painAndIllness)
+    #expect(try reasons(ill, [[], [run]])[1].contains(whenWell))
+}
+
 @Test func withoutAnAnswerNoDayHasAWord() async throws {
     let phone = try await Phone.runner()
     let known = try phone.known()

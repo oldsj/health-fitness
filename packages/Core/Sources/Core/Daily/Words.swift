@@ -38,7 +38,7 @@ extension BodyArea {
 }
 
 extension LocalDate {
-    var weekdayName: String {
+    public var weekdayName: String {
         ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][weekday - 1]
     }
 }

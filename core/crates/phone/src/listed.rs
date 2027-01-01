@@ -191,7 +191,20 @@ pub enum RulesWhy {
     CostsRace,
     AlreadyTrained,
     CheckIn,
-    NotKnown,
+    NotKnown(RulesUnknown),
+}
+
+pub(crate) type RulesUnknown = rules::Unknown;
+#[uniffi::remote(Enum)]
+pub enum RulesUnknown {
+    Plan(RulesDay),
+    Sync(RulesDay),
+    Distance(RulesDay),
+    UsualWeek,
+    NearRace,
+    Time { minutes: i64 },
+    RideTime,
+    Illness,
 }
 
 pub(crate) type RulesOutside = rules::Outside;

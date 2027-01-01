@@ -93,7 +93,7 @@ To try it in the simulator, use `-demo strength -suggestion week`, or replace `w
 | Word | When |
 | --- | --- |
 | **Fits** | It is inside every limit of that morning with both, and breaks no rule between days |
-| **Fits, but** | Only advice is against it: a rule of the week, easy days after being ill or a race, a run in the week before one or in its place, a week well over the usual one, longer than they have time for on that weekday, or this morning's caution. **Or only silence is against it, and that is never fine.** If all it needs is that the check-ins of a sore spot say that nothing hurts, that is the reason. Everything else is "not known" |
+| **Fits, but** | Only advice is against it: a rule of the week, easy days after being ill or a race, a run in the week before one or in its place, a week well over the usual one, longer than they have time for on that weekday, or this morning's caution. **Or only silence is against it, and that is never fine.** If all it needs is that the check-ins of a sore spot say that nothing hurts, that is the reason. Everything else is ["not known"](#what-is-not-known) |
 | **Not possible** | Even with the best answers it is outside what a person can't go past by choosing something else: sore spots, the distance cap, a break, an emergency sign, race week and the time they have today. Or nobody knows how far the run goes, or there is a race on that day |
 | No word | It is a race, or the day isn't clear: its workout or its length is missing, it is longer than a day or 1,000 km, or nobody can read it |
 
@@ -140,6 +140,24 @@ What it does with a plan:
 - **What a level makes of the week comes from outside:** how many days of training a week has at most, and whether a day may have two workouts.
 - **The gate has no way in yet.** What turns the log into its input is only in a test (`rules/tests/support/gate.rs`).
 
+#### What is not known
+
+**The reason says what is missing,** and what the person can do about it if they can (`Unknown` in `week.rs`, with its line in `Reasons.swift`):
+
+| Not known | When | Group |
+| --- | --- | --- |
+| **What a day will hold** | It has no plan yet, or none that is clear, and it is one of the 6 days before, or of that week where a limit is a share of it. In a week that the app hasn't planned yet, that is every day that the suggestion leaves out or that the app can't take | With a sore spot or an illness |
+| **What was done on a day** | It hasn't synced | The same |
+| **How far a run went** | It was saved without a distance | The same |
+| **How short runs have to be near a race** | From 14 days before a half and 21 before a marathon, or if the race is in the same week | The same |
+| **When they will be well again** | They are sick, and the day only fits if it passes | Always |
+| **What is usual for them** | Too little of their training is known, or there was too little | None |
+| **How long it takes** | Without a usual pace, on a day with a limit on time | None |
+| **How long a ride takes** | It is given in kilometers | None |
+
+- **Several days of one kind are one line.** A single one is named: "Wednesday has no clear plan yet, and this depends on it."
+- **Beside a clear reason,** a day without a plan, a run without a distance, the usual week and the ride's time aren't said. They add nothing there, and the word stays "fits, but". They are said all the same with a sore spot, an illness or after a break, because a limit may rest on them, and beside "it fits if nothing hurts", which would promise too much alone.
+
 ### What the phone tells it
 
 **The same that the daily rules get in Swift,** with today's answers in it, and without what was taken from a suggestion before. Without a past that is long enough, or while a sore spot may still come from the server, no day has a word. If the core gives no answer, neither.
@@ -159,7 +177,7 @@ What it does with a plan:
 | **A short run that nobody planned** | It counts as one of the week's runs |
 
 - **The time of a weekday is advice.** Nobody can tell the app yet that today has less.
-- **Each reason has a line, the daily rule behind it, and the group that it is [shared](questions.md) with** (`Reasons.swift` in `apple/RustRules`). One from pain, being ill, sleep or the heart names its group, also if it is only part of why. If it is from two groups, the more private one is named. With a sore spot, so do "not known" and the distance cap.
+- **Each reason has a line, the daily rule behind it, and the group that it is [shared](questions.md) with** (`Reasons.swift` in `apple/RustRules`). One from pain, being ill, sleep or the heart names its group, also if it is only part of why. If it is from two groups, the more private one is named. With a sore spot, so do the distance cap and [what isn't known](#what-is-not-known) about days and runs.
 - **Only a reason that is a daily rule has the rule.** It is kept with the day, so [that rule doesn't change the day again](#what-is-used). "Right before a race" and "too few rest days in that week" have none: whoever was told of the race knew nothing of a hard ride on the day before.
 - **"It fits if nothing hurts on all the mornings until then"** is the line when only check-ins are missing.
 - **The test that matters** (`MorningTests`): invented people of 13 kinds on a real database get random plans. Each day that fits is then put to Swift's own daily rules on its morning, with the days before it done, and none may be forbidden there. So it also finds a value that got lost on the way.
