@@ -3,12 +3,14 @@
     import Core
     import Design
     import Invented
+    import RustRules
     import Store
     import SwiftUI
 
     /// Run with -demo strength -suggestion week (or change, changed, older, today, off, on,
     /// notKnown, noServer, notLinked, olderList, needsUpdate, offline, failedOff, stillOn,
     /// needsKey, elsewhere, alsoOn, both, server, or needsNewList).
+    /// "real" is the same week with the real check of each day, in place of invented words.
     /// No opening, Health, server, or database of the app in this mode.
     struct SuggestionDemo: View {
         let example: String
@@ -160,7 +162,7 @@
             let date = today.date
             store = try Store(url: url, as: .phone, now: date)
             file = LocalStateFile(beside: url, of: store, now: date)
-            flow = SuggestionFlow(store, file, in: .current, check: ExampleWords())
+            flow = SuggestionFlow(store, file, in: .current, check: example == "real" ? RustWeekCheck() : ExampleWords())
             let health = InventedHealth(.runner, now: date, calendar: .current)
             try await HealthImport(into: store, from: health, file: file).run(now: date, in: .current)
             var week = WeekSettings(locale: .current)
