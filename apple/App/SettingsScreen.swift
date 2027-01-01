@@ -10,6 +10,9 @@ struct SettingsScreen: View {
     @State private var isEditing = false
     @State private var copy: CopyFile?
     @Environment(AppModel.self) private var model
+    #if DEBUG
+        @Environment(\.scenePhase) private var phase
+    #endif
 
     var body: some View {
         List {
@@ -100,7 +103,10 @@ struct SettingsScreen: View {
             NightlyRows()
             ServerRows()
             #if DEBUG
-                ClaudeRow()
+                ClaudeAccessRow(model: model.suggestions)
+                if model.suggestions.claude?.stillOn == nil, model.suggestions.claude?.alsoOn == nil {
+                    ClaudeRow()
+                }
                 TestRows()
             #endif
             Section {
@@ -116,6 +122,13 @@ struct SettingsScreen: View {
             }
         }
         .navigationTitle("Settings")
+        #if DEBUG
+            .task(id: ClaudeLookup(phase, model.server?.link)) {
+                if phase == .active, TestData.isInvented {
+                    await ClaudeLookup(phase, model.server?.link).refresh(model.suggestions)
+                }
+            }
+        #endif
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $isEditing) { if let week = model.week { WeekEditor(week: week) } }
         .copyExporter($copy)

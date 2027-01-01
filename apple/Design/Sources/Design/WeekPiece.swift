@@ -51,6 +51,23 @@ public struct DayPiece: Hashable, Sendable, Identifiable {
     /// What the plan had, if the kind changed. Another day or length is not a change.
     public var insteadOf: PieceKind?
 
+    #if DEBUG
+        /// A week under consideration. An open day has no workout information yet.
+        public struct Preview: Hashable, Sendable {
+            let amount: String?
+            let spoken: String
+            let isOpen: Bool
+            let isColored: Bool
+
+            public init(amount: String?, spoken: String, isOpen: Bool, isColored: Bool) {
+                (self.amount, self.spoken) = (amount, spoken)
+                (self.isOpen, self.isColored) = (isOpen, isColored)
+            }
+        }
+
+        public var preview: Preview?
+    #endif
+
     public var id: Weekday { weekday }
     public var name: String { title ?? kind.name }
 
@@ -69,11 +86,17 @@ public struct DayPiece: Hashable, Sendable, Identifiable {
 
     /// "15 sets" or "40 min"
     public var amount: String? {
-        sets.map { $0 == 1 ? "1 set" : "\($0) sets" } ?? minutes.map { "\($0) min" }
+        #if DEBUG
+            if let preview { return preview.amount }
+        #endif
+        return sets.map { $0 == 1 ? "1 set" : "\($0) sets" } ?? minutes.map { "\($0) min" }
     }
 
     /// For VoiceOver: "Wednesday, quality run, 40 minutes, done".
     public var spoken: String {
+        #if DEBUG
+            if let preview { return preview.spoken }
+        #endif
         var parts = [weekday.name, name.lowercased()]
         if state == .skipped { return (parts + ["no workout"]).joined(separator: ", ") }
         if sets == nil, let minutes {

@@ -68,6 +68,11 @@ struct TodayPage: View {
                 }
             }
             .navigationDestination(isPresented: $showingLift) { LiftDay() }
+            #if DEBUG
+                .navigationDestination(for: SuggestionRow.Destination.self) { _ in
+                    SuggestionPage(source: model.suggestions, unit: unit)
+                }
+            #endif
             .navigationTitle(known.hasPlan ? "" : known.today.text())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -263,6 +268,11 @@ struct TodayPage: View {
                                 if (pick.isDone || isRest) && landing == nil {
                                     tomorrow
                                 }
+                                #if DEBUG
+                                    if TestData.isInvented, landing == nil {
+                                        SuggestionRow(suggestion: model.suggestions.suggestion)
+                                    }
+                                #endif
                             }
                             weekLinks
                             checkIn

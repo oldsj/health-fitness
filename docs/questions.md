@@ -2,7 +2,7 @@
 
 "How did I sleep before my best runs?" "What's left this week?" "Why am I resting today?" Claude can only answer that if it can look things up. `server/crates/tools` is the one table of what it can look up, for Claude inside the app and for an MCP server.
 
-**Who can ask:** Claude's own apps, at [an address of the server](architecture.md#claude), once the person signed in there and [said yes on their phone](#a-new-yes-for-the-connector). It is built and was tried with invented data. No server is live and no app has that page yet, so no answer goes to anybody today.
+**Who can ask:** Claude's own apps, at [an address of the server](architecture.md#claude), once the person signed in there and [said yes on their phone](#a-new-yes-for-the-connector). It is built and was tried with invented data. No server is live.
 
 **What there is on the phone** is [the page that asks](#the-page-that-asks) and the text of ["Plan with Claude"](planning.md#copy-and-paste), only in the test copy with invented data. That text is written in Swift, in `ClaudeText.swift` of `apple/AppLogic`, because the tools here are part of the server. It keeps to the same groups and to [the same list of what never goes out](#what-never-goes-out).
 
@@ -71,14 +71,17 @@ This page is where the yes to real data is given. Until it is shown, Claude gets
 
 ### A new yes for the connector
 
-With the text above, the person sees all of it and shares it themselves. With [the connector](planning.md#from-the-claude-app), the server answers by itself whenever Claude asks. So the old yes doesn't count for it: the page says something else, has a switch of its own, and that one is off for everybody at first. **The server's half and the phone's are built (`ClaudeAccess` in `apple/AppLogic`). The page isn't.** This is what it has to say:
+With the text above, the person sees all of it and shares it themselves. With [the connector](planning.md#from-the-claude-app), the server answers by itself whenever Claude asks. The connector has its own page under Settings, Claude, and needs a separate yes. It starts off for everyone. **The page uses `ClaudeAccess` in `apple/AppLogic` and is only in debug builds with invented data.**
+
+In the simulator, try `-demo strength -suggestion off`. Replace `off` with `needsNewList` to open the new list under "Your server", `failedOff` to try turning Claude off again, or `both` to see the warnings for two connections. The other examples are `on`, `offline`, `notKnown`, `noServer`, `notLinked`, `olderList`, `needsUpdate`, `stillOn`, `needsKey`, `elsewhere`, `alsoOn` and `server`.
 
 - **What it does:** "In the Claude app you can ask about your training and have it suggest changes. A suggestion waits here until you use it."
 - **What it reads:** "When you ask Claude something, it can look up your workouts and how hard they were, your lifts and lift workouts, your plan and your race, also older ones. Never your name, your routes or anything you typed as text."
 - **Who gets it:** "Anthropic, the company that makes Claude. Your server answers whenever Claude asks, also while this app is closed."
 - **The same switches** for sleep and heart, and for pain and illness, off at first.
 - **After "Turn on":** since when it is on, when Claude last asked, and one switch that turns it off.
-- **What turning it off doesn't do:** "From now on Claude gets nothing. What it read before is still in your chats there. You can delete those in the Claude app."
+- **Turning it off stops access on this server.** If an earlier connection may still be on, its warning stays. What Claude read before stays in the chats until the person deletes them in the Claude app.
+- **If turning it off fails,** the page says "Claude is still on" and gives the reason. "Try again" asks the server to turn Claude off again.
 
 How the yes works:
 

@@ -9,6 +9,30 @@ struct ServerRows: View {
     var body: some View {
         if let server = model.server { ServerSection(server: server) }
     }
+
+    #if DEBUG
+        /// The same rows in the simulator pictures, with no way to enter or send a key.
+        static func example(
+            _ display: ClaudeDisplay, turnOff: @escaping () -> Void,
+            removed: @escaping (ClaudeAccessState.StillOn) -> Void, sendMore: @escaping () -> Void
+        ) -> some View {
+            Section {
+                ClaudeWarnings(display: display, turnOff: turnOff, removed: removed)
+                if display.needsNewList {
+                    ServerSection.newList(sendMore: sendMore)
+                } else if display.stillOn != nil {
+                    // KeyRows reads its environment even when disabled. Leave the model unopened.
+                    KeyRows().environment(AppModel()).disabled(true)
+                } else {
+                    LabeledContent("Still to send", value: "Nothing")
+                }
+            } header: {
+                Text("Your server")
+            } footer: {
+                if display.stillOn != nil { Text(ServerSection.before) }
+            }
+        }
+    #endif
 }
 
 private struct ServerSection: View {
@@ -27,6 +51,19 @@ private struct ServerSection: View {
 
     var body: some View {
         Section {
+            #if DEBUG
+                if let claude = model.suggestions.claude {
+                    ClaudeWarnings(
+                        display: ClaudeDisplay(claude),
+                        turnOff: { Task { await model.suggestions.turnOffClaude() } },
+                        removed: { warning in
+                            Task {
+                                await model.suggestions.connectorIsRemoved(warning)
+                                if link != nil { await model.suggestions.lookAtClaude() }
+                            }
+                        })
+                }
+            #endif
             if let user = link?.asksAbout {
                 Text("Is what is on this server yours?").font(.headline)
                 Text(
@@ -37,17 +74,7 @@ private struct ServerSection: View {
                 Button("It's mine. Bring them together") { model.bringTogether(with: user) }
                 Button("It isn't mine. Stop sending") { model.stopSending() }
             } else if let link {
-                if link.asksForMore {
-                    Text("There is more to send now").font(.headline)
-                    Text(
-                        """
-                        You said yes to a shorter list. What is new on it isn't sent before you tap the button. \
-                        This is all of it:
-
-                        \(Self.list)
-                        """)
-                    Button("Send all of this there") { model.sendMore() }
-                }
+                if link.asksForMore { Self.newList { model.sendMore() } }
                 LabeledContent("Sent everything", value: server.isSending ? "Sending…" : link.sentAllAt.words)
                 LabeledContent("Still to send", value: link.waiting == 0 ? "Nothing" : "\(link.waiting)")
                 if link.newReadings > 0, link.isFullForToday(at: .now) {
@@ -72,23 +99,6 @@ private struct ServerSection: View {
                     Button("Try again") { Task { await server.send() } }.disabled(server.isSending)
                 }
             }
-            #if DEBUG
-                if let claude = model.suggestions.claude {
-                    ForEach([claude.alsoOn, claude.stillOn].compactMap(\.self), id: \.self) { warning in
-                        Text(warning.title).font(.headline)
-                        Text(warning.words)
-                        if warning == claude.stillOn, let problem = claude.problemWords { Text(problem) }
-                        if warning == .canTryAgain {
-                            Button("Try again") { Task { await model.suggestions.turnOffClaude() } }
-                        }
-                        if warning.canBeRemoved {
-                            Button("I removed it") {
-                                Task { await model.suggestions.connectorIsRemoved(warning) }
-                            }
-                        }
-                    }
-                }
-            #endif
             if needsKey { KeyRows() }
             if let link, link.asksAbout == nil { Button("Stop sending") { model.stopSending() } }
         } header: {
@@ -96,6 +106,18 @@ private struct ServerSection: View {
         } footer: {
             Text(link.map { $0.asksAbout == nil ? after : Self.asking } ?? Self.before)
         }
+    }
+
+    @ViewBuilder fileprivate static func newList(sendMore: @escaping () -> Void) -> some View {
+        Text("There is more to send now").font(.headline)
+        Text(
+            """
+            You said yes to a shorter list. What is new on it isn't sent before you tap the button. \
+            This is all of it:
+
+            \(list)
+            """)
+        Button("Send all of this there", action: sendMore)
     }
 
     /// All that goes there, and what doesn't. `Kind.serverList` says which list has a kind first: a change here that
@@ -121,7 +143,7 @@ private struct ServerSection: View {
         hips, resting and active energy, physical effort and running power. Routes aren't either, or the single \
         readings that a day's value is made from.
         """
-    private static let before = """
+    fileprivate static let before = """
         A second copy of your training and of your Apple Health readings, on a server of your own at Cloudflare, \
         sent as you go. These go there:
 

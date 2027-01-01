@@ -13,6 +13,9 @@ struct Board: View {
     var drop: CGFloat = 0
 
     private var size: CGSize {
+        #if DEBUG
+            if week.days.first?.preview != nil { return CGSize(width: 318, height: 350) }
+        #endif
         if isFlat && week.today == nil { return CGSize(width: 308, height: 340) }
         return CGSize(width: 410, height: 390)
     }
@@ -137,6 +140,12 @@ struct Board: View {
     }
 
     private func paint(_ day: DayPiece, top: Bool, in context: GraphicsContext) {
+        #if DEBUG
+            if day.preview?.isOpen == true {
+                if !top { context.drawOpenDay(day.weekday, look: look) }
+                return
+            }
+        #endif
         let face = Palette.tone(day, look).face
         if !top {
             context.puzzleSide(day.weekday, tint: face)
@@ -147,6 +156,17 @@ struct Board: View {
         }
     }
 }
+
+#if DEBUG
+    extension GraphicsContext {
+        func drawOpenDay(_ day: Weekday, look: Look) {
+            guard let path = PuzzleCut.week[day]?.outline else { return }
+            stroke(
+                path, with: .color(.secondary),
+                style: StrokeStyle(lineWidth: look.hasMoreContrast ? 3 : 1.6, dash: [4, 5]))
+        }
+    }
+#endif
 
 func mix(_ a: CGFloat, _ b: CGFloat, _ share: CGFloat) -> CGFloat { a + (b - a) * share }
 
@@ -176,9 +196,16 @@ struct CellFace: View {
     let hasWords: Bool
     let isFlat: Bool
 
+    private var hasIcon: Bool {
+        #if DEBUG
+            if day.preview?.isOpen == true { return false }
+        #endif
+        return day.state != .skipped
+    }
+
     var body: some View {
         ZStack {
-            if day.state != .skipped {
+            if hasIcon {
                 Group {
                     if isFlat {
                         IconShape(day.kind).fill(tone.ink.color)
@@ -212,7 +239,7 @@ struct CellFace: View {
         .lineLimit(1)
         .minimumScaleFactor(0.8)
         .frame(width: 65)
-        .offset(y: day.state == .skipped ? 0 : text == .largest ? -18 : -23)
+        .offset(y: !hasIcon ? 0 : text == .largest ? -18 : -23)
         if let shownAmount {
             Text(shownAmount)
                 .font(.system(size: 14 * factor, weight: .semibold).monospacedDigit())

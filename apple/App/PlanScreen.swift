@@ -19,6 +19,12 @@ struct PlanScreen: View {
                 TrainingColumns {
                     VStack(alignment: .leading, spacing: 16) {
                         ScreenTitle("Plan")
+                        #if DEBUG
+                            if TestData.isInvented, known.hasPlan, known.wellbeing.emergencies.isEmpty {
+                                SuggestionRow(suggestion: model.suggestions.suggestion)
+                                WeekUpdated(source: model.suggestions, id: model.suggestions.used?.id)
+                            }
+                        #endif
                         if known.hasPlan { goal }
                         if known.hasPlan, known.wellbeing.emergencies.isEmpty {
                             WeekPicture(week: model.picture(), hasList: true)
@@ -44,6 +50,11 @@ struct PlanScreen: View {
             }
             .background(.paper)
             .navigationBarTitleDisplayMode(.inline)
+            #if DEBUG
+                .navigationDestination(for: SuggestionRow.Destination.self) { _ in
+                    SuggestionPage(source: model.suggestions, unit: unit)
+                }
+            #endif
         }
         .sheet(isPresented: $isSetting) { GoalSheet(race: nil) }
         .sheet(item: $opened) { DaySheet(day: $0) }

@@ -53,6 +53,9 @@ public struct PieceView: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    #if DEBUG
+        @Environment(\.dynamicTypeSize) private var textSize
+    #endif
 
     public init(_ day: DayPiece) { self.day = day }
 
@@ -67,6 +70,20 @@ public struct PieceView: View {
         }
         .aspectRatio(size.width / size.height, contentMode: .fit)
         .shadow(color: .black.opacity(0.16), radius: 6, y: 6)
+        #if DEBUG
+            .overlay {
+                if day.preview != nil {
+                    GeometryReader { proxy in
+                        CellFace(
+                            day: day, tone: Palette.tone(day, look), showsTicks: false,
+                            text: .init(textSize), hasWords: true, isFlat: false
+                        )
+                        .scaleEffect(proxy.size.width / size.width)
+                        .position(x: proxy.size.width / 2, y: proxy.size.height * 0.48)
+                    }
+                }
+            }
+        #endif
         .accessibilityElement()
         .accessibilityLabel(day.spoken)
     }
@@ -84,8 +101,17 @@ extension GraphicsContext {
     /// A whole loose piece with its icon, around the middle of its top.
     func drawPiece(_ day: DayPiece, look: Look) {
         let tone = Palette.tone(day, look)
+        #if DEBUG
+            if day.preview?.isOpen == true {
+                drawOpenDay(day.weekday, look: look)
+                return
+            }
+        #endif
         puzzleSide(day.weekday, tint: tone.face)
         puzzleTop(day.weekday, tint: tone.face, look: look)
+        #if DEBUG
+            if day.preview != nil { return }
+        #endif
         guard day.state != .skipped else { return }
         let size: CGFloat = 40
         let inset = PuzzleCut.week[day.weekday]?.inset ?? 0
