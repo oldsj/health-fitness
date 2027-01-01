@@ -47,7 +47,7 @@ Each group has a switch, and all are off unless the caller turns them on:
 
 For Claude's own apps, the switches are on the server beside the yes, and each question is answered by what they say at that moment.
 
-An answer names the closed groups it would have used in `not_shared`. If a closed group had a part in a pick, `today` and `goal` say only: "A limit that isn't shared here is on, or may be. The app has the reason." A new reason sounds the same until it is listed, and so does a day with little time, because the page doesn't name when somebody is free. What became of a proposal says it for each day that the app changed, unless the reason is from a group that is open.
+An answer names the closed groups it would have used in `not_shared`. If a closed group had a part in a pick, `today` and `goal` say only: "A limit that isn't shared here is on, or may be. The app has the reason." A new reason sounds the same until it is listed, and so does a day with little time, because the page doesn't name when somebody is free. What became of a proposal says it for each day that the app changed, unless the reason is from a group that is open, or both groups on the page are.
 
 ## The page that asks
 

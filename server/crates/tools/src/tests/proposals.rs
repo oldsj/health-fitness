@@ -183,6 +183,28 @@ fn a_light_lift_stays_light() {
         let more = json!([{ "change": "take_off", "day": "2026-03-08" }]);
         assert!(is_light(&change(&mut world, more).unwrap().0), "{item}");
     }
+    // In steps, in one call or in two, and also after it moved.
+    let add = json!({ "change": "add", "day": "2026-03-06", "new_workout": "lift" });
+    let off = json!({ "change": "take_off", "day": "2026-03-06" });
+    let moved = json!({ "change": "move", "day": "2026-03-06", "to_day": "2026-03-07" });
+    let walk =
+        json!({ "change": "replace", "day": "2026-03-06", "new_workout": "walk", "minutes": 20 });
+    let back = json!({ "change": "replace", "day": "2026-03-06", "new_workout": "lift" });
+    for steps in [
+        vec![off, add],
+        vec![walk.clone(), back.clone()],
+        vec![moved, walk, back],
+    ] {
+        let (body, _) = change(&mut light(), json!(steps)).unwrap();
+        assert!(is_light(&body), "{steps:?}: {body}");
+        let mut world = light();
+        for step in &steps {
+            change(&mut world, json!([step])).unwrap();
+        }
+        let more = json!([{ "change": "take_off", "day": "2026-03-08" }]);
+        let (body, _) = change(&mut world, more).unwrap();
+        assert!(is_light(&body), "{steps:?}, one by one: {body}");
+    }
     let mut world = light();
     let sent = json!({ "week_version": version(&world, TODAY), "workouts": [lift] });
     let made = world.propose("propose_week", TODAY, &sent).unwrap();
@@ -319,6 +341,14 @@ fn an_old_week_is_noticed() {
             json!({}),
         )
         .unwrap();
+    // With both open there is nothing that isn't shared, so nothing says so.
+    assert!(said["days"][2]["result"].is_string() && said["days"][2].get("because_of").is_none());
+    let both = Shared {
+        weight_and_food: false,
+        ..ALL
+    };
+    let both = world.ask_as(both, "week", TODAY, json!({})).unwrap();
+    assert_eq!(both["proposal"]["days"], said["days"]);
     // A day without a group says the same, so nothing tells that Friday was about a sore spot.
     let closed = &closed["proposal"]["days"];
     let limit = closed[0]["because_of"].as_str().unwrap();
