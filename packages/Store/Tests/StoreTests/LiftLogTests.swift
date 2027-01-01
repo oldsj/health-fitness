@@ -574,27 +574,6 @@ private func twoStarts(_ home: Home) throws -> (first: LiftSession, second: Lift
     #expect(again.state == .live && again.exercises[0].reason == nil)
 }
 
-/// From a version that copied the sets of one lift into the other, and discarded that one.
-@Test func aLiftThatWasPutTogetherBeforeReadsAsItDid() throws {
-    let home = try Home()
-    let lift = try home.start(home.b, on: home.phone)
-    let sets = lift.sets(.work)
-    let copy = SetPlan(id: id(800), role: .work, weight: .lb(95), reps: 5, aim: 5, restSeconds: 90)
-    let log = LoggedSet(setID: copy.id, reps: 4, weight: .lb(95), doneAt: moment("02T07:03"))
-    let old = try home.phone.make("02T07:05") { writer in
-        let added = LiftEvent.What.setAdded(copy, exercise: lift.exercises[0].id, insteadOf: sets[0].id)
-        for (counter, event) in [(2, added), (3, .setLogged(log))] {
-            try writer.put(LiftEvent(sessionID: lift.id, counter: counter, event), id: .new())
-        }
-        try writer.settleLifts()
-        return try #require(try writer.reader.lift(lift.id))
-    }
-    #expect(old.sets(.work).map(\.id) == [copy.id, sets[1].id, sets[2].id])
-    // The set of the plan was logged too, not knowing of that, so both show.
-    let both = try home.phone.make("02T07:06") { try $0.logSet(sets[0].id, in: lift.id, reps: 5) }
-    #expect(both.done.map(\.result?.reps) == [5, 4] && both.unsure.isEmpty)
-}
-
 /// The watch logged a set and took a rep off. The phone, out of reach and with more events of its own, logs it as planned.
 @Test func aCorrectionIsNotLostToAPlainTapOnTheOther() throws {
     let home = try Home()

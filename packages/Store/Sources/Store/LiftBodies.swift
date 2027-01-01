@@ -423,10 +423,6 @@ public struct SetPlan: Hashable, FieldGroup {
             "rest_s": restSeconds.json,
         ])
     }
-
-    func with(id: RecordID) -> SetPlan {
-        SetPlan(id: id, role: role, weight: weight, reps: reps, aim: aim, restSeconds: restSeconds)
-    }
 }
 
 /// One exercise of the plan a lift started with, and what the rules need to judge it later. All of it
@@ -649,8 +645,7 @@ public struct LiftEvent: RecordBody {
         /// Takes back exactly these logs and edits of a set, the ones that the user saw. Also puts a
         /// dropped set back.
         case setReopened(RecordID, undoes: [RecordID])
-        /// By the user, or from a merged lift. A merged one stands in for `insteadOf`, a set that was
-        /// still open, until that one is logged too.
+        /// No app has written `insteadOf`. It is only kept as it came.
         case setAdded(SetPlan, exercise: RecordID, insteadOf: RecordID?)
         case setsDropped([RecordID], Reason?)
         case weightChanged([RecordID], to: Weight, backoffs: Weight?)

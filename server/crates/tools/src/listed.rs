@@ -294,7 +294,7 @@ const LIFT_EVENT: Open = Tagged(
             event!(Fields(&[
                 ("exercise_id", Key),
                 ("set", SET_PLAN),
-                ("instead_of", Key)
+                ("instead_of", Never)
             ])),
         ),
         ("sets_dropped", Never),

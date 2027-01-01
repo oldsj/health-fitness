@@ -152,8 +152,6 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
     private var settled: Swift.Set<Swift.Set<RecordID>> = []
     /// The exercises and sets of a later start, with those of the first one that they are.
     private var same: [RecordID: RecordID] = [:]
-    /// Sets of the plan that one from a merged lift stands in for, with that one.
-    private var covered: [RecordID: RecordID] = [:]
 
     /// `nil` until its first event has arrived. One from another app's file is over from the start, so it is
     /// `nil` until all that was imported has arrived. With half of it, it would look like a lift under way, or
@@ -187,35 +185,15 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
         exercises = start.exercises.map(Exercise.init)
         for plan in plans.dropFirst() { add(plan.start) }
 
-        // What was taken back, and which sets are logged, whatever the order.
+        // What was taken back, whatever the order.
         var undone: Swift.Set<RecordID> = []
         for event in log {
             if case .setReopened(_, let undoes) = event.body.what { undone.formUnion(undoes) }
         }
-        var logged: Swift.Set<RecordID> = []
-        for event in log where !undone.contains(event.id) {
-            switch event.body.what {
-            case .setLogged(let set), .setEdited(let set): logged.insert(known(set.setID))
-            default: break
-            }
-        }
         for event in log {
-            guard case .setAdded(let plan, let exercise, let insteadOf) = event.body.what,
-                place(of: plan.id) == nil,
+            guard case .setAdded(let plan, let exercise, _) = event.body.what, place(of: plan.id) == nil,
                 let index = exercises.firstIndex(where: { $0.id == known(exercise) })
             else { continue }
-            if let insteadOf {
-                // Taken back, so the set of the plan is open again.
-                guard logged.contains(plan.id) else { continue }
-                // Its own ID keeps it apart from a log of that set on the other device: then both show.
-                if !logged.contains(insteadOf), let (exercise, set) = place(of: insteadOf) {
-                    let old = exercises[exercise].sets[set]
-                    exercises[exercise].sets[set] = Set(
-                        plan: old.plan.with(id: plan.id), isAdded: old.isAdded)
-                    covered[insteadOf] = plan.id
-                    continue
-                }
-            }
             exercises[index].sets.append(Set(plan: plan, isAdded: true))
         }
 
@@ -458,14 +436,7 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
         return nil
     }
 
-    /// Where to log a set. If one from a merged lift has taken its place since the user saw it, that place.
-    func placeToLog(_ set: RecordID) -> (exercise: Int, set: Int)? {
-        place(of: set) ?? covered[set].flatMap(place)
-    }
-
-    private func exercise(with set: RecordID) -> RecordID? {
-        placeToLog(set).map { exercises[$0.exercise].id }
-    }
+    private func exercise(with set: RecordID) -> RecordID? { place(of: set).map { exercises[$0.exercise].id } }
 
     private mutating func edit(_ set: RecordID, _ change: (inout Set) -> Void) {
         if let (exercise, index) = place(of: set) { change(&exercises[exercise].sets[index]) }

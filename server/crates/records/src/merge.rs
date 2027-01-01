@@ -37,7 +37,7 @@ pub fn verdict(next: &Record, old: &Record) -> Verdict {
 fn can_be_made_twice(record: &Record) -> bool {
     match record.kind.as_str() {
         "first_plan" | "notice" | "pick_start" => true,
-        // Two devices that both merge the same two lifts. UUID version 8.
+        // Two installs that both import the same lift from a file. UUID version 8.
         "lift_event" => record.id.as_bytes().get(14) == Some(&b'8'),
         _ => false,
     }

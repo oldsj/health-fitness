@@ -357,7 +357,7 @@ fn lift(
         plan.add(other);
     }
 
-    // What was taken back, and which sets are logged, whatever the order.
+    // What was taken back, whatever the order.
     let reopened = log.iter().filter(|event| event.kind == "set_reopened");
     let undone: BTreeSet<_> = reopened
         .filter_map(Event::payload)
@@ -367,10 +367,8 @@ fn lift(
         log.iter()
             .filter(|event| event.is_log() && !undone.contains(&event.id))
     };
-    let logged = logs().filter_map(Event::set);
-    let logged: BTreeSet<_> = logged.map(|set| plan.known(set).clone()).collect();
     for event in log.iter().filter(|event| event.kind == "set_added") {
-        add_set(&mut plan, event, &logged);
+        add_set(&mut plan, event);
     }
 
     // Which logs are one set, and where each counts.
@@ -537,26 +535,13 @@ fn lift(
     })
 }
 
-/// A set that the person added, or one from a version that copied the sets of one lift into another.
-fn add_set(plan: &mut Plan<'_>, event: &Event, logged: &BTreeSet<Key>) -> Option<()> {
+/// A set that the person added.
+fn add_set(plan: &mut Plan<'_>, event: &Event) -> Option<()> {
     let payload = event.payload()?;
     let added = Place::new(payload.at("set")?)?;
     let exercise = plan.known(payload.key("exercise_id")?).clone();
-    let is_there = plan.exercises.iter().any(|(id, ..)| **id == exercise);
-    if !is_there || plan.has(&added.id) {
+    if plan.has(&added.id) {
         return None;
-    }
-    if let Some(instead_of) = payload.key("instead_of") {
-        // Taken back, so the set of the plan is open again.
-        if !logged.contains(&added.id) {
-            return None;
-        }
-        let instead_of = plan.known(instead_of).clone();
-        let place = plan.place(&instead_of);
-        if let Some(place) = place.filter(|_| !logged.contains(&instead_of)) {
-            place.id = added.id;
-            return None;
-        }
     }
     let mut exercises = plan.exercises.iter_mut();
     let (_, _, places) = exercises.find(|(id, ..)| **id == exercise)?;

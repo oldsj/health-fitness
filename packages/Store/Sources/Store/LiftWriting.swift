@@ -73,12 +73,6 @@ extension Writer {
             old = LiftSession.Set(plan: old.plan, isAdded: old.isAdded)
             old.weight = exercise.sets[index].weight
         }
-        if old.id != set {
-            // A set from a merged lift took its place after the user saw it. Both count.
-            let shown = old
-            old = LiftSession.Set(plan: old.plan.with(id: set), isAdded: old.isAdded)
-            old.weight = old.plan.weight ?? shown.weight
-        }
         let weight = weight ?? old.weight
         try check(weight, for: exercise)
         let otherSideReps = otherSideReps ?? old.result?.otherSideReps
@@ -275,9 +269,7 @@ extension Writer {
         LiftSession, LiftSession.Exercise, Int
     ) {
         let session = try find(lift, orDiscarded: orDiscarded)
-        guard let (exercise, index) = session.placeToLog(set) else {
-            throw StoreError.refused("no such set")
-        }
+        guard let (exercise, index) = session.place(of: set) else { throw StoreError.refused("no such set") }
         return (session, session.exercises[exercise], index)
     }
 

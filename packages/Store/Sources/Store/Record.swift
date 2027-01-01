@@ -263,7 +263,7 @@ public struct Record: Hashable, Sendable {
 
     /// Nothing replaces it, whatever the time on the other version: a visit, a set or an answer has an ID
     /// that was drawn at random, once, on one device. Two devices can each make a first plan, a notice, a
-    /// started pick or the events of a merged lift, because those IDs are worked out from the content.
+    /// started pick or the events of an imported lift, because those IDs are worked out from the content.
     /// The server has the same rule: `can_be_made_twice` in `server/crates/records/src/merge.rs`.
     var isFixed: Bool {
         guard kind.body.rule == .addOnly else { return false }
