@@ -113,7 +113,7 @@ public struct Known: Sendable {
     let uses: PlanUses
     var inputCounter: Int
     /// What an answer about a run is kept under: its workout in Health, or else our own record of it.
-    private let runRecords: [String: RecordID]
+    let runRecords: [String: RecordID]
     /// How far back workouts are read, whatever the database has: 90 days for the rules, and as much more as
     /// the oldest of the last 30 mornings needs, back to its Monday. Years of records change nothing here.
     static let days = HealthImport.months * 30 + 40

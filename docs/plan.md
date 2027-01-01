@@ -512,7 +512,7 @@ Then [gate 2](#gate-2-is-the-race-plan-believable).
 - **Done when:** in the simulator, a runner with three years of invented runs sees their bests without typing anything, and someone who has never run sees no running card. The reading can be stopped and goes on later. A run made with a sore spot open shows the check-in first.
 - **It doesn't hold up gate 2.**
 - **Built with it, ahead of step 23:** lift bests from logged and imported sets, because lifts were there first.
-- **Left for later:** pins, "Which cards" and "Show jumps" in Settings, the cards for easy pace, walks and rides and the longest run, the line on the watch, and the mark in past weeks.
+- **Left for later:** the line on the watch, and the mark in past weeks.
 
 ### 41. Optional logs: rules and storage
 

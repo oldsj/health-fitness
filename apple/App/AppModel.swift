@@ -50,6 +50,7 @@ final class AppModel {
     private var liftCount = 0
     /// What the watch does when a rest is over.
     private(set) var restReminder = RestReminder.off
+    private(set) var cardChoice = CardChoice()
     /// How many are in the copy that is being saved by hand.
     @ObservationIgnored private var liftsInCopy = 0
     /// How much of Health was read, from 0 to 1, while it is being read.
@@ -183,6 +184,7 @@ final class AppModel {
             liftGoingOn = try reader.liveLift()
             liftCount = try reader.liftCount()
             restReminder = try reader.restReminder(wasOn: local.tapsWhenRestIsOver == true) ?? .off
+            cardChoice = try reader.cardChoice()
             missingDays = try reader.missingHealthDays()
             nextLift =
                 known.hasPlan
@@ -432,6 +434,19 @@ final class AppModel {
             try store.write(now: .now, change)
             recordsSaid += 1
             recordsChanged += 1
+            sendToWatch(day: false)
+            server?.look(isLifting: liftGoingOn != nil)
+        }
+    }
+
+    /// Which cards Progress shows. Nothing is worked out again for it.
+    func chooseCards(_ change: (inout CardChoice) -> Void) {
+        var choice = cardChoice
+        change(&choice)
+        guard choice != cardChoice else { return }
+        _ = attempt("That wasn't saved") {
+            try store.write(now: .now) { try $0.save(choice, on: known.today, now: .now) }
+            cardChoice = choice
             sendToWatch(day: false)
             server?.look(isLifting: liftGoingOn != nil)
         }

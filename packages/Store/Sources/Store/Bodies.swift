@@ -1393,6 +1393,10 @@ public struct Answer: RecordBody {
     /// it.
     static let plateLooks = "plate_looks"
 
+    /// Which cards Progress shows and which one comes first, for good. `CardChoice` in `AppLogic` says what is in it. No
+    /// pick looks at it.
+    public static let progressCards = "progress_cards"
+
     /// Lifts that are one, started on two devices. The value lists them. No pick looks at it.
     static let sameLift = "same_lift"
 

@@ -16,7 +16,7 @@ public struct EasyEffort: Hashable, Sendable {
     }
 
     /// Seconds a kilometer.
-    var pace: Double { minutes * 60_000 / meters }
+    public var pace: Double { minutes * 60_000 / meters }
 }
 
 /// A walk or a ride.
@@ -35,8 +35,9 @@ public struct ActiveSession: Hashable, Sendable {
 
 /// Two amounts, no verdict.
 public struct WeeklyMinutes: Hashable, Sendable {
-    public let recent: Double
-    /// `nil` if the history doesn't go back far enough.
+    /// `nil` if the last weeks are known only in part.
+    public let recent: Double?
+    /// `nil` if the history doesn't go back far enough, or if nothing should be compared today.
     public let earlier: Double?
 }
 
@@ -46,12 +47,10 @@ extension RecordConfig {
     public func easyPace(_ efforts: [EasyEffort], today: LocalDate, state: CardState = CardState())
         -> Change?
     {
-        let usable = efforts.filter {
-            $0.minutes >= paceMinMinutes && $0.meters > 0 && $0.heartRate ?? 0 > 0
-        }
         guard
             let (recent, earlier) = periods(
-                usable, day: \.day, today: today, state: state, recent: recentDays, earlier: earlierDays,
+                efforts.filter(isComparable), day: \.day, today: today, state: state, recent: recentDays,
+                earlier: earlierDays,
                 atLeast: paceMinRuns),
             abs(middle(recent.compactMap(\.heartRate)) - middle(earlier.compactMap(\.heartRate)))
                 <= paceHeartRateMatch
@@ -61,16 +60,46 @@ extension RecordConfig {
             earlierDay: earlier[earlier.count / 2].day, lessIsBetter: true, same: samePace)
     }
 
-    /// Walks and rides together. `historyStart` is the first day the app knows about.
-    public func weeklyMinutes(_ sessions: [ActiveSession], historyStart: LocalDate, today: LocalDate)
-        -> WeeklyMinutes
+    /// Long enough, and with everything known that a comparison needs.
+    public func isComparable(_ effort: EasyEffort) -> Bool {
+        effort.minutes >= paceMinMinutes && effort.meters > 0 && effort.heartRate ?? 0 > 0
+    }
+
+    /// The middle pace of the last weeks, in seconds a kilometer. `nil` if there are too few. After a break, only what
+    /// came after it counts.
+    public func easyPaceNow(_ efforts: [EasyEffort], today: LocalDate, state: CardState = CardState())
+        -> Double?
     {
+        var first = today.adding(days: 1 - recentDays)
+        switch state.timeOff {
+        case .still: return nil
+        case .backSince(let back): first = max(first, back)
+        case nil: break
+        }
+        let recent = efforts.filter { isComparable($0) && (first...today).contains($0.day) }
+        return recent.count >= paceMinRuns ? middle(recent.map(\.pace)) : nil
+    }
+
+    /// Walks and rides together. `historyStart` is the first day the app knows about.
+    public func weeklyMinutes(
+        _ sessions: [ActiveSession], historyStart: LocalDate, today: LocalDate, state: CardState = CardState()
+    ) -> WeeklyMinutes {
         func perWeek(_ ages: Range<Int>) -> Double {
             sessions.filter { ages.contains(today.days(since: $0.day)) }.reduce(0) { $0 + $1.minutes } * 7
                 / Double(ages.count)
         }
-        let isKnown = today.days(since: historyStart) >= earlierDays.upperBound - 1
-        return WeeklyMinutes(recent: perWeek(0..<recentDays), earlier: isKnown ? perWeek(earlierDays) : nil)
+        func isKnown(_ days: Int, from start: LocalDate) -> Bool { today.days(since: start) >= days - 1 }
+        // The weeks before a break are no measure for the ones after it.
+        let comparesFrom: LocalDate? =
+            switch state.timeOff {
+            case nil: historyStart
+            case .still: nil
+            case .backSince(let back): max(historyStart, back)
+            }
+        let compares = comparesFrom.map { isKnown(earlierDays.upperBound, from: $0) } ?? false
+        return WeeklyMinutes(
+            recent: isKnown(recentDays, from: historyStart) ? perWeek(0..<recentDays) : nil,
+            earlier: compares && !state.isSore ? perWeek(earlierDays) : nil)
     }
 
     /// The next mark in minutes. Pass only walks, or only rides.

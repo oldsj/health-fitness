@@ -1,6 +1,7 @@
 import AppLogic
 import Core
 import Foundation
+import Store
 
 // What the app says about bests. The numbers come from `RecordLog`.
 
@@ -69,6 +70,7 @@ extension Weight {
 extension RecordCard {
     var isRun: Bool { if case .run = key { true } else { false } }
     var isLift: Bool { if case .lift = key { true } else { false } }
+    var isEasyRuns: Bool { if case .easyRuns = key { true } else { false } }
     var isJump: Bool { if case .jump = key { true } else { false } }
 
     var title: String {
@@ -77,7 +79,43 @@ extension RecordCard {
             isTreadmill ? "\(distance.name) · \(ResultMethod.treadmill.label)" : distance.name
         case .lift: exercise?.name ?? "Exercise"
         case .jump(let kind, let method): "\(kind.name) · \(method.label)"
+        case .easyRuns(let isTreadmill):
+            "Easy runs" + (isTreadmill ? " · \(ResultMethod.treadmill.label)" : "")
+        case .walksAndRides: hasWalks && hasRides ? "Walks and rides" : hasRides ? "Rides" : "Walks"
+        case .longestRun: "Longest run"
         }
+    }
+
+    private var hasWalks: Bool {
+        rows.contains { if case .active(.walk, _) = $0.value { true } else { false } }
+    }
+    private var hasRides: Bool {
+        rows.contains { if case .active(.ride, _) = $0.value { true } else { false } }
+    }
+    private var distance: Profile.DistanceUnit { distances == .km ? .km : .mi }
+
+    /// "6:05 /km", from seconds a kilometer.
+    private func pace(_ perKm: Double) -> String {
+        "\(clock(Int((perKm * distance.km(from: 1)).rounded()))) /\(distance.symbol)"
+    }
+
+    private func aWeek(_ minutes: Double) -> String { "\(Int(minutes.rounded())) min a week" }
+
+    /// What comes first on the card: how it is now, or the best.
+    var headline: (name: String, value: String)? {
+        switch now {
+        case .pace(let pace): return ("Now", self.pace(pace))
+        case .weekly(let minutes): return minutes.recent.map { ("Now", aWeek($0)) }
+        case nil: break
+        }
+        guard let best else { return nil }
+        if case .longestRun = key { return (best.day.shortText(asOf: today), value(best)) }
+        return ("Best", value(best))
+    }
+
+    /// How long ago it compares with. Two amounts, and no word on which one is better.
+    var earlierMinutes: String? {
+        if case .weekly(let minutes) = now { minutes.earlier.map(aWeek) } else { nil }
     }
 
     var jumpName: String { if case .jump(let kind, _) = key { kind.name } else { title } }
@@ -95,6 +133,10 @@ extension RecordCard {
         case (.time(let time), _): clock(time / 1000)
         case (.lift(let weight, let reps, let isSeconds), _): set(reps, isSeconds, weight)
         case (.jump(let milli, let unit), _): "\(number(milli)) \(unit.rawValue)"
+        case (.pace(let pace, _), _): self.pace(pace)
+        case (.active(let kind, let minutes), _):
+            "\(kind == .walk ? "Walk" : "Ride") · \(Int(minutes.rounded())) min"
+        case (.distance(let km), _): distance.text(km: km)
         }
     }
 
@@ -106,6 +148,8 @@ extension RecordCard {
 
     func source(_ row: RecordRow) -> String {
         if isLift { return row.origin.label }
+        if case .pace(_, let heartRate) = row.value { return "\(Int(heartRate.rounded())) beats a minute" }
+        if case .active = row.value { return "" }
         return row.method.label + (row.isRace && row.method != .race ? " · Race" : "")
     }
 
@@ -113,6 +157,10 @@ extension RecordCard {
         switch (next, key) {
         case (.seconds(let seconds), .run(let distance, _)): runTime(seconds * 1000, for: distance)
         case (.weight(let weight), _): text(weight)
+        case (.active(let walk, let ride), _):
+            [walk.map { "Walk \($0) min" }, ride.map { "Ride \($0) min" }].compactMap(\.self)
+                .joined(separator: " · ")
+        case (.runWalk(let run, let walk), _): "Run \(run), walk \(walk)"
         default: nil
         }
     }
@@ -124,16 +172,51 @@ extension RecordCard {
         let month = day.year == today.year ? day.date.formatted(.dateTime.month(.wide)) : day.monthText()
         switch change.verdict {
         case .aboutTheSame: return "About the same"
-        case .lower: return isRun ? "Slower than in \(month)" : "Lower than in \(month)"
+        case .lower: return isRun || isEasyRuns ? "Slower than in \(month)" : "Lower than in \(month)"
         case .better:
+            if isEasyRuns { return "\(change.wholePercent)% faster at the same heart rate" }
             let word = isRun ? "faster" : isLift ? "higher" : "farther"
             return "\(change.wholePercent)% \(word) since \(month)"
         }
     }
 
+    func paused(by spot: String) -> String { "Paused while your \(spot) settles" }
+
+    /// Of a card that isn't about one best result.
+    private var sentenceNow: String? {
+        switch key {
+        case .easyRuns:
+            switch change?.verdict {
+            case .aboutTheSame: return "Your easy runs are about the same."
+            case .better, .lower: return lately.map { "Your easy runs are \($0.lowercasedFirst)." }
+            case nil: return headline.map { "Your easy runs are at \($0.value) now." } ?? "Just starting."
+            }
+        case .walksAndRides:
+            guard let now = headline?.value else { return "The app doesn't know a whole month yet." }
+            return earlierMinutes.map { "\(now) now, and \($0) about 8 weeks earlier." } ?? "\(now) now."
+        case .longestRun:
+            return best.map { "Your longest run was \(value($0)) on \($0.day.shortText(asOf: today))." }
+        case .run, .lift, .jump: return nil
+        }
+    }
+
+    /// What the page says about how this is worked out.
+    var about: String? {
+        switch key {
+        case .easyRuns:
+            """
+            The middle pace of the last 4 weeks, from easy runs of 20 minutes or more, against 8 weeks earlier at about \
+            the same heart rate. Heat and hills change easy pace too.
+            """
+        case .walksAndRides: "The last 4 weeks, and the same 8 weeks earlier."
+        case .run, .lift, .jump, .longestRun: nil
+        }
+    }
+
     /// - Parameter spot: The name of the sore spot that `pausedBy` is about.
     func sentence(pausedBy spot: String?) -> String {
-        if let spot { return "Paused while your \(spot) settles." }
+        if let spot { return "\(paused(by: spot))." }
+        if let sentence = sentenceNow { return sentence }
         guard let lately else {
             return best.map { "Your best was \(value($0)) on \($0.day.shortText(asOf: today))." }
                 ?? "No best yet."
@@ -160,6 +243,9 @@ extension RecordCard {
         switch row.value {
         case .time(let time): Double(time) / 1000
         case .lift: estimates[row.id]?.value ?? 0
+        case .pace(let pace, _): pace * distance.km(from: 1)
+        case .active(_, let minutes): minutes
+        case .distance(let km): km
         case .jump(let milli, let unit):
             Double(milli) / 1000 * (unit == jumpUnit ? 1 : unit == .cm ? 1 / 2.54 : 2.54)
         }
@@ -172,6 +258,7 @@ extension RecordCard {
 
     func label(_ height: Double) -> String {
         if case .run(let distance, _) = key { return runTime(Int((height * 1000).rounded()), for: distance) }
+        if isEasyRuns { return clock(Int(height.rounded())) }
         return height.formatted(.number.precision(.fractionLength(0...1)))
     }
 
@@ -201,6 +288,37 @@ extension RecordCard {
         case .bestInAYear: return "Best in a year: \(value)"
         case .startingPoint: return "Your starting point"
         case .firstAtDistance: return "First \(title) here"
+        }
+    }
+}
+
+extension AppModel {
+    /// What the plan already does for a pinned card, and how to change that. Nothing while it is better to hold back.
+    func pinNote(_ card: RecordCard) -> String? {
+        let subject: RecordSubject
+        switch card.key {
+        case .run(let distance, _): subject = .run(distance)
+        case .lift(let id):
+            // With "Only what's needed" the weights stay as they are.
+            guard week?.marks[.lifts] != .onlyNeeded else { return nil }
+            subject = .lift(id)
+        case .jump(let kind, _): subject = .jump(kind)
+        case .easyRuns, .walksAndRides, .longestRun: return nil
+        }
+        guard !card.isHeldBack,
+            let note = PinNote(
+                subject, workouts: lifting.workouts.map(\.workout), hasQualityRun: week?.mix.quality ?? 0 > 0)
+        else { return nil }
+        switch note {
+        case .goesUpByItself(let only):
+            let home = lifting.workouts.first { $0.workout.id == only }?.name
+            return "It goes up by itself each time you make your sets."
+                + (home.map { " It's in \($0) only. Put it in another workout too to do it more often." }
+                    ?? "")
+        case .qualityRunHelps: return "Your weekly quality run is what helps most."
+        case .addQualityRun: return "One quality run a week would help. You can change your week in Settings."
+        case .addAsRace: return known.race == nil ? "To train for it, add a race on the Plan tab." : nil
+        case .legLiftsHelp: return "Leg lifts help. Nothing is planned for it."
         }
     }
 }

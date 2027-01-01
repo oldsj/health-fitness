@@ -49,6 +49,18 @@ struct SettingsScreen: View {
                 }
             }
             Section {
+                NavigationLink("Which cards") { CardsScreen() }
+                Toggle(
+                    "Show jumps",
+                    isOn: Binding(
+                        get: { model.cardChoice.showsJumps },
+                        set: { shows in model.chooseCards { $0.showJumps(shows) } }))
+            } header: {
+                Text("Progress")
+            } footer: {
+                Text("A jump shows once you add one. None of this changes your plan.")
+            }
+            Section {
                 NavigationLink {
                     SourcesScreen()
                 } label: {
@@ -117,6 +129,34 @@ struct SettingsScreen: View {
             "Apple Health", model.liftImports.isEmpty ? nil : "StrongLifts",
             model.local.hasCopy == true ? "a copy" : nil,
         ].compactMap(\.self).joined(separator: ", ") + ", and what you can add"
+    }
+}
+
+/// Every card that Progress has, but for the jumps, which have a switch of their own.
+private struct CardsScreen: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let cards = (model.records?.cards ?? []).filter { !$0.isJump }
+        List {
+            Section {
+                ForEach(cards) { card in
+                    Toggle(
+                        card.title,
+                        isOn: Binding(
+                            get: { model.cardChoice.shows(card.key) },
+                            set: { shows in
+                                model.chooseCards { shows ? $0.show(card.key) : $0.hide(card.key) }
+                            }))
+                }
+                if cards.isEmpty, model.records != nil { Text("There are no cards yet.") }
+            } footer: {
+                Text("A hidden card keeps its results, and new ones still count.")
+            }
+        }
+        .navigationTitle("Which cards")
+        .navigationBarTitleDisplayMode(.inline)
+        .readsRecords()
     }
 }
 

@@ -30,7 +30,7 @@ Nothing says that a goal is missing.
 | A jump, one way of measuring | Best of the last 28 days | The same, 8 weeks earlier | Within 5% |
 | Walks and rides together | Minutes a week over the last 28 days | The same, 8 weeks earlier | Two amounts, no verdict |
 
-With a shorter history, the first result at least 28 days old stands in for "before". Without one, the line is left out. The page says that heat and hills change easy pace too.
+With a shorter history, the first result at least 28 days old stands in for "before". Without one, the line is left out. For minutes a week only the whole 4 weeks do, and after a break they have to come after it. The page says that heat and hills change easy pace too.
 
 ### The next mark
 
@@ -92,6 +92,8 @@ The user can pin one card. **A pin is only shown first. It never changes the pla
 - **A big step is asked about once.** If a stretch is more than 3% faster than the best of the past year: "7:05 for a mile, 26 s faster. Was it measured right? A track or a steep downhill can fool the watch." *It's right* or *Not a record*. Until then it isn't shown as a best. With no result in the past year, the best ever is the comparison. A new run that Health doesn't mark as indoor or outdoor is asked about too, because it may be a treadmill.
 - **Old runs mostly answer it themselves.** Years of runs come in at once, and nobody remembers each one. So a big step in a run that was more than 7 days old when the app first read it counts without a question, if another run or a typed time within a year of it was about as fast. An error of the watch hardly ever comes twice. One that stands alone is still asked about, only on its own page in Progress.
 - **Old runs of an unknown place are one question.** An older app may not have said whether a run was indoors. For all runs that were more than 7 days old when the app first read them, Progress asks once: "12 older runs don't say where they were. Were they outside?" with *Outside* and *Treadmill*, and neither is selected. Until then they don't count and aren't in any list. After *Outside* they follow the rule above, and after *Treadmill* they are in that list. Each of them has a button there to move it to the other one. Old runs that come in later are a new question.
+- **Easy runs** are the easy and long ones, and those that nobody named and that weren't hard. One without a heart rate, a distance, or a known place isn't compared. Road and treadmill have a card each. With nothing to say, there is no card.
+- **Walks and rides** are one card. For a break, walks count as training here, so that someone who only walks can have one too.
 - **Longest run** is shown as history, without a next mark or a message. More distance is what the [cap](recommendation.md#quantities) is for.
 - **How far back:** every run in Apple Health, newest first, in the background, only on the phone. The daily rules still use only the last 90 days.
 
@@ -158,7 +160,7 @@ A test that drops out is gone, like a missed easy run. The user can ask again.
 
 | Place | Content |
 | --- | --- |
-| **History, "Progress" on top** | The cards: the pinned one first, then what was done most in the last 28 days. At most 5, then "All". "Add a result". "Show jumps" and "Which cards" are in Settings. Pins and those two settings [aren't built yet](plan.md#29-records-on-the-phone), so for now a jump shows once one was typed in |
+| **History, "Progress" on top** | The cards: the pinned one first, then what was done most in the last 28 days. At most 5, then "All". "Add a result". The pin is on the card's own page. "Show jumps" and "Which cards" are in Settings. Every card shows until the user hides it, and a jump once one was typed in. Adding a result to a hidden card shows it again |
 | **One exercise or distance** | One sentence, the line over time, bests with dates, each point with how it was measured. A chart needs three points. Edit and delete for typed ones, "Not a record" for the others |
 | **Add a result** | What, number, done. Behind "More": day, race or not, how measured, a note |
 | **Phone, after a run or lift** | Under the summary, "New best: 5 reps at 82.5 kg" or "Best mile in a year: 7:31". Just below it, "Save as a record" starts on |
@@ -205,7 +207,8 @@ result     (id, day, what, value_milli, unit, reps, method, race, workout_uuid,
 - **Bests are never stored.** They are worked out from `run_effort`, `result` and the lift log.
 - **"Not a record" and "It's right"** are an `answer`: question `not_a_record`, true or false. For a run it is about the workout, with all its distances. For a lift it is about that exercise in that lift (the ID of the `session_exercise`), so the other exercises keep their bests. The last one counts, and any other value takes the answer back.
 - **Where old runs were** is an `answer` too: question `run_place`, with `{place, runs}`. `place` is `outside` or `treadmill`, and anything else takes it back. `runs` has the IDs of the workouts, 200 at most in one answer. What Health says about a run always comes first.
-- **Which cards, the pin, last unit and method** will be settings in `config`.
+- **Which cards and the pin** are an `answer` for good: question `progress_cards`, with `{pinned, hidden, jumps}`. `CardChoice` reads and writes it. `pinned` and `hidden` have names of cards, such as `run_5k`, `easy_runs` or `lift_` and the ID of an exercise. The last one counts.
+- **Last unit and method** will be settings in `config`.
 - **What was said in the last 14 days** isn't saved either. It follows from the results of the last 90 days, worked out again in their order, so it is the same after a restart. The day that counts is the first one of its week on which the line could be seen.
 - **Nothing waits for records.** `RecordReading` reads what they come from in many short parts, so a set, a pick or a check-in gets in between. If something was saved meanwhile, it reads again. Until then a part of that can be missing on the screen, and only there: nothing is saved from it. There is one pass at a time and at most one more after it, and during a long read of Health one every 10 seconds.
 - **A test day** is `spec` on a planned quality run or lift, not a new kind of session. `decide` gets nothing else from this page.
