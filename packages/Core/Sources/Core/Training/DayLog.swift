@@ -10,28 +10,28 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     public internal(set) var possibleRaceKm: Double?
     public internal(set) var runs = 0
     /// One of the runs has no distance, so `runKm` isn't all of it. `nil` is no.
-    var hasUnknownKm: Bool?
+    public internal(set) var hasUnknownKm: Bool?
     public internal(set) var lifts = 0
     /// `training_day`: a run or a lift, a planned ride, a long or harder ride or walk, or another workout that wasn't
     /// short and easy. Not a short run that nobody planned.
     public internal(set) var isTraining = false
     /// All that `isTraining` is from is another sport or a walk, so it isn't the easy day that has to come after being
     /// sick. `nil` is no.
-    var isOnlyOther: Bool?
+    public internal(set) var isOnlyOther: Bool?
     /// All that `isTraining` is from is a walk that the user didn't rate hard. `nil` is no.
-    var isOnlyWalk: Bool?
+    public internal(set) var isOnlyWalk: Bool?
     /// Whether it is one of the week's training days, and of the days in a row. A day with only a walk isn't, or
     /// someone who walks a lot every day would never get a run or a lift. It was no day of rest either.
     var usesTrainingDay: Bool { isTraining && isOnlyWalk != true }
     /// `hard_run`, or a ride, a walk or another workout as hard as one.
     public internal(set) var hasHardRun = false
     /// All that `hasHardRun` is from is another sport that nobody rated. `nil` is no.
-    var isHardGuess: Bool?
+    public internal(set) var isHardGuess: Bool?
     /// `heavy_legs`
     public internal(set) var hasHeavyLegs = false
     /// What counts for the week, by kind. A run of a kind that nobody knows is in `unnamed`.
     public internal(set) var kinds: [WorkoutKind: Int] = [:]
-    var unnamed: [UnnamedRun] = []
+    public internal(set) var unnamed: [UnnamedRun] = []
     public var unknownRuns: Int { unnamed.count }
     /// Each run that is known to be an easy one, in km.
     var easyRuns: [Double] = []
@@ -43,9 +43,9 @@ public struct TrainingDay: Hashable, Codable, Sendable {
     /// from before there was one.
     public internal(set) var load: Double? = 0
     /// What is known of `load` when some of it isn't.
-    var leastLoad: Double?
+    public internal(set) var leastLoad: Double?
     /// The IDs of what is in here, so nothing is added twice.
-    @Sorted var sessions: Set<String> = []
+    @Sorted public internal(set) var sessions: Set<String> = []
 
     public init(day: LocalDate) { self.day = day }
 
@@ -82,10 +82,10 @@ public struct TrainingDay: Hashable, Codable, Sendable {
 }
 
 /// A run that matched no plan, and that nobody gave a kind.
-struct UnnamedRun: Hashable, Codable, Sendable {
-    var km: Double
+public struct UnnamedRun: Hashable, Codable, Sendable {
+    public internal(set) var km: Double
     /// `nil` when nobody knows the effort.
-    var isHard: Bool?
+    public internal(set) var isHard: Bool?
     /// It is none of the week's runs, and makes no training day. Every limit counts it all the same. `nil` is no.
     var isShort: Bool?
 }

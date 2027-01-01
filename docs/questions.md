@@ -51,7 +51,7 @@ An answer names the closed groups it would have used in `not_shared`. If a close
 
 ## The page that asks
 
-**Built, but not shown yet.** It is only in debug builds with invented data. A release build has no page, no row in Settings and no way to turn it on, because "Paste a plan" and [the check of each day](planning.md#what-the-check-says) are still missing. The owner decides when it goes on their phone. They asked for "an AI opt-in page for onboarding, nothing obtrusive".
+**Built, but not shown yet.** It is only in debug builds with invented data. A release build has no page, no row in Settings and no way to turn it on, because no screen shows a suggestion yet. The owner decides when it goes on their phone. They asked for "an AI opt-in page for onboarding, nothing obtrusive".
 
 - **One calm page at the end of the opening,** after "This week" and before Today. It never holds up the pick, the past coming in, or a screen about pain: if a sore spot or a warning sign waits, the page is left out.
 - **It says three things in plain words,** and only what the app does now:

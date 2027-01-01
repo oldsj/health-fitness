@@ -1,10 +1,10 @@
-// Not in a release build: no screen shows it yet, and the check of each day is still missing. Without that check nothing
-// can be used. The owner decides when it goes on their phone.
+// Not in a release build: no screen shows it yet. The owner decides when it goes on their phone.
 #if DEBUG
     import AppLogic
     import Core
     import Foundation
     import Observation
+    import RustRules
     import Store
 
     /// What Claude suggested, what the user took from it last, and whether Claude may ask at all.
@@ -26,7 +26,7 @@
         /// - Parameter onChange: Works the day out again, and looks here at the end.
         func open(_ store: Store, _ file: LocalStateFile, onChange: @escaping () throws -> Void) {
             (self.store, self.onChange) = (store, onChange)
-            flow = SuggestionFlow(store, file, in: .current)
+            flow = SuggestionFlow(store, file, in: .current, check: RustWeekCheck())
             let host = Bundle.main.object(forInfoDictionaryKey: "ServerHost") as? String
             access = ServerAddress(host: host).map {
                 ClaudeAccess(store, file, address: $0, vault: KeychainVault())

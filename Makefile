@@ -11,17 +11,18 @@ SWIFT_FILES = packages/*/Package.swift packages/*/Sources packages/*/Tests apple
 	apple/RunPlan/Package.swift apple/RunPlan/Sources apple/RunPlan/Tests \
 	apple/RunRecorder/Package.swift apple/RunRecorder/Sources apple/RunRecorder/Tests \
 	apple/BarVideo/Package.swift apple/BarVideo/Sources apple/BarVideo/Tests \
+	apple/RustRules/Package.swift apple/RustRules/Sources apple/RustRules/Tests \
 	apple/Probe/Logic/Package.swift apple/Probe/Logic/Sources apple/Probe/Logic/Tests \
 	apple/Probe/Shared apple/Probe/Phone apple/Probe/Watch tools/apple/stubs
 
-CHECKS = core core-rust store design app-logic run-plan run-recorder probe-logic bar-video apps bar server lint-rust types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
-MAC_CHECKS = store design app-logic run-plan run-recorder probe-logic bar-video apps project
+CHECKS = core core-rust store design app-logic run-plan run-recorder probe-logic bar-video rust-rules apps bar server lint-rust types lint-ts lint-swift lint-sh core-clock privacy privacy-tests project
+MAC_CHECKS = store design app-logic run-plan run-recorder probe-logic bar-video rust-rules apps project
 
 # The Mac is shared, so one part at a time.
 JOBS ?= 1
 
 # Only these need Xcode. The Mac may still point at the command line tools, so name it here.
-XCODE_PARTS = bar-video build-apps probe-build probe-phone probe-watch testflight testflight-archive testflight-send device-build device-install
+XCODE_PARTS = bar-video rust-rules build-apps probe-build probe-phone probe-watch testflight testflight-archive testflight-send device-build device-install
 DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
 $(XCODE_PARTS): export DEVELOPER_DIR := $(DEVELOPER_DIR)
 
@@ -95,6 +96,10 @@ probe-logic:
 # A drawn video through AVFoundation and the Rust core. Needs Xcode, and Rust from rustup.
 bar-video:
 	@$(STEP) $@ sh -c 'tools/apple/rust-core.sh && swift test --package-path apple/BarVideo'
+
+# Invented people through the check of a week in the Rust core, and then through the Swift rules. Needs the same.
+rust-rules:
+	@$(STEP) $@ sh -c 'tools/apple/rust-core.sh && swift test --package-path apple/RustRules'
 
 # Type-checks the test app with the macOS SDK. Not a build: see the script.
 apps:

@@ -59,7 +59,7 @@ The rules that pick a workout check each day of the proposal in order, as if the
 
 ### What is used
 
-**Built on the phone, without screens, and only in debug builds.** [The check](#how-far-the-check-is) isn't joined to it yet, so no day has a word, and a day without a word can't be used. Nothing is shown as long as the person hasn't said yes to [the newest list of what is sent](architecture.md#between-phone-and-server), because their answer would never reach the server. `SuggestionFlow` in `apple/AppLogic` is all that the page reads and calls. `SuggestionCheck` is what the check has to fill: every day from today to the Sunday of the last week that would change goes in, and a word with its reasons comes out for each. Where Claude gave no length, or no steps for a hard run, the check gets the ones that the app would use.
+**Built on the phone, without screens, and only in debug builds.** Nothing is shown as long as the person hasn't said yes to [the newest list of what is sent](architecture.md#between-phone-and-server), because their answer would never reach the server. `SuggestionFlow` in `apple/AppLogic` is all that the page reads and calls. It asks [the check](#how-far-the-check-is) through `SuggestionCheck`: every day from today to the Sunday of the last week that would change goes in, and a word with its reasons comes out for each. A day without a word can't be used. Where Claude gave no length, or no steps for a hard run, the check gets the ones that the app would use.
 
 - **Each day is on its own.** A tap leaves one out, and it keeps what the app has. The two days of a move go together. Each time the words are asked for again, because they hold only for exactly these days.
 - **"Use it" asks once more.** If a word, a day or the plan is different from what was on the screen, nothing is used and the page shows what is there now. Otherwise all of it is saved in one step, or nothing.
@@ -79,7 +79,7 @@ The rules that pick a workout check each day of the proposal in order, as if the
 
 ### How far the check is
 
-**The check of a day is built in the [Rust core](architecture.md#the-rust-core)** (`WeekCheck`), all but the smaller version. No app uses it yet. It takes days as data, wherever they come from, and gives each day from today on its word, with the reasons as values.
+**The check of a day is built in the [Rust core](architecture.md#the-rust-core)** (`WeekCheck`), all but the smaller version. On the phone `RustWeekCheck` in `apple/RustRules` asks it, with [what the phone can tell it](#what-the-phone-tells-it). It takes days as data, wherever they come from, and gives each day from today on its word, with the reasons as values.
 
 **Each day is asked of the daily rules themselves, as on its own morning,** with the days before it done as planned. So there is no second version of a rule that could be looser, and a new rule for the day holds here by itself. Only the rules between days (W1 to W7), how far the week goes in all, and what a plan means in kilometers and minutes are its own.
 
@@ -131,10 +131,31 @@ What it does with a plan:
 | **Which hard session is due** | Whether hard runs are due at all | `HardSession.fewestRuns` | |
 | **What a person's choice changes for one kind,** such as a light lift on a day without one | | `Decision.byHand` | |
 | **What is in a lift** | Whether it may be, light or not, and what to spare | Its exercises, and a short one | |
-| **The line that says why** | The reasons, as values | The words (`Reasons.swift`, `Words.swift`) | |
 
 - **What a level makes of the week comes from outside:** how many days of training a week has at most, and whether a day may have two workouts.
 - **The gate has no way in yet.** What turns the log into its input is only in a test (`rules/tests/support/gate.rs`).
+
+### What the phone tells it
+
+**The same that the daily rules get in Swift,** with today's answers in it, and without what was taken from a suggestion before. Without a past that is long enough, or while a sore spot may still come from the server, no day has a word. If the core gives no answer, neither.
+
+**What the phone knows and the core has no word for gets the careful answer:**
+
+| The phone knows | The check |
+| --- | --- |
+| **A lift is a light or a short one** | It counts as a full one |
+| **The user wants rides instead of runs for now** | Each run "fits, but", and the line says so |
+| **Somebody wants only one run a week,** and the suggestion has more | The careful start asks for two a week, as for everybody else |
+| **A rest day is open,** because another day was missed or recovery is very good | It isn't one of their days: "fits, but" |
+| **The plan to a race is on hold** for a sore spot | The race still counts for the days around it |
+| **A run has a time and a distance** | The distance counts, as in the run that the app would make. For a ride, a walk or a lift the time does |
+| **A part of a run has no length,** or ends at a tap | The day isn't clear, so it has no word |
+| **A short run that nobody planned** | It counts as one of the week's runs |
+
+- **The time of a weekday is advice.** Nobody can tell the app yet that today has less.
+- **Each reason has a line, the daily rule behind it, and the group that it is [shared](questions.md) with** (`Reasons.swift` in `apple/RustRules`). One from pain, being ill, sleep or the heart names its group, also if it is only part of why. If it is from two groups, the more private one is named.
+- **"It fits if nothing hurts on all the mornings until then"** is the line when only check-ins are missing.
+- **The test that matters** (`MorningTests`): invented people of 12 kinds on a real database get random plans. Each day that fits is then put to Swift's own daily rules on its morning, with the days before it done, and none may be forbidden there. So it also finds a value that got lost on the way.
 
 ## Three ways to it
 

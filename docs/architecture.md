@@ -63,7 +63,7 @@ What this costs: rule changes ship as app updates, not server deploys. With one 
 
 ### The Rust core
 
-The owner decided that all rules move to one core in Rust, which the phone, the watch, the server and later Android share. It is in `core/`, [joined to Swift](#the-join-to-swift) with [UniFFI](https://mozilla.github.io/uniffi-rs/). **For now the apps use only the Swift rules in `packages/Core`.** A rule goes over in three steps: it is written in Rust, both give the same answers until they never differ, and only then do the apps use the Rust one and the Swift one goes. Until that last step, a change to a rule that is in both goes into both, in the same pull request.
+The owner decided that all rules move to one core in Rust, which the phone, the watch, the server and later Android share. It is in `core/`, [joined to Swift](#the-join-to-swift) with [UniFFI](https://mozilla.github.io/uniffi-rs/). **For now the apps pick and plan only with the Swift rules in `packages/Core`.** The one thing they ask the core about training is [the check of a week](planning.md#how-far-the-check-is), which Swift doesn't have. A rule goes over in three steps: it is written in Rust, both give the same answers until they never differ, and only then do the apps use the Rust one and the Swift one goes. Until that last step, a change to a rule that is in both goes into both, in the same pull request.
 
 | In `core/crates/rules` | Still only in Swift |
 |---|---|
@@ -104,12 +104,13 @@ The owner decided that all rules move to one core in Rust, which the phone, the 
 
 #### The join to Swift
 
-`core/crates/phone` is the only crate that Swift sees, and the only one that goes into the app with dependencies. So far only the [bar](measuring.md#one-version-for-the-mac-and-the-phone) goes through it, for the iPhone and its simulator, not for the watch.
+`core/crates/phone` is the only crate that Swift sees, and the only one that goes into the app with dependencies. The [bar](measuring.md#one-version-for-the-mac-and-the-phone) goes through it, and [the check of a week](planning.md#how-far-the-check-is). Both are for the iPhone and its simulator, not for the watch.
 
 - **Nothing generated is committed.** [`tools/apple/rust-core.sh`](../tools/apple/rust-core.sh) builds the crate as `RustCore.xcframework`, and UniFFI writes its Swift side. Both go into `apple/BarVideo`, where git ignores them.
 - **XcodeGen runs that script** before it makes the project (`preGenCommand` in `project.yml`). So every build has them, also the one for TestFlight on GitHub. It takes under a minute the first time, and half a second when nothing changed. If it fails, no project is made.
 - **It needs [rustup](https://rustup.rs),** which fetches the pinned Rust with its iPhone parts by itself.
-- **A mistake in Rust never closes the app.** Each call catches a panic and turns it into a reason that the user sees.
+- **A mistake in Rust never closes the app.** Each call catches a panic and turns it into an error. For a video the user sees a reason, and for a week no day has a word, so none can be used.
+- **Every value of the rules crosses by its name.** `listed.rs` lists the fields of each type in `rules` once more, and `RulesValues.swift` in `apple/RustRules` fills them, both without a default. So a field that is new in Rust doesn't compile until somebody says where it comes from. One that is new in Swift fails `FieldsTests`, until it crosses or the test says what the core does without it. The same tests compare what arrives with what left, by name, for each invented person.
 - **Frames aren't copied.** Rust reads the decoder's memory during the call, and keeps nothing of it.
 - **No simulator on an Intel Mac.** The core isn't built for it, so `project.yml` leaves it out.
 
@@ -1466,9 +1467,10 @@ apple/
   RunPlan/                package: our RunSpec, and its conversion to a WorkoutKit plan. For the fallback
   RunRecorder/            package, from step 44: following a run's steps, and recording it
   BarVideo/               package: reads a video and has the Rust core measure the bar. For the phone app's bar screens
+  RustRules/              package: asks the Rust core about a week that somebody else made. For the phone app
   Probe/                  the test app of steps 5 and 18. The phone app shares its lift camera and level
 packages/Core/            Engine, Planner, Lifting, Records. Foundation only
-core/                     the same rules in Rust, one by one. The apps don't use these yet
+core/                     the same rules in Rust, one by one. So far the phone asks them only about a suggested week
   crates/rules/           so far what a sore spot allows today, the log, and the limits of a day and the ones after it
   crates/gate/            a last gate for runs, proved
   crates/bar/             the path and speed of a bar, from the frames of a video. For tools/bar and the phone

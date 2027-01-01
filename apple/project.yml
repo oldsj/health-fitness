@@ -46,6 +46,8 @@ packages:
     path: Probe/Logic
   BarVideo:
     path: BarVideo
+  RustRules:
+    path: RustRules
 
 targets:
   App:
@@ -90,6 +92,7 @@ targets:
       - package: AppLogic
         products: [AppLogic, Invented]
       - package: BarVideo
+      - package: RustRules
       - target: WatchApp
     scheme: {}
 

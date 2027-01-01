@@ -53,7 +53,7 @@ public struct DayReason: Hashable, Sendable {
     }
 }
 
-/// Says a word for each day of a suggestion. The Rust core will do it (`WeekCheck` in `core/crates/rules`).
+/// Says a word for each day of a suggestion. The Rust core does it, on the phone (`RustWeekCheck` in `apple/RustRules`).
 ///
 /// The words hold only for exactly these days together, so it is asked again after each day that is left out or taken,
 /// and once more right before they are saved.
@@ -63,7 +63,7 @@ public protocol SuggestionCheck: Sendable {
     func words(for days: [AskedDay], _ known: Known) throws -> [LocalDate: DayWord]
 }
 
-/// Until the Rust core's is joined to the app. It has no word for any day, so nothing can be used.
+/// Where there is none. It has no word for any day, so nothing can be used.
 public struct NoCheckYet: SuggestionCheck {
     public init() {}
     public func words(for days: [AskedDay], _ known: Known) -> [LocalDate: DayWord] { [:] }

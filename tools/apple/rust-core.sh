@@ -11,8 +11,8 @@ swift=$package/Sources/BarVideo/RustCore.swift
 stamp=$package/.rust-core
 
 # What the result depends on. If none of it changed, there is nothing to do.
-now=$(find core/Cargo.toml core/Cargo.lock core/rust-toolchain.toml core/crates/bar core/crates/phone core/crates/bindgen \
-  tools/apple/rust-core.sh -type f | LC_ALL=C sort | while read -r file; do shasum -a 256 "$file"; done | shasum -a 256)
+now=$(find core/Cargo.toml core/Cargo.lock core/rust-toolchain.toml core/crates/bar core/crates/phone core/crates/rules \
+  core/crates/bindgen tools/apple/rust-core.sh -type f | LC_ALL=C sort | while read -r file; do shasum -a 256 "$file"; done | shasum -a 256)
 if [ -d "$framework" ] && [ -f "$swift" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$now" ]; then exit 0; fi
 rm -f "$stamp"
 
