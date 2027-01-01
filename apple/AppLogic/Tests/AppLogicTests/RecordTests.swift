@@ -413,6 +413,59 @@ private func run(_ ago: Int, copy: Bool = false) -> HealthWorkout {
         })
 }
 
+// MARK: Progress without a new best
+
+/// Easy pace, and walks and rides, are compared as long as nothing speaks against it. Then the comparison and the next
+/// mark go, and the card says why.
+@Test func whatIsComparedGoesAwayWithASoreSpotAndTheNextMarkWhenIll() async throws {
+    func cards(
+        _ person: InventedHealth.Person, _ prepare: (Phone) throws -> Void = { _ in }
+    ) async throws -> RecordLog {
+        let phone = try Phone()
+        try await phone.read(InventedHealth(person, now: now, calendar: calendar))
+        try prepare(phone)
+        return try phone.records()
+    }
+    func hurt(_ phone: Phone) throws {
+        try phone.checkIn(phone.openKnee(), during: 7, at: now)
+    }
+    func ill(_ phone: Phone) throws {
+        try phone.store.write(now: now) { try $0.saveFeel(.ill, on: Day(today)) }
+    }
+    let easy = RecordKey.easyRuns(isTreadmill: false)
+
+    #expect(try await cards(.runner).card(easy)?.change?.verdict == .aboutTheSame)
+    let paused = try #require(try await cards(.runner, hurt).card(easy))
+    #expect(paused.pausedBy != nil && paused.change == nil)
+
+    func weekly(_ log: RecordLog) -> WeeklyMinutes? {
+        if case .weekly(let minutes) = log.card(.walksAndRides)?.now { minutes } else { nil }
+    }
+    // The lifter rides 50 minutes and walks 35 each week.
+    let well = try await cards(.lifter)
+    #expect(weekly(well)?.earlier != nil && well.card(.walksAndRides)?.next == .active(walk: 35, ride: 50))
+    let sore = try await cards(.lifter, hurt)
+    #expect(weekly(sore)?.earlier == nil && sore.card(.walksAndRides)?.next == nil)
+    #expect(sore.card(.walksAndRides)?.pausedBy != nil)
+    let sick = try await cards(.lifter, ill)
+    #expect(weekly(sick)?.earlier != nil && sick.card(.walksAndRides)?.next == nil)
+}
+
+/// A run of an unknown distance, or one that the user called no record, is never the longest.
+@Test func theLongestRunNeedsADistanceThatHolds() throws {
+    let phone = try Phone()
+    try phone.run(30, .k5, 1_700)
+    let long = try phone.run(20, .k10, 3_600)
+    // 42 km in an hour is a car ride.
+    try phone.run(10, .marathon, 3_600)
+    func longest() throws -> RecordCard? { try phone.records().card(.longestRun) }
+    #expect(try longest()?.best?.value == .distance(km: 10))
+    try phone.answer(long, notARecord: true)
+    #expect(try longest()?.best?.value == .distance(km: 5))
+    // It stays there, so that it can be brought back.
+    #expect(try longest()?.rows.contains { $0.about == long } == true)
+}
+
 // MARK: Lifts and typed results
 
 /// "Save as a record" switched off takes only that exercise's best away. The lift stays as it was logged.

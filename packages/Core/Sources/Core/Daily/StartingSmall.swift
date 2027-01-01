@@ -22,6 +22,16 @@ extension DayLog {
         return week < config.plan.runWalkWeeks.count ? week + 1 : nil
     }
 
+    /// What the plan has for the week after this one of the run-walk start. `nil` outside of it, and in its last week.
+    public func nextRunWalk(
+        on day: LocalDate, pain: [PainRecord], statuses: [PainStatus], config: Config
+    ) -> PlanConfig.RunWalk? {
+        guard let week = runWalkStart(on: day, pain: pain, statuses: statuses, config: config),
+            week < config.plan.runWalkWeeks.count
+        else { return nil }
+        return config.plan.runWalkWeeks[week]
+    }
+
     /// Someone whose running started in the time that is known, with the first run. `nil` for anyone
     /// who ran before, or who told us how far they run.
     func newRunner(on day: LocalDate, config: Config) -> (first: LocalDate?, Void)? {

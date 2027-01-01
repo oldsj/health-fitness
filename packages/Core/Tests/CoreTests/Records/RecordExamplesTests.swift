@@ -117,6 +117,33 @@ private func mark(_ line: RecordLine?) -> LiftMark? {
         config.easyPace(new + runs(20, pace: 428, heartRate: 143), today: day(100)))
     #expect(change.verdict == .better && change.wholePercent == 4)
     #expect(config.easyPace(new + runs(20, pace: 428, heartRate: 150), today: day(100)) == nil)
+    #expect(config.easyPaceNow(new, today: day(100)) == 410)
+}
+
+// Too little to go by, and the days on which comparing would push somebody.
+@Test func easyRunsAreNotComparedWhenTheyShouldNotBe() {
+    func run(_ on: Int, minutes: Double = 41, meters: Double = 6000, heartRate: Double? = 141) -> EasyEffort {
+        EasyEffort(day: day(on), minutes: minutes, meters: meters, heartRate: heartRate)
+    }
+    let config = RecordConfig()
+    let (before, now) = ([20, 30, 40].map { run($0) }, [80, 90, 100].map { run($0) })
+    func change(_ runs: [EasyEffort], _ state: CardState = CardState()) -> Change? {
+        config.easyPace(runs, today: day(100), state: state)
+    }
+    #expect(change(before + now)?.verdict == .aboutTheSame)
+    // A third run that is too short, or whose heart rate or distance nobody knows, is none.
+    for third in [run(100, minutes: 19), run(100, heartRate: nil), run(100, meters: 0)] {
+        let runs = now.dropLast() + [third]
+        #expect(change(before + runs) == nil && config.easyPaceNow(Array(runs), today: day(100)) == nil)
+    }
+    #expect(change(before + now, CardState(isSore: true)) == nil)
+    #expect(change(before + now, CardState(timeOff: .still)) == nil)
+    // Back for two weeks: the runs from before the break are no measure for these.
+    let back = CardState(timeOff: .backSince(day(86)))
+    #expect(change(before + now, back) == nil)
+    #expect(config.easyPaceNow(now, today: day(100), state: back) == nil)
+    // Being ill only takes the next mark away.
+    #expect(change(before + now, CardState(isIll: true)) != nil)
 }
 
 @Test func b5Walker() {
@@ -124,7 +151,12 @@ private func mark(_ line: RecordLine?) -> LiftMark? {
     let walks = [ActiveSession(day: day(90), minutes: 42), ActiveSession(day: day(20), minutes: 60)]
     #expect(config.nextMinutes(walks, today: day(100)) == 45)
     #expect(config.nextMinutes(walks + [.init(day: day(99), minutes: 45)], today: day(100)) == 50)
-    #expect(config.nextMinutes(walks, today: day(100), state: CardState(isSore: true)) == nil)
+    for state in [
+        CardState(isSore: true), CardState(isIll: true), CardState(timeOff: .still),
+        CardState(timeOff: .backSince(day(73))),
+    ] { #expect(config.nextMinutes(walks, today: day(100), state: state) == nil) }
+    #expect(config.nextMinutes(walks, today: day(100), state: CardState(timeOff: .backSince(day(72)))) == 45)
+    #expect(config.nextMinutes(walks, today: day(100), state: CardState(isCutting: true)) == 45)
 
     let weeks = (0..<4).flatMap {
         [
@@ -136,6 +168,28 @@ private func mark(_ line: RecordLine?) -> LiftMark? {
         config.weeklyMinutes(weeks, historyStart: day(0), today: day(100)) == .init(recent: 95, earlier: 70))
     // Not known isn't zero.
     #expect(config.weeklyMinutes(weeks, historyStart: day(40), today: day(100)).earlier == nil)
+    #expect(
+        config.weeklyMinutes(weeks, historyStart: day(74), today: day(100))
+            == .init(recent: nil, earlier: nil))
+    for state in [
+        CardState(isSore: true), CardState(timeOff: .still), CardState(timeOff: .backSince(day(18))),
+    ] {
+        #expect(
+            config.weeklyMinutes(weeks, historyStart: day(0), today: day(100), state: state)
+                == .init(recent: 95, earlier: nil))
+    }
+}
+
+@Test func theLongestRunIsKnownAndRecent() {
+    func run(_ id: String, _ on: Int, _ meters: Double, answer: Bool? = nil) -> RunEffort {
+        effort(id, day(on), [:], meters: meters, answer: answer)
+    }
+    let runs = [
+        run("old", 0, 21_000), run("new", 500, 16_000), run("wrong", 510, 30_000, answer: false),
+        run("unknown", 520, 0),
+    ]
+    #expect(RecordConfig().longestRuns(runs, today: day(530)).map(\.workoutID) == ["new", "old"])
+    #expect(RecordConfig().longestRuns([run("unknown", 520, 0)], today: day(530)).isEmpty)
 }
 
 @Test func b6Track() {
@@ -184,7 +238,8 @@ private func mark(_ line: RecordLine?) -> LiftMark? {
     let after = RunRecords(efforts: runs + [effort("4", day(30), [.k10: 3520], meters: 12_500, over: true)])
     #expect(after.results(.k10).last?.milliseconds == 3_520_000 && after.line(for: "4") == nil)
     #expect(after.card(.k10, today: day(30)).next == before.card(.k10, today: day(30)).next)
-    #expect(after.longestRun()?.workoutID == "4")
+    let over = effort("4", day(30), [.k10: 3520], meters: 12_500, over: true)
+    #expect(RecordConfig().longestRuns(runs + [over], today: day(30)).map(\.workoutID) == ["4"])
 }
 
 @Test func b9OnlyLooksLikeARecord() throws {

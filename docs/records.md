@@ -30,7 +30,7 @@ Nothing says that a goal is missing.
 | A jump, one way of measuring | Best of the last 28 days | The same, 8 weeks earlier | Within 5% |
 | Walks and rides together | Minutes a week over the last 28 days | The same, 8 weeks earlier | Two amounts, no verdict |
 
-With a shorter history, the first result at least 28 days old stands in for "before". Without one, the line is left out. The page says that heat and hills change easy pace too.
+With a shorter history, the first result at least 28 days old stands in for "before". Without one, the line is left out. For minutes a week only the whole 4 weeks do, and after a break they have to come after it. The page says that heat and hills change easy pace too.
 
 ### The next mark
 
@@ -92,6 +92,8 @@ The user can pin one card. **A pin is only shown first. It never changes the pla
 - **A big step is asked about once.** If a stretch is more than 3% faster than the best of the past year: "7:05 for a mile, 26 s faster. Was it measured right? A track or a steep downhill can fool the watch." *It's right* or *Not a record*. Until then it isn't shown as a best. With no result in the past year, the best ever is the comparison. A new run that Health doesn't mark as indoor or outdoor is asked about too, because it may be a treadmill.
 - **Old runs mostly answer it themselves.** Years of runs come in at once, and nobody remembers each one. So a big step in a run that was more than 7 days old when the app first read it counts without a question, if another run or a typed time within a year of it was about as fast. An error of the watch hardly ever comes twice. One that stands alone is still asked about, only on its own page in Progress.
 - **Old runs of an unknown place are one question.** An older app may not have said whether a run was indoors. For all runs that were more than 7 days old when the app first read them, Progress asks once: "12 older runs don't say where they were. Were they outside?" with *Outside* and *Treadmill*, and neither is selected. Until then they don't count and aren't in any list. After *Outside* they follow the rule above, and after *Treadmill* they are in that list. Each of them has a button there to move it to the other one. Old runs that come in later are a new question.
+- **Easy runs** are the easy and long ones, and those that nobody named and that weren't hard. One without a heart rate, a distance, or a known place isn't compared. Road and treadmill have a card each. With nothing to say, there is no card.
+- **Walks and rides** are one card. For a break, walks count as training here, so that someone who only walks can have one too.
 - **Longest run** is shown as history, without a next mark or a message. More distance is what the [cap](recommendation.md#quantities) is for.
 - **How far back:** every run in Apple Health, newest first, in the background, only on the phone. The daily rules still use only the last 90 days.
 

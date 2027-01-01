@@ -30,7 +30,7 @@ struct RecordDetail: View {
                 }
                 if !card.repBests.isEmpty {
                     repBests
-                } else if let best = card.best {
+                } else if card.now == nil, let best = card.best {
                     HStack(alignment: .firstTextBaseline) {
                         Text("Best").sectionHeading()
                         Spacer()
@@ -38,6 +38,9 @@ struct RecordDetail: View {
                     }
                     Text("\(best.day.shortText(asOf: card.today)) · \(card.source(best))")
                         .foregroundStyle(.quietText).padding(.top, -10)
+                }
+                if let about = card.about {
+                    Text(about).font(.footnote).foregroundStyle(.quietText)
                 }
                 results
             }
@@ -119,6 +122,8 @@ struct RecordDetail: View {
                                     Button("Undo") { answer(row, row.answerBefore) }
                                 } else if case .asks = card.status[row.id] {
                                     Button("It’s right") { answer(row, true) }
+                                } else if row.about == nil {
+                                    // Nothing that could be a record.
                                 } else if card.status[row.id] == nil || card.status[row.id] == .counts {
                                     Button("Not a record") { answer(row, false) }
                                 }
@@ -185,6 +190,7 @@ private struct RecordChart: View {
 
     private var title: String {
         if card.isLift { return "Estimated max" }
+        if card.isEasyRuns { return "Pace" }
         return card.isJump ? card.jumpMeasure : "Time"
     }
 

@@ -191,6 +191,7 @@ private struct PastWorkoutRow: View {
 private struct ProgressRow: View {
     let card: RecordCard
     let active: Bool
+    @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var size
 
     private var layout: AnyLayout {
@@ -205,13 +206,17 @@ private struct ProgressRow: View {
                 layout {
                     Text(card.title).font(.headline)
                     if !size.isAccessibilitySize { Spacer(minLength: 0) }
-                    if let best = card.best {
-                        Text("Best").font(.subheadline).foregroundStyle(.quietText)
-                        Text(card.value(best)).font(.headline).monospacedDigit()
+                    if let (name, value) = card.headline {
+                        Text(name).font(.subheadline).foregroundStyle(.quietText)
+                        Text(value).font(.headline).monospacedDigit()
                     }
                 }
-                if let lately = card.lately {
+                if let spot = model.known.spots.first(where: { $0.id == card.pausedBy }) {
+                    line("Lately", card.paused(by: spot.name))
+                } else if let lately = card.lately {
                     line("Lately", lately)
+                } else if let earlier = card.earlierMinutes {
+                    line("8 weeks earlier", earlier)
                 }
                 if let next = card.nextText {
                     line("Next", next)

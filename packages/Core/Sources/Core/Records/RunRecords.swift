@@ -105,13 +105,11 @@ public struct RunRecords: Sendable {
     }
 
     private let config: RecordConfig
-    private let efforts: [RunEffort]
     /// Oldest first.
     private var series: [Series: [RunResult]] = [:]
 
     public init(efforts: [RunEffort], typed: [TypedRun] = [], config: RecordConfig = RecordConfig()) {
         self.config = config
-        self.efforts = efforts
         let overLimit = Set(efforts.filter(\.isOverLimit).map(\.workoutID))
         for item in typed {
             add(
@@ -137,11 +135,6 @@ public struct RunRecords: Sendable {
     /// Every result, oldest first, also those that don't count.
     public func results(_ distance: RunDistance, treadmill: Bool = false) -> [RunResult] {
         series[Series(distance: distance, isTreadmill: treadmill)] ?? []
-    }
-
-    /// The longest run, as history only.
-    public func longestRun() -> RunEffort? {
-        efforts.max { ($0.meters, $1.day) < ($1.meters, $0.day) }
     }
 
     public func card(
@@ -343,6 +336,20 @@ public struct RunRecords: Sendable {
             result.isTyped || isFaster(result, than: old, by: config.watchMargin, orEqual: true)
         else { return nil }
         return Double(old.milliseconds - result.milliseconds) / Double(old.milliseconds)
+    }
+}
+
+extension RecordConfig {
+    /// The longest run, as history only. If it is over a year old, the longest of the past year comes first. A run
+    /// whose distance nobody knows has 0 meters, and is never one of them.
+    public func longestRuns(_ runs: [RunEffort], today: LocalDate) -> [RunEffort] {
+        func longest(_ runs: [RunEffort]) -> RunEffort? {
+            runs.max { ($0.meters, $1.day) < ($1.meters, $0.day) }
+        }
+        let known = runs.filter { $0.meters > 0 && $0.answer != false && $0.day <= today }
+        guard let ever = longest(known) else { return [] }
+        if isInYear(ever.day, before: today) { return [ever] }
+        return [longest(known.filter { isInYear($0.day, before: today) }), ever].compactMap(\.self)
     }
 }
 

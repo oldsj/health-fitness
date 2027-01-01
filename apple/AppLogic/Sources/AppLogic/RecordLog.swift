@@ -8,6 +8,11 @@ public enum RecordKey: Hashable, Sendable {
     /// By the ID of the exercise.
     case lift(String)
     case jump(JumpKind, ResultMethod)
+    /// The pace of easy runs at about the same heart rate.
+    case easyRuns(isTreadmill: Bool)
+    /// How long both take in a week, together.
+    case walksAndRides
+    case longestRun
 }
 
 /// One result on a card: a time inside a run, the heaviest set of a lift, or what the user typed.
@@ -16,7 +21,13 @@ public struct RecordRow: Identifiable, Hashable, Sendable {
         case time(milliseconds: Int)
         case lift(Weight, reps: Int, isSeconds: Bool)
         case jump(milli: Int, JumpResult.Unit)
+        /// An easy run: seconds a kilometer, and beats a minute.
+        case pace(Double, heartRate: Double)
+        case active(Active, minutes: Double)
+        case distance(km: Double)
     }
+
+    public enum Active: Hashable, Sendable { case walk, ride }
 
     public enum Origin: Hashable, Sendable {
         /// A run in Health, or a lift logged here.
@@ -58,6 +69,17 @@ public struct RecordCard: Identifiable, Sendable {
     public enum Next: Hashable, Sendable {
         case seconds(Int)
         case weight(Weight)
+        /// Minutes, of the ones that the user does.
+        case active(walk: Int?, ride: Int?)
+        /// Next week's pattern, in minutes.
+        case runWalk(run: Int, walk: Int)
+    }
+
+    /// How it is now, for a card that isn't about one best result.
+    public enum Now: Hashable, Sendable {
+        /// Seconds a kilometer.
+        case pace(Double)
+        case weekly(WeeklyMinutes)
     }
 
     public let key: RecordKey
@@ -67,12 +89,15 @@ public struct RecordCard: Identifiable, Sendable {
     public let exercise: (name: String, equipment: LiftEquipment)?
     /// What the user lifts in.
     public let unit: WeightUnit
+    /// What the user runs in.
+    public let distances: Core::DistanceUnit
     /// Oldest first, also those that don't count.
     public let rows: [RecordRow]
     /// The best of the past year if the best ever is older.
     public fileprivate(set) var bestID: String?
     public fileprivate(set) var change: Change?
     public fileprivate(set) var next: Next?
+    public fileprivate(set) var now: Now?
     /// There is only one day with a result.
     public fileprivate(set) var isStart = false
     /// The sore spot that nothing is compared for.
@@ -85,8 +110,8 @@ public struct RecordCard: Identifiable, Sendable {
     /// The one to ask about: of those that wait for an answer, the fastest that would be the best. The others make no
     /// difference to the card.
     public fileprivate(set) var question: (row: RecordRow, comparedWith: Int?)?
-    /// Results in the last 28 days.
-    public fileprivate(set) var recent = 0
+    /// How often it was done in the last 28 days. `nil` until the results are counted.
+    fileprivate var recent: Int?
 
     public var id: RecordKey { key }
     public var best: RecordRow? { rows.first { $0.id == bestID } }
@@ -97,7 +122,8 @@ public struct RecordCard: Identifiable, Sendable {
             switch key {
             case .run: status[row.id] == .counts
             case .lift: estimates[row.id] != nil
-            case .jump: true
+            case .jump, .easyRuns: true
+            case .walksAndRides, .longestRun: false
             }
         }
     }
@@ -161,6 +187,7 @@ public struct RecordLog: Sendable {
         self.today = today
         let unit = lifting.gym?.body.gear.unit ?? .kg
         self.unit = unit
+        let distances = known.config.plan.unit
         let results = reading.results
         let typed = Dictionary(results.map { ($0.id.text, $0.body) }) { $1 }
         self.typed = typed
@@ -168,13 +195,13 @@ public struct RecordLog: Sendable {
         // What the rest of the app knows today.
         let timeOff = TimeOff.last(in: runs.trainingDays + lifts.days, today: today, config: config)
         let sore = known.spots.filter { $0.status.state.isBad }
-        func cardState(isRun: Bool, _ loads: (BodyArea) -> Bool) -> CardState {
+        func cardState(isRun: Bool, off: TimeOff?, _ loads: (BodyArea) -> Bool) -> CardState {
             CardState(
                 isSore: sore.contains { loads($0.status.area) },
                 isIll: known.wellbeing.isIll || !known.wellbeing.emergencies.isEmpty,
-                hasRace: isRun && known.race.map { $0.day >= today } == true, timeOff: timeOff)
+                hasRace: isRun && known.race.map { $0.day >= today } == true, timeOff: off)
         }
-        let runState = cardState(isRun: true, \.affectsRunning)
+        let runState = cardState(isRun: true, off: timeOff, \.affectsRunning)
 
         // MARK: Runs
         let efforts = runs.efforts { run in
@@ -194,6 +221,111 @@ public struct RecordLog: Sendable {
         }
         let runRecords = RunRecords(efforts: efforts, typed: typedRuns, config: config)
         var cards: [RecordCard] = []
+
+        // MARK: Easy runs
+        let soreForRunning = sore.first { $0.status.area.affectsRunning }?.id
+        let easyRuns = runs.easy(known)
+        let nextRunWalk =
+            runState.showsNextMark(today: today, config: config)
+            ? known.log.nextRunWalk(
+                on: today, pain: known.spots.map(\.record), statuses: known.spots.map(\.status),
+                config: known.config) : nil
+        let isOnTreadmill = easyRuns.last?.isIndoor == true
+        for isTreadmill in [false, true] {
+            let these = easyRuns.filter { $0.isIndoor == isTreadmill }
+            let efforts = these.map(\.effort)
+            let rows = these.filter {
+                config.isComparable($0.effort)
+                    && (0..<config.earlierDays.upperBound).contains(today.days(since: $0.effort.day))
+            }.map { run in
+                RecordRow(
+                    id: run.id.text, day: run.effort.day,
+                    value: .pace(run.effort.pace, heartRate: run.effort.heartRate ?? 0),
+                    method: isTreadmill ? .treadmill : .watch, isRace: false, origin: .recorded, note: nil,
+                    answer: nil, answerBefore: nil, place: nil, about: nil)
+            }
+            var card = RecordCard(
+                key: .easyRuns(isTreadmill: isTreadmill), today: today, exercise: nil, unit: unit,
+                distances: distances, rows: rows)
+            card.now = config.easyPaceNow(efforts, today: today, state: runState).map(RecordCard.Now.pace)
+            card.change = config.easyPace(efforts, today: today, state: runState)
+            let recent = these.count { (0..<config.recentDays).contains(today.days(since: $0.effort.day)) }
+            // Somebody who doesn't run has no card about it.
+            if isTreadmill == isOnTreadmill, recent > 0 {
+                card.next = nextRunWalk.map { .runWalk(run: $0.run, walk: $0.walk) }
+            }
+            card.pausedBy = soreForRunning
+            card.recent = recent
+            // With too few to go by there is nothing to say.
+            if card.now != nil || card.change != nil || card.next != nil { cards.append(card) }
+        }
+
+        // MARK: Walks and rides
+        let active = known.workouts.compactMap { saved -> (row: RecordRow, session: ActiveSession)? in
+            let workout = saved.body
+            guard
+                let kind: RecordRow.Active = workout.type == "walk"
+                    ? .walk : workout.type == "ride" ? .ride : nil,
+                (0..<config.earlierDays.upperBound).contains(today.days(since: workout.day.date))
+            else { return nil }
+            let day = workout.day.date
+            let row = RecordRow(
+                id: saved.id.text, day: day, value: .active(kind, minutes: workout.minutes), method: .other,
+                isRace: false, origin: .recorded, note: nil, answer: nil, answerBefore: nil, place: nil,
+                about: nil)
+            return (
+                row,
+                ActiveSession(
+                    day: day, minutes: workout.minutes,
+                    isOverLimit: limits.run(on: day, km: nil, most: nil, effort: nil, isRace: true))
+            )
+        }
+        if !active.isEmpty, let from = known.history.from {
+            // Somebody who only walks has no other training days, so a break is one from walking too.
+            let days = runs.trainingDays + lifts.days + runs.walkDays
+            let state = cardState(
+                isRun: false, off: TimeOff.last(in: days, today: today, config: config), \.affectsRunning)
+            func next(_ kind: RecordRow.Active) -> Int? {
+                let these = active.filter {
+                    if case .active(kind, _) = $0.row.value { true } else { false }
+                }
+                return config.nextMinutes(these.map(\.session), today: today, state: state)
+            }
+            var card = RecordCard(
+                key: .walksAndRides, today: today, exercise: nil, unit: unit, distances: distances,
+                rows: active.map(\.row))
+            let minutes = config.weeklyMinutes(
+                active.map(\.session), historyStart: from, today: today, state: state)
+            card.now = minutes.recent.map { _ in .weekly(minutes) }
+            let (walk, ride) = (next(.walk), next(.ride))
+            if walk != nil || ride != nil { card.next = .active(walk: walk, ride: ride) }
+            card.pausedBy = soreForRunning
+            card.recent = card.rows.count {
+                (0..<config.recentDays).contains(today.days(since: $0.day))
+            }
+            if card.now != nil || card.next != nil { cards.append(card) }
+        }
+
+        // MARK: Longest run
+        let longest = config.longestRuns(runs.distances, today: today)
+        if let first = longest.first {
+            // A longer one that the user took out stays in sight, to bring it back.
+            let out = runs.distances.filter { $0.answer == false && $0.meters > first.meters }
+            let rows = (longest + out).sorted { ($0.day, $0.workoutID) < ($1.day, $1.workoutID) }
+                .compactMap { runs.byID[$0.workoutID] }.map { run in
+                    RecordRow(
+                        id: run.id.text, day: run.day, value: .distance(km: run.km ?? 0),
+                        method: run.isIndoor == true ? .treadmill : .watch, isRace: run.isRace,
+                        origin: .recorded, note: nil, answer: run.answer.now,
+                        answerBefore: run.answer.before, place: nil, about: run.id)
+                }
+            var card = RecordCard(
+                key: .longestRun, today: today, exercise: nil, unit: unit, distances: distances, rows: rows)
+            card.bestID = first.workoutID
+            cards.append(card)
+        }
+
+        // MARK: Times
         /// By the run. The longest distance stands for all of it.
         var questions: [String: (key: RecordKey, row: RecordRow, comparedWith: Int?)] = [:]
         var unplaced: Set<String> = []
@@ -214,7 +346,9 @@ public struct RecordLog: Sendable {
                         answer: run?.answer.now, answerBefore: run?.answer.before, place: run?.place,
                         about: run?.id)
                 }
-                var card = RecordCard(key: key, today: today, exercise: nil, unit: unit, rows: rows)
+                var card = RecordCard(
+                    key: key, today: today, exercise: nil, unit: unit, distances: distances,
+                    rows: rows)
                 let run = runRecords.card(distance, treadmill: isTreadmill, today: today, state: runState)
                 card.bestID = (run.bestInYear ?? run.best)?.id
                 (card.change, card.isStart) = (run.lately, run.isStartingPoint)
@@ -289,10 +423,11 @@ public struct RecordLog: Sendable {
             }
             var card = RecordCard(
                 key: .lift(id), today: today, exercise: (exercise.name, exercise.rules.equipment), unit: unit,
-                rows: rows)
+                distances: distances, rows: rows)
             let areas = exercise.rules.areas
             let lift = liftBests.card(
-                id, book: lifting.book, today: today, state: cardState(isRun: false) { areas[$0] != nil })
+                id, book: lifting.book, today: today,
+                state: cardState(isRun: false, off: timeOff) { areas[$0] != nil })
             card.repBests = lift.repBests
             let heaviest = lift.repBests.first
             // A hold has no rep bests: it is the longest one with the most weight.
@@ -334,22 +469,23 @@ public struct RecordLog: Sendable {
             }
             guard !rows.isEmpty else { continue }
             var card = RecordCard(
-                key: .jump(kind, method), today: today, exercise: nil, unit: unit, rows: rows)
+                key: .jump(kind, method), today: today, exercise: nil, unit: unit, distances: distances,
+                rows: rows)
             let jump = jumpRecords.card(kind, method, today: today, state: runState)
             card.bestID = (jump.bestInYear ?? jump.best)?.id
             (card.change, card.isStart) = (jump.lately, jump.isStartingPoint)
             card.pausedBy = sore.first { $0.status.area.affectsRunning }?.id
             cards.append(card)
         }
-        for index in cards.indices {
+        for index in cards.indices where cards[index].recent == nil {
             cards[index].recent = cards[index].rows.count {
                 (0..<config.recentDays).contains(today.days(since: $0.day))
             }
         }
         // The same order each time, also for those done equally often.
         self.cards = cards.enumerated().sorted {
-            ($1.element.recent, $0.element.order, $0.offset) < (
-                $0.element.recent, $1.element.order, $1.offset
+            ($1.element.recent ?? 0, $0.element.order, $0.offset) < (
+                $0.element.recent ?? 0, $1.element.order, $1.offset
             )
         }.map(\.element)
 
@@ -416,7 +552,7 @@ public struct RecordLog: Sendable {
             else { continue }
             let areas = rules[mark.exerciseID]?.areas ?? [:]
             say(line, of: day, from: day) { areas[$0] != nil }
-            let state = cardState(isRun: false) { areas[$0] != nil }
+            let state = cardState(isRun: false, off: timeOff) { areas[$0] != nil }
             guard isNew(day), !state.isSore, !state.isIll else { continue }
             let answer = lifts.answer(id, mark.exerciseID).now
             notes[lift.id] = RecordNote(
@@ -432,8 +568,9 @@ extension RecordCard {
     fileprivate var order: Int {
         switch key {
         case .lift: 0
-        case .run: 1
+        case .easyRuns, .walksAndRides, .run: 1
         case .jump: 2
+        case .longestRun: 3
         }
     }
 }
@@ -458,6 +595,8 @@ private struct RunsOnRecord {
         let efforts: SavedRunEffort?
         /// So long after it the app first knew its times.
         let secondsUntilRead: Double
+        /// From start to end.
+        let seconds: Double
 
         /// The first day on which something could be said about it.
         var readOn: LocalDate { day.adding(days: max(0, Int(secondsUntilRead / 86_400))) }
@@ -468,10 +607,12 @@ private struct RunsOnRecord {
     let byID: [String: Run]
     /// Of runs, rides and everything else but walks.
     let trainingDays: [LocalDate]
+    let walkDays: [LocalDate]
 
     init(_ reading: RecordReading) {
         let workouts = reading.workouts
         trainingDays = workouts.filter { $0.body.counts && $0.body.type != "walk" }.map(\.body.day.date)
+        walkDays = workouts.filter { $0.body.counts && $0.body.type == "walk" }.map(\.body.day.date)
         let runs = workouts.filter { $0.body.counts && $0.body.type == "run" }
             .sorted { ($0.body.endedAt, $0.id) < ($1.body.endedAt, $1.id) }
         let ofDay = Dictionary(grouping: runs, by: \.body.day.date)
@@ -503,9 +644,42 @@ private struct RunsOnRecord {
                 isRace: replies.isTrue(Question.wasRace, run.id), answer: replies.isRecord(run.id),
                 isIndoor: known ?? place.map { $0 == .treadmill }, place: place,
                 efforts: isWrong ? nil : read?.body,
-                secondsUntilRead: read?.editedAt.date.timeIntervalSince(run.body.endedAt.date) ?? 0)
+                secondsUntilRead: read?.editedAt.date.timeIntervalSince(run.body.endedAt.date) ?? 0,
+                seconds: run.body.endedAt.date.timeIntervalSince(run.body.startedAt.date))
         }
         byID = Dictionary(all.map { ($0.id.text, $0) }) { $1 }
+    }
+
+    /// Every run, for how far it was. 0 is a distance that nobody knows, or one that nobody can run in that time.
+    var distances: [RunEffort] {
+        all.map { run in
+            let km = run.km ?? 0
+            let isPossible = run.seconds >= RecordConfig().fastestPace * km
+            return RunEffort(
+                workoutID: run.id.text, day: run.day, isIndoor: run.isIndoor,
+                meters: isPossible ? km * 1000 : 0, stretches: BestStretches(isTrusted: false, times: [:]),
+                answer: run.answer.now)
+        }
+    }
+
+    /// Easy and long runs, as the rules for pace count them, of the days that those look at. Oldest first. One of an
+    /// unknown place isn't here, because road and treadmill never mix.
+    func easy(_ known: Known) -> [(id: RecordID, isIndoor: Bool, effort: EasyEffort)] {
+        let workouts = Dictionary(known.workouts.map { ($0.id, $0.body) }) { $1 }
+        return known.history.runs.sorted { ($0.start, $0.id) < ($1.start, $1.id) }.compactMap { run in
+            guard run.kind != .race, run.kind != .quality,
+                run.kind != nil || (run.effort?.value ?? 0) < known.config.training.hardEffort,
+                known.log[run.day]?.possibleRaceKm != run.km,
+                let id = known.runRecords[run.id], let indoor = byID[id.text]?.isIndoor,
+                let workout = workouts[id]
+            else { return nil }
+            return (
+                id, indoor,
+                EasyEffort(
+                    day: run.day, minutes: workout.activeMin ?? 0, meters: run.km * 1000,
+                    heartRate: workout.avgHR)
+            )
+        }
     }
 
     func efforts(isOverLimit: (Run) -> Bool) -> [RunEffort] {
