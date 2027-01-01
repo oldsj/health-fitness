@@ -74,7 +74,7 @@ export async function restoreTest(
     );
     await checkPhone(world, host, token, keys.operator);
     step("an invented phone gets in, and not into the operator's part");
-    const file = readFileSync(join(release.server, "../vectors/store/export-9.json"), "utf8");
+    const file = readFileSync(join(release.server, "../vectors/store/export-10.json"), "utf8");
     const { records } = parse(file, "the file with invented records");
     const changes = records.map((record: Loose) => ({ base_version: 0, record }));
     const { cursor, results } = await sync(as, { store_id, cursor: 0, changes });
