@@ -1110,7 +1110,7 @@ extension Limits {
 
 extension DayLog {
     /// Adds a workout as if it had been done as planned, to look at the days after it.
-    mutating func add(planned workout: Workout, on day: LocalDate, config: TrainingConfig) {
+    fileprivate mutating func add(planned workout: Workout, on day: LocalDate, config: TrainingConfig) {
         var entry = TrainingDay(day: day)
         entry.kinds = [workout.kind: 1]
         entry.isTraining = workout.isTraining(config)

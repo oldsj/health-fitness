@@ -2,7 +2,7 @@
 //! and no network, so the same input gives the same answer on every device.
 //!
 //! So far this is the training log, made out of single workouts, what a sore spot allows today, and
-//! with every other rule what the day may hold at most, and each day after it. And `WeekCheck` says for
+//! with every other rule what the day may hold at most. And `WeekCheck` says for
 //! each day of a week that is given whether it fits. The app doesn't use it yet: it still asks the
 //! Swift package `packages/Core`, and `make core-rust` checks that both answer alike.
 //! docs/architecture.md says what is still missing here.
@@ -15,7 +15,6 @@
 
 extern crate alloc;
 
-mod ahead;
 mod caution;
 mod config;
 mod daily;
@@ -35,7 +34,6 @@ mod week;
 mod wellbeing;
 mod workout;
 
-pub use ahead::DaysAhead;
 pub use caution::{
     Caution, CautionSign, Recovery, RecoveryBand, RecoveryCaution, RecoveryScore, RecoveryStatus,
 };

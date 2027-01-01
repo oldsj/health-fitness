@@ -226,15 +226,6 @@ pub(crate) fn passed_after(days: &[WellbeingDay], today: Day) -> Vec<WellbeingDa
     days
 }
 
-/// How many easy days come after that many days of being sick.
-pub(crate) fn easy_days_after(days_ill: i64) -> i64 {
-    if days_ill >= LONG_ILL_DAYS {
-        EASY_DAYS_AFTER_LONG
-    } else {
-        1
-    }
-}
-
 /// The latest answer, and at the same moment the more careful one.
 fn answer(versions: &[&WellbeingDay]) -> Option<(Moment, Feel)> {
     versions.iter().filter_map(|it| it.feel).max()
