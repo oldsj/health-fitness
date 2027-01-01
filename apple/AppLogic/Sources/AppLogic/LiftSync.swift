@@ -81,6 +81,12 @@ extension Clocks? {
         let isIn = ends.map { abs($0) < LiftSession.secondsOfOneSet }
         return isIn[0] == isIn[1] ? isIn[0] : nil
     }
+
+    /// So much time is between them, as well as the clocks are known.
+    func seconds(here: Date, there: Date) -> Double {
+        let ahead = self?.ahead.map { ($0.lowerBound + $0.upperBound) / 2 } ?? 0
+        return abs(here.timeIntervalSince(there) + ahead)
+    }
 }
 
 /// What a device remembers of all this.

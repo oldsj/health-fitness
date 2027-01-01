@@ -255,6 +255,31 @@ func aSetThatMayBeAnotherIsAskedAbout(seconds: Double, offset: Double) async thr
     try two.expectTheSame("two sets")
 }
 
+/// The watch still showed the first set when the second was tapped there too, some time after the phone. So the question is
+/// about the second, and "two" never makes a third out of it.
+@Test(arguments: [true, false])
+func aLateTapOnTheOneBehindIsAboutTheNextSet(areOne: Bool) async throws {
+    let two = try await bothLifting()
+    try two.skipWarmUps()
+    two.isConnected = false
+    try two.log(on: two.phone)
+    try two.wait(120)
+    two.clock += 2
+    let second = try two.log(on: two.phone)
+    two.clock += 30
+    try two.log(on: two.watch)
+    try two.meet()
+    let twice = try #require(two.phone.flow.loggedTwice)
+    #expect(twice.first.set == second.id && twice.countAsOne && two.doneSets == 2)
+    #expect(two.watch.flow.loggedTwice == twice)
+    two.clock += 2
+    #expect(try two.phone.tap(at: two.clock) { try $0.settle(twice, areOne: areOne, now: $1) })
+    try two.meet()
+    // If it wasn't the second, it may still be the first.
+    #expect(two.doneSets == 2 && (two.watch.flow.loggedTwice == nil) == areOne)
+    try two.expectTheSame("the second set")
+}
+
 /// The watch showed the set after the one that the user had done, and they tapped there as well.
 @Test func oneSetLoggedAsTwoIsAskedAbout() async throws {
     let two = try await bothLifting()

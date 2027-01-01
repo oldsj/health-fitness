@@ -16,6 +16,8 @@ public struct LoggedTwice: Equatable, Sendable {
 extension LiftSession {
     /// Not even with a rest of 15 seconds between them is a set done this soon after another one.
     static let secondsOfOneSet = 15.0
+    /// Somebody who taps one set on both devices has done so within a minute.
+    static let secondsOfALateTap = 60.0
 
     /// What the times say about the logs of the two devices.
     ///
@@ -37,6 +39,19 @@ extension LiftSession {
         }
         /// Both tapped it for the same set. One of them counts as the next by now, because of what else its device did.
         func wereForOne(_ a: Log, _ b: Log) -> Bool { known(a.result.setID) == known(b.result.setID) }
+        func seconds(_ a: Log, _ b: Log) -> Double {
+            let (here, there) = a.device == device ? (a, b) : (b, a)
+            return clocks.seconds(here: here.at.date, there: there.at.date)
+        }
+        /// One device was a set behind, and the same set was tapped on it some time later. So that tap is nearer to the
+        /// other device's next set than to the one that it was logged for, and that is what to ask about.
+        func nearer(than pair: Unsure) -> (Log, Log)? {
+            let most = min(seconds(pair.first, pair.second), Self.secondsOfALateTap)
+            let others = [pair.first, pair.second].flatMap { log in
+                logged.filter { areOpen($0, log) && seconds($0, log) < most }.map { ($0, log) }
+            }
+            return others.min { seconds($0.0, $0.1) < seconds($1.0, $1.1) }
+        }
         var (one, ask): ([(Log, Log)], [LoggedTwice]) = ([], [])
         for pair in unsure {
             // One device was behind and still showed a set that was done. The other one logged this set as the next.
@@ -47,6 +62,8 @@ extension LiftSession {
                 one.append((pair.first, pair.second))
             } else if let next {
                 one.append(next)
+            } else if let (other, log) = nearer(than: pair) {
+                ask.append(LoggedTwice(first: other, second: log, countAsOne: true))
             } else {
                 ask.append(LoggedTwice(first: pair.first, second: pair.second, countAsOne: true))
             }

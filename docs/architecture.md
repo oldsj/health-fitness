@@ -346,10 +346,15 @@ Two lifts of *different* workouts, started out of reach, both stay.
 |---|---|---|
 | Of the same planned set | One | Count as one, and the user is asked |
 | The same, but one of them counts as the next set by now, because of what else its device logged | Count as two, and the user is asked | Count as two, and the user is asked |
-| Of the same planned set, and one of them is that close to the log of another set on the other device | One with that other log | |
+| Of the same planned set, and one of them is nearer to the log of another set on the other device | One with that other log | If that is under a minute away, the user is asked about that other set, which was logged on both. Otherwise about this one |
 | Of different sets, each the only log of its set | Count as two, and the user is asked. Somebody may be catching up | Two |
 
-So one case isn't asked about: out of reach, one device is a set behind, and the user taps the same set on both 15 seconds or more apart. To the app that looks just like two sets.
+**Known limits:**
+
+- A second tap for the same set, 15 seconds or more later, on a device that already shows the next one: it is that next set, as the button said. To the app that looks just like two sets.
+- Two real sets within 15 seconds, one tapped on each device, count as one. Nobody rests that little, but somebody may be catching up on taps. Logged on one device they are always two.
+- If the clock of a device is set during a lift, the app may ask about two logs that it could have told apart, until the two have talked again.
+- A watch app from before this, beside a new phone, shows a lift that was started on both as two until it is updated.
 
 The clocks of a phone and its watch are nearly the same, but nobody promises that. Each message has the time that it was sent, by its sender's clock, and it can't arrive before that. So each one says how far the other clock is ahead at least, and what the other device found says how much it is at most (`Clocks`). A message each way that didn't have to wait gives that to a second. Until then no two logs are taken as one by their times, and the user is asked instead. Only the device that knows says so, in [a fact](#one-lift-with-two-starts), and reading a lift never looks at a clock again.
 
