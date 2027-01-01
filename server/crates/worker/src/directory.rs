@@ -36,6 +36,11 @@ const NOTICE_DAYS: i64 = 30;
 const MAX_MESSAGES: i64 = 300;
 const MAX_PROPOSALS: i64 = 30;
 
+/// When a yes or a no was saved: always later than the one before, also if the clock stands still or steps back.
+/// So what a phone saw earlier never fits again.
+const LATER: &str =
+    "max(excluded.since, strftime('%Y-%m-%dT%H:%M:%fZ', claude.since, '+0.001 seconds'))";
+
 const TABLES: &str = "
   -- store_id: the store in use. copy_of: whose data this is a copy of, made to look at a backup.
   CREATE TABLE IF NOT EXISTS user (
@@ -383,10 +388,12 @@ impl Directory {
             return refuse(409, "changed");
         }
         self.db.run(
-            "INSERT INTO claude (user_id, list, share_json, since)
-             VALUES (?1->>'user', ?1->>'list', ?1->>'share', ?1->>'now')
-             ON CONFLICT (user_id) DO UPDATE SET
-               list = excluded.list, share_json = excluded.share_json, since = excluded.since",
+            &format!(
+                "INSERT INTO claude (user_id, list, share_json, since)
+                 VALUES (?1->>'user', ?1->>'list', ?1->>'share', ?1->>'now')
+                 ON CONFLICT (user_id) DO UPDATE SET
+                   list = excluded.list, share_json = excluded.share_json, since = {LATER}"
+            ),
             ids,
         )?;
         self.claude(user_id)
@@ -396,10 +403,12 @@ impl Directory {
     /// is noticed. Nothing is left of a user who is gone.
     fn stop_claude(&self, user_id: &str) -> Outcome {
         self.db.run(
-            "INSERT INTO claude (user_id, list, share_json, since)
-             SELECT id, 0, '[]', ?1->>'now' FROM user WHERE id = ?1->>'user'
-             ON CONFLICT (user_id) DO UPDATE SET
-               list = 0, share_json = '[]', since = excluded.since, asked_at = NULL",
+            &format!(
+                "INSERT INTO claude (user_id, list, share_json, since)
+                 SELECT id, 0, '[]', ?1->>'now' FROM user WHERE id = ?1->>'user'
+                 ON CONFLICT (user_id) DO UPDATE SET
+                   list = 0, share_json = '[]', since = {LATER}, asked_at = NULL"
+            ),
             json!({ "user": user_id, "now": time(now()) }),
         )
     }
