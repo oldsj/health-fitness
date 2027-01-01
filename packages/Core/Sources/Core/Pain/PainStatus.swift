@@ -147,14 +147,16 @@ extension PainStatus {
 
     /// A healing bone rules out a race the way `worse` does. Otherwise only what someone qualified
     /// said holds, and "no speed" means no race.
-    private static func raceLimits(_ fold: PainFold, _ context: PainContext) -> Limits {
+    ///
+    /// - Parameter isToday: Otherwise a later day, and the runs of 7 days are others by then.
+    private static func raceLimits(_ fold: PainFold, _ context: PainContext, isToday: Bool = true) -> Limits {
         let visit = fold.limits(on: fold.day)
         var limits = Limits()
         if fold.tissue == .boneStress || visit?.noSpeed == true { limits.blockedRuns = .all }
         // For the whole day, so a warm-up counts too.
         limits.maxRunKm = visit?.longestRunKm.map { context.log.left(of: $0, on: fold.day) }
         limits.runsPerWeek = visit?.runsPerWeek
-        if limits.isWeekFull(on: fold.day, context.log) { limits.blockedRuns = .all }
+        if isToday, limits.isWeekFull(on: fold.day, context.log) { limits.blockedRuns = .all }
         limits.noHills = visit?.noHills == true
         return limits
     }
@@ -236,7 +238,8 @@ extension PainStatus {
         }
         if !allowsQuality { limits.blockedRuns.insert(.quality) }
         if needsCheckIn { limits.blockedRuns.formUnion(.hard) }
-        limits.blockedRuns.formUnion(raceLimits(fold, context).blockedRuns.intersection(.race))
+        limits.blockedRuns.formUnion(
+            raceLimits(fold, context, isToday: isToday).blockedRuns.intersection(.race))
 
         // How far.
         limits.maxRunKm = visit?.longestRunKm

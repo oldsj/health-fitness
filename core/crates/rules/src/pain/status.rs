@@ -89,7 +89,7 @@ impl PainStatus {
         if is_open_for_runs {
             limits.tighten(&run_limits(fold, context, Some(Today { needs_check_in })));
             later_limits.tighten(&run_limits(fold, context, None));
-            race.tighten(&race_limits(fold, context));
+            race.tighten(&race_limits(fold, context, true));
         }
 
         PainStatus {
@@ -170,7 +170,9 @@ fn suggestions(fold: &PainFold, context: &Context) -> Vec<Suggestion> {
 
 /// A healing bone rules out a race the way `worse` does. Otherwise only what someone qualified said
 /// holds, and "no speed" means no race.
-fn race_limits(fold: &PainFold, context: &Context) -> Limits {
+///
+/// Without `is_today` for a later day: the runs of 7 days are others by then.
+fn race_limits(fold: &PainFold, context: &Context, is_today: bool) -> Limits {
     let visit = fold.limits_on(fold.day);
     let mut limits = Limits {
         // For the whole day, so a warm-up counts too.
@@ -183,7 +185,7 @@ fn race_limits(fold: &PainFold, context: &Context) -> Limits {
     };
     if fold.tissue == Tissue::BoneStress
         || visit.is_some_and(|it| it.no_speed)
-        || limits.is_week_full(fold.day, context.log)
+        || (is_today && limits.is_week_full(fold.day, context.log))
     {
         limits.blocked_runs = RunKinds::ALL;
     }
@@ -288,7 +290,10 @@ fn run_limits(fold: &PainFold, context: &Context, today: Option<Today>) -> Limit
     if today.as_ref().is_some_and(|today| today.needs_check_in) {
         limits.blocked_runs.add(RunKinds::HARD);
     }
-    if race_limits(fold, context).blocked_runs.has(RunKinds::RACE) {
+    if race_limits(fold, context, today.is_some())
+        .blocked_runs
+        .has(RunKinds::RACE)
+    {
         limits.blocked_runs.add(RunKinds::RACE);
     }
 

@@ -475,17 +475,39 @@ private func fine(_ day: LocalDate = today) -> Today {
         #expect(quality(today) == 1 && quality(wednesday) == 2)
     }
 
-    @Test func aRaceIsOneOfTheRunsOfAWeek() {
-        // Tuesday's run, and a race today. Sunday would be the third one in 7 days.
-        func sunday(_ runsPerWeek: Int) -> WorkoutKind? {
-            let pick = told(runsPerWeek, nil) {
-                $0.targets = WeekTargets(.finish, raceDay: today, raceKm: 5)
-                $0.runs.removeAll { [1, 5].contains(today.days(since: $0.day)) }
-            }
-            return pick.week[today.adding(days: 2)]?.main.kind
+    /// A real goal of 5 km today or later this week, with Tuesday's run done.
+    private func raceWeek(_ runsPerWeek: Int, _ kind: WorkoutKind? = nil, raceIn days: Int) -> Recommendation
+    {
+        told(runsPerWeek, kind) {
+            $0.race = RaceGoal(km: 5, day: today.adding(days: days), setOn: today.adding(days: -40))
+            $0.race?.mix = Mix(easy: 4)
+            $0.runs.removeAll { [1, 5].contains(today.days(since: $0.day)) }
         }
-        #expect(sunday(3)?.isRun == true)
-        #expect(sunday(2)?.isRun == false)
+    }
+
+    /// The runs from today on, the race among them, in days from today.
+    private func runsAhead(_ pick: Recommendation) -> [Int] {
+        pick.week.days.filter { $0.day >= today && $0.main.kind.isRun }.map { $0.day.days(since: today) }
+    }
+
+    @Test func aRaceIsOneOfTheRunsOfAWeek() {
+        // The day after it is for rest. Sunday would be the third run in 7 days.
+        #expect(runsAhead(raceWeek(3, raceIn: 0)) == [0, 2])
+        #expect(runsAhead(raceWeek(2, raceIn: 0)) == [0])
+    }
+
+    @Test func aRaceKeepsItsPlaceInTheWeek() {
+        // Another run before Sunday would rule it out. That stays the user's choice.
+        #expect(runsAhead(raceWeek(2, raceIn: 2)) == [2] && raceWeek(2, .easy, raceIn: 2).isByHand)
+        #expect(runsAhead(raceWeek(3, raceIn: 2)).count == 2)
+    }
+
+    @Test func afterARaceTheWeekHasRestAndThenOnlyEasyRuns() {
+        var history = steadyRunner()
+        history.targets = WeekTargets(.finish, raceDay: today, raceKm: 5)
+        let week = pick(history).week
+        #expect(week[today]?.main.kind == .race && week[today.adding(days: 1)]?.main.kind == .rest)
+        #expect(week[today.adding(days: 2)]?.main.kind.isHardRun == false)
     }
 
     @Test func aBoneGetsOneLightQualityRunAWeekAlsoByHand() {

@@ -101,6 +101,9 @@ struct WeekLayout {
     var restDayBetweenRuns = false
     var runsPerWeek: Int?
     var qualityPerWeek: Int?
+    /// How many runs the 6 days before the race still have room for, so that it is no run too many itself. `nil`
+    /// without such a limit.
+    var runsToRace: Int?
 
     /// What a level asks for on top of the rules. It comes before runs and rides, and after lifts.
     struct Wants {
@@ -212,6 +215,8 @@ struct WeekLayout {
         /// Of these days so far. Also what the week doesn't owe: a race, and what the user chose for today.
         var runs = 0
         var quality = 0
+        /// Of `runs`, the ones in the 6 days before the race.
+        var toRace = 0
         var usedLightLegs = false
     }
 
@@ -240,11 +245,18 @@ struct WeekLayout {
         if cell.hasRun {
             if restDayBetweenRuns, state.before.hasRun { broken.append(.dailyRules) }
             if let runsPerWeek, day.runsBefore + state.runs >= runsPerWeek { broken.append(.dailyRules) }
+            if let runsToRace, isInWeekToRace(day.date), state.toRace >= runsToRace {
+                broken.append(.dailyRules)
+            }
         }
         if cell.has(.quality), let qualityPerWeek, day.qualityBefore + state.quality >= qualityPerWeek {
             broken.append(.dailyRules)
         }
         return broken
+    }
+
+    private func isInWeekToRace(_ date: LocalDate) -> Bool {
+        raceDay.map { (1...6).contains($0.days(since: date)) } ?? false
     }
 
     private func next(_ cell: Cell, on index: Int, after state: State) -> State {
@@ -255,6 +267,7 @@ struct WeekLayout {
             guard kind != .rest else { return }
             state.remaining[kind] = max(0, state.remaining[kind] - 1)
             if kind.isRun { state.runs += 1 }
+            if kind.isRun, isInWeekToRace(days[index].date) { state.toRace += 1 }
             if kind == .quality { state.quality += 1 }
             kinds.insert(kind)
         }

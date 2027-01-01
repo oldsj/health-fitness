@@ -84,6 +84,8 @@ final class WeekPlanner: Sendable {
         var jointWeekKm: Double?
         /// A healing bone starts the run-walk table at its first week.
         var healing: (since: LocalDate, openedOn: LocalDate)?
+        /// How many runs someone qualified allows in the 7 days up to the race, with the race. `nil` unless it is near.
+        var runsWithRace: Int?
         /// Hard parts go by feel before this day, because of a sore spot.
         var feelBefore: LocalDate?
     }
@@ -367,8 +369,19 @@ final class WeekPlanner: Sendable {
             if !ask.kept.isEmpty, ask.kept == usualWeek { other.kept = normal.usualWeek }
             owed.lift = normal.layout(other).solve().cells.count(where: \.hasLift)
         }
+        // With the race in it, for the easy days after it.
+        var log = log
+        let days = left.map { date in
+            let made = layoutDay(date, ask, owed, longRunDays: longRunDays, planned: log)
+            if made.fixed?.has(.race) == true,
+                let race = workout(.race, on: date, Limits(), minutes: nil, log)
+            {
+                log.add(planned: race, on: date, config: config.training)
+            }
+            return made
+        }
         var layout = WeekLayout(
-            days: left.map { layoutDay($0, ask, owed, longRunDays: longRunDays) },
+            days: days,
             maxTrainDays: config.plan.maxTrainDays, maxDaysInRow: config.training.maxDaysInRow)
         layout.owed = owed
         layout.done = done.mix
@@ -388,6 +401,7 @@ final class WeekPlanner: Sendable {
         layout.restDayBetweenRuns = bounds.later.restDayBetweenRuns
         layout.runsPerWeek = bounds.later.runsPerWeek
         layout.qualityPerWeek = bounds.later.qualityPerWeek
+        layout.runsToRace = runsToRace
         if protectsHardRuns, !ask.isByHand, let without = withoutMissed(layout.days[0]) {
             let open = layout
             layout.protect(without.layout(ask, protectsHardRuns: false).solve().cells, hold?.planned ?? [:])
@@ -445,8 +459,17 @@ final class WeekPlanner: Sendable {
             trained: entry.usesTrainingDay, isOnlyOther: entry.isOnlyOther == true)
     }
 
+    /// How many runs may still come before the race, under what someone qualified said of 7 days.
+    private var runsToRace: Int? {
+        guard let most = bounds.runsWithRace, let raceDay = targets?.raceDay, raceDay > day,
+            limits(on: raceDay, log).allows(.race)
+        else { return nil }
+        return max(0, most - 1 - log.runsInWeek(on: raceDay, asOf: day))
+    }
+
+    /// - Parameter planned: The log with the race, once it is before `date`.
     private func layoutDay(
-        _ date: LocalDate, _ ask: Ask, _ owed: Mix, longRunDays: Set<LocalDate>
+        _ date: LocalDate, _ ask: Ask, _ owed: Mix, longRunDays: Set<LocalDate>, planned ahead: DayLog
     ) -> WeekLayout.Day {
         let isToday = date == day
         // A short run isn't it, and today can still have all that it was for.
@@ -478,7 +501,7 @@ final class WeekPlanner: Sendable {
                 if hasTrained || entry.runs > 0 { result.done = before(entry, row: 0) }
             }
         }
-        let limits = isToday ? ask.limits ?? self.limits(on: date, log) : self.limits(on: date, log)
+        let limits = isToday ? ask.limits ?? self.limits(on: date, log) : self.limits(on: date, ahead)
         if date == targets?.raceDay, result.fixed == nil, limits.allows(.race) { result.fixed = Cell(.race) }
         guard result.isFree else { return result }
 

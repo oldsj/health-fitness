@@ -216,7 +216,7 @@ final class Decision {
         let rules = normalRules
         planner = .at(level) { [saved, past, targets] in
             WeekPlanner(
-                day: day, log: log, bounds: Self.bounds(rules, pain, log, config),
+                day: day, log: log, bounds: Self.bounds(rules, pain, log, config, raceDay: targets?.raceDay),
                 startWeek: rules.startWeek, saved: saved, past: past, targets: targets,
                 daysOff: today.daysOff, choice: today.choice, planBefore: planBefore,
                 ask: Self.ask(rules, today.minutes ?? config.plan.freeDay(day)?.minutes, config),
@@ -304,9 +304,18 @@ final class Decision {
     }
 
     static func bounds(
-        _ rules: DailyRules, _ pain: [PainRecord], _ log: DayLog, _ config: Config
+        _ rules: DailyRules, _ pain: [PainRecord], _ log: DayLog, _ config: Config,
+        raceDay: LocalDate? = nil
     ) -> WeekPlanner.Bounds {
         var bounds = WeekPlanner.Bounds(later: rules.later)
+        // Near enough to share 7 days with this week or, on a Sunday, the next one.
+        if let raceDay, (1...13).contains(raceDay.days(since: rules.day)) {
+            bounds.runsWithRace = zip(pain, rules.pain).compactMap { record, status in
+                // It may have ended by then.
+                status.raceLimits.runsPerWeek == nil
+                    ? nil : record.status(on: raceDay, log: log, config: config).raceLimits.runsPerWeek
+            }.min()
+        }
         for status in rules.pain where status.area.affectsRunning {
             // While one is open, its two weeks have yet to start.
             let from = status.state == .resolved ? status.since : rules.day
