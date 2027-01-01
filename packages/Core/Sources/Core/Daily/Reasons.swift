@@ -398,11 +398,34 @@ extension Decision {
             case .sign(.swelling): return "\(yours) is swollen"
             default: return "\(yours) is getting worse"
             }
-        case .watch: return "\(yours) is still settling"
+        case .watch: return enoughRuns(spot.limits, spot) ?? "\(yours) is still settling"
         case .managed, .resolved:
+            if let enough = enoughRuns(spot.limits, spot) { return enough }
             return spot.limits.allowsNoRun
                 ? "\(yours) needs a day between runs" : "\(yours) isn't ready for hard running yet"
         }
+    }
+
+    /// The last 7 days have had as many runs as a sore spot may have, or may have had them. `nil` while there is
+    /// room for one.
+    private func enoughRuns(_ limits: Limits, _ spot: PainStatus) -> String? {
+        guard let times = limits.runsPerWeek, limits.isWeekFull(on: day, log) else { return nil }
+        // Only what someone qualified said holds for a race too.
+        let isTold = spot.raceLimits.runsPerWeek == times
+        let most =
+            isTold
+            ? "You were told to run at most \(times == 1 ? "once" : "\(times) times") a week"
+            : "For now \(spot.area.yours) is ready for at most \(times) runs a week"
+        let open = log.openDays(before: day).filter { log[$0]?.runs ?? 0 == 0 }
+        guard log.runsInWeek(on: day) - open.count < times else {
+            return "\(most), and you\(isTold ? " have" : "'ve had them")"
+        }
+        let missing =
+            open.count > 1
+            ? "some days haven't"
+            : open.first == day.adding(days: -1)
+                ? "yesterday hasn't" : "\(open.first?.weekdayName ?? "a day") hasn't"
+        return "\(most), and \(missing) synced yet"
     }
 
     /// The two that say the most.
@@ -704,10 +727,7 @@ extension Decision {
     private func noRace(_ race: Workout, _ spot: PainStatus) -> String {
         let limits = spot.raceLimits
         if spot.isToldNoSpeed == true { return "You were told not to run fast on \(spot.area.yours) yet." }
-        if let times = limits.runsPerWeek, limits.isWeekFull(on: day, log) {
-            return
-                "You were told to run at most \(times == 1 ? "once" : "\(times) times") a week, and you have."
-        }
+        if let enough = enoughRuns(limits, spot) { return "\(enough)." }
         guard limits.blockedRuns.isEmpty, let left = limits.maxRunKm else {
             return line((soreSpot(spot), []))
         }

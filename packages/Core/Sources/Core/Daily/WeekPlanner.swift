@@ -463,10 +463,8 @@ final class WeekPlanner: Sendable {
         result.allowsTwo =
             free?.allowsTwo == true && level.week != .relaxed && held?.hasTwo(on: date) != false
         result.hasCaution = isToday && ask.hasCaution
-        for moved in log.days where (0...6).contains(date.days(since: moved.day)) {
-            result.runsBefore += moved.runs
-        }
-        result.qualityBefore = log.qualityInWeek(on: date)
+        result.runsBefore = log.runsInWeek(on: date, asOf: day)
+        result.qualityBefore = log.qualityInWeek(on: date, asOf: day)
         if isToday {
             result.fixed = ask.fixed.map { workouts in
                 // A ride that isn't part of the mix is the user's own on a day off.

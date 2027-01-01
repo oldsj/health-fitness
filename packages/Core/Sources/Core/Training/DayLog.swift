@@ -451,14 +451,32 @@ extension DayLog {
         return max(0, weekKm - done - Double(unknown) * weekKm / 7 - unseen)
     }
 
-    /// Runs in the 6 days before `day` and on it.
-    func runsInWeek(on day: LocalDate) -> Int { window(day, from: 6, to: 0).reduce(0) { $0 + $1.runs } }
+    /// Runs in the 6 days before `day` and on it. A day that hasn't synced may have had one.
+    ///
+    /// - Parameter today: For a later `day`. What nobody knows ends before it.
+    func runsInWeek(on day: LocalDate, asOf today: LocalDate? = nil) -> Int {
+        countInWeek(on: day, asOf: today, \.runs)
+    }
 
     /// The same for quality runs, with the unnamed ones that may have been one.
-    func qualityInWeek(on day: LocalDate) -> Int {
-        window(day, from: 6, to: 0).reduce(0) {
-            $0 + ($1.kinds[.quality] ?? 0) + $1.unnamed.count { $0.isHard != false }
+    func qualityInWeek(on day: LocalDate, asOf today: LocalDate? = nil) -> Int {
+        countInWeek(on: day, asOf: today) {
+            ($0.kinds[.quality] ?? 0) + $0.unnamed.count { $0.isHard != false }
         }
+    }
+
+    /// An open day counts as at least one, whatever was seen on it.
+    private func countInWeek(
+        on day: LocalDate, asOf today: LocalDate?, _ count: (TrainingDay) -> Int
+    ) -> Int {
+        window(day, from: 6, to: 0).reduce(0) { $0 + count($1) }
+            + openDays(before: day, asOf: today).count { self[$0].map(count) ?? 0 == 0 }
+    }
+
+    /// Of the 6 days before `day`, the ones that haven't synced. Today isn't over, so it is none of them, and
+    /// neither is a day from before anything is known.
+    func openDays(before day: LocalDate, asOf today: LocalDate? = nil) -> [LocalDate] {
+        (1...6).reversed().map { day.adding(days: -$0) }.filter { $0 < today ?? day && isOpen($0) }
     }
 
     /// The kind that an unnamed run looks like. A long one is clearly longer than the user's usual

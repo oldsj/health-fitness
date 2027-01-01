@@ -439,22 +439,29 @@ impl DayLog {
         (week_km - done - unknown as f64 * week_km / 7.0 - unseen).max(0.0)
     }
 
-    /// Runs on `day` and in the 6 days before it.
+    /// Runs on `day` and in the 6 days before it. A day that hasn't synced may have had one.
     pub(crate) fn runs_in_week(&self, day: Day) -> i64 {
-        self.window(day, 0..=6).map(|it| it.runs).sum()
+        self.count_in_week(day, |it| it.runs)
     }
 
     /// The same for quality runs, with the unnamed ones that may have been one.
     pub(crate) fn quality_in_week(&self, day: Day) -> i64 {
-        let maybe = |it: &TrainingDay| {
-            it.unnamed
-                .iter()
-                .filter(|run| run.is_hard != Some(false))
-                .count() as i64
-        };
-        self.window(day, 0..=6)
-            .map(|it| it.quality_runs + maybe(it))
-            .sum()
+        self.count_in_week(day, |it| {
+            let unnamed = it.unnamed.iter();
+            it.quality_runs + unnamed.filter(|run| run.is_hard != Some(false)).count() as i64
+        })
+    }
+
+    /// An open day before `day` counts as at least one, whatever was seen on it. `day` itself isn't over, so
+    /// only what was seen counts, and so it is before anything is known.
+    fn count_in_week(&self, day: Day, count: impl Fn(&TrainingDay) -> i64) -> i64 {
+        let days = (0..=6).map(|ago| day.plus(-ago));
+        days.map(|it| {
+            let seen = self.entry(it).map_or(0, &count);
+            let may_have_more = it < day && self.is_open(it);
+            seen.max(i64::from(may_have_more))
+        })
+        .sum()
     }
 
     /// The longest run of that day, races left out. `None` if there was none, or nobody knows.
@@ -532,5 +539,38 @@ impl DayLog {
         Some(ends.fold(0.0, |most, end| {
             self.km_without_races(end.plus(-6), end).max(most)
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DayLog, TrainingDay};
+    use crate::{Day, Limits, RunKinds, Sessions, TrainingConfig};
+
+    /// Unknown is not zero.
+    #[test]
+    fn a_day_that_has_not_synced_may_have_had_a_run() {
+        let monday = Day::parse("2026-03-02").unwrap();
+        let saturday = monday.plus(5);
+        let allows = |through: Day, most: i64| {
+            let from = Some(monday.plus(-60));
+            let config = TrainingConfig::default();
+            let mut log = DayLog::new(&Sessions::default(), from, through, None, &config);
+            log.days = [0, 2]
+                .map(|days| TrainingDay {
+                    runs: 1,
+                    ..TrainingDay::new(monday.plus(days))
+                })
+                .to_vec();
+            let mut limits = Limits {
+                runs_per_week: Some(most),
+                ..Limits::default()
+            };
+            limits.space_runs(saturday, &log);
+            !limits.blocked_runs.has(RunKinds::TRAINING)
+        };
+        assert!(allows(monday.plus(4), 3), "only today isn't over");
+        assert!(!allows(monday.plus(3), 3), "Friday may have had the third");
+        assert!(allows(monday.plus(3), 4));
     }
 }

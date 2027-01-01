@@ -437,6 +437,57 @@ private func fine(_ day: LocalDate = today) -> Today {
         #expect(!run(3).isByHand, "the week has had its three")
     }
 
+    /// Told to run at most so many times in 7 days, for a knee that is fine otherwise. Runs on Sunday and Tuesday,
+    /// and one on Thursday that may not have synced.
+    private func told(
+        _ runsPerWeek: Int, _ kind: WorkoutKind? = .easy, through: LocalDate = today,
+        _ change: (inout History) -> Void = { _ in }
+    ) -> Recommendation {
+        var history = steadyRunner(through: through)
+        change(&history)
+        history.pain = [
+            spot(
+                .knee, openedAgo: 10, mornings: 0, visit: visit(ago: 7, .init(runsPerWeek: runsPerWeek)),
+                in: history)
+        ]
+        var now = fine()
+        now.trainingThrough = through
+        return pick(history, kind, now)
+    }
+
+    /// Unknown is not zero.
+    @Test func aDayThatHasNotSyncedMayHaveHadARun() {
+        let wednesday = today.adding(days: -2)
+        let missing = told(3, through: wednesday)
+        #expect(missing.limits.allowsNoRun && !missing.isByHand)
+        let most = "You were told to run at most 3 times a week"
+        #expect(missing.reason.text.hasPrefix("\(most), and yesterday hasn't synced yet"))
+        let full = told(3)
+        #expect(full.limits.allowsNoRun)
+        #expect(full.leftOut?.first?.reason.text.hasSuffix("\(most), and you have.") == true)
+        // With room for it, or once it is known that there was none, the run stays.
+        #expect(told(4, through: wednesday).isByHand)
+        #expect(told(3) { $0.runs.removeAll { $0.day == today.adding(days: -1) } }.isByHand)
+        // The same for the one quality run of a bone.
+        func quality(_ through: LocalDate) -> Int {
+            derive(steadyRunner(through: through), config: Config()).log.qualityInWeek(on: today)
+        }
+        #expect(quality(today) == 1 && quality(wednesday) == 2)
+    }
+
+    @Test func aRaceIsOneOfTheRunsOfAWeek() {
+        // Tuesday's run, and a race today. Sunday would be the third one in 7 days.
+        func sunday(_ runsPerWeek: Int) -> WorkoutKind? {
+            let pick = told(runsPerWeek, nil) {
+                $0.targets = WeekTargets(.finish, raceDay: today, raceKm: 5)
+                $0.runs.removeAll { [1, 5].contains(today.days(since: $0.day)) }
+            }
+            return pick.week[today.adding(days: 2)]?.main.kind
+        }
+        #expect(sunday(3)?.isRun == true)
+        #expect(sunday(2)?.isRun == false)
+    }
+
     @Test func aBoneGetsOneLightQualityRunAWeekAlsoByHand() {
         // The quality run was on Tuesday, so Friday would be the second one. No run on Thursday, because a
         // bone needs a day between runs too.
