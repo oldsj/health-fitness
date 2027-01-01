@@ -33,6 +33,8 @@
             }
             claude = access?.last
             try? flow.forgetOld(now: .now)
+            // What is left of "Stop sending", once.
+            if claude?.stillOn == .canTryAgain { Task { await sendingHasStopped() } }
         }
 
         /// After everything that changed the day.
@@ -82,10 +84,14 @@
         }
         /// Also for "Try again" beside `ClaudeAccessState.stillOn`.
         func turnOffClaude() async { claude = await access?.turnOff() }
+        /// "I removed it", beside a warning with `canBeRemoved`.
+        func connectorIsRemoved(_ warning: ClaudeAccessState.StillOn) async {
+            claude = await access?.connectorIsRemoved(warning)
+        }
         /// Nobody would think of it after "Stop sending", and then Claude could go on reading what is there.
         func sendingHasStopped() async {
             let time = BackgroundTime()
-            await turnOffClaude()
+            claude = await access?.finishTurningOff()
             time.end()
         }
     }

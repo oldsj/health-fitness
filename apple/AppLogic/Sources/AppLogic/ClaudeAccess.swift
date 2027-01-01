@@ -60,17 +60,28 @@ public struct ClaudeAccessState: Equatable, Sendable {
     /// The app and the server have different lists, so this app can't ask for a yes. An update does it. Turning it off
     /// works.
     public let needsUpdate: Bool
+    /// More goes to the server by now than the user said yes to. Claude's suggestions and the answers to them are among
+    /// it, so nobody is asked about Claude before they said yes to that list, under "Your server".
+    public let needsNewList: Bool
     /// "Turn on" and the switches need it. `nil` means that nobody can say yes now.
     public let question: QuestionAboutClaude?
     /// The user stopped sending, and the server hasn't said since that Claude is off. Say it in place of everything else
     /// about Claude, and never show it as off.
     public let stillOn: StillOn?
+    /// `elsewhere`, or `nil`. Say it above everything else about Claude, whatever that is. Never the same as `stillOn`.
+    public let alsoOn: StillOn?
 
-    public enum StillOn: Equatable, Sendable {
-        /// With "Try again", which calls `turnOff`.
+    public enum StillOn: Hashable, Sendable {
+        /// With "Try again", which calls `turnOff`, and with `problemWords`.
         case canTryAgain
-        /// The key isn't here any more, or another one is, so this phone can't do it.
+        /// The key isn't here any more, the server doesn't take it, or another one is here. So this phone can't do it.
         case needsKey
+        /// On another server that this phone used before, or for other data on this one. The key goes only to the
+        /// address in this build.
+        case elsewhere
+
+        /// With "I removed it", which calls `connectorIsRemoved`. Without that it would say this forever.
+        public var canBeRemoved: Bool { self != .canTryAgain }
 
         public var title: String { "Claude may still be on" }
         public var words: String {
@@ -79,7 +90,23 @@ public struct ClaudeAccessState: Equatable, Sendable {
                 "Nothing is sent any more. But your server hasn't said that Claude is off, so Claude may still be able to look up what is there. This app keeps the key until then, and only for this."
             case .needsKey:
                 "Nothing is sent any more. But Claude may still be able to look up what is on your server, and this iPhone has no key any more to turn that off. Remove the connector in the Claude app, or paste the key again and turn Claude off."
+            case .elsewhere:
+                "You used another server or another key before, and it hasn't said that Claude is off. Claude may still be able to look up what is there, and this iPhone can't turn that off any more. Remove that connector in the Claude app."
             }
+        }
+    }
+
+    /// Why the last try to turn it off didn't work. `nil` if it did, or if the words of `stillOn` say it all.
+    public var problemWords: String? {
+        switch problem {
+        case nil, .noKey, .otherUser: nil
+        case .noConnection: "There was no connection to the server."
+        case .notNow: "The server couldn't answer just now."
+        case .unknownPhone: "The server doesn't take this iPhone's key any more."
+        case .oddAnswer: "Something else answered in place of the server, such as a sign-in page."
+        case .notUnderstood:
+            "The server couldn't use what this app sent. One of the two probably has to be updated."
+        case .notSaved: "Its answer couldn't be saved on this iPhone."
         }
     }
 }
@@ -108,11 +135,38 @@ struct ClaudeAtServer: Codable, Equatable, Sendable {
     var answer: Answer?
     /// A yes with these groups was on its way, and no answer came back.
     var sent: Set<ClaudeGroup>?
-    /// The `ServerKey.mark` of the key that this is about. Another one can belong to somebody else.
+    /// The user stopped sending, and the server hasn't said since that Claude is off. Also if this phone only knew it as
+    /// off: another one can have turned it on.
+    var hasToGoOff: Bool?
+    /// The `ServerKey.mark` of the key that this was asked with. Another one can belong to somebody else.
     var key: String?
+    /// Whose data on which server this is about. A yes there says nothing about any other.
+    private var host: String?
+    private var user: String?
+
+    init(at link: ServerLink) { (host, user) = (link.host, link.userID?.text) }
+
+    func isAbout(_ link: ServerLink) -> Bool { host == link.host && user == link.userID?.text }
+    fileprivate func isAbout(_ other: Self) -> Bool { host == other.host && user == other.user }
 
     /// As far as this phone knows.
-    var mayBeOn: Bool { answer?.isOn == true || sent != nil }
+    var mayBeOn: Bool { answer?.isOn == true || sent != nil || hasToGoOff == true }
+}
+
+extension LocalState {
+    func claude(at link: ServerLink) -> ClaudeAtServer? { claudeAtServers?.first { $0.isAbout(link) } }
+
+    /// What is known about one of them from now on. The others stay as long as Claude may be on there.
+    mutating func setClaude(_ new: ClaudeAtServer) {
+        claudeAtServers = (claudeAtServers ?? []).filter { !$0.isAbout(new) && $0.mayBeOn } + [new]
+    }
+
+    /// After "Stop sending". `link` is as it was before.
+    mutating func claudeHasToGoOff(at link: ServerLink, _ key: ServerKey) {
+        var claude = claude(at: link) ?? ClaudeAtServer(at: link)
+        (claude.hasToGoOff, claude.key) = (true, key.mark)
+        setClaude(claude)
+    }
 }
 
 /// The yes that lets Claude's own apps ask the server, over `/v1/claude`. See "A new yes for the connector" in
@@ -152,7 +206,7 @@ public actor ClaudeAccess {
     public func look() async -> ClaudeAccessState {
         // One that is going on says it too, and says it after whatever was asked for before.
         if let running { return await running.value }
-        return await run { try await self.ask("GET", nil, as: $0, $1) }
+        return await run(on: link) { try await self.ask("GET", nil, as: $0, $1) }
     }
 
     /// "Turn on", or another switch while it is on.
@@ -162,16 +216,13 @@ public actor ClaudeAccess {
     public func turnOn(_ groups: Set<ClaudeGroup>, _ question: QuestionAboutClaude) async -> ClaudeAccessState
     {
         let share = groups.intersection(ClaudeGroup.withSwitch)
-        return await run { link, key in
-            let before = self.file.state.claudeAtServer
+        return await run(on: link) { link, key in
+            let before = self.file.state.claude(at: link)
+            var claude = before ?? ClaudeAtServer(at: link)
             // Before it goes out, because the app can end before an answer comes. With what an earlier one had, which can
             // have arrived too.
-            do {
-                try self.file.update {
-                    $0.claudeAtServer = .init(
-                        answer: before?.answer, sent: share.union(before?.sent ?? []), key: key.mark)
-                }
-            } catch {
+            (claude.sent, claude.key) = (share.union(before?.sent ?? []), key.mark)
+            do { try self.file.update { [claude] in $0.setClaude(claude) } } catch {
                 throw ServerProblem.notSaved
             }
             let body = JSON.object([
@@ -183,8 +234,13 @@ public actor ClaudeAccess {
             } catch
                 where error is NotAsked || [.unknownPhone, .notUnderstood].contains(error as? ServerProblem)
             {
-                // It was never sent, or it was refused, so this one can't have arrived.
-                try? self.file.update { $0.claudeAtServer = before }
+                // It was never sent, or it was refused, so this one can't have arrived. The user can have stopped sending
+                // meanwhile, and that stays.
+                try? self.file.update { state in
+                    guard var claude = state.claude(at: link) else { return }
+                    claude.sent = before?.sent
+                    state.setClaude(claude)
+                }
                 throw error
             }
         }
@@ -192,24 +248,56 @@ public actor ClaudeAccess {
 
     /// It counts from the next question of Claude. Without an answer it still shows as on, and has to be tried again.
     ///
-    /// Also right after `ServerSync.stop`, which keeps the key for this if Claude may be on. Once the server has said
-    /// that it is off, the key goes.
-    public func turnOff() async -> ClaudeAccessState {
-        await run(isTurningOff: true) { link, key in
-            try await self.ask("DELETE", nil, as: link, key)
+    /// Also for "Try again" after the user stopped sending, see `finishTurningOff`.
+    public func turnOff() async -> ClaudeAccessState { await turnOff(link ?? stopped) }
+
+    /// What "Stop sending" left to do. Call it right after `ServerSync.stop`, which keeps the key for this, and once each
+    /// time the app starts. It does nothing if nothing is left, or if the user sends to a server again.
+    ///
+    /// The key goes once the server has said that Claude is off, or that it doesn't take this key.
+    public func finishTurningOff() async -> ClaudeAccessState { await turnOff(stopped) }
+
+    private func turnOff(_ link: ServerLink?) async -> ClaudeAccessState {
+        await run(on: link) { link, key in
+            do { try await self.ask("DELETE", nil, as: link, key) } catch ServerProblem.unknownPhone {
+                self.forget(key, after: link)
+                throw ServerProblem.unknownPhone
+            }
             // If that doesn't work, the next start of the app does it.
-            if !link.isOn, self.file.state.claudeAtServer?.mayBeOn != true, self.isStill(link) {
-                try? self.vault.remove()
+            if self.file.state.claude(at: link)?.mayBeOn != true { self.forget(key, after: link) }
+        }
+    }
+
+    private nonisolated func forget(_ key: ServerKey, after link: ServerLink) {
+        // Not one that the user pasted meanwhile.
+        guard !link.isOn, isStill(link), (try? vault.read())?.mark == key.mark else { return }
+        try? vault.remove()
+    }
+
+    /// The user says that they removed the connector in the Claude app, so nothing can ask there any more.
+    ///
+    /// - Parameter warning: The one beside which they said so. Each server has a connector of its own.
+    public func connectorIsRemoved(_ warning: ClaudeAccessState.StillOn) -> ClaudeAccessState {
+        let shown = last
+        guard warning.canBeRemoved, [shown.stillOn, shown.alsoOn].contains(warning) else { return shown }
+        let link = try? store.read { try $0.server() }
+        try? file.update { state in
+            state.claudeAtServers?.removeAll { claude in
+                let isHere = link.map { $0.host == address.host && claude.isAbout($0) } == true
+                return isHere == (warning == .needsKey)
             }
         }
+        return last
     }
 
     // MARK: Asking
 
     /// One after the other, so that an old answer never comes after a newer one. What the user asks for doesn't wait for
     /// an answer that it makes old.
+    ///
+    /// - Parameter link: As it was at the tap. Nothing goes out if the user changed it since.
     private func run(
-        isTurningOff: Bool = false, _ work: @escaping @Sendable (ServerLink, ServerKey) async throws -> Void
+        on link: ServerLink?, _ work: @escaping @Sendable (ServerLink, ServerKey) async throws -> Void
     ) async -> ClaudeAccessState {
         let before = running
         before?.cancel()
@@ -217,9 +305,9 @@ public actor ClaudeAccess {
             _ = await before?.value
             do {
                 // Before the server has said whose data it has, the key can be somebody else's.
-                guard let link = self.link ?? (isTurningOff ? self.stopped : nil),
-                    !link.isOn || link.storeID != nil
-                else { return self.shown(isFresh: false, nil) }
+                guard let link, !link.isOn || link.storeID != nil else {
+                    return self.shown(isFresh: false, nil)
+                }
                 try await work(link, self.key(for: link))
                 return self.shown(isFresh: true, nil)
             } catch {
@@ -243,8 +331,8 @@ public actor ClaudeAccess {
 
     /// After "Stop sending", as long as Claude may still be on.
     private nonisolated var stopped: ServerLink? {
-        guard file.state.claudeAtServer?.mayBeOn == true, let link = try? store.read({ try $0.server() }),
-            !link.isOn
+        guard let link = try? store.read({ try $0.server() }), !link.isOn,
+            file.state.claude(at: link)?.mayBeOn == true
         else { return nil }
         return link
     }
@@ -262,7 +350,7 @@ public actor ClaudeAccess {
         // After "Stop sending" only the key that the yes was given with, and only where it was given: another one can be
         // somebody else's, whose Claude this phone must not turn off.
         guard let kept,
-            link.isOn || link.host == address.host && kept.mark == file.state.claudeAtServer?.key
+            link.isOn || link.host == address.host && kept.mark == file.state.claude(at: link)?.key
         else { throw ServerProblem.noKey }
         return kept
     }
@@ -272,6 +360,7 @@ public actor ClaudeAccess {
     ) async throws {
         // After `turnOn` has saved that a yes goes out. So whoever stops sending either finds that, or is found here.
         guard !Task.isCancelled, isStill(link) else { throw NotAsked() }
+        let hadToGoOff = file.state.claude(at: link)?.hasToGoOff == true
         let call = ServerCall(address: address, session: session)
         let (data, response) = try await call.send(method, body, to: address.claude, key: key)
         let fields = try ServerCall.fields(data, response)
@@ -288,13 +377,22 @@ public actor ClaudeAccess {
         guard let answer = ClaudeAtServer.Answer(fields, saidAt: .now) else { throw ServerProblem.oddAnswer }
         // The user stopped sending meanwhile, maybe to begin again with the key of somebody else.
         guard isStill(link) else { throw CancellationError() }
-        do { try file.update { $0.claudeAtServer = .init(answer: answer, key: key.mark) } } catch {
+        do {
+            try file.update { state in
+                var claude = ClaudeAtServer(at: link)
+                (claude.answer, claude.key) = (answer, key.mark)
+                // The user stopped just now, and what was asked before that doesn't settle it.
+                if !hadToGoOff { claude.hasToGoOff = state.claude(at: link)?.hasToGoOff }
+                state.setClaude(claude)
+            }
+        } catch {
             throw ServerProblem.notSaved
         }
     }
 
     private nonisolated func shown(isFresh: Bool, _ problem: ServerProblem?) -> ClaudeAccessState {
-        let (kept, isHere) = (file.state.claudeAtServer, link != nil)
+        let (state, server) = (file.state, try? store.read { try $0.server() })
+        let (kept, isHere) = (server.flatMap(state.claude(at:)), link != nil)
         func date(_ text: String?) -> Date? { text.flatMap { Moment(json: .string($0)) }?.date }
         let status: ClaudeAccessState.Status
         switch kept?.answer {
@@ -304,7 +402,7 @@ public actor ClaudeAccess {
                 .init(
                     since: date(answer.since), groups: (answer.groups ?? []).union(kept?.sent ?? []),
                     lastAsked: date(answer.lastAsked)))
-        case _ where kept?.sent != nil:
+        case _ where kept?.mayBeOn == true:
             status = .notKnown(wasOff: nil)
         case _ where !isHere:
             status = .noServer
@@ -316,18 +414,22 @@ public actor ClaudeAccess {
             status = .notKnown(wasOff: answer?.saidAt)
         }
         let stillOn = stopped.map { link -> ClaudeAccessState.StillOn in
+            guard link.host == address.host else { return .elsewhere }
             do { _ = try key(for: link) } catch ServerProblem.noKey { return .needsKey } catch {}
             return .canTryAgain
         }
         let answer = isFresh && isHere ? kept?.answer : nil
         let isSameList = answer?.list == ClaudeAccessPage.list
+        let needsNewList = server?.asksForMore == true
+        let isElsewhere =
+            state.claudeAtServers?.contains { $0.mayBeOn && server.map($0.isAbout) != true } == true
         return ClaudeAccessState(
             status: status, isFresh: answer != nil, problem: problem,
-            needsUpdate: answer != nil && !isSameList,
+            needsUpdate: answer != nil && !isSameList, needsNewList: needsNewList,
             question: answer.flatMap { answer in
-                answer.isLinked && isSameList
+                answer.isLinked && isSameList && !needsNewList
                     ? QuestionAboutClaude(list: ClaudeAccessPage.list, since: answer.since) : nil
-            }, stillOn: stillOn)
+            }, stillOn: stillOn, alsoOn: isElsewhere && stillOn != .elsewhere ? .elsewhere : nil)
     }
 }
 

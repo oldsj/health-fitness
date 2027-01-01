@@ -73,11 +73,19 @@ private struct ServerSection: View {
                 }
             }
             #if DEBUG
-                if let stillOn = model.suggestions.claude?.stillOn {
-                    Text(stillOn.title).font(.headline)
-                    Text(stillOn.words)
-                    if stillOn == .canTryAgain {
-                        Button("Try again") { Task { await model.suggestions.turnOffClaude() } }
+                if let claude = model.suggestions.claude {
+                    ForEach([claude.alsoOn, claude.stillOn].compactMap(\.self), id: \.self) { warning in
+                        Text(warning.title).font(.headline)
+                        Text(warning.words)
+                        if warning == claude.stillOn, let problem = claude.problemWords { Text(problem) }
+                        if warning == .canTryAgain {
+                            Button("Try again") { Task { await model.suggestions.turnOffClaude() } }
+                        }
+                        if warning.canBeRemoved {
+                            Button("I removed it") {
+                                Task { await model.suggestions.connectorIsRemoved(warning) }
+                            }
+                        }
                     }
                 }
             #endif
@@ -132,11 +140,10 @@ private struct ServerSection: View {
         """
     private var after: String {
         #if DEBUG
-            if case .on? = model.suggestions.claude?.status {
-                return Self.after + " It turns Claude off too."
-            }
+            return Self.after + " It turns Claude off too."
+        #else
+            return Self.after
         #endif
-        return Self.after
     }
 }
 

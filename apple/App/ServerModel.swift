@@ -33,7 +33,7 @@ final class ServerModel {
         (self.store, self.file) = (store, file)
         self.onNews = onNews
         sync = ServerSync(store, address: address, vault: KeychainVault(), build: build ?? "")
-        try? sync.forgetLeftoverKey(file, now: .now)
+        try? sync.forgetLeftoverKey(claudeFile, now: .now)
         look(isLifting: false)
     }
 
@@ -133,7 +133,16 @@ final class ServerModel {
             (next, startsAgain) = (nil, false)
             look(isLifting: isLifting)
         }
-        try sync.stop(file, now: .now)
+        try sync.stop(claudeFile, now: .now)
+    }
+
+    /// Only the test copy turns Claude off after that, see `SuggestionModel`. Without it nothing else needs the key.
+    private var claudeFile: LocalStateFile? {
+        #if DEBUG
+            file
+        #else
+            nil
+        #endif
     }
 }
 

@@ -61,8 +61,8 @@ public struct LocalState: Codable, Equatable, Sendable {
     var claudeChoice: ClaudeChoice?
     /// What the phone and the watch told each other about a lift besides its events.
     var lifting: LiftSync?
-    /// On the phone, what the server last said about the yes for Claude's own apps, see `ClaudeAccess`.
-    var claudeAtServer: ClaudeAtServer?
+    /// On the phone, what each server last said about the yes for Claude's own apps, see `ClaudeAccess`.
+    var claudeAtServers: [ClaudeAtServer]?
 
     /// It holds until the user asks for something else on the phone.
     struct LiftChoice: Codable, Equatable, Sendable {

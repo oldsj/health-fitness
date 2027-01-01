@@ -21,14 +21,16 @@ public struct SuggestionFlow: Sendable {
         (self.store, self.file, self.zone, self.check) = (store, file, zone, check)
     }
 
-    /// What waits, for the row on Today and for its page. `nil` if nothing does, or if the app has no plan yet.
+    /// What waits, for the row on Today and for its page. `nil` if nothing does, or if the app has no plan yet. Also as
+    /// long as the user hasn't said yes to all that goes to their server now: the answer would never get there.
     ///
     /// Call it again after everything that changes the day, and after `leaveOut` and `take`: the words hold only for
     /// exactly the days that are taken.
     public func look(_ known: Known) throws -> Suggestion? { try store.read { try look($0, known) } }
 
     private func look(_ reader: Reader, _ known: Known) throws -> Suggestion? {
-        guard known.sent == nil, known.hasPlan, let proposal = try reader.proposal(on: Day(known.today))?.body
+        guard known.sent == nil, known.hasPlan, try reader.server()?.asksForMore != true,
+            let proposal = try reader.proposal(on: Day(known.today))?.body
         else { return nil }
         let leftOut = leftOut?.id == proposal.proposalID ? leftOut?.days ?? [] : []
         let suggestion = try Suggestion(proposal, known, leftOut: leftOut, check: check, reader)

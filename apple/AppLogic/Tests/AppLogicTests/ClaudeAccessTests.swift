@@ -1,8 +1,8 @@
 import Foundation
-import Store
 import Testing
 
 @testable import AppLogic
+@testable import Store
 
 /// A phone that sends to a server, and what its page about Claude shows.
 private struct Asker {
@@ -53,6 +53,10 @@ extension ClaudeAccessState {
     #expect(first.status == .notKnown(wasOff: nil) && first.question == nil && alone.server.requests.isEmpty)
     await alone.sendAll()
     #expect(await alone.access.look().question != nil)
+    // More is sent by now than they said yes to, and the answers to Claude are among it.
+    try await alone.phone.store.database.write { try $0.execute(sql: "UPDATE server SET list = 1") }
+    let older = await alone.access.look()
+    #expect(older.needsNewList && older.question == nil)
 
     let asker = try await Asker()
     #expect(asker.access.last.status == .notKnown(wasOff: nil) && asker.access.last.question == nil)
@@ -109,7 +113,7 @@ extension ClaudeAccessState {
     #expect(lost.status == .notKnown(wasOff: nil) && lost.problem == .noConnection && asker.isOnAtServer)
     // Also after the app was closed.
     let again = LocalStateFile(beside: asker.phone.url, of: asker.phone.store, now: now)
-    #expect(again.state.claudeAtServer?.sent == [])
+    #expect(again.state.claudeAtServers?.map(\.sent) == [[]])
     // The same tap once more finds that it is on, which is no error.
     let found = await asker.access.turnOn([], question)
     #expect(found.groups == [] && found.problem == nil)
@@ -166,6 +170,65 @@ extension ClaudeAccessState {
     let done = await again.turnOff()
     #expect(done.stillOn == nil && done.problem == nil && !asker.isOnAtServer)
     #expect(try asker.vault.read() == nil)
+}
+
+/// This phone looked while it was off, and another one turned it on since.
+@Test func stoppingTurnsOffWhatAnotherPhoneTurnedOn() async throws {
+    let asker = try await Asker()
+    let (access, file) = (asker.access, asker.phone.file)
+    #expect(await access.look().question != nil)
+    asker.server.set { $0.claude.change((1, .array([]))) }
+    asker.server.set { $0.cuts = [.beforeTheServer] }
+    try asker.sync.stop(file, now: now)
+    // No answer, so nobody knows.
+    let still = await access.finishTurningOff()
+    #expect(still.stillOn == .canTryAgain && still.status == .notKnown(wasOff: nil))
+    #expect(still.problemWords != nil && asker.isOnAtServer)
+    // At the next start of the app.
+    let off = await access.finishTurningOff()
+    #expect(off.stillOn == nil && off.status == .noServer && !asker.isOnAtServer)
+    #expect(try asker.vault.read() == nil)
+
+    // Once the user sends again, nothing is left of it, and a yes from then on stays.
+    try await asker.startSending()
+    try await asker.sayYes()
+    #expect(await access.finishTurningOff().groups == [] && asker.isOnAtServer)
+
+    // A key that the server doesn't take any more will never do it, so it goes, and the page says what helps.
+    asker.server.set { $0.phones = [] }
+    try asker.sync.stop(file, now: now)
+    let stuck = await access.finishTurningOff()
+    #expect(stuck.stillOn == .needsKey && stuck.problem == .unknownPhone && asker.isOnAtServer)
+    #expect(try asker.vault.read() == nil)
+    #expect(await access.connectorIsRemoved(.needsKey).stillOn == nil)
+}
+
+/// A yes on one server says nothing about another, and neither does its end.
+@Test func aYesOnAnotherServerIsNotForgotten() async throws {
+    let asker = try await Asker()
+    try await asker.sayYes()
+    // A build with another address, and a key for that.
+    let (store, file, new) = (asker.phone.store, asker.phone.file, FakeServer(phones: [FakeServer.another]))
+    let address = ServerAddress(host: new.host)!
+    let sync = ServerSync(
+        store, address: address, vault: asker.vault, build: "2", session: FakeNet.session, sends: [])
+    let access = ClaudeAccess(store, file, address: address, vault: asker.vault, session: FakeNet.session)
+    try sync.forgetLeftoverKey(file, now: now)
+    #expect(access.last.stillOn == .elsewhere)
+    try sync.turnOn(FakeServer.another, now: now)
+    _ = await sync.run(now: { now }, in: zone, own: "com.example.app")
+    let page = await access.look()
+    #expect(page.alsoOn == .elsewhere && page.stillOn == nil && page.groups == nil)
+    #expect(await access.turnOff().alsoOn == .elsewhere && asker.isOnAtServer)
+
+    // Back with the first one, it says itself how it is.
+    try await asker.startSending()
+    let back = await asker.access.look()
+    #expect(back.groups == [] && back.alsoOn == nil)
+    _ = await asker.access.turnOff()
+    try sync.turnOn(FakeServer.another, now: now)
+    _ = await sync.run(now: { now }, in: zone, own: "com.example.app")
+    #expect(await access.look().alsoOn == nil)
 }
 
 @Test func aYesOnItsWayWhileSendingStopsIsTakenBack() async throws {

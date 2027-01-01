@@ -54,20 +54,29 @@ public final class ServerSync: Sendable {
 
     /// Nothing is sent from here on, and the key is forgotten. What is here stays, and so does what is on the server.
     ///
-    /// Only if Claude may still be on at the server the key stays a little longer, for nothing but turning that off. So
-    /// call `ClaudeAccess.turnOff` right after this. It comes second, because nobody should have to wait for an answer
+    /// With a `file` the key stays a little longer, for nothing but turning Claude off there. So call
+    /// `ClaudeAccess.finishTurningOff` right after this. It comes second, because nobody should have to wait for an answer
     /// before sending stops, and the app can end before there is one.
     ///
-    /// - Parameter file: Says whether Claude may be on.
+    /// - Parameter file: Keeps that Claude has to go off. Only for an app that does it, or the key would stay.
     public func stop(_ file: LocalStateFile? = nil, now: Date) throws {
+        let link = try store.read { try $0.server() }
         try store.write(now: now) { try $0.turnOffServer() }
+        // Whatever this phone last knew: another one can have turned it on since. Not before the server has said whose
+        // data it has, because then the key can be somebody else's.
+        if let file, let link, link.isOn, link.host == address.host, link.storeID != nil,
+            link.asksAbout == nil, link.problem != ServerProblem.otherUser.rawValue,
+            let key = try? vault.read()
+        {
+            try? file.update { $0.claudeHasToGoOff(at: link, key) }
+        }
         try forgetKey(file)
     }
 
     private func forgetKey(_ file: LocalStateFile?) throws {
-        if let claude = file?.state.claudeAtServer, claude.mayBeOn,
-            try store.read({ try $0.server() })?.host == address.host,
-            let key = try vault.read(), key.mark == claude.key
+        if let file, let link = try store.read({ try $0.server() }), link.host == address.host,
+            let claude = file.state.claude(at: link), claude.mayBeOn, let key = try vault.read(),
+            key.mark == claude.key
         {
             return
         }
