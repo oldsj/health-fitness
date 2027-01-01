@@ -44,7 +44,7 @@ pub struct AskedWorkout {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AskedKind {
-    /// A plan can't hold a race, so a day with one isn't clear. The days after it still come after a race.
+    /// There is no word for a race. The days before and after it count with it.
     Run(RunKind),
     Lift,
     Ride,
@@ -103,10 +103,15 @@ pub enum Why {
     MoreThanUsual { most_km: Option<f64> },
     /// The first lifts are light ones, and hard runs come after some weeks of running.
     TooEarly,
-    /// It is the day of a race.
+    /// It is the day of a race. Another run on it isn't possible.
     RaceDay,
+    /// Runs are shorter in the 7 days before a race, and nobody checks yet by how much.
+    RaceWeek,
     /// Something was done on that day already.
     AlreadyTrained,
+    /// It fits if the check-ins until that morning say that nothing hurts. Without them it is more than the
+    /// app would advise.
+    CheckIn,
     /// The answer depends on something that nobody knows yet.
     NotKnown,
 }
@@ -194,12 +199,13 @@ pub struct WeekCheck<'a> {
     pub week: &'a Week,
 }
 
-/// One day of the plan, as far as it is clear.
-#[derive(Clone, Debug)]
-struct PlannedDay {
-    workouts: Option<Vec<Planned>>,
-    /// 0 when nobody said how far the race goes.
-    race_km: Option<f64>,
+/// All that is asked about, and every race that anybody knows of.
+#[derive(Debug)]
+struct Plan {
+    /// Without the races. `None` for a day that nobody can read.
+    days: BTreeMap<Day, Option<Vec<Planned>>>,
+    /// How far each one goes: the one that they train for, those in the plan, and today's.
+    races: BTreeMap<Day, f64>,
 }
 
 /// A workout of the plan with all that the rules ask about.
@@ -225,16 +231,19 @@ struct Done {
 struct WeekRuns {
     km: f64,
     runs: i64,
-    /// Days to come that nobody can read, or that aren't in the plan. Each may hold a run.
+    /// Days to come that nobody can read, or that aren't in the plan, and those of a race. Each may hold a run.
     unclear: i64,
 }
 
-/// What the person will say on the mornings to come. Nobody knows, so each one is asked with both. What the
-/// best answers don't allow isn't possible. What only silence doesn't allow isn't known.
+/// What the person will say on the mornings to come. Nobody knows, so each one is asked with all of these. What
+/// the best answers don't allow isn't possible. What only silence doesn't allow isn't known, or needs a good
+/// check-in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Answers {
     /// Being ill passes tomorrow, and no sore spot hurts any more.
     Best,
+    /// No sore spot hurts any more, and nobody says that being ill has passed.
+    CheckIns,
     None,
 }
 
@@ -274,8 +283,8 @@ impl Found {
 }
 
 impl WeekCheck<'_> {
-    /// A word for each day from today on, in order. `None` for a day that isn't clear, for one that is over,
-    /// and for one that is more than 17 weeks away.
+    /// A word for each day from today on, in order. `None` for a day that isn't clear, for a race, for one
+    /// that is over, and for one that is more than 17 weeks away.
     ///
     /// **Give every day from today to a Sunday as it will really be,** also those of the plan that stands. A
     /// day of these weeks that is missing counts as one that nobody knows. So does one that is in here twice.
@@ -287,15 +296,8 @@ impl WeekCheck<'_> {
     /// A day that isn't possible stays open, so for the days after it nothing is done on it.
     pub fn words(&self, days: &[AskedDay]) -> Vec<(Day, Option<Word>)> {
         let today = self.input.day;
-        let mut plan: BTreeMap<Day, PlannedDay> = BTreeMap::new();
-        for it in days {
-            let mut planned = self.planned_day(it);
-            if plan.contains_key(&it.day) {
-                planned.workouts = None;
-            }
-            plan.insert(it.day, planned);
-        }
-        let last = plan.keys().next_back().copied().unwrap_or(today);
+        let plan = self.plan(days);
+        let last = plan.days.keys().next_back().copied().unwrap_or(today);
         let last = last.min(today.plus(MOST_DAYS_AHEAD));
 
         let mut done = Done {
@@ -312,18 +314,13 @@ impl WeekCheck<'_> {
             (first, done) = (next, after);
         }
         let word = |day: &Day| (*day, words.remove(day).flatten());
-        plan.keys().map(word).collect()
+        plan.days.keys().map(word).collect()
     }
 
     /// How long a run may be can depend on how far the whole week goes, and the other way round. So one day
     /// after the other is left out of the week until all that is left is possible. Of the runs that are
     /// only too long for their week it is the longest, because without it the others may be fine.
-    fn week(
-        &self,
-        days: &[Day],
-        plan: &BTreeMap<Day, PlannedDay>,
-        before: Done,
-    ) -> (BTreeMap<Day, Option<Word>>, Done) {
+    fn week(&self, days: &[Day], plan: &Plan, before: Done) -> (BTreeMap<Day, Option<Word>>, Done) {
         let mut left_out: BTreeMap<Day, Word> = BTreeMap::new();
         loop {
             let (words, done) = self.pass(days, plan, before.clone(), &left_out);
@@ -334,7 +331,7 @@ impl WeekCheck<'_> {
             let next = new.max_by(|(a, a_why), (b, b_why)| {
                 let is_share = |it: &Why| matches!(it, Why::Day(_, Outside::ShareOfWeek { .. }));
                 let has_more = |why: &[Why]| !why.iter().all(is_share);
-                let km = |day| plan.get(day).map_or(0.0, PlannedDay::run_km);
+                let km = |day| plan.run_km(day);
                 let order = has_more(a_why).cmp(&has_more(b_why));
                 order.then(km(a).total_cmp(&km(b)))
             });
@@ -348,7 +345,7 @@ impl WeekCheck<'_> {
     fn pass(
         &self,
         days: &[Day],
-        plan: &BTreeMap<Day, PlannedDay>,
+        plan: &Plan,
         mut done: Done,
         left_out: &BTreeMap<Day, Word>,
     ) -> (BTreeMap<Day, Option<Word>>, Done) {
@@ -364,8 +361,8 @@ impl WeekCheck<'_> {
             week.runs = done.log.between(monday, *last).map(|it| it.runs).sum();
         }
         for day in days.iter().filter(|it| !left_out.contains_key(it)) {
-            let workouts = plan.get(day).and_then(|it| it.workouts.as_ref());
-            week.unclear += i64::from(workouts.is_none());
+            let workouts = plan.days.get(day).and_then(Option::as_ref);
+            week.unclear += i64::from(workouts.is_none() || plan.races.contains_key(day));
             for run in workouts.into_iter().flatten().filter(|it| it.is_run()) {
                 week.km += run.length.km.unwrap_or(0.0);
                 week.runs += 1;
@@ -377,36 +374,30 @@ impl WeekCheck<'_> {
             if *day > today {
                 done.log.plan(today, *day);
             }
-            let asked = plan.get(day);
-            let race_km = self.race_km(*day, asked.and_then(|it| it.race_km));
-            let planned = asked.and_then(|it| it.workouts.as_ref()).map(|all| {
+            let planned = plan.days.get(day).and_then(Option::as_ref).map(|all| {
                 let all = all.iter().map(|it| it.by_length(*day, &done, today));
                 all.collect::<Vec<_>>()
             });
+            let race_km = plan.races.get(day).copied();
             let word = left_out.get(day).cloned().or_else(|| {
-                Some(self.word(*day, planned.as_ref()?, race_km.is_some(), week, &done))
+                let planned = planned.as_ref()?;
+                // There is no word for a race.
+                let has_word = race_km.is_none() || !planned.is_empty();
+                has_word.then(|| self.word(*day, planned, plan, week, &done))
             });
-            // The race isn't part of a plan, but the days after it come after a race.
+            // The days after a race come after it, whatever else is on its day. Today's may be in the log.
             let has_raced = done.log.entry(*day).is_some_and(|it| it.race_km > 0.0);
             let mut race_km = race_km.filter(|_| !has_raced);
-            match (&word, &planned) {
-                (Some(Word::NotPossible(_)), _) => {}
-                (Some(_), Some(planned)) => {
-                    for it in planned {
-                        let mut workout = it.workout.clone();
-                        // The log may join a run right before the race with it, so it counts as part of the
-                        // race and not as a distance of its own.
-                        if let (Some(km), WorkoutKind::Run(_, Some(run))) =
-                            (&mut race_km, &mut workout.kind)
-                        {
-                            *km += core::mem::take(&mut run.km);
-                        }
-                        done.log.add_planned(&workout, *day, training);
-                    }
-                }
-                _ => {
+            match &planned {
+                None => {
                     done.unclear.insert(*day);
                     race_km = race_km.map(|_| self.longest_race_km());
+                }
+                Some(_) if matches!(word, Some(Word::NotPossible(_))) => {}
+                Some(planned) => {
+                    for it in planned {
+                        done.log.add_planned(&it.workout, *day, training);
+                    }
                 }
             }
             if let Some(km) = race_km {
@@ -415,22 +406,6 @@ impl WeekCheck<'_> {
             words.insert(*day, word);
         }
         (words, done)
-    }
-
-    /// How far the race of that day goes, if there is one. The longest there is, if nobody said.
-    fn race_km(&self, day: Day, asked: Option<f64>) -> Option<f64> {
-        let to_race = self.input.days_to_race;
-        let is_goal = to_race.is_some_and(|it| self.input.day.plus(it) == day);
-        let goal = is_goal.then(|| self.week.race_km.unwrap_or(0.0));
-        // They marked today's run as a race. It may be another one than the one they train for.
-        let marked = (self.input.is_race_day && day == self.input.day).then_some(0.0);
-        let known = goal.or(asked).or(marked)?;
-        let is_known = known > 0.0 && known.is_finite();
-        Some(if is_known {
-            known
-        } else {
-            self.longest_race_km()
-        })
     }
 
     fn longest_race_km(&self) -> f64 {
@@ -444,25 +419,39 @@ impl WeekCheck<'_> {
         &self,
         day: Day,
         planned: &[Planned],
-        has_race: bool,
+        plan: &Plan,
         week: WeekRuns,
         done: &Done,
     ) -> Word {
         if planned.is_empty() {
             return Word::Fits;
         }
-        let best = self.morning(day, planned, &done.log, Answers::Best);
-        let silent = self.morning(day, planned, &done.log, Answers::None);
+        let to_race = plan.to_race(day).next().map(|it| it.0);
+        let morning = |answers| self.morning(day, planned, to_race, &done.log, answers);
+        let best = morning(Answers::Best);
         let (rules, mut found) = self.daily(&best, planned, week);
-        if silent != best || week.unclear > 0 {
-            let runs = week.runs + week.unclear;
+        let runs = week.runs + week.unclear;
+        // First without what nobody can know yet, then without what they say about a sore spot either.
+        for (answers, why) in [
+            (Answers::CheckIns, Why::NotKnown),
+            (Answers::None, Why::CheckIn),
+        ] {
+            let silent = morning(answers);
+            if silent == best && week.unclear == 0 {
+                continue;
+            }
             let (_, others) = self.daily(&silent, planned, WeekRuns { runs, ..week });
-            let is_more = others.all().any(|why| !found.all().any(|it| it == why));
-            found.advise(is_more, Why::NotKnown);
+            if others.all().any(|why| !found.all().any(|it| it == why)) {
+                found.advise(true, why);
+                break;
+            }
         }
-        self.between_days(day, planned, &rules, done, &mut found);
-        self.size_of_week(day, planned, &rules, &done.log, &mut found);
+        self.between_days(day, planned, plan, &rules, done, &mut found);
+        self.size_of_week(day, planned, plan, &rules, &done.log, &mut found);
         self.time(day, planned, &mut found);
+        let has_race = plan.races.contains_key(&day);
+        let has_run = planned.iter().any(Planned::is_run);
+        found.stop(has_race && has_run, Why::RaceDay);
         found.advise(has_race, Why::RaceDay);
         found.word()
     }
@@ -471,7 +460,14 @@ impl WeekCheck<'_> {
     ///
     /// **Every field is written out, so a new one doesn't compile until somebody has said what it is on a
     /// later day.**
-    fn morning(&self, day: Day, planned: &[Planned], log: &DayLog, answers: Answers) -> DailyInput {
+    fn morning(
+        &self,
+        day: Day,
+        planned: &[Planned],
+        to_race: Option<i64>,
+        log: &DayLog,
+        answers: Answers,
+    ) -> DailyInput {
         let DailyInput {
             day: today,
             log: _,
@@ -505,7 +501,7 @@ impl WeekCheck<'_> {
             } else {
                 wellbeing.clone()
             },
-            pain: if answers == Answers::Best {
+            pain: if answers != Answers::None {
                 let well = pain.iter().map(|it| it.if_all_goes_well(*today, day, log));
                 well.collect()
             } else {
@@ -526,13 +522,13 @@ impl WeekCheck<'_> {
                     cautions: Vec::new(),
                 })
             },
-            // Nothing shortens a race, so these would be the rules for the race alone. A plan never holds one.
+            // Nothing shortens a race, so these would be the rules for the race alone. It gets no word.
             is_race_day: false,
             is_done: *is_done && is_today,
             // It was for this race. After it the usual steps count again.
             risk_accepted: *risk_accepted
                 && (is_today || days_to_race.is_some_and(|it| it >= day.since(*today))),
-            days_to_race: days_to_race.map(|it| it - day.since(*today)),
+            days_to_race: to_race,
             // `time` has the minutes of each day.
             minutes_available: None,
             minutes_needed: None,
@@ -692,6 +688,7 @@ impl WeekCheck<'_> {
         &self,
         day: Day,
         planned: &[Planned],
+        plan: &Plan,
         rules: &DailyRules,
         done: &Done,
         found: &mut Found,
@@ -721,7 +718,7 @@ impl WeekCheck<'_> {
         found.advise(count == 2 && (is_relaxed || !goes_with_lift), Why::TooMany);
         found.advise(was_trained && count > 0, Why::AlreadyTrained);
 
-        let is_race_tomorrow = self.input.days_to_race == Some(day.since(self.input.day) + 1);
+        let is_race_tomorrow = plan.to_race(day).any(|(days, _)| days == 1);
         let is_after_hard = is_relaxed && has_lift && log.has_hard_run(yesterday);
         let is_apart = !(has(Planned::is_hard_run) && is_race_tomorrow) && !is_after_hard;
         found.advise(!is_apart, Why::Week(WeekRule::HardDaysApart));
@@ -754,15 +751,12 @@ impl WeekCheck<'_> {
         // A whole week is behind most of these rules, and a run without a distance is never 0 km. What a break
         // leaves goes by the last run before it and the usual week then.
         let today = self.input.day;
-        let is_open = |day| done.is_open(day, today);
-        let is_unsure = |day: Day| {
-            is_open(day)
-                || (day < today && log.is_unknown(day))
-                || log.entry(day).is_some_and(|it| it.has_unknown_km)
-        };
         let has_start = rules.start != Limits::default();
-        let is_unknown = (1..=6).any(|ago| is_unsure(day.plus(-ago)))
-            || (has_start && (7..=27).any(|ago| is_open(day.plus(-ago))));
+        let is_unknown = (1..=27).map(|ago| (ago, day.plus(-ago))).any(|(ago, it)| {
+            let is_near = ago <= 6;
+            (is_near && it < today && log.is_unknown(it))
+                || ((is_near || has_start) && done.may_hide_km(it, today))
+        });
         found.advise(count > 0 && is_unknown, Why::NotKnown);
     }
 
@@ -771,30 +765,31 @@ impl WeekCheck<'_> {
         &self,
         day: Day,
         planned: &[Planned],
+        plan: &Plan,
         rules: &DailyRules,
         log: &DayLog,
         found: &mut Found,
     ) {
-        let (training, plan) = (&self.config.training, &self.config.plan);
+        let (training, config) = (&self.config.training, &self.config.plan);
         let monday = day.week_start();
         for run in planned.iter().filter(|it| it.is_run()) {
             let km = log.km_without_races(monday, day) + run.length.km.unwrap_or(0.0);
             let has_cap = rules.fired.iter().any(|it| it.limits.max_week_km.is_some());
             match training.usual_week(log.base_km(monday.plus(-1), false)) {
                 Some(usual) => {
-                    let most_km = usual + (usual * plan.week_step).max(plan.week_step_km);
+                    let most_km = usual + (usual * config.week_step).max(config.week_step_km);
                     let most_km = Some(most_km).filter(|it| km > it + NO_KM);
                     found.advise(most_km.is_some(), Why::MoreThanUsual { most_km });
                 }
                 None => found.advise(!has_cap, Why::NotKnown),
             }
-            // The last week before a race has its own distances, and only Swift knows them.
-            let to_race = self
-                .input
-                .days_to_race
-                .map(|it| it - day.since(self.input.day));
-            let is_race_week = to_race.is_some_and(|it| (1..=7).contains(&it));
-            found.advise(is_race_week, Why::NotKnown);
+            // The weeks before a race have their own distances, and only Swift knows them.
+            let is_race_week = plan.to_race(day).any(|(days, _)| days <= 7);
+            let is_taper = plan.to_race(day).any(|(days, km)| days <= taper_days(km));
+            let no_long = Why::Day(RuleId::RaceWeek, Outside::Kind(RunKind::Long));
+            found.stop(is_race_week && run.is_long, no_long);
+            found.advise(is_race_week, Why::RaceWeek);
+            found.advise(is_taper && !is_race_week, Why::NotKnown);
         }
 
         // All that they train.
@@ -804,7 +799,7 @@ impl WeekCheck<'_> {
             .map(|it| it.workout.load(log.usual_lift_sets, training))
             .sum();
         let week = log.load_ratio(monday.plus(6), load, training);
-        let is_over_usual = plan.level == TrainingLevel::Relaxed
+        let is_over_usual = config.level == TrainingLevel::Relaxed
             && load > 0.0
             && week.is_some_and(|it| it > 1.0 + NO_KM);
         let is_more = is_over_usual || rules.caution.signs.iter().any(is_ratio);
@@ -833,24 +828,52 @@ impl WeekCheck<'_> {
         // What they said today no choice goes past.
         found.stop(is_over && said.is_some(), Why::TooLong { minutes: most });
         found.advise(is_over && said.is_none(), Why::TooLong { minutes: most });
+        let is_open = |it: &Planned| !it.is_lift() && it.length.minutes.is_none();
+        found.advise(!is_over && planned.iter().any(is_open), Why::NotKnown);
     }
 
     // What the plan says
 
-    fn planned_day(&self, asked: &AskedDay) -> PlannedDay {
-        let all = || asked.workouts.iter().flatten();
-        let mut races = all().filter(|it| it.kind == AskedKind::Run(RunKind::Race));
-        PlannedDay {
-            // `None` if one of them isn't clear.
-            workouts: asked
-                .workouts
-                .as_ref()
-                .and_then(|all| all.iter().map(|it| self.understood(it)).collect()),
-            race_km: races.next().map(|it| match it.length {
-                Some(Length::Km(km)) => km,
-                _ => 0.0,
-            }),
+    fn plan(&self, asked: &[AskedDay]) -> Plan {
+        let mut days = BTreeMap::new();
+        // 0 when nobody said how far it goes.
+        let mut races = BTreeMap::new();
+        for AskedDay { day, workouts } in asked {
+            let is_race = |it: &&AskedWorkout| it.kind == AskedKind::Run(RunKind::Race);
+            let mut all_races = workouts.iter().flatten().filter(is_race);
+            let planned = match (all_races.next(), workouts) {
+                (Some(race), Some(all)) => {
+                    let km = match race.length {
+                        Some(Length::Km(km)) => km,
+                        _ => 0.0,
+                    };
+                    races.insert(*day, km);
+                    // With anything else on its day nobody knows what belongs to the race.
+                    (all.len() == 1).then(Vec::new)
+                }
+                // `None` if one of them isn't clear.
+                (_, all) => all
+                    .as_ref()
+                    .and_then(|all| all.iter().map(|it| self.understood(it)).collect()),
+            };
+            let is_twice = days.contains_key(day);
+            days.insert(*day, planned.filter(|_| !is_twice));
         }
+        let today = self.input.day;
+        if let Some(days) = self.input.days_to_race {
+            races.insert(today.plus(days), self.week.race_km.unwrap_or(0.0));
+        }
+        // They marked today's run as a race. It may be another one than the one they train for.
+        if self.input.is_race_day {
+            races.entry(today).or_insert(0.0);
+        }
+        for km in races.values_mut() {
+            let is_known = *km > 0.0 && *km <= MOST_KM;
+            if !is_known {
+                *km = self.longest_race_km();
+            }
+        }
+        Plan { days, races }
     }
 
     fn understood(&self, asked: &AskedWorkout) -> Option<Planned> {
@@ -1002,32 +1025,51 @@ fn reasons(fired: &FiredRule, outside: Outside) -> Vec<Why> {
     }
 }
 
-impl Done {
-    /// Nobody knows what was done on it, or will be.
-    fn is_open(&self, day: Day, today: Day) -> bool {
-        self.unclear.contains(&day) || (day < today && self.log.is_open(day))
+/// How long before a race the distances go down ("Taper" in docs/recommendation.md). 5% over still counts as
+/// the distance.
+fn taper_days(race_km: f64) -> i64 {
+    match race_km / 1.05 {
+        km if km <= 10.0 => 7,
+        km if km <= 21.1 => 14,
+        _ => 21,
     }
 }
 
-impl PlannedDay {
-    fn run_km(&self) -> f64 {
-        let all = self.workouts.iter().flatten();
+impl Plan {
+    /// How many days it is from `day` to each race after it, and how far that one goes. The nearest first.
+    fn to_race(&self, day: Day) -> impl Iterator<Item = (i64, f64)> {
+        let after = self.races.range(day.plus(1)..);
+        after.map(move |(race, km)| (race.since(day), *km))
+    }
+
+    fn run_km(&self, day: &Day) -> f64 {
+        let all = self.days.get(day).into_iter().flatten().flatten();
         all.filter(|it| it.is_run())
             .filter_map(|it| it.length.km)
             .sum()
     }
 }
 
+impl Done {
+    /// Nobody knows how far they ran on it, or will.
+    fn may_hide_km(&self, day: Day, today: Day) -> bool {
+        self.unclear.contains(&day)
+            || (day < today && self.log.is_open(day))
+            || self.log.entry(day).is_some_and(|it| it.has_unknown_km)
+    }
+}
+
 impl Planned {
     /// A run is a long one by how far it goes, whatever it is called. How far the usual run goes isn't clear
-    /// after a day that nobody knows, so then one that is close to the longest is long.
+    /// after a day or a distance that nobody knows, so then one that is close to the longest is long.
     fn by_length(&self, day: Day, done: &Done, today: Day) -> Planned {
         let mut it = self.clone();
         if let (WorkoutKind::Run(kind, _), Some(km)) = (&mut it.workout.kind, it.length.km) {
             let run = UnnamedRun { km, is_hard: None };
             let mut month = (1..=30).map(|ago| day.week_start().plus(-ago));
             it.is_long |= done.log.looks_like(&run, day) == RunKind::Long
-                || (done.log.is_near_longest(km, day) && month.any(|it| done.is_open(it, today)));
+                || (done.log.is_near_longest(km, day)
+                    && month.any(|it| done.may_hide_km(it, today)));
             if it.is_long && *kind == RunKind::Easy {
                 *kind = RunKind::Long;
             }

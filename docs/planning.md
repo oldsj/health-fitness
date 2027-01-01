@@ -51,7 +51,7 @@ The rules that pick a workout check each day of the proposal in order, as if the
 | **Made smaller** | It is over a limit that protects a sore spot or limits distance. The app shows its own version for that day, and only that one can be used |
 | **Not possible** | No run of any kind is allowed, or the app doesn't know what the line means. The day stays open, and the app says what is missing |
 
-- **It is checked again each morning.** A plan is made for days that nobody knows yet. If recovery is low or something hurts, today gets easier or free as always, with the reason. The rest of the week keeps its shape as far as the rules allow.
+- **It is checked again each morning.** The words of a plan never take the place of that. A plan is made for days that nobody knows yet. If recovery is low or something hurts, today gets easier or free as always, with the reason. The rest of the week keeps its shape as far as the rules allow.
 - **Accepting never makes a limit wider,** also not later that week.
 - **What isn't known counts as the careful answer,** as everywhere.
 - **The usual week stays what it was.** A week from Claude holds for its own days. The mix in Settings doesn't change.
@@ -68,27 +68,32 @@ The rules that pick a workout check each day of the proposal in order, as if the
 | Word | When |
 | --- | --- |
 | **Fits** | It is inside every limit of that morning with both, and breaks no rule between days |
-| **Fits, but** | Only advice is against it: a rule of the week, easy days after being ill or a race, a week well over the usual one, longer than they have time for on that weekday, or this morning's caution. **Or only silence is against it: then it is "not known", and never fine** |
-| **Not possible** | Even with the best answers it is outside what a person can't go past by choosing something else: sore spots, the distance cap, a break, an emergency sign, race week and the time they have today. Or nobody knows how far the run goes |
-| No word | The day isn't clear: its workout or its length is missing, it has a race, it is longer than a day or 1,000 km, or nobody can read it |
+| **Fits, but** | Only advice is against it: a rule of the week, easy days after being ill or a race, a run in the week before one, a week well over the usual one, longer than they have time for on that weekday, or this morning's caution. **Or only silence is against it, and that is never fine.** If all it needs is that the check-ins of a sore spot say that nothing hurts, that is the reason. Everything else is "not known" |
+| **Not possible** | Even with the best answers it is outside what a person can't go past by choosing something else: sore spots, the distance cap, a break, an emergency sign, race week and the time they have today. Or nobody knows how far the run goes, or there is a race on that day |
+| No word | It is a race, or the day isn't clear: its workout or its length is missing, it is longer than a day or 1,000 km, or nobody can read it |
 
 **The words hold only for the whole plan, as it was asked.** Without Thursday's easy run, Saturday's long one may be too much of its week, or the first one after a break. So:
 
 - **Ask again after each tap,** with the days as they will really be: what was taken, what stays as it was, and what the app puts on an open day.
 - **Ask once more before saving.** Only those words count.
+- **Ask again after a day that was missed or went another way,** for the same reason.
+- **Leave out what is done today.** The log has it already, so in the plan it would count twice.
+- **Ask the daily rules every morning,** also about a day that fit. The words hold for good nights, and as long as nobody gets ill or sore. Only the rules of that morning know.
 - **Ask for every day from today to a Sunday.** One that is missing counts as one that nobody knows.
 
 What it does with a plan:
 
 - **"Made smaller" comes later.** Until then such a day is not possible, with what it is over.
 - **A day that isn't possible stays open.** For the days after it nothing is done on it, so a run that is too long makes no room for a longer one. If several runs are too long only for their week, the longest one is left out first, and the others are looked at again.
-- **After a day without a word** the next day counts it as a hard one with a lift, and no training in the 6 days after it just "fits". After a break, and for how long a run may be before it is a long one, such a day counts for a month.
+- **After a day that isn't clear** the next day counts it as a hard one with a lift, and no training in the 6 days after it just "fits". After a break, and for how long a run may be before it is a long one, such a day counts for a month. So does a run that was saved without a distance.
 - **A day that hasn't synced** makes the days after it "not known" too. Where someone qualified set how many runs 7 days may have, it counts as one of them, so a run can be not possible until it has synced.
 - **The nights to come** aren't known either, but they make no day "not known": that would be every day. Each later morning is asked as one before the night is in, when [the plan stands](recommendation.md#missing-data-and-the-first-weeks). A bad night makes the day easier when it comes.
+- **With a sore spot that still hurts a little,** most days from a week on only need good check-ins: one a week keeps it `managed`, and without any it is `watch`. "Good" is that nothing hurts. If it still hurts a little then, the rules of that morning may allow less.
 - **How far a run goes** follows from the person's own usual pace. **Without one, a run in minutes has no distance and is not possible.** Hard parts count as further than easy ones, and further still if a recent result says so. A hard run in minutes needs its steps.
+- **How long it takes** follows from the same pace. Without one, a run on a day with a limit on time is "not known".
 - **A run is long by how far it goes,** whatever the plan calls it: at least 80% of the longest and 1.2 times the usual one.
 - **A week more than `week_step` over the usual one** never just "fits". That is the 10%, or 1.5 km if that is more, that the app's own weeks may grow by. Nor does a day on which this week's running or load is so far over the usual that it is [a caution point](recommendation.md#caution-points), and on Relaxed a week over the usual load. Without a usual week it is "not known".
-- **The race isn't part of a plan,** but the check puts it on its day, so the days after it are easy. Without its distance it counts as a marathon. A run on the same day counts as part of it.
+- **A race counts for the days around it,** the one they train for and one that is only in the plan: light lifts and then none before it, and easy days after it. Without its distance it counts as a marathon. **Another run on its day isn't possible,** nor is a long run in the 7 days before it.
 - **A lift** says nothing about how heavy it is. On a day that allows only a light one, or spares a sore spot, the app sees to it and says so: "fits, but". It counts as leg lifting, also a short one. Without minutes it takes what time is left.
 - **A walk is rest,** unless it is longer than 90 minutes. It may stand beside anything.
 - **A share of the week** is taken of the week that is asked about, from Monday to Sunday, with what was done and without what isn't possible. With one or two runs in it, it is taken of the usual week before the joint was sore, if that is more, [as in the app's own weeks](recommendation.md#pain-and-injuries).
@@ -98,7 +103,8 @@ What it does with a plan:
 | Part | There is | Only in Swift | Until then |
 | --- | --- | --- | --- |
 | **The smaller version** | `gate::today::pass` makes one run shorter or refuses it, and `gate::week::pass` does it for the rest of the week. Both are proved. Rounding down is there | Which shorter session to take, with its steps (`RunLengths`, `QualitySession.sizes`), and walking breaks | Not possible |
-| **How far to run in the last week before a race,** and the weeks that a race plan makes | | The race plan | A run in race week is "not known". Earlier, only the usual week counts |
+| **How much shorter runs are [before a race](recommendation.md#building-up),** and the weeks that a race plan makes | | The race plan | In the 7 days before it a run "fits, but", with race week as the reason. From 14 days before a half and 21 before a marathon it is "not known". Earlier, only the usual week counts |
+| **How much of the week is hard** | Whether hard runs are far enough apart | | **Nothing says so.** A plan can hold more hard minutes than the [20% of the week](recommendation.md#building-up) that they should stay under |
 | **How much less than planned,** while a sore spot asks for 80% of it | | What the app itself would have planned | "Fits, but" |
 | **Whether walking breaks come often enough** | Whether there are any | The steps of each week | With some "fits, but", without any not possible |
 | **A ride in kilometers** | | | It has no minutes and so no load: "not known" |

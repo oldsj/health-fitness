@@ -14,7 +14,7 @@ use rules::{
     Day, DayLog, Effort, EmergencySign, Feel, FreeDay, LegWork, Length, Lift, Moment, Paces,
     PlannedLift, PlannedRun, Recovery, RecoveryBand, RecoveryScore, RecoveryStatus, Report, Ride,
     Run, RunKind, RunKinds, Sessions, Step, StepEffort, TrainingLevel, Walk, Week, WeekCheck,
-    WellbeingDay, Word, Workout, WorkoutKind,
+    WellbeingDay, Why, Word, Workout, WorkoutKind,
 };
 
 const PLANS_EACH: u64 = 20;
@@ -254,9 +254,17 @@ enum Who {
     Relaxed,
     LittleKnown,
     NotSynced,
+    /// Their race is in the plan, and they never said that they train for it.
+    RaceInPlan,
+    /// They know that there is little time before their race, and after it they go on.
+    RiskAccepted,
+    /// The phone has some runs without a distance.
+    NoDistance,
+    /// The last days before a break haven't synced.
+    BreakNotSynced,
 }
 
-const EVERYBODY: [Who; 14] = [
+const EVERYBODY: [Who; 18] = [
     Who::Healthy,
     Who::Ill,
     Who::BackFromIll,
@@ -271,6 +279,10 @@ const EVERYBODY: [Who; 14] = [
     Who::Relaxed,
     Who::LittleKnown,
     Who::NotSynced,
+    Who::RaceInPlan,
+    Who::RiskAccepted,
+    Who::NoDistance,
+    Who::BreakNotSynced,
 ];
 
 /// What the person will say on the mornings to come.
@@ -292,6 +304,8 @@ struct Person {
     done: Days,
     from: Option<Day>,
     through: Day,
+    /// Days whose runs have no distance yet. It comes in later.
+    no_distance: BTreeSet<Day>,
     stated_km: Option<f64>,
     /// Ill from this day on, and how long ago it passed.
     ill: Option<(Day, Option<Day>)>,
@@ -364,6 +378,7 @@ impl Person {
             done: BTreeMap::new(),
             from: has_from.then_some(from),
             through: today,
+            no_distance: BTreeSet::new(),
             stated_km: None,
             ill: None,
             emergency: None,
@@ -392,8 +407,8 @@ impl Person {
                 done.retain(|day, _| *day < first);
             }
             Who::RaceSoon => {
-                let km = random.pick(&[5.0, 10.0, 21.1]);
-                person.race = Some((today.plus(random.int(1, 14)), km));
+                let km = random.pick(&[5.0, 10.0, 21.1, 42.2]);
+                person.race = Some((today.plus(random.int(1, 21)), km));
                 person.week.race_km = Some(km);
                 person.risk_accepted = random.chance(50);
             }
@@ -401,6 +416,41 @@ impl Person {
                 person.stated_km = random.chance(50).then_some(long);
             }
             Who::NotSynced => person.through = today.plus(-random.int(1, 4)),
+            Who::RaceInPlan => {
+                let km = random.pick(&[5.0, 10.0, 21.1]);
+                person.race = Some((today.plus(random.int(1, 14)), km));
+            }
+            Who::RiskAccepted => {
+                person.race = Some((today.plus(random.int(1, 3)), 5.0));
+                person.week.race_km = Some(5.0);
+                person.risk_accepted = true;
+            }
+            Who::NoDistance => {
+                // Those of the last days, or the short ones before them.
+                let is_recent = random.chance(70);
+                let is_short = |day: &Day| !matches!(done[day][..], [Does::Long(_)]);
+                let days = (1..=30).map(|ago| today.plus(-ago));
+                let has_none = |day: &Day| match today.since(*day) {
+                    1..=6 => is_recent,
+                    _ => !is_recent && is_short(day),
+                };
+                person.no_distance = days.filter(has_none).collect();
+            }
+            Who::BreakNotSynced => {
+                // Their weeks differ, and the last one was a short one.
+                let scales: Vec<f64> = (0..=8).map(|_| random.pick(&[0.5, 1.2])).collect();
+                for (day, does) in &mut done {
+                    let scale = scales[(today.since(*day) / 7) as usize];
+                    for it in does {
+                        *it = scaled(*it, scale);
+                    }
+                }
+                let days = random.int(1, 4);
+                person.through = today.plus(-days - 1);
+                for day in (1..=days).map(|ago| today.plus(-ago)) {
+                    done.insert(day, vec![Does::Easy(1.0)]);
+                }
+            }
             _ => {}
         }
         person.done = done;
@@ -439,9 +489,7 @@ impl Person {
                 usual_during: 1,
                 usual_morning: 0,
             }),
-            before: self
-                .log(&self.done)
-                .running_before(opened, &self.config.training),
+            before: self.log().running_before(opened, &self.config.training),
             is_short_strip: false,
             waits_until_pain_free: false,
         });
@@ -480,16 +528,34 @@ impl Person {
         self.pain = vec![record];
     }
 
-    fn log(&self, days: &Days) -> DayLog {
+    fn log(&self) -> DayLog {
         let training = &self.config.training;
-        let race = self.race.filter(|(day, _)| *day < self.today);
         DayLog::new(
-            &sessions(days, race),
+            &sessions(&self.done, None),
             self.from,
             self.through,
             self.stated_km,
             training,
         )
+    }
+
+    /// What the app knows today, when it is asked about the plan.
+    fn known(&self, random: &mut Random) -> DailyInput {
+        let input = self.input(self.today, &self.done, Says::Nothing, random);
+        let seen = self.done.range(..=self.through);
+        let seen = seen.map(|it| (*it.0, it.1.clone())).collect();
+        let mut sessions = sessions(&seen, None);
+        for run in &mut sessions.runs {
+            if self.no_distance.contains(&run.day) {
+                run.km = 0.0;
+            }
+        }
+        let (from, through, stated) = (self.from, self.through, self.stated_km);
+        DailyInput {
+            log: DayLog::new(&sessions, from, through, stated, &self.config.training),
+            days_to_race: input.days_to_race.filter(|_| self.who != Who::RaceInPlan),
+            ..input
+        }
     }
 
     /// What the daily rules look at on `day`, after all of `done`.
@@ -602,12 +668,27 @@ impl Person {
         let usual: BTreeMap<i64, &Vec<Does>> = usual
             .map(|(day, does)| (day.since(self.today).rem_euclid(7), does))
             .collect();
-        let days = random.int(6, 16);
+        // A race that nobody asks about can't count.
+        let to_race = self.race.map_or(0, |it| it.0.since(self.today));
+        let days = random.int(6, 16).max(to_race);
         // All of it shorter or longer, or each run by itself.
         let (scale, is_even) = (random.number(0.5, 1.2), random.chance(50));
+        let rests_until = match self.who {
+            Who::BreakNotSynced => random.int(5, 10),
+            _ => 0,
+        };
         (0..=days)
             .map(|later| {
                 let day = self.today.plus(later);
+                let is_race = self.race.is_some_and(|it| it.0 == day);
+                if later < rests_until || (is_race && self.who == Who::RaceInPlan) {
+                    return (day, Some(vec![]));
+                }
+                // A short run on most days shows best what comes of a few km too many.
+                let has_short = matches!(self.who, Who::NoDistance | Who::BreakNotSynced);
+                if has_short && random.chance(80) {
+                    return (day, Some(vec![Does::Easy(random.number(1.0, 6.0))]));
+                }
                 let usual = usual.get(&(later % 7)).filter(|_| random.chance(65));
                 let does = match usual {
                     Some(usual) => {
@@ -668,6 +749,27 @@ fn check_in(day: Day, value: i64, done: &Days) -> PainCheckIn {
     }
 }
 
+fn monday_of(day: Day) -> Day {
+    day.plus(-(day.since(Day::parse("2026-03-02").unwrap()).rem_euclid(7)))
+}
+
+/// A run goes at least 80% of the longest and 1.2 times the middle one of the 30 days before its week.
+fn is_long_run(person: &Person, done: &Days, day: Day, it: &Does) -> bool {
+    let monday = monday_of(day);
+    let before = done.range(monday.plus(-30)..monday);
+    let mut runs: Vec<f64> = before
+        .filter_map(|it| it.1.iter().filter_map(|it| it.km()).reduce(f64::max))
+        .collect();
+    runs.sort_by(f64::total_cmp);
+    let (longest, middle) = match runs.len() {
+        0 => (f64::INFINITY, 0.0),
+        count => (runs[count - 1], runs[(count - 1) / 2]),
+    };
+    let longest = longest.max(person.stated_km.unwrap_or(0.0));
+    let goes_far = |km| km >= 0.8 * longest && km >= 1.2 * middle;
+    matches!(it, Does::Long(_)) || it.km().is_some_and(goes_far)
+}
+
 /// What the morning of `day` has against `does`, and the rules between days, worked out a second time.
 fn against(
     person: &Person,
@@ -682,27 +784,12 @@ fn against(
         let days = days.flat_map(|it| it.1);
         days.filter_map(|it| it.km()).sum()
     };
-    let monday = day.plus(-(day.since(Day::parse("2026-03-02").unwrap()).rem_euclid(7)));
+    let monday = monday_of(day);
     let yesterday = done.get(&day.plus(-1)).map_or(&[][..], |it| it);
 
-    // Of 30 days before this week: at least 80% of the longest, and 1.2 times the middle one.
-    let before = done.range(monday.plus(-30)..monday);
-    let mut runs: Vec<f64> = before
-        .filter_map(|it| it.1.iter().filter_map(|it| it.km()).reduce(f64::max))
-        .collect();
-    runs.sort_by(f64::total_cmp);
-    let (longest, middle) = match runs.len() {
-        0 => (f64::INFINITY, 0.0),
-        count => (runs[count - 1], runs[(count - 1) / 2]),
-    };
-    let longest = longest.max(person.stated_km.unwrap_or(0.0));
-    let is_long = |it: &Does| match it {
-        Does::Long(_) => true,
-        it => it
-            .km()
-            .is_some_and(|km| km >= 0.8 * longest && km >= 1.2 * middle),
-    };
-    let is_hard = |it: &Does| matches!(it, Does::Hard(_)) || (it.km().is_some() && is_long(it));
+    let is_long = |it: &Does| is_long_run(person, done, day, it);
+    let is_hard =
+        |it: &Does, on: Day| matches!(it, Does::Hard(_)) || is_long_run(person, done, on, it);
     let is_lift = |it: &Does| *it == Does::Lift;
     let trains = |it: &Does| !matches!(it, Does::Walk(_));
     let counted = does.iter().filter(|it| it.load() > 0.0).count();
@@ -724,11 +811,14 @@ fn against(
         rules.is_back_from_emergency && counted > 1,
         "one workout after an emergency sign",
     );
-    let has_hard = does.iter().any(is_hard);
+    let has_hard = does.iter().any(|it| is_hard(it, day));
+    let had_hard = yesterday.iter().any(|it| is_hard(it, day.plus(-1)));
+    let has_run = does.iter().any(|it| it.km().is_some());
     let is_race_tomorrow = person.race.is_some_and(|it| it.0 == day.plus(1));
     let had_lift = yesterday.iter().any(is_lift);
     when(has_hard && is_race_tomorrow, "hard before the race");
-    when(has_hard && yesterday.iter().any(is_hard), "two hard days");
+    when(has_run && is_taper(person, day), "shorter before a race");
+    when(has_hard && had_hard, "two hard days");
     when(has_hard && had_lift, "no fresh legs");
     let has_lift = does.iter().any(is_lift);
     when(has_lift && had_lift, "two lifts in a row");
@@ -770,8 +860,16 @@ fn against(
     against
 }
 
+/// Distances go down in the last week before a race, in two before a half and in three before a marathon.
+fn is_taper(person: &Person, day: Day) -> bool {
+    person.race.is_some_and(|(race, km)| {
+        let weeks = 1 + i64::from(km > 15.0) + i64::from(km > 30.0);
+        (1..=7 * weeks).contains(&race.since(day))
+    })
+}
+
 /// What no choice goes past. That a lift is light or spares a spot the app sees to itself.
-fn past_any_choice(rules: &DailyRules, does: &[Does]) -> Vec<String> {
+fn past_any_choice(person: &Person, rules: &DailyRules, day: Day, does: &[Does]) -> Vec<String> {
     let is_allowed = |it: &Does| match it {
         Does::Lift => !rules.by_hand.forbids_lifts,
         it => rules.by_hand.allows(&it.workout(), true),
@@ -783,6 +881,11 @@ fn past_any_choice(rules: &DailyRules, does: &[Does]) -> Vec<String> {
     }
     if rules.is_back_from_emergency && counted > 1 {
         against.push("one workout after an emergency sign".into());
+    }
+    let to_race = person.race.map_or(0, |it| it.0.since(day));
+    let has_long = does.iter().any(|it| matches!(it, Does::Long(_)));
+    if has_long && (1..=7).contains(&to_race) {
+        against.push("no long run in race week".into());
     }
     against
 }
@@ -805,14 +908,23 @@ fn live(
 ) -> (BTreeMap<Day, Option<Word>>, usize) {
     let random = &mut Random(seed ^ 0xabcd);
     let (done, config) = (&person.done, &person.config);
-    let input = person.input(person.today, done, Says::Nothing, random);
+    let input = person.known(random);
     let days: Vec<AskedDay> = plan
         .iter()
         .map(|(day, does)| AskedDay {
             day: *day,
-            workouts: does
-                .as_ref()
-                .map(|all| all.iter().map(|it| it.asked()).collect()),
+            workouts: match person.race {
+                Some((race, km)) if race == *day && person.who == Who::RaceInPlan => {
+                    Some(vec![AskedWorkout {
+                        kind: AskedKind::Run(RunKind::Race),
+                        length: Some(Length::Km(km)),
+                        steps: vec![],
+                    }])
+                }
+                _ => does
+                    .as_ref()
+                    .map(|all| all.iter().map(|it| it.asked()).collect()),
+            },
         })
         .collect();
     let week = &person.week;
@@ -844,11 +956,14 @@ fn live(
         for (day, word) in &words {
             let does = real.entry(*day).or_default().clone();
             let has_training = does.iter().any(|it| it.load() > 0.0);
-            let does_fit = *word == Some(Word::Fits);
+            // A day that only needs good check-ins fits with them.
+            let needs_check_in = *word == Some(Word::FitsBut(vec![Why::CheckIn]));
+            let does_fit =
+                *word == Some(Word::Fits) || (needs_check_in && says == Says::Best && is_clear);
             // With the best answers it has to be possible at least.
             let is_possible = is_clear && matches!(word, Some(Word::FitsBut(_)));
             if has_training && (does_fit || (is_possible && says == Says::Best)) {
-                fits += usize::from(does_fit);
+                fits += usize::from(*word == Some(Word::Fits));
                 let mut input = person.input(*day, &done, says, random);
                 input.planned_km = does.iter().filter_map(|it| it.km()).sum();
                 input.planned_load = does.iter().map(|it| it.load()).sum();
@@ -861,7 +976,7 @@ fn live(
                 let against = if does_fit {
                     against(person, &rules, *day, &does, &done)
                 } else {
-                    past_any_choice(&rules, &does)
+                    past_any_choice(person, &rules, *day, &does)
                 };
                 if !against.is_empty() {
                     wrong.push(format!(
@@ -879,7 +994,7 @@ fn live(
 
 /// How far the calendar week goes in all, and its runs.
 fn week_around(day: Day, done: &Days, real: &Days) -> (f64, usize) {
-    let monday = day.plus(-(day.since(Day::parse("2026-03-02").unwrap()).rem_euclid(7)));
+    let monday = monday_of(day);
     let mut all = done.clone();
     all.extend(real.iter().map(|it| (*it.0, it.1.clone())));
     let days = all.range(monday..=monday.plus(6)).flat_map(|it| it.1);
@@ -888,9 +1003,8 @@ fn week_around(day: Day, done: &Days, real: &Days) -> (f64, usize) {
 }
 
 fn usual_before(person: &Person) -> f64 {
-    let opened =
-        person.pain[0].changes(person.today, &person.log(&person.done), &person.config)[0].day;
-    let log = person.log(&person.done);
+    let opened = person.pain[0].changes(person.today, &person.log(), &person.config)[0].day;
+    let log = person.log();
     let before = log.running_before(opened, &person.config.training);
     before.usual_week_km.unwrap_or(0.0)
 }
