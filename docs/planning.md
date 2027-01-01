@@ -63,7 +63,7 @@ The rules that pick a workout check each day of the proposal in order, as if the
 
 [The check](#how-far-the-check-is) isn't joined to the app yet. A day without a word can't be used. `SuggestionFlow` in `apple/AppLogic` asks `SuggestionCheck` for a word and its reasons for every day from today to the Sunday of the last week that would change. Where Claude gave no length, or no steps for a hard run, the check gets the ones that the app would use.
 
-To try it in the simulator, use `-demo strength -suggestion week`, or replace `week` with `today`, `change` or `older`. Only this demo supplies invented words, in a separate temporary plan.
+To try it in the simulator, use `-demo strength -suggestion week`, or replace `week` with `today`, `change` or `older`. Only this demo supplies invented words, in a separate temporary plan. Tap "Not possible" on Wednesday to see why the app ruled out an easy run with hard parts.
 
 - **Each day is on its own.** A tap leaves one out, and it keeps what the app has. The two days of a move go together. Each time the words are asked for again, because they hold only for exactly these days.
 - **"Use it" asks once more.** If a word, a day or the plan is different from what was on the screen, nothing is used and the page shows what is there now. Otherwise all of it is saved in one step, or nothing.

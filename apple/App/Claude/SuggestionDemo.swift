@@ -151,7 +151,14 @@
             if example != "change" {
                 next[0] = .init(.walk, length: .init(seconds: 1200))
                 next[1] = .init(.ride, length: .init(seconds: 2700))
-                next[2] = .init(.runEasy, length: .init(meters: 3000))
+                // Let the app reject this one itself, before it asks ExampleWords.
+                next[2] = .init(
+                    .runEasy, length: .init(meters: 3000),
+                    steps: [
+                        .init(
+                            repeats: 3,
+                            steps: [.init(.hard, .init(meters: 400)), .init(.easy, .init(meters: 600))])
+                    ])
                 next[3] = .init(.rest)
                 next[6] = .init(.runLong, length: .init(meters: 8000))
             }
@@ -234,8 +241,6 @@
                 switch day.day.weekday {
                 case 2 where workout?.length.seconds == 2700:
                     words[day.day] = .fitsBut([DayReason("15 minutes longer than your usual ride.")])
-                case 3:
-                    words[day.day] = .notPossible([DayReason("Wednesday is off in Settings.")])
                 case 7 where workout?.length.meters == 8000:
                     words[day.day] = .madeSmaller(
                         to: [.init(.runLong, length: .init(meters: 6000))], [DayReason("Your limit is 6 km.")]
