@@ -386,23 +386,31 @@ impl WeekCheck<'_> {
             let word = left_out.get(day).cloned().or_else(|| {
                 Some(self.word(*day, planned.as_ref()?, race_km.is_some(), week, &done))
             });
+            // The race isn't part of a plan, but the days after it come after a race.
+            let has_raced = done.log.entry(*day).is_some_and(|it| it.race_km > 0.0);
+            let mut race_km = race_km.filter(|_| !has_raced);
             match (&word, &planned) {
                 (Some(Word::NotPossible(_)), _) => {}
                 (Some(_), Some(planned)) => {
                     for it in planned {
-                        done.log.add_planned(&it.workout, *day, training);
+                        let mut workout = it.workout.clone();
+                        // The log may join a run right before the race with it, so it counts as part of the
+                        // race and not as a distance of its own.
+                        if let (Some(km), WorkoutKind::Run(_, Some(run))) =
+                            (&mut race_km, &mut workout.kind)
+                        {
+                            *km += core::mem::take(&mut run.km);
+                        }
+                        done.log.add_planned(&workout, *day, training);
                     }
                 }
                 _ => {
                     done.unclear.insert(*day);
+                    race_km = race_km.map(|_| self.longest_race_km());
                 }
             }
-            // The race isn't part of a plan, but the days after it come after a race. A run right before it
-            // is one with it in the log.
-            let entry = done.log.entry(*day);
-            let (run_km, raced_km) = entry.map_or((0.0, 0.0), |it| (it.run_km, it.race_km));
-            if let Some(km) = race_km.filter(|_| raced_km == 0.0) {
-                done.log.add_planned(&race(km + run_km), *day, training);
+            if let Some(km) = race_km {
+                done.log.add_planned(&race(km), *day, training);
             }
             words.insert(*day, word);
         }
@@ -417,11 +425,17 @@ impl WeekCheck<'_> {
         // They marked today's run as a race. It may be another one than the one they train for.
         let marked = (self.input.is_race_day && day == self.input.day).then_some(0.0);
         let known = goal.or(asked).or(marked)?;
-        if known > 0.0 && known.is_finite() {
-            return Some(known);
-        }
+        let is_known = known > 0.0 && known.is_finite();
+        Some(if is_known {
+            known
+        } else {
+            self.longest_race_km()
+        })
+    }
+
+    fn longest_race_km(&self) -> f64 {
         let all = self.config.training.races.iter().map(|it| it.km);
-        Some(all.fold(0.0, f64::max))
+        all.fold(0.0, f64::max)
     }
 
     // One day
@@ -515,7 +529,9 @@ impl WeekCheck<'_> {
             // Nothing shortens a race, so these would be the rules for the race alone. A plan never holds one.
             is_race_day: false,
             is_done: *is_done && is_today,
-            risk_accepted: *risk_accepted,
+            // It was for this race. After it the usual steps count again.
+            risk_accepted: *risk_accepted
+                && (is_today || days_to_race.is_some_and(|it| it >= day.since(*today))),
             days_to_race: days_to_race.map(|it| it - day.since(*today)),
             // `time` has the minutes of each day.
             minutes_available: None,

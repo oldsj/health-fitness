@@ -301,6 +301,8 @@ struct Person {
     /// This morning's question about it still waits.
     is_asked: bool,
     race: Option<(Day, f64)>,
+    /// They know that there is little time for it.
+    risk_accepted: bool,
 }
 
 impl Person {
@@ -368,6 +370,7 @@ impl Person {
             pain: vec![],
             is_asked: false,
             race: None,
+            risk_accepted: false,
         };
         match who {
             Who::Ill => person.ill = Some((today.plus(-random.int(0, 7)), None)),
@@ -392,6 +395,7 @@ impl Person {
                 let km = random.pick(&[5.0, 10.0, 21.1]);
                 person.race = Some((today.plus(random.int(1, 14)), km));
                 person.week.race_km = Some(km);
+                person.risk_accepted = random.chance(50);
             }
             Who::LittleKnown => {
                 person.stated_km = random.chance(50).then_some(long);
@@ -545,7 +549,7 @@ impl Person {
             }),
             is_race_day: false,
             is_done: false,
-            risk_accepted: false,
+            risk_accepted: self.risk_accepted && self.race.is_some_and(|it| day <= it.0),
             days_to_race: self.race.map(|it| it.0.since(day)),
             minutes_available: None,
             minutes_needed: None,
