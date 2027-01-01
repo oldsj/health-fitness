@@ -46,7 +46,7 @@ private struct ServerSection: View {
 
                         \(Self.list)
                         """)
-                    Button("Send my other Apple Health readings there too") { model.sendMore() }
+                    Button("Send all of this there") { model.sendMore() }
                 }
                 LabeledContent("Sent everything", value: server.isSending ? "Sending…" : link.sentAllAt.words)
                 LabeledContent("Still to send", value: link.waiting == 0 ? "Nothing" : "\(link.waiting)")
@@ -87,7 +87,8 @@ private struct ServerSection: View {
         Your workouts, with times, distance, splits, average heart rate and effort. Every set you lift. Your best \
         times over a distance, and the results you add. Your nights, with sleep, heart rate and HRV. How you \
         feel, your sore spots, and what a doctor or physio said about them. Your answers and notes, your week, \
-        your goals, and what the app picked for each day.
+        your goals, and what the app picked for each day. If you use Claude with this app, what it suggested and \
+        what you did with it.
 
         One value a day for each of your other readings from Apple Health, with the lowest and highest of the day. \
         They are what "What it reads" names, such as steps and other activity, heart, sleep, breathing, blood \
@@ -250,6 +251,8 @@ extension Kind {
         case .routineVersion: "lift workout"
         case .trackEvent: "weight change"
         case .liftEvent: "lift entry"
+        case .proposal: "suggestion"
+        case .proposalAnswer: "answer"
         case .pick, .pickStart: "daily pick"
         }
     }
