@@ -401,7 +401,9 @@ final class WeekPlanner: Sendable {
         layout.restDayBetweenRuns = bounds.later.restDayBetweenRuns
         layout.runsPerWeek = bounds.later.runsPerWeek
         layout.qualityPerWeek = bounds.later.qualityPerWeek
-        layout.runsToRace = runsToRace
+        if let room = raceRoom, !isRaceOut(ask) {
+            layout.runsToRace = max(0, room.most - 1 - room.runs - room.unknown)
+        }
         if protectsHardRuns, !ask.isByHand, let without = withoutMissed(layout.days[0]) {
             let open = layout
             layout.protect(without.layout(ask, protectsHardRuns: false).solve().cells, hold?.planned ?? [:])
@@ -459,12 +461,36 @@ final class WeekPlanner: Sendable {
             trained: entry.usesTrainingDay, isOnlyOther: entry.isOnlyOther == true)
     }
 
-    /// How many runs may still come before the race, under what someone qualified said of 7 days.
-    private var runsToRace: Int? {
-        guard let most = bounds.runsWithRace, let raceDay = targets?.raceDay, raceDay > day,
+    /// The 7 days up to a race that is still to come, under what someone qualified said of their runs.
+    struct RaceRoom {
+        let raceDay: LocalDate
+        /// The race is one of them.
+        let most: Int
+        let runs: Int
+        /// Days that haven't synced, and may have had one.
+        let unknown: Int
+
+        /// Whether the race is one run too many after this many more. Only runs that are known take it away.
+        func isOut(after more: Int = 0) -> Bool { runs + more >= most }
+    }
+
+    /// `nil` without such a limit, or when something else rules the race out. Also for a race on `day` when that is
+    /// tomorrow, in the next week.
+    var raceRoom: RaceRoom? {
+        guard let most = bounds.runsWithRace, let raceDay = targets?.raceDay, raceDay >= day,
             limits(on: raceDay, log).allows(.race)
         else { return nil }
-        return max(0, most - 1 - log.runsInWeek(on: raceDay, asOf: day))
+        let unknown = log.openDays(before: raceDay, asOf: day).count { log[$0]?.runs ?? 0 == 0 }
+        return RaceRoom(
+            raceDay: raceDay, most: most, runs: log.runsInWeek(on: raceDay, asOf: day) - unknown,
+            unknown: unknown)
+    }
+
+    /// Whether the race has no room left, with what the user chose for today.
+    private func isRaceOut(_ ask: Ask) -> Bool {
+        guard let room = raceRoom else { return false }
+        let isNear = (1...6).contains(room.raceDay.days(since: day))
+        return room.isOut(after: isNear ? ask.fixed?.count(where: \.kind.isRun) ?? 0 : 0)
     }
 
     /// - Parameter planned: The log with the race, once it is before `date`.
@@ -502,7 +528,9 @@ final class WeekPlanner: Sendable {
             }
         }
         let limits = isToday ? ask.limits ?? self.limits(on: date, log) : self.limits(on: date, ahead)
-        if date == targets?.raceDay, result.fixed == nil, limits.allows(.race) { result.fixed = Cell(.race) }
+        if date == targets?.raceDay, result.fixed == nil, limits.allows(.race), !isRaceOut(ask) {
+            result.fixed = Cell(.race)
+        }
         guard result.isFree else { return result }
 
         var planned = held.flatMap { $0.kinds(on: date) }

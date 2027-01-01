@@ -88,6 +88,7 @@ struct PlanScreen: View {
                 ForEach(model.pick.changes.map { WeekShift($0) }, id: \.self) {
                     Text($0.words(on: known.today))
                 }
+                if let noRace = model.pick.noRaceAhead { Text(noRace) }
                 ForEach(known.cells(model.pick), id: \.day) { cell in
                     row(cell)
                     Divider()

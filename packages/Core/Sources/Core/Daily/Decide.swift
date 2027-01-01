@@ -427,7 +427,7 @@ final class Decision {
             changes: changes, missedDay: missedDay(laid, extra),
             wouldChange: chosen == nil ? wouldChange(pick, changes) : [],
             alternatives: options.near, somethingElse: options.other, yourOwn: yourOwn,
-            leftOut: leftOut(from: offered),
+            leftOut: leftOut(from: offered, chosen),
             safety: safety(for: workouts), facts: facts, goal: goal,
             rulesFired: rulesFired,
             limits: limits, pain: rules.pain, confidence: confidence, missing: missing, week: week,
@@ -670,7 +670,7 @@ final class Decision {
     }
 
     /// What the user would look for in vain, a line for each reason. An emergency says it for the whole day.
-    private func leftOut(from offered: [Workout]) -> [LeftOut]? {
+    private func leftOut(from offered: [Workout], _ chosen: Workout?) -> [LeftOut]? {
         guard !normalRules.fired.contains(where: { $0.rule == .emergency }) else { return nil }
         var kinds: [WorkoutKind] = []
         if hasRuns || log.hasRun(from: day.adding(days: -27), through: day) { kinds.append(.easy) }
@@ -687,8 +687,9 @@ final class Decision {
                 causes.append(([kind], cause))
             }
         }
-        return causes.isEmpty
-            ? nil : causes.map { LeftOut(kinds: $0.kinds, reason: leftOut($0.kinds, $0.cause)) }
+        let today = causes.map { LeftOut(kinds: $0.kinds, reason: leftOut($0.kinds, $0.cause)) }
+        let all = (noRaceAhead(after: chosen).map { [LeftOut(kinds: [.race], reason: $0)] } ?? []) + today
+        return all.isEmpty ? nil : all
     }
 
     // MARK: A missed day

@@ -37,7 +37,8 @@ public struct Recommendation: Hashable, Codable, Sendable {
     /// emergency sign with the easy day after it, a sore spot in `stop` and one that isn't described yet do, and
     /// for the quality run what holds for every run that the app writes. `nil` if there is none.
     public var yourOwn: [Option]?
-    /// What is in none of the lists today, with why. `nil` if nothing is missing.
+    /// What is in none of the lists today, with why. A race that is still to come is in it once the runs before it have
+    /// ruled it out. `nil` if nothing is missing.
     public var leftOut: [LeftOut]?
     /// What to watch for in the body today, such as when to stop: up to 2 lines, the most serious first. `nil` if
     /// there is nothing.

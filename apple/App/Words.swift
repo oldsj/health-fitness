@@ -479,6 +479,11 @@ extension Recommendation {
     /// There is something to choose, also once today is done.
     var hasMore: Bool { !(somethingElse + (yourOwn ?? [])).isEmpty }
 
+    /// Why a race that is still to come isn't in the week any more.
+    var noRaceAhead: String? {
+        goal?.daysLeft ?? 0 > 0 ? leftOut?.first { $0.kinds == [.race] }?.reason.text : nil
+    }
+
     /// Why a run isn't in the list. A `stop` says so at its top.
     var whyMissing: [String] {
         (leftOut ?? []).filter { $0.reason.rule != .daily(.stop) }.map(\.reason.text)
