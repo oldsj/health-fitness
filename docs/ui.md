@@ -370,9 +370,9 @@ Tap “Sideways ×4” for true proportions. The optional question about the lif
 
 ### History
 
-**Progress** comes first on the History tab. Each row shows the best, how it changed lately and the next mark when there is one. A lower result gets the same ink as any other. "All" shows the other cards. [Records](records.md#where-it-shows) has the rules.
+**Progress** comes first on the History tab. Each row shows the best, how it changed lately and the next mark when there is one. A lower result gets the same ink as any other. Easy runs and walks and rides say how it is now instead of a best. "All" shows the other cards. [Records](records.md#where-it-shows) has the rules.
 
-Tap a card for a sentence, a line over time once there are three points, and the results with dates and sources. The open Duo keeps the cards on the left and the selected result on the right. Fold it to keep reading that result. For a lift, the line shows an estimate and names the set behind it. The rep bests below it are weights actually lifted.
+Tap a card for a sentence, a line over time once there are three points, and the results with dates and sources. The open Duo keeps the cards on the left and the selected result on the right. Fold it to keep reading that result. "Pin to the top" puts that card first, and says once what the plan already does for it. For a lift, the line shows an estimate and names the set behind it. The rep bests below it are weights actually lifted.
 
 The app finds bests on its own. "Add a result" is optional. Pick what you did, enter the result and tap Done. "More" has the day, race, method and a note. Edit or delete a typed result; "Delete" asks once more. An exercise done with the body can be with weight added, with help, or neither. For a time or set the app found, choose "Not a record" to leave it out without changing the workout.
 

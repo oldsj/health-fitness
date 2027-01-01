@@ -15,7 +15,7 @@ struct HistoryPage: View {
     private var wide: Bool { width == .regular && !size.isAccessibilitySize }
 
     var body: some View {
-        let cards = model.records?.cards ?? []
+        let cards = model.cardChoice.cards(of: model.records?.cards ?? [])
         let selected = cards.first { $0.key == selection }
         NavigationStack {
             HStack(alignment: .top, spacing: 0) {
@@ -43,8 +43,10 @@ struct HistoryPage: View {
                 Task {
                     // Its card may be a new one.
                     await model.readRecords()
+                    model.chooseCards { $0.show(saved) }
                     if wide || selection != nil { selection = saved }
-                    if model.records?.cards.prefix(5).contains(where: { $0.key == saved }) == false {
+                    let cards = model.cardChoice.cards(of: model.records?.cards ?? [])
+                    if !cards.prefix(5).contains(where: { $0.key == saved }) {
                         showingAll = true
                     }
                 }
@@ -55,7 +57,8 @@ struct HistoryPage: View {
     }
 
     private func detail(_ card: RecordCard) -> some View {
-        RecordDetail(card: card, editor: $editor)
+        // The first card is on the right without a tap. A pin moves cards, and this one stays.
+        RecordDetail(card: card, editor: $editor) { selection = card.key }
             .id(card.key)
             .frame(maxWidth: .infinity)
             .background(.paper)
@@ -80,8 +83,13 @@ struct HistoryPage: View {
                 .padding(.bottom, 8)
                 PlaceQuestion().padding(.bottom, 8)
                 if cards.isEmpty, model.records != nil {
-                    Text("Your first results show up here by themselves.").foregroundStyle(.quietText)
-                        .padding(.bottom, 10)
+                    Text(
+                        model.records?.cards.isEmpty == true
+                            ? "Your first results show up here by themselves."
+                            : "All cards are hidden. Settings has them under Which cards."
+                    )
+                    .foregroundStyle(.quietText)
+                    .padding(.bottom, 10)
                 }
                 ForEach(cards.prefix(showingAll ? cards.count : 5)) { card in
                     Button {
@@ -204,7 +212,14 @@ private struct ProgressRow: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 layout {
-                    Text(card.title).font(.headline)
+                    HStack(spacing: 5) {
+                        Text(card.title)
+                        if model.cardChoice.isPinned(card.key) {
+                            Image(systemName: "pin.fill").imageScale(.small).foregroundStyle(.quietText)
+                                .accessibilityLabel("Pinned")
+                        }
+                    }
+                    .font(.headline)
                     if !size.isAccessibilitySize { Spacer(minLength: 0) }
                     if let (name, value) = card.headline {
                         Text(name).font(.subheadline).foregroundStyle(.quietText)

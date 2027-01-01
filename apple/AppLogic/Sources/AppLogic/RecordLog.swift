@@ -110,6 +110,8 @@ public struct RecordCard: Identifiable, Sendable {
     /// The one to ask about: of those that wait for an answer, the fastest that would be the best. The others make no
     /// difference to the card.
     public fileprivate(set) var question: (row: RecordRow, comparedWith: Int?)?
+    /// A sore spot, being ill, or the first weeks after a break. Then nothing says how to get better at it.
+    public fileprivate(set) var isHeldBack = false
     /// How often it was done in the last 28 days. `nil` until the results are counted.
     fileprivate var recent: Int?
 
@@ -200,6 +202,11 @@ public struct RecordLog: Sendable {
                 isSore: sore.contains { loads($0.status.area) },
                 isIll: known.wellbeing.isIll || !known.wellbeing.emergencies.isEmpty,
                 hasRace: isRun && known.race.map { $0.day >= today } == true, timeOff: off)
+        }
+        func isHeldBack(_ state: CardState) -> Bool {
+            var state = state
+            state.hasRace = false
+            return !state.showsNextMark(today: today, config: config)
         }
         let runState = cardState(isRun: true, off: timeOff, \.affectsRunning)
 
@@ -353,6 +360,7 @@ public struct RecordLog: Sendable {
                 card.bestID = (run.bestInYear ?? run.best)?.id
                 (card.change, card.isStart) = (run.lately, run.isStartingPoint)
                 card.next = run.next.map(RecordCard.Next.seconds)
+                card.isHeldBack = isHeldBack(runState)
                 card.pausedBy = sore.first { $0.status.area.affectsRunning }?.id
                 card.status = Dictionary(results.map { ($0.id, $0.status) }) { first, _ in first }
                 func fastest(_ results: [RunResult]) -> Int { results.map(\.milliseconds).min() ?? .max }
@@ -439,6 +447,7 @@ public struct RecordLog: Sendable {
                 }?.workoutID
             (card.change, card.isStart) = (lift.lately, lift.isStartingPoint)
             card.next = lift.next.map(RecordCard.Next.weight)
+            card.isHeldBack = isHeldBack(cardState(isRun: false, off: timeOff) { areas[$0] != nil })
             card.pausedBy = sore.first { areas[$0.status.area] != nil }?.id
             for estimate in liftBests.estimates(id, in: unit, today: today) {
                 card.estimates[estimate.from.workoutID] = estimate
@@ -474,6 +483,7 @@ public struct RecordLog: Sendable {
             let jump = jumpRecords.card(kind, method, today: today, state: runState)
             card.bestID = (jump.bestInYear ?? jump.best)?.id
             (card.change, card.isStart) = (jump.lately, jump.isStartingPoint)
+            card.isHeldBack = isHeldBack(runState)
             card.pausedBy = sore.first { $0.status.area.affectsRunning }?.id
             cards.append(card)
         }

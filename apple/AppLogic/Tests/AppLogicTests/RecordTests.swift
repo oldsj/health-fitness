@@ -570,6 +570,12 @@ func aPickIsTheSameWithAndWithoutRecords(_ person: InventedHealth.Person) async 
                     workoutUUID: id, day: Day(today), methodVersion: 2, trusted: true, indoor: nil,
                     efforts: [.init(what: "run_1k", seconds: 200 / faster)]))
         }
+        var choice = CardChoice()
+        choice.pin(.lift(exercise.text))
+        choice.hide(.longestRun)
+        choice.showJumps(false)
+        try writer.save(choice, on: today, now: now)
+        #expect(try writer.reader.cardChoice() == choice)
         for ago in [0, 1, 3, 40] {
             let day = Day(today.adding(days: -ago))
             for (what, milli, unit) in [

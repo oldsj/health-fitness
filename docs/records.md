@@ -160,7 +160,7 @@ A test that drops out is gone, like a missed easy run. The user can ask again.
 
 | Place | Content |
 | --- | --- |
-| **History, "Progress" on top** | The cards: the pinned one first, then what was done most in the last 28 days. At most 5, then "All". "Add a result". "Show jumps" and "Which cards" are in Settings. Pins and those two settings [aren't built yet](plan.md#29-records-on-the-phone), so for now a jump shows once one was typed in |
+| **History, "Progress" on top** | The cards: the pinned one first, then what was done most in the last 28 days. At most 5, then "All". "Add a result". The pin is on the card's own page. "Show jumps" and "Which cards" are in Settings. Every card shows until the user hides it, and a jump once one was typed in. Adding a result to a hidden card shows it again |
 | **One exercise or distance** | One sentence, the line over time, bests with dates, each point with how it was measured. A chart needs three points. Edit and delete for typed ones, "Not a record" for the others |
 | **Add a result** | What, number, done. Behind "More": day, race or not, how measured, a note |
 | **Phone, after a run or lift** | Under the summary, "New best: 5 reps at 82.5 kg" or "Best mile in a year: 7:31". Just below it, "Save as a record" starts on |
@@ -207,7 +207,8 @@ result     (id, day, what, value_milli, unit, reps, method, race, workout_uuid,
 - **Bests are never stored.** They are worked out from `run_effort`, `result` and the lift log.
 - **"Not a record" and "It's right"** are an `answer`: question `not_a_record`, true or false. For a run it is about the workout, with all its distances. For a lift it is about that exercise in that lift (the ID of the `session_exercise`), so the other exercises keep their bests. The last one counts, and any other value takes the answer back.
 - **Where old runs were** is an `answer` too: question `run_place`, with `{place, runs}`. `place` is `outside` or `treadmill`, and anything else takes it back. `runs` has the IDs of the workouts, 200 at most in one answer. What Health says about a run always comes first.
-- **Which cards, the pin, last unit and method** will be settings in `config`.
+- **Which cards and the pin** are an `answer` for good: question `progress_cards`, with `{pinned, hidden, jumps}`. `CardChoice` reads and writes it. `pinned` and `hidden` have names of cards, such as `run_5k`, `easy_runs` or `lift_` and the ID of an exercise. The last one counts.
+- **Last unit and method** will be settings in `config`.
 - **What was said in the last 14 days** isn't saved either. It follows from the results of the last 90 days, worked out again in their order, so it is the same after a restart. The day that counts is the first one of its week on which the line could be seen.
 - **Nothing waits for records.** `RecordReading` reads what they come from in many short parts, so a set, a pick or a check-in gets in between. If something was saved meanwhile, it reads again. Until then a part of that can be missing on the screen, and only there: nothing is saved from it. There is one pass at a time and at most one more after it, and during a long read of Health one every 10 seconds.
 - **A test day** is `spec` on a planned quality run or lift, not a new kind of session. `decide` gets nothing else from this page.

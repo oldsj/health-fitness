@@ -54,7 +54,7 @@ extension Reader {
     }
 
     /// Oldest first.
-    fileprivate func latest(_ question: String) throws -> [Saved<Answer>] {
+    func latest(_ question: String) throws -> [Saved<Answer>] {
         try all(Answer.self).filter { $0.body.question == question }.sorted {
             ($0.editedAt, $0.deviceID) < ($1.editedAt, $1.deviceID)
         }
@@ -90,7 +90,7 @@ extension Writer {
     }
 
     /// Later than any before it, also if the clock of the other device is ahead.
-    private func say(_ question: String, _ value: JSON, on day: LocalDate, now: Date) throws {
+    func say(_ question: String, _ value: JSON, on day: LocalDate, now: Date) throws {
         let last = try reader.latest(question).last?.editedAt.date ?? .distantPast
         try at(max(now, last + 0.001)) { try answer(question, value, on: day) }
     }

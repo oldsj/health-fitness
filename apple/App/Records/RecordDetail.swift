@@ -8,11 +8,15 @@ import SwiftUI
 struct RecordDetail: View {
     let card: RecordCard
     @Binding var editor: ResultEntry?
+    /// Called before the card gets or loses its pin.
+    let onPin: () -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var size
     /// Years of runs are hundreds of rows. The last few are what most people look for.
     @State private var showsAll = false
     private static let most = 20
+    /// Said once, right after the pin.
+    @State private var pinNote: String?
 
     var body: some View {
         ScrollView {
@@ -21,6 +25,7 @@ struct RecordDetail: View {
                     ScreenTitle(card.isJump ? card.jumpName : card.title)
                     let sore = model.known.spots.first { $0.id == card.pausedBy }
                     Text(card.sentence(pausedBy: sore?.name)).font(.headline)
+                    pin
                 }
                 if let (row, old) = card.question {
                     MeasurementCheck(card: card, row: row, old: old) { answer(row, $0) }
@@ -48,6 +53,20 @@ struct RecordDetail: View {
             .padding(.vertical, 18)
         }
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder private var pin: some View {
+        let isPinned = model.cardChoice.isPinned(card.key)
+        Button {
+            onPin()
+            model.chooseCards { $0.pin(isPinned ? nil : card.key) }
+            pinNote = isPinned ? nil : model.pinNote(card)
+        } label: {
+            Label(isPinned ? "Unpin" : "Pin to the top", systemImage: isPinned ? "pin.slash" : "pin")
+                .font(.headline)
+        }
+        .buttonStyle(TextButton())
+        if let pinNote { Text(pinNote).foregroundStyle(.quietText) }
     }
 
     private func answer(_ row: RecordRow, _ isRecord: Bool?) {

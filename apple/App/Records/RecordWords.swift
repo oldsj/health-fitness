@@ -291,6 +291,37 @@ extension RecordCard {
     }
 }
 
+extension AppModel {
+    /// What the plan already does for a pinned card, and how to change that. Nothing while it is better to hold back.
+    func pinNote(_ card: RecordCard) -> String? {
+        let subject: RecordSubject
+        switch card.key {
+        case .run(let distance, _): subject = .run(distance)
+        case .lift(let id):
+            // With "Only what's needed" the weights stay as they are.
+            guard week?.marks[.lifts] != .onlyNeeded else { return nil }
+            subject = .lift(id)
+        case .jump(let kind, _): subject = .jump(kind)
+        case .easyRuns, .walksAndRides, .longestRun: return nil
+        }
+        guard !card.isHeldBack,
+            let note = PinNote(
+                subject, workouts: lifting.workouts.map(\.workout), hasQualityRun: week?.mix.quality ?? 0 > 0)
+        else { return nil }
+        switch note {
+        case .goesUpByItself(let only):
+            let home = lifting.workouts.first { $0.workout.id == only }?.name
+            return "It goes up by itself each time you make your sets."
+                + (home.map { " It's in \($0) only. Put it in another workout too to do it more often." }
+                    ?? "")
+        case .qualityRunHelps: return "Your weekly quality run is what helps most."
+        case .addQualityRun: return "One quality run a week would help. You can change your week in Settings."
+        case .addAsRace: return known.race == nil ? "To train for it, add a race on the Plan tab." : nil
+        case .legLiftsHelp: return "Leg lifts help. Nothing is planned for it."
+        }
+    }
+}
+
 extension RecordRow.Origin {
     /// Of a lift. It is logged on the watch or here, and can be corrected here.
     var label: String {
