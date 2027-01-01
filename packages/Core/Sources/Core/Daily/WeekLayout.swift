@@ -209,6 +209,9 @@ struct WeekLayout {
         var before: Before
         var trained: Int
         var easyDays: Int
+        /// Of these days so far. Also what the week doesn't owe: a race, and what the user chose for today.
+        var runs = 0
+        var quality = 0
         var usedLightLegs = false
     }
 
@@ -235,13 +238,11 @@ struct WeekLayout {
         }
         if let hardRun = day.hardRun, !cell.has(hardRun) { broken.append(.hardRunsApart) }
         if cell.hasRun {
-            let planned = owed.runs - state.remaining.runs
             if restDayBetweenRuns, state.before.hasRun { broken.append(.dailyRules) }
-            if let runsPerWeek, day.runsBefore + planned >= runsPerWeek { broken.append(.dailyRules) }
+            if let runsPerWeek, day.runsBefore + state.runs >= runsPerWeek { broken.append(.dailyRules) }
         }
-        if cell.has(.quality), let qualityPerWeek {
-            let planned = owed.quality - state.remaining.quality
-            if day.qualityBefore + planned >= qualityPerWeek { broken.append(.dailyRules) }
+        if cell.has(.quality), let qualityPerWeek, day.qualityBefore + state.quality >= qualityPerWeek {
+            broken.append(.dailyRules)
         }
         return broken
     }
@@ -253,6 +254,8 @@ struct WeekLayout {
         func add(_ kind: WorkoutKind) {
             guard kind != .rest else { return }
             state.remaining[kind] = max(0, state.remaining[kind] - 1)
+            if kind.isRun { state.runs += 1 }
+            if kind == .quality { state.quality += 1 }
             kinds.insert(kind)
         }
         add(cell.first)
