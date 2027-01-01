@@ -95,15 +95,17 @@ impl<'a> CountedLogs<'a> {
             .iter()
             .map(|(logs, is_one)| (logs, *is_one))
             .collect();
-        let mut groups: Vec<Vec<Log<'a>>> = all.map(|log| vec![log]).collect();
+        let all: Vec<Log<'a>> = all.collect();
+        let mut groups: Vec<Vec<Log<'a>>> = all.iter().map(|log| vec![log.clone()]).collect();
         for (logs, _) in answers.iter().rev() {
             if is_one.get(logs) == Some(&true) {
                 put_together(&mut groups, logs);
             }
         }
 
-        // Logged for two sets, it is the later one: the other device still showed the one before. What that device logged
-        // for the later one afterwards is then the next.
+        // Logged for two sets, it is the first: the other device had heard of it, and was tapped as well once it showed the
+        // next. But if the first has another log, this is the later one, and the other device still showed the one before.
+        // What that device logged for the later one afterwards is then the next.
         let sets = rows.iter().flatten().enumerate();
         let place: BTreeMap<_, _> = sets.map(|(index, set)| (set, index)).collect();
         let place = |set: &Key| place.get(set).copied().unwrap_or_default();
@@ -111,22 +113,30 @@ impl<'a> CountedLogs<'a> {
             .iter()
             .flat_map(|row| row.iter().zip(row.iter().skip(1)))
             .collect();
+        let set_of = |group: &[Log<'a>]| -> Option<Key> {
+            let mut sets: Vec<_> = group.iter().map(|log| &log.set).collect();
+            sets.sort_by_key(|set| place(set));
+            let is_free = |set: &Key| {
+                let mut logs = all.iter().filter(|log| log.set == *set);
+                logs.all(|log| group.iter().any(|here| here.id == log.id))
+            };
+            let free = sets.iter().find(|set| is_free(set));
+            free.or(sets.last()).map(|set| (*set).clone())
+        };
         for group in &mut groups {
             group.sort_by_key(|log| (log.at, log.id));
         }
         groups.sort_by_cached_key(|group| {
             let sets: BTreeSet<_> = group.iter().map(|log| &log.set).collect();
-            let last = sets.iter().map(|set| place(set)).max();
-            (last, Reverse(sets.len()), first(group))
+            let place = set_of(group).map(|set| place(&set));
+            (place, Reverse(sets.len()), first(group))
         });
 
         let mut counted = CountedLogs::default();
         let mut taken: BTreeMap<Key, Vec<Log<'a>>> = BTreeMap::new();
         for group in groups {
-            let mut set = group
-                .iter()
-                .map(|log| &log.set)
-                .max_by_key(|set| place(set));
+            let here = set_of(&group);
+            let mut set = here.as_ref();
             // Two sets that one device logged are always two.
             while let Some(one) = set.and_then(|set| taken.get(set))
                 && share(one, &group, |a, b| a.device == b.device && a.set != b.set)

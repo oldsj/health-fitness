@@ -388,6 +388,15 @@ fn lift(
     let sets: Vec<_> = plan.places().map(|place| place.id.clone()).collect();
     let counted = CountedLogs::new(counts.cloned(), answers, &plan.rows());
     let homes = &counted.homes;
+    // One set that was logged as two: what was done is in the log of the one that it is.
+    let has_own = |home: &Key| {
+        let mut own = taps.iter().filter(|tap| tap.set == *home);
+        own.any(|tap| homes.get(tap.id) == Some(home))
+    };
+    let is_stray = |id: &Key, home: &Key| {
+        let mut others = taps.iter().filter(|tap| tap.set != *home);
+        others.any(|tap| tap.id == id) && has_own(home)
+    };
 
     let mut results: BTreeMap<&Key, Logged> = BTreeMap::new();
     // What the person corrected counts, also when the other device logs the set as planned later, not knowing of it.
@@ -399,7 +408,8 @@ fn lift(
         };
         if event.kind == "set_logged" {
             let home = homes.get(&event.id);
-            if let Some(home) = home.filter(|home| !corrected.contains(home)) {
+            let counts = |home: &&Key| !corrected.contains(*home) && !is_stray(&event.id, home);
+            if let Some(home) = home.filter(counts) {
                 results.insert(home, done);
             }
             continue;
@@ -489,10 +499,12 @@ fn lift(
     if seen.is_some_and(|seen| logs().all(|event| seen.contains(&event.id))) {
         return None;
     }
-    // A set can arrive after the end that the other device gave it.
-    let last = taps.iter().filter(|tap| !undone.contains(tap.id));
+    // A set can arrive after the end that the other device gave it. Of a set that both logged, the last log has the time.
+    let counts = taps.iter().filter(|tap| !undone.contains(tap.id));
+    let times = counts.map(|tap| (homes.get(tap.id).unwrap_or(tap.id), tap.at));
+    let times: BTreeMap<_, _> = times.collect();
     let end = ends.into_values().flatten().max()?;
-    let end = end.max(last.map(|tap| tap.at).max().unwrap_or(end));
+    let end = end.max(times.into_values().max().unwrap_or(end));
     let end = fixed_end.unwrap_or(end).max(start);
 
     let mut exercises = Vec::new();

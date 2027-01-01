@@ -230,7 +230,15 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
         }
         let counted = CountedLogs(taps.filter { !undone.contains($0.id) }, answers, rows: rows)
         var homes: [RecordID: RecordID] = [:]
-        for (set, logs) in counted.logs { for log in logs { homes[log.id] = set } }
+        // One set that was logged as two: what was done is in the log of the one that it is.
+        var strays: Swift.Set<RecordID> = []
+        for (set, logs) in counted.logs {
+            let hasOwn = logs.contains { $0.set == set }
+            for log in logs {
+                homes[log.id] = set
+                if hasOwn, log.set != set { strays.insert(log.id) }
+            }
+        }
 
         var weights: [RecordID: Weight] = [:]
         var backoffs: [RecordID: Weight] = [:]
@@ -263,7 +271,9 @@ public struct LiftSession: Hashable, Sendable, Identifiable {
                 guard let home = homes[log.id] else { continue }
                 edit(home) {
                     ($0.state, $0.reason, $0.loggedAt) = (.done, nil, log.at)
-                    if !corrected.contains(home) { $0.result = set.with(setID: home, doneAt: set.doneAt) }
+                    if !corrected.contains(home), !strays.contains(log.id) {
+                        $0.result = set.with(setID: home, doneAt: set.doneAt)
+                    }
                     $0.logs.append(log.id)
                 }
             case .setEdited(let set):

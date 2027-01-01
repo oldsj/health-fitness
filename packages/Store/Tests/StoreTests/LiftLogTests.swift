@@ -693,6 +693,36 @@ private func twoStarts(_ home: Home) throws -> (first: LiftSession, second: Lift
     }
 }
 
+/// The watch had heard of the top set and showed the next one, when it was tapped for the same set as well.
+@Test func oneSetLoggedAsTwoIsTheFirst() throws {
+    let home = try Home()
+    let lift = try home.start(on: home.phone)
+    let (top, lighter) = (lift.sets(.top)[0], lift.sets(.backoff)[0])
+    _ = try home.phone.make("02T07:10") { try $0.logSet(top.id, in: lift.id, reps: 4) }
+    try home.sync()
+    _ = try home.watch.make("02T07:11") { try $0.logSet(lighter.id, in: lift.id, reps: 8) }
+    try home.sync()
+    let before = try #require(try home.phone.read { try $0.lift(lift.id) })
+    #expect(before.done.map(\.id) == [top.id, lighter.id] && before.unsure.isEmpty)
+    _ = try home.watch.make("02T07:12") {
+        try $0.settle(before.logged[0], before.logged[1], areOne: true, in: before)
+    }
+    try home.sync()
+    // With its own weight and reps, and its rest.
+    let after = try #require(try home.phone.read { try $0.lift(lift.id) })
+    #expect(after.done.map(\.id) == [top.id] && after.done[0].result?.reps == 4)
+    #expect(after.done[0].weight == before.done[0].weight && after.done[0].weight != lighter.weight)
+    #expect(after.current?.id == lighter.id && after.rest != nil)
+    // The next one is still to come.
+    let more = try home.watch.make("02T07:15") { try $0.logSet(lighter.id, in: lift.id, reps: 7) }
+    #expect(more.done.map(\.id) == [top.id, lighter.id] && more.done.map(\.result?.reps) == [4, 7])
+    // Taken back, and then the one set as well.
+    let undone = try home.watch.make("02T07:16") { writer in
+        try writer.reopenSet(try writer.reopenSet(more.done[1], in: lift.id).done[0], in: lift.id)
+    }
+    #expect(undone.done.isEmpty)
+}
+
 /// Out of reach, the phone shows the second set and the watch still the first. The user does one set and taps on both.
 @Test func oneSetTappedOnBothIsOneWhileTheyShowDifferentOnes() throws {
     let home = try Home()

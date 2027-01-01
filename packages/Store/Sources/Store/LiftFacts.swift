@@ -106,14 +106,19 @@ struct CountedLogs {
             groups[found[0]] += groups.remove(at: found[1])
         }
 
-        // Logged for two sets, it is the later one: the other device still showed the one before. What that device logged
-        // for the later one afterwards is then the next.
+        // Logged for two sets, it is the first: the other device had heard of it, and was tapped as well once it showed the
+        // next. But if the first has another log, this is the later one, and the other device still showed the one before.
+        // What that device logged for the later one afterwards is then the next.
         var (place, next): ([RecordID: Int], [RecordID: RecordID]) = ([:], [:])
         for (index, set) in rows.joined().enumerated() { place[set] = index }
         for row in rows { for (set, following) in zip(row, row.dropFirst()) { next[set] = following } }
         let inOrder = groups.map { group in
-            (
-                place: group.map { place[$0.set] ?? 0 }.max() ?? 0, count: Set(group.map(\.set)).count,
+            let sets = Set(group.map(\.set)).sorted { place[$0] ?? 0 < place[$1] ?? 0 }
+            let ids = Set(group.map(\.id))
+            let free = sets.first { set in !all.contains { $0.set == set && !ids.contains($0.id) } }
+            let set = free ?? sets.last
+            return (
+                set: set, place: set.flatMap { place[$0] } ?? 0, count: sets.count,
                 logs: group.sorted(by: Log.isEarlier)
             )
         }.sorted {
@@ -122,8 +127,8 @@ struct CountedLogs {
             }
             return Log.isEarlier($0.logs[0], $1.logs[0])
         }
-        for (_, _, group) in inOrder {
-            var set = group.map(\.set).max { place[$0] ?? 0 < place[$1] ?? 0 }
+        for (first, _, _, group) in inOrder {
+            var set = first
             while let here = set, let one = logs[here],
                 share(one, group, { $0.device == $1.device && $0.set != $1.set })
             {
