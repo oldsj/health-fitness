@@ -217,15 +217,21 @@ final class WeekPlanner: Sendable {
                 isTodayMissed: choice == .notToday && log[day]?.isTraining != true)
             hold?.remove(
                 doneToday: DoneWeek(log, on: day, mix: Mix()).kinds(on: day),
-                hasTrained: log[day]?.isTraining == true)
+                hasTrained: log[day]?.isTraining == true, isRaceSoon: targets?.isRaceSoon(on: day) == true)
         } else if let past, past.madeOn != nil, !isNew,
             hasMissed || hasUsedRest || !moved.isEmpty || !own.daysCanMove
         {
             hold = planner(opened).hold(past.week)
         } else if opened != config {
             // A day of last week was missed. This week has nothing more or longer than with the rest day.
-            let closed = planner(config).lay(ask)
-            hold = WeekHold(closed.plan, from: day, keepsDays: false)
+            let closed = planner(config).lay(ask).plan
+            hold = WeekHold(closed, from: day, keepsDays: false)
+            // The rest day may have a lift from a day that is over by now. That one still counts.
+            if let past, !isNew, targets?.isRaceSoon(on: day) != true,
+                past.week.hasMoreLifts(than: closed, from: day)
+            {
+                hold = planner(opened).hold(past.week)
+            }
         }
         if level.opensToday, opened.plan.freeDay(day) == nil {
             // Nobody said how much time there is on a day like this, so it is that of the shortest one.
@@ -406,7 +412,10 @@ final class WeekPlanner: Sendable {
         }
         if protectsHardRuns, !ask.isByHand, let without = withoutMissed(layout.days[0]) {
             let open = layout
-            layout.protect(without.layout(ask, protectsHardRuns: false).solve().cells, hold?.planned ?? [:])
+            layout.protect(
+                without.layout(ask, protectsHardRuns: false), hold?.planned ?? [:],
+                canMoveRuns: targets?.isRaceSoon(on: day) != true && saved?.moves.isEmpty != false,
+                isLiftOverdue: log.hadNoLift(inTheTwoWeeksBefore: day))
             // A level alone never costs a lift.
             if normal != nil, layout.liftsLeftOut > open.liftsLeftOut { return open }
         }
@@ -498,6 +507,7 @@ final class WeekPlanner: Sendable {
         _ date: LocalDate, _ ask: Ask, _ owed: Mix, longRunDays: Set<LocalDate>, planned ahead: DayLog
     ) -> WeekLayout.Day {
         let isToday = date == day
+        let isRaceSoon = targets?.isRaceSoon(on: day) == true
         // A short run isn't it, and today can still have all that it was for.
         var hasTrained = false
         let free = config.plan.freeDay(date)
@@ -538,6 +548,8 @@ final class WeekPlanner: Sendable {
         if isToday, held?.keepsDays == false, planned?.contains(where: limits.allows) == false {
             planned = nil
         }
+        let isForHardRun = planned?.contains(where: \.isHardRun) == true && planned?.contains(.lift) == false
+        if held?.owesLift == true, !isRaceSoon { planned?.insert(.lift) }
         result.allowed = Set(
             [WorkoutKind.quality, .long, .easy, .lift, .ride, .walk].filter { kind in
                 guard owed[kind] > 0, limits.allows(kind), planned?.contains(kind) != false else {
@@ -557,12 +569,18 @@ final class WeekPlanner: Sendable {
             result.allowsTwo = false
             result.allowed.subtract(done.kinds(on: date))
         }
+        // A lift that was missed never costs a hard run, so that one has to be on another day first.
+        if isForHardRun { result.canTakeLift = result.allowed.remove(.lift) != nil }
 
         for move in saved?.moves ?? [] {
             if move.to == date { result.wished.append(move.kind) }
             if move.from == date { result.unwished.append(move.kind) }
         }
         result.kept = ask.kept.filter { $0.day == date }.map(\.kind)
+        // A hard run stays on its day too, if nothing has to go for that.
+        if ask.kept.isEmpty, !isRaceSoon, let held, !held.keepsDays {
+            result.kept = held.planned[date]?.filter(\.isHardRun) ?? []
+        }
         return result
     }
 

@@ -109,6 +109,13 @@ extension DayLog {
             < config.liftsBeforeNormal
     }
 
+    /// Two whole weeks without a lift, Monday to Sunday. A day that nobody has read may have had one.
+    func hadNoLift(inTheTwoWeeksBefore day: LocalDate) -> Bool {
+        (1...14).map { day.weekStart.adding(days: -$0) }.allSatisfy {
+            isKnown($0) && !isOpen($0) && self[$0]?.lifts == 0
+        }
+    }
+
     /// Minutes a km, from the easy and long runs of the last 6 weeks.
     public func paceMinutes(on day: LocalDate, config: PlanConfig) -> Double {
         let recent = days.filter { (0...42).contains(day.days(since: $0.day)) }
