@@ -12,11 +12,17 @@ enum Migrations {
         migrator.registerMigration("3") { db in try db.execute(sql: LiftTables.sql) }
         migrator.registerMigration("4") { db in try db.execute(sql: RunSession.table) }
         migrator.registerMigration("5") { db in try db.execute(sql: Goal.table) }
-        migrator.registerMigration("6") { db in try db.execute(sql: HealthDay.table) }
+        migrator.registerMigration("6") { db in try db.execute(sql: HealthDay.firstTable) }
         migrator.registerMigration("7") { db in try db.execute(sql: ServerLink.tables) }
         migrator.registerMigration("8") { db in
             try db.execute(sql: SavedRunEffort.table)
             try db.execute(sql: SavedResult.table)
+        }
+        migrator.registerMigration("9") { db in
+            try HealthDay.makeRecords(db)
+            try db.execute(sql: ServerLink.columnsForReadings)
+            // A database from before this version has none, and counts as old.
+            try db.execute(sql: "ALTER TABLE device ADD COLUMN created_at TEXT")
         }
         return migrator
     }

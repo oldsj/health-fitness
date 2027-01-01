@@ -200,6 +200,11 @@ fn text_rule(text: &str) -> Option<fn(&str) -> bool> {
                     .bytes()
                     .all(|c| matches!(c, b'a'..=b'z' | b'0'..=b'9' | b'_'))
         },
+        "^[A-Za-z][A-Za-z0-9]{0,63}$" => |text| {
+            text.len() <= 64
+                && text.starts_with(|c: char| c.is_ascii_alphabetic())
+                && text.bytes().all(|c| c.is_ascii_alphanumeric())
+        },
         r"^[^\u0000]*$" => |text| !text.contains('\0'),
         "^[0-9a-f]{64}$" => |text| text.len() == 64 && text.bytes().all(is_hex),
         _ => return None,

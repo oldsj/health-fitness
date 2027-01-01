@@ -123,6 +123,8 @@ final class AppModel {
     /// There is a watch with the app, so a run starts there.
     var hasWatch: Bool { watch == .ready }
     let watchOpener = WatchOpener()
+    /// Many readings that are here and not in Apple Health any more. The user says what becomes of them.
+    private(set) var missingDays: MissingHealthDays?
 
     // MARK: Opening
 
@@ -174,6 +176,7 @@ final class AppModel {
             liftGoingOn = try reader.liveLift()
             liftCount = try reader.liftCount()
             restReminder = try reader.restReminder(wasOn: local.tapsWhenRestIsOver == true) ?? .off
+            missingDays = try reader.missingHealthDays()
             nextLift =
                 known.hasPlan
                 ? try reader.nextLift(lifting, for: pick, wishes: local.liftWishes, now: .now)
@@ -701,6 +704,9 @@ final class AppModel {
             local = file.state
             longRead.end(isDone: isDone != nil && local.older?.finishedAt != nil)
             look(at: past)
+            missingDays = try? store.read { try $0.missingHealthDays() }
+            // What was deleted there goes to the server too.
+            server?.look(isLifting: liftGoingOn != nil)
             // Those of the last days had their look just now.
             let areAllRead: Void? = try? await readEfforts(skipsSeen: true)
             guard !Task.isCancelled else { return }
@@ -723,6 +729,7 @@ final class AppModel {
 
     /// Everything once more, for someone who sees that something is missing. What is here stays meanwhile.
     func readAllAgain() async {
+        try? store.write(now: .now) { try $0.takeWhatHealthHas() }
         try? file.update {
             $0.health.readAgain()
             $0.days?.readAgain(today: LocalDate(.now))
@@ -840,7 +847,8 @@ final class AppModel {
         return try exchange.day(
             known.snapshot, lastNight: known.lastNight, wishes: local.liftWishes, past: known.pastFacts,
             // For a watch with a version that knows no more than this.
-            tapsWhenRestIsOver: restReminder != .off, again: again, now: .now)
+            tapsWhenRestIsOver: restReminder != .off, waitsForServer: known.waitsForServer, again: again,
+            now: .now)
     }
 
     private func receive(_ message: Data) {
@@ -872,8 +880,15 @@ final class AppModel {
 
     /// Where Health data is sent, for the texts that name it. Never a promise about where it stays.
     var whereHealthGoes: String {
-        server?.link?.isOn == true ? " Your workouts and nights are sent to your own server." : ""
+        guard let link = server?.link, link.isOn else { return "" }
+        return link.asksForMore
+            ? " Your workouts and nights are sent to your own server."
+            : " Your workouts, your nights and one value a day of your other readings are sent to your own server. "
+                + "Your weight isn't, and neither is what gives it away, such as BMI, waist and energy burned."
     }
+
+    /// The user's answer about `missingDays`.
+    func answerMissingDays(keep: Bool) { save { try $0.answerMissingHealthDays(keep: keep) } }
 
     func startSending(with key: ServerKey) async {
         guard let server else { return }
@@ -889,8 +904,17 @@ final class AppModel {
         _ = attempt("That wasn't saved") { try server?.isOwn(user) }
     }
 
+    /// The user said yes to the list as it is now, with more on it than when they turned it on.
+    func sendMore() {
+        _ = attempt("That wasn't saved") { try server?.agree() }
+    }
+
     func stopSending() {
-        _ = attempt("That wasn't saved") { try server?.stop() }
+        _ = attempt("That wasn't saved") {
+            try server?.stop()
+            // Today no longer waits for what is there.
+            if known.waitsForServer { try loadChange() }
+        }
         cancelNight()
     }
 
@@ -1118,6 +1142,7 @@ extension Error {
         case .fromNewerApp: "It was made by a newer version of the app. Update the app first."
         case .damaged(let place): "Something in it can't be right (\(place)). Nothing was changed."
         case .copyFailed: "The copy that is made before an update didn't work, so nothing was changed."
+        case .noSpace: "This device is too full. Free up some space and try again. Nothing was changed."
         case .needsApp: "Open the app first."
         case .refused(let why): "The app doesn't allow it: \(why)."
         case nil: localizedDescription

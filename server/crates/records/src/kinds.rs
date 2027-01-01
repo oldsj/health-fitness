@@ -45,6 +45,7 @@ const KINDS: &[(&str, Merge, Files)] = &[
     ("goal", Latest, &[(1, schema!("kinds/goal.1"))]),
     ("gym", Latest, &[(1, schema!("kinds/gym.1"))]),
     ("hand_move", Latest, &[(1, schema!("kinds/hand_move.1"))]),
+    ("health_day", Latest, &[(1, schema!("kinds/health_day.1"))]),
     (
         "issued_plan",
         Latest,
@@ -94,6 +95,17 @@ pub fn merge_rule(kind: &str) -> Option<Merge> {
         .iter()
         .find(|(name, ..)| *name == kind)
         .map(|(_, rule, _)| *rule)
+}
+
+/// A day's reading from Apple Health. There are years of them, so whatever else there is goes before them.
+pub fn is_reading(kind: &str) -> bool {
+    kind == "health_day"
+}
+
+/// Whether a version that was replaced or deleted stays for a while. A reading changes many times a day and is never
+/// put back, and what the user deletes in Apple Health has to be gone here.
+pub fn keeps_versions(kind: &str) -> bool {
+    !is_reading(kind)
 }
 
 pub struct Kinds {

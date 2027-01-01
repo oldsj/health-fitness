@@ -22,11 +22,12 @@ struct Phone {
     let store: Store
     let file: LocalStateFile
 
-    init(as role: Store.Role = .phone) throws {
+    /// - Parameter installed: When the app was installed. Just now, unless a test says so.
+    init(as role: Store.Role = .phone, installed: Date = now) throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "logic-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         url = folder.appending(path: "app.sqlite")
-        store = try Store(url: url, as: role)
+        store = try Store(url: url, as: role, now: installed)
         file = LocalStateFile(beside: url, of: store, now: now)
     }
 

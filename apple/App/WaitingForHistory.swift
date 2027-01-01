@@ -98,12 +98,19 @@ struct LongestRunRows: View {
 
 /// On top of Today for as long as it has no pick. The ways to record are below it.
 struct RecordYourOwn: View {
+    /// For the server, and not for more history.
+    var isWaiting = false
+
     var body: some View {
         VStack(spacing: 10) {
             ScreenTitle("Record a workout")
-            Text("There isn't enough history to pick a workout yet. You can still record one.")
-                .foregroundStyle(.quietText)
-                .multilineTextAlignment(.center)
+            Text(
+                isWaiting
+                    ? "You can record one now, without waiting."
+                    : "There isn't enough history to pick a workout yet. You can still record one."
+            )
+            .foregroundStyle(.quietText)
+            .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
     }

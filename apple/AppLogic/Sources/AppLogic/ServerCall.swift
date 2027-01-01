@@ -68,6 +68,8 @@ struct ServerCall: Sendable {
         var results: [Result]
         var changes: [(version: Int, record: JSON)]
         var backupAt: Moment?
+        /// What the server's clock said, if it said it. The phone's can be wrong.
+        var saidAt: Date?
 
         static func == (a: Self, b: Self) -> Bool {
             a.cursor == b.cursor && a.hasMore == b.hasMore && a.results == b.results
@@ -91,9 +93,12 @@ struct ServerCall: Sendable {
         return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
     }
 
-    /// - Parameter store: `nil` as long as the server hasn't said it. It then answers with it, and takes nothing.
-    func sync(_ changes: [ServerChange], store: RecordID?, cursor: Int, key: ServerKey) async throws -> Reply
-    {
+    /// - Parameters:
+    ///   - store: `nil` as long as the server hasn't said it. It then answers with it, and takes nothing.
+    ///   - isWithoutReadings: Of what is new there, everything but the readings from Apple Health.
+    func sync(
+        _ changes: [ServerChange], store: RecordID?, cursor: Int, isWithoutReadings: Bool, key: ServerKey
+    ) async throws -> Reply {
         var request = URLRequest(url: address.sync)
         request.httpMethod = "POST"
         // Only here: `/v1/health` needs no sign-in, so nothing that asks for it may send these.
@@ -102,8 +107,9 @@ struct ServerCall: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let list = changes.map { #"{"base_version":\#($0.baseVersion),"record":\#($0.text)}"# }
+        let skips = isWithoutReadings ? #""skips":["\#(Kind.healthDay.rawValue)"],"# : ""
         let body =
-            #"{"store_id":"\#(store?.text ?? "")","cursor":\#(cursor),"changes":[\#(list.joined(separator: ","))]}"#
+            #"{"store_id":"\#(store?.text ?? "")","cursor":\#(cursor),\#(skips)"changes":[\#(list.joined(separator: ","))]}"#
         request.httpBody = Data(body.utf8)
         let (data, response): (Data, URLResponse)
         do {
@@ -140,9 +146,10 @@ struct ServerCall: Sendable {
             }
             return .storeChanged(store: said, user: fields["user_id"].flatMap(RecordID.init(json:)))
         }
-        guard let store, said == store, let synced = Synced(fields), synced.results.count == sent,
+        guard let store, said == store, var synced = Synced(fields), synced.results.count == sent,
             synced.isPossible(after: cursor)
         else { throw ServerProblem.oddAnswer }
+        synced.saidAt = response.value(forHTTPHeaderField: "Date").flatMap { try? Date($0, strategy: .http) }
         return .synced(synced)
     }
 }

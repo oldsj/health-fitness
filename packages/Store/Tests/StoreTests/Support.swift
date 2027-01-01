@@ -236,10 +236,17 @@ enum Samples {
                 day: day("2026-02-21"), what: "jump_broad", valueMilli: 71_250, unit: .in, method: "tape",
                 source: "jump_file", sourceKey: "2026-02-21 broad 71.25"),
             PickStart(pickID: other, day: day("2026-03-02")),
+            HealthDay(
+                kind: "HeartRate", day: day("2026-03-02"), value: 71.25, min: 48, max: 163, unit: "count/min"),
+            HealthDay(kind: "StepCount", day: day("2026-03-02"), value: 6_200, unit: "count"),
         ] + picks
     }
 
-    /// Every sample, and a deleted record.
+    /// How many records a copy has after `fill`: all but the readings.
+    static var copied: Int { all.count { !($0 is HealthDay) } + 1 }
+
+    /// Every sample, and a deleted record. On the phone also what its own Health gave: a reading, one that was deleted
+    /// there, and a weight, which is no record.
     static func fill(_ store: Store) throws {
         try store.insert(basics, editedAt: moment("31T12:00"), from: device)
         for (id, body) in lifts { try store.insert(body, id: id) }
@@ -247,9 +254,16 @@ enum Samples {
             let gone = Availability(date: day("2026-03-20"), minutes: 30, twoSessionsOK: false)
             try writer.delete(Availability.self, writer.save(gone))
             if store.role == .phone {
-                let weight = HealthDay(kind: "bodyMass", day: day("2026-03-02"), value: 70, unit: "kg")
-                try writer.replaceHealthDays(
-                    of: [weight.kind], from: nil, through: weight.day, with: [weight])
+                let date = day("2026-03-02")
+                for (kind, value, unit) in [
+                    ("bodyMass", 70.0, "kg"), ("OxygenSaturation", 97.5, "%"), ("FlightsClimbed", 9, "count"),
+                ] {
+                    try writer.replaceHealthDays(
+                        of: [kind], from: nil, through: date,
+                        with: [HealthDay(kind: kind, day: date, value: value, unit: unit)])
+                }
+                try writer.replaceHealthDays(of: ["FlightsClimbed"], from: nil, through: date, with: [])
+                try writer.settleHealthDays(of: [["FlightsClimbed"]])
             }
             for due in try writer.reader.painStatesDue() where try writer.reader.knee?.id == due.issueID {
                 try writer.savePainStates(

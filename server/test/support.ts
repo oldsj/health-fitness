@@ -13,7 +13,7 @@ export const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 /** An invented export that the phone app wrote, with every kind of record. */
-export const exportFile = read("../../vectors/store/export-8.json");
+export const exportFile = read("../../vectors/store/export-9.json");
 
 /** Cases that the app's tests read too, see vectors/README.md. */
 export const shared = (name: "refused" | "merged"): Loose[] =>
@@ -266,9 +266,12 @@ export class Phone {
   }
 
   /** Sends one request, and moves the cursor if it worked. */
-  async sync(changes: { base_version: number; record: unknown }[] = []): Promise<Answer> {
+  async sync(
+    changes: { base_version: number; record: unknown }[] = [],
+    more: Loose = {},
+  ): Promise<Answer> {
     const { store_id, cursor } = this;
-    const answer = await this.call("POST /v1/sync", { store_id, cursor, changes });
+    const answer = await this.call("POST /v1/sync", { store_id, cursor, changes, ...more });
     if (answer.status === 200) this.cursor = answer.body.cursor;
     return answer;
   }

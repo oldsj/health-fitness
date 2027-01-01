@@ -23,11 +23,22 @@ public struct Store: Sendable {
 
     /// Opens the database at `url`. An app creates it if needed. If it is from an older version, the
     /// app keeps a copy of it first and then upgrades it. Without a good copy it doesn't upgrade.
-    public init(url: URL, as role: Role) throws {
-        try self.init(url: url, as: role, migrator: Migrations.all)
+    ///
+    /// - Parameter now: Noted when the database is created, see `Writer.startServerOver`. It is about this installation,
+    ///   so it is in no export and in no record.
+    public init(url: URL, as role: Role, now: Date = Date()) throws {
+        do {
+            try self.init(url: url, as: role, now: now, migrator: Migrations.all)
+        } catch let error as DatabaseError where error.resultCode == .SQLITE_FULL {
+            throw StoreError.noSpace
+        }
     }
 
-    init(url: URL, as role: Role, migrator: DatabaseMigrator) throws {
+    /// - Parameter hasRoom: Whether so many bytes fit in a folder.
+    init(
+        url: URL, as role: Role, now: Date = Date(), migrator: DatabaseMigrator,
+        hasRoom: (Int64, URL) -> Bool = { Store.hasRoom(for: $0, in: $1) }
+    ) throws {
         self.role = role
         guard role != .helper || FileManager.default.fileExists(atPath: url.path) else {
             throw StoreError.needsApp
@@ -61,13 +72,19 @@ public struct Store: Sendable {
             }
             if isNewer { throw StoreError.fromNewerApp }
             if let version = applied.last, !isCurrent {
+                // Before anything is written, so that the user hears of it while all is as it was.
+                guard hasRoom(Self.bytesToUpgrade(url), url.deletingLastPathComponent()) else {
+                    throw StoreError.noSpace
+                }
                 try Self.keepCopy(of: database, version: version, migrator: migrator, beside: url)
             }
             try migrator.migrate(database)
             return try database.write { db in
                 if let id = try Self.deviceID(db) { return id }
                 let id = RecordID.new()
-                try db.execute(sql: "INSERT INTO device VALUES (?, 1)", arguments: [id.text])
+                try db.execute(
+                    sql: "INSERT INTO device (id, input_counter, created_at) VALUES (?, 1, ?)",
+                    arguments: [id.text, Moment(now).text])
                 return id
             }
         }
@@ -104,6 +121,26 @@ public struct Store: Sendable {
     }
 
     // MARK: Copies made before an upgrade
+
+    /// The copy, a table that is made anew, and what SQLite keeps meanwhile to go back to.
+    private static func bytesToUpgrade(_ url: URL) -> Int64 {
+        let size = try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64
+        return 5 * (size ?? 0) + 20_000_000
+    }
+
+    /// Asks for the room, in a file that is gone at once. Reading how much is free would need a reason in the apps'
+    /// privacy manifest, and they have none. Any other trouble is for SQLite to tell.
+    private static func hasRoom(for bytes: Int64, in folder: URL) -> Bool {
+        let path = folder.appending(path: ".room-\(UUID().uuidString)").path
+        let file = open(path, O_CREAT | O_EXCL | O_RDWR, 0o600)
+        guard file >= 0 else { return errno != ENOSPC }
+        defer { close(file) }
+        unlink(path)
+        var room = fstore_t(
+            fst_flags: UInt32(F_ALLOCATEALL), fst_posmode: F_PEOFPOSMODE, fst_offset: 0, fst_length: bytes,
+            fst_bytesalloc: 0)
+        return fcntl(file, F_PREALLOCATE, &room) != -1 || errno != ENOSPC
+    }
 
     /// The copies made before upgrades, oldest version first. They are kept until the app deletes
     /// them, so deleting the user's data has to include them.

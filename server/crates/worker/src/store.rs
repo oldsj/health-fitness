@@ -14,7 +14,7 @@ use crate::{
 use futures_util::lock::Mutex;
 use records::json::{self, Value};
 use records::moment::DAY_MS;
-use records::{Refused, Verdict, verdict};
+use records::{Refused, Verdict, is_reading, verdict};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use worker::{DurableObject, Env, Request, Response, ResponseBody, Result, State, durable_object};
@@ -276,6 +276,8 @@ impl UserStore {
         let request = json::parse(str::from_utf8(sent).unwrap_or_default());
         let request = request.unwrap_or(Value::Null);
         let (cursor, changes) = read_sync(&request)?;
+        let skipped = request.get("skips").map(Value::items).unwrap_or_default();
+        let with_readings = !skipped.iter().filter_map(Value::as_text).any(is_reading);
         let rows = self.rows()?;
         let before = rows.last_version()?;
         // A cursor from another store means nothing here, and neither does one this store never gave. The
@@ -304,7 +306,7 @@ impl UserStore {
 
         let (mut newer, mut size) = (Vec::new(), 0);
         let (mut last, mut is_more) = (cursor, false);
-        for row in rows.since(cursor)? {
+        for row in rows.since(cursor, with_readings)? {
             let row = row?;
             if row.version > before {
                 break;

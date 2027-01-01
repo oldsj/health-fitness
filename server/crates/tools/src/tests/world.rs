@@ -212,7 +212,7 @@ pub fn clock(day: &str, minute: i64) -> String {
 
 /// The records of the phone's own test, with every kind there is.
 pub fn exported() -> World {
-    let export = file("vectors/store/export-8.json");
+    let export = file("vectors/store/export-9.json");
     let records = export["records"].as_array().unwrap().iter().map(|record| {
         let text = |name: &str| record[name].as_str().unwrap().to_string();
         Record {

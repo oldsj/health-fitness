@@ -12,7 +12,7 @@ extension Known {
 
     /// There is a pick, a week and a way to a race. Without them everything else goes on: recording, sore
     /// spots, stops and the limits of today.
-    public var hasPlan: Bool { hasWeek && isPastEnough }
+    public var hasPlan: Bool { hasWeek && isPastEnough && !waitsForServer }
 
     /// The user or their past said what a week holds. Without that the rules have nothing to plan with.
     public var hasWeek: Bool { config.plan.mix != Mix() }
@@ -20,7 +20,10 @@ extension Known {
     /// The past is enough for a pick, but it shows no usual week. Only the user can say what they want in it.
     ///
     /// Also if only the lifts go back far enough: whether their week has anything else in it, only they can say.
-    public var needsWeek: Bool { !hasWeek && (isPastEnough || liftSteps.open.contains(.plan)) }
+    /// Not while the phone waits for its server, which may have it.
+    public var needsWeek: Bool {
+        !hasWeek && !waitsForServer && (isPastEnough || liftSteps.open.contains(.plan))
+    }
 
     private var isPastEnough: Bool {
         isPastRead ? steps.open.contains(.plan) : hasOnlyLifts && liftSteps.open.contains(.plan)
@@ -50,7 +53,8 @@ extension Known {
 
     /// What may be recorded today without a pick, and how far. The stops and limits are those of now.
     ///
-    /// On the watch, never while it `isBehind`: a stop may be on its way.
+    /// Never while the watch `isBehind`: a stop is on its way. A phone that `waitsForServer` doesn't know of any, and
+    /// recording always works.
     public func ownWorkouts() -> OwnWorkouts {
         let inputs = inputs(choosing: nil)
         return inputs.snapshot.ownWorkouts(inputs.today)

@@ -416,8 +416,8 @@ public struct Reader {
     // MARK: Records
 
     /// Every record, deleted ones included, by kind and ID.
-    func records() throws -> [Record] {
-        try Kind.allCases.sorted { $0.rawValue < $1.rawValue }.flatMap { kind in
+    func records(of kinds: [Kind] = Kind.allCases) throws -> [Record] {
+        try kinds.sorted { $0.rawValue < $1.rawValue }.flatMap { kind in
             let live = try fetch(kind, where: "1", [])
             let deleted = try Row.fetchAll(
                 db, sql: "SELECT * FROM deleted_record WHERE kind = ?", arguments: [kind.rawValue]
@@ -442,7 +442,7 @@ public struct Reader {
             .compactMap(Saved.init)
     }
 
-    private func fetch(
+    func fetch(
         _ kind: Kind, where condition: String, _ arguments: StatementArguments, order: String = "id"
     ) throws -> [Record] {
         let statement = try db.cachedStatement(

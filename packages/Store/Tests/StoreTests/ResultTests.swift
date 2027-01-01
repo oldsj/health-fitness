@@ -8,22 +8,31 @@ private func fixture(_ name: String) throws -> Data {
     try Data(contentsOf: repo.appending(path: "vectors/store/\(name)"))
 }
 
-/// Every row of the tables that a database had before, as text.
-private func rows(_ url: URL, of tables: [String]? = nil) throws -> [String: [String]] {
+/// The columns of every table.
+private func columns(_ url: URL) throws -> [String: [String]] {
     let database = try DatabaseQueue(path: url.path)
     defer { try? database.close() }
     return try database.read { db in
-        let names =
-            try tables
-            ?? String.fetchAll(
-                db,
-                sql: """
-                    SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
-                    AND name <> 'grdb_migrations'
-                    """)
+        let names = try String.fetchAll(
+            db,
+            sql: """
+                SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+                AND name <> 'grdb_migrations'
+                """)
         return try Dictionary(
-            uniqueKeysWithValues: names.map { table in
-                (table, try Row.fetchAll(db, sql: "SELECT * FROM \(table)").map(\.debugDescription).sorted())
+            uniqueKeysWithValues: names.map { ($0, try db.columns(in: $0).map(\.name)) })
+    }
+}
+
+/// Every row of these columns, as text.
+private func rows(_ url: URL, of columns: [String: [String]]) throws -> [String: [String]] {
+    let database = try DatabaseQueue(path: url.path)
+    defer { try? database.close() }
+    return try database.read { db in
+        try Dictionary(
+            uniqueKeysWithValues: columns.map { table, names in
+                let sql = "SELECT \(names.map { "\"\($0)\"" }.joined(separator: ", ")) FROM \(table)"
+                return (table, try Row.fetchAll(db, sql: sql).map(\.debugDescription).sorted())
             })
     }
 }
@@ -35,12 +44,16 @@ private func rows(_ url: URL, of tables: [String]? = nil) throws -> [String: [St
     let old = try DatabaseQueue(path: folder.file().path)
     try old.writeWithoutTransaction { try $0.execute(sql: sql) }
     try old.close()
-    let before = try rows(folder.file())
+    // Version 9 makes records of the readings, see `theReadingsOfTheVersionBeforeBecomeRecords`.
+    let oldColumns = try columns(folder.file()).filter { $0.key != "health_day" }
+    let before = try rows(folder.file(), of: oldColumns)
     #expect(before["lift_event"]?.isEmpty == false && before["lift_set"]?.isEmpty == false)
 
     _ = try folder.store()
-    #expect(try rows(folder.file(), of: Array(before.keys)) == before)
-    #expect(try rows(folder.file(), of: ["run_effort", "result"]) == ["run_effort": [], "result": []])
+    // A table may have a new column, but each old one still holds what it held.
+    #expect(try rows(folder.file(), of: oldColumns) == before)
+    let new = try columns(folder.file()).filter { ["run_effort", "result"].contains($0.key) }
+    #expect(try rows(folder.file(), of: new) == ["run_effort": [], "result": []])
 }
 
 @Test func resultsOfTwoDevicesBecomeOne() throws {

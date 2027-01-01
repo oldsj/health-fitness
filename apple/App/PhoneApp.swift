@@ -102,12 +102,21 @@ private struct Failed: View {
         ContentUnavailableView {
             Text("The app can't open its data")
         } description: {
-            Text(
-                error == .fromNewerApp
-                    ? "It was saved by a newer version of the app. Update the app."
-                    : "Nothing was deleted. Try again, and if that doesn't help, restart the phone.")
+            Text(why)
         } actions: {
             Button("Try again") { model.open() }.buttonStyle(.main)
+        }
+    }
+
+    private var why: String {
+        switch error {
+        case .fromNewerApp: "It was saved by a newer version of the app. Update the app."
+        case .noSpace:
+            """
+            This iPhone is too full for the update of its data. Nothing was changed or deleted. Free up some space in \
+            Settings, under General, iPhone Storage. Then try again.
+            """
+        default: "Nothing was deleted. Try again, and if that doesn't help, restart the phone."
         }
     }
 }

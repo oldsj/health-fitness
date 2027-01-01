@@ -18,11 +18,16 @@ struct OwnPage: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                Text(known.needsWeek ? "Your week is open" : "Waiting for your history")
+                Text(title)
                     .font(.system(.headline, weight: .heavy).width(.expanded))
                     .accessibilityAddTraits(.isHeader)
                 if known.needsWeek { small("On your phone, say what you want in it.") }
-                if let wait = known.waitForPlan { small(wait.words.capitalizedFirst) }
+                if known.waitsForServer {
+                    // Short, so that the first button is in sight on the smallest watch.
+                    small("Your phone is still getting sore spots.")
+                } else if let wait = known.waitForPlan {
+                    small(wait.words.capitalizedFirst)
+                }
                 if model.hasChanged { small("Today has changed. Look again before you start.") }
                 ForEach(own.safety ?? [], id: \.self) { small($0) }
                 if model.runs { run }
@@ -36,7 +41,8 @@ struct OwnPage: View {
                     .buttonStyle(.quiet)
                 }
                 if let hint = known.lastUpdate
-                    ?? (known.needsWeek ? nil : "Your phone can bring in what is older.")
+                    ?? (known.needsWeek || known.waitsForServer
+                        ? nil : "Your phone can bring in what is older.")
                 {
                     small(hint).foregroundStyle(.secondary)
                 }
@@ -56,6 +62,11 @@ struct OwnPage: View {
                 model.startLift(shown)
             }
         }
+    }
+
+    private var title: String {
+        if known.waitsForServer { return "No suggestion yet" }
+        return known.needsWeek ? "Your week is open" : "Waiting for your history"
     }
 
     @ViewBuilder private var run: some View {

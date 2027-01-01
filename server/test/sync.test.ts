@@ -377,6 +377,23 @@ it("sends a long history in pages, also while new records come in", async () => 
   expect(seen.size).toBe(many.length);
 });
 
+// A sore spot must reach a new phone before years of steps do.
+it("leaves the readings out for a phone that asks for the rest first", async () => {
+  const phone = await Phone.register();
+  const spot = inventedOne("pain_issue");
+  const reading = inventedOne("health_day");
+  await phone.fill([reading, spot]);
+  const kinds = async (more?: Loose) => {
+    phone.cursor = 0;
+    const { body } = await phone.sync([], more);
+    expect([body.more, body.cursor]).toEqual([false, 2]);
+    return body.changes.map((c: Loose) => c.record.kind);
+  };
+  expect(await kinds({ skips: ["health_day"] })).toEqual(["pain_issue"]);
+  expect(await kinds({ skips: ["a_kind_from_later"] })).toEqual(["health_day", "pain_issue"]);
+  expect(await kinds()).toEqual(["health_day", "pain_issue"]);
+});
+
 it("never lets one user reach another's records", async () => {
   const [ana, ben] = [await Phone.register(), await Phone.register()];
   expect(ana.store_id).not.toBe(ben.store_id);

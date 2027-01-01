@@ -74,6 +74,7 @@ Related docs: [recommendation.md](recommendation.md) has the rules, [architectur
 | 61 | **The rules in one Rust core,** for phone, watch, server and later Android | No | 52 | 14 to 29 | |
 | 58 | **Plan with Claude by copy and paste,** and paste a plan you already have | Partly | 7, 45 | 14 to 29 | |
 | 59 | **Plan with Claude inside the app,** with the person's own key | Yes | 58, 61 | 14 to 29 | |
+| 62 | **All readings on the user's own server,** body weight included | Partly | 21 | 14 to 29 | |
 | 41 | Optional logs: rules, and storage that isn't synced | No | Gate 1, 4, 24 | 11 to 23 | |
 | 42 | Optional logs on the phone | Yes | 8, 12, 41 | 13 to 23 | |
 | 43 | "Say more": typed words become suggested taps | Yes | 42 | 13 to 26 | 40 sentences |
@@ -697,6 +698,40 @@ What each does, the invented signals and the pass marks are in [measuring.md](me
   - an error for every field in the file that Rust doesn't read, also inside a list of cases
   - each of the 89 planted mistakes that nothing noticed: caught, or shown to change nothing.
 - **To settle in Swift first:** `suggestVisitDays` of 0 divides by zero, counting on the last day of the calendar never ends, and two visits with the same ID and time have no fixed order. No setting or screen of the app leads there today.
+
+### 62. All readings on the user's own server
+
+The server is [the home of the whole record](architecture.md#what-the-server-is-for), so every other reading from Apple Health and body weight go there too. In this order:
+
+1. **One value a day for each kind,** as the phone keeps it in `health_day`, with its unit and the lowest and highest. No single sample and no route. A day that changes is sent again and counts once. What the user deletes in Apple Health is deleted on the server too once the app has read it again, and never comes back from there. If much is missing at once, the user is asked first. At most 15,000 go up in a day. [How it works](architecture.md#a-value-for-each-day).
+2. **The page that turns the server on names all of it.** For someone who said yes to a shorter list, nothing more is sent until they say yes to the new one. What they said yes to goes on.
+3. **The server is up,** and a restore was tested there with invented data (step 21).
+4. **Body weight,** with [guards of its own](#body-weight-the-guards-that-replace-the-old-ones).
+
+- **Built so far:** 1 and 2, with invented data. The server isn't live and nobody was asked, so no phone sends anything. Body weight is only designed.
+
+- **Done when:** with invented data, years of days arrive once and complete, also after a week without a connection. A deleted day is gone on both sides. A new phone gets them back, and hears of a sore spot before the first of them. An older server that doesn't know them loses nothing. A backup with them was restored.
+- **Reviewed by an agent that wrote none of it.** Real data only after OK 5 and the yes on that page.
+
+#### Body weight: the guards that replace the old ones
+
+Today the weight is in `weight_day`, a table on the phone that no record is made from, and sync and the server refuse it by name. With it are [nine more that give it away](health.md#what-gives-the-weight-away), alone or with another reading: body mass index, lean mass, body fat, waist, hips, resting and active energy, physical effort and running power. All ten go together, or none does.
+
+**First the owner agrees to new words in `AGENTS.md`,** which now has "weight staying on the phone" among the tests that nobody may drop. Proposed: "weight going only to the user's own server: sealed, after a yes that names it, and never into a log, a pick or its reasons, the watch, or an answer without its own switch". Then it is one small change. The new tests come first, and the old guards go in the same pull request, not before.
+
+| Guard | How | Test |
+|---|---|---|
+| **A kind of its own** | `weight_day` becomes a record that takes only these ten names. `health_day` goes on refusing them, so that door stays shut, and no yes, switch or list that covers the other readings covers the weight by accident | The cases in `vectors/records.json` stay as they are. New ones: `weight_day` takes the ten and refuses every other name |
+| **Its own yes** | The next number in `Kind.serverList`, and its own words on the page. A yes to an earlier list sends no weight, and everything else goes on without it | `onlyWhatTheySaidYesToIsSent`, once more for this list |
+| **Sealed like the rest** | Nothing to build: a store seals every record, whatever its kind, and each backup too | `npm run restore-check` searches the disk and everything the Worker prints for an invented weight |
+| **In no log** | Nothing to build: only counts, times and IDs of stores and devices are logged. The kind isn't either | `server/test/logs.test.ts`, with an invented weight, also in a record that is refused |
+| **Never in a pick or its reasons** | The rules have no input for it, in Swift or in Rust, and get none. That a cut is on, and its dates, is all they know | The same day with a weight of 60 and of 120 kg gives the same pick, byte for byte, with its reasons and what it was made from |
+| **Not on the watch** | It isn't in `Exchange.kinds`, and the watch's database refuses it | `readingsAreInNoCopyAndNotOnTheWatch`, with this kind |
+| **In no answer without its own switch** | `Never` in `server/crates/tools/src/listed.rs`. It opens later, in a change of its own, and only under the switch `weight_and_food`, which is off by default. The text to share with Claude never has it before that | The test that compares that list with the schemas, and one that no tool answers with it while the switch is off |
+| **Deleted is gone** | As for the other readings: no older version on the server, only the note that it was deleted | `server/test/history.test.ts`, with this kind |
+| **In no saved copy** | The phone's own files leave it out, like the other readings. The server's export and backups have it, because they hold everything that is there | `readingsAreInNoCopyAndNotOnTheWatch`, with this kind |
+
+The migration makes records of the rows in `weight_day` that are there, as version 9 did for the others, and loses none. The server is released before the app that sends it. Weight goals, food answers and the daily log stay on the phone, and get their own guards later.
 
 ### 58. Plan with Claude by copy and paste
 

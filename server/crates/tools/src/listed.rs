@@ -74,6 +74,7 @@ pub(crate) const LISTED: Named = &[
     ("goal", GOAL),
     ("gym", Never),
     ("hand_move", HAND_MOVE),
+    ("health_day", Never),
     ("issued_plan", Never),
     ("lift_event", LIFT_EVENT),
     ("notice", Never),

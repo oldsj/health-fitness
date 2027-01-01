@@ -50,7 +50,7 @@ impl File {
     pub fn of(rows: Rows) -> Outcome<Self> {
         let mut kinds: BTreeMap<String, Vec<(u128, i64)>> = BTreeMap::new();
         let mut facts = Facts::default();
-        for row in rows.since(0)? {
+        for row in rows.since(0, true)? {
             let row = row?;
             // An ID is 32 hex digits, and the dashes are always in the same places. So their order
             // as numbers is their order as text.

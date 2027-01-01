@@ -7,7 +7,8 @@ import Synchronization
 /// the server has confirmed the version that is here now. So a try can be cut off anywhere, also by the end of the app,
 /// and the next one sends the same again, which changes nothing that is there already.
 ///
-/// Nothing is sent before the user pasted the phone's key and turned it on.
+/// Nothing is sent before the user pasted the phone's key and turned it on, and then only what was on the list that they
+/// said yes to. `Store` keeps which one that was. What comes from there isn't sending, so it is taken in either way.
 public final class ServerSync: Sendable {
     let store: Store
     private let address: ServerAddress
@@ -46,6 +47,11 @@ public final class ServerSync: Sendable {
         try store.write(now: now) { try $0.turnOnServer(at: address.host, sending: sends, build: build) }
     }
 
+    /// The user said yes to the list as it is now, while it was on with a shorter one.
+    public func agree(now: Date) throws {
+        try store.write(now: now) { try $0.agreeToServerList(sending: sends) }
+    }
+
     /// Forgets the key. What is here stays, and so does what is on the server.
     public func stop(now: Date) throws {
         try store.write(now: now) { try $0.turnOffServer() }
@@ -69,11 +75,17 @@ public final class ServerSync: Sendable {
 
     /// Sends everything that waits and takes in everything that is new there. Returns whether something here changed.
     /// What went wrong is in `ServerLink.problem`. It does nothing while another one is going on, or while the user
-    /// hasn't said whose data it is. It ends when nothing is left, and when the user stops sending, also if they begin
-    /// again with another key.
+    /// hasn't said whose data it is. It ends when nothing is left that may go today, and when the user stops sending, also
+    /// if they begin again with another key.
+    ///
+    /// Everything but the readings comes first, whenever there is more than one answer holds: a new phone must hear of a
+    /// sore spot before it gets years of steps.
+    ///
+    /// - Parameter onNews: Called after each answer that brought something else than readings, so that a stop counts at
+    ///   once. What it was called for isn't in the result any more.
     @concurrent public func run(
         now: @Sendable () -> Date = { .now }, in timeZone: TimeZone = .current,
-        own: String? = Bundle.main.bundleIdentifier
+        own: String? = Bundle.main.bundleIdentifier, onNews: (@Sendable () async -> Void)? = nil
     ) async -> Bool {
         let isAlone = isRunning.withLock { isRunning in
             defer { isRunning = true }
@@ -88,6 +100,8 @@ public final class ServerSync: Sendable {
         do {
             try write(first, now: now()) { try $0.prepareServer(sending: sends, build: build) }
             var storesSeen = 0
+            // Whether the rest has to come before more readings.
+            var (isLong, hasLookedAhead) = (false, false)
             // Far more than all records take. A server that never comes to an end must not empty the battery.
             for _ in 0..<Self.mostRequests {
                 guard let link = try store.read({ try $0.server() }), link.isOn, link.turn == first.turn
@@ -95,8 +109,11 @@ public final class ServerSync: Sendable {
                 // Before the server has said whose data it has, no record goes to it. The same after it turned out to
                 // be somebody else's: the next try only asks whether that was put right.
                 let isKnown = link.storeID != nil && link.problem != ServerProblem.otherUser.rawValue
+                let isWithoutReadings = isLong || !link.hasReadOthers
                 let (reply, changes) = try await ask(
-                    link, store: link.storeID, cursor: link.cursor, isSending: isKnown, now: now())
+                    link, store: link.storeID,
+                    cursor: isWithoutReadings ? max(link.cursor, link.othersCursor) : link.cursor,
+                    isWithoutReadings: isWithoutReadings, isSending: isKnown, now: now())
                 switch reply {
                 case .storeChanged(let id, let user):
                     guard let user, link.userID == nil || link.userID == user else {
@@ -105,17 +122,36 @@ public final class ServerSync: Sendable {
                     // Once for a phone that doesn't know its store, and once if it was switched just now.
                     storesSeen += 1
                     guard storesSeen <= 2 else { throw ServerProblem.oddAnswer }
+                    let start = try await look(into: id, from: 0, link, now: now())
                     var isOwn = link.userID == user
-                    if !isOwn { isOwn = try await canBeOwn(id, link, now: now) }
-                    try write(link, now: now()) { writer in
+                    if !isOwn { isOwn = try await canBeOwn(start, of: id, link, now: now) }
+                    let time = now()
+                    guard let today = LocalMoment(time, in: timeZone)?.day else {
+                        throw ServerProblem.notSaved
+                    }
+                    try write(link, now: time) { writer in
                         guard isOwn else { return try writer.askAboutServer(of: user) }
-                        try writer.startServerOver(store: id, user: user, sending: sends)
+                        try writer.startServerOver(
+                            store: id, user: user, isEmpty: start.cursor == 0, today: Day(today),
+                            serverTime: start.saidAt, sending: sends)
                     }
                     guard isOwn else { return hasChanges }
+                    isLong = true
+                    // The screens say what is still missing, and on a new phone offer no run before it is here.
+                    if try store.read({ try $0.server()?.isGettingRest }) == true { await onNews?() }
                 case .synced(let synced):
-                    let isDone = try take(
-                        synced, for: changes, of: link, now: now(), in: timeZone, own: own, &hasChanges)
-                    if isDone { return hasChanges }
+                    let taken = try take(
+                        synced, for: changes, of: link, isWithoutReadings: isWithoutReadings, now: now(),
+                        in: timeZone, own: own)
+                    if taken.isDone { return hasChanges || taken.hasNews || taken.hasReadings }
+                    hasChanges = hasChanges || taken.hasReadings || taken.hasNews && onNews == nil
+                    if taken.hasNews { await onNews?() }
+                    // Once in a try is enough: what comes in meanwhile isn't much.
+                    if !isWithoutReadings {
+                        isLong = synced.hasMore && !hasLookedAhead
+                    } else if !synced.hasMore {
+                        (isLong, hasLookedAhead) = (false, true)
+                    }
                 }
             }
         } catch is CancellationError {
@@ -140,9 +176,10 @@ public final class ServerSync: Sendable {
 
     /// One request, with what waits if `isSending`. The key is read after `link`, and `link` is looked at once more after
     /// that, so the key is always the one that `link` was turned on with.
-    private func ask(_ link: ServerLink, store id: RecordID?, cursor: Int, isSending: Bool, now: Date)
-        async throws -> (reply: ServerCall.Reply, sent: [ServerChange])
-    {
+    private func ask(
+        _ link: ServerLink, store id: RecordID?, cursor: Int, isWithoutReadings: Bool, isSending: Bool,
+        now: Date
+    ) async throws -> (reply: ServerCall.Reply, sent: [ServerChange]) {
         try Task.checkCancellation()
         let kept: ServerKey?
         // Before the first unlock after a restart it can't be read, which is no reason to say that it is gone.
@@ -151,48 +188,70 @@ public final class ServerSync: Sendable {
         try write(link, now: now) { if isSending { changes = try $0.changesForServer() } }
         guard let kept else { throw ServerProblem.noKey }
         let call = ServerCall(address: address, session: session)
-        return (try await call.sync(changes, store: id, cursor: cursor, key: kept), changes)
+        let reply = try await call.sync(
+            changes, store: id, cursor: cursor, isWithoutReadings: isWithoutReadings, key: kept)
+        return (reply, changes)
+    }
+
+    /// A part of a store that nothing is taken from or sent to yet, without the readings.
+    private func look(into id: RecordID, from cursor: Int, _ link: ServerLink, now: Date) async throws
+        -> ServerCall.Synced
+    {
+        let reply = try await ask(
+            link, store: id, cursor: cursor, isWithoutReadings: true, isSending: false, now: now
+        ).reply
+        // It was switched just now. The next try begins again.
+        guard case .synced(let page) = reply else { throw ServerProblem.notNow }
+        return page
     }
 
     /// Looks through a store before anything is taken from it or sent there. A phone that knows no user yet can have the
     /// key of somebody else, and what was brought together once can't be taken apart.
     ///
-    /// Each entry of a lift has an ID that was drawn on one device, so one that is here and there says that it is the
-    /// same person. If both have lifts and share none, only the user can tell. Without lifts here or there nobody can.
-    private func canBeOwn(_ id: RecordID, _ link: ServerLink, now: @Sendable () -> Date) async throws -> Bool
-    {
-        guard try store.read({ try $0.hasLiftEvents() }) else { return true }
-        var (cursor, hasLifts) = (0, false)
+    /// Each entry of a lift has an ID that was drawn on one device, and each workout one from Apple Health. So one that is
+    /// here and there says that it is the same person. If this phone has anything of a person (`Reader.hasOwnData`), the
+    /// server has anything at all, and they share none, only the user can tell.
+    private func canBeOwn(
+        _ start: ServerCall.Synced, of id: RecordID, _ link: ServerLink, now: @Sendable () -> Date
+    ) async throws -> Bool {
+        guard try store.read({ try $0.hasOwnData() }) else { return true }
+        var page = start
         for _ in 0..<Self.mostRequests {
-            let reply = try await ask(link, store: id, cursor: cursor, isSending: false, now: now()).reply
-            // It was switched just now. The next try begins again.
-            guard case .synced(let page) = reply else { throw ServerProblem.notNow }
-            let lifts = page.changes.compactMap { Self.liftEvent($0.record) }
-            if try store.read({ try $0.hasLiftEvent(among: lifts) }) { return true }
-            hasLifts = hasLifts || !lifts.isEmpty
-            guard page.hasMore else { return !hasLifts }
-            cursor = page.cursor
+            for kind in [Kind.liftEvent, .workout] {
+                let ids = page.changes.compactMap { Self.id(of: kind, $0.record) }
+                if try store.read({ try $0.hasAny(of: kind, among: ids) }) { return true }
+            }
+            // Also if all that it has are readings.
+            guard page.hasMore else { return page.cursor == 0 }
+            page = try await look(into: id, from: page.cursor, link, now: now())
         }
         throw ServerProblem.oddAnswer
     }
 
-    /// Its ID, also of one that only a newer version of the app can read.
-    private static func liftEvent(_ json: JSON) -> RecordID? {
-        guard case .object(let fields) = json, fields["kind"] == .string(Kind.liftEvent.rawValue) else {
-            return nil
-        }
+    /// The ID of a record of this kind, also of one that only a newer version of the app can read.
+    private static func id(of kind: Kind, _ json: JSON) -> RecordID? {
+        guard case .object(let fields) = json, fields["kind"] == .string(kind.rawValue) else { return nil }
         return fields["id"].flatMap(RecordID.init(json:))
     }
 
     /// One record with the version that it has on the server.
     private typealias Copy = (record: Record, version: Int)
 
+    /// What an answer changed here.
+    private struct Taken {
+        /// Something that isn't a reading.
+        var hasNews = false
+        var hasReadings = false
+        /// Nothing is left, there or here, that may go today.
+        var isDone = false
+    }
+
     /// Takes in an answer at once: what was saved there, what is new, and how far the phone has read. If the app ends
-    /// before that, all of it comes again. Returns whether nothing is left, there or here.
+    /// before that, all of it comes again.
     private func take(
-        _ synced: ServerCall.Synced, for sent: [ServerChange], of link: ServerLink, now: Date,
-        in timeZone: TimeZone, own: String?, _ hasChanges: inout Bool
-    ) throws -> Bool {
+        _ synced: ServerCall.Synced, for sent: [ServerChange], of link: ServerLink, isWithoutReadings: Bool,
+        now: Date, in timeZone: TimeZone, own: String?
+    ) throws -> Taken {
         var (saved, refused): ([Copy], [(record: Record, reason: String)]) = ([], [])
         var stale: [(sent: ServerChange, copy: Copy)] = []
         for (change, result) in zip(sent, synced.results) {
@@ -224,22 +283,28 @@ public final class ServerSync: Sendable {
         }
 
         // Settings of the user's own come before what the server has, but only the first time: on a new phone.
-        let isFirst = !link.hasReadAll
-        func merge(_ copies: [Copy], _ writer: Writer) throws -> Bool {
+        let isFirst = !link.hasReadOthers
+        var taken = Taken()
+        func merge(_ copies: [Copy], _ writer: Writer) throws -> Taken {
             let records = copies.map(\.record)
             let hasSettings = records.contains { $0.kind == .profile || $0.kind == .config }
             let here = isFirst && hasSettings ? try SaidHere(writer.reader) : nil
             let result = try writer.mergeFromServer(copies)
-            guard result.added + result.updated > 0 else { return false }
+            guard result.added + result.updated > 0 else { return Taken() }
             try writer.settle(after: records, here, now: now, in: timeZone, own: own)
-            return true
+            let isNews = records.contains { $0.kind != .healthDay }
+            return Taken(hasNews: isNews, hasReadings: !isNews)
         }
-        func save(_ stale: [(sent: ServerChange, copy: Copy)], _ new: [Copy]) throws -> Bool {
-            var (isNews, isDone) = (false, false)
+        func add(_ more: Taken) {
+            taken.hasNews = taken.hasNews || more.hasNews
+            taken.hasReadings = taken.hasReadings || more.hasReadings
+        }
+        func save(_ stale: [(sent: ServerChange, copy: Copy)], _ new: [Copy]) throws -> Taken {
+            var (news, isDone) = (Taken(), false)
             try write(link, now: now) { writer in
                 for one in saved { try writer.serverSaved(one.record, as: one.version) }
                 for one in refused { try writer.serverRefused(one.record, reason: one.reason) }
-                isNews = try merge(stale.map(\.copy) + new, writer)
+                news = try merge(stale.map(\.copy) + new, writer)
                 for (sent, copy) in stale where sent.baseVersion == copy.version {
                     // It had seen this version, merged it, and the server still wants something else. Sending it again
                     // would never end.
@@ -248,12 +313,15 @@ public final class ServerSync: Sendable {
                     }
                 }
                 try writer.serverWasRead(
-                    to: synced.cursor, unreadFrom: unread.min(), backupAt: synced.backupAt,
-                    hasMore: synced.hasMore)
-                isDone = try !synced.hasMore && writer.changesForServer(most: 1).isEmpty
+                    to: synced.cursor, isWithoutReadings: isWithoutReadings, unreadFrom: unread.min(),
+                    backupAt: synced.backupAt, hasMore: synced.hasMore)
+                isDone = try !isWithoutReadings && !synced.hasMore && writer.changesForServer(most: 1).isEmpty
             }
-            hasChanges = hasChanges || isNews
-            return isDone
+            add(news)
+            // The screens said that something is missing.
+            if isWithoutReadings, !link.hasReadOthers, !synced.hasMore { taken.hasNews = true }
+            taken.isDone = isDone
+            return taken
         }
         do {
             return try save(stale, new)
@@ -261,9 +329,9 @@ public final class ServerSync: Sendable {
             // One that can't be merged must not hold up the others, or be lost: it comes again after an update.
             func isGood(_ copy: Copy) throws -> Bool {
                 do {
-                    var isNews = false
-                    try write(link, now: now) { isNews = try merge([copy], $0) }
-                    hasChanges = hasChanges || isNews
+                    var news = Taken()
+                    try write(link, now: now) { news = try merge([copy], $0) }
+                    add(news)
                     return true
                 } catch is StoreError {
                     return false

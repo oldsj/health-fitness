@@ -43,6 +43,13 @@ extension ServerLink {
             return dates.max().map { now.timeIntervalSince($0) > Self.daysUntilWarning * 86_400 } ?? false
         }
         guard isOn else { return [] }
-        return (isLate(sentAllAt) ? [.notAllSent] : []) + (isLate(backupAt) ? [.noBackup] : [])
+        return (isLate(sentAllAt) && !isSendingInParts(at: now) ? [.notAllSent] : [])
+            + (isLate(backupAt) ? [.noBackup] : [])
+    }
+
+    /// Only readings are left, and some went today or yesterday. Years of them take some days, and nothing is wrong.
+    public func isSendingInParts(at now: Date) -> Bool {
+        guard newReadings > 0, waiting == newReadings, let readingsDay else { return false }
+        return now.timeIntervalSince(Moment("\(readingsDay.text)T00:00:00.000Z")!.date) < 2 * 86_400
     }
 }

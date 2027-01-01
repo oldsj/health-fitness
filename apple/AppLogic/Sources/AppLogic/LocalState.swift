@@ -105,7 +105,9 @@ public struct LocalState: Codable, Equatable, Sendable {
     /// - Parameters:
     ///   - lifts: `Reader.liftCount`.
     ///   - server: Once it has confirmed all lifts, they have a second copy. A file is still wanted every two weeks.
+    ///     One that sending was stopped to doesn't count.
     public func needsCopy(now: Date, lifts: Int, server: ServerLink? = nil) -> CopyNeed? {
+        let server = server?.isOn == true ? server : nil
         let copy = lastCopy.flatMap { $0 <= now ? $0 : nil }
         let onServer = server?.liftsSent ?? 0
         // A copy from before the first lift has none of them.
@@ -122,7 +124,10 @@ public struct LocalState: Codable, Equatable, Sendable {
         }
         // The server can be away, or not take the key any more. Then the newest ones are only here.
         if onServer > 0, lifts > max(copiedLifts ?? 0, onServer) { return .newLifts }
-        if let server, onServer > 0 || server.sentAllAt != nil || server.hasReadAll && !server.hasNew {
+        // The readings can take days, and Apple Health has them.
+        if let server,
+            onServer > 0 || server.sentAllAt != nil || server.hasReadOthers && !server.hasNewBesidesReadings
+        {
             return .fileIsOld
         }
         return copiedLifts.map { lifts > $0 } == true ? .newLifts : .other

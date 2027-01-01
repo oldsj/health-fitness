@@ -59,7 +59,7 @@ struct TodayPage: View {
             Group {
                 if !known.wellbeing.emergencies.isEmpty {
                     NoTraining()
-                } else if model.isCatchingUp {
+                } else if model.isCatchingUp, !known.waitsForServer {
                     catchingUp
                 } else if !known.hasPlan {
                     waiting
@@ -113,6 +113,37 @@ struct TodayPage: View {
         .safeAreaInset(edge: .bottom) { feel }
     }
 
+    /// A new phone suggests nothing before it has what the server has, because a stop can be among it.
+    @ViewBuilder private var waitingForServer: some View {
+        if let server = model.server {
+            VStack(spacing: 10) {
+                Text("Getting sore spots and lifts from your server").font(.headline)
+                Text(
+                    """
+                    Today's workout comes after that, because a sore spot can rule one out. To go on without them, \
+                    tap Stop sending in Settings.
+                    """
+                )
+                .foregroundStyle(.quietText)
+                Button(server.isSending ? "Getting them…" : "Try again") { Task { await server.send() } }
+                    .buttonStyle(.quiet)
+                    .disabled(server.isSending)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// A phone that has had the app for a day goes on with what it knows, and today is made again when the rest is here.
+    @ViewBuilder private var stillGetting: some View {
+        if model.server?.link?.isGettingRest == true, !known.waitsForServer {
+            Text("Still getting sore spots and lifts from your server. Today can still change.")
+                .font(.subheadline)
+                .foregroundStyle(.quietText)
+                .multilineTextAlignment(.center)
+        }
+    }
+
     /// No pick, because there is too little to go by. Everything else is here.
     private var waiting: some View {
         ScrollView {
@@ -121,8 +152,14 @@ struct TodayPage: View {
                 SafetyLines(model.own.safety)
                 if known.wellbeing.isEasyOnly { OnlyEasy() }
                 if isAboutSoreSpots { rows }
+                stillGetting
+                if known.waitsForServer { waitingForServer }
                 todaysRuns
-                if known.needsWeek { WeekWanted() } else if !known.hasPossibleClot { RecordYourOwn() }
+                if known.needsWeek {
+                    WeekWanted()
+                } else if !known.hasPossibleClot {
+                    RecordYourOwn(isWaiting: known.waitsForServer)
+                }
                 VStack(spacing: 10) {
                     if !isAboutSoreSpots { rows }
                     if known.hasPossibleClot {
@@ -151,7 +188,7 @@ struct TodayPage: View {
                     nightsQuestion
                     ForEach(known.spots.filter { $0.status.state == .worse }) { GettingWorse(spot: $0) }
                 }
-                if !known.needsWeek { WaitingForHistory() }
+                if !known.needsWeek, !known.waitsForServer { WaitingForHistory() }
                 group("What is here so far") { soFar }
                 testDays
             }
@@ -207,6 +244,7 @@ struct TodayPage: View {
                                 select: { selected = $0.weekday }
                             ) {
                                 SafetyLines(pick.safety)
+                                stillGetting
                                 if let start = shown.start {
                                     // Until the piece is in, nothing moves, but nothing starts either.
                                     StartButton(workout: start).allowsHitTesting(landing == nil)
@@ -502,6 +540,9 @@ struct TodayPage: View {
         }
         NextQuestion()
         if LongestRunQuestion.isAnswered(model) { LongestRunQuestion() }
+        if model.nextQuestion == nil, let missing = model.missingDays {
+            MissingDaysQuestion(missing: missing)
+        }
     }
 
     @ViewBuilder private var nightsQuestion: some View {
@@ -828,6 +869,7 @@ struct SafetyLines: View {
     var body: some View {
         ForEach(lines, id: \.self) {
             Text($0).font(.callout.weight(.semibold)).multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
         }
     }
 }

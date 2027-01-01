@@ -15,6 +15,14 @@ struct Root: View {
 
     private enum PageName: Hashable { case today, steps, feel, spots, change, week }
 
+    private static func why(_ error: StoreError?) -> String {
+        switch error {
+        case .fromNewerApp: "Update the app on your watch."
+        case .noSpace: "The watch is full. Free up some space and try again. Nothing was deleted."
+        default: "Nothing was deleted. Try again, or restart the watch."
+        }
+    }
+
     var body: some View {
         NavigationStack {
             switch model.phase {
@@ -23,12 +31,7 @@ struct Root: View {
             case .failed where showsRun && !model.isEmergency:
                 RunScreens(recorder: model.recorder, isWrong: $isWrong)
             case .failed(let error):
-                Message(
-                    title: "Can't open your data",
-                    text: error == .fromNewerApp
-                        ? "Update the app on your watch."
-                        : "Nothing was deleted. Try again, or restart the watch."
-                ) {
+                Message(title: "Can't open your data", text: Self.why(error)) {
                     Button("Try again") { Task { await model.refresh() } }.buttonStyle(.main)
                 }
             case .ready:

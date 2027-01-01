@@ -32,7 +32,7 @@ private func tables(_ database: DatabaseQueue) throws -> [String] {
     let export = try {
         let store = try folder.store()
         try Samples.fill(store)
-        return try store.export()
+        return try store.exportAll()
     }()
     let dump = Process()
     dump.executableURL = URL(filePath: "/usr/bin/sqlite3")
@@ -53,8 +53,12 @@ private func tables(_ database: DatabaseQueue) throws -> [String] {
     let store = try folder.store()
     // The same records, each in the format of now. For this app's own version, that is the same file.
     let file = try Data(contentsOf: fixture("export-\(version).json"))
-    #expect(try store.export() == ExportFile.write(ExportFile.read(file)))
-    if version == versions.last { #expect(try store.export() == file) }
+    let here = try store.exportAll()
+    #expect(try here == ExportFile.write(ExportFile.read(file)))
+    if version == versions.last { #expect(here == file) }
+    // The weight is in none of them, and still here.
+    let weight = try store.read { try $0.healthDays("bodyMass") }
+    #expect(weight.map(\.value) == (Int(version)! >= 6 ? [70] : []))
     #expect(try store.read { try $0.painStates(issue: $0.knee!.id) }.map(\.state) == [.managed])
     #expect(try Store.copies(beside: folder.file()).count == (version == versions.last ? 0 : 1))
 }
@@ -91,7 +95,7 @@ private func tables(_ database: DatabaseQueue) throws -> [String] {
     let file = try Data(contentsOf: fixture("export-\(version).json"))
     let store = try TestFolder().store()
     #expect(try store.importFile(file).added == ExportFile.read(file).count)
-    if version == versions.last { #expect(try store.export() == file) }
+    if version == versions.last { #expect(try store.exportAll() == file) }
 }
 
 /// This app's database, with one more version after it.
@@ -173,6 +177,21 @@ private func nextVersion(_ change: @escaping @Sendable (Database) throws -> Void
     _ = try folder.store().export()
 }
 
+/// Too little room is said before anything is written, and the next try goes on as if nothing had been.
+@Test func anUpgradeWithoutRoomChangesNothing() throws {
+    let folder = try TestFolder()
+    let store = try folder.store()
+    try Samples.fill(store)
+    let (all, before) = (try store.export(), try Data(contentsOf: folder.file()))
+    let next = nextVersion { try $0.execute(sql: "DELETE FROM pick") }
+    #expect(throws: StoreError.noSpace) {
+        try Store(url: folder.file(), as: .phone, migrator: next) { _, _ in false }
+    }
+    #expect(try Data(contentsOf: folder.file()) == before && Store.copies(beside: folder.file()).isEmpty)
+    #expect(try folder.store().export() == all)
+    #expect(try Store(url: folder.file(), as: .phone, migrator: next) { _, _ in true }.export() != all)
+}
+
 @Test func leavesADatabaseFromANewerAppAlone() throws {
     let folder = try TestFolder()
     _ = try Store(url: folder.file(), as: .phone, migrator: nextVersion { _ in })
@@ -231,4 +250,82 @@ private func nextVersion(_ change: @escaping @Sendable (Database) throws -> Void
     #expect(try Record(json: .object(file)).body == night.body)
     file["schema"] = .number(1)
     #expect(throws: StoreError.self) { try Record(json: .object(file)) }
+}
+
+/// What a phone that is a day old or was upgraded suggests doesn't wait for the server's sore spots. If the clock was
+/// changed, a phone waits when in doubt. How old it is goes nowhere else.
+@Test func onlyAPhoneYoungerThanADayWaitsForTheServer() throws {
+    let made = at("10T07:00")
+    func waits(_ store: Store, _ now: Date, server: Date? = nil) throws -> Bool {
+        try store.write(now: now) {
+            try $0.turnOnServer(at: "example.com", sending: [.workout], build: "1")
+            try $0.startServerOver(
+                store: .new(), user: .new(), isEmpty: false, today: day("2026-03-10"), serverTime: server,
+                sending: [.workout])
+        }
+        return try store.read { try $0.waitsForServer() }
+    }
+    let folder = try TestFolder()
+    let cases: [(now: Date, server: Date?, waits: Bool)] = [
+        (at("10T07:01"), nil, true), (at("11T06:59"), nil, true), (at("11T07:00"), nil, false),
+        (at("11T07:00"), at("11T07:00"), false),
+        // The phone's clock set back, set ahead, and a server's that is ahead.
+        (at("02T07:00"), nil, true), (at("20T07:00"), at("10T08:00"), true),
+        (at("10T08:00"), at("20T07:00"), true),
+    ]
+    for (number, one) in cases.enumerated() {
+        let store = try Store(url: folder.file("\(number)"), as: .phone, now: made)
+        #expect(try waits(store, one.now, server: one.server) == one.waits, "Case \(number)")
+        #expect(try !String(decoding: store.export(), as: UTF8.self).contains(Moment(made).text))
+    }
+    for version in versions.dropLast() {
+        let url = folder.file("from-\(version)")
+        try makeDatabase(version: version, at: url)
+        #expect(try !waits(Store(url: url, as: .phone, now: made), made), "From \(version)")
+    }
+}
+
+/// The version before had all of them in one table that was no record. Nothing is lost, nothing is sent by itself, and
+/// the first read after it changes nothing.
+@Test func theReadingsOfTheVersionBeforeBecomeRecords() throws {
+    let folder = try TestFolder()
+    let device = RecordID.new()
+    let database = try DatabaseQueue(path: folder.file().path)
+    try Migrations.all.migrate(database, upTo: "8")
+    let old: [(kind: String, day: String, value: Double)] = [
+        ("StepCount", "2026-03-01", 6_200), ("StepCount", "2026-03-02", 7_100.5),
+        ("HeartRate", "2026-03-02", 71), ("StepCount", "1969-12-31", 12), ("BodyMass", "2026-03-02", 70),
+        ("BodyFatPercentage", "2026-03-02", 20), ("BasalEnergyBurned", "2026-03-02", 1_600),
+        ("StepCount", "2026-03-03", 1e300),
+    ]
+    try database.write { db in
+        try db.execute(sql: "INSERT INTO device VALUES (?, 1)", arguments: [device.text])
+        try db.execute(
+            sql: """
+                INSERT INTO server (one, is_on, host, turn, cursor, has_read_all, began_at, lifts_sent, app_build)
+                VALUES (1, 1, 'example.com', ?, 0, 0, '2026-03-01T00:00:00.000Z', 0, '1')
+                """, arguments: [RecordID.new().text])
+        for (kind, day, value) in old {
+            try db.execute(
+                sql: "INSERT INTO health_day VALUES (?, ?, ?, NULL, NULL, 'count')",
+                arguments: [kind, day, value])
+        }
+    }
+    try database.close()
+
+    let store = try folder.store()
+    let records = try store.read { try $0.records() }
+    #expect(records.map(\.kind) == Array(repeating: .healthDay, count: 4))
+    #expect(records.allSatisfy { (try? Record(json: $0.json)) == $0 && $0.deviceID == device })
+    #expect(try store.read { try $0.healthDays("StepCount") }.map(\.value) == [12, 6_200, 7_100.5])
+    #expect(try store.read { try $0.healthDays("BodyMass") }.map(\.value) == [70])
+    #expect(try store.read { try $0.healthDays("BodyFatPercentage") }.map(\.value) == [20])
+    #expect(try store.read { try $0.healthDays("BasalEnergyBurned") }.map(\.value) == [1_600])
+    let link = try #require(try store.read { try $0.server() })
+    #expect(link.isOn && link.list == 1 && link.asksForMore && link.waiting == 0)
+
+    let days = try store.read { try $0.healthDays("StepCount") }
+    #expect(try store.readHealth("04T07:00", days, kind: "StepCount").isEmpty)
+    // They were read here, so Health can still say that one was deleted.
+    #expect(try store.readHealth("04T07:01", days.dropLast(), kind: "StepCount").map(\.body) == [nil])
 }
