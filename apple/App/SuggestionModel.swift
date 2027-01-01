@@ -1,4 +1,4 @@
-// Not in a release build: no screen shows it yet. The owner decides when it goes on their phone.
+// Only in debug builds. The owner decides when it goes on their phone.
 #if DEBUG
     import AppLogic
     import Core
@@ -59,20 +59,30 @@
         /// - Parameter shown: What was on the screen at the tap.
         func use(_ shown: Suggestion) throws -> SuggestionFlow.Outcome {
             let outcome = try flow.use(shown, now: .now)
-            try onChange()
+            refresh(outcome)
             return outcome
         }
 
         func notNow(_ shown: Suggestion) throws {
             _ = try flow.notNow(shown, now: .now)
-            try onChange()
+            refresh()
         }
 
         /// Returns `false` if it can't be taken back any more.
         func undo(_ used: UsedSuggestion) throws -> Bool {
             let isUndone = try flow.undo(used, now: .now)
-            try onChange()
+            refresh()
             return isUndone
+        }
+
+        /// The transaction has already finished. A failed reread mustn't invite a second save.
+        private func refresh(_ outcome: SuggestionFlow.Outcome? = nil) {
+            do {
+                try onChange()
+            } catch {
+                if case .changed(let next) = outcome { suggestion = next } else { suggestion = nil }
+                used = nil
+            }
         }
 
         // MARK: The yes
