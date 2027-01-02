@@ -307,6 +307,7 @@ pub struct RulesWeek {
     pub free_days: RulesFreeDays,
     pub days_off: RulesDaySet,
     pub max_train_days: i64,
+    pub lift_rest_days: i64,
     pub race_km: Option<f64>,
     pub paces: RulesPaces,
 }

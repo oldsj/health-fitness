@@ -122,6 +122,7 @@ private let fields: [(value: any Sendable, crosses: String, stays: [String: Stri
             "restDays":
                 "the days that the user usually rests on aren't among the free days, and the word says so",
             "daysCanMove": "the app's own week after a missed day",
+            "ownLifts": "crosses as `lift_rest_days`, which is worked out from it",
             "liked": "a wish", "onlyNeeded": "a wish", "longRunDays": "a wish", "usualDays": "a wish",
             "restActivity": "a wish",
             "easyMaxHeartRate": "shown while running, whatever the run is from",

@@ -195,12 +195,15 @@ struct WeekHold {
     private(set) var planned: [LocalDate: [WorkoutKind]]
     /// Nothing goes to a day that was left free, and nothing takes another one's place.
     let keepsDays: Bool
-    private let hadMissedLift: Bool
+    private var hadMissedLift: Bool
+    /// The first day that is far enough from the last lift.
+    private var liftsFrom: LocalDate
     private var isTodayMissed: Bool
 
     /// - Parameter isTodayMissed: After "Not today", which counts like a missed day from then on.
     init(_ plan: [PastPlan.Workout], from day: LocalDate, keepsDays: Bool, isTodayMissed: Bool = false) {
         self.day = day
+        liftsFrom = day
         slots = plan.sorted { $0.day < $1.day }
         planned = Dictionary(grouping: plan.filter { $0.day >= day }, by: \.day).mapValues { $0.map(\.kind) }
         self.keepsDays = keepsDays
@@ -216,8 +219,27 @@ struct WeekHold {
     func withoutMissed(todayHas canHave: (WorkoutKind) -> Bool) -> WeekHold? {
         guard !keepsDays else { return nil }
         var hold = self
-        hold.slots.removeAll { $0.day < day || $0.day == day && !canHave($0.kind) }
+        hold.slots.removeAll {
+            isMissed($0) || $0.day == day && !canHave($0.kind)
+        }
         return hold.slots.count < slots.count ? hold : nil
+    }
+
+    /// With every lift that is planned for an earlier day than this one as if it had been missed.
+    func holdingLifts(from first: LocalDate) -> WeekHold {
+        guard !keepsDays else { return self }
+        var hold = self
+        hold.liftsFrom = max(day, first)
+        for (date, kinds) in planned where date < first && kinds.contains(.lift) {
+            let others = kinds.filter { $0 != .lift }
+            hold.planned[date] = others.isEmpty ? nil : others
+            hold.hadMissedLift = true
+        }
+        return hold
+    }
+
+    private func isMissed(_ slot: PastPlan.Workout) -> Bool {
+        slot.day < (slot.kind == .lift ? liftsFrom : day)
     }
 
     /// Takes out the workout that this one was, or that another run took the place of. If it was too early for
@@ -283,7 +305,7 @@ struct WeekHold {
     /// A lift was missed, and nothing has made up for it yet.
     var owesLift: Bool {
         !keepsDays
-            && slots.contains { $0.kind == .lift && ($0.day < day || isTodayMissed && $0.day == day) }
+            && slots.contains { $0.kind == .lift && (isMissed($0) || isTodayMissed && $0.day == day) }
     }
 
     /// A lift was missed, so one may take the place of an easy run, a ride or a walk.

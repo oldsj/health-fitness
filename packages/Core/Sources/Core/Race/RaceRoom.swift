@@ -41,7 +41,8 @@ struct RaceRoom {
                     day.allowed = Set(kinds.filter { own[$0] > 0 })
                 }
                 return day
-            }, maxTrainDays: plan.maxTrainDays, maxDaysInRow: config.training.maxDaysInRow)
+            }, maxTrainDays: plan.maxTrainDays, maxDaysInRow: config.training.maxDaysInRow,
+            liftRestDays: plan.liftRestDays)
         layout.owed = own
         layout.intent = isTarget ? .target : .finish
         layout.hasNeededLifts = plan.hasNeededLifts

@@ -209,8 +209,12 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
                 // Also the day of a hard run, once that is on another one.
                 let givesWay =
                     hasMissedLift && workout.kind == .lift && !workouts.contains { $0.kind.isHardRun }
+                // A missed lift and the next one would be too close, so that one and an easy workout trade places.
+                let isSwapped =
+                    hasMissedLift && [.easy, .ride, .walk].contains(workout.kind)
+                    && was.contains { $0.kind == .lift }
                 #expect(
-                    was.isEmpty || givesWay || was.contains { stands($0.kind) },
+                    was.isEmpty || givesWay || isSwapped || was.contains { stands($0.kind) },
                     "\(day): \(date) \(workout.kind)")
                 #expect(
                     stood.values.joined().contains {
@@ -438,16 +442,17 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
     /// The long run is on Sunday. Wednesday and Saturday are usual rest days.
     private func runner(free: [Int], easy: Int) -> Diary {
         Diary(from: monday) {
-            $0.mix.easy = easy
+            ($0.mix.easy, $0.mix.lift) = (easy, 1)
             $0.freeDays = free.map { PlanConfig.FreeDay(weekday: $0) }
             $0.restDays = [3, 6]
+            $0.usualDays = [.lift: [4]]
         }
     }
 
     /// Thursday's lift was missed, so Saturday opens. That is no reason for the long run to leave Sunday: the lift
     /// couldn't be on Friday then, and Sunday would stay empty.
     @Test func theLongRunStaysOnItsDay() {
-        var diary = runner(free: [1, 2, 4, 5, 7], easy: 1)
+        var diary = runner(free: [1, 2, 4, 5, 7], easy: 2)
         diary.go(to: on(4))
         #expect(ahead(diary) == [.lift, .easy, .rest, .long])
         diary.go(to: on(5), missing: [on(4)])
@@ -457,25 +462,37 @@ func aMissedDayNeverAddsAnything(seed: Int) throws {
     /// Nobody can train on Friday, and the day before the long run is no day for a lift. So that run takes Saturday,
     /// and the lift has its Sunday.
     @Test func theLongRunMakesRoom() {
-        var diary = runner(free: [1, 2, 4, 7], easy: 0)
+        var diary = runner(free: [1, 2, 4, 7], easy: 1)
         diary.go(to: on(4))
         #expect(ahead(diary) == [.lift, .rest, .rest, .long])
         diary.go(to: on(5), missing: [on(4)])
         #expect(ahead(diary) == [.rest, .long, .lift])
     }
 
-    /// Last week's Sunday opens this Wednesday, and the lift goes there. It is still there on Tuesday morning, when the
+    /// Monday's lift was missed. Tuesday and Thursday are too close for two, so Thursday has the easy run and Friday
+    /// the lift.
+    @Test func aMissedLiftTradesPlacesWithAnEasyRun() {
+        var diary = Diary(from: monday) {
+            $0.mix = Mix(easy: 2, lift: 2)
+            $0.freeDays = [1, 2, 4, 5].map { PlanConfig.FreeDay(weekday: $0) }
+        }
+        #expect(ahead(diary) == [.lift, .easy, .rest, .lift, .easy, .rest, .rest])
+        diary.go(to: on(2), missing: [on(1)])
+        #expect(ahead(diary) == [.lift, .rest, .easy, .lift, .rest, .rest])
+    }
+
+    /// Last week's Sunday opens this Thursday, and the lift goes there. It is still there on Tuesday morning, when the
     /// day it would have had without that is over.
     @Test func theLiftOnAnOpenedRestDayStays() {
         var diary = Diary(from: monday) {
             $0.mix = Mix(easy: 1, lift: 2)
             $0.freeDays = [1, 2, 7].map { PlanConfig.FreeDay(weekday: $0) }
-            $0.restDays = [3, 5]
+            $0.restDays = [4, 5]
         }
         diary.go(to: on(1, week: 1), missing: [on(1), on(7)])
-        #expect(ahead(diary) == [.lift, .rest, .lift, .rest, .rest, .rest, .rest])
+        #expect(ahead(diary) == [.lift, .easy, .rest, .lift, .rest, .rest, .rest])
         diary.go(to: on(2, week: 1))
-        #expect(ahead(diary) == [.rest, .lift, .rest, .rest, .rest, .rest])
+        #expect(ahead(diary) == [.easy, .rest, .lift, .rest, .rest, .rest])
     }
 
     /// Tuesday's run was missed, and there was a ride instead of Friday's lift. That one moves like a missed one, so it

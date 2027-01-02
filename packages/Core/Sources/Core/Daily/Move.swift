@@ -4,7 +4,7 @@ public enum WeekRule: String, Hashable, Codable, Sendable, CaseIterable {
     case hardRunsApart = "W1"
     /// No leg lifting the day before a quality or long run.
     case freshLegs = "W2"
-    /// No lifting on two days in a row.
+    /// Enough days without a lift between two.
     case liftsApart = "W3"
     /// No lift on the day of the long run.
     case noLiftOnLongRun = "W4"
@@ -106,7 +106,9 @@ extension Decision {
         case .freshLegs:
             return
                 "\(would(hard)), the day after a lift. Lifts work your legs, and the \(hard.name) needs them fresh."
-        case .liftsApart: return "\(would(.lift)), the day after another one. Lifts need a day between them."
+        case .liftsApart:
+            let days = layout.liftRestDays == 1 ? "a day" : "\(Words.numbers[layout.liftRestDays]) days"
+            return "\(would(.lift)), too close to another one. Lifts need \(days) between them."
         case .noLiftOnLongRun: return "\(would(.lift)), with the long run. No lift on the long run day."
         case .restDays: return "\(would(cell.first)), and that leaves too few days of rest."
         case .beforeRace:

@@ -184,7 +184,7 @@ Each goes ahead as recommended unless the owner says otherwise.
 | Can the first wrist version come without a recovery score? | Yes. It arrives one step later, once S4 has its three nights |
 | When does the repo go public? | Once the personal-data check is clean for everything that becomes public: every commit, pull request, comment and log |
 | Must every test deploy with invented data wait for the owner? | Only the first one (OK 4) |
-| Can the app plan more than 3 lifts a week? | Not yet. Lifts need a day between them, because until step 14 the app can't tell whether two lifts work the same muscles. A 4th done by hand counts. Ask again after step 14 |
+| Can the app plan more than 3 lifts a week? | Not yet. Lifts need two days between them, or one with three a week, because until step 14 the app can't tell whether two lifts work the same muscles. A 4th done by hand counts. Ask again after step 14 |
 | Can it plan hard or long rides? | No, until someone asks. Rides are easy and as long as the user sets. A harder one done by hand counts |
 | Can a wish without a date, such as a faster mile, change the plan? | No. It's only [shown first](records.md#working-on-one-thing). With a date it's a race, which the plan already knows |
 | Does the app suggest testing a best? | No. Someone can ask for a [test day](records.md#safety), and it takes the place of a hard session |

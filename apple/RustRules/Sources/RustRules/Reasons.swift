@@ -72,7 +72,7 @@ struct Reasons {
             case .hardDaysApart: DayReason("It comes right after a hard day, or right before one.")
             case .freshLegs:
                 DayReason("It's a hard run on legs that are tired from the day before.", rule: .spacing)
-            case .liftsApart: DayReason("It makes two days of lifting in a row.")
+            case .liftsApart: DayReason("It is too soon after another lift.")
             case .noLiftOnLongRun: DayReason("It puts a lift on the day of a long run.")
             case .restDays: DayReason("It leaves too few rest days in that week.")
             case .freeDays: DayReason("It's more than you have free that day.")

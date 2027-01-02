@@ -72,6 +72,8 @@ public struct PlanConfig: Hashable, Codable, Sendable {
     public var liked: [Part] = []
     /// "Only what's needed": never offered on top. Lifts are few and short then, and as heavy as before.
     public var onlyNeeded: [Part] = []
+    /// How many lifts a week the user wants, when `mix` is what one week holds instead.
+    public var ownLifts: Int?
     /// The mix is what the past shows, and the user hasn't said that it is theirs.
     public var isMixGuessed = false
     /// `free_days`. A weekday that isn't listed isn't free.
@@ -177,6 +179,9 @@ public struct PlanConfig: Hashable, Codable, Sendable {
     public static func easyMaxHeartRate(resting: Double, highest: Double) -> Int {
         Int((resting + 0.7 * (highest - resting)).rounded(.down))
     }
+
+    /// `lift_rest_days`: the days without a lift between two. Three lifts a week only fit with one.
+    public var liftRestDays: Int { !hasNeededLifts && (ownLifts ?? mix.lift) >= 3 ? 1 : 2 }
 
     func freeDay(_ day: LocalDate) -> FreeDay? { freeDays.first { $0.weekday == day.weekday } }
 

@@ -136,6 +136,7 @@ impl Person {
                 free_days: (1..=7).map(|day| (day, FreeDay::default())).collect(),
                 days_off: BTreeSet::new(),
                 max_train_days: 5,
+                lift_rest_days: 2,
                 race_km: None,
                 paces: Paces::default(),
             },
@@ -226,6 +227,25 @@ fn each_day_counts_the_ones_before_it() {
     assert_eq!(words[5], too_far(10.0 * 1.1));
     assert_eq!(words[6], week_rules(&[WeekRule::RestDays]));
     assert_eq!(words[7], Some(Word::Fits));
+}
+
+#[test]
+fn two_lifts_have_two_days_between_them() {
+    let lifts = |days: [bool; 7]| days.map(|it| Some(if it { vec![lift()] } else { vec![] }));
+    let words = Person::new().words(
+        [
+            lifts([true, false, true, false, false, true, false]),
+            lifts([true, false, false, true, false, false, false]),
+        ]
+        .concat(),
+    );
+    let too_soon = week_rules(&[WeekRule::LiftsApart]);
+    assert_eq!(words[0], Some(Word::Fits));
+    assert_eq!(words[2], too_soon);
+    assert_eq!(words[5], Some(Word::Fits));
+    // Sunday is between them, in the other week.
+    assert_eq!(words[7], too_soon);
+    assert_eq!(words[10], Some(Word::Fits));
 }
 
 #[test]

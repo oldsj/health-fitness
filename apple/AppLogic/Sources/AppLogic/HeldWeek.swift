@@ -135,6 +135,7 @@ struct HeldWeek {
         if done.contains(where: { $0.kind == .race }) { mix.long += 1 }
         // One run in a week has looser rules for somebody who asked for one run a week. Nobody did here.
         plan.isMixGuessed = plan.isMixGuessed || mix.runs == 1 && plan.mix.runs != 1
+        plan.ownLifts = plan.ownLifts ?? plan.mix.lift
         (plan.mix, plan.daysCanMove) = (mix, false)
         for (day, items) in ahead {
             if let index = plan.freeDays.firstIndex(where: { $0.weekday == day.weekday }) {
@@ -217,7 +218,7 @@ struct HeldWeek {
                         && (Self.canBeToldEarly.contains(fired.rule) && !isNews(fired) || isTakenToday)
                 }
         }
-        guard mayBe(pick) else { return nil }
+        guard mayBe(pick), item.kind != .lift || isTakenToday || !hasNewLift(inputs) else { return nil }
         var inputs = self.inputs(inputs)
         inputs.today.choice = Core::Choice(item.kind, isLight: item.taken?.isLight == true)
         let chosen = inputs.decide()
@@ -230,6 +231,14 @@ struct HeldWeek {
         let yesterday = today.adding(days: -1)
         return fired.reasons.contains(.hardRunYesterday)
             && !items.contains { $0.day == yesterday && $0.kind.isHardRun }
+    }
+
+    /// A lift that wasn't in the week when they took this one, too short ago for another.
+    private func hasNewLift(_ inputs: PickInputs) -> Bool {
+        (1...inputs.snapshot.config.plan.liftRestDays).map { today.adding(days: -$0) }.contains { day in
+            inputs.snapshot.derived.log[day]?.lifts ?? 0 > 0
+                && !items.contains { $0.day == day && $0.kind == .lift }
+        }
     }
 
     /// They took it today, so they knew how today is.

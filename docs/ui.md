@@ -282,7 +282,7 @@ The goal and the week sit above the list of days, or beside it at regular width.
 
 - **Drag** a piece onto another cell, and the two days trade places. The sentence at the top answers while the finger is still down.
 - **It fits:** a check and what else moves. "That fits. Rest moves to Thursday."
-- **It doesn't:** a lock and the rule in plain words, with both workouts and the day named. "Lift B would be on Thursday, the day after Lift A. Lifts need a day between them." The cell is hatched, and the piece goes back when let go. No red, no shake, no buzz.
+- **It doesn't:** a lock and the rule in plain words, with both workouts and the day named. "Lift B would be on Thursday, too close to Lift A. Lifts need two days between them." The cell is hatched, and the piece goes back when let go. No red, no shake, no buzz.
 - **Without dragging,** and to a day that has no cell: tap a piece. A list shows every day left. The cell then takes the name of the new day, and the shape of the week stays. Days that fit say what else moves, and the others show the lock and the reason. Tap one.
 - "Put back" returns to the plan as it was. "Done" keeps the week.
 - A move that is allowed but goes against a wish, such as the long run on a Friday, says so and goes through.
@@ -292,7 +292,7 @@ The goal and the week sit above the list of days, or beside it at regular width.
 | --- | --- |
 | W1 | "Hard runs need a day between them." |
 | W2 | "That lift works your legs, and the long run needs them fresh." |
-| W3 | "Lifts need a day between them." |
+| W3 | "Lifts need two days between them." |
 | W4 | "No lift on the long run day." |
 | W5 | "That would be seven days without rest." |
 | W6 | "Leg lifting stops two days before the race." |

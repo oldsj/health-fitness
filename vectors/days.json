@@ -12,8 +12,8 @@
           {"weekday": 2, "kind": "run_quality", "km": 6},
           {"weekday": 3, "kind": "lift"},
           {"weekday": 4, "kind": "run_easy", "km": 6},
-          {"weekday": 5, "kind": "lift"},
-          {"weekday": 7, "kind": "run_long", "km": 11}
+          {"weekday": 6, "kind": "run_long", "km": 11},
+          {"weekday": 7, "kind": "lift"}
         ]
       },
       "night": {"hrv": 47, "usual_hrv": 45, "hrv_sd": 0.16, "heart": 57, "usual_heart": 58, "heart_sd": 2.2, "hours": 7.33, "usual_hours": 7.25, "hours_sd": 1.0, "hours_before": [7.5, 7.0, 7.25]},
@@ -21,7 +21,7 @@
       "expect": {
         "pick": "run_quality", "score": 81, "minutes": 44, "rule": "plan",
         "reason": "You're recovered, and this is your quality day.",
-        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"]
+        "week": ["rest", "run_quality", "lift", "run_easy", "rest", "run_long", "lift"]
       }
     },
     {
@@ -176,7 +176,7 @@
       ],
       "expect": {
         "pick": "lift", "light": false, "rule": "R4",
-        "week": ["run_easy", "lift", "rest", "lift", "rest", "rest", "rest"]
+        "week": ["run_easy", "lift", "rest", "rest", "lift", "rest", "rest"]
       }
     },
     {
@@ -207,12 +207,10 @@
         }
       ],
       "expect": {
-        "pick": "lift", "light": false, "rule": "R2",
+        "pick": "rest", "light": false, "rule": "R2",
         "reason": "This pattern can be a bone stress injury. Please see a doctor or physio before you run again.",
-        "week": ["lift", "run_easy", "lift", "rest", "rest", "rest", "rest"],
-        "change_today": [
-          {"kind": "lift", "light": true}
-        ],
+        "week": ["lift", "run_easy", "rest", "lift", "rest", "rest", "rest"],
+        "change_today": [{"kind": "lift"}],
         "left_out": [{"kinds": ["run_easy", "run_long", "run_quality"], "rule": "R2"}]
       }
     },
@@ -282,8 +280,8 @@
       },
       "feel": "fine",
       "expect": {
-        "pick": "lift", "reason": "First of two lifts this week.",
-        "week": ["rest", "lift", "rest", "lift+run_easy", "rest", "run_long", "run_easy"]
+        "pick": "run_easy", "reason": "First of three runs this week.",
+        "week": ["rest", "run_easy", "rest", "lift+run_easy", "rest", "run_long", "lift"]
       }
     },
     {
@@ -325,7 +323,7 @@
       "feel": "fine",
       "expect": {
         "pick": "lift", "verdict": "too_tight",
-        "week": ["lift", "run_easy", "lift", "run_easy", "rest", "run_long", "rest"]
+        "week": ["lift", "run_easy", "rest", "lift", "run_easy", "rest", "run_long"]
       }
     },
     {
@@ -337,7 +335,7 @@
       "feel": "fine",
       "expect": {
         "pick": "lift", "light": true, "verdict": "thin",
-        "week": ["lift", "run_easy", "lift", "run_easy", "rest", "run_long", "rest"]
+        "week": ["lift", "run_easy", "rest", "lift", "run_easy", "rest", "run_long"]
       }
     },
     {
@@ -374,7 +372,7 @@
       ],
       "expect": {
         "pick": "lift", "light": false, "verdict": "too_tight", "rule": "plan",
-        "week": ["run_easy", "rest", "rest", "lift", "rest", "lift", "rest"]
+        "week": ["run_easy", "rest", "rest", "lift", "rest", "rest", "lift"]
       }
     },
     {
@@ -395,8 +393,8 @@
       "so_far": [{"weekday": 2, "kind": "lift"}],
       "feel": "fine",
       "expect": {
-        "pick": "run_easy", "rule": "R9",
-        "reason": "You lifted yesterday, so today is easy. Quality moves to tomorrow.",
+        "pick": "run_easy", "rule": "plan",
+        "reason": "You lifted yesterday, so today is an easy run. The lift moves to Friday.",
         "week": ["rest", "lift", "run_easy", "run_quality", "lift", "rest", "run_long"],
         "change_today": [
           {"kind": "run_easy", "km": 3.0, "light": true},
@@ -432,7 +430,7 @@
       "choice": "run_quality",
       "expect": {
         "pick": "run_quality", "rule": "R9", "reason": "Legs may still be tired from yesterday.",
-        "week": ["rest", "lift", "run_quality", "lift", "run_easy", "run_long", "rest"]
+        "week": ["rest", "lift", "run_quality", "run_easy", "lift", "rest", "run_long"]
       }
     },
     {
@@ -535,8 +533,8 @@
         }
       ],
       "expect": {
-        "pick": "lift", "rule": "R4", "reason": "Your knee is swollen, so lift today.",
-        "week": ["rest", "rest", "rest", "lift", "rest", "lift", "rest"]
+        "pick": "walk", "rule": "R4", "reason": "Your knee is swollen, so today is a walk.",
+        "week": ["rest", "rest", "rest", "lift", "rest", "walk", "rest"]
       }
     },
     {
@@ -552,7 +550,7 @@
       "feel": "fine",
       "expect": {
         "pick": "lift", "light": true, "verdict": "thin",
-        "week": ["lift", "run_easy", "lift", "run_easy", "walk", "rest", "rest"]
+        "week": ["lift", "run_easy", "walk", "lift", "run_easy", "rest", "rest"]
       }
     },
     {
@@ -642,7 +640,7 @@
       "feel": "fine",
       "expect": {
         "pick": "run_quality", "rule": "plan",
-        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"]
+        "week": ["rest", "run_quality", "lift", "run_easy", "rest", "run_long", "lift"]
       }
     },
     {
@@ -664,7 +662,7 @@
       "feel": "fine",
       "expect": {
         "pick": "rest", "rule": "R3",
-        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+        "week": ["rest", "run_quality", "lift", "run_easy", "rest", "run_long", "lift"],
         "change_today": [
           {"kind": "run_easy", "own": true, "most_km": 5.2},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R9"},
@@ -708,7 +706,7 @@
       ],
       "expect": {
         "pick": "rest", "rule": "R3",
-        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "rest"],
+        "week": ["rest", "run_quality", "lift", "run_easy", "rest", "lift", "rest"],
         "change_today": [
           {"kind": "run_easy", "own": true, "most_km": 0.0, "rule": "R4"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R4"},
@@ -740,7 +738,7 @@
       "new_sore_spot": true,
       "expect": {
         "pick": "rest", "rule": "R4",
-        "week": ["rest", "run_quality", "lift", "rest", "lift", "run_easy", "run_long"],
+        "week": ["rest", "run_quality", "lift", "rest", "run_easy", "run_long", "lift"],
         "change_today": [
           {"kind": "lift"}
         ],
@@ -767,7 +765,7 @@
       "emergency": {"days_ago": 1, "cleared_days_ago": 0},
       "expect": {
         "pick": "rest", "rule": "R3",
-        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+        "week": ["rest", "run_quality", "lift", "run_easy", "rest", "run_long", "lift"],
         "change_today": [
           {"kind": "walk"}
         ],
@@ -793,7 +791,7 @@
       "feel": "ill",
       "expect": {
         "pick": "rest", "rule": "R1",
-        "week": ["rest", "run_quality", "lift", "rest", "lift", "run_easy", "run_long"],
+        "week": ["rest", "run_quality", "lift", "rest", "run_easy", "run_long", "lift"],
         "change_today": [
           {"kind": "run_easy", "own": true, "most_km": 13.2, "rule": "R1"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R1"},
@@ -838,7 +836,7 @@
       ],
       "expect": {
         "pick": "rest", "rule": "R4",
-        "week": ["rest", "run_quality", "lift", "rest", "lift", "rest", "rest"],
+        "week": ["rest", "run_quality", "lift", "rest", "rest", "lift", "rest"],
         "change_today": [
           {"kind": "walk"},
           {"kind": "run_easy", "own": true, "most_km": 3.0, "rule": "R4"},
@@ -880,7 +878,7 @@
       ],
       "expect": {
         "pick": "rest", "rule": "R3",
-        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "run_easy", "rest"],
+        "week": ["rest", "run_quality", "lift", "run_easy", "rest", "lift", "run_easy"],
         "change_today": [
           {"kind": "run_easy", "own": true, "most_km": 0.0, "rule": "R10"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R10"},
@@ -925,7 +923,7 @@
       ],
       "expect": {
         "pick": "rest", "rule": "R3",
-        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_easy"],
+        "week": ["rest", "run_quality", "lift", "run_easy", "rest", "run_easy", "lift"],
         "change_today": [
           {"kind": "run_easy", "own": true, "most_km": 0.0, "rule": "R10"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R10"},
@@ -1015,7 +1013,7 @@
       ],
       "expect": {
         "pick": "lift", "light": true, "rule": "start",
-        "week": ["rest", "rest", "rest", "lift", "run_easy", "lift", "rest"],
+        "week": ["rest", "rest", "rest", "lift", "run_easy", "rest", "lift"],
         "change_today": [
           {"kind": "run_easy", "km": 2.1},
           {"kind": "run_easy", "own": true, "most_km": 3.0, "rule": "R10"},
@@ -1104,7 +1102,7 @@
       ],
       "expect": {
         "pick": "rest", "rule": "R3",
-        "week": ["rest", "run_quality", "lift", "run_easy+run_easy", "lift", "rest", "run_easy"],
+        "week": ["rest", "run_quality", "lift", "run_easy+run_easy", "rest", "run_easy", "lift"],
         "change_today": [
           {"kind": "run_easy", "own": true, "most_km": 0.0, "rule": "R10"},
           {"kind": "run_long", "own": true, "km": 12.0, "rule": "R10"},
@@ -1267,7 +1265,7 @@
         "pick": "lift", "light": true, "rule": "R1",
         "reason": "This is your first day back after being sick, so today's lift is light.",
         "safety": ["Stop with chest pain, a racing heart, dizziness or odd shortness of breath."],
-        "week": ["rest", "rest", "rest", "lift", "rest", "lift", "run_easy"],
+        "week": ["rest", "rest", "rest", "lift", "rest", "run_easy", "rest"],
         "change_today": [
           {"kind": "run_easy", "km": 2.5},
           {"kind": "run_easy", "own": true, "most_km": 2.86},
@@ -1325,7 +1323,7 @@
       "feel": "fine",
       "expect": {
         "pick": "run_easy",
-        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+        "week": ["rest", "run_quality", "lift", "run_easy", "rest", "run_long", "lift"],
         "change_today": [
           {"kind": "run_easy", "km": 4.0, "light": true},
           {"kind": "run_easy", "own": true, "most_km": 13.2},
@@ -1381,7 +1379,7 @@
       "feel": "fine",
       "expect": {
         "pick": "run_quality", "rule": "plan",
-        "week": ["walk", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"]
+        "week": ["walk", "run_quality", "lift", "run_easy", "rest", "run_long", "lift"]
       }
     },
     {
@@ -1406,7 +1404,7 @@
       "feel": "fine",
       "expect": {
         "pick": "lift", "rule": "plan",
-        "week": ["rest", "run_quality", "walk+lift", "run_easy", "lift", "rest", "run_long"]
+        "week": ["rest", "run_quality", "walk+lift", "run_easy", "rest", "run_long", "lift"]
       }
     },
     {
@@ -1416,23 +1414,23 @@
       "history": {
         "weeks": 10,
         "week": [
-          {"weekday": 2, "kind": "run_quality", "km": 6},
-          {"weekday": 3, "kind": "lift"},
+          {"weekday": 2, "kind": "lift"},
+          {"weekday": 3, "kind": "run_quality", "km": 6},
           {"weekday": 4, "kind": "run_easy", "km": 6},
           {"weekday": 5, "kind": "lift"},
           {"weekday": 7, "kind": "run_long", "km": 12}
         ]
       },
-      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "plan": ["rest", "lift", "run_quality", "run_easy", "lift", "rest", "run_long"],
       "so_far": [
-        {"weekday": 2, "kind": "run_quality", "km": 6}, {"weekday": 3, "kind": "lift"},
+        {"weekday": 2, "kind": "lift"}, {"weekday": 3, "kind": "run_quality", "km": 6},
         {"weekday": 4, "kind": "run_easy", "km": 6},
         {"weekday": 5, "kind": "run_easy", "km": 1.5, "minutes": 10, "effort": 3, "unplanned": true}
       ],
       "feel": "fine",
       "expect": {
         "pick": "lift", "rule": "plan",
-        "week": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+        "week": ["rest", "lift", "run_quality", "run_easy", "lift", "rest", "run_long"],
         "change_today": [
           {"kind": "lift", "light": true},
           {"kind": "run_easy", "own": true, "most_km": 11.7},
@@ -1453,23 +1451,23 @@
       "history": {
         "weeks": 10,
         "week": [
-          {"weekday": 2, "kind": "run_quality", "km": 6},
-          {"weekday": 3, "kind": "lift"},
+          {"weekday": 2, "kind": "lift"},
+          {"weekday": 3, "kind": "run_quality", "km": 6},
           {"weekday": 4, "kind": "run_easy", "km": 6},
           {"weekday": 5, "kind": "lift"},
           {"weekday": 7, "kind": "run_long", "km": 12}
         ]
       },
-      "plan": ["rest", "run_quality", "lift", "run_easy", "lift", "rest", "run_long"],
+      "plan": ["rest", "lift", "run_quality", "run_easy", "lift", "rest", "run_long"],
       "so_far": [
-        {"weekday": 2, "kind": "run_quality", "km": 6}, {"weekday": 3, "kind": "lift"},
+        {"weekday": 2, "kind": "lift"}, {"weekday": 3, "kind": "run_quality", "km": 6},
         {"weekday": 4, "kind": "run_easy", "km": 6},
         {"weekday": 5, "kind": "run_easy", "km": 1.5, "minutes": 10, "unplanned": true}
       ],
       "feel": "fine",
       "expect": {
         "pick": "rest", "rule": "R3", "reason": "Done for today.",
-        "week": ["rest", "run_quality", "lift", "run_easy", "run_easy", "lift", "rest"]
+        "week": ["rest", "lift", "run_quality", "run_easy", "run_easy", "lift", "rest"]
       }
     }
   ]

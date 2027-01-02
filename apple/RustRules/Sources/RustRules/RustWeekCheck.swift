@@ -81,8 +81,8 @@ extension RulesWeek {
                         RulesFreeDay(minutes: $0.minutes.map(Int64.init), allowsTwo: $0.allowsTwo)
                     )
                 }, uniquingKeysWith: { first, _ in first }),
-            daysOff: it.daysOff.sorted().map(\.text), maxTrainDays: Int64(it.maxTrainDays), raceKm: raceKm,
-            paces: RulesPaces(it.input.log))
+            daysOff: it.daysOff.sorted().map(\.text), maxTrainDays: Int64(it.maxTrainDays),
+            liftRestDays: Int64(it.config.plan.liftRestDays), raceKm: raceKm, paces: RulesPaces(it.input.log))
     }
 }
 

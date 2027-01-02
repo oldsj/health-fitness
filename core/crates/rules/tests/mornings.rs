@@ -371,6 +371,7 @@ impl Person {
                 } else {
                     random.int(5, 6)
                 },
+                lift_rest_days: random.int(1, 2),
                 race_km: None,
                 paces: Paces::default(),
             },
@@ -821,7 +822,9 @@ fn against(
     when(has_hard && had_hard, "two hard days");
     when(has_hard && had_lift, "no fresh legs");
     let has_lift = does.iter().any(is_lift);
-    when(has_lift && had_lift, "two lifts in a row");
+    let since = day.plus(-person.week.lift_rest_days);
+    let has_lifted = done.range(since..day).any(|it| it.1.iter().any(is_lift));
+    when(has_lift && has_lifted, "two lifts too close");
     when(
         has_lift && does.iter().any(is_long),
         "a lift on the long day",

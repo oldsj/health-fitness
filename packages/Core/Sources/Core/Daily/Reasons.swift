@@ -12,6 +12,7 @@ extension Decision {
         if isDone { return Reason(text: "Done for today.", rule: .daily(.alreadyTrained), uses: [.week]) }
         if pick.kind == .race { return Reason(text: "Race day.", rule: .plan, uses: [.race]) }
 
+        if let reason = liftRestReason(pick, laid) { return reason }
         guard let was = planned.first, !(was.kind == pick.kind && was.kind == .rest) else {
             return planReason(pick, laid, tomorrow)
         }
@@ -37,6 +38,42 @@ extension Decision {
             return Reason(text: text, rule: rule(blocker), uses: cause.uses)
         }
         return shorterReason(was, pick) ?? planReason(pick, laid, tomorrow)
+    }
+
+    /// Today was for a lift, and the last one was too short ago.
+    private func liftRestReason(_ pick: Workout, _ laid: LaidWeek) -> Reason? {
+        guard planner.isLiftTooEarly, planner.owed.lift > 0, pick.kind != .lift, let lifted = lastLift,
+            // A sore spot, for example, says why there is no lift at all.
+            !rules.fired.contains(where: { $0.limits.rulesOut(Workout(.lift, title: "")) })
+        else { return nil }
+        // The advice to see someone stands alone.
+        if let stop = rules.fired.first(where: { $0.rule == .stop }) {
+            let cause = cause(stop)
+            return Reason(text: cause.text, rule: .daily(.stop), uses: cause.uses)
+        }
+        let when = day.days(since: lifted) == 1 ? "yesterday" : "on \(lifted.weekdayName)"
+        var (because, uses) = ("You lifted \(when)", [DataKind.training])
+        var what = outcome(Workout(.lift, title: ""), pick)
+        if pick.isLight, let fired = rules.fired.first(where: { $0.rule == .takeItEasy }) {
+            let cause = cause(fired)
+            // "Recovery" is no name, and neither is "You".
+            let text = "\(cause.text.prefix(1).lowercased())\(cause.text.dropFirst())"
+            because += text.contains(" and ") ? ", \(text)" : " and \(text)"
+            uses += cause.uses.filter { !uses.contains($0) }
+            what = "today is a short, easy run"
+        }
+        let next = laid.days.first { $0.date > day && $0.cell.hasLift }?.date
+        let then =
+            !config.plan.daysCanMove
+            ? "Your days stay as they are, so this lift is left out."
+            : next.map { "The lift moves to \(name($0))." } ?? "No later day this week has room for the lift."
+        let gone = laid.leftOutForLift.map { " Your \($0.name) is left out this week." } ?? ""
+        return Reason(text: "\(because), so \(what). \(then)\(gone)", rule: .plan, uses: uses)
+    }
+
+    /// The last day with a lift, if it is too short ago for another one.
+    private var lastLift: LocalDate? {
+        (1...config.plan.liftRestDays).map { day.adding(days: -$0) }.first { log[$0]?.lifts ?? 0 > 0 }
     }
 
     private func rule(_ fired: FiredRule) -> ReasonRule {
@@ -274,9 +311,10 @@ extension Decision {
             let text = fired.rule == .stop ? cause.text : "\(cause.text), so rest today."
             return Reason(text: text, rule: rule(fired), uses: cause.uses)
         }
-        // Two days of lifting in a row is a rule of the week.
-        guard kind == .lift, log[day.adding(days: -1)]?.lifts ?? 0 > 0 else { return nil }
-        return Reason(text: "You lifted yesterday, so rest today.", rule: .plan, uses: [.training])
+        // How far two lifts are apart is a rule of the week.
+        guard kind == .lift, let lastLift else { return nil }
+        let lifted = day.days(since: lastLift) == 1 ? "yesterday" : "on \(lastLift.weekdayName)"
+        return Reason(text: "You lifted \(lifted), so rest today.", rule: .plan, uses: [.training])
     }
 
     // MARK: What a rule saw
