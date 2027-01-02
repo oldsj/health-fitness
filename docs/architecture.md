@@ -1392,6 +1392,12 @@ A lift that fits none by its time is the nearest free workout of its day, and no
 - **If the watch isn't ready,** the phone is done alone. Run it again for the watch.
 - **It ends with the profile,** at most a year later. A TestFlight build goes over it in the same way.
 
+**The test copy beside it:** `make device-build COPY=test` and `make device-install COPY=test`. It is an app of its own, "Try Training" with an orange icon that says TEST, on the phone and the watch. Nothing done in it reaches the real app.
+
+- **Apple Health is left alone.** It never asks for access, reads invented data, and saves no workout. So the watch runs no workout session either: it can't end another app's workout, has no heart rate, and its screen goes off as in any other app. The next raise of the wrist may show the clock first.
+- **Lifts are there at once,** from two invented workouts. Runs don't start, because the only other way is Apple's Workout app, and that saves to Health.
+- **Filming works** as in the real app, with the real camera.
+
 #### The upload key
 
 With an App Store Connect API key, an upload needs no Xcode login, and is meant to work while the Mac is locked. Without one it uses Xcode's account, which needs an unlocked screen.

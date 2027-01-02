@@ -41,6 +41,23 @@ struct WorkoutAppStarter: RunStarter {
     }
 }
 
+#if DEBUG
+    /// The test copy on a real watch. A run in the Workout app would be a real one in Health.
+    struct NoStarter: RunStarter {
+        let whileRunning = ""
+        let byHand = "No runs in the test copy"
+
+        func start(
+            _ workout: Core::Workout, unit: Core::DistanceUnit, isIndoor: Bool, id: UUID?
+        ) async throws {
+            throw NotStarted()
+        }
+        func start(_ run: OwnWorkouts.Run, unit: Core::DistanceUnit, isIndoor: Bool) async throws {
+            throw NotStarted()
+        }
+    }
+#endif
+
 /// Records it here.
 struct RecorderStarter: RunStarter {
     let recorder: Recorder

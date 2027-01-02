@@ -48,6 +48,7 @@ help:
 	@echo "make testflight-archive  the same build and checks, and nothing is sent"
 	@echo "make testflight-send     upload the archive that is already built"
 	@echo "make device-build   needs Xcode: build the real app for a phone and watch of your own, no upload"
+	@echo "                    COPY=test on either: the test copy beside it, with invented data and nothing in Health"
 	@echo "make device-install      put it on the iPhone that is plugged in, then on the watch"
 	@echo "One part of check:  make $(CHECKS)"
 

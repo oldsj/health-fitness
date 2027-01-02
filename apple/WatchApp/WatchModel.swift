@@ -67,9 +67,11 @@ final class WatchModel {
         let speed = UserDefaults.standard.double(forKey: "replay")
         #if DEBUG && targetEnvironment(simulator)
             return RecorderStarter(recorder, replaySpeed: speed > 0 ? speed : source == nil ? 1 : nil)
-        #else
+        #elseif DEBUG
             // The test copy leaves the real Health of a watch alone.
-            return source == nil ? WorkoutAppStarter() : RecorderStarter(recorder)
+            return NoStarter()
+        #else
+            return RecorderStarter(recorder)
         #endif
     }()
     @ObservationIgnored private var isIndoor = false

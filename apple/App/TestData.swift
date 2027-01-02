@@ -63,9 +63,14 @@
         /// With that, `-recordYears 6` has six years more of them, some of a place that nobody knows.
         static var recordYears: Int { UserDefaults.standard.integer(forKey: "recordYears") }
 
-        /// `-lifts invented` adds two invented workouts with their weights, once, as on the watch.
+        /// `-lifts invented` adds two invented workouts with their weights, once, as on the watch. On a real phone they
+        /// are always there, so that a lift can be tried at once.
         static var hasLifts: Bool {
-            isInvented && UserDefaults.standard.string(forKey: "lifts") == "invented"
+            #if targetEnvironment(simulator)
+                isInvented && UserDefaults.standard.string(forKey: "lifts") == "invented"
+            #else
+                true
+            #endif
         }
 
         /// The app reads nothing real. As in `health`, without making it.
